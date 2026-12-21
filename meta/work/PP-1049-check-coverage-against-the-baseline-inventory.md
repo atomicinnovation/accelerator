@@ -12,11 +12,11 @@ kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022", "work-item:PP-1024", "work-item:PP-1018", "work-item:PP-1031"]
-blocked_by: ["work-item:PP-1027", "work-item:PP-1020"]
+blocked_by: ["work-item:PP-1051", "work-item:PP-1027", "work-item:PP-1020"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1021", "work-item:PP-1030", "work-item:PP-1040", "work-item:PP-1035", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-21T09:28:36+00:00"
+last_updated: "2026-12-21T10:12:47+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,7 +56,8 @@ change. Each approved gate change records in the ledger which baseline
 tests its replacements cover, and no lane's test count may fall once
 those mappings are applied.
 
-Terms, as PP-1014 ("Confidence principles") and PP-1027 define them:
+Terms, as PP-1014 ("Confidence principles"), PP-1027 and PP-1051 define
+them:
 
 - A **lane** is one `mise run test:*` leaf on one OS.
 - A **gate change** is anything that removes, moves, skips or weakens a
@@ -67,6 +68,8 @@ Terms, as PP-1014 ("Confidence principles") and PP-1027 define them:
   requests, or on pushes to `main`. A **scheduled workflow** is one run
   on a schedule, named by its file; at the baseline the only one is
   `runtime-pin-guard.yml`, and a gate change may move checks to another.
+  A run of a scheduled workflow started by `workflow_dispatch` counts the
+  same as one started by its schedule.
 - A **qualifying run** of a pipeline is one the CI timing tool's record
   marks as qualifying. The coverage check relies on that recorded
   qualification alone, not on PP-1027's wording of it. PP-1050, which
@@ -74,22 +77,32 @@ Terms, as PP-1014 ("Confidence principles") and PP-1027 define them:
   and the jobs that prerelease needs rather than on its release
   approval, matching PP-1027's "a `main` run with its prerelease", so
   relying on the recorded qualification loosens nothing.
-- The **baseline commit** is the commit of the latest `main` run in
-  PP-1027's set.
+- The **baseline commit** is the commit of the baseline `main` run, as
+  PP-1051 derives it and the inventory records it.
+- A **lane source run** is the run a lane's references and baseline count
+  are taken from, and a **check source run** the run a pipeline's checks
+  are taken from, as PP-1051 defines them. The **inventory's source runs**
+  are these, every other run the inventory lists a check with, and the
+  `runtime-pin-guard.yml` run it names.
 - An **evidence case** is the case PP-1018 and PP-1031 put to the user for
   their gate changes, mapping every baseline test to where it still runs.
 
 What this item builds on:
 
-- PP-1027 records the baseline inventory under `meta/measurements/`: an
-  index document, `PP-1014-baseline-inventory.md`, and a machine-readable
-  file of the baseline tests. Each test is listed once with the OSes it
-  runs on, and on each OS has a stable reference made of its leaf, that
-  OS and its identity. The inventory also records each lane's count, the
-  lanes each pipeline runs, every job's checks, and the scheduled
-  workflow's checks; as drafted, only in the index document, which is why
-  this item needs PP-1027 amended (see Open Questions). PP-1027 leaves
-  checking later runs against the inventory to this item.
+- PP-1051 builds the shared inventory module under
+  `tasks/shared/ci_timing/` that writes and reads
+  `PP-1014-baseline-inventory.json`, and the generator that writes it and
+  the index document `PP-1014-baseline-inventory.md` under
+  `meta/measurements/`. Each test is listed once with the OSes it runs
+  on, and on each OS has a stable reference made of its leaf, that OS and
+  its identity, with a one-line text form that parses back; each check
+  has a key of its OS and mise task or step command, with a text form
+  likewise. The JSON file holds each lane's baseline count and lane
+  source run, the lanes each pipeline runs, each pipeline's check source
+  run, every baseline check with where it ran and any not-run marker, and
+  the `runtime-pin-guard.yml` run (PP-1051 "Where and how"). PP-1027
+  records the real baseline with that generator. Both leave checking
+  later runs against the inventory to this item.
 - PP-1020's CI timing tool (`tasks/shared/ci_timing/`, `measure:ci-run`,
   `measure:compare-ci`; see `tasks/README.md` "CI timing") saves a copy of
   each run attempt and rebuilds a versioned record from it. Per job, the
@@ -123,21 +136,23 @@ The user decided on 2026-12-21:
 ### The unit the coverage check judges
 
 - A **baseline reference** is one baseline test on one OS: its leaf, that
-  OS and its identity, as PP-1027 defines it. A test that ran on ubuntu
+  OS and its identity, as PP-1051 defines it. A test that ran on ubuntu
   and macOS has two references. The coverage check judges, reports and maps each
-  reference on its own, and the ledger names references in the
-  inventory's reference form.
+  reference on its own, and it and the ledger name references by
+  PP-1051's reference text form.
 - A **baseline check** is one non-test check the inventory lists. It is
-  identified by its OS and either a mise task name, as a record's job
-  `tasks` name it, or, for a step that runs no mise task, the step's
-  command as the record names it. `test:*` leaves are lanes, never
-  checks. The job that runs a check is reported but not matched, since
-  splitting or merging jobs is not a gate change.
+  keyed, as PP-1051 keys it, by its OS and either a mise task name, as a
+  record's job `tasks` name it, or, for a step that runs no mise task,
+  the step's command as the record names it, and named by PP-1051's check
+  key text form. `test:*` tasks are lanes, never checks. The jobs that
+  run a check are reported but are outside its key and not matched,
+  since splitting or merging jobs is not a gate change.
 - **Counted runs.** A commit **contains** the baseline commit when the baseline
   commit is its ancestor or itself. A **counted pipeline run** is a qualifying
   pull-request or `main` run whose commit contains the baseline commit, since
   earlier runs cannot show what later changes did. A run of a scheduled
-  workflow, which the tool never qualifies, is a **counted scheduled run for a
+  workflow, scheduled or by `workflow_dispatch`, which the tool never
+  qualifies, is a **counted scheduled run for a
   baseline check** when its commit contains the baseline commit and the job that
   runs that baseline check completed, whatever its conclusion, since a
   time-driven check may fail on its own; so one scheduled run can count for some
@@ -147,6 +162,14 @@ The user decided on 2026-12-21:
   naming each baseline check it does not count for and the job that did not
   complete, or whose completion is recorded as not reported. A run whose commit
   the repository does not hold is listed apart with that reason.
+- **The inventory's source runs.** Each of the inventory's source runs
+  counts, whether or not its commit contains the baseline commit, for
+  what the inventory takes from it, since the baseline was read from it:
+  a lane source run for its lanes' references and counts, a pipeline's
+  check source run or a run a check is listed with for those checks, and
+  the `runtime-pin-guard.yml` run, when the job running a check
+  completed, for its checks. For anything else it counts only under the
+  rules above.
 - **Readings not reported.** A lane's count is the record's lane `count`: the
   runner's reported count, or, where the runner reports none, the number of
   identities the lane names. Where the two disagree, the tool records the lane's
@@ -162,10 +185,15 @@ The user decided on 2026-12-21:
 
 ### What the coverage check reads
 
-- PP-1027's committed inventory, in machine-readable form: its baseline
-  references; each lane's baseline count; the lanes each pipeline runs,
-  per OS; and its checks, with their OS, mise task or command, the
-  pipelines or workflow each runs in, and any marked as not run.
+- PP-1027's committed `PP-1014-baseline-inventory.json`, read only
+  through PP-1051's shared inventory module, never parsed on its own: the
+  baseline commit and runs; its baseline references, each with the run
+  it was taken from; each lane's baseline count and lane source run; the
+  lanes each pipeline runs, per OS, marking any only some of its runs
+  ran; each pipeline's check source run and the `runtime-pin-guard.yml`
+  run; and its baseline checks, by key, with the pipelines and scheduled
+  workflows each ran in, the jobs that ran it, and any not-run marker
+  with its reason, which means the check is not expected to run.
 - The records of a named set of run attempts, given as
   `<run-id>/<attempt>` arguments in `measure:ci-run`'s form. They may be
   pull-request runs, `main` runs, runs of scheduled workflows, or any
@@ -200,7 +228,8 @@ This item extends the template in
 `meta/measurements/PP-1014-experiment-ledger.md` and its test. The
 template keeps **Gate** and **Replaced by**, and replaces the free-text
 **Baseline tests its replacements cover** with these fields, each a list
-with one item per line, every reference in the inventory's reference form.
+with one item per line, every reference in PP-1051's reference text form
+and every check in its check key text form.
 Beside each field the template states the field's item syntax and gives
 one example item; this item's plan fixes the syntax, and this item's
 first merge delivers the extended template and its test, ahead of the
@@ -269,22 +298,19 @@ or a replacement without its leaf, OS or identity.
 - **Lane counts.** Each lane's count in each counted pipeline run is
   compared with
   its expected count for that run's pipeline. The expected count is the
-  baseline count, the lane's count in the baseline `main` run as PP-1027
-  records it, less every reference in the lane that a gate-change entry
+  baseline count, the lane's count in its lane source run as the
+  inventory records it, less every reference in the lane that a gate-change entry
   removes from or replaces in that pipeline, or that `--removed`
   accounts for; plus every distinct replacement identity that gate-change
   entries map into the lane for that pipeline and that is not itself a
-  baseline reference.
-  For a lane only pull-request runs ran at the baseline, the baseline
-  count is its count in that lane's **baseline pull-request run**: the
-  pull-request run, one per such lane, that the amended PP-1027 names
-  for it (see Open Questions). A `--renamed` reference is
+  baseline reference. A `--renamed` reference is
   not subtracted, since the renamed test
   still runs and still counts, so a rename that in fact removed a test
   shows as a fallen count. A lane the pipeline ran at the baseline that
   the run did not run counts zero, unless a gate-change entry lists it
   under "Lanes removed from a pipeline" for that pipeline. A lane listed
-  `every run` is not compared in that pipeline; a lane listed `some runs`
+  `every run` is not compared in that pipeline; a lane listed `some runs`,
+  or one the inventory marks as run by only some of that pipeline's runs,
   is compared in each run of that pipeline that ran it. A lane whose
   count is below its expected count is reported with the lane, its OS,
   the run and both counts.
@@ -299,8 +325,9 @@ or a replacement without its leaf, OS or identity.
   destination's OS; otherwise it is missing, naming each destination
   where it was not found. A move to "a schedule plus `main`" thus needs
   both. A check
-  the inventory marks as not run is reported as not run at the baseline
-  and never as missing. A scheduled-workflow check with no counted
+  the inventory marks as not run is not expected to run: it is reported
+  as not run at the baseline, with the marker's reason, and never as
+  missing. A scheduled-workflow check with no counted
   scheduled run for it in the set is missing, with that reason.
 
 ### How it is run
@@ -337,7 +364,8 @@ or a replacement without its leaf, OS or identity.
 
 ### Out of scope
 
-- Recording the baseline inventory, which PP-1027 does.
+- Building the inventory model and generator, which PP-1051 does, and
+  recording the baseline inventory, which PP-1027 does with them.
 - Deciding or recording gate changes, which each gate-change item does in
   the ledger for the user's decision.
 - Running the coverage check in CI; it stays operator-run, like the rest of the
@@ -353,18 +381,16 @@ documentation and registration.
 
 - [ ] With the saved copies of the runs below present, or their logs
       still served by GitHub, given PP-1027's baseline inventory and the
-      records of runs named by `<run-id>/<attempt>` when the criterion is
-      shown: the baseline `main` run; a run of the scheduled workflow on
-      a commit containing the baseline commit, counted for every
-      scheduled-workflow check; and, if the inventory lists any lane or
-      check that only pull-request runs ran, a counted pull-request run
-      whose branch is based on the baseline commit and changes no test or
-      check; when the coverage check runs, then it lists no missing
-      reference, no missing check and no fallen lane count, lists each
-      check marked as not run as such, and exits 0. This criterion shows
-      the wiring to real data; the fixture criteria show the judgement.
-      Run with no path arguments, the coverage check reads the committed
-      inventory and ledger.
+      records of the inventory's source runs, named by
+      `<run-id>/<attempt>`: the baseline `main` run, every other lane
+      source run, each pipeline's check source run, every other run the
+      inventory lists a check with, and the `runtime-pin-guard.yml` run;
+      when the coverage check runs, then it lists no missing reference, no
+      missing check and no fallen lane count, lists each check marked as
+      not run as not run at the baseline, and exits 0. This criterion
+      shows the wiring to real data; the fixture criteria show the
+      judgement. Run with no path arguments, the coverage check reads the
+      committed inventory and ledger.
 - [ ] Given a fixture run set in which every baseline reference, check
       and lane either still runs or is accounted for, by every kind of
       accounting, then the coverage check reports nothing missing or fallen and
@@ -384,9 +410,19 @@ documentation and registration.
       a step whose command is recorded as not reported, then no baseline
       check identified by that command is found in that run.
 - [ ] Given a scheduled run whose commit does not contain the baseline
-      commit, then it is listed apart and accounts for no baseline check.
+      commit and that is not the inventory's `runtime-pin-guard.yml`
+      run, then it is listed apart and accounts for no baseline check;
+      given that run, a `workflow_dispatch` run, then it counts for the
+      checks whose job completed in it.
 - [ ] Given a pipeline run whose commit does not contain the baseline
-      commit, then it is listed apart and nothing in it is found.
+      commit and that is not one of the inventory's source runs, then it
+      is listed apart and nothing in it is found. Given a lane source run
+      whose commit does not contain the baseline commit, then its lanes'
+      references are found in it and their counts compared, and nothing
+      else in it is found; given a pipeline's check source run whose
+      commit does not contain the baseline commit, then the checks the
+      inventory takes from it are found in it, and no reference or lane
+      count is.
 - [ ] Given a baseline test that ran on macOS and is found only on ubuntu
       in the set, then its macOS reference is reported missing, unless a
       gate-change entry removes or replaces it in every pipeline, or a
@@ -440,8 +476,8 @@ documentation and registration.
       replacement identity into the lane, it is added once; given a
       replacement that is itself a baseline reference, it is not added.
       Given a lane the inventory lists for pull requests only, with
-      baseline count N, a counted pull-request run counting N-1 is listed
-      as fallen.
+      baseline count N from its lane source run, a counted pull-request
+      run counting N-1 is listed as fallen.
 - [ ] Given a pull-request run that did not run a lane the pull-request
       pipeline ran at the baseline, then the lane is reported at count
       zero, unless a gate-change entry lists the lane under "Lanes removed
@@ -449,7 +485,9 @@ documentation and registration.
       runs`, a pull-request run that did not run it is not listed, and
       one that ran it with a count below its expected count is. Given the
       lane listed `every run`, a pull-request run that ran it with a lower
-      count is not listed.
+      count is not listed. Given a lane the inventory marks as run by only
+      some pull-request runs, a pull-request run that did not run it is
+      not listed.
 - [ ] Given a baseline check that no counted run of its pipelines or
       workflow ran on its OS, with no gate change, then it is reported
       missing. Given an entry removing it from everywhere it ran, then it
@@ -460,7 +498,8 @@ documentation and registration.
       it is accounted for when a counted run of that workflow ran it, and
       otherwise reported missing, naming where it was expected. Given a
       check the inventory marks as not run and no run in the set runs it,
-      then it is reported as not run at the baseline. Given a baseline
+      then it is reported as not run at the baseline, with the marker's
+      reason, and not as missing. Given a baseline
       check whose mise task now runs in a differently named job on the
       same OS, then it still runs, naming the new job; given a check with
       no mise task, then it is matched by its step command, and is
@@ -476,7 +515,9 @@ documentation and registration.
       names the entry and the field. Given a ledger whose only gate-change
       entry is the example extracted, at test time, from the committed
       ledger's "Gate change" template, over a fixture inventory holding its
-      references and checks, then every field parses.
+      references and checks, then every field parses. The fixture
+      inventories are written and read, and the entries' references and
+      check keys parsed, through PP-1051's shared inventory module.
 - [ ] The coverage check exits non-zero for each missing reference or check,
       fallen lane count, malformed gate-change entry, and run missing its
       saved copy under `--offline`; a run set whose only other outcomes
@@ -525,25 +566,12 @@ documentation and registration.
 
 ## Open Questions
 
-- **PP-1027's machine-readable output.** This item reads, in
-  machine-readable form, each lane's baseline count, the lanes each
-  pipeline runs per OS, and the checks, each check at this item's unit:
-  one per OS per mise task, or per step command where no task runs, not
-  per job. For a lane only pull-request runs ran at the baseline, it also
-  reads that lane's count and references, from a baseline pull-request
-  run. PP-1027 as drafted commits only the baseline tests from the `main`
-  run machine-readably, the rest in its index document, and still lists
-  no open question. PP-1027 is to be amended, with a criterion, before
-  its runs are recorded, and its description of this item updated to
-  cover checks; whoever coordinates PP-1014's children for the user (the
-  **coordinator**) owns that amendment. The question is resolved when
-  PP-1027's criteria name the file and fields for these data. Until
-  then, this item is blocked on the format, not only on the recorded
-  inventory. If PP-1027 records first, the coordinator reopens PP-1027
-  to extend its regeneration command, which rebuilds the inventory from
-  the saved copies, to emit these data, while the copies are saved
-  locally or GitHub still serves the logs, about 90 days after the
-  earliest baseline run, or once PP-1029 preserves the copies.
+None is open. The question on PP-1027's machine-readable output, which
+this item needed at its unit (each lane's baseline count, the lanes each
+pipeline runs per OS, and checks keyed per OS per mise task or step
+command, not per job, pull-request-only lanes included), is answered by
+PP-1051's "Where and how" and its criteria on
+`PP-1014-baseline-inventory.json`.
 
 The user settled the item's placement and the removal rule on
 2026-12-21. The two scope calls made in drafting, extending the ledger's
@@ -553,12 +581,16 @@ reference are settled in Requirements.
 
 ## Dependencies
 
-- Blocked by: PP-1027, the baseline inventory the coverage check reads,
-  in the amended format above; PP-1020, done, the CI timing tool whose
-  records it reads. Work against fixtures may start once PP-1027's
-  criteria name the file and fields, the event that resolves the open
-  question; only the first acceptance criterion needs the recorded
-  inventory.
+- Blocked by: PP-1051, the shared inventory module and generator, through
+  which the coverage check reads `PP-1014-baseline-inventory.json`, names
+  tests by the reference text form and keys checks by OS and mise task
+  or step command, with jobs reported but outside the key; this item's
+  build waits only on PP-1051's merge. PP-1027, the recorded baseline
+  inventory, which only the first acceptance criterion, acceptance
+  against the real baseline, waits on. PP-1020, done, the CI timing tool
+  whose records it reads.
+- Depends on PP-1050's qualification of `main` runs on their prerelease
+  (see Context), through the recorded qualification it relies on.
 - Blocks: the first gate changes to merge, PP-1022 and PP-1024's gate
   change moving policy checks to a schedule plus `main` (not its flake
   fixes); and PP-1018 and PP-1031, whose evidence cases need its full
@@ -569,7 +601,8 @@ reference are settled in Requirements.
   and PP-1030 if they change a lane or the step command of a check that
   runs no mise task, and any gate change the stage loops propose (see
   Coordination actions).
-- The inventory's reference form, the CI timing tool's identity rule in
+- PP-1051's shared inventory module, with its reference and check key
+  text forms, the CI timing tool's identity rule in
   `lanes.py`, and its record fields (each job's `os`, `tasks`, `steps`
   and `lanes`, their not-reported reasons, and the run's
   `qualification`) are a shared contract: a change to either side needs
@@ -593,12 +626,12 @@ reference are settled in Requirements.
   the coverage check, as `measure:ci-run`'s `--copies` is, or
   re-fetches while GitHub still serves the logs, so it is to be shown
   within about 90 days of the earliest baseline run unless PP-1029
-  preserves the copies. Its pull-request run, if one is needed, is pushed
-  for the purpose within that window.
+  preserves the copies.
 
 ### Coordination actions
 
-The coordinator is to make these notes in other items, which this item
+Whoever coordinates PP-1014's children for the user (the
+**coordinator**) is to make these notes in other items, which this item
 may not edit; each is done when the named item carries the note.
 
 - **PP-1015**: this item owns the "Gate change" template's fields and
@@ -612,12 +645,6 @@ may not edit; each is done when the named item carries the note.
   and this item as depending on it.
 - **PP-1035, PP-1040**: either becomes blocked by this item if its
   refinement skips tests on `main` or changes test identities.
-- **PP-1027**: the amendment in Open Questions, done when PP-1027's criteria
-  name the file and fields for these data, its pull-request-only lanes' baseline
-  pull-request runs, and its description of this item covers checks; before its
-  runs are recorded; and its list of tooling and precondition children that are
-  not improvements names this item, so this item's first merge may land inside
-  the baseline window.
 - **PP-1024**: when it is split, this item's block moves to the gate
   change only.
 - **PP-1021, PP-1030**: changing a lane, or the step command of a check
@@ -629,7 +656,7 @@ may not edit; each is done when the named item carries the note.
 
 ## Assumptions
 
-- PP-1027's references and each record's lane identities use the same
+- The inventory's references and each record's lane identities use the same
   identity rule, so a baseline reference can be matched to a record's
   identity without translation.
 - Fetching what a copy lacks uses the CI timing tool's `gh` login and
@@ -684,7 +711,10 @@ may not edit; each is done when the named item carries the note.
 ## References
 
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
-- Related: PP-1027 (`meta/work/PP-1027-record-the-ci-baseline-inventory.md`),
+- Related: PP-1051
+  (`meta/work/PP-1051-build-the-baseline-inventory-model-and-generator.md`,
+  "Where and how"),
+  PP-1027 (`meta/work/PP-1027-record-the-ci-baseline-inventory.md`),
   PP-1020 (`tasks/shared/ci_timing/`, `tasks/README.md` "CI timing"),
   PP-1015 (`meta/measurements/PP-1014-experiment-ledger.md`,
   `tests/unit/tasks/test_experiment_ledger.py`), PP-1029, PP-1022,
