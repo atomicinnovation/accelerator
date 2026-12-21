@@ -410,6 +410,8 @@ harness. The harness in turn needs a writable cache.
 - PP-1029: Read the reference runs' logs into tool records, or
   archive them under `meta/`, before the earliest expires in mid-February
   2027.
+- PP-1050: Qualify a `main` run on its prerelease, not on its release
+  approval, before the baseline inventory gathers its `main` runs.
 - PP-1027: Record the baseline inventory with it before any
   improvement other than [1] and [2] merges.
 - PP-1015: Build the experiment harness, its guard test and its
