@@ -282,10 +282,11 @@ Unchanged:
 - `tasks/shared/ci_timing/run_copy.py`: D81's re-fetch, which replaces a
   marked copy whole once its run completes.
 - D83's required-job rule is left as it is.
-- `critical_path_record` keeps its own test for the main path, on the
-  listed prerelease job. Bringing it into line with this item's
-  definition of a `main` run is out of scope: a `main` run missing its
-  prerelease never qualifies, whichever path its record reports.
+- `Workflow.main_run_prerelease` decides whether a run is a `main` run
+  for both qualification and `critical_path_record`; the critical path
+  still needs the prerelease in the listing to report a main path, and a
+  `main` run missing its prerelease never qualifies, whichever path its
+  record reports.
 
 ## Drafting Notes
 

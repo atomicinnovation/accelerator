@@ -13,6 +13,7 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     Reading,
     Reported,
+    RunEvent,
 )
 
 REQUIRED_CHECKS_GATE = "CI passed"
@@ -224,6 +225,11 @@ class Workflow:
 
     def prerelease(self) -> WorkflowJob | None:
         return self._job_keyed(PRERELEASE_JOB)
+
+    def main_run_prerelease(self, event: RunEvent) -> WorkflowJob | None:
+        if event is not RunEvent.PUSH:
+            return None
+        return self.prerelease()
 
     def needs_closure(self, job: WorkflowJob) -> frozenset[str]:
         closure: set[str] = set()

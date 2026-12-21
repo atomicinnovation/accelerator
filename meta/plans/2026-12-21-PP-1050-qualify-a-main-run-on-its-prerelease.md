@@ -767,6 +767,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   — `def test_the_main_workflow_gate_needs_only_jobs_the_prerelease_needs(`
 - **Pinned by**: the same test, against the live `.github/workflows/main.yml`
 
+### D7: The workflow alone decides whether a run is a `main` run
+
+- **Decided in**: PR #321 review (the coordinator's decision)
+- **Status**: active; supersedes the plan's "Not changing
+  `critical_path_record`'s main-path test"
+- **Alternatives**:
+  - keep two tests, `merge_target_of`'s (event and workflow definition)
+    and `critical_path_record`'s (raw `"push"` string and the listed
+    prerelease)
+  - build a run-kind value once in `read_run` and pass it to both
+- **Why**: a change such as PP-1026 splitting the prerelease could update
+  one test and not the other, so a record would describe a main path but
+  be qualified by the whole-run rule, or the reverse.
+  `Workflow.main_run_prerelease(event)` answers for both, and the job
+  graph only looks the answer up in the listing. A run whose prerelease is
+  defined but not listed keeps its workflow path, exactly as before, so no
+  record changes.
+- **Cost**: the job graph now holds the workflow, and parses the attempt's
+  event into a `RunEvent`, refusing an event it does not know.
+- **Enforced at**: `tasks/shared/ci_timing/workflow.py` —
+  `def main_run_prerelease(self, event: RunEvent) -> WorkflowJob | None:`
+- **Pinned by**: `test_workflow.py::test_a_push_run_of_a_workflow_with_a_prerelease_is_a_main_run`,
+  `test_workflow.py::test_a_run_not_pushed_is_not_a_main_run`,
+  `test_job_graph.py::TestAMainRun`
+
 ## References
 
 - Work item: `meta/work/PP-1050-qualify-a-main-run-on-its-prerelease-not-on-its-release.md`

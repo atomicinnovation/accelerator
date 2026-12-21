@@ -15,6 +15,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     Reported,
+    RunEvent,
 )
 from tasks.shared.ci_timing.workflow import MappedStep, Workflow
 
@@ -302,3 +303,24 @@ def test_a_needs_closure_holds_the_job_and_every_job_it_needs_transitively():
 
 def test_a_workflow_that_defines_no_prerelease_has_none(workflow):
     assert workflow.prerelease() is None
+
+
+def test_a_push_run_of_a_workflow_with_a_prerelease_is_a_main_run():
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+
+    assert workflow.main_run_prerelease(RunEvent.PUSH) == workflow.prerelease()
+
+
+@pytest.mark.parametrize(
+    "event", [RunEvent.PULL_REQUEST, RunEvent.WORKFLOW_DISPATCH]
+)
+def test_a_run_not_pushed_is_not_a_main_run(event):
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+
+    assert workflow.main_run_prerelease(event) is None
+
+
+def test_a_push_run_of_a_workflow_with_no_prerelease_is_not_a_main_run(
+    workflow,
+):
+    assert workflow.main_run_prerelease(RunEvent.PUSH) is None

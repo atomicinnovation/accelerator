@@ -62,9 +62,7 @@ def required_jobs(
 def merge_target_of(
     workflow: Workflow, event: RunEvent, api_names: Iterable[str]
 ) -> MergeTarget | None:
-    if event is not RunEvent.PUSH:
-        return None
-    if (prerelease := workflow.prerelease()) is None:
+    if (prerelease := workflow.main_run_prerelease(event)) is None:
         return None
     gate = workflow.required_checks_gate()
     judged_keys = workflow.needs_closure(prerelease).union(
