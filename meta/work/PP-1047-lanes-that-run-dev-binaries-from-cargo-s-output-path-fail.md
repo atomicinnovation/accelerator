@@ -238,12 +238,16 @@ The fix:
       `accelerator-research`), and with the
       test unsetting the relevant override variables first, when a new test
       calls that reader's named lookup, then the returned path is outside
-      `cli/target/`, is byte-identical to cargo's output for that binary, and
-      has its executable bit set. Before the fix, each of these tests fails on
-      that path assertion.
-      *Evidence*: `assert_claimed_copy_of` (`tests/support/claimed_copies.py`)
-      in `test_without_an_override_the_guard_is_a_claimed_copy` (both research
-      modules), `test_the_launcher_is_a_claimed_copy` and
+      `cli/target/`, is byte-identical to what it copied from cargo's output
+      path for that binary, and has its executable bit set. Before the fix,
+      each of these tests fails on that path assertion.
+      *Evidence*: `assert_claimed_copy_of` (`tests/support/claimed_copies.py`,
+      which checks a claim against the source and digest recorded when it was
+      copied, so a later relink of cargo's output cannot fail it; pinned by
+      `tests/unit/tasks/test_claimed_copies.py`) in
+      `test_without_an_override_the_guard_is_a_claimed_copy` (the research
+      suites' shared `research_guard()`),
+      `test_the_launcher_is_a_claimed_copy` and
       `test_the_research_guard_is_a_claimed_copy` (hooks),
       `test_without_an_override_the_launcher_is_a_claimed_copy` (conformance),
       `test_the_overlay_hands_over_claimed_copies_of_the_dev_build`,
@@ -256,7 +260,13 @@ The fix:
       split into segments (`"cli" / "target" / "debug" / …`), an
       `os.path.join` call, an f-string, and any of these rooted at a local
       alias (`repo = repo_root()`), and a `Toolchain.debug(...)` call given a
-      repository root name or its alias. It reports none of them when given
+      repository root name or its alias. It also reports a path into
+      `cli/target/debug/` whose binary name is known only at run time
+      (`LAUNCHER.name`, `{binary}`, a variable), roots reached from
+      `Path(__file__)` through `.parents[n]` or `.parent`, the `Path(...)`,
+      `.joinpath(...)` and string-concatenation forms, and annotated aliases;
+      a name rebound to something other than a root stops counting as one.
+      It reports none of them when given
       the nominal path `tests/support/artefacts.py` or a path under
       `tests/unit/tasks/fixtures/`. It reports none with any other root:
       `tmp_path`, a function parameter such as `root`, or a `/workspace/`
@@ -267,7 +277,7 @@ The fix:
       *Evidence*: `tests/unit/tasks/test_cargo_output_readers.py`
       (`test_every_form_of_cargos_output_path_is_reported_once_at_its_line`,
       `test_the_claim_helpers_and_guard_fixtures_are_exempt`,
-      `test_paths_rooted_elsewhere_or_not_wholly_constant_are_not_readers`,
+      `test_paths_rooted_elsewhere_or_rebound_away_are_not_readers`,
       `test_a_binary_outside_the_dev_build_is_not_a_reader`,
       `test_the_dev_build_decides_which_binaries_are_readers`), fixtures under
       `tests/unit/tasks/fixtures/cargo-output-readers/`.
@@ -439,10 +449,14 @@ without waiting for them.
   copy-and-retry logic with the pytest helpers, so both sides keep one
   definition of the gap. The claimed copy must live for the whole child
   process, so its directory must outlive the `context.run` call.
-- `claim_task_built` names copies `task-built-<bin>` so that it does not
-  replace `build_launcher()`'s memoised `accelerator` claim. Migrated readers
-  should use `claim_task_built`, not `claim_artefact`, for binaries that
-  `build:cli:dev` produced.
+- `claim_task_built` and `claim_artefact` each copy a binary into a
+  directory of its own in a `ClaimedBinaries` store, so no claim replaces
+  another of the same name, `build_launcher()`'s memoised `accelerator`
+  included. Migrated readers should use `claim_task_built`, not
+  `claim_artefact`, for binaries that `build:cli:dev` produced.
+- The guard exempts the two claim helpers, `tests/support/artefacts.py` and
+  `tests/support/claimed_copies.py`, and its own fixtures under
+  `tests/unit/tasks/fixtures/`.
 - Removing the `cargo build` calls from the entrypoint and skill-invocation
   lanes would stop those two lanes opening the gap. It would not protect
   against the next lane that builds, so claiming stays the fix.
@@ -517,6 +531,14 @@ without waiting for them.
   race (plan decision D19's recorded cost).
 - A task process killed by a signal leaves its claimed copies in the
   temporary directory, as the pytest-side claims already do.
+- Moving the operator evals onto claimed copies needs more than
+  `Toolchain.resolved`: `session_env()` exports the launcher as
+  `ACCELERATOR_LAUNCHER_BIN`, and `bin/accelerator`'s `dev_launcher_contained`
+  refuses any launcher outside `<plugin root>/cli/target/`, where a claimed
+  copy never is. The bootstrap's containment rule must change first, or a
+  session started through the bootstrap fails with
+  "ACCELERATOR_LAUNCHER_BIN refused". Nothing runs that way today:
+  `test_reference_corpus` runs `toolchain.launcher` directly.
 
 ## References
 

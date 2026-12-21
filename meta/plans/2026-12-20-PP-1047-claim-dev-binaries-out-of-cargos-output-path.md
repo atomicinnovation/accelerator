@@ -767,7 +767,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the pytest helpers depend on a build-system module for their core.
 - **Enforced at**:
   - `tasks/shared/dev_binary_claims.py` — `def copy_through_uplift_gap(`
-  - `tests/support/artefacts.py` — `built, Path(_ARTEFACTS.name) / built.name, timeout=timeout`
+  - `tests/support/artefacts.py` — `return _ARTEFACTS.claim_built(built, timeout=timeout)`
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_absent_for_a_moment_is_still_copied`
   - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_never_built_is_reported_once_the_timeout_passes`
@@ -783,7 +783,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   separate subdirectories keep two target directories with one basename
   apart; a lazy store means importing `tasks` creates no directory.
 - **Cost**: a binary rebuilt mid-process is not seen until the next process.
-- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `key = (target_dir, binary)`
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `if built not in self._claimed:`
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimedBinaries::test_a_binary_is_copied_once_however_often_it_is_claimed`
   - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimedBinaries::test_target_directories_sharing_a_basename_never_share_a_claim`
@@ -885,7 +885,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the uses of a bound name are not listed; a reviewer migrating a
   reader finds them from its binding.
 - **Enforced at**:
-  - `tests/unit/tasks/cargo_output_readers.py` — `self._is_a_dev_build_binary(_constructed_path(node, aliases))`
+  - `tests/unit/tasks/cargo_output_readers.py` — `or self._may_be_a_dev_build_binary(_constructed_path(node, aliases))`
   - `tests/unit/tasks/cargo_output_readers.py` — `case ast.expr() if self._is_reader(node, aliases):`
 - **Pinned by**:
   - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
@@ -902,7 +902,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the guard carries a small scope model.
 - **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `def _without_parameters(`
 - **Pinned by**:
-  - `tests/unit/tasks/test_cargo_output_readers.py::test_paths_rooted_elsewhere_or_not_wholly_constant_are_not_readers`
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_paths_rooted_elsewhere_or_rebound_away_are_not_readers`
   - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
 
 ### D12: Roots are recognised as attributes too, and `Toolchain.debug` by keyword
@@ -941,7 +941,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   with one "not built: " line before the suite starts.
 - **Cost**: each task process copies the launcher (and the corpus binary when
   asked) once.
-- **Enforced at**: `tasks/test/helpers.py` — `"accelerator", override="ACCELERATOR_BIN", claim=claim_or_exit`
+- **Enforced at**: `tasks/test/helpers.py` — `claim: Callable[[str], Path] = claim_or_exit,`
 - **Pinned by**:
   - `tests/integration/conformance/test_claimed_binaries.py::test_the_overlay_hands_over_claimed_copies_of_the_dev_build`
   - `tests/unit/tasks/test_accelerator_env.py::test_the_overlay_hands_over_overridden_binaries_without_claiming`
@@ -987,12 +987,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: each pytest process copies the research guard or the work binary
   once.
 - **Enforced at**:
-  - `tests/integration/research/test_lexer_differential.py` — `"accelerator-research", override="ACCELERATOR_RESEARCH_BIN"`
-  - `tests/integration/research/test_profile_invocations.py` — `"accelerator-research", override="ACCELERATOR_RESEARCH_BIN"`
+  - `tests/support/artefacts.py` — `"accelerator-research", override="ACCELERATOR_RESEARCH_BIN"`
   - `tests/integration/evals/test_work_skill_eval_contract.py` — `"accelerator-work", override="ACCELERATOR_WORK_BIN"`
 - **Pinned by**:
-  - `tests/integration/research/test_lexer_differential.py::test_without_an_override_the_guard_is_a_claimed_copy`
-  - `tests/integration/research/test_lexer_differential.py::test_an_overridden_guard_is_used_without_claiming`
   - `tests/integration/research/test_profile_invocations.py::test_without_an_override_the_guard_is_a_claimed_copy`
   - `tests/integration/research/test_profile_invocations.py::test_an_overridden_guard_is_used_without_claiming`
   - `tests/integration/evals/test_work_skill_eval_contract.py::test_without_an_override_the_work_binary_is_a_claimed_copy`
@@ -1068,3 +1065,121 @@ append-only; a changed decision is a new entry that supersedes the old.
   become a claim helper and join the exempt paths.
 - **Enforced at**: `tests/unit/tasks/test_cargo_output_readers.py` — `assert cargo_output_readers_in(REPO_ROOT) == []`
 - **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_the_tree_holds_no_reader_of_cargos_output_path`
+
+### D23: The guard fails closed on a binary name known only at run time
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: report only a literal dev-build name, as D10's rules did
+- **Why**: the readers this tree actually had built the name at run time
+  (`CLI_TARGET_DIR / "debug" / LAUNCHER.name`, a loop over binary names), so
+  a literal-only guard would stay green while one came back.
+- **Cost**: a rooted path into `cli/target/debug/` naming a non-dev binary
+  through a variable is reported too, and must be written as a literal or
+  claimed.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `and (binary in self._dev_build_names or _RUNTIME_VALUE in binary)`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D24: A run-time segment before `target/debug` keeps a path out of scope
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: report any path whose last directories are
+  `target/debug`, whatever precedes them
+- **Why**: `REPO_ROOT / workspace / "cli/target/debug/…"` names some other
+  checkout's output, not this one's.
+- **Cost**: a path that reaches this checkout's output through a run-time
+  segment is not reported.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `and not any(_RUNTIME_VALUE in segment for segment in directory)`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_paths_rooted_elsewhere_or_rebound_away_are_not_readers`
+
+### D25: Roots are recognised by structure from `__file__`, and pathlib forms unwrapped
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: extend the list of root names
+- **Why**: `Path(__file__).resolve().parents[n]` is how most suites find the
+  repository, and its alias names vary; resolving it against the scanned
+  module's own path needs no list. `Path(...)`, `.joinpath(...)`, `str(...)`
+  and concatenation spell the same paths.
+- **Cost**: a root reached any other way (`os.path.dirname(__file__)`) is
+  still missed.
+- **Enforced at**:
+  - `tests/unit/tasks/cargo_output_readers.py` — `module.body, _aliases_in(module.body, {_THIS_MODULE: path})`
+  - `tests/unit/tasks/cargo_output_readers.py` — `def _converted_or_ascended_path(`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D26: A rebinding drops an alias only for what follows it in the same block
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - never drop an alias (the old rule)
+  - let the last binding in the scope decide for every use
+- **Why**: `root = tmp_path` must stop `root` counting as the repository,
+  but a root bound on one branch of an `if`, or later in a loop, must still
+  count where it may reach; failing closed there costs only a rare false
+  report.
+- **Cost**: a name rooted on one branch is treated as rooted after the
+  branch even where the other branch rebinds it.
+- **Enforced at**:
+  - `tests/unit/tasks/cargo_output_readers.py` — `aliases = _rebound_by(statement, aliases)`
+  - `tests/unit/tasks/cargo_output_readers.py` — `aliases = _aliases_in([statement], aliases)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_paths_rooted_elsewhere_or_rebound_away_are_not_readers`
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D27: A claim records its source and digest, and a claimed copy is checked against them
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: compare the claim with a fresh copy of cargo's current
+  output
+- **Why**: a claim is cached for the process, so cargo may relink its output
+  with other bytes before the check runs; comparing with the record taken at
+  copy time cannot fail that way, and still catches a claim of the wrong
+  binary or one changed since.
+- **Cost**: each claim hashes the copy once, and a copy made in another
+  process cannot be checked.
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `_PROVENANCE[claimed] = Provenance(built, digest_of(claimed))`
+- **Pinned by**:
+  - `tests/unit/tasks/test_claimed_copies.py::test_a_claim_still_holds_after_cargo_relinks_its_output`
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_copy_records_where_it_came_from_and_what_it_held`
+
+### D28: `claim_artefact` claims through a `ClaimedBinaries` store
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: one shared flat directory, overwritten on each claim
+- **Why**: a flat directory let a later claim of the same name replace a
+  binary another module was running.
+- **Cost**: none beyond one directory per claim.
+- **Enforced at**: `tests/support/artefacts.py` — `_ARTEFACTS = ClaimedBinaries("accelerator-artefacts-")`
+- **Pinned by**: `tests/unit/tasks/test_artefacts.py::test_artefacts_sharing_a_name_are_claimed_without_overwriting_each_other`
+
+### D29: The overlay takes its claim as a parameter
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: a target-directory parameter, or patching the module
+- **Why**: a unit test can then run the real task-side claim against a
+  temporary target directory, so the claiming branch and its exit are tested
+  while the lane-wide stub stays.
+- **Cost**: one parameter only tests pass.
+- **Enforced at**: `tasks/test/helpers.py` — `claim: Callable[[str], Path] = claim_or_exit,`
+- **Pinned by**:
+  - `tests/unit/tasks/test_accelerator_env.py::test_the_corpus_binary_is_claimed_only_when_asked_for`
+  - `tests/unit/tasks/test_accelerator_env.py::test_a_launcher_never_built_exits_naming_cargos_output_path`
+
+### D30: The research suites share one `research_guard()`
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: give each dev-build binary its override variable on the
+  binary model and move every named lookup into `tests/support/`
+- **Why**: the two research modules held identical lookups and identical
+  override tests; one shared lookup is tested once. The wider move would
+  touch `Toolchain.session_env` and every suite for no behaviour change.
+- **Cost**: the binary-to-override mapping is still written in each suite.
+- **Enforced at**: `tests/support/artefacts.py` — `def research_guard() -> Path:`
+- **Pinned by**: `tests/integration/research/test_profile_invocations.py::test_without_an_override_the_guard_is_a_claimed_copy`
