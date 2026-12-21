@@ -12,6 +12,7 @@ from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.generator import (
     CpuCountsNotReportedError,
     PublishingJobRefusedError,
+    TimeoutSetByTheJobError,
     UnsupportedCacheStepError,
     UnsupportedJobError,
     UnsupportedOsError,
@@ -93,7 +94,7 @@ def _design(
     *,
     repetitions: RepetitionRange = FIRST_FIVE,
     max_parallel: int = 2,
-    timeout_minutes: int = 60,
+    timeout_minutes: int | None = None,
 ) -> ExperimentDesign:
     return ExperimentDesign(
         branch=BRANCH,
@@ -331,21 +332,46 @@ def test_a_later_range_repeats_from_its_first_repetition():
     assert job["strategy"]["matrix"]["rep"] == [8, 9, 10, 11, 12]
 
 
-def test_a_job_keeps_mains_timeout():
+def test_a_job_keeps_mains_timeout_when_none_is_requested():
     job = _job_under_test(
-        _generated("test-visual-regression", timeout_minutes=45),
+        _generated("test-visual-regression"), "test-visual-regression"
+    )
+
+    assert job["timeout-minutes"] == 20
+
+
+def test_a_timeout_equal_to_the_jobs_own_is_accepted():
+    job = _job_under_test(
+        _generated("test-visual-regression", timeout_minutes=20),
         "test-visual-regression",
     )
 
     assert job["timeout-minutes"] == 20
 
 
-def test_a_job_without_a_timeout_takes_the_designs():
+def test_a_timeout_requested_for_a_job_that_sets_its_own_is_refused():
+    with pytest.raises(TimeoutSetByTheJobError) as refused:
+        _generated("test-visual-regression", timeout_minutes=45)
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    message = str(refused.value)
+    assert "test-visual-regression" in message
+    assert "timeout-minutes: 20" in message
+    assert "--timeout-minutes 45" in message
+
+
+def test_a_job_without_a_timeout_takes_the_one_requested():
     job = _job_under_test(
         _generated("check-cli", timeout_minutes=45), "check-cli"
     )
 
     assert job["timeout-minutes"] == 45
+
+
+def test_a_job_without_a_timeout_takes_an_hour_when_none_is_requested():
+    job = _job_under_test(_generated("check-cli"), "check-cli")
+
+    assert job["timeout-minutes"] == 60
 
 
 def test_repetitions_never_cancel_each_other_and_run_as_designed():

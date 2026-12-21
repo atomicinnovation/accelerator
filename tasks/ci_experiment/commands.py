@@ -80,7 +80,7 @@ def generate(
     first_repetition: int = 1,
     last_repetition: int = 5,
     max_parallel: int | None = None,
-    timeout_minutes: int = 60,
+    timeout_minutes: int | None = None,
 ) -> None:
     """Print an attempt's experiment workflow, offline.
 
@@ -106,7 +106,9 @@ def generate(
             max_parallel=None
             if max_parallel is None
             else _whole_number("--max-parallel", max_parallel),
-            timeout_minutes=_whole_number("--timeout-minutes", timeout_minutes),
+            timeout_minutes=None
+            if timeout_minutes is None
+            else _whole_number("--timeout-minutes", timeout_minutes),
         ),
         end="",
     )
@@ -123,7 +125,7 @@ def generate_with(
     first_repetition: int,
     last_repetition: int,
     max_parallel: int | None,
-    timeout_minutes: int,
+    timeout_minutes: int | None,
 ) -> str:
     if not oses:
         raise Exit("pass --os at least once", code=EXIT_CHANGE_REQUIRED)

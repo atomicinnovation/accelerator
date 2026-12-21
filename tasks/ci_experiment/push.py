@@ -56,7 +56,6 @@ from .vcs import AttemptBranches, AttemptCommit, PartialPushError, Revisions
 from .workflow import UnreadableWorkflowError, Workflow
 
 DEFAULT_REPETITIONS = 5
-DEFAULT_TIMEOUT_MINUTES = 60
 PIPELINE_PATH = ".github/workflows/main.yml"
 PUSH_COMMAND = "mise run ci-experiment:push --"
 
@@ -493,7 +492,7 @@ def _first_settings(
         candidate=revisions.resolve(request.candidate),
         job_id=request.job,
         oses=request.oses,
-        timeout_minutes=request.timeout_minutes or DEFAULT_TIMEOUT_MINUTES,
+        timeout_minutes=request.timeout_minutes,
         cache_policy=_cache_policy_requested(request)
         or CachePolicy.RESTORE_ONLY,
     )

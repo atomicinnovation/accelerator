@@ -21,6 +21,8 @@ WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
+DEFAULT_TIMEOUT_MINUTES = 60
+TIMEOUT_KEY = "timeout-minutes"
 
 type Rewrite = Callable[[Workflow], Workflow]
 type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
@@ -76,6 +78,15 @@ class CpuCountsNotReportedError(ChangeRequiredError):
             f"the job {job_id} does not run {REPORT_CPU_COUNTS!r}, "
             "unconditionally, straight after installing its tools, so its "
             "repetitions could not be told apart by their runners' CPU counts"
+        )
+
+
+class TimeoutSetByTheJobError(ChangeRequiredError):
+    def __init__(self, job_id: str, own: object, requested: int) -> None:
+        super().__init__(
+            f"the job {job_id} sets its own timeout-minutes: {own} in "
+            f"main.yml, which an experiment keeps; drop --timeout-minutes "
+            f"{requested}, or change the job's timeout on main first"
         )
 
 
@@ -143,6 +154,13 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
             raise UnsupportedOsError(job_id, os, oses_of(job))
     if not _reports_cpu_counts_once_its_tools_are_installed(job):
         raise CpuCountsNotReportedError(job_id)
+    _require_no_second_timeout(job, design.timeout_minutes)
+
+
+def _require_no_second_timeout(job: Job, requested: int | None) -> None:
+    own = job.definition.get(TIMEOUT_KEY)
+    if own is not None and requested is not None and own != requested:
+        raise TimeoutSetByTheJobError(job.id, own, requested)
 
 
 def _reports_cpu_counts_once_its_tools_are_installed(job: Job) -> bool:
@@ -326,9 +344,11 @@ def narrow_permissions(workflow: Workflow) -> Workflow:
     return Workflow({**document, "permissions": {}, "jobs": jobs})
 
 
-def bound_by_timeout(default_minutes: int) -> Rewrite:
+def bound_by_timeout(requested_minutes: int | None) -> Rewrite:
     def change(job: dict[str, Any]) -> None:
-        job.setdefault("timeout-minutes", default_minutes)
+        job.setdefault(
+            TIMEOUT_KEY, requested_minutes or DEFAULT_TIMEOUT_MINUTES
+        )
 
     return _rewriting_the_job(change)
 

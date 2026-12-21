@@ -26,6 +26,14 @@ def _generate(**options) -> str:
     return generate_with(MAIN, **chosen)
 
 
+def test_generate_refuses_a_timeout_for_a_job_that_sets_its_own():
+    with pytest.raises(Exit) as refused:
+        _generate(job="test-visual-regression", timeout_minutes=45)
+
+    assert refused.value.code == 1
+    assert "timeout-minutes: 20" in str(refused.value.message)
+
+
 def _strategy(text: str, job: str) -> dict:
     return Workflow.load(text).document["jobs"][job]["strategy"]
 
@@ -183,6 +191,7 @@ def _refusals() -> dict[type, object]:
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
         generator.CpuCountsNotReportedError("check-cli"),
+        generator.TimeoutSetByTheJobError("test-visual-regression", 20, 45),
         guard.GuardViolatedError(
             [
                 guard.GuardFinding(guard.GuardRule.RELEASES, "first"),

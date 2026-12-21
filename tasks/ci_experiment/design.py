@@ -19,7 +19,7 @@ class ExperimentDesign:
     oses: tuple[str, ...]
     repetitions: RepetitionRange
     max_parallel: int
-    timeout_minutes: int
+    timeout_minutes: int | None
     cache_policy: CachePolicy
 
 
@@ -36,7 +36,7 @@ class ExperimentSettings:
     candidate: str
     job_id: str
     oses: tuple[str, ...]
-    timeout_minutes: int
+    timeout_minutes: int | None
     cache_policy: CachePolicy
 
     @property

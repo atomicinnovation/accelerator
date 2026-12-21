@@ -758,6 +758,29 @@ def test_a_refused_push_names_its_cause_and_fix(
     assert world.repository.pushes == []
 
 
+def test_a_timeout_for_a_job_that_sets_its_own_refuses_the_first_push(world):
+    refusal = _refusal(
+        _first_push(job="test-visual-regression", timeout_minutes=45), world
+    )
+
+    assert refusal.code == 1
+    assert "timeout-minutes: 20" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_a_top_up_of_a_job_with_its_own_timeout_is_admitted(world):
+    push_with(_first_push(job="test-visual-regression"), world.ports())
+    for run in world.github.runs:
+        run.update(status="completed", conclusion="success")
+
+    push_with(
+        ExperimentRequest(slug=SLUG, arms=(Arm.CANDIDATE,), repetitions=6),
+        world.ports(),
+    )
+
+    assert len(world.repository.pushes) == 2
+
+
 def test_a_candidate_changing_only_mise_toml_is_admitted(world):
     world.repository.child(
         "touches-mise", "candidate", {"mise.toml": "[tools]\nchanged = 1\n"}
