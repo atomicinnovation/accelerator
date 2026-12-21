@@ -1,3 +1,4 @@
+import hashlib
 import select
 import shutil
 import subprocess
@@ -13,9 +14,11 @@ from tasks.shared.clock import Clock
 from tasks.shared.dev_binary_claims import (
     ClaimedBinaries,
     NotBuiltError,
+    Provenance,
     claim_or_exit,
     copy_through_uplift_gap,
     overridden_or_claimed,
+    provenance_of,
 )
 from tasks.shared.paths import REPO_ROOT
 
@@ -85,6 +88,21 @@ class TestCopyThroughUpliftGap:
         assert set(advancing.sleeps) == {
             dev_binary_claims._RETRY_INTERVAL_SECONDS
         }
+
+    def test_a_copy_records_where_it_came_from_and_what_it_held(
+        self, tmp_path: Path
+    ):
+        built = built_into(tmp_path / "target", "accelerator", b"payload")
+
+        claimed = copy_through_uplift_gap(built, tmp_path / "claimed")
+        built.write_bytes(b"relinked")
+
+        assert provenance_of(claimed) == Provenance(
+            built=built, digest=hashlib.sha256(b"payload").hexdigest()
+        )
+
+    def test_a_path_never_copied_has_no_provenance(self, tmp_path: Path):
+        assert provenance_of(tmp_path / "accelerator") is None
 
 
 class TestClaimOrExit:
@@ -162,6 +180,21 @@ class TestClaimedBinaries:
         assert from_a != from_b
         assert from_a.read_bytes() == b"from a"
         assert from_b.read_bytes() == b"from b"
+
+    def test_a_built_artefact_is_claimed_into_a_directory_of_its_own(
+        self, tmp_path: Path
+    ):
+        a = built_into(tmp_path / "a", "artefact", b"from a")
+        b = built_into(tmp_path / "b", "artefact", b"from b")
+        claims = ClaimedBinaries("accelerator-claims-test-")
+
+        from_a = claims.claim_built(a, timeout=0.1)
+        from_b = claims.claim_built(b, timeout=0.1)
+
+        assert from_a.parent != from_b.parent
+        assert from_a.read_bytes() == b"from a"
+        assert from_b.read_bytes() == b"from b"
+        assert claims.claim_built(a, timeout=0.1) == from_a
 
     def test_a_binary_outside_the_dev_build_is_refused(self, tmp_path: Path):
         built_into(tmp_path, "accelerator-visualiser", b"server")

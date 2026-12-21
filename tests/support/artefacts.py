@@ -4,7 +4,6 @@ output path as `tasks.shared.dev_binary_claims` describes.
 
 import os
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -16,7 +15,6 @@ from tasks.shared.dev_binary_claims import (
     ClaimRefusedError,
     NotBuiltError,
     cargo_output_path,
-    copy_through_uplift_gap,
     overridden_or_claimed,
 )
 from tasks.shared.dev_builds import (
@@ -29,7 +27,7 @@ from tasks.shared.dev_builds import (
 from tasks.shared.paths import CLI_TARGET_DIR
 from tests.support.tools import require
 
-_ARTEFACTS = tempfile.TemporaryDirectory(prefix="accelerator-artefacts-")
+_ARTEFACTS = ClaimedBinaries("accelerator-artefacts-")
 _CLAIMED: dict[str, Path] = {}
 _TASK_BUILT = ClaimedBinaries("accelerator-task-built-")
 
@@ -38,9 +36,7 @@ def claim_artefact(
     built: Path, *, timeout: float = CLAIM_TIMEOUT_SECONDS
 ) -> Path:
     try:
-        return copy_through_uplift_gap(
-            built, Path(_ARTEFACTS.name) / built.name, timeout=timeout
-        )
+        return _ARTEFACTS.claim_built(built, timeout=timeout)
     except NotBuiltError as error:
         pytest.fail(str(error))
 

@@ -72,3 +72,21 @@ def test_a_claim_of_a_task_built_binary_never_built_fails_naming_it(tmp_path):
         artefacts.claim_task_built(
             "accelerator-research", target_dir=empty, timeout=0.1
         )
+
+
+def test_artefacts_sharing_a_name_are_claimed_without_overwriting_each_other(
+    tmp_path,
+):
+    first = tmp_path / "first" / "accelerator"
+    second = tmp_path / "second" / "accelerator"
+    for built, payload in ((first, b"first"), (second, b"second")):
+        built.parent.mkdir()
+        built.write_bytes(payload)
+        built.chmod(0o755)
+
+    from_first = artefacts.claim_artefact(first)
+    from_second = artefacts.claim_artefact(second)
+
+    assert from_first != from_second
+    assert from_first.read_bytes() == b"first"
+    assert from_second.read_bytes() == b"second"

@@ -8,6 +8,8 @@ pull out from under it. The operator-run evals still read the uplifted path
 through `Toolchain.debug`.
 """
 
+import dataclasses
+import hashlib
 import os
 import shutil
 import tempfile
@@ -25,6 +27,15 @@ from tasks.shared.paths import CLI_TARGET_DIR
 CLAIM_TIMEOUT_SECONDS = 5.0
 _RETRY_INTERVAL_SECONDS = 0.05
 _REAL_TIME = Clock()
+
+
+@dataclasses.dataclass(frozen=True)
+class Provenance:
+    built: Path
+    digest: str
+
+
+_PROVENANCE: dict[Path, Provenance] = {}
 
 
 class ClaimRefusedError(Exception):
@@ -69,7 +80,17 @@ def copy_through_uplift_gap(
                 raise NotBuiltError(built) from None
             clock.sleep(_RETRY_INTERVAL_SECONDS)
             continue
+        _PROVENANCE[claimed] = Provenance(built, digest_of(claimed))
         return claimed
+
+
+def provenance_of(claimed: Path) -> Provenance | None:
+    return _PROVENANCE.get(claimed)
+
+
+def digest_of(path: Path) -> str:
+    with path.open("rb") as content:
+        return hashlib.file_digest(content, "sha256").hexdigest()
 
 
 class ClaimedBinaries:
@@ -78,18 +99,20 @@ class ClaimedBinaries:
     def __init__(self, prefix: str) -> None:
         self._prefix = prefix
         self._store: tempfile.TemporaryDirectory[str] | None = None
-        self._claimed: dict[tuple[Path, str], Path] = {}
+        self._claimed: dict[Path, Path] = {}
 
     def claim(self, binary: str, *, target_dir: Path, timeout: float) -> Path:
         require_dev_build(binary)
-        key = (target_dir, binary)
-        if key not in self._claimed:
-            self._claimed[key] = copy_through_uplift_gap(
-                cargo_output_path(binary, target_dir),
-                self._fresh_directory() / binary,
-                timeout=timeout,
+        return self.claim_built(
+            cargo_output_path(binary, target_dir), timeout=timeout
+        )
+
+    def claim_built(self, built: Path, *, timeout: float) -> Path:
+        if built not in self._claimed:
+            self._claimed[built] = copy_through_uplift_gap(
+                built, self._fresh_directory() / built.name, timeout=timeout
             )
-        return self._claimed[key]
+        return self._claimed[built]
 
     def _fresh_directory(self) -> Path:
         if self._store is None:
