@@ -1,0 +1,292 @@
+"""Synthetic saved copies of CI runs, written as a fetch would write them.
+
+A `SavedRun` is answered through a `RecordedTransport` and saved by
+`fetch_run_copy`, so the copy is read back by the real offline read path.
+Each step's log holds only the lines mise prefixes with a task's name:
+leaves and the tasks they depend on, never a `depends`-only aggregate.
+"""
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from tasks.shared.ci_timing.concurrency_wait import HolderWindow, WaitingJob
+from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.log_archive import sanitised_job_name
+from tasks.shared.ci_timing.run_copy import fetch_run_copy
+from tasks.shared.ci_timing.run_reference import RunAddress
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    HEAD_SHA,
+    REPOSITORY,
+    WORKFLOW_PATH,
+    FixtureRun,
+    api_job,
+    api_step,
+    jobs_page,
+)
+
+_WORKFLOW_ID = 11
+_STEP_SECONDS = 10
+_TASK_PREFIX_COLOUR = "\x1b[38;5;12m"
+_RESET = "\x1b[0m"
+
+
+@dataclass(frozen=True)
+class SavedTask:
+    name: str
+    output: Sequence[str] = ()
+    finished: bool = True
+
+
+@dataclass(frozen=True)
+class SavedStep:
+    name: str
+    command: str | None = None
+    tasks: Sequence[SavedTask] = ()
+    ran: bool = True
+
+
+@dataclass(frozen=True)
+class SavedHolder:
+    run_id: int
+    job_id: int
+    name: str
+    started_at: str
+    completed_at: str
+
+
+@dataclass(frozen=True)
+class SavedJob:
+    job_id: int
+    name: str
+    labels: Sequence[str] = ("ubuntu-latest",)
+    cpus: int | None = None
+    steps: Sequence[SavedStep] = ()
+    conclusion: str = "success"
+    ran: bool = True
+    created_at: str | None = None
+    started_at: str | None = None
+    holders: Sequence[SavedHolder] = ()
+
+
+@dataclass(frozen=True)
+class SavedRun:
+    run_id: int
+    workflow: str
+    jobs: Sequence[SavedJob]
+    event: str = "push"
+    head_sha: str = HEAD_SHA
+    merge_sha: str | None = None
+    created_at: str = "2026-12-16T17:14:50Z"
+    run_started_at: str | None = None
+    attempt: int = 1
+    workflow_path: str = WORKFLOW_PATH
+    repository: str = REPOSITORY
+
+    @property
+    def address(self) -> RunAddress:
+        return RunAddress(self.repository, self.run_id, self.attempt)
+
+    @property
+    def workflow_commit(self) -> str:
+        if self.event == "pull_request" and self.merge_sha is not None:
+            return self.merge_sha
+        return self.head_sha
+
+    @property
+    def branch(self) -> str:
+        return "main" if self.event == "push" else "feature"
+
+
+def _instant(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp)
+
+
+def _api_stamp(at: datetime) -> str:
+    return f"{at:%Y-%m-%dT%H:%M:%S}Z"
+
+
+def _log_stamp(at: datetime) -> str:
+    return f"{at:%Y-%m-%dT%H:%M:%S}.0000000Z"
+
+
+def _created_at(run: SavedRun, job: SavedJob) -> datetime:
+    return _instant(job.created_at or run.created_at)
+
+
+def _started_at(run: SavedRun, job: SavedJob) -> datetime:
+    return _instant(job.started_at) if job.started_at else _created_at(run, job)
+
+
+def _step_start(started_at: datetime, position: int) -> datetime:
+    return started_at + timedelta(seconds=position * _STEP_SECONDS)
+
+
+def _task_lines(task: SavedTask) -> list[str]:
+    prefix = f"{_TASK_PREFIX_COLOUR}[{task.name}]{_RESET}"
+    return [
+        f"{prefix} $ invoke {task.name}",
+        *(f"{prefix} {line}" for line in task.output),
+        *([f"{prefix} Finished in 1.00s"] if task.finished else []),
+    ]
+
+
+def _step_lines(step: SavedStep) -> list[str]:
+    opening = (
+        []
+        if step.command is None
+        else [f"##[group]Run {step.command.strip().splitlines()[0]}"]
+    )
+    return [
+        *opening,
+        *(line for task in step.tasks for line in _task_lines(task)),
+    ]
+
+
+def _job_log(run: SavedRun, job: SavedJob, *, first: bool) -> str:
+    started_at = _started_at(run, job)
+    stamp = _log_stamp(started_at)
+    lines: list[str] = []
+    if first and run.event == "pull_request" and run.merge_sha is not None:
+        lines += [
+            f"{stamp} [command]/usr/bin/git log -1 --format=%H",
+            f"{stamp} {run.merge_sha}",
+        ]
+    if job.cpus is not None:
+        lines.append(f"{stamp} logical CPUs (psutil): {job.cpus}")
+    for position, step in enumerate(job.steps):
+        if step.ran:
+            at = _log_stamp(_step_start(started_at, position))
+            lines += [f"{at} {line}" for line in _step_lines(step)]
+    return "".join(f"{line}\n" for line in lines)
+
+
+def _api_steps(started_at: datetime, steps: Sequence[SavedStep]) -> list[dict]:
+    return [
+        api_step(
+            position + 1,
+            step.name,
+            _api_stamp(_step_start(started_at, position)),
+            _api_stamp(
+                _step_start(started_at, position)
+                + timedelta(seconds=_STEP_SECONDS - 1)
+            ),
+            conclusion="success" if step.ran else "skipped",
+        )
+        for position, step in enumerate(steps)
+    ]
+
+
+def _api_job(run: SavedRun, job: SavedJob) -> dict:
+    created_at = _created_at(run, job)
+    if not job.ran:
+        return api_job(
+            job.job_id,
+            job.name,
+            run_attempt=run.attempt,
+            runner_name=None,
+            conclusion="skipped",
+            created_at=_api_stamp(created_at),
+            labels=job.labels,
+        )
+    started_at = _started_at(run, job)
+    return api_job(
+        job.job_id,
+        job.name,
+        run_attempt=run.attempt,
+        runner_name=f"GitHub Actions {job.job_id}",
+        conclusion=job.conclusion,
+        created_at=_api_stamp(created_at),
+        started_at=_api_stamp(started_at),
+        completed_at=_api_stamp(_step_start(started_at, len(job.steps))),
+        labels=job.labels,
+        steps=_api_steps(started_at, job.steps),
+    )
+
+
+def _holder_lookups(run: SavedRun, job: SavedJob) -> dict[str, bytes]:
+    window = HolderWindow(
+        repository=run.repository,
+        workflow_id=_WORKFLOW_ID,
+        event=run.event,
+        branch=run.branch,
+        job=WaitingJob(
+            job.job_id, _created_at(run, job), _started_at(run, job)
+        ),
+    )
+    holder_runs = sorted({holder.run_id for holder in job.holders})
+    lookups = {
+        window.runs_page(1).endpoint: json.dumps(
+            {
+                "total_count": len(holder_runs),
+                "workflow_runs": [
+                    {
+                        "id": run_id,
+                        "updated_at": max(
+                            holder.completed_at
+                            for holder in job.holders
+                            if holder.run_id == run_id
+                        ),
+                    }
+                    for run_id in holder_runs
+                ],
+            }
+        ).encode()
+    }
+    for run_id in holder_runs:
+        lookups[window.jobs_page(run_id, 1).endpoint] = jobs_page(
+            [
+                api_job(
+                    holder.job_id,
+                    holder.name,
+                    created_at=holder.started_at,
+                    completed_at=holder.completed_at,
+                )
+                for holder in job.holders
+                if holder.run_id == run_id
+            ]
+        )
+    return lookups
+
+
+def _fixture_run(run: SavedRun) -> FixtureRun:
+    ran = [job for job in run.jobs if job.ran]
+    return FixtureRun(
+        repository=run.repository,
+        run_id=run.run_id,
+        attempt=run.attempt,
+        event=run.event,
+        pages=(tuple(_api_job(run, job) for job in run.jobs),),
+        archives={
+            run.attempt: {
+                f"{ordinal}_{sanitised_job_name(job.name)}.txt": _job_log(
+                    run, job, first=ordinal == 0
+                )
+                for ordinal, job in enumerate(ran)
+            }
+        },
+        workflows={run.workflow_commit: run.workflow.encode()},
+        head_sha=run.head_sha,
+        created_at=run.created_at,
+        run_started_at=run.run_started_at or run.created_at,
+        workflow_path=run.workflow_path,
+        holder_lookups={
+            endpoint: lookup
+            for job in ran
+            for endpoint, lookup in _holder_lookups(run, job).items()
+        },
+    )
+
+
+def saved_run(run: SavedRun, root: Path) -> RunAddress:
+    address = run.address
+    fetch_run_copy(
+        address,
+        _fixture_run(run).transport(),
+        CopySource(root, writable=True).attempt_directory(
+            address.run_id, address.attempt
+        ),
+    )
+    return address

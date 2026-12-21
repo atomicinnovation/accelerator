@@ -450,6 +450,11 @@ decimal byte length, a NUL byte, and the content.
 
 **D18 The ancestry check**
 
+*Superseded during Phase 3 by Decision Log D17: one shared ancestry
+adapter, the existing `JjHistory` and `GitHistory`, which PP-1049 also
+needs. The bullets below are kept as planned; the first is replaced by
+D17.*
+
 - The check goes through a `CommitAncestry` port, with two read-only
   adapters chosen by `repository_kind`, as `history_of` chooses:
   - `GitAncestry` uses `git rev-parse --verify --quiet <sha>^{commit}`,
@@ -1208,7 +1213,9 @@ with:
 - its errors;
 - the recorded choices document;
 - copy digests;
-- the `CommitAncestry` port, its git and jj adapters, and its wiring.
+- the `CommitAncestry` port and its wiring onto the shared history
+  adapters, which gain `has_commit` and `is_ancestor` (Decision Log
+  D17).
 
 It also adds the test-side saved-run builder.
 
@@ -1248,20 +1255,32 @@ It also adds the test-side saved-run builder.
 - A literal digest pin of a nested tree holding both `a.txt` and `a/z`,
   which sorted POSIX order puts in that order.
 
+**File**: `tests/unit/tasks/shared/build_measurement/test_history.py`
+
+Over the existing jj and git `repository` fixture, for each of
+`JjHistory` and `GitHistory`:
+
+- `has_commit` is true for a held commit, and false for a well-formed
+  absent SHA;
+- `is_ancestor` is true for an ancestor, for the commit itself and for
+  a merge's second parent, and false for a sibling branch;
+- each, over a root that is not a repository, raises `HistoryError`;
+- `test_the_adapters_only_issue_read_only_commands` also calls both,
+  with its allowed subcommand set unchanged.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_wiring.py`
+
+Over real jj and git repositories built in `tmp_path`
+(`build_measurement/repositories.py`):
+
+- `live_ancestry(root)` answers `has_commit` and `is_ancestor` as a jj
+  checkout and as a git one say;
+- a root that is not a repository raises `UnreadableAncestryError`;
+- a failing history command (`is_ancestor` of an absent commit) raises
+  `UnreadableAncestryError`, naming the command.
+
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_ancestry.py`
 
-These tests use real git and jj repositories built in `tmp_path`, on
-the pattern of
-`tests/unit/tasks/shared/build_measurement/repositories.py`.
-
-- For each of `GitAncestry` and `JjAncestry`:
-  - `has_commit` is true for a present commit, and false for a
-    well-formed absent SHA;
-  - `is_ancestor` is true and false as the repository says;
-  - a command that fails for another reason (a root that is not a
-    repository) raises `UnreadableAncestryError`.
-- `live_ancestry(root)` gives `JjAncestry` for a jj checkout and
-  `GitAncestry` for a git one.
 - `confirm_ancestry(choices, run_commits, lookup)`, where `run_commits`
   maps each run to its record's `head_sha`, returns when every recorded
   value agrees with the repository.
@@ -1290,7 +1309,7 @@ request.
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_imports.py`
 
 On the pattern of `tests/unit/tasks/shared/ci_timing/test_imports.py`,
-only `wiring` imports `ancestry_adapters`.
+only `wiring` imports `tasks.shared.build_measurement.history`.
 
 #### 2. Code (green)
 
@@ -1423,19 +1442,30 @@ events, so `assembly.py` runs them in Phase 7, raising the same error.
 - `confirm_ancestry(choices: RecordedChoices, run_commits: Mapping[AttemptId, str], lookup: CommitAncestry) -> None`.
   A run's commit is its record's `head_sha`, never a recorded value.
 
-**File**: `tasks/shared/baseline_inventory/ancestry_adapters.py`
+**File**: `tasks/shared/build_measurement/history.py`
 
-The `GitAncestry(root, run=…)` and `JjAncestry(root, run=…)` adapters
-(D18), apart from the port as `build_measurement` keeps `history.py`
-apart from `provenance.py`. Each mirrors that runner injection, but its
-runner returns the exit status and stdout.
+`JjHistory` and `GitHistory` gain `has_commit(commit: str) -> bool` and
+`is_ancestor(ancestor: str, descendant: str) -> bool` (Decision Log
+D17). Both take full SHAs, run through the adapter's `run`
+(`checked_run`), and answer by whether stdout is empty, using only
+subcommands the adapters already issue:
+
+- jj: `jj --ignore-working-copy log --no-graph -T commit_id -r
+  'present(<sha>)'` and `-r '<ancestor> & ::<descendant>'`;
+- git: `git rev-list --no-walk --ignore-missing <sha>^{commit}` and
+  `git rev-list -n 1 <ancestor> ^<descendant>`.
+
+Any failing command, including over a root that is not a repository,
+raises `HistoryError`.
 
 **File**: `tasks/shared/baseline_inventory/wiring.py`
 
-`live_ancestry(root: Path) -> CommitAncestry`, choosing the adapter by
-`repository_kind(root)` as `build_measurement/wiring.py:history_of`
-does, and turning `NotARepositoryError` into `UnreadableAncestryError`.
-It is the only module that imports `ancestry_adapters`.
+`live_ancestry(root: Path) -> CommitAncestry`, choosing `JjHistory` or
+`GitHistory` by `repository_kind(root)` as
+`build_measurement/wiring.py:history_of` does. It turns
+`NotARepositoryError`, and any `HistoryError` the history raises, into
+`UnreadableAncestryError`. It is the only module of the package that
+imports `tasks.shared.build_measurement.history`.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
 
@@ -1455,14 +1485,14 @@ existing caller's bytes unchanged.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory"` passes.
-- [ ] Every existing `ci_timing` test still passes:
+- [x] `mise run test:unit:tasks --filter "baseline_inventory"` passes.
+- [x] Every existing `ci_timing` test still passes:
       `mise run test:unit:tasks --filter ci_timing`.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] A hand-written choices JSON is pleasant to edit, and the messages
+- [x] A hand-written choices JSON is pleasant to edit, and the messages
       for a missing evidence entry and for a contradicted ancestry name
       the run and say what to do.
 
@@ -2058,7 +2088,7 @@ task.
     neither file is rewritten;
   - a missing index exits 1 with the same error.
 - **Ancestry against present commits.** `live_ancestry` is
-  monkeypatched to a `GitAncestry` over a temporary repository in which
+  monkeypatched to one over a temporary git repository in which
   the marker commit and a run's commit exist.
   - A recorded `contained: false` that git contradicts fails, with exit
     1 and `AncestryContradictionError`.
@@ -2619,3 +2649,112 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `"job:golden / ubuntu",`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestRecordLevelGolden::test_the_comparison_report_is_unchanged`
+
+### D17: Answer ancestry through the shared `JjHistory` and `GitHistory`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `GitAncestry` and `JjAncestry` adapters in
+  `baseline_inventory/ancestry_adapters.py`, with runners returning the
+  exit status, as the plan's D18 chose
+- **Why**: PP-1049 needs the same two questions of the same checkout;
+  one read-only adapter per VCS, through `checked_run`, keeps the two
+  items from drifting. Both answers come from exit 0 by whether stdout is
+  empty, using only `log` and `rev-list`, which the adapters already
+  issue.
+- **Cost**: an absent commit cannot be told apart by exit status, so
+  `has_commit` must be asked before `is_ancestor`, which fails on an
+  absent commit.
+- **Enforced at**: `tasks/shared/build_measurement/history.py`:
+  - `return bool(self._commits_in(f"{ancestor} & ::{descendant}"))`
+  - `"rev-list", "-n", "1", ancestor, f"^{descendant}"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/build_measurement/test_history.py::test_a_merges_second_parent_is_its_ancestor_and_a_sibling_is_not`
+
+### D18: Turn a history failure into `UnreadableAncestryError` in the wiring
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let `HistoryError` escape the generator
+- **Why**: the task's refusals are `CiTimingRefusedError`s that
+  `counted_refusals` maps to exit 1; `HistoryError` is a
+  `measure:build` refusal, and the shared adapters stay free of either
+  item's errors.
+- **Cost**: a wrapper around the history in `wiring`.
+- **Enforced at**: `tasks/shared/baseline_inventory/wiring.py` —
+  `except HistoryError as error:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_wiring.py::test_a_failing_history_command_is_refused_naming_it`
+
+### D19: Cross-check the recorded choices in their model
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: cross-check only in `read_choices`, as the plan
+  worded it
+- **Why**: recorded choices that name an unaccounted run, leave a run in
+  the set without ancestry or name an unknown marker can then be neither
+  built nor read, as D7 does for the inventory.
+- **Cost**: `IncompleteRecordedChoicesError` escapes pydantic unwrapped,
+  beside the `UnreadableRecordedChoicesError` parse errors.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `def accounts_for_every_run(self) -> Self:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnIncompleteDocument`
+
+### D20: A recorded commit is a full SHA
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any revision git or jj resolves
+- **Why**: no symbolic revision such as `main` reaches git or jj, so the
+  check cannot change meaning as branches move.
+- **Cost**: the operator copies full SHAs.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `str, StringConstraints(pattern=f"^{COMMIT_SHA_PATTERN}$")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnUnreadableDocument::test_a_symbolic_revision_for_a_commit_is_refused`
+
+### D21: Digest a copy over its files in sorted POSIX path order, without `record.json`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: digest the manifest only; order by `Path`
+- **Why**: the digest changes with any byte, name or file the read path
+  could see, and not with the record the tool writes beside the copy;
+  string order is the same on every platform.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/copy_digest.py` —
+  `_RECORD_READ_FROM_THE_COPY = "record.json"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_copy_digest.py::test_the_digest_is_taken_in_sorted_posix_path_order`
+
+### D22: Trust a recorded ancestry when either commit is absent
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse when a commit is absent
+- **Why**: a pull-request merge commit is often gone from the checkout;
+  the index shows only the recorded value, so output never depends on
+  which commits are present.
+- **Cost**: an absent commit's recorded value goes unchecked.
+- **Enforced at**: `tasks/shared/baseline_inventory/ancestry.py` —
+  `if not (lookup.has_commit(commit) and lookup.has_commit(marker.commit)):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_ancestry.py::test_an_absent_commit_leaves_the_recorded_value_unchecked`
+
+### D23: Answer holder lookups for every saved job that ran
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: answer them only for jobs the caller marks as in a
+  concurrency group
+- **Why**: the fetch asks only for the lookups of jobs its workflow puts
+  in a group, and unasked answers are never requested, so a saved run
+  needs no second statement of its workflow's groups.
+- **Cost**: a job in a group with no holders is saved with an empty
+  runs page, which is what GitHub would answer.
+- **Enforced at**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
+  — `for endpoint, lookup in _holder_lookups(run, job).items()`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py::test_a_release_lock_wait_is_read_from_the_holder_lookups`

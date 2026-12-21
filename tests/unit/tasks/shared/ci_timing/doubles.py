@@ -137,6 +137,10 @@ def attempt_document(
     event: str = "pull_request",
     status: str = "completed",
     run_id: int = RUN_ID,
+    head_sha: str = HEAD_SHA,
+    created_at: str = "2026-12-16T17:14:50Z",
+    run_started_at: str = "2026-12-16T17:14:50Z",
+    path: str = WORKFLOW_PATH,
 ) -> bytes:
     return json.dumps(
         {
@@ -144,13 +148,13 @@ def attempt_document(
             "run_attempt": attempt,
             "event": event,
             "status": status,
-            "head_sha": HEAD_SHA,
+            "head_sha": head_sha,
             "head_branch": "main" if event == "push" else "feature",
             "workflow_id": 11,
-            "path": WORKFLOW_PATH,
+            "path": path,
             "conclusion": "success" if status == "completed" else None,
-            "created_at": "2026-12-16T17:14:50Z",
-            "run_started_at": "2026-12-16T17:14:50Z",
+            "created_at": created_at,
+            "run_started_at": run_started_at,
         }
     ).encode()
 
@@ -273,8 +277,10 @@ def all_jobs_endpoint(
     )
 
 
-def workflow_endpoint(sha: str, repository: str = REPOSITORY) -> str:
-    return f"repos/{repository}/contents/{WORKFLOW_PATH}?ref={sha}"
+def workflow_endpoint(
+    sha: str, repository: str = REPOSITORY, path: str = WORKFLOW_PATH
+) -> str:
+    return f"repos/{repository}/contents/{path}?ref={sha}"
 
 
 @dataclass
@@ -293,6 +299,11 @@ class FixtureRun:
         default_factory=lambda: {MERGE_SHA: WORKFLOW}
     )
     job_logs: Mapping[int, str] = field(default_factory=dict)
+    head_sha: str = HEAD_SHA
+    created_at: str = "2026-12-16T17:14:50Z"
+    run_started_at: str = "2026-12-16T17:14:50Z"
+    workflow_path: str = WORKFLOW_PATH
+    holder_lookups: Mapping[str, bytes] = field(default_factory=dict)
 
     def answer(self, transport: RecordedTransport) -> None:
         transport.answer(
@@ -306,6 +317,10 @@ class FixtureRun:
                 event=self.event,
                 status=self.status,
                 run_id=self.run_id,
+                head_sha=self.head_sha,
+                created_at=self.created_at,
+                run_started_at=self.run_started_at,
+                path=self.workflow_path,
             ),
         )
         for page, jobs in enumerate(self.pages, start=1):
@@ -329,10 +344,12 @@ class FixtureRun:
             )
         for sha, content in self.workflows.items():
             transport.answer(
-                workflow_endpoint(sha, self.repository),
+                workflow_endpoint(sha, self.repository, self.workflow_path),
                 content,
                 MediaType.RAW,
             )
+        for endpoint, lookup in self.holder_lookups.items():
+            transport.answer(endpoint, lookup)
 
     def transport(self) -> RecordedTransport:
         transport = RecordedTransport()
