@@ -14,7 +14,7 @@ pr_number: 316
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "9d355dd7d9a6590401aca49149b204660e1eaa14"
 repository: "accelerator"
-last_updated: "2026-12-20T23:31:03+00:00"
+last_updated: "2026-12-21T02:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -76,6 +76,23 @@ by the PP-1043 agent.
     push runs.
 - **Sibling work items** PP-1016, PP-1017, PP-1028 and PP-1043 note how
   they consume the harness.
+- **Review response (D79–D88).** After the first review:
+  - D79: a gated job's condition may call no status function (`success`,
+    `failure`, `always`, `cancelled`, any case, anywhere in it).
+  - D80: the guard matches `secrets` case-insensitively, from a value's
+    first `${{` to its end.
+  - D81: reusable workflows and local actions are refused.
+  - D82: `gh` failures exit 1 or 75 by what clears them; a 404 is matched
+    on its status.
+  - D83: every jj call is bounded; an unreachable origin (75) is told from
+    one that refuses (1).
+  - D84: the run tracker refuses badly shaped answers.
+  - D85: a quota trim stopped partway names what it had deleted.
+  - D86: `--timeout-minutes` for a job with its own timeout is refused.
+  - D87: a saving push waits while the repository's Actions caches are over
+    GitHub's limit.
+  - D88: the README states that the in-run gate is a safety net, not a
+    barrier.
 
 ## Guardrails (please review closely)
 
@@ -88,7 +105,9 @@ by the PP-1043 agent.
   - grants a write permission that no experiment needs;
   - saves a cache under a key outside the `ci-experiment-` prefix;
   - triggers on anything other than pushes to `ci-experiment/**`;
-  - lacks the gate job or lets a job start without it;
+  - lacks the gate job or lets a job start without it, including a job
+    whose condition calls any status function;
+  - calls a reusable workflow or a local action the guard cannot see into;
   - cannot be read.
 
   An unlisted caching action fails closed. One known limit: the guard does
@@ -99,7 +118,10 @@ by the PP-1043 agent.
   `python -E -s`. It does not run the candidate's mise or uv config. Its
   import closure is pinned to the package, stdlib and `yaml`. The push
   refuses an attempt tree whose `tasks/ci_experiment/`, `pyproject.toml` or
-  `uv.lock` differs from the base. The limits are:
+  `uv.lock` differs from the base. The gate is a safety net, not a
+  barrier: it runs the harness from the tree it judges, so a hand push can
+  edit or drop it. The barrier to the release secrets is the `publish`
+  environment's main-only policy, checked live. The limits are:
   - at most 1 macOS experiment job at a time (2 off-peak);
   - at most 5 concurrent experiment jobs;
   - at most 2 experiment runs in flight;
@@ -113,6 +135,8 @@ by the PP-1043 agent.
   `actions/cache/restore`). Saving is opt-in with `--save-caches`. A saving
   experiment rewrites every key under `ci-experiment-<slug>-<arm>-`, runs
   one repetition at a time, and trims the prefix to quota before pushing.
+  It also waits (exit 75) while the repository's Actions caches are over
+  GitHub's storage limit, since GitHub would then evict `main`'s entries.
 - **No secrets, no environments, no `actions: write`.** The gate job has
   `contents: read, actions: read`. `GH_TOKEN` is set only on the gate step.
   The gate copies its action pins from the base `main.yml`, and a test
@@ -144,7 +168,7 @@ by the PP-1043 agent.
 - Work item: `meta/work/PP-1015-build-the-ci-experiment-harness-and-ledger.md`
   (stays `in-progress` until Phase 9 is recorded)
 - Plan: `meta/plans/2026-12-20-PP-1015-ci-experiment-harness-and-ledger.md`
-  (Decision Log D1–D78)
+  (Decision Log D1–D88)
 - Research:
   `meta/research/codebase/2026-12-20-PP-1015-ci-experiment-harness-and-ledger.md`
 - Validation:
@@ -166,9 +190,9 @@ by the PP-1043 agent.
   - the gate run as a subprocess from a copy of its package.
 - [x] Mutation checks during validation found two task-body gaps
   (`quota --dry-run` and `push --save-caches`); both are now covered.
-- [x] Bare `mise run` exited 0 during plan validation. The later PP-1045
-  reconciliation commit has been checked with the two commands above, and
-  CI on this PR covers the rest.
+- [x] Bare `mise run` exited 0 during plan validation, again after the
+  PP-1045 reconciliation (during the acceptance review), and again on the
+  branch tip after the review response.
 - [ ] Live checks: Phase 9, after merge (below).
 
 ## Notes for Reviewers
