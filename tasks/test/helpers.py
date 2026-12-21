@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from tasks.shared.dev_binary_claims import claim_or_exit, overridden_or_claimed
@@ -8,7 +9,11 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def accelerator_env(*, corpus_bin: bool = False) -> dict[str, str]:
+def accelerator_env(
+    *,
+    corpus_bin: bool = False,
+    claim: Callable[[str], Path] = claim_or_exit,
+) -> dict[str, str]:
     """Return the ACCELERATOR_BIN/ACCELERATOR_PLUGIN_ROOT overlay.
 
     Repointed production shell scripts read config through
@@ -36,7 +41,7 @@ def accelerator_env(*, corpus_bin: bool = False) -> dict[str, str]:
     """
     env = {
         "ACCELERATOR_BIN": overridden_or_claimed(
-            "accelerator", override="ACCELERATOR_BIN", claim=claim_or_exit
+            "accelerator", override="ACCELERATOR_BIN", claim=claim
         ),
         "ACCELERATOR_PLUGIN_ROOT": os.environ.get(
             "ACCELERATOR_PLUGIN_ROOT", str(repo_root())
@@ -46,6 +51,6 @@ def accelerator_env(*, corpus_bin: bool = False) -> dict[str, str]:
         env["ACCELERATOR_CORPUS_BIN"] = overridden_or_claimed(
             "accelerator-corpus",
             override="ACCELERATOR_CORPUS_BIN",
-            claim=claim_or_exit,
+            claim=claim,
         )
     return env
