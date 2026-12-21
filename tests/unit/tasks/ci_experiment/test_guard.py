@@ -188,6 +188,20 @@ def _gate_step_env(document: Document, _: Document) -> None:
     _run_gate(document)["env"]["BASH_ENV"] = "/tmp/env"
 
 
+def _drop_tools_install(document: Document, _: Document) -> None:
+    _gate(document)["steps"].remove(_tools_install(document))
+
+
+def _tools_install_moved_to(position: int) -> Mutation:
+    def mutate(document: Document, _: Document) -> None:
+        steps = _gate(document)["steps"]
+        tools_install = _tools_install(document)
+        steps.remove(tools_install)
+        steps.insert(position, tools_install)
+
+    return mutate
+
+
 def _gate_reads_pull_requests(document: Document, _: Document) -> None:
     _gate(document)["permissions"]["pull-requests"] = "read"
 
@@ -589,7 +603,7 @@ GUARD_BREAKAGES = [
     ),
     *(
         _breakage(
-            f"the gate tool install's {key} changed",
+            f"the gate tools install's {key} changed",
             _set(_tools_install, key, value),
             Rule.BYPASSES_THE_GATE,
         )
@@ -597,7 +611,26 @@ GUARD_BREAKAGES = [
             ("working-directory", "."),
             ("run", "mise install"),
             ("env", {"MISE_TRUSTED_CONFIG_PATHS": "."}),
+            ("continue-on-error", True),
         ]
+    ),
+    _breakage(
+        "the gate tools install's env dropped",
+        lambda document, _: _tools_install(document).pop("env"),
+        Rule.BYPASSES_THE_GATE,
+    ),
+    _breakage(
+        "the gate tools install removed",
+        _drop_tools_install,
+        Rule.BYPASSES_THE_GATE,
+    ),
+    *(
+        _breakage(
+            f"the gate tools install moved to step {position}",
+            _tools_install_moved_to(position),
+            Rule.BYPASSES_THE_GATE,
+        )
+        for position in (3, 5)
     ),
     _breakage(
         "the gate step's working-directory changed",
@@ -629,7 +662,7 @@ GUARD_BREAKAGES = [
         Rule.BYPASSES_THE_GATE,
     ),
     _breakage(
-        "another action at the tool install's position",
+        "another action at the mise install's position",
         _uses(_mise_install, "someone/mise-action@" + SHA),
         Rule.BYPASSES_THE_GATE,
     ),
@@ -639,7 +672,7 @@ GUARD_BREAKAGES = [
         Rule.BYPASSES_THE_GATE,
     ),
     _breakage(
-        "a tool install at another full SHA",
+        "a mise install at another full SHA",
         _uses(_mise_install, f"{MISE_ACTION}@{SHA}"),
         Rule.BYPASSES_THE_GATE,
     ),
