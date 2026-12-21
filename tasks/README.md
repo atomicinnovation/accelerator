@@ -1426,7 +1426,11 @@ job, `experiment-gate`, applies the guard and the budget again. It runs
 `python -E -s -m ci_experiment.gate` from a copy of the package in the
 runner's temporary directory, not `python -m tasks.ci_experiment.gate` from
 the workspace, so neither the rest of `tasks/` nor the candidate's mise and
-uv configuration can change what the gate runs. The guard refuses a job
+uv configuration can change what the gate runs. mise never reads the
+candidate's config: the gate's directory sits beside the checkout, not
+under it, and no gate step runs mise in the checkout or reads its
+`mise.toml`. Trust is not what keeps it out: `jdx/mise-action` exports
+`MISE_YES=1`, which trusts any config mise reads. The guard refuses a job
 whose condition calls any status function (`success()`, `failure()`,
 `always()`, `cancelled()`, in any case), since naming one drops GitHub's
 implicit `success()` check, and refuses reusable workflows and local

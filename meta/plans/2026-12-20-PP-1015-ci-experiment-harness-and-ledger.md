@@ -3222,12 +3222,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`
 
-### D90: The gate's tools install under main's mise, trusting only the gate's directory
+### D90: The gate's tools install under main's mise, from the gate's directory
 
 - **Decided in**: Phase 9 step 1's first live attempt (runs 50765005041,
   50765005104), which failed closed
 - **Status**: active, except that the action delivers the gate's
-  `mise.toml`, which D96 supersedes
+  `mise.toml`, which D96 supersedes, and that trusting only the gate's
+  directory keeps the attempt's `mise.toml` out, which D97 corrects
 - **Alternatives**: trust the workspace as well; run `mise trust` in a step;
   install uv and Python without mise
 - **Why**: `jdx/mise-action` sets `MISE_TRUSTED_CONFIG_PATHS` to the
@@ -3239,9 +3240,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   trusted or not, and refuses an untrusted one in paranoid mode. The fix
   removes both causes: the install step and the gate step set
   `MISE_TRUSTED_CONFIG_PATHS` to the gate's directory alone, and the
-  install pins `main.yml`'s mise version. Trusting only the copied gate
-  keeps the attempt's own `mise.toml` out of the gate, so neither the
-  guard nor the gate loosens. The version is a constant rather than read
+  install pins `main.yml`'s mise version. The trust setting alone does
+  not keep the attempt's own `mise.toml` out of the gate: the action also
+  exports `MISE_YES=1`, which trusts any config mise reads (D97). The
+  version is a constant rather than read
   from the pipeline because the guard judges an attempt against its own
   `main.yml`: a version taken from there would let an attempt choose the
   mise its gate runs, so the constant keeps it out of the attempt's reach
@@ -3249,7 +3251,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the gate's mise version is a constant beside
   `VERIFIED_MISE_ACTION_REF`; a test fails when `main.yml` moves.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `MISE_TRUSTS_THE_GATE_DIRECTORY`, `GATE_MISE_VERSION`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_its_tools_with_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs` (run under `GATE_MISE_VERSION`, against a model of the pinned action's exports that fails when `VERIFIED_MISE_ACTION_REF` moves)
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs` (run under `GATE_MISE_VERSION`, against a model of the pinned action's exports that fails when `VERIFIED_MISE_ACTION_REF` moves)
 
 ### D91: A gate that fails without a reason reached no verdict, a transient refusal
 
@@ -3292,7 +3294,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `tasks/ci_experiment/gate_job.py` — `VERIFIED_CHECKOUT_ACTION_REF`, `VERIFIED_MISE_ACTION_REF`
   - `tasks/ci_experiment/guard.py` — `if gate.definition != canonical_gate_job(branch):`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules` (a checkout at another full SHA, a tool install at another full SHA, gate actions moved with the pipeline's); `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_runs_only_the_verified_actions`, `test_the_verified_checkout_action_ref_is_the_one_main_uses`; `tests/unit/tasks/ci_experiment/test_generator.py::test_the_gate_runs_the_verified_actions_whatever_the_arm_pins`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules` (a checkout at another full SHA, a mise install at another full SHA, gate actions moved with the pipeline's); `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_runs_only_the_verified_actions`, `test_the_verified_checkout_action_ref_is_the_one_main_uses`; `tests/unit/tasks/ci_experiment/test_generator.py::test_the_gate_runs_the_verified_actions_whatever_the_arm_pins`
 
 ### D93: The gate verifies its mise binary against the release's checksum
 
@@ -3368,19 +3370,51 @@ append-only; a changed decision is a new entry that supersedes the old.
   nothing, and the action overwrote the checkout's own `mise.toml`. The
   action now runs with `install: false` and no `mise_toml`: it downloads
   the pinned mise, verifies its checksum, puts mise and its shims on
-  `PATH`, and exports nothing that widens trust, since the step itself
-  sets `MISE_TRUSTED_CONFIG_PATHS`. Its `working_directory` stays the
-  gate's directory so that its `mise ls` never reads the checkout. A
-  `run:` step the harness owns then writes the gate's `mise.toml` into
-  `${{ runner.temp }}/gate` and runs `mise install` there, trusting only
-  that directory, and the gate step's `uv` resolves through the shims from
-  the same config. Nothing writes the checkout. The canonical gate job
+  `PATH`, and exports `MISE_LOG_LEVEL`, `MISE_GITHUB_TOKEN` and
+  `MISE_YES=1`. The step's own `MISE_TRUSTED_CONFIG_PATHS` stops that
+  export, but `MISE_YES=1` trusts any config mise reads, so trust does not
+  keep the checkout out; discovery does (D97). Its `working_directory`
+  stays the gate's directory so that its `mise ls` never reads the
+  checkout. A `run:` step the harness owns then writes the gate's
+  `mise.toml` into `${{ runner.temp }}/gate` and runs `mise install`
+  there, and the gate step's `uv` resolves through the shims from the same
+  config. Nothing writes the checkout. The canonical gate job
   stays one exact value the guard compares against, so the guard and the
   gate loosen nowhere.
 - **Cost**: one more step in the canonical gate job; a test models the
   action at `VERIFIED_MISE_ACTION_REF` and must be re-read when it moves.
   Offline, the tests can resolve Python through the gate's shims but not
-  uv, whose aqua install needs the network, so uv's shim is first proven
-  live.
+  uv, whose aqua install needs the network; a network test installs uv
+  through the gate's steps and skips, naming why, where mise cannot reach
+  it.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `"name": "Install the gate's tools",`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs`, `test_the_gate_steps_leave_the_checkout_as_it_was` (both run the gate's steps under `GATE_MISE_VERSION` in paranoid mode, with the action replaced by `tests/unit/tasks/ci_experiment/mise_action.py`, a model of it that fails when `VERIFIED_MISE_ACTION_REF` moves)
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate`, `test_the_mise_action_exports_what_the_gate_step_leaves_unset`, `test_the_mise_action_puts_mise_on_path_and_then_its_shims_before_it`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs`, `test_uv_resolves_through_the_gate_shims`, `test_the_gate_steps_leave_the_checkout_as_it_was` (each runs the gate's steps under `GATE_MISE_VERSION` as the runner does, with `MISE_YES=1` exported and no paranoid mode, from a `PATH` without mise, with the action replaced by `tests/unit/tasks/ci_experiment/mise_action.py`, a model of it that fails when `VERIFIED_MISE_ACTION_REF` moves or when the step sets an input it does not model)
+
+### D97: Discovery, not trust, keeps the checkout's mise config out of the gate
+
+- **Decided in**: PR #322 review
+- **Status**: active
+- **Supersedes**: D90's and D96's claim that trusting only the gate's
+  directory keeps the attempt's `mise.toml` out of the gate
+- **Alternatives**: set `MISE_PARANOID=1` on the gate's mise steps, so
+  mise trusts only `MISE_TRUSTED_CONFIG_PATHS`; set `MISE_YES: "0"` on
+  the action step so it does not export `1` (an empty value would not stop
+  the export)
+- **Why**: the pinned `jdx/mise-action` exports `MISE_YES=1` whenever it is
+  unset, and with it mise 2026.10.8 trusts any config it reads unless in
+  paranoid mode, so `MISE_TRUSTED_CONFIG_PATHS` limits nothing on the runner.
+  This was already so under D90. What keeps the attempt's config out is that
+  mise never reads it: every gate step that runs mise runs in
+  `${{ runner.temp }}/gate`, which sits beside the checkout rather than under
+  it, no directory above it holds a mise config, and no gate step reads or
+  writes the checkout's `mise.toml`, `.mise.toml` or `.tool-versions`. Paranoid mode, or
+  overriding `MISE_YES`, would make trust a second control, but neither has
+  run on a GitHub-hosted runner, and the next live run must not carry an
+  unverified change; either is a later hardening, verified live on its own.
+  The tests keep paranoid mode only to show that the gate's config is valid
+  and trusted by its path, and run the gate's steps as the runner does.
+- **Cost**: the protection rests on where the gate runs mise, not on
+  mise's trust list, so a later gate step that runs mise in the checkout
+  would read the attempt's config; the tests below fail first.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_DIRECTORY = "${{ runner.temp }}/gate"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_mise_finds_no_config_between_the_gate_directory_and_the_root`, `test_the_gate_config_is_valid_and_trusted_by_its_path`; `tests/unit/tasks/ci_experiment/test_gate_job.py::test_no_gate_step_in_the_checkout_names_a_mise_config_file`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`
