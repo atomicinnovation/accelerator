@@ -16,6 +16,7 @@ from tasks.shared.ci_timing.record import (
 )
 
 REQUIRED_CHECKS_GATE = "CI passed"
+PRERELEASE_JOB = "prerelease"
 _GITHUB_SUPPLIED_STEPS = frozenset({"Set up job", "Complete job"})
 _POST_STEP_PREFIX = "Post "
 _MATRIX_EXPRESSION = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
@@ -220,6 +221,24 @@ class Workflow:
             ),
             None,
         )
+
+    def prerelease(self) -> WorkflowJob | None:
+        return self._job_keyed(PRERELEASE_JOB)
+
+    def needs_closure(self, job: WorkflowJob) -> frozenset[str]:
+        closure: set[str] = set()
+        pending = [job.key]
+        while pending:
+            current = pending.pop()
+            if current in closure:
+                continue
+            closure.add(current)
+            if (needed := self._job_keyed(current)) is not None:
+                pending.extend(needed.needs)
+        return frozenset(closure)
+
+    def _job_keyed(self, key: str) -> WorkflowJob | None:
+        return next((job for job in self.jobs if job.key == key), None)
 
     def group_of(self, api_name: str) -> str | None:
         return next(

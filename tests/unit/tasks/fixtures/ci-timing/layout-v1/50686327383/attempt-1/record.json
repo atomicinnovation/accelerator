@@ -38,13 +38,8 @@
     }
   },
   "qualification": {
-    "qualifying": false,
-    "reasons": [
-      {
-        "kind": "an environment approval is still pending",
-        "job": null
-      }
-    ]
+    "qualifying": true,
+    "reasons": []
   },
   "signatures": {
     "path": "tasks/shared/ci_timing/failure_signatures.toml",

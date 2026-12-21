@@ -251,6 +251,10 @@ class JobRecord(RecordModel):
     def completed(self) -> bool:
         return self.conclusion in _COMPLETED_CONCLUSIONS
 
+    @property
+    def green(self) -> bool:
+        return self.conclusion == Reported(value=JobConclusion.SUCCESS)
+
 
 class CriticalPath(RecordModel):
     jobs: tuple[str, ...]

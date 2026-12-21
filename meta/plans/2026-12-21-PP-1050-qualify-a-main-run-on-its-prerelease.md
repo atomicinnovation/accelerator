@@ -509,28 +509,28 @@ The `48501144593` and `7` records must not change.
 
 #### Automated Verification
 
-- [ ] CI timing tests pass:
+- [x] CI timing tests pass:
       `mise run test:unit:tasks -- --filter ci_timing`
-- [ ] Golden records: `jj diff --stat` shows no change under
+- [x] Golden records: `jj diff --stat` shows no change under
       `layout-v1/48501144593/` or `layout-v1/7/`
-- [ ] The regenerated 50686327383 record differs only in `qualification`
+- [x] The regenerated 50686327383 record differs only in `qualification`
       (the `cmp` in §5 exits 0)
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification
 
 Run these with `SCRATCH=$(mktemp -d)` set in the shell.
 
-- [ ] For each evidence run, `mise run measure:ci-run -- <run> --offline
+- [x] For each evidence run, `mise run measure:ci-run -- <run> --offline
       --copies ~/.local/share/accelerator/ci-copies --record
       "$SCRATCH/<run>.json"` prints `API requests: 0`, and the record's
       `qualification` is `{"qualifying": true, "reasons": []}` while its
       `conclusion` is still `not reported (awaiting approval)`.
-- [ ] Running it twice gives byte-identical records (`cmp`).
-- [ ] `mise run measure:check-ci-accuracy -- --offline --copies <root
+- [x] Running it twice gives byte-identical records (`cmp`).
+- [x] `mise run measure:check-ci-accuracy -- --offline --copies <root
       holding the reference runs>` reports 140/140 with `API requests: 0`.
-- [ ] A recent completed pull-request run read with `measure:ci-run`
+- [x] A recent completed pull-request run read with `measure:ci-run`
       keeps the qualification it had before the fix.
 
 ---
@@ -697,6 +697,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/fixtures/ci-timing/layout-v1/50686327383/attempt-1/concurrency/job-156427137119/runs-page-1.json`
   — `{"total_count":37,"workflow_runs":[{"id":50686327383,`
 - **Pinned by**: `test_run_copy.py::TestLayoutVersion1`
+
+### D4: A judged job is named as the run lists it, by D83's rule for required jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - judge every instance name of each job in the needs closure, listed or
+    not
+  - judge only the names the run lists, so a judged job missing from the
+    listing judges nothing
+- **Why**: the merge target and the required jobs name a workflow job the
+  same way, so one extraction serves both and a job cannot be required
+  under one name and judged under another. A job missing from the listing
+  is judged under its instance names, so a missing judged job turns the
+  run red; a skipped matrix job GitHub lists once, unexpanded, is judged
+  under that name and is not green.
+- **Cost**: a single matrix leg missing while another leg of the same job
+  is listed is neither required nor judged; GitHub lists every leg, so
+  the plan's "missing Ubuntu `test-integration` leg" case is tested as a
+  missing `check` job instead.
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
+  `for name in listed_by_key[job.key] or job.instance_names`
+- **Pinned by**:
+  `test_qualification.py::TestAMainRun::test_a_judged_job_missing_from_the_listing_is_judged_by_instance_name`,
+  `test_qualification.py::TestRequiredJobs`
 
 ## References
 

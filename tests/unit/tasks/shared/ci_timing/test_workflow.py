@@ -270,3 +270,35 @@ def test_a_job_is_in_a_group_only_when_its_workflow_job_declares_it(
 
 def test_a_job_no_workflow_job_names_is_in_no_group():
     assert Workflow.parse(GRAPH_WORKFLOW).group_of("Unlisted") is None
+
+
+PRERELEASE_WORKFLOW = """\
+on: push
+jobs:
+  b:
+    runs-on: ubuntu-latest
+  a:
+    runs-on: ubuntu-latest
+    needs: b
+  unneeded:
+    runs-on: ubuntu-latest
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: a
+"""
+
+
+def test_a_needs_closure_holds_the_job_and_every_job_it_needs_transitively():
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+    prerelease = workflow.prerelease()
+
+    assert prerelease is not None
+    assert prerelease.key == "prerelease"
+    assert workflow.needs_closure(prerelease) == frozenset(
+        {"prerelease", "a", "b"}
+    )
+
+
+def test_a_workflow_that_defines_no_prerelease_has_none(workflow):
+    assert workflow.prerelease() is None
