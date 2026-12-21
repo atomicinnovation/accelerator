@@ -1,6 +1,6 @@
 ---
 type: "codebase-research"
-id: "2026-12-20-draft-bp3vee-claiming-dev-binaries-from-cargo-output"
+id: "2026-12-20-PP-1047-claiming-dev-binaries-from-cargo-output"
 title: "Claiming dev binaries instead of reading cargo's output path: helpers, readers, lanes, task-side claim and guard"
 date: "2026-12-20T20:04:55+00:00"
 author: "Toby Clemson"
@@ -600,7 +600,7 @@ repository uses `atexit` today.
   `cargo_cache_guard.py`) and the AST cargo-call guard.
 - `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md` is the
   parent epic's research and lists the flakes PP-1024 names.
-- `meta/reviews/work/draft-bp3vee-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail-review-1.md`
+- `meta/reviews/work/PP-1047-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail-review-1.md`
   is the review of this work item.
 - `meta/decisions/ADR-0050-mise-invoke-task-runner.md` records the
   invoke-based `tasks/` structure.

@@ -1,6 +1,6 @@
 ---
 type: "work-item-review"
-id: "draft-bp3vee-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail-review-1"
+id: "PP-1047-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail-review-1"
 title: "Work Item Review: Lanes that run dev binaries from cargo's output path fail during concurrent builds"
 date: "2026-12-20T19:46:31+00:00"
 author: "Toby Clemson"

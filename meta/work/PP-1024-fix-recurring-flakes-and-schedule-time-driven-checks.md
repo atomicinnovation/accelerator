@@ -52,7 +52,7 @@ guardrails this item is judged by.
   lexer-differential control, `test_build_runner` reap, entrypoint cold
   cache, Playwright install.
 - The "lexer-differential control" and "entrypoint cold cache" flakes may
-  be the uplift-gap failure that draft-bp3vee fixed: a lane running a dev
+  be the uplift-gap failure that PP-1047 fixed: a lane running a dev
   binary from `cli/target/debug/` while a concurrent build uplifts it. No
   CI log cited by the PP-1014 research shows "No such file or directory"
   for a `cli/target/debug/` binary: the research cites no log for either

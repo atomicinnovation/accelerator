@@ -1,12 +1,12 @@
 ---
 type: "plan-review"
-id: "2026-12-20-draft-bp3vee-claim-dev-binaries-out-of-cargos-output-path-review-1"
+id: "2026-12-20-PP-1047-claim-dev-binaries-out-of-cargos-output-path-review-1"
 title: "Plan Review: Claim Dev Binaries Out of Cargo's Output Path Implementation Plan"
 date: "2026-12-20T20:22:52+00:00"
 author: "Toby Clemson"
 producer: "review-plan"
 status: "complete"
-target: "plan:2026-12-20-draft-bp3vee-claim-dev-binaries-out-of-cargos-output-path"
+target: "plan:2026-12-20-PP-1047-claim-dev-binaries-out-of-cargos-output-path"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards"]

@@ -1,6 +1,6 @@
 ---
 type: "plan"
-id: "2026-12-20-draft-bp3vee-claim-dev-binaries-out-of-cargos-output-path"
+id: "2026-12-20-PP-1047-claim-dev-binaries-out-of-cargos-output-path"
 title: "Claim Dev Binaries Out of Cargo's Output Path Implementation Plan"
 date: "2026-12-20T20:14:26+00:00"
 author: "Toby Clemson"
@@ -8,7 +8,7 @@ producer: "create-plan"
 status: "draft"
 work_item_id: "work-item:PP-1047"
 parent: "work-item:PP-1047"
-derived_from: ["codebase-research:2026-12-20-draft-bp3vee-claiming-dev-binaries-from-cargo-output"]
+derived_from: ["codebase-research:2026-12-20-PP-1047-claiming-dev-binaries-from-cargo-output"]
 tags: ["build-system", "ci", "flakes"]
 revision: "b37a561e86ef6271885ae09e199e882b9769acf0"
 repository: "accelerator"
@@ -744,7 +744,7 @@ None. Overrides keep their meaning; `Toolchain.debug` keeps its behaviour.
 ## References
 
 - Work item: `meta/work/PP-1047-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail.md`
-- Research: `meta/research/codebase/2026-12-20-draft-bp3vee-claiming-dev-binaries-from-cargo-output.md`
+- Research: `meta/research/codebase/2026-12-20-PP-1047-claiming-dev-binaries-from-cargo-output.md`
 - Existing claim: `tests/support/artefacts.py:45-78`
 - Simulated-gap test: `tests/integration/entrypoint/test_built_artefacts.py:32-52`
 - Guard precedents: `tests/unit/tasks/task_source_scan.py`,
