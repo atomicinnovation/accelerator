@@ -1892,12 +1892,12 @@ its execution spreads cover.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "test_figures"` passes.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run test:unit:tasks --filter "test_figures"` passes.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] The hand computation of each expected figure is written into the
+- [x] The hand computation of each expected figure is written into the
       test as literal values that a reader can check.
 
 ---
@@ -3048,3 +3048,110 @@ append-only; a changed decision is a new entry that supersedes the old.
   `if (bug.run, bug.lane) == (run_id, lane)`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestLaneCountsByRun::test_a_leg_not_reported_shows_why_and_the_contract_bug_named`
+
+### D44: Keep only job, task and crates figures in a stratum's section
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: show every spread `set_figures` gives, lanes and the
+  critical path included
+- **Why**: lanes are reported per lane and leg, and the critical path
+  crosses OSes, so it has its own section read straight from the records;
+  a stratum's spreads are its jobs' and tasks' alone.
+- **Cost**: `set_figures` computes lane and critical-path spreads the
+  inventory drops.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `_STRATUM_FIGURE_KINDS: Final = frozenset({"job", "task", "crates"})`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_a_stratum_holds_no_lane_or_critical_path_spread`
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_a_stratum_leaves_out_no_lane_or_critical_path_entry`
+
+### D45: Name a job's queue as its execution figure names it, and leave a queue out with no figure
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - name queues by the job's own name
+  - add a queue figure to the comparison's figures
+- **Why**: each stratum's queue spreads must cover exactly the jobs its
+  execution spreads cover, and the comparison names a repetition job by
+  its figure; queue left-out entries sit in their own `queue_left_out`,
+  so the figure is implied and the comparison's figures stay untouched.
+- **Cost**: a queue left-out entry names its job, not a figure.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py`:
+  - `repetition_figure(queued.name) or queued.name, []`
+  - `figure=None,`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_each_strata_queue_covers_exactly_the_jobs_of_its_execution`
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestQueueLeftOut::test_a_queue_not_reported_is_left_out_with_its_reason`
+
+### D46: Choose a pipeline's runs inside `pipeline_figures`, in attempt order
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: trust the caller to pass only the pipeline's runs
+- **Why**: assembly holds the whole set; selecting by `Pipeline.of` and
+  ordering by attempt time in one place keeps every pipeline's runs and
+  paths in the order the inventory lists runs.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `its_runs = runs_of(pipeline, runs)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_a_pipelines_figures_are_over_its_own_runs_only`
+
+### D47: Give a path to no gate or prerelease no wall, neither reported nor not
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse such a run; list its wall as not reported
+- **Why**: the record holds no wall figure for a workflow-kind path, so
+  there is no reason to show; `set_figures` already refuses a pipeline
+  whose paths are of mixed kinds.
+- **Cost**: a pipeline of such runs has no wall spread at all.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `case WorkflowCriticalPath():`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheCriticalPathSection::test_a_path_to_no_gate_or_prerelease_has_no_wall`
+
+### D48: List all of a left-out run's macOS jobs in each section off 3 CPUs it falls in
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list only the jobs on the section's CPU count
+- **Why**: the run's critical path and wall time cross all its jobs, so
+  its macOS jobs are shown together, each with its recorded CPU count; a
+  run with macOS jobs on two counts off 3 is in both sections.
+- **Cost**: such a run is listed twice.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py`:
+  - `return tuple(job for job in run.jobs if _MACOS_ON_3_CPUS.holds(job))`
+  - `for cpus in _cpu_counts_off_three(jobs):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheSectionsOffThreeCpus::test_a_run_left_out_on_5_cpus_lists_its_macos_jobs_and_path`
+  - `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheSectionsOffThreeCpus::test_one_section_is_given_per_cpu_count_in_attempt_order`
+
+### D49: Show a figure as an integer, or rounded half-even to three places
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `float` formatting; round half-up
+- **Why**: figures are exact `Fraction`s; one formatter, rounding as
+  `round` does, keeps the index byte-stable across platforms.
+- **Cost**: a value of at most half a thousandth shows as `0`.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `rounded = round(value, _FIGURE_DECIMAL_PLACES)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::test_a_figure_is_an_integer_or_rounded_half_even_to_three_places`
+
+### D50: Leave an experiment gate out of the queue spreads
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: spread a gate's queue as any other job's
+- **Why**: `set_figures` leaves gate jobs out of the execution spreads, and
+  a stratum's queue spreads must cover exactly the jobs its execution
+  spreads cover.
+- **Cost**: a gate's queue time appears nowhere in the figures.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `if is_experiment_gate(job.name) or not stratum.holds(job):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheQueue::test_an_experiment_gate_has_no_queue`

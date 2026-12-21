@@ -16,6 +16,7 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
     Reported,
+    RunCriticalPath,
     RunEvent,
 )
 from tests.unit.tasks.shared.ci_timing.doubles import job_record, run_record
@@ -81,9 +82,14 @@ def run(
     created: int = 0,
     started: int | None = None,
     qualifying: bool = True,
+    critical_path: RunCriticalPath | None = None,
 ) -> CiRunRecord:
     return run_record(
-        run_id, *jobs, attempt=attempt, qualifying=qualifying
+        run_id,
+        *jobs,
+        attempt=attempt,
+        qualifying=qualifying,
+        critical_path=critical_path,
     ).model_copy(
         update={
             "event": event,
