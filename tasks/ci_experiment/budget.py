@@ -193,8 +193,8 @@ class BudgetGate:
         limit = self._budget.macos_job_hours_a_day
         return BudgetReading(
             BudgetLimit.DAILY_MACOS_JOB_HOURS,
-            f"{_hours_and_minutes(hours)} against a limit of "
-            f"{_hours_and_minutes(limit)} macOS job-hours on {today.date}; "
+            f"{hours_and_minutes(hours)} against a limit of "
+            f"{hours_and_minutes(limit)} macOS job-hours on {today.date}; "
             f"{today.clears}",
             breached=bool(planned_hours) and hours > limit,
         )
@@ -287,7 +287,7 @@ def _job_hours(job: ListedJob, plan: ExperimentRunPlan) -> timedelta:
     return job.completed_at - job.started_at
 
 
-def _hours_and_minutes(duration: timedelta) -> str:
+def hours_and_minutes(duration: timedelta) -> str:
     minutes = int(duration.total_seconds()) // 60
     return f"{minutes // 60}h{minutes % 60:02d}m"
 

@@ -255,3 +255,10 @@ def test_the_record_belongs_to_the_repository_not_the_working_directory(
 
     assert record_path_of(REPOSITORY) != record_path_of(other)
     assert not record_path_of(REPOSITORY).is_relative_to(tmp_path)
+
+
+def test_a_record_gone_before_its_refusal_is_described_still_refuses(tmp_path):
+    refusal = ApiRequestRecordUnreadableError(tmp_path / "gone.json", "bad")
+
+    assert "gone.json" in str(refusal)
+    assert "an hour after the harness's last request" in str(refusal)

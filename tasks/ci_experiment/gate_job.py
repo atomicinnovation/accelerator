@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .branches import ExperimentBranch
+from .refusals import ChangeRequiredError
 from .workflow import CHECKOUT_ACTION, MISE_ACTION, Workflow
 
 GATE_JOB_ID = "experiment-gate"
@@ -19,7 +20,7 @@ GATE_COMMAND = (
 )
 
 
-class ActionNotPinnedError(ValueError):
+class ActionNotPinnedError(ChangeRequiredError):
     def __init__(self, action: str) -> None:
         super().__init__(f"the pipeline has no step using {action}")
 

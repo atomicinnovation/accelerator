@@ -29,12 +29,23 @@ class ApiRequestLimitReachedError(TransientRefusalError):
 
 class ApiRequestRecordUnreadableError(ChangeRequiredError):
     def __init__(self, path: Path, reason: str) -> None:
-        modified = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
         super().__init__(
-            f"the API-request record {path} cannot be read ({reason}); it was "
-            f"last modified at {modified.isoformat()}, so removing it is safe "
-            f"once {(modified + ROLLING_WINDOW).isoformat()} has passed"
+            f"the API-request record {path} cannot be read ({reason}); "
+            f"{_when_removing_is_safe(path)}"
         )
+
+
+def _when_removing_is_safe(path: Path) -> str:
+    try:
+        modified = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+    except OSError:
+        return (
+            "removing it is safe from an hour after the harness's last request"
+        )
+    return (
+        f"it was last modified at {modified.isoformat()}, so removing it is "
+        f"safe once {(modified + ROLLING_WINDOW).isoformat()} has passed"
+    )
 
 
 class UncountedPaginationError(ValueError):

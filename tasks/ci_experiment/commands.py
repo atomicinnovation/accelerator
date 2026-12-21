@@ -1,6 +1,6 @@
 import os
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from invoke import Context, Exit, task
 
@@ -11,6 +11,7 @@ from .actions_state import GhActions
 from .admission import plan_of
 from .api_requests import ApiRequestRecord, CountedGh
 from .branches import Arm, ExperimentBranch
+from .budget import hours_and_minutes
 from .cache_quota import (
     ExperimentCaches,
     GhExperimentCaches,
@@ -215,7 +216,8 @@ def report_of(outcome: PushOutcome) -> str:
             lines.append(f"schedule: {schedule}")
             lines += [
                 f"would push {_described(attempt)}, "
-                f"{_hours(plan_of(attempt).macos_job_hours)} macOS job-hours"
+                f"{hours_and_minutes(plan_of(attempt).macos_job_hours)} macOS "
+                "job-hours"
                 for attempt in attempts
             ]
             lines += [
@@ -237,11 +239,6 @@ def report_of(outcome: PushOutcome) -> str:
 def _described(attempt: AttemptCommit) -> str:
     repetitions = plan_of(attempt).repetitions
     return f"{attempt.branch.name} reps {repetitions.first}-{repetitions.last}"
-
-
-def _hours(duration: timedelta) -> str:
-    minutes = int(duration.total_seconds()) // 60
-    return f"{minutes // 60}h{minutes % 60:02d}m"
 
 
 @task(
