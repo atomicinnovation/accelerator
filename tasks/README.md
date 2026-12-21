@@ -1116,7 +1116,7 @@ rise from zero does; a lane's count falls when the candidate's lowest is
 below the baseline's lowest, a candidate run in which no admitted job ran the
 lane counting 0. A lane a failing task cut short gives no value for its run.
 The verdict is **rejected** when anything regressed or any task failed in a
-candidate run, naming each cause; otherwise **accepted** when the candidate
+candidate run, even one `--qualifying-only` left out, naming each cause; otherwise **accepted** when the candidate
 median of the figure under test is below the baseline minimum, and **within
 noise** when it is not. Every verdict exits 0; a refusal exits 1. `--json`
 prints the comparison document instead of the report: `schema_version` 1,

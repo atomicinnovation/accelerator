@@ -743,7 +743,9 @@ class TestLaneCounts:
 
 class TestFailingCandidateRuns:
     @staticmethod
-    def _improved(first: int, *, failing_run: int | None = None) -> list:
+    def _improved(
+        first: int, runs: int = 5, *, failing_run: int | None = None
+    ) -> list:
         def job(offset: int) -> JobRecord:
             outcome = (
                 TaskOutcome.FAILED
@@ -757,7 +759,7 @@ class TestFailingCandidateRuns:
                 lanes=[lane_record(LANE, 100)],
             )
 
-        return _runs(first, [job(offset) for offset in range(5)])
+        return _runs(first, [job(offset) for offset in range(runs)])
 
     @staticmethod
     def _baseline() -> list:
@@ -810,6 +812,25 @@ class TestFailingCandidateRuns:
         assert comparison.verdict is Verdict.REJECTED
         assert comparison.failing_candidate_tasks == (
             FailingTask(run="200/1", job=UNIT_UBUNTU, task="test:unit:cli"),
+        )
+
+    def test_a_failed_task_in_a_run_left_out_as_not_qualifying_rejects(self):
+        [red] = self._improved(CANDIDATE_RUNS + 5, runs=1, failing_run=205)
+        not_qualifying = red.model_copy(
+            update={
+                "qualification": run_record(0, qualifying=False).qualification
+            }
+        )
+
+        comparison = _compare(
+            self._baseline(),
+            [*self._improved(CANDIDATE_RUNS), not_qualifying],
+            qualifying_only=True,
+        )
+
+        assert comparison.verdict is Verdict.REJECTED
+        assert comparison.failing_candidate_tasks == (
+            FailingTask(run="205/1", job=INTEGRATION, task="test:integration"),
         )
 
     def test_a_failed_task_in_the_baseline_does_not_reject(self):

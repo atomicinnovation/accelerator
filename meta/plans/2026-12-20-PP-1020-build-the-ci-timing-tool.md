@@ -2986,7 +2986,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D57: Any failed task in a compared candidate run rejects the arm
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D84
 - **Alternatives**:
   - only failures in the stratum's admitted jobs
   - only failures in jobs of the stratum's OS
@@ -3498,3 +3498,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestRequiredJobs::test_a_needed_job_absent_from_the_run_is_still_required`,
   `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestRequiredJobs::test_a_needed_matrix_job_absent_from_the_run_requires_each_instance`,
   `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_green_run_lacking_required_jobs_names_only_those_jobs`
+
+### D84: Any failed task in any supplied candidate run rejects the arm
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; supersedes D57
+- **Alternatives**: D57's rule, which counted only the candidate runs
+  `--qualifying-only` kept
+- **Why**: a candidate is never accepted over a failed task. A run with a
+  failed task is almost always red, so `--qualifying-only` left out every
+  run that could trigger the rule and made it a no-op. Failed tasks are now
+  collected from every candidate run supplied, compared or not, and the
+  verdict names each task and run.
+- **Cost**: a red candidate run rejects the arm even when it is left out;
+  rerun it, or drop it from the arm.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `failing = _failing_tasks(candidate)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFailingCandidateRuns::test_a_failed_task_in_a_run_left_out_as_not_qualifying_rejects`

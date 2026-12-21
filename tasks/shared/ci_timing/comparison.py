@@ -520,11 +520,13 @@ def _judge(
     return _Judgement(tuple(regressions), tuple(not_judged))
 
 
-def _failing_tasks(runs: Iterable[_ComparedRun]) -> tuple[FailingTask, ...]:
+def _failing_tasks(
+    records: Iterable[CiRunRecord],
+) -> tuple[FailingTask, ...]:
     return tuple(
-        FailingTask(run=run.reference, job=job.name, task=task.name)
-        for run in runs
-        for job in run.record.jobs
+        FailingTask(run=_reference(record), job=job.name, task=task.name)
+        for record in records
+        for job in record.jobs
         for task in job.tasks
         if task.outcome is TaskOutcome.FAILED
     )
@@ -595,7 +597,7 @@ def compare_arms(
         figure_under_test,
         _figures_under_test_present(stratum, [*baseline, *candidate], figures),
     )
-    failing = _failing_tasks(candidate_runs)
+    failing = _failing_tasks(candidate)
     counted = min(len(before.of(under_test)), len(after.of(under_test)))
     if counted < MINIMUM_RUNS_PER_ARM:
         judgement = _Judgement((), ())
