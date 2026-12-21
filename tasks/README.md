@@ -1506,7 +1506,12 @@ unsupported job, OS or timeout, the trust boundary, a loosened `publish`
 policy, conflicting flags, an unknown slug, a cancelled run, a missing `gh`
 or `jj`, a `gh` login that is missing or refused, any other 4xx answer, or
 a push `origin` refused. A gate's rejection exits 75 when every reason it
-named clears by waiting, and 1 otherwise. A dry run exits 0 even when it
+named clears by waiting, and 1 otherwise. A gate that failed without
+naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
+be deterministic: a harness defect, or a base that predates a gate fix,
+fails every attempt the same way. Read the gate job's log before
+re-running, and do not leave a retry loop pushing through it. A dry run
+exits 0 even when it
 marks a limit breached, since it reports headroom.
 
 **Fetching.** A plain `jj git fetch` imports attempt branches as untracked
