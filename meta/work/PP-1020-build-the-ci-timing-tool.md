@@ -7,7 +7,7 @@ title: "Build the CI timing tool"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -23,7 +23,7 @@ blocked_by: ["work-item:PP-1045"]
 # PP-1020: Build the CI timing tool
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -246,25 +246,50 @@ candidate is accepted and what counts as a regression.
       49881498629, made before PP-1045, then the CPU counts of
       its jobs that do not run `host:cpu-counts` are recorded as not
       reported, with the reason.
+      *Evidence:* `test_record.py` and `test_reading.py` (every figure,
+      `test_a_job_without_the_cpu_count_line_does_not_report_one`); live
+      read of 49881498629: 24 jobs, 5 requests, only its integration jobs
+      carry a CPU count, the rest "the job's log has no logical CPUs
+      line", and every appendix crate count matches.
 - [x] Given a `Main` run made after PP-1045 merges, then its record
       carries a CPU count for every job, and every
       lane's test count equals both the number of test identities it lists
       and the number of tests its test runner's summary reports as run,
       excluding skipped and ignored tests.
+      *Evidence:* live read of PP-1045's run 50676436259/2 (7 requests):
+      every job that ran carries a CPU count (macOS 3, ubuntu 4) and every
+      lane's count equals its identities and its runner's (Vitest 2723,
+      Playwright 355 and 225, `test:unit:visualiser` 741 and 739, nextest
+      8847 and 8848, pytest 6880, TAP 118 and 39).
 - [x] Given a fixture run of a workflow other than `Main`, then the tool
       reads it and derives its critical path from that workflow's file.
+      *Evidence:* `test_reading.py::test_another_workflows_path_ends_at_its_last_job`,
+      `test_job_graph.py::test_another_workflows_path_ends_at_the_job_that_completes_last`.
 - [x] Given a run the tool has already read, when it rebuilds the record
       from its saved copy with the network unavailable, then the record is
       identical to the one built live and no API request is made.
+      *Evidence:* `test_read_path.py::test_offline_rebuilds_the_same_record_with_no_request`,
+      `test_measure.py::TestCiRunTask::test_an_offline_rebuild_writes_the_same_record_with_no_request`;
+      live: 49881498629 and 45032281846/1 rebuilt offline with
+      `GH_TOKEN=bogus` byte-identical, `API requests: 0`.
 - [x] Given an invocation against a recorded transport, then the request
       count it reports equals the number of requests the transport
       received, and an offline rebuild reports 0.
+      *Evidence:* `test_measure.py::TestCiRunTask::test_it_reports_the_requests_it_made`
+      (asserts the printed count and the transport's), `test_transport.py`;
+      live: a fresh read of 48501144593/1 made 28 requests and saved 28
+      files.
 - [x] Given the mapping of reference figures, when the accuracy check runs,
       then every appendix figure has a mapping or is one of the figures
       the Requirements allow to be left out, every duration is reproduced
       within 5%, every count exactly and every range at both ends, and the
       check fails naming any figure that misses, has no mapping, or is left
       out without being allowed to be.
+      *Evidence:* `test_reference_figures.py`, `test_accuracy.py`
+      (`TestTolerances`, `TestFailingFigures`); live cold check 599
+      requests, 139/140 `ok` with one HTTP 502, then 140/140 on the live
+      follow-up (20 requests); offline re-run 140/140, `API requests: 0`
+      (confirmed again at completion).
 - [x] Given fixture inputs, then the tool's figures match their expected
       values:
       - a workflow file with a known `needs` graph and job timings gives
@@ -275,6 +300,12 @@ candidate is accepted and what counts as a regression.
       - run 48501144593 gives a release-lock wait of 86.4 minutes and a
         runner queue time of 5.05 minutes, each within 5% and reported
         apart, whose sum is within 5% of the 91.5-minute total queue
+
+      *Evidence:* `test_job_graph.py::TestCriticalPath`;
+      `test_runner_reports.py` (one class per runner, fixtures each with
+      a skipped test); `test_reading.py::TestAMainRun::test_the_prerelease_waited_on_the_previous_release`;
+      live 48501144593/1: lock wait 5184 s (86.4 min), runner queue 303 s
+      (5.05 min), sum 91.45 min, holder 149009682350.
 - [x] Given the 7 November prerelease failures in the appendix, then each
       record attributes the failure to the step `Finalise prerelease`
       with the rejected-push signature. Given a fixture log of a job
@@ -286,6 +317,12 @@ candidate is accepted and what counts as a regression.
       record names that test. Given a signature added only to the
       signatures file, then a fixture failure it matches is attributed to
       it.
+      *Evidence:* `test_failures.py` (`TestARejectedPush`,
+      `test_a_time_driven_policy_check_is_matched_naming_its_task` over
+      three real failed jobs, `TestAnUnmatchedFailure`,
+      `TestSignaturesPassedToTheReader`); live: all 7 November prereleases
+      attributed `Finalise prerelease`, `prerelease:finalise`,
+      `rejected-push`.
 - [x] Given a baseline set and a candidate set, when the tool compares
       them, then it reports each job's, task's and lane's figures within
       one OS and CPU-count stratum, lists the jobs it left out and why,
@@ -306,6 +343,12 @@ candidate is accepted and what counts as a regression.
         CPU count, each left out with its reason; a critical path with a
         5-CPU macOS job on it, left out
       - qualifying-only mode, listing each non-qualifying run as left out
+
+      *Evidence:* `test_comparison.py` (`TestStratumSelection`,
+      `TestTheVerdict`, `TestLaneCounts`, `TestTooFewRuns` with an arm of
+      4 that regresses, `TestQualifyingOnly`); live: 8 macOS 3-CPU runs
+      give integration median 30.66 min (appendix 30.7) and `within
+      noise`, and the four 5-CPU runs' integration jobs are left out.
 - [x] Given a fixture run, then the record lists every reason it does not
       qualify, and only those: a 5-CPU macOS job; a macOS job with no
       reported CPU count and nothing else wrong; a red result; a required
@@ -314,8 +357,31 @@ candidate is accepted and what counts as a regression.
       the record marks it qualifying. Given run 49686152022, its reasons
       include the 5-CPU macOS job; given run 49722960117, its reasons
       include the red result.
+      *Evidence:* `test_qualification.py` (each reason alone, all at once,
+      qualifying, and D83's missing required jobs); live: 49686152022
+      lists its 5-CPU macOS integration job, 49722960117 its red result.
 - [x] The tool's commands are absent from `check`, `default` and every
       workflow, and `mise run` exits 0.
+      *Evidence:* `test_mise.py::test_no_measure_reaching_task_is_in_the_ci_mirror`,
+      `test_workflows.py::test_no_workflow_reaches_a_ci_timing_task`; bare
+      `mise run` exited 0 at validation, before and after its changes.
+
+## Outcome
+
+- Decisions taken while implementing: on the user's decision (option A,
+  2026-12-20, D81), a run waiting only on an environment approval is read
+  provisionally and refetched once it completes; a cold accuracy check's
+  request bound is exactly 500 plus each provisional run's job-log
+  requests and release-lock holder lookups (D82): 500 + 144 + 130 = 774,
+  against which the cold check's 599 requests were judged.
+- Fixed after validation (D83): a run missing a required job entirely no
+  longer qualifies. Required jobs come from the gate's `needs`, listed or
+  not, and each missing one is named as not completing.
+- Outstanding follow-up, not an acceptance gate: once the six prereleases
+  awaiting approval complete (about 4 to 15 January 2027), a cold
+  `mise run measure:check-ci-accuracy` should confirm their provisional
+  copies are replaced and the request count falls under 500 (about 468
+  expected).
 
 ## Open Questions
 
