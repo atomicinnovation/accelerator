@@ -27,10 +27,12 @@ PP-1051 builds three things on top of PP-1020's CI timing tool:
 1. **The shared inventory module**,
    `tasks/shared/ci_timing/baseline_inventory.py`. It defines the
    baseline inventory, its test references and baseline check keys with
-   their one-line text forms, and it writes and reads
-   `PP-1014-baseline-inventory.json`. PP-1049 reads the file only through
-   this module.
-2. **An offline generator**, the package `tasks/baseline_inventory/`. It
+   their one-line text forms, and the rules that derive a job's check
+   keys and a run's lane references from its record. It enforces the inventory's invariants, and it
+   writes and reads `PP-1014-baseline-inventory.json`. PP-1049 reads the
+   file, and derives later runs' check keys and lane references, only
+   through this module.
+2. **An offline generator**, the package `tasks/shared/baseline_inventory/`. It
    derives the inventory, and the index document
    `PP-1014-baseline-inventory.md`, from saved run copies plus the
    operator's recorded choices.
@@ -113,16 +115,27 @@ from format version to digest.
   `run:` text, or the `uses:` string (`workflow.py:53-59`).
 - A step that GitHub supplies, or that matches no workflow step, has a
   not-reported command (`workflow.py:62-72`).
-- `TaskRecord` comes from the log only (`task_records.py:43-60`). Tasks
-  that mise ran as dependencies therefore appear in a job's `tasks`.
-- A lane's identities are not reported when they disagree with the
-  runner's summary (`lanes.py:111-145`). That case is exactly the
-  "identities not reported" refusal.
+- `TaskRecord` comes from mise's prefixed log lines only
+  (`task_records.py:43-60`), and its `step` names the step whose log
+  held them. Tasks that mise ran as dependencies therefore appear in a
+  job's `tasks`. Aggregates that only list `depends` (`test:unit`,
+  `test:integration`, `cli:check` and the like) print no prefixed line,
+  so they never appear there: the saved pull-request log of
+  `mise run test:unit` holds leaf lines only.
+- `lanes.py:111-145` keeps a leg's count, runner count and identity
+  count equal whenever all three are reported. Any disagreement turns
+  the identities into `PER_TEST_LINES_NOT_RECOGNISED` or
+  `REPORTER_NAMES_NO_PASSING_TESTS`. A runner with no summary gives
+  `NO_RUNNER_SUMMARY` on the runner count only, and a lane cut short by
+  a failed task gives `LANE_DID_NOT_FINISH` on the count and runner
+  count. A qualifying run therefore always reports its counts.
 - A single-check leaf has the one identity `ExecutedTest(None, leaf)`
   and a count of 1 on both readings (`lanes.py:192-198`).
 - `ubuntu-24.04-arm` is read as `ubuntu`, and `macos-*-intel` as
   `macos-intel`, at `reading.py:50-60`. `Stratum(os=UBUNTU, cpus=None)`
-  therefore already holds arm jobs.
+  therefore already holds arm jobs. The rule is the private
+  `_operating_system`, and matrix instance expansion is the private
+  `_combinations` and `_rendered` in `workflow.py:81-124`.
 
 **Reading copies offline**
 
@@ -130,8 +143,12 @@ from format version to digest.
   never fetches (`read_path.py:30-44`).
 - An explicit `<id>/<attempt>` reference avoids the attempt GET
   (`run_reference.py:57-78`).
-- `RunCopy.open(address, source).workflow_text()` gives the workflow file
-  at the run's workflow commit (`run_copy.py:538-575`).
+- The property `RunCopy.open(address, source).workflow_text` gives the
+  workflow file at the run's workflow commit (`run_copy.py:568-572`).
+- `record_for` also takes the failure `signatures`
+  (`read_path.py:30-38`), loaded as `tasks/measure.py:_signatures` does.
+- A job in a concurrency group needs its holder lookups saved in the copy
+  (`run_copy.py:293-299, 590-605`).
 - The record's `attempt_started_at` is the attempt's `run_started_at`
   (`reading.py:262-263`).
 
@@ -153,8 +170,16 @@ from format version to digest.
 - `ci_timing/` may import only from `tasks.shared` and from the
   `timeline` and `record_model` modules of `build_measurement`. Only
   `wiring` imports the adapters (`test_imports.py`). The generator
-  therefore lives outside `ci_timing/`, in `tasks/baseline_inventory/`,
-  as `tasks/ci_experiment/` does, with its own git adapter and wiring.
+  therefore lives beside `ci_timing/`, in
+  `tasks/shared/baseline_inventory/`, as `build_measurement/` does, with
+  its own adapters, its own `wiring` and its own `test_imports.py`.
+- `build_measurement/wiring.py:history_of` picks a jj or git adapter by
+  `repository_kind`, because workspaces are often non-colocated jj
+  checkouts with no `.git`. `history.checked_run` raises on any non-zero
+  exit.
+- Domain classes named `Test…` set `__test__ = False`
+  (`build_measurement/test_durations.py:33-34`), and every `StrEnum` in
+  `ci_timing` is `@unique`.
 
 **Fences and documentation**
 
@@ -172,9 +197,11 @@ from format version to digest.
   those.
 - Changing how the tool qualifies a run (PP-1050), or changing how a
   record is built.
-- Changing `workflow.py`, `reading.py`, `lanes.py` or any other part of
-  the record-building code. The generator reads the raw workflow YAML
-  itself for `if:`, `runs-on:` and `environment:`.
+- Changing the behaviour of `workflow.py`, `reading.py`, `lanes.py` or
+  any other part of the record-building code. Phase 4 only makes two of
+  their private rules public, unchanged. The generator reads the raw
+  workflow YAML itself for `if:`, `needs:`, `runs-on:` and
+  `environment:`.
 - Any change to `compare_arms`' results or output. Phase 2 only exposes
   single-set gathering, behind a golden.
 - A digest added to a reference's text form.
@@ -198,7 +225,12 @@ each one merges on its own with `mise run` green.
 
 The task's only entry point takes a copies root. It reads every record
 through `record_for` with a read-only `CopySource` and `offline=True`
-(D12), and it has no seam that accepts records.
+(PP-1020's D12), and it has no seam that accepts records.
+
+Invariants that the read path makes unreachable from copies (a lane's
+references disagreeing with its count, duplicate references) are
+enforced by the shared model and tested by constructing models, not by
+fixture copies.
 
 Some generator functions are pure: they take `CiRunRecord`s and
 workflow text. Their unit tests build records with the existing
@@ -207,7 +239,7 @@ builders in `doubles.py`, as PP-1020's comparison tests do.
 Every acceptance criterion the work item says "the new task's tests
 show" is shown by a task-level test over synthetic saved copies. Those
 copies are written into a temporary root by
-`tests/unit/tasks/baseline_inventory/saved_runs.py`, through
+`tests/unit/tasks/shared/baseline_inventory/saved_runs.py`, through
 `fetch_run_copy` and a `RecordedTransport`, and then read back
 read-only. The same builder writes the committed fixture copies.
 
@@ -224,7 +256,8 @@ steps that match no workflow step.
 
 Mise ran some tasks only as dependencies, so no step names them. Each
 such task that is not a `test` task is a baseline check, keyed by OS
-and task. It is listed under its job as attributed to no step.
+and task. It is listed under the step whose log held it (D12), marked
+as run as a dependency.
 
 **D3 macOS Intel and arm runners**
 
@@ -242,12 +275,17 @@ and task. It is listed under its job as attributed to no step.
 - A lane is `(leaf, OS)`. Each test entry is one per
   `(leaf, OS, identity)` reference.
 - Each job (leg) that ran the leaf on that OS has its count, runner
-  count and identity count recorded per leg.
+  count and identity count recorded per leg. Equality with the runner's
+  count holds per leg, and the record already guarantees it whenever
+  all three are reported.
 - The lane's baseline count is the number of distinct identities across
   its legs in the lane source run. It equals the number of references
-  the lane holds, so nothing is double-counted.
+  the lane holds, so nothing is double-counted. That is the only
+  lane-level count invariant.
 - The index lists each leg's count, and any identities found in only
-  some legs.
+  some legs. A lane's count in each run of the set is listed per leg,
+  and a contract bug keyed by `(run, lane)` is shown beside each of that
+  lane's legs in that run.
 
 **D5 The comparison refactor**
 
@@ -277,8 +315,12 @@ pass label is present.
   `%XX` over their UTF-8 bytes:
   - `%`;
   - `|`;
-  - every whitespace character;
-  - every character in a Unicode `C*` category.
+  - every whitespace character, as `str.isspace` defines it (category
+    `Zs`, or bidirectional class `WS`, `B` or `S`), read from the same
+    frozen database;
+  - every character in a `C*` category of the frozen
+    `unicodedata.ucd_3_2_0` database, so the form does not change when
+    Python's Unicode version does.
 
   Everything else stays literal: `/`, `>`, `›`, quotes, backslashes,
   `:`, `[` and `]`. The form therefore holds no whitespace or line
@@ -300,50 +342,82 @@ That covers leaves and aggregates. No `test` task is ever a check key.
 
 **D12 Attributing a step to mise tasks**
 
-- A step is attributed to task T when its recorded command holds a
-  `mise run` invocation naming T, and T is in its job's `tasks`.
+- A step is attributed to the tasks its job's `tasks` record as run in
+  it (`TaskRecord.step`), the tasks it names and those mise ran as their
+  dependencies. A step that names an aggregate (`mise run test:unit`) is
+  therefore attributed to the leaves mise ran for it.
 - The command is read like this:
   - backslash-newline continuations are joined;
-  - the command is tokenised with `shlex` (`punctuation_chars=True`);
-  - it is split into simple commands at `&&`, `||`, `;`, `|` and
-    newlines;
+  - it is split into lines, and each line is tokenised with
+    `shlex.shlex(line, posix=True, punctuation_chars=True)` with
+    `whitespace_split = True`, so `test:unit:tasks` and `:::` stay whole;
+  - it is split into simple commands at line ends and at `&&`, `||`,
+    `;` and `|` tokens;
   - in a simple command `mise run <names…> [-- args…]`, names are
     separated by `:::`, and mise flags before the first name are
     skipped.
 - A step's command also keys a check when it does anything other than
-  run tasks in its job's `tasks`. That means any of:
+  run mise tasks. That means any of:
   - a simple command that is not `mise run`;
-  - a redirection;
-  - a named task that is not in the job's `tasks`;
+  - any other punctuation token, such as a redirection or `&`;
+  - a line `shlex` cannot tokenise;
+  - a `mise run` step whose log recorded no task;
   - a `uses:` step.
 - Arguments after `--` belong to the `mise run` invocation and are not
   "anything other".
+- So every executed step whose command is reported appears either as a
+  command-keyed check or with the tasks attributed to it, or both.
+- A job that did not run has no attributions and no keys. A job that
+  ran but whose `tasks` reading is not reported raises
+  `JobTasksNotReportedError` with the reason, rather than keying its
+  `mise run` steps by command.
 
 **D13 Jobs that did not run**
 
-- A job of `main.yml` at the baseline commit that a pipeline's runs did
-  not run is listed as not run, with a `NotRun(reason, condition)`.
-- The reason is one of:
-  - `CONDITION_NOT_MET`, carrying the job's raw `if:` text;
-  - `AWAITED_APPROVAL`: the job had an `environment:`, and the record
-    shows `AWAITING_APPROVAL`;
-  - `SKIPPED`;
-  - `CANCELLED`;
-  - `NOT_LISTED`: GitHub listed no such job and the job has no `if:`.
-- The OS of a job that never ran is read from `runs-on:`:
-  - a literal label, by the same label rule as `reading.py:50-60`;
-  - `${{ matrix.os }}`, through the job's matrix `os` values (axis and
-    `include`).
+- A job of `main.yml` at the baseline commit that a pipeline's check
+  source run did not run is listed as not run in that pipeline, with a
+  `NotRun`. The same applies to a job or step of `runtime-pin-guard.yml`
+  that its run did not execute.
+- A job is matched to GitHub's listing by its listed names
+  (`Workflow.job_named`), because GitHub lists a matrix job skipped at
+  job level once, under its bare display name.
+- The reason is the first of these that holds, in this order:
+  - `AWAITED_APPROVAL`: the record shows the job `AWAITING_APPROVAL`.
+    Such a run does not qualify today (`qualification.py`), so this
+    arises in the set only once PP-1050 lets such runs qualify. Phase 4
+    shows it on records.
+  - `CANCELLED`: GitHub listed it cancelled;
+  - `NOT_LISTED`: GitHub listed no such job;
+  - `NEEDED_JOB_DID_NOT_SUCCEED`: GitHub listed it skipped, a job in its
+    `needs:` did not conclude `success` in that run, and its `if:` holds
+    no status function (`always()`, `failure()`, `cancelled()`). It
+    carries those jobs' keys;
+  - `CONDITION_NOT_MET`: GitHub listed it skipped and it has an `if:`,
+    carrying the raw text;
+  - `SKIPPED`: GitHub listed it skipped.
+
+  A step of `runtime-pin-guard.yml` that did not execute takes
+  `CONDITION_NOT_MET` with its `if:` when it has one, and `SKIPPED`
+  otherwise.
+- The OS of a job that never ran is read from `runs-on:`, only when it
+  is asked for:
+  - a literal label, through `reading.operating_system_of`;
+  - `${{ matrix.os }}`, through each instance's matrix combination from
+    `workflow.job_instances`.
 
   Any other expression raises `UnreadableRunnerOsError`, naming the job.
-  Every job that never ran in today's `main.yml` has a literal label or
-  `matrix.os`.
-- For a job that never ran, its checks come from its workflow steps:
-  - the tasks parsed from each step's `mise run`, other than `test`
-    tasks;
-  - the command key of each step that does anything else.
+  Every job that can go unrun in today's `main.yml` has a literal label
+  or `matrix.os`. `test-e2e`'s conditional `runs-on` is never asked for,
+  because that job always runs.
+- For a job that never ran, its checks come from its workflow steps
+  through the shared `workflow_step_checks(command)`:
+  - the tasks each step's `mise run` names, other than `test` tasks;
+  - the command of each step that does anything else.
 
-  Each such check is marked not run.
+  Each such check is marked not run. With no log, a named `depends`-only
+  aggregate cannot be resolved to its leaves offline, so such a step
+  keys the aggregate by name. No job that can go unrun in today's
+  `main.yml` names one.
 
 **D14 Which runs must qualify**
 
@@ -371,13 +445,24 @@ decimal byte length, a NUL byte, and the content.
 - It is cross-checked with `IncompleteRecordedChoicesError`. Every run it
   names must be in the set, among the runs left out, or the
   `runtime-pin-guard.yml` run. Every pull-request run in the set needs
-  evidence. Every run in the set needs ancestry.
+  evidence. Every run in the set needs ancestry. Every run in the set
+  must be a `pull_request` or `push` run.
 
 **D18 The ancestry check**
 
-- The check goes through a `CommitAncestry` port. Its adapter,
-  `GitAncestry`, uses `git cat-file -e <sha>^{commit}` and
-  `git merge-base --is-ancestor`, and is read-only.
+- The check goes through a `CommitAncestry` port, with two read-only
+  adapters chosen by `repository_kind`, as `history_of` chooses:
+  - `GitAncestry` uses `git rev-parse --verify --quiet <sha>^{commit}`,
+    where exit 1 means absent, and `git merge-base --is-ancestor`, where
+    exit 1 means not an ancestor;
+  - `JjAncestry` uses `jj --ignore-working-copy log --no-graph -T
+    commit_id` over the revsets `present(<sha>)` and
+    `<ancestor> & ::<descendant>`, and answers by whether stdout is
+    empty.
+
+  Each adapter has its own runner, which returns the exit status and
+  stdout. Any other exit status raises `UnreadableAncestryError`, as
+  does a root that is not a repository.
 - When both the run's commit and the marker commit are present, a
   recorded value that disagrees with git raises
   `AncestryContradictionError`. Otherwise the recorded value is used.
@@ -405,10 +490,31 @@ runs are not in the set.
   - any other value is printed as a decimal rounded half-even to three
     places, with trailing zeros removed.
 
-**D22 One format version for both files**
+**D22 A format version per file**
 
-`INVENTORY_FORMAT_VERSION` versions both output files. The index prints
-it in its header.
+- `INVENTORY_FORMAT_VERSION`, in the shared module, versions only the
+  JSON. It is the only value `BaselineInventory.format_version` admits,
+  so a change to the index alone never makes the committed JSON
+  unreadable.
+- `INDEX_FORMAT_VERSION`, in the generator, versions the index. The
+  index prints both in its header.
+
+**D23 Lanes a record cannot vouch for**
+
+- A leg of a lane in its lane source run whose identities are not
+  reported, for any reason, raises `LaneIdentitiesNotReportedError` with
+  that reason.
+- A leg there whose count or runner count is not reported
+  (`NO_RUNNER_SUMMARY`, `LANE_DID_NOT_FINISH`) raises
+  `LaneCountMismatchError`, because its count cannot be shown equal to
+  the runner's.
+- A leg there whose identities repeat raises `LaneCountMismatchError`,
+  because its runner-equal count exceeds its distinct identities.
+- A job that ran (`job.ran`), in any run of the set, whose `lanes`
+  reading is not reported makes the shared `lane_references_of` raise
+  `JobLanesNotReportedError` naming the job, because the lane source
+  runs cannot then be decided. A job that did not run has
+  `JOB_DID_NOT_RUN` lanes and is passed over.
 
 ## Shared Module API
 
@@ -419,13 +525,15 @@ This is the contract PP-1049 builds against. All of it lives in
 ```python
 INVENTORY_FORMAT_VERSION: Final = 1
 INVENTORY_FILE_NAME: Final = "PP-1014-baseline-inventory.json"
-INDEX_FILE_NAME: Final = "PP-1014-baseline-inventory.md"
 
-type RunAttempt = Annotated[str, StringConstraints(pattern=r"^[1-9]\d*/[1-9]\d*$")]
+type AttemptId = Annotated[
+    str, StringConstraints(pattern=r"^[1-9]\d*/[1-9]\d*$")
+]
 
-def run_attempt(run_id: int, attempt: int) -> RunAttempt: ...
-def run_attempt_of(record: CiRunRecord) -> RunAttempt: ...
+def attempt_id(run_id: int, attempt: int) -> AttemptId: ...
+def attempt_id_of(record: CiRunRecord) -> AttemptId: ...
 
+@unique
 class Pipeline(StrEnum):
     PULL_REQUEST = "pull request"
     MAIN = "push to main"
@@ -434,6 +542,8 @@ class Pipeline(StrEnum):
     def of(cls, event: RunEvent) -> Self: ...
 
 class TestReference(RecordModel):
+    __test__: ClassVar[bool] = False
+
     leaf: str
     os: OperatingSystem
     test: ExecutedTest
@@ -445,7 +555,7 @@ class TestReference(RecordModel):
 
 class SourcedReference(RecordModel):
     reference: TestReference
-    run: RunAttempt
+    run: AttemptId
 
 class BaselineTest(RecordModel):
     leaf: str
@@ -454,7 +564,7 @@ class BaselineTest(RecordModel):
     references: tuple[SourcedReference, ...]
 
 class InventoryRun(RecordModel):
-    run: RunAttempt
+    run: AttemptId
     event: RunEvent
     commit: str
 
@@ -462,19 +572,22 @@ class LaneKey(RecordModel):
     leaf: str
     os: OperatingSystem
 
-class PipelineLane(RecordModel):
+class BaselineLane(RecordModel):
     lane: LaneKey
     baseline_count: int
-    count_source: RunAttempt
-    ran_only_in: tuple[RunAttempt, ...]
+    source: AttemptId
+
+class PipelineLane(RecordModel):
+    lane: LaneKey
+    ran_only_in: tuple[AttemptId, ...]
 
 class PipelineInventory(RecordModel):
     pipeline: Pipeline
-    check_source: RunAttempt
+    check_source: AttemptId
     lanes: tuple[PipelineLane, ...]
 
 class LaneSource(RecordModel):
-    run: RunAttempt
+    run: AttemptId
     lanes: tuple[LaneKey, ...]
 
 class MiseTaskCheck(RecordModel):
@@ -485,7 +598,9 @@ class StepCommandCheck(RecordModel):
     kind: Literal["step command"] = "step command"
     command: str
 
-type CheckSubject = Annotated[MiseTaskCheck | StepCommandCheck, Field(discriminator="kind")]
+type CheckSubject = Annotated[
+    MiseTaskCheck | StepCommandCheck, Field(discriminator="kind")
+]
 
 class CheckKey(RecordModel):
     os: OperatingSystem
@@ -496,38 +611,63 @@ class CheckKey(RecordModel):
     @classmethod
     def parse(cls, text: str) -> Self: ...
 
+def escaped_field(field: str) -> str: ...
+
+@dataclass(frozen=True, slots=True)
+class StepAttribution:
+    step: StepRecord
+    named_tasks: tuple[str, ...]
+    tasks: tuple[str, ...]
+    command_check: StepCommandCheck | None
+
+def step_attributions(job: JobRecord) -> tuple[StepAttribution, ...]: ...
+def check_keys_of(job: JobRecord) -> tuple[CheckKey, ...]: ...
+def workflow_step_checks(command: str) -> tuple[CheckSubject, ...]: ...
+
+def lane_references_of(
+    record: CiRunRecord,
+) -> Mapping[LaneKey, Reading[frozenset[TestReference]]]: ...
+
+@unique
 class NotRunReason(StrEnum):
-    CONDITION_NOT_MET = "its if: condition was not met"
     AWAITED_APPROVAL = "it awaited an environment approval"
-    SKIPPED = "GitHub skipped it"
+    NEEDED_JOB_DID_NOT_SUCCEED = "a job it needs did not succeed"
+    CONDITION_NOT_MET = "its if: condition was not met"
     CANCELLED = "GitHub cancelled it"
+    SKIPPED = "GitHub skipped it"
     NOT_LISTED = "no run listed it"
 
 class NotRun(RecordModel):
+    pipeline: Pipeline | None
+    scheduled_workflow: str | None
+    job: str
+    step: str | None
     reason: NotRunReason
     condition: str | None
+    needs: tuple[str, ...]
 
 class BaselineCheck(RecordModel):
     key: CheckKey
     pipelines: tuple[Pipeline, ...]
     scheduled_workflows: tuple[str, ...]
     jobs: tuple[str, ...]
-    not_run: NotRun | None
+    not_run: tuple[NotRun, ...]
 
 class BaselineInventory(RecordModel):
-    format_version: Literal[1] = 1
+    format_version: Literal[1] = INVENTORY_FORMAT_VERSION
     baseline_commit: str
-    baseline_main_run: RunAttempt
+    baseline_main_run: AttemptId
     runs: tuple[InventoryRun, ...]
     runtime_pin_guard_run: InventoryRun
     tests: tuple[BaselineTest, ...]
+    lanes: tuple[BaselineLane, ...]
     pipelines: tuple[PipelineInventory, ...]
-    lane_sources: tuple[LaneSource, ...]
     checks: tuple[BaselineCheck, ...]
 
     def references(self) -> tuple[SourcedReference, ...]: ...
     def tests_of(self, lane: LaneKey) -> tuple[BaselineTest, ...]: ...
     def pipeline(self, pipeline: Pipeline) -> PipelineInventory: ...
+    def lane_sources_beyond_baseline(self) -> tuple[LaneSource, ...]: ...
 
 def inventory_text(inventory: BaselineInventory) -> str: ...
 def parse_inventory(text: str, *, source: Path) -> BaselineInventory: ...
@@ -539,25 +679,82 @@ def read_inventory(path: Path) -> BaselineInventory: ...
 
 - `UnreadableTestReferenceError`
 - `UnreadableCheckKeyError`
-- `UnreadableBaselineInventoryError`
+- `UnreadableBaselineInventoryError`, also for a missing file
+- `UnreadableRunnerOsError`, from `check_keys_of` for a job that ran
+  and whose OS is not reported
+- `JobTasksNotReportedError`, from `step_attributions` and
+  `check_keys_of` for a job that ran and whose `tasks` are not reported
+- `JobLanesNotReportedError`, from `lane_references_of` for a job that
+  ran and whose `lanes` are not reported
+- `DuplicateReferenceError` and `ReferencesDoNotSumError`, from
+  `BaselineInventory`'s validator
+
+**Invariants the model enforces**
+
+An `after` model validator on `BaselineInventory` raises the named
+errors directly (pydantic re-raises them unwrapped), so a document
+that breaks an invariant can be neither built nor read:
+
+- references are unique (`DuplicateReferenceError`);
+- lane keys in `lanes` are unique, and every reference's lane key is in
+  `lanes` (`ReferencesDoNotSumError`);
+- each `BaselineLane`'s count equals the number of references with its
+  lane key, and each of those references names its `source`
+  (`ReferencesDoNotSumError`);
+- each test's references carry its leaf and identity, and its `oses`
+  are its references' OSes (`ReferencesDoNotSumError`);
+- `pipelines` holds each `Pipeline` exactly once, every `PipelineLane`
+  names a lane in `lanes`, check keys are unique, each `NotRun` names
+  exactly one of a pipeline and a scheduled workflow, and every run
+  named anywhere is in `runs` or is the `runtime-pin-guard.yml` run
+  (`UnreadableBaselineInventoryError`).
 
 **Field meanings**
 
+- A lane's baseline count and source belong to the lane, once, in
+  `lanes`. `PipelineLane` says only that a pipeline runs it.
 - `PipelineLane.ran_only_in` is empty when every run of the pipeline in
   the set ran the lane. Otherwise it names the runs that did.
-- `LaneSource` entries are the lane source runs other than the baseline
-  `main` run.
-- `BaselineTest.oses` and `references` are in `OperatingSystem`
-  declaration order.
+- `lane_sources_beyond_baseline()` gives the lane source runs other than
+  the baseline `main` run, each with the lanes it supplies.
+- `StepAttribution.tasks` are the job's tasks whose `TaskRecord.step` is
+  the step (D12), and `named_tasks` those its `mise run` names; the rest
+  ran as dependencies. `command_check` is set when the step does
+  anything else. A step whose command is not reported, or that did not
+  run, has none of them.
+- `check_keys_of(job)` gives each non-`test` task in the job's `tasks`
+  and each step command check, keyed by the job's OS, unique and sorted
+  by key text. A job that did not run gives `()` before its OS is
+  read.
+- `workflow_step_checks(command)` gives the checks a workflow step of a
+  job that never ran holds (D13).
+- `lane_references_of(record)` gives, for each lane `(leaf, job OS)` of
+  the record's jobs that ran, the distinct references across its legs
+  (D4). The lane's count in that run is the size of the set. A lane any
+  of whose legs has identities not reported is not reported, with the
+  first such leg's reason. Jobs that did not run are passed over.
+- D12's command reading and the `test` task rule (D11) are private.
+  They reach callers only through `step_attributions`, `check_keys_of`
+  and `workflow_step_checks`.
+- `NotRun` names either its pipeline or its scheduled workflow, and
+  `step` for a step that did not execute. `condition` is set for
+  `CONDITION_NOT_MET`, and `needs` for `NEEDED_JOB_DID_NOT_SUCCEED`.
+- `Pipeline.of` raises `ValueError` for any other event. The generator
+  refuses such a run first (D17).
 
 **Ordering, so output is byte-stable**
 
 | Collection | Sorted by |
 |---|---|
-| tests | `(leaf, pass_label or "", name)` |
-| lanes | `(leaf, os)` |
-| checks | key text |
-| runs | attempt time, then run id |
+| `tests` | `(leaf, pass_label is not None, pass_label or "", name)` |
+| `oses`, `references` | `OperatingSystem` declaration order |
+| `lanes`, `PipelineInventory.lanes`, `LaneSource.lanes` | `(leaf, os)` |
+| `pipelines`, `BaselineCheck.pipelines` | `Pipeline` declaration order |
+| `runs` | attempt time (D15), then run id |
+| `ran_only_in`, `lane_sources_beyond_baseline()` | position in `runs` |
+| `checks` | key text |
+| `jobs`, `scheduled_workflows` | name |
+| `not_run` | pipeline (scheduled workflows last, by file), then job, then step |
 
 ---
 
@@ -565,9 +762,9 @@ def read_inventory(path: Path) -> BaselineInventory: ...
 
 ### Overview
 
-This phase adds the model, the two text forms, and reading and writing,
-together with a committed example document. It changes nothing that
-exists.
+This phase adds the model and its invariants, the two text forms, the
+derivation of a job's check keys, and reading and writing, together
+with a committed example document. It changes nothing that exists.
 
 ### Changes Required
 
@@ -581,8 +778,8 @@ the code it needs.
 
 **Reference round trips**
 
-- A table of `ExecutedTest`s, each parametrised over both OSes, with and
-  without a pass label, round-trips:
+- A table of `ExecutedTest`s, each parametrised over every
+  `OperatingSystem`, with and without a pass label, round-trips:
   `TestReference.parse(reference.text) == reference`. The names hold:
   - a space;
   - `>`, `›` and `/`;
@@ -593,9 +790,12 @@ the code it needs.
   - `|` and `%`, and the literal text `%7C`;
   - leading and trailing spaces;
   - the empty string;
-  - a `C*`-category character (U+200B).
+  - a `C*`-category character (U+200B);
+  - U+00A0, U+2028 and U+0085;
+  - U+180E, whitespace in Unicode 3.2 but not in later versions, which
+    is escaped.
 - Every reference's `text` holds no character for which `str.isspace()`
-  is true.
+  is true, and `len(text.splitlines()) == 1`.
 
 **Literal pins**, so a change to the encoding fails:
 
@@ -615,7 +815,15 @@ assert TestReference(
     os=OperatingSystem.UBUNTU,
     test=ExecutedTest(pass_label=None, name="a.test.ts > renders\n    twice"),
 ).text == "test:unit:frontend|ubuntu|a.test.ts%20>%20renders%0A%20%20%20%20twice"
+assert TestReference(
+    leaf="test:unit:frontend",
+    os=OperatingSystem.UBUNTU,
+    test=ExecutedTest(pass_label=None, name="a \U0001F600"),
+).text == "test:unit:frontend|ubuntu|a%20%F0%9F%98%80"
 ```
+
+The last pin holds a character unassigned in Unicode 3.2, so it fails if
+the encoder reads the interpreter's own Unicode database.
 
 **Text that does not parse**
 
@@ -627,6 +835,7 @@ Each of these raises `UnreadableTestReferenceError`:
 - lowercase hex;
 - an unnecessary escape, such as `%41`;
 - invalid UTF-8, such as `%FF`;
+- a truncated or non-hex escape: `%`, `%4`, `%G1`;
 - a raw space.
 
 **The subprocess round trip**
@@ -653,6 +862,65 @@ of the output equals the reference.
 - A literal pin for a two-line command: `"ubuntu|step|cargo%20deny%0Acheck"`.
 - Malformed key text raises `UnreadableCheckKeyError`.
 
+**Step attribution and check keys**
+
+Over `JobRecord`s built with `doubles.py`, whose `tasks` hold only what
+mise prints (leaves and dependencies, never a `depends`-only aggregate),
+`step_attributions(job)` gives:
+
+| Step | Tasks recorded in its log | Attributed to | Command check |
+|---|---|---|---|
+| `uses: actions/checkout@sha` | none | none | the `uses:` string |
+| `mise run lint:check` | `lint:check` | `lint:check` | none |
+| `mise run test:unit` | `test:unit:tasks`, `test:unit:cli` | both | none |
+| `mise run cli:check` | `format:cli:check`, `lint:cli:check` | both | none |
+| `mise run build && cargo deny check` | `build` | `build` | the whole command |
+| `mise run a ::: b` | `a`, `b` | `a`, `b` | none |
+| `mise run x -- --flag "${Y}"` | `x` | `x` | none |
+| `mise run x` | none | none | the command |
+| `mise run x > out.txt` | `x` | `x` | the command |
+| `mise run x` then, on the next line, `cargo deny check` | `x` | `x` | the whole command |
+| `mise run a &&`, then `mise run b` on the next line | `a`, `b` | `a`, `b` | none |
+| `\`-continued multi-line `mise run` | `x` | `x` | none |
+| `echo "unclosed` | none | none | the command |
+| command not reported (GitHub-supplied) | none | none | none |
+| step not run | none | none | none |
+
+`StepAttribution.named_tasks` is `test:unit` for the `mise run test:unit`
+row, so its leaves show as run for it, and `("a:b", "c:d")` for a step
+`mise run a:b ::: c:d`.
+
+`check_keys_of(job)`:
+
+- keys each non-`test` task in `tasks` by `(os, task)`, including a
+  dependency task such as `deps:install:python` that no step names;
+- keys each command check by `(os, command)`;
+- never keys `test`, `test:unit` or `test:unit:tasks`;
+- gives unique keys sorted by key text;
+- gives `()` for a skipped job with empty labels and no steps;
+- raises `UnreadableRunnerOsError` for a job that ran and whose OS is
+  not reported;
+- raises `JobTasksNotReportedError`, with the reason, for a job that ran
+  and whose `tasks` are `NO_JOB_LOG`. So does `step_attributions`.
+
+`workflow_step_checks` gives `lint:check` for `mise run lint:check`,
+nothing for `mise run test:unit`, and the command for
+`mise run x && cargo tree`.
+
+`check_keys_of` never keys `test` or `test:e2e`, and keys `testing:x`,
+`tests` and `lint:test`.
+
+`lane_references_of(record)`:
+
+- gives two ubuntu legs of one leaf, with overlapping identities, one
+  lane whose references are their union;
+- gives the same identity on ubuntu and macOS as two lanes;
+- passes over a skipped job's `JOB_DID_NOT_RUN` lanes;
+- gives a lane one of whose legs is `PER_TEST_LINES_NOT_RECOGNISED` as
+  not reported with that reason;
+- raises `JobLanesNotReportedError`, naming the job, for a job that ran
+  and whose `lanes` are `NO_JOB_LOG`.
+
 **The document**
 
 - `parse_inventory(inventory_text(example)) == example`.
@@ -660,12 +928,37 @@ of the output equals the reference.
 - `inventory_text(example_inventory()) == EXAMPLE.read_text()`, where
   `EXAMPLE` is the new
   `tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json`.
-- `format_version: 2`, an unknown field, and a malformed `RunAttempt`
-  each raise `UnreadableBaselineInventoryError`, with the path and field
-  in the message.
+- `format_version: 2`, an unknown field, a malformed `AttemptId` and a
+  missing file each raise `UnreadableBaselineInventoryError`, with the
+  path, and the field where there is one, in the message.
+- The only value `BaselineInventory`'s `format_version` admits is
+  `INVENTORY_FORMAT_VERSION`:
+  `get_args(BaselineInventory.model_fields["format_version"].annotation) == (INVENTORY_FORMAT_VERSION,)`.
+- Each invariant, built from the example with exactly one thing broken,
+  raises its named error, both from the constructor and from
+  `parse_inventory`:
+  - a duplicated reference;
+  - a lane count one more than its references;
+  - a reference naming a run other than its lane's source;
+  - a test whose `oses` disagree with its references;
+  - a reference whose leaf, or whose identity, differs from its test's;
+  - a run id missing from `runs`, in turn as a reference's run, a
+    lane's source, a `check_source`, a `ran_only_in` entry and
+    `baseline_main_run`;
+  - a `PipelineLane` naming no lane in `lanes`;
+  - a reference whose lane is not in `lanes`;
+  - a lane key, or a check key, given twice;
+  - a `NotRun` naming both a pipeline and a scheduled workflow, or
+    neither;
+  - a pipeline missing, or given twice.
 - `references()` flattens every test's references in test order.
-- `tests_of(LaneKey)` returns that lane's entries.
+- `tests_of(LaneKey)` returns that lane's entries, and nothing for the
+  ubuntu-only lane's key with `macos`.
 - `pipeline(Pipeline.MAIN)` returns the main entry.
+- `lane_sources_beyond_baseline()` gives the non-baseline source run
+  with its lanes.
+- `attempt_id(12, 2) == "12/2"`, and `attempt_id_of` of a record gives
+  its run id and attempt.
 - `Pipeline.of(RunEvent.PUSH) is Pipeline.MAIN`, and
   `Pipeline.of(RunEvent.SCHEDULE)` raises `ValueError`.
 
@@ -675,8 +968,8 @@ of the output equals the reference.
 
 **Changes**: implement the API above.
 
-The field encoder and decoder are module-private functions,
-`_escaped(field: str) -> str` and `_unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str`.
+The field encoder is the public `escaped_field`, and the decoder is the
+module-private `_unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str`.
 The decoder re-escapes what it decoded and refuses unless the result
 equals its input.
 
@@ -684,15 +977,27 @@ equals its input.
 _SEPARATOR = "|"
 
 
-def _must_escape(character: str) -> bool:
+_FROZEN_UNICODE = unicodedata.ucd_3_2_0
+_WHITESPACE_BIDIRECTIONAL_CLASSES = frozenset({"WS", "B", "S"})
+
+
+def _is_whitespace(character: str) -> bool:
     return (
-        character in "%|"
-        or character.isspace()
-        or unicodedata.category(character).startswith("C")
+        _FROZEN_UNICODE.category(character) == "Zs"
+        or _FROZEN_UNICODE.bidirectional(character)
+        in _WHITESPACE_BIDIRECTIONAL_CLASSES
     )
 
 
-def _escaped(field: str) -> str:
+def _must_escape(character: str) -> bool:
+    return (
+        character in "%|"
+        or _is_whitespace(character)
+        or _FROZEN_UNICODE.category(character).startswith("C")
+    )
+
+
+def escaped_field(field: str) -> str:
     return "".join(
         "".join(f"%{byte:02X}" for byte in character.encode())
         if _must_escape(character)
@@ -703,7 +1008,7 @@ def _escaped(field: str) -> str:
 
 **File**: `tasks/shared/ci_timing/errors.py`
 
-**Changes**: add the three `Unreadable…Error` classes.
+**Changes**: add the errors listed under "Shared Module API".
 
 **File**: `tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json`
 (new)
@@ -715,13 +1020,13 @@ example holds:
 - a lane source run other than the baseline `main` run;
 - a `ran_only_in` lane;
 - a check of each subject kind;
-- a not-run check.
+- a not-run check, not run in one pipeline.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter test_baseline_inventory` passes,
+- [ ] `mise run test:unit:tasks --filter "test_baseline_inventory"` passes,
       having failed before the module existed.
 - [ ] `mise run build-system:check` exits 0. That covers ruff, pyrefly
       and `test_imports.py`'s import rules for the new module.
@@ -763,8 +1068,10 @@ code before any refactor.
 - `compare_ci_task` is run with:
   - `copies=str(root)`, `offline=True`;
   - `baseline=["48501144593/1"]`, `candidate=["49881498629/1"]`;
-  - `os="ubuntu"`, `figure="job:Check cli"`;
+  - `os="ubuntu"`, `figure="job:CI passed"`, a job both copies hold;
   - once as text and once with `json=True`.
+- The test also asserts that the text output ends with its `Verdict:`
+  line, so a refusal can never become the golden.
 - The output (`capsys.readouterr().out`) must equal
   `tests/unit/tasks/fixtures/ci-timing/compare-ci-golden/copies-ubuntu.txt`
   and `copies-ubuntu.json`.
@@ -786,7 +1093,14 @@ every `_gather` branch:
 - a task with no `Finished in` line;
 - a lane in a repetition job;
 - a lane cut short by a failed task;
+- a job whose `tasks`, and one whose `lanes`, are not reported;
+- an admitted job whose execution time is not reported;
+- a lane job left out of `lane_count`;
 - a non-qualifying run with `qualifying_only=True`.
+
+Both arms hold an admission left-out and a gather left-out (the
+candidate a 5-CPU job, the baseline a not-reported execution time, and
+the reverse), so the golden pins how `compare_arms` interleaves them.
 
 The expected files are written once from the current code, inspected,
 and committed in this step.
@@ -824,8 +1138,9 @@ and committed in this step.
 
 **Changes**
 
-- `_Comparing` collects `(Arm | None, SetLeftOut)` pairs.
-- `compare_arms` converts its pairs to `LeftOut(arm=…, **entry)`, in the
+- `_Comparing` and its helpers collect `SetLeftOut`s with no arm.
+- `compare_arms` attaches each entry's arm by its run, which belongs to
+  exactly one arm (`_refuse_repeated_runs`), giving `LeftOut`s in the
   same order as today.
 - Add:
 
@@ -887,13 +1202,13 @@ def set_figures(
 
 ### Overview
 
-This phase creates the generator package `tasks/baseline_inventory/`
+This phase creates the generator package `tasks/shared/baseline_inventory/`
 with:
 
 - its errors;
 - the recorded choices document;
 - copy digests;
-- the `CommitAncestry` port and its git adapter.
+- the `CommitAncestry` port, its git and jj adapters, and its wiring.
 
 It also adds the test-side saved-run builder.
 
@@ -901,7 +1216,7 @@ It also adds the test-side saved-run builder.
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_choices.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_choices.py`
 
 - A full choices document round-trips. It holds:
   - two runs in the set, and two runs left out;
@@ -914,38 +1229,48 @@ It also adds the test-side saved-run builder.
   - contract fixes, and contract bugs;
   - overlaps;
   - ancestry markers and per-run ancestry.
-- `format_version: 2` raises `UnreadableRecordedChoicesError`.
+- `format_version: 2` raises `UnreadableRecordedChoicesError`, and
+  `get_args` of `format_version`'s annotation is
+  `(CHOICES_FORMAT_VERSION,)`.
 - Each of these raises `IncompleteRecordedChoicesError`, naming the run:
   - a run that is both in the set and left out;
   - evidence for a run in no list;
-  - a pull-request run in the set with no evidence;
   - a run in the set with no ancestry;
   - ancestry naming an unknown marker.
+- A commit field that is not a full SHA (`COMMIT_SHA_PATTERN`), such as
+  `main`, raises `UnreadableRecordedChoicesError`.
 
-**File**: `tests/unit/tasks/baseline_inventory/test_copy_digest.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_copy_digest.py`
 
 - Equal trees give equal digests.
 - A changed byte, a renamed file, or an added file changes the digest.
 - `record.json` is ignored.
-- A literal digest pin of a two-file tree.
+- A literal digest pin of a nested tree holding both `a.txt` and `a/z`,
+  which sorted POSIX order puts in that order.
 
-**File**: `tests/unit/tasks/baseline_inventory/test_ancestry.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_ancestry.py`
 
-These tests use real git repositories built in `tmp_path`, on the
-pattern of
+These tests use real git and jj repositories built in `tmp_path`, on
+the pattern of
 `tests/unit/tasks/shared/build_measurement/repositories.py`.
 
-- `GitAncestry.has_commit` is true for a present commit, and false for a
-  well-formed absent SHA.
-- `is_ancestor` is true and false as git says.
-- `confirmed_ancestry(choices, lookup)` returns the recorded values when
-  every recorded value agrees with git.
+- For each of `GitAncestry` and `JjAncestry`:
+  - `has_commit` is true for a present commit, and false for a
+    well-formed absent SHA;
+  - `is_ancestor` is true and false as the repository says;
+  - a command that fails for another reason (a root that is not a
+    repository) raises `UnreadableAncestryError`.
+- `live_ancestry(root)` gives `JjAncestry` for a jj checkout and
+  `GitAncestry` for a git one.
+- `confirm_ancestry(choices, run_commits, lookup)`, where `run_commits`
+  maps each run to its record's `head_sha`, returns when every recorded
+  value agrees with the repository.
 - It raises `AncestryContradictionError`, naming the run, the marker and
   both values, when a value disagrees for present commits.
 - It uses the recorded value without consulting `is_ancestor` when
   either commit is absent. A recording fake port asserts that.
 
-**File**: `tests/unit/tasks/baseline_inventory/test_saved_runs.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py`
 
 A `SavedRun` built with:
 
@@ -954,16 +1279,24 @@ A `SavedRun` built with:
 - per-job logs built from `runner-reports/*.txt` lines and mise-prefixed
   task lines;
 - a workflow text;
+- for a job in a concurrency group, the holder lookups;
 
 is saved into a root, and `record_for(..., CopySource(root, writable=False), offline=True)`
-reads it into a record with the expected jobs, lanes and CPU counts. It
-does this through a transport that fails on any request.
+reads it into a record with the expected jobs, lanes and CPU counts,
+and a `prerelease` job whose `QueueSplit` has the expected non-zero
+`lock_wait_seconds`. It does this through a transport that fails on any
+request.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_imports.py`
+
+On the pattern of `tests/unit/tasks/shared/ci_timing/test_imports.py`,
+only `wiring` imports `ancestry_adapters`.
 
 #### 2. Code (green)
 
-**File**: `tasks/baseline_inventory/__init__.py` (empty)
+**File**: `tasks/shared/baseline_inventory/__init__.py` (empty)
 
-**File**: `tasks/baseline_inventory/errors.py`
+**File**: `tasks/shared/baseline_inventory/errors.py`
 
 Each error subclasses `CiTimingRefusedError`, and each message ends with
 `; <remedy>`:
@@ -971,24 +1304,22 @@ Each error subclasses `CiTimingRefusedError`, and each message ends with
 - `UnreadableRecordedChoicesError`
 - `IncompleteRecordedChoicesError`
 - `AncestryContradictionError`
+- `UnreadableAncestryError`
 - `UnqualifiedRunInSetError`
 - `NoBaselineMainRunError`
 - `NoPullRequestRunError`
-- `UnreadableRunnerOsError`
 - `LaneCountMismatchError`
 - `LaneIdentitiesNotReportedError`
-- `DuplicateReferenceError`
-- `ReferencesDoNotSumError`
 - `StaleBaselineInventoryError`
 
-**File**: `tasks/baseline_inventory/choices.py`
+**File**: `tasks/shared/baseline_inventory/choices.py`
 
 ```python
 CHOICES_FORMAT_VERSION: Final = 1
 CHOICES_FILE_NAME: Final = "PP-1014-baseline-inventory-choices.json"
 
 class LeftOutRun(RecordModel):
-    run: RunAttempt
+    run: AttemptId
     window_rule: str
 
 class ImprovementMerge(RecordModel):
@@ -1000,6 +1331,7 @@ class ChildrenChecked(RecordModel):
     items: tuple[str, ...]
     checked_at: datetime
 
+@unique
 class ApiReadOutcome(StrEnum):
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -1011,20 +1343,21 @@ class ApiRead(RecordModel):
     detail: str | None
 
 class PullRequestEvidence(RecordModel):
-    run: RunAttempt
+    run: AttemptId
     evidence: str
 
 class ContractFix(RecordModel):
     commit: str
-    caused_by: RunAttempt
+    caused_by: AttemptId
     summary: str
 
 class ContractBug(RecordModel):
     bug: str
-    run: RunAttempt
+    run: AttemptId
     lane: LaneKey
     summary: str
 
+@unique
 class OverlapKind(StrEnum):
     EXPERIMENT = "experiment"
     PROBE = "probe"
@@ -1035,7 +1368,7 @@ class OverlappingRun(RecordModel):
     kind: OverlapKind
 
 class Overlap(RecordModel):
-    run: RunAttempt
+    run: AttemptId
     overlapped_by: tuple[OverlappingRun, ...]
 
 class AncestryMarker(RecordModel):
@@ -1047,17 +1380,16 @@ class MarkerContainment(RecordModel):
     contained: bool
 
 class RunAncestry(RecordModel):
-    run: RunAttempt
-    commit: str
+    run: AttemptId
     recorded_at: datetime
     contains: tuple[MarkerContainment, ...]
 
 class RecordedChoices(RecordModel):
-    format_version: Literal[1] = 1
+    format_version: Literal[1] = CHOICES_FORMAT_VERSION
     repository: str
-    the_set: tuple[RunAttempt, ...]
+    the_set: tuple[AttemptId, ...]
     runs_left_out: tuple[LeftOutRun, ...]
-    runtime_pin_guard_run: RunAttempt
+    runtime_pin_guard_run: AttemptId
     cut_off: datetime
     first_improvement_merge: ImprovementMerge | None
     children_checked: ChildrenChecked
@@ -1073,34 +1405,45 @@ def parse_choices(text: str, *, source: Path) -> RecordedChoices: ...
 def read_choices(path: Path) -> RecordedChoices: ...
 ```
 
-`read_choices` applies the D17 cross-checks that need no copy. The
-check that each pull-request run in the set has evidence needs the
-runs' events, so `assembly.py` runs it in Phase 7, raising the same
-error.
+Every `commit` field above is a `CommitSha`, a `str` constrained to
+`api_resources.COMMIT_SHA_PATTERN`, so no symbolic revision reaches git
+or jj. `read_choices` applies the D17 cross-checks that need no copy. The
+checks that each pull-request run in the set has evidence, and that
+each run in the set is a `pull_request` or `push` run, need the runs'
+events, so `assembly.py` runs them in Phase 7, raising the same error.
 
-**File**: `tasks/baseline_inventory/copy_digest.py`
+**File**: `tasks/shared/baseline_inventory/copy_digest.py`
 
 `copy_digest(attempt_directory: Path) -> str`, as specified in D16.
 
-**File**: `tasks/baseline_inventory/ancestry.py`
+**File**: `tasks/shared/baseline_inventory/ancestry.py`
 
 - The `CommitAncestry` Protocol, with `has_commit(sha) -> bool` and
   `is_ancestor(ancestor, descendant) -> bool`.
-- The `GitAncestry(root, run=checked_run)` adapter. It mirrors
-  `build_measurement/history.py`'s runner injection and treats exit 1 of
-  `merge-base --is-ancestor` as false.
-- `confirmed_ancestry(choices: RecordedChoices, lookup: CommitAncestry) -> tuple[RunAncestry, ...]`.
+- `confirm_ancestry(choices: RecordedChoices, run_commits: Mapping[AttemptId, str], lookup: CommitAncestry) -> None`.
+  A run's commit is its record's `head_sha`, never a recorded value.
 
-**File**: `tasks/baseline_inventory/wiring.py`
+**File**: `tasks/shared/baseline_inventory/ancestry_adapters.py`
 
-`live_ancestry(root: Path) -> CommitAncestry`, returning
-`GitAncestry(root)`. It is the only place the adapter is built.
+The `GitAncestry(root, run=…)` and `JjAncestry(root, run=…)` adapters
+(D18), apart from the port as `build_measurement` keeps `history.py`
+apart from `provenance.py`. Each mirrors that runner injection, but its
+runner returns the exit status and stdout.
 
-**File**: `tests/unit/tasks/baseline_inventory/saved_runs.py`
+**File**: `tasks/shared/baseline_inventory/wiring.py`
+
+`live_ancestry(root: Path) -> CommitAncestry`, choosing the adapter by
+`repository_kind(root)` as `build_measurement/wiring.py:history_of`
+does, and turning `NotARepositoryError` into `UnreadableAncestryError`.
+It is the only module that imports `ancestry_adapters`.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
 
 `SavedRun` and `saved_run(run: SavedRun, root: Path) -> RunAddress`. It
-writes through `fetch_run_copy` with a `RecordedTransport`, reusing
-`api_job`, `api_step`, `logs_archive` and `jobs_page`.
+writes through `fetch_run_copy` with a `RecordedTransport`, composing
+`doubles.py`'s `FixtureRun`, which gains the attempt fields below and
+holder lookups. Logs hold only the prefixed lines mise prints: leaves
+and dependencies, never a `depends`-only aggregate.
 
 **File**: `tests/unit/tasks/shared/ci_timing/doubles.py`
 
@@ -1125,143 +1468,146 @@ existing caller's bytes unchanged.
 
 ---
 
-## Phase 4: Jobs, steps and baseline checks
+## Phase 4: Jobs and baseline checks
 
 ### Overview
 
 This phase covers:
 
 - reading the jobs of a workflow file, including those that never ran;
-- attributing steps to mise tasks;
 - keying baseline checks across the pipelines and the scheduled
-  workflow.
+  workflow, through the shared `step_attributions` and `check_keys_of`.
+
+It also makes two private rules of the record-building code public,
+unchanged. `reading._operating_system` becomes
+`reading.operating_system_of`. `workflow.job_instances(job)` gives each
+instance's rendered name with its matrix combination, and
+`WorkflowJob.from_yaml` then uses it. The existing record tests cover
+both, and no record changes.
 
 ### Changes Required
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_step_attribution.py`
+**File**: `tests/unit/tasks/shared/ci_timing/test_workflow.py`
 
-Steps from `mise_run_invocations(command)` and
-`attribute_step(step, job_tasks)`:
+- `job_instances` gives each instance's name, as `instance_names`
+  renders it, with its combination, across an axis, `exclude` and
+  `include`.
 
-| Step | Attributed to | Command key |
-|---|---|---|
-| `uses: actions/checkout@sha` | none | the `uses:` string |
-| `mise run lint:check` | `lint:check` | none |
-| `mise run test:unit` | `test:unit` | none, and no check |
-| `mise run build && cargo deny check` | `build` | the whole command |
-| `mise run a ::: b`, both in `tasks` | `a`, `b` | none |
-| `mise run x -- --flag "${Y}"` | `x` | none |
-| `mise run x` where `x` is not in `tasks` | none | the command |
-| `mise run x > out.txt` | `x` | the command |
-| multi-line, with `\`-continuations | as joined | as joined |
-| folded `>-` text | as recorded | as recorded |
-| command not reported (GitHub-supplied) | none | none, listed "not reported (<reason>)" |
-| step not run | none | none, listed as not run |
-
-**File**: `tests/unit/tasks/baseline_inventory/test_workflow_jobs.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py`
 
 `workflow_jobs(text) -> tuple[WorkflowJobSpec, ...]` gives:
 
 - each job's key and instance names, as `Workflow.parse` renders them;
-- `if:` text;
-- `environment:`;
-- each step's `if:`;
-- the OS per instance, read from:
+- its `if:` text, `needs:` and `environment:`;
+- each step's `if:` and command;
+- `spec.os_of(instance)`, read when asked for, from:
   - a literal `ubuntu-latest`;
   - `macos-latest`;
   - `macos-15-intel`;
   - `${{ matrix.os }}`, with axis and `include`.
 
 An unsupported expression raises `UnreadableRunnerOsError` when the OS
-is requested.
+is asked for. Reading the workflow does not raise it.
 
-**File**: `tests/unit/tasks/baseline_inventory/test_checks.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_job_listings.py`
 
-Over records and the workflow text, `baseline_checks(...)`:
+`pipeline_jobs(sources)` lists one job that ran in two runs, with
+different CPU counts and different Rust-cache restore and save states,
+with exactly each run's values. It lists a `NotRun` for each job the
+check source run did not run.
 
-- keys each non-`test` task in a job's `tasks` by `(os, task)`,
-  including a dependency task that no step names (D2);
-- keys each step that does anything else by `(os, command)`;
-- lists a check several jobs ran once, with every job, the pipelines and
-  the scheduled workflows;
-- never lists a `test` or `test:*` task;
-- marks a check held only by a job no run ran as not run, with the
-  job's `if:` condition;
-- marks a job that awaited approval as `AWAITED_APPROVAL`, even if a
-  later copy would show it approved;
-- for the pull-request pipeline, lists the jobs of `main.yml` at the
-  baseline commit that its check source run did not run, as not run with
-  the reason;
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_checks.py`
+
+Over records and the workflow text, `baseline_checks(sources)`:
+
+- lists each key that `check_keys_of` gives once, with every job, the
+  pipelines and the scheduled workflows;
+- marks a check held only by a job the check source run did not run as
+  not run in that pipeline. There is one case per reason, each asserting
+  the exact `NotRun`:
+  - `AWAITED_APPROVAL`, for a job the record shows awaiting approval,
+    even if a later copy would show it approved;
+  - `CANCELLED` and `NOT_LISTED`, each for a job that has an `if:`;
+  - `NEEDED_JOB_DID_NOT_SUCCEED`, for a skipped job with an `if:` whose
+    needed job awaited approval, naming that job;
+  - not `NEEDED_JOB_DID_NOT_SUCCEED` but `CONDITION_NOT_MET` for a
+    skipped job whose `if:` holds `always()`;
+  - `CONDITION_NOT_MET`, carrying the `if:` text, for a skipped job;
+  - `SKIPPED`, for a skipped job with no `if:`;
+  - `SKIPPED`, not `NOT_LISTED`, for a matrix job GitHub listed once
+    under its bare name;
+- gives a check held by a job that one pipeline ran and the other did
+  not a `not_run` entry for the second pipeline only;
+- keys a never-run job's steps through `workflow_step_checks`;
+- lists the jobs of `main.yml` at the baseline commit that the
+  pull-request check source run did not run, as not run with the reason;
 - lists a job that the pull-request check source run ran, but that the
   file at the baseline commit lacks, with that run;
 - lists a check that another run in the set ran, but that the check
   source run did not, with those runs;
-- for the `runtime-pin-guard.yml` run, lists every job with its OS,
-  steps and mise tasks, its checks under scheduled workflow
-  `runtime-pin-guard.yml`, and a step it did not execute as not run with
-  the step's `if:`.
+- for the `runtime-pin-guard.yml` run, lists:
+  - every job with its OS, steps and mise tasks;
+  - its checks under scheduled workflow `runtime-pin-guard.yml`;
+  - a step it did not execute as not run, with the step's `if:`.
 
 #### 2. Code (green)
 
-**File**: `tasks/baseline_inventory/step_attribution.py`
+**File**: `tasks/shared/ci_timing/reading.py` and `workflow.py`
 
-```python
-@dataclass(frozen=True, slots=True)
-class MiseRunInvocations:
-    tasks: tuple[str, ...]
-    runs_only_mise_tasks: bool
+The rename and the extraction described in the Overview.
 
-def mise_run_invocations(command: str) -> MiseRunInvocations: ...
+**File**: `tasks/shared/baseline_inventory/workflow_jobs.py`
 
-def is_test_task(task: str) -> bool: ...
-
-@dataclass(frozen=True, slots=True)
-class StepAttribution:
-    step: str
-    command: Reading[str]
-    executed: bool
-    tasks: tuple[str, ...]
-    command_key: str | None
-
-def attribute_step(step: StepRecord, job_tasks: frozenset[str]) -> StepAttribution: ...
-```
-
-**File**: `tasks/baseline_inventory/workflow_jobs.py`
-
-- `WorkflowJobSpec(key, instance_names, condition, environment, steps, oses_by_instance)`.
+- `WorkflowJobSpec(key, instance_names, condition, needs, environment, steps)`,
+  with `os_of(instance: str) -> OperatingSystem`.
 - `WorkflowStepSpec(display_name, condition, command)`.
 - `workflow_jobs(text: str) -> tuple[WorkflowJobSpec, ...]`.
 
 This module reuses `Workflow.parse` for keys, instance names and step
-display names, and reads `if:`, `runs-on:`, `environment:` and step
-`if:` from `yaml.safe_load` of the same text.
+display names, and `job_instances` and `operating_system_of` for OSes.
+It reads `if:`, `needs:`, `runs-on:`, `environment:` and step `if:` from
+`yaml.safe_load` of the same text.
 
-**File**: `tasks/baseline_inventory/checks.py`
+**File**: `tasks/shared/baseline_inventory/job_listings.py`
 
-- `PipelineJobs`: per pipeline, the jobs run in each run, and the jobs
-  not run with `NotRun`.
-- `JobListing`: name, OS, per-run CPU count, per-run Rust-cache state,
-  `StepAttribution`s, tasks, and tasks attributed to no step.
-- `baseline_checks(...) -> tuple[BaselineCheck, ...]`, built from the
-  check source runs, the other runs in the set, `main.yml` at the
-  baseline commit, and the `runtime-pin-guard.yml` run with its file.
+- `JobListing`: name, OS, per-run CPU count, per-run Rust-cache state
+  and `StepAttribution`s.
+- `PipelineJobs`: per pipeline, the `JobListing`s of its check source
+  run, and the jobs not run with their `NotRun`.
+- `pipeline_jobs(sources: CheckSources) -> Mapping[Pipeline, PipelineJobs]`.
+
+**File**: `tasks/shared/baseline_inventory/checks.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class CheckSources:
+    check_sources: Mapping[Pipeline, CiRunRecord]
+    other_runs: Sequence[CiRunRecord]
+    main_workflow: str
+    runtime_pin_guard: CiRunRecord
+    runtime_pin_guard_workflow: str
+
+def baseline_checks(sources: CheckSources) -> tuple[BaselineCheck, ...]: ...
+```
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "step_attribution or workflow_jobs or test_checks"`
-      passes.
+- [ ] `mise run test:unit:tasks --filter "workflow_jobs or job_listings or test_checks or test_workflow"`
+      passes, and every existing `ci_timing` test still passes.
 - [ ] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
 - [ ] Run `workflow_jobs` over today's `.github/workflows/main.yml` in a
-      REPL. Every job resolves an OS for each instance, and
-      `approve-release`, `release`, `build-docs` and `deploy-docs` carry
-      their `if:` or environment.
+      REPL and check that:
+  - every job that can go unrun resolves an OS for each instance;
+  - `test-e2e`'s `os_of` raises `UnreadableRunnerOsError`;
+  - `approve-release`, `release`, `build-docs` and `deploy-docs` carry
+    their `if:`, `needs:` or environment.
 
 ---
 
@@ -1275,16 +1621,17 @@ This phase derives:
 - the check source runs;
 - the lane source runs;
 - test entries with references;
-- per-pipeline lanes with baseline counts;
-- per-run lane counts.
+- lanes with baseline counts, and the lanes each pipeline runs;
+- per-run, per-leg lane counts.
 
-It also enforces the invariants with named errors.
+It also refuses lanes a record cannot vouch for (D23). The reference
+invariants are the shared model's (Phase 1).
 
 ### Changes Required
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_derived_runs.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_derived_runs.py`
 
 - Given a set where:
   - the latest `main` attempt's `Check measurement harness` jobs failed;
@@ -1295,7 +1642,10 @@ It also enforces the invariants with named errors.
   then the baseline `main` run is run 1/2, the `main` check source run
   is run 1/2, and the pull-request check source run is the latest
   pull-request attempt by D15.
-- No `main` run whose harness succeeded raises `NoBaselineMainRunError`.
+- An attempt 1 whose `attempt_started_at` differs from its
+  `created_at` is timed by `created_at`.
+- No `main` run whose harness succeeded raises `NoBaselineMainRunError`,
+  and so does a `main` run that lists no harness job at all.
 - No pull-request run raises `NoPullRequestRunError`.
 - A run in the set that does not qualify raises
   `UnqualifiedRunInSetError`.
@@ -1308,7 +1658,7 @@ It also enforces the invariants with named errors.
   - with no lane of either kind, `lane_sources` is empty, and the index
     says none (Phase 7).
 
-**File**: `tests/unit/tasks/baseline_inventory/test_tests_and_lanes.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py`
 
 - A test on both OSes is one entry, with two references.
 - A ubuntu-only `test:e2e:visualiser:docker` lane gives single-OS
@@ -1320,27 +1670,33 @@ It also enforces the invariants with named errors.
   - the baseline count is the size of the union, which equals the
     references;
   - identities found in only some legs are listed (D4).
-- The baseline count equals the number of references, and the runner's
-  count, per lane.
+- The baseline count equals the number of references per lane. Each
+  leg's count equals its runner's count.
 - `ran_only_in` names the runs of a pipeline that ran a lane only some
   of them ran. Lanes that differ between pull-request and `main` runs
   are listed.
-- Each lane's count in every run of the set is listed with the run's
-  commit. A not-reported count carries its reason and the contract bug
-  the choices name for `(run, lane)`.
+- Each lane's count in every run of the set is listed per leg with the
+  run's commit. A leg whose identities or runner count are not reported
+  shows that reason and the contract bug the choices name for
+  `(run, lane)`.
 
-**Refusals**, each built so exactly one invariant breaks:
+**Refusals (D23)**, each built so exactly one thing breaks, and each
+asserting the reason or job in the message:
 
-| Error | Raised when |
+| Error | Lane source run's record |
 |---|---|
-| `LaneCountMismatchError` | a leg's count differs from its runner's count, or from its identity count |
-| `LaneIdentitiesNotReportedError` | the lane source run's record holds `PER_TEST_LINES_NOT_RECOGNISED` |
-| `DuplicateReferenceError` | two references are equal, for example from a hand-built duplicate leg mapping |
-| `ReferencesDoNotSumError` | the references do not sum to the baseline counts, checked by a test on the invariant function with a doctored inventory |
+| `LaneIdentitiesNotReportedError` | a leg's identities `PER_TEST_LINES_NOT_RECOGNISED` |
+| `LaneIdentitiesNotReportedError` | a leg's identities `REPORTER_NAMES_NO_PASSING_TESTS` |
+| `LaneCountMismatchError` | a leg's runner count `NO_RUNNER_SUMMARY` |
+| `LaneCountMismatchError` | a leg's count and runner count `LANE_DID_NOT_FINISH` |
+| `LaneCountMismatchError` | a leg whose identities repeat |
+| `JobLanesNotReportedError` | a job that ran, of a run in the set, whose `lanes` are `NO_JOB_LOG` |
+
+A skipped job whose `lanes` are `JOB_DID_NOT_RUN` refuses nothing.
 
 #### 2. Code (green)
 
-**File**: `tasks/baseline_inventory/derived_runs.py`
+**File**: `tasks/shared/baseline_inventory/derived_runs.py`
 
 ```python
 def attempt_time(record: CiRunRecord) -> datetime: ...
@@ -1356,15 +1712,19 @@ def derive_runs(the_set: Sequence[CiRunRecord]) -> DerivedRuns: ...
 
 The `main` run's harness job is found by the `Check measurement harness`
 name prefix that `main.yml` gives `check-measure-harness`. A run
-qualifies as the baseline only when every instance of that job
-concluded `success`.
+qualifies as the baseline only when it lists at least one instance of
+that job and every instance concluded `success`.
 
-**File**: `tasks/baseline_inventory/tests_and_lanes.py`
+**File**: `tasks/shared/baseline_inventory/tests_and_lanes.py`
 
-- `baseline_tests(...)`, `pipeline_lanes(...)`, `lane_counts_by_run(...)`
-  and `one_os_identities(...)`.
-- `refuse_broken_invariants(inventory, lane_legs)`, which raises the
-  four errors.
+- `baseline_tests(...)`, `baseline_lanes(...)`, `pipeline_lanes(...)`,
+  `lane_counts_by_run(...)` and `one_os_identities(...)`.
+- `refuse_unvouched_lanes(the_set, lane_sources)`, which raises the D23
+  errors.
+
+Lanes, references and counts per run come from the shared
+`lane_references_of`; this module adds only the per-leg detail and the
+D23 refusals.
 
 ### Success Criteria
 
@@ -1393,7 +1753,7 @@ section and the macOS sections off 3 CPUs. Every figure comes from
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_figures.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_figures.py`
 
 These tests use records whose every expected figure is computed by
 hand, with round numbers.
@@ -1406,6 +1766,15 @@ hand, with round numbers.
 - Ubuntu jobs of 2 and 4 CPUs are in one ubuntu stratum.
 - The median of an even number of runs is the mean of the middle two.
 - A task with no `Finished in` line is left out, with its reason.
+- A stratum section holds only job, task and crates figures, and queue.
+  No `lane:` or critical-path spread appears in it, although
+  `set_figures` computes them.
+
+**`figure_text`**
+
+`3`, `0.333`, `0.5`, `0`, `0.002` and `2.001` for `Fraction(3)`,
+`Fraction(1, 3)`, `Fraction(1, 2)`, `Fraction(5, 10000)`,
+`Fraction(15, 10000)` and `Fraction(2001, 1000)`.
 
 **The critical-path section**, under the macOS 3-CPU heading:
 
@@ -1428,7 +1797,7 @@ its record. It appears in no 3-CPU spread.
 
 #### 2. Code (green)
 
-**File**: `tasks/baseline_inventory/figures.py`
+**File**: `tasks/shared/baseline_inventory/figures.py`
 
 ```python
 INVENTORY_STRATA: Final = (
@@ -1438,23 +1807,45 @@ INVENTORY_STRATA: Final = (
 )
 
 @dataclass(frozen=True, slots=True)
+class JobQueueSpread:
+    job: str
+    spread: ExactSpread
+
+@dataclass(frozen=True, slots=True)
 class StratumFigures:
+    stratum: Stratum
     figures: SetFigures
-    queue: tuple[tuple[str, ExactSpread], ...]
+    queue: tuple[JobQueueSpread, ...]
     queue_left_out: tuple[SetLeftOut, ...]
 
 @dataclass(frozen=True, slots=True)
+class RunPath:
+    run: AttemptId
+    path: Reading[CriticalPath]
+
+@dataclass(frozen=True, slots=True)
+class NotReportedWall:
+    run: AttemptId
+    reason: NotReportedReason
+
+@dataclass(frozen=True, slots=True)
 class CriticalPathSection:
-    paths: tuple[tuple[RunAttempt, Reading[CriticalPath]], ...]
-    execution: SetFigures
+    paths: tuple[RunPath, ...]
+    execution: ExactSpread | None
     runner_queue: ExactSpread | None
     lock_wait: ExactSpread | None
     wall: ExactSpread | None
-    not_reported: tuple[tuple[RunAttempt, str, NotReportedReason], ...]
+    walls_not_reported: tuple[NotReportedWall, ...]
+
+@dataclass(frozen=True, slots=True)
+class PipelineFigures:
+    pipeline: Pipeline
+    strata: tuple[StratumFigures, ...]
+    critical_path: CriticalPathSection
 
 @dataclass(frozen=True, slots=True)
 class OffThreeCpuRun:
-    run: RunAttempt
+    run: AttemptId
     jobs: tuple[JobRecord, ...]
     critical_path: RunCriticalPath
 
@@ -1464,12 +1855,14 @@ def figure_text(value: Fraction) -> str: ...
 ```
 
 Queue admission reuses `Stratum.holds` and `Stratum.reason_to_leave_out`.
+A test asserts that each stratum's queue spreads cover exactly the jobs
+its execution spreads cover.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter test_figures` passes.
+- [ ] `mise run test:unit:tasks --filter "test_figures"` passes.
 - [ ] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
@@ -1490,15 +1883,18 @@ This phase assembles the `BaselineInventory` and the index document from
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_assembly.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_assembly.py`
 
 - `assemble(inputs)` over saved runs, built with `saved_runs.py` and
   read with `record_for` offline from a read-only root, gives an
-  inventory whose:
-  - runs, baseline commit, `main` run, pipelines, lane sources and
-    checks equal the derivations of Phases 4 and 5;
-  - lane test entries equal the identities in each lane source run's
-    record.
+  inventory whose runs, baseline commit, baseline `main` run, check
+  source runs, lane sources, lane counts and check keys equal literal
+  values written into the test from the scenario (`AttemptId` strings,
+  `CheckKey.text` forms, `NotRun` values). Its lane test entries equal
+  the identities in each lane source run's record.
+- A pull-request run in the set with no evidence, and a run in the set
+  that is neither `pull_request` nor `push`, each raise
+  `IncompleteRecordedChoicesError` naming the run.
 - Every run, baseline commit, lane with its baseline count, lane source
   run, check source run and baseline check in the JSON appears with the
   same values in the rendered index. The test asserts on the rendered
@@ -1512,20 +1908,31 @@ This phase assembles the `BaselineInventory` and the index document from
 - The index summarises tests per lane, and holds no references.
 - The index says "no lane source run other than the baseline `main`
   run" when that is so.
-- Rendering the same inputs twice gives identical bytes.
+- Rendering the same inputs twice gives identical bytes, and so does
+  rendering them with the choices' lists and the records mapping
+  permuted.
 
 #### 2. Code (green)
 
-**File**: `tasks/baseline_inventory/assembly.py`
+**File**: `tasks/shared/baseline_inventory/assembly.py`
 
 ```python
 @dataclass(frozen=True, slots=True)
 class InventoryInputs:
     choices: RecordedChoices
-    records: Mapping[RunAttempt, CiRunRecord]
-    workflow_texts: Mapping[RunAttempt, str]
-    copy_digests: Mapping[RunAttempt, str]
-    ancestry: tuple[RunAncestry, ...]
+    records: Mapping[AttemptId, CiRunRecord]
+    workflow_texts: Mapping[AttemptId, str]
+    copy_digests: Mapping[AttemptId, str]
+
+@dataclass(frozen=True, slots=True)
+class InventoryIndex:
+    choices: RecordedChoices
+    copy_digests: Mapping[AttemptId, str]
+    jobs: Mapping[Pipeline, PipelineJobs]
+    lane_counts: LaneCountsByRun
+    one_os_identities: OneOsIdentities
+    figures: tuple[PipelineFigures, ...]
+    off_three_cpus: Mapping[int, tuple[OffThreeCpuRun, ...]]
 
 @dataclass(frozen=True, slots=True)
 class AssembledInventory:
@@ -1535,12 +1942,15 @@ class AssembledInventory:
 def assemble(inputs: InventoryInputs) -> AssembledInventory: ...
 ```
 
-**File**: `tasks/baseline_inventory/index_document.py`
+**File**: `tasks/shared/baseline_inventory/index_document.py`
 
+`INDEX_FORMAT_VERSION: Final = 1`, `INDEX_FILE_NAME: Final =
+"PP-1014-baseline-inventory.md"`, and
 `index_document(assembled: AssembledInventory) -> str`. It renders
 these sections, in this order:
 
-1. The header, with the format version.
+1. The header, with `INVENTORY_FORMAT_VERSION` and
+   `INDEX_FORMAT_VERSION`.
 2. Runs:
    - the set, with pipeline, commit and attempt time;
    - the runs left out, with the window rule each breaks;
@@ -1563,8 +1973,8 @@ these sections, in this order:
    - per-leg counts.
 4. Jobs and checks per pipeline:
    - jobs with OS, per-run CPU count and Rust-cache state;
-   - step attributions, mise tasks, unattributed tasks and jobs not
-     run;
+   - step attributions, with the tasks each step ran as dependencies
+     marked, and jobs not run;
    - checks from other runs;
    - baseline checks by key text.
 5. The scheduled workflow `runtime-pin-guard.yml`.
@@ -1573,7 +1983,8 @@ these sections, in this order:
 7. The `macOS on <n> CPUs` sections.
 
 Tables are Markdown pipe tables. Any cell text containing `|` or a line
-break is shown as its D9-escaped field, so every row stays on one line.
+break is shown through the shared `escaped_field`, the D9 field
+encoding, so every row stays on one line.
 
 ### Success Criteria
 
@@ -1603,52 +2014,89 @@ task.
 
 #### 1. Tests (red)
 
-**File**: `tests/unit/tasks/baseline_inventory/test_baseline_inventory_task.py`
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py`
 
 - **Regeneration.** Run with:
   - `--copies tests/unit/tasks/fixtures/baseline-inventory/copies`;
   - `--choices …/choices.json`;
   - `--output tmp_path`.
 
-  Then:
+  `live_ancestry` is monkeypatched to a fake `CommitAncestry` that
+  reports every commit absent, so the result does not depend on the
+  checkout. Then:
   - both files equal `…/expected/` byte for byte;
   - stderr is `API requests: 0\n`;
   - the monkeypatched `live_transport` records no request.
 
   This runs in `test:unit:tasks`, which `default` reaches.
 - **The shared module.** `read_inventory` of the written JSON equals
-  the assembled inventory.
-- **The format-digest table.** `format-digests.toml` maps `"1"` to the
-  `sha256:` of the two expected files, using D16's file framing. A test
-  asserts that the table's entry for `INVENTORY_FORMAT_VERSION` equals
-  the expected files' digest. Changing an expected file without a
-  version bump fails it. Bumping the version and adding an entry passes
-  it.
+  the assembled inventory. When `meta/measurements/PP-1014-baseline-inventory.json`
+  exists, `read_inventory` reads it, so a JSON format bump fails in the
+  same change unless the committed inventory is regenerated.
+- **The format-digest table.** `format-digests.toml` has an
+  `[inventory]` and an `[index]` table, each mapping a version to a
+  `sha256:` digest:
+  - the `[inventory]` entry for `INVENTORY_FORMAT_VERSION` is the digest
+    of `BaselineInventory.model_json_schema()`, dumped with sorted keys.
+    So a change to the JSON's shape fails the test until the version is
+    bumped, while a change to what the fixture's JSON contains does not
+    make the committed inventory unreadable;
+  - the `[index]` entry for `INDEX_FORMAT_VERSION` is the expected
+    index's digest, so any change to the index needs an index version.
+
+  Beside it, the test pins both versions to literals, so editing an
+  entry in place, instead of bumping the version, also shows up as a
+  test change.
 - **The committed copies.** They are byte-equal to what
   `saved_runs.py`'s `inventory_fixture_runs()` saves, so they stay
   reproducible.
-- **`--check`.** With the expected files as `--output`, it exits 0.
-  After one byte of `expected/` is changed in a `tmp_path` copy, it
-  exits 1 with `StaleBaselineInventoryError` naming the file.
-- **Ancestry against present commits.** `baseline_inventory_wiring.live_ancestry`
-  is monkeypatched to a `GitAncestry` over a temporary repository in
-  which the marker commit and a run's commit exist.
+- **`--check`.** With the expected files as `--output`, it exits 0 and
+  leaves both files' bytes unchanged. In a `tmp_path` copy of
+  `expected/`:
+  - one changed byte in the JSON, and separately in the index, each
+    exit 1 with `StaleBaselineInventoryError` naming that file, and
+    neither file is rewritten;
+  - a missing index exits 1 with the same error.
+- **Ancestry against present commits.** `live_ancestry` is
+  monkeypatched to a `GitAncestry` over a temporary repository in which
+  the marker commit and a run's commit exist.
   - A recorded `contained: false` that git contradicts fails, with exit
     1 and `AncestryContradictionError`.
   - The same choices with the run's commit absent succeed, using the
     recorded value.
-- **One case per refusal.** Each refusal has a fixture case, built with
-  `saved_runs.py` in `tmp_path`, that fails with its named error:
-  - a lane count that differs from its references;
-  - a lane count that differs from its runner's count;
-  - lane identities not reported in the lane source run;
-  - non-unique references;
-  - references that do not sum to the baseline counts;
-  - a run in the set that does not qualify.
+- **One case per refusal a copy can produce.** Each is built with
+  `saved_runs.py` in `tmp_path` and fails with exit 1 and its named
+  error:
+  - a lane source leg whose runner's summary disagrees with its per-test
+    lines (`LaneIdentitiesNotReportedError`);
+  - a lane source leg whose runner printed no summary
+    (`LaneCountMismatchError`);
+  - a run in the set that does not qualify (`UnqualifiedRunInSetError`);
+  - a pull-request run in the set with no evidence
+    (`IncompleteRecordedChoicesError`).
+
+  Once D23 has refused a leg with repeated identities, duplicate
+  references and references that do not sum to the baseline counts
+  cannot come from a record. The shared model's validator refuses them,
+  and Phase 1 tests it.
+- **The fixture's derived facts**, asserted as literal values from the
+  scenario below:
+  - the baseline `main` run is M1/2, and the check source runs are M1/2
+    and P2/1;
+  - M2's lane is sourced from M2/1, and the pull-request-only lane from
+    P2/1;
+  - `check-cli`'s step attributions and check keys, including
+    `ubuntu|step|mise%20run%20deny:check%20&&%20cargo%20tree`, and no
+    key for `mise run test:unit` or `mise run cli:check`;
+  - `deps:install:python` keyed, and shown as run as a dependency;
+  - the arm leg's CPU count and Rust-cache state in each run;
+  - `approve-release` and `release` not run, with their exact `NotRun`;
+  - R/1's skipped step not run, with its `if:`;
+  - each copy digest equal to `copy_digest` of its directory.
 - **Hand-computed figures.** The fixture index holds the hand-computed
   figures, asserted line by line in the test:
-  - one ubuntu job's execution spread, across ubuntu-latest and arm
-    legs of different CPU counts;
+  - both `test:unit:frontend` legs' execution spreads under the ubuntu
+    stratum heading, the arm leg's across runs on 2 and 4 CPUs;
   - one task spread with an even run count;
   - one macOS 3-CPU critical-path spread;
   - runner queue and release-lock wait;
@@ -1687,20 +2135,25 @@ task.
   running `test:unit:frontend`, from `vitest-verbose.txt`.
 - `smoke-runtime` with a `macos-15-intel` leg.
 - `check-measure-harness` on ubuntu and macOS, push-only, single check.
-- `prerelease` with an `accelerator-release` concurrency lookup, so the
-  release-lock wait is not zero.
+- `prerelease` in the `accelerator-release` concurrency group, with its
+  holder lookups saved, so the release-lock wait is not zero.
 - `CI passed`.
 - A `check-cli` job whose steps are:
   - `uses:` only;
-  - `mise run cli:check`;
-  - `mise run test:unit`;
+  - `mise run cli:check`, whose log holds only its leaves'
+    prefixed lines;
+  - `mise run test:unit`, whose log holds only test leaves' lines;
   - `mise run deny:check && cargo tree`.
-- A dependency-only `deps:install:python` task line in its log.
+- A dependency-only `deps:install:python` task line in a step's log.
 
 **Other conditions the fixture holds**
 
 - One non-source run whose lane identities are
-  `PER_TEST_LINES_NOT_RECOGNISED`, with a contract bug in the choices.
+  `PER_TEST_LINES_NOT_RECOGNISED`, and another whose runner printed no
+  summary (`NO_RUNNER_SUMMARY`), each with a contract bug in the
+  choices. A run of the set always qualifies, so its lane count is
+  reported (`lanes.py`). These are the not-reported values the index
+  shows beside a lane's count in a run.
 - One task with no `Finished in` line.
 - `approve-release` and `release` in `main.yml`, never run.
 - Recorded choices with every kind of fact, including a failed API read
@@ -1719,8 +2172,9 @@ scenario, then committed. Their digest is entered in
   to the non-vacuity set.
 - `tests/unit/tasks/test_workflows.py`: add
   `measure.baseline_inventory.body` to `CI_TIMING_TASK_BODIES`.
-- `tests/unit/tasks/test_measure.py`, `TestMeasureNamespaceDocs`: assert
-  that the CI timing slice holds:
+- `tests/unit/tasks/test_measure.py`, `TestMeasureNamespaceDocs`: a new
+  `test_baseline_inventory_is_documented` asserts that `_measure_prose()`
+  holds:
   - `measure:baseline-inventory`;
   - `PP-1014-baseline-inventory-choices.json`;
   - `--check`;
@@ -1736,10 +2190,22 @@ scenario, then committed. Their digest is entered in
 @task(
     name="baseline-inventory",
     help={
-        "copies": "The saved copies root to read, read-only (default .accelerator-measure/ci/).",
-        "choices": "The operator's recorded choices (default meta/measurements/PP-1014-baseline-inventory-choices.json).",
-        "output": "The directory to write both inventory files into (default meta/measurements/).",
-        "check": "Write nothing; fail if the files in --output differ from what would be written.",
+        "copies": (
+            "The saved copies root to read, read-only "
+            "(default .accelerator-measure/ci/)."
+        ),
+        "choices": (
+            "The operator's recorded choices (default "
+            "meta/measurements/PP-1014-baseline-inventory-choices.json)."
+        ),
+        "output": (
+            "The directory holding both inventory files "
+            "(default meta/measurements/)."
+        ),
+        "check": (
+            "Write nothing; fail if the files in --output differ from "
+            "what would be written."
+        ),
     },
 )
 def baseline_inventory(
@@ -1749,40 +2215,55 @@ def baseline_inventory(
     output: str | None = None,
     check: bool = False,
 ) -> None:
-    """Regenerate the PP-1014 baseline inventory from saved copies, offline."""
+    """Regenerate the PP-1014 baseline inventory from saved copies."""
     del context
     with counted_refusals() as transport:
-        written = regenerate_inventory(
-            InventorySources(
-                copies=CopySource(Path(copies) if copies else REPO_ROOT / CI_COPIES_ROOT, writable=False),
-                choices=Path(choices) if choices else REPO_ROOT / MEASUREMENTS / CHOICES_FILE_NAME,
-                output=Path(output) if output else REPO_ROOT / MEASUREMENTS,
-            ),
+        files = inventory_files(
+            _inventory_sources(copies, choices),
             transport,
             baseline_inventory_wiring.live_ancestry(REPO_ROOT),
-            check=check,
         )
-        for path in written:
-            print(f"{'Checked' if check else 'Wrote'} {path}")
+        directory = (
+            Path(output) if output else REPO_ROOT / MEASUREMENTS_RELATIVE
+        )
+        if check:
+            check_inventory_files(files, directory)
+        else:
+            write_inventory_files(files, directory)
 ```
 
-**File**: `tasks/baseline_inventory/regeneration.py`
+`_inventory_sources` builds `InventorySources` from the flags' defaults,
+with `signatures=_signatures(None)`. It always builds
+`CopySource(..., writable=False)`, and does not reuse `_copy_source`,
+which makes the default root writable. A test runs the task with the
+default `--copies` and asserts the source is read-only.
 
-`InventorySources` and `regenerate_inventory(...)`. It:
+**File**: `tasks/shared/baseline_inventory/regeneration.py`
 
-1. reads the choices;
-2. reads each named run with `record_for(..., offline=True)` from the
-   read-only source, and its workflow text with `RunCopy.open`;
-3. computes the copy digests;
-4. confirms the ancestry;
-5. assembles;
-6. writes the JSON through `write_inventory`, and the index through
-   `atomic_write_text`, or compares both when `check`.
+- `InventorySources(copies: CopySource, choices: Path, signatures: Signatures)`.
+- `inventory_files(sources, transport, ancestry) -> InventoryFiles`. It:
+  1. reads the choices;
+  2. reads each named run with `record_for(..., offline=True,
+     signatures=…)` from the read-only source, and its workflow text
+     with `RunCopy.open(...).workflow_text`;
+  3. computes the copy digests;
+  4. confirms the ancestry;
+  5. assembles, and renders both files' text.
+- `write_inventory_files(files, directory)` writes the JSON through
+  `write_inventory` and the index through `atomic_write_text`, and
+  prints `Wrote <path>` for each.
+- `check_inventory_files(files, directory)` compares both, writes
+  nothing, and raises `StaleBaselineInventoryError` naming the first
+  file that differs or is missing. It prints `Checked <path>` for
+  each.
 
 **File**: `mise.toml`
 
 ```toml
-# Deliberately absent from check, default and every workflow: see tasks/README.md "The measure namespace".
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run regeneration of the baseline inventory from the
+# operator's saved copies, offline.
+# See tasks/README.md#the-measure-namespace.
 [tasks."measure:baseline-inventory"]
 description = "Regenerate the PP-1014 baseline inventory from saved CI run copies and recorded choices (offline)"
 depends = ["deps:install:python"]
@@ -1799,10 +2280,12 @@ It gives:
   version, and git for ancestry;
 - that it runs offline and reports `API requests: 0`;
 - `--check`;
-- the regeneration fixture, and how to refresh it after an intended
-  format change: bump `INVENTORY_FORMAT_VERSION`, rerun the task with
-  `--output` set to the fixture's `expected/`, and add the
-  `format-digests.toml` entry;
+- the regeneration fixture, and how to refresh it: rerun the task with
+  `--output` set to the fixture's `expected/`. A change to the JSON's
+  shape bumps `INVENTORY_FORMAT_VERSION`, and so also the index, whose
+  header prints it. A change to the index alone bumps
+  `INDEX_FORMAT_VERSION`. Each bump adds its `format-digests.toml`
+  entry;
 - that after a change to `tasks/shared/ci_timing/`, whoever holds the
   copies (the operator, or PP-1029) reruns it with `--check` to confirm
   the committed inventory still regenerates.
@@ -1819,10 +2302,12 @@ It gives:
 - [ ] `mise run` exits 0.
 - [ ] `jj diff --name-only` against the base shows only:
   - `tasks/measure.py`;
-  - `tasks/baseline_inventory/`;
+  - `tasks/shared/baseline_inventory/`;
   - `tasks/shared/ci_timing/baseline_inventory.py`;
   - `tasks/shared/ci_timing/comparison.py`;
   - `tasks/shared/ci_timing/errors.py`;
+  - `tasks/shared/ci_timing/reading.py` and `workflow.py` (Phase 4's
+    public rules);
   - `mise.toml`;
   - `tasks/README.md`;
   - tests and fixtures under `tests/unit/tasks/`;
@@ -1847,14 +2332,15 @@ It gives:
 ### Unit tests
 
 - **Shared module.** Text-form round trips over adversarial identities,
-  literal pins, the subprocess argv round trip, strict parsing, and the
-  example golden.
+  literal pins, the subprocess argv round trip, strict parsing, step
+  attribution and check keys, the model's invariants, and the example
+  golden.
 - **Comparison.** The golden captured first, and `set_figures` parity
   with the baseline arm.
 - **Generator parts.** Each part is tested on records or saved runs:
-  choices, digests, ancestry (with real git repositories), step
-  attribution, workflow jobs, checks, derived runs, tests and lanes,
-  invariants, figures, assembly and the index.
+  choices, digests, ancestry (with real git and jj repositories),
+  workflow jobs, checks, derived runs, tests and lanes, D23 refusals,
+  figures, assembly and the index.
 
 ### Integration and task tests
 
@@ -1863,7 +2349,8 @@ It gives:
 - The format-digest table.
 - `--check` staleness.
 - Ancestry contradiction and absence.
-- One fixture case per refusal.
+- One fixture case per refusal a copy can produce, and literal
+  assertions of the fixture's derived facts.
 
 ### Manual testing steps
 
@@ -1883,9 +2370,12 @@ as it does for `compare-ci`.
 
 ## Migration Notes
 
-None. There are new files only. PP-1049 must import from
-`tasks.shared.ci_timing.baseline_inventory`, and its draft key of job,
-OS and task is superseded by `CheckKey` (OS plus task or command).
+None. Apart from two private rules made public unchanged (Phase 4) and
+the comparison refactor (Phase 2), there are new files only. PP-1049
+must import from `tasks.shared.ci_timing.baseline_inventory`, derive
+later runs' keys with `check_keys_of` and their lane references and
+counts with `lane_references_of`, and drop its draft key of job,
+OS and task in favour of `CheckKey` (OS plus task or command).
 
 ## References
 
