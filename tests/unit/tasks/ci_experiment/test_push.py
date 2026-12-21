@@ -733,6 +733,13 @@ def _first_push(**changes) -> ExperimentRequest:
             ["budget", "new slug", "workspace"],
         ),
         (
+            lambda repository: repository.commits["old-main"].files.update(
+                {"tasks/ci_experiment/publishing.py": "changed = True\n"}
+            ),
+            _first_push(base="old-main", candidate="old-main"),
+            ["the gate module publishing", "new slug"],
+        ),
+        (
             lambda repository: None,
             _first_push(job="release", oses=("macos-latest",)),
             ["release", "publish"],

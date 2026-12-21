@@ -8,6 +8,7 @@ import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 
+from tasks.ci_experiment.harness import gate_closure, running_harness
 from tests.unit.tasks.ci_experiment.actions_api import (
     REPOSITORY,
     FakeActionsApi,
@@ -38,46 +39,25 @@ EXPECTED_CLOSURE = {
 ALLOWED_THIRD_PARTY = {"yaml"}
 
 
-def _imports_of(module: str) -> tuple[set[str], set[str]]:
+def _absolute_imports_of(module: str) -> set[str]:
     tree = ast.parse((PACKAGE / f"{module}.py").read_text())
-    relative: set[str] = set()
     absolute: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             absolute |= {alias.name.split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            if node.level == 0:
-                absolute.add((node.module or "").split(".")[0])
-            elif node.module:
-                relative.add(node.module.split(".")[0])
-            else:
-                relative |= {alias.name for alias in node.names}
-    return relative, absolute
-
-
-def _gate_closure() -> tuple[set[str], set[str]]:
-    closure: set[str] = set()
-    absolute: set[str] = set()
-    pending = ["gate"]
-    while pending:
-        module = pending.pop()
-        if module in closure:
-            continue
-        closure.add(module)
-        relative, imported = _imports_of(module)
-        absolute |= imported
-        pending.extend(relative)
-    return closure, absolute
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            absolute.add((node.module or "").split(".")[0])
+    return absolute
 
 
 def test_the_gate_reaches_exactly_the_expected_modules():
-    closure, _ = _gate_closure()
-
-    assert closure == EXPECTED_CLOSURE
+    assert gate_closure(running_harness()) == EXPECTED_CLOSURE
 
 
 def test_the_gate_imports_only_the_standard_library_and_yaml():
-    _, absolute = _gate_closure()
+    absolute = set().union(
+        *map(_absolute_imports_of, gate_closure(running_harness()))
+    )
 
     assert absolute - set(sys.stdlib_module_names) <= ALLOWED_THIRD_PARTY
 
