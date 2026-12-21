@@ -59,6 +59,12 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 - Blocked by: none
 - Blocks: none
+- Coupled: PP-1050 judges a `main` run on its `prerelease` and every job it
+  needs. A finalise that fails because `main` moved leaves the prerelease not
+  green, so its run does not qualify, and renaming or splitting `prerelease`
+  drops `main` runs to the whole-run judgement, where a run awaiting approval
+  never qualifies. Keep a `prerelease` job whose needs closure is the merge
+  target and runs green on `main`, or change qualification with it.
 
 ## Drafting Notes
 
