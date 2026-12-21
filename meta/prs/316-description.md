@@ -14,7 +14,7 @@ pr_number: 316
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "9d355dd7d9a6590401aca49149b204660e1eaa14"
 repository: "accelerator"
-last_updated: "2026-12-21T02:30:00+00:00"
+last_updated: "2026-12-21T04:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -76,7 +76,7 @@ by the PP-1043 agent.
     push runs.
 - **Sibling work items** PP-1016, PP-1017, PP-1028 and PP-1043 note how
   they consume the harness.
-- **Review response (D79–D88).** After the first review:
+- **Review response (D79–D89).** After the first review:
   - D79: a gated job's condition may call no status function (`success`,
     `failure`, `always`, `cancelled`, any case, anywhere in it).
   - D80: the guard matches `secrets` case-insensitively, from a value's
@@ -89,10 +89,17 @@ by the PP-1043 agent.
   - D84: the run tracker refuses badly shaped answers.
   - D85: a quota trim stopped partway names what it had deleted.
   - D86: `--timeout-minutes` for a job with its own timeout is refused.
-  - D87: a saving push waits while the repository's Actions caches are over
-    GitHub's limit.
+  - D87, superseded by D89: a saving push waits while the repository's
+    Actions caches are over GitHub's limit.
   - D88: the README states that the in-run gate is a safety net, not a
     barrier.
+  - D89: a saving push waits (exit 75) until the repository's cache usage
+    plus the experiments' 20 GB quota fits within the storage limit, so one
+    saving experiment can never push it over; the refusal names the usage,
+    the limit, the headroom needed and PP-1017 as the way to free room, and
+    a dry run says whether a saving push would be admitted.
+  - `generate` refuses, exiting 1 and naming the file, a working-copy
+    `main.yml` it cannot read or parse.
 
 ## Guardrails (please review closely)
 
@@ -135,8 +142,11 @@ by the PP-1043 agent.
   `actions/cache/restore`). Saving is opt-in with `--save-caches`. A saving
   experiment rewrites every key under `ci-experiment-<slug>-<arm>-`, runs
   one repetition at a time, and trims the prefix to quota before pushing.
-  It also waits (exit 75) while the repository's Actions caches are over
-  GitHub's storage limit, since GitHub would then evict `main`'s entries.
+  It also waits (exit 75) until the repository's Actions cache usage plus
+  the experiments' 20 GB quota fits within GitHub's storage limit (GB read
+  as 10^9 bytes), since GitHub would otherwise evict `main`'s entries. At
+  about 236 GB of 250 GB today, saving is refused until PP-1017, or another
+  tidy-up, frees at least 20 GB.
 - **No secrets, no environments, no `actions: write`.** The gate job has
   `contents: read, actions: read`. `GH_TOKEN` is set only on the gate step.
   The gate copies its action pins from the base `main.yml`, and a test
@@ -191,8 +201,9 @@ by the PP-1043 agent.
 - [x] Mutation checks during validation found two task-body gaps
   (`quota --dry-run` and `push --save-caches`); both are now covered.
 - [x] Bare `mise run` exited 0 during plan validation, again after the
-  PP-1045 reconciliation (during the acceptance review), and again on the
-  branch tip after the review response.
+  PP-1045 reconciliation (during the acceptance review), again on the
+  branch tip after the review response, and again after the stricter
+  saving guard (D89) and the `generate` refusal.
 - [ ] Live checks: Phase 9, after merge (below).
 
 ## Notes for Reviewers
@@ -213,7 +224,7 @@ the ledger.
 | 7. Direct push with `actions: write` is rejected by the gate, and `gate_reasons` parses it | PP-1043's agent | Same |
 | 8. Direct push during a real macOS job is rejected by the gate | PP-1043's agent | The first PR run after merge with a macOS job queued or running |
 | 9. Ledger: A/A run IDs and the observations from steps 2–7 recorded as the first iteration; step 8 added when it runs | PP-1043's agent | After steps 1–7, then again after step 8 |
-| 10. Opt-in saving keeps `ci-experiment-` keys and stays within quota | PP-1043's agent if the Actions budget has been raised; otherwise the first of PP-1017, PP-1016 and PP-1028 to save | Same as steps 1–7, or that item's first saving experiment |
+| 10. Opt-in saving keeps `ci-experiment-` keys and stays within quota | PP-1043's agent if the Actions budget has been raised; otherwise the first of PP-1017, PP-1016 and PP-1028 to save | Same as steps 1–7, or that item's first saving experiment; not before PP-1017, or another tidy-up, frees at least 20 GB of the repository's cache limit (about 236 of 250 GB in use) |
 | A/A comparison and decision | PP-1043's agent | Once PP-1020 can produce the comparison |
 
 Where to focus:
