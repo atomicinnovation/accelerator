@@ -316,3 +316,71 @@ def test_a_failed_read_of_a_runs_status_names_the_endpoint():
         _tracker(FakeActionsApi()).run_status(BRANCH, 77)
 
     assert "actions/runs/77" in str(failed.value)
+
+
+RUNS_PATH = f"repos/{REPOSITORY}/actions/runs"
+
+
+def _experiment_run_without(key: str) -> dict:
+    run = _attempt_run("completed")
+    del run[key]
+    return run
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {},
+        [],
+        {"workflow_runs": {}},
+        {"workflow_runs": ["not a run"]},
+        {"workflow_runs": [_experiment_run_without("id")]},
+    ],
+    ids=[
+        "no runs",
+        "not an object",
+        "runs not a list",
+        "a run not an object",
+        "a run without an id",
+    ],
+)
+def test_a_badly_shaped_runs_listing_is_a_failed_read(answer):
+    from tasks.ci_experiment.refusals import GhRequestFailedError
+
+    api = FakeActionsApi(answers={RUNS_PATH: answer})
+
+    with pytest.raises(GhRequestFailedError) as failed:
+        _tracker(api).run_for(BRANCH)
+
+    assert RUNS_PATH in str(failed.value)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{}, {"jobs": "none"}, {"jobs": [{"name": GATE_NAME}]}],
+    ids=["no jobs", "jobs not a list", "a gate without an id"],
+)
+def test_a_badly_shaped_jobs_listing_is_a_failed_read(answer):
+    from tasks.ci_experiment.refusals import GhRequestFailedError
+
+    jobs = f"{RUNS_PATH}/77/jobs"
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", "failure")], answers={jobs: answer}
+    )
+
+    with pytest.raises(GhRequestFailedError) as failed:
+        _tracker(api).run_status(BRANCH, 77)
+
+    assert jobs in str(failed.value)
+
+
+def test_a_run_answered_without_an_id_is_a_failed_read():
+    from tasks.ci_experiment.refusals import GhRequestFailedError
+
+    run = f"{RUNS_PATH}/77"
+    api = FakeActionsApi(answers={run: _experiment_run_without("id")})
+
+    with pytest.raises(GhRequestFailedError) as failed:
+        _tracker(api).run_status(BRANCH, 77)
+
+    assert run in str(failed.value)

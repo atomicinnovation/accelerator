@@ -159,24 +159,24 @@ class RunTracker:
                 "page": 1,
             }
         )
-        listed = self._read(f"repos/{self._repository}/actions/runs?{query}")
+        endpoint = f"repos/{self._repository}/actions/runs?{query}"
         runs = [
             run
-            for run in _listed(listed, "workflow_runs")
+            for run in _listed(self._read(endpoint), "workflow_runs", endpoint)
             if run.get("path") == EXPERIMENT_WORKFLOW_PATH
             and run.get("head_branch") == branch.name
         ]
         if not runs:
             return None
-        run = max(runs, key=lambda run: int(run["id"]))
-        return self._classified(branch, run)
+        run = max(runs, key=lambda run: _id_of(run, endpoint))
+        return self._classified(branch, run, endpoint)
 
     def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
         endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
         run = self._read(endpoint)
         if not isinstance(run, Mapping):
             raise GhRequestFailedError(endpoint, "its answer is not a run")
-        return self._classified(branch, run)
+        return self._classified(branch, run, endpoint)
 
     def gate_reasons(self, gate_job_id: int) -> GateReasons:
         endpoint = (
@@ -205,9 +205,9 @@ class RunTracker:
         return GateReasons(tuple(reasons), omitted)
 
     def _classified(
-        self, branch: ExperimentBranch, run: Mapping[str, Any]
+        self, branch: ExperimentBranch, run: Mapping[str, Any], endpoint: str
     ) -> AttemptRun:
-        run_id = int(run["id"])
+        run_id = _id_of(run, endpoint)
         status = str(run.get("status"))
         conclusion = run.get("conclusion")
         attempt = AttemptRun(
@@ -226,12 +226,13 @@ class RunTracker:
             return dataclasses.replace(
                 attempt, state=AttemptRunState.FAILED_TO_START
             )
-        gate = self._gate_job_of(branch, run_id)
-        if gate is None:
+        found = self._gate_job_of(branch, run_id)
+        if found is None:
             return dataclasses.replace(
                 attempt, state=AttemptRunState.FAILED_TO_START
             )
-        gate_id = int(gate["id"])
+        gate, listing = found
+        gate_id = _id_of(gate, listing)
         if conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
         elif gate.get("conclusion") == SUCCESS:
@@ -244,21 +245,20 @@ class RunTracker:
 
     def _gate_job_of(
         self, branch: ExperimentBranch, run_id: int
-    ) -> Mapping[str, Any] | None:
+    ) -> tuple[Mapping[str, Any], str] | None:
         name = gate_job_name(branch)
         page = 1
         while True:
             query = urlencode({"per_page": PAGE_SIZE, "page": page})
-            jobs = _listed(
-                self._read(
-                    f"repos/{self._repository}/actions/runs/{run_id}/jobs"
-                    f"?{query}"
-                ),
-                "jobs",
+            endpoint = (
+                f"repos/{self._repository}/actions/runs/{run_id}/jobs?{query}"
             )
+            jobs = _listed(self._read(endpoint), "jobs", endpoint)
             gate = next((job for job in jobs if job.get("name") == name), None)
-            if gate is not None or len(jobs) < PAGE_SIZE:
-                return gate
+            if gate is not None:
+                return gate, endpoint
+            if len(jobs) < PAGE_SIZE:
+                return None
             page += 1
 
     def _read(self, endpoint: str) -> object:
@@ -271,8 +271,19 @@ class RunTracker:
             ) from error
 
 
-def _listed(answer: object, key: str) -> Sequence[Mapping[str, Any]]:
+def _listed(
+    answer: object, key: str, endpoint: str
+) -> Sequence[Mapping[str, Any]]:
     listed = answer.get(key) if isinstance(answer, Mapping) else None
     if not isinstance(listed, list):
-        return []
-    return [record for record in listed if isinstance(record, Mapping)]
+        raise GhRequestFailedError(endpoint, f"its answer has no {key}")
+    if not all(isinstance(record, Mapping) for record in listed):
+        raise GhRequestFailedError(endpoint, f"its {key} are not all objects")
+    return listed
+
+
+def _id_of(record: Mapping[str, Any], endpoint: str) -> int:
+    found = record.get("id")
+    if not isinstance(found, int) or isinstance(found, bool):
+        raise GhRequestFailedError(endpoint, "a record in its answer has no id")
+    return found
