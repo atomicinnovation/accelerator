@@ -226,25 +226,25 @@ mise run measure:ci-run -- 50686327383 --offline --copies "$L" \
 
 #### Automated Verification
 
-- [ ] Golden copies pass:
+- [x] Golden copies pass:
       `mise run test:unit:tasks -- --filter TestLayoutVersion1`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] The loop reports `unpreserved: none`.
-- [ ] `$EVIDENCE` holds `<run>/attempt-1/` for all four runs, each
+- [x] The loop reports `unpreserved: none`.
+- [x] `$EVIDENCE` holds `<run>/attempt-1/` for all four runs, each
       `copy.json` has `"taken_awaiting_approval": true`, and
       `shasum -a 256 -c SHA256SUMS` passes from `$EVIDENCE`.
-- [ ] For each run, `mise run measure:ci-run -- <run> --offline --copies
+- [x] For each run, `mise run measure:ci-run -- <run> --offline --copies
       "$EVIDENCE" --record "$SCRATCH/<run>.json"` prints `API requests: 0`
       and the `Provisional:` line, and the record's `qualification.reasons`
       is exactly `[{"kind": "an environment approval is still pending",
       "job": null}]` (the bug reproduced).
-- [ ] In each of those records every judged macOS job's `cpu_count` is
+- [x] In each of those records every judged macOS job's `cpu_count` is
       `{"standing": "reported", "value": 3}`:
       `jq '.jobs[] | select(.os.value=="macos") | [.name, .cpu_count]'`.
-- [ ] The committed golden record of 50686327383 carries the same
+- [x] The committed golden record of 50686327383 carries the same
       qualification as the full copy's.
 
 ---
@@ -675,6 +675,28 @@ append-only; a changed decision is a new entry that supersedes the old.
   `--copies` root that no workspace clean removes; the trimmed
   `layout-v1/50686327383` copy keeps the case under test.
 - **Cost**: the full copies live on one machine until PP-1029 moves them.
+- **Enforced at**: `tests/unit/tasks/shared/ci_timing/test_run_copy.py` —
+  `RunAddress("atomicinnovation/accelerator", 50686327383, 1),`
+- **Pinned by**: `test_run_copy.py::TestLayoutVersion1`
+
+### D3: The golden copy trims only its concurrency runs listing
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - also trim the saved jobs lookup of the holder candidates
+  - leave the 497 KB runs listing whole
+- **Why**: the plan expected the trimmed attempt directory under 250 KB, but
+  the evidence copy's jobs page, its duplicate concurrency jobs lookup, its
+  workflow and its record are larger than `48501144593`'s. Trimming the runs
+  listing to the one run whose lookup is saved, its `total_count` left as
+  GitHub gave it, keeps both `TestLayoutVersion1` tests green; trimming the
+  jobs lookup would change the holder candidates the record is built from.
+- **Cost**: the attempt directory is 334 KB, 221 KB without its record.
+- **Enforced at**:
+  `tests/unit/tasks/fixtures/ci-timing/layout-v1/50686327383/attempt-1/concurrency/job-156427137119/runs-page-1.json`
+  — `{"total_count":37,"workflow_runs":[{"id":50686327383,`
+- **Pinned by**: `test_run_copy.py::TestLayoutVersion1`
 
 ## References
 

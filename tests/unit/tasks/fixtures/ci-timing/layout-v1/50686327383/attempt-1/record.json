@@ -1,0 +1,4051 @@
+{
+  "schema_version": 1,
+  "repository": "atomicinnovation/accelerator",
+  "run_id": 50686327383,
+  "attempt": 1,
+  "workflow_path": ".github/workflows/main.yml",
+  "workflow_commit": "2022045a6bf7a158948bd9016b077f124921d831",
+  "workflow_commit_source": "head commit",
+  "head_sha": "2022045a6bf7a158948bd9016b077f124921d831",
+  "event": "push",
+  "created_at": "2026-12-20T22:06:51Z",
+  "attempt_started_at": "2026-12-20T22:06:51Z",
+  "conclusion": {
+    "standing": "not reported",
+    "reason": "an environment approval is still pending"
+  },
+  "critical_path": {
+    "kind": "main",
+    "path": {
+      "standing": "reported",
+      "value": {
+        "jobs": [
+          "Run integration tests (macos-latest)",
+          "Create prerelease"
+        ],
+        "execution_seconds": 7436.0,
+        "runner_queue_seconds": 2523.0,
+        "lock_wait_seconds": 0.0
+      }
+    },
+    "wall_to_gate_seconds": {
+      "standing": "reported",
+      "value": 4355.0
+    },
+    "wall_to_prerelease_seconds": {
+      "standing": "reported",
+      "value": 9960.0
+    }
+  },
+  "qualification": {
+    "qualifying": false,
+    "reasons": [
+      {
+        "kind": "an environment approval is still pending",
+        "job": null
+      }
+    ]
+  },
+  "signatures": {
+    "path": "tasks/shared/ci_timing/failure_signatures.toml",
+    "sha256": "73ac2627d36f844fea8dd3b67a8da4988b352ba1af8e70ec942dcdd4b0a45153"
+  },
+  "jobs": [
+    {
+      "job_id": 156403132907,
+      "name": "Run visual regression tests",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 82.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 301.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 23.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run visual regression tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:e2e:visualiser:docker"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 261.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133124,
+      "name": "Check documentation site",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1159.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 77.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 8.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 19.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Run documentation site checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run docs:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 45.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133131,
+      "name": "Check visualiser server",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 392.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 55.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 26.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run visualiser server checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run server:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 11.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133155,
+      "name": "Check build system",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 988.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 35.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Run build system checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run build-system:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Run script checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run scripts:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133167,
+      "name": "Run E2E tests (macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 226.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 335.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 24.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 9.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run E2E tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:e2e"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 281.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133197,
+      "name": "Check cli",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 401.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 106.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 28.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run cli checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run cli:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 62.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133202,
+      "name": "Check architecture",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1048.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 143.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 29.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Install the nightly toolchain",
+          "command": {
+            "standing": "reported",
+            "value": "mise run deps:install:nightly"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 10.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run architecture check (self-provisions the nightly lane)",
+          "command": {
+            "standing": "reported",
+            "value": "mise run pup:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 19.0
+          }
+        },
+        {
+          "name": "Run cargo-pup behavioural regression",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration:pup"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 33.0
+          }
+        },
+        {
+          "name": "Pin each named crate's public API",
+          "command": {
+            "standing": "reported",
+            "value": "mise run public-api:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 19.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133237,
+      "name": "Check third-party attribution",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 452.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 82.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 24.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run third-party attribution check",
+          "command": {
+            "standing": "reported",
+            "value": "mise run notices:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 43.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133253,
+      "name": "Run unit tests (macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 2168.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 989.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 72.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 26.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install acl",
+          "command": {
+            "standing": "reported",
+            "value": "sudo apt-get update\nsudo apt-get install --yes acl"
+          },
+          "execution_seconds": {
+            "standing": "not reported",
+            "reason": "the step did not run"
+          }
+        },
+        {
+          "name": "Run unit tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:unit"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 864.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133254,
+      "name": "Assemble vendored runtime",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 512.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 218.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 19.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Check trust anchors",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:check-trust-anchors"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Verify upstream inputs",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:verify-upstream-inputs"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 11.0
+          }
+        },
+        {
+          "name": "Assemble tree artifacts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:assemble-tree-artifacts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 151.0
+          }
+        },
+        {
+          "name": "Upload darwin-arm64 runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 6.0
+          }
+        },
+        {
+          "name": "Upload darwin-x64 runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Upload linux-x64 runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 6.0
+          }
+        },
+        {
+          "name": "Upload linux-arm64 runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133262,
+      "name": "Run integration tests (ubuntu-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1152.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 891.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 25.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 25.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Cache the design-automation runtime trees",
+          "command": {
+            "standing": "reported",
+            "value": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Install zsh",
+          "command": {
+            "standing": "reported",
+            "value": "sudo apt-get install --yes zsh"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 14.0
+          }
+        },
+        {
+          "name": "Run integration tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 817.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache the design-automation runtime trees",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133263,
+      "name": "Check supply chain",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1139.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 47.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 30.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Run supply-chain checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run deny:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 8.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133277,
+      "name": "Run E2E tests (ubuntu-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-24.04"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 117.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 269.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 20.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run E2E tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:e2e"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 232.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133356,
+      "name": "Check measurement harness (ubuntu-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1070.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 34.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Record the digest-backend population",
+          "command": {
+            "standing": "reported",
+            "value": "command -v sha256sum || echo \"sha256sum absent on this runner\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Run the measurement harness smoke check",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration:measure -- --engine=git"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133372,
+      "name": "Check visualiser frontend",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1147.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 49.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 20.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Run visualiser frontend checks",
+          "command": {
+            "standing": "reported",
+            "value": "mise run frontend:check"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 19.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133386,
+      "name": "Check measurement harness (macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 2011.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 65.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 11.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 26.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 15.0
+          }
+        },
+        {
+          "name": "Record the digest-backend population",
+          "command": {
+            "standing": "reported",
+            "value": "command -v sha256sum || echo \"sha256sum absent on this runner\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Run the measurement harness smoke check",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration:measure -- --engine=git"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133413,
+      "name": "Run unit tests (ubuntu-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 1125.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 475.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 29.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install acl",
+          "command": {
+            "standing": "reported",
+            "value": "sudo apt-get update\nsudo apt-get install --yes acl"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 6.0
+          }
+        },
+        {
+          "name": "Run unit tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:unit"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 413.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156403133474,
+      "name": "Run integration tests (macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 2520.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 1834.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 81.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 8.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 39.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Cache the design-automation runtime trees",
+          "command": {
+            "standing": "reported",
+            "value": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Install zsh",
+          "command": {
+            "standing": "reported",
+            "value": "sudo apt-get install --yes zsh"
+          },
+          "execution_seconds": {
+            "standing": "not reported",
+            "reason": "the step did not run"
+          }
+        },
+        {
+          "name": "Run integration tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1679.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Cache the design-automation runtime trees",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156407329933,
+      "name": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+      "os": {
+        "standing": "reported",
+        "value": "macos-intel"
+      },
+      "runner_labels": [
+        "macos-15-intel"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 218.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 168.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 9.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 125.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 18.0
+          }
+        },
+        {
+          "name": "Download runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Smoke the runtime",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:smoke-runtime"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 6.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156407329942,
+      "name": "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 38.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 37.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Download runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Smoke the runtime",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:smoke-runtime"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156407329957,
+      "name": "Smoke vendored runtime (darwin-arm64, macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 2067.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 78.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 7.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 32.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 16.0
+          }
+        },
+        {
+          "name": "Download runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 11.0
+          }
+        },
+        {
+          "name": "Smoke the runtime",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:smoke-runtime"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156407329975,
+      "name": "Smoke vendored runtime (linux-x64, ubuntu-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 448.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 32.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 17.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Download runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 2.0
+          }
+        },
+        {
+          "name": "Smoke the runtime",
+          "command": {
+            "standing": "reported",
+            "value": "mise run vendor:smoke-runtime"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 3.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156427136082,
+      "name": "CI passed",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 6.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 4.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Require every check to have succeeded",
+          "command": {
+            "standing": "reported",
+            "value": "jq --exit-status 'all(. == \"success\")' <<< \"$CHECK_RESULTS\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156427137119,
+      "name": "Create prerelease",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 3.0
+      },
+      "queue_split": {
+        "standing": "reported",
+        "value": {
+          "holder_job_id": null,
+          "lock_wait_seconds": 0.0,
+          "runner_queue_seconds": 3.0
+        }
+      },
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 5602.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Get releaser token",
+          "command": {
+            "standing": "reported",
+            "value": "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Checkout code",
+          "command": {
+            "standing": "reported",
+            "value": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 6.0
+          }
+        },
+        {
+          "name": "Install dependencies",
+          "command": {
+            "standing": "reported",
+            "value": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 23.0
+          }
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "command": {
+            "standing": "reported",
+            "value": "mise run host:cpu-counts"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 10.0
+          }
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "command": {
+            "standing": "reported",
+            "value": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Cache cargo build",
+          "command": {
+            "standing": "reported",
+            "value": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 43.0
+          }
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "command": {
+            "standing": "reported",
+            "value": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Download assembled runtime",
+          "command": {
+            "standing": "reported",
+            "value": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 13.0
+          }
+        },
+        {
+          "name": "Prepare prerelease",
+          "command": {
+            "standing": "reported",
+            "value": "mise run prerelease:prepare"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5012.0
+          }
+        },
+        {
+          "name": "Sign prerelease",
+          "command": {
+            "standing": "reported",
+            "value": "mise run prerelease:sign"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 11.0
+          }
+        },
+        {
+          "name": "Attest binary provenance",
+          "command": {
+            "standing": "reported",
+            "value": "actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 5.0
+          }
+        },
+        {
+          "name": "Refresh releaser token for the push",
+          "command": {
+            "standing": "reported",
+            "value": "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Finalise prerelease",
+          "command": {
+            "standing": "reported",
+            "value": "mise run prerelease:finalise"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 466.0
+          }
+        },
+        {
+          "name": "Raise the job's annotations",
+          "command": {
+            "standing": "reported",
+            "value": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Refresh releaser token for the push",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Cache cargo build",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Post Checkout code",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        },
+        {
+          "name": "Post Get releaser token",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 0.0
+          }
+        },
+        {
+          "name": "Complete job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 156458366009,
+      "name": "Approve release",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "queue_seconds": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "conclusion": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "steps": [],
+      "tasks": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "lanes": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "failure": null
+    }
+  ]
+}
