@@ -3642,3 +3642,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   `NotReported(reason=NotReportedReason.NO_GATE_JOB_FINISHED),`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestAMainRun::test_a_gate_none_of_whose_jobs_finished_has_no_wall`
+
+### D90: "Every restore was a full match" is measured only over restores observed in every job that could have one
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D80
+- **Alternatives**: skip jobs whose cache is not reported and take `all`
+  over the rest, as before
+- **Why**: `all` over nothing is true, so a run whose caches were never read
+  checked `ok` for a full match no one observed. The figure is unmeasured,
+  a `MISS` saying why, when no restore was found, or when a job's cache is
+  not reported for a reason other than having no cache to restore (it did
+  not run, awaits an approval, or has no cache step). The other
+  combinations need no such guard: a value, median, sum, range or each is
+  taken over at least one run, each of which must give a value, and a
+  count of 0 is a count.
+- **Cost**: none known; the offline accuracy check stayed 140/140.
+- **Enforced at**: `tasks/shared/ci_timing/accuracy.py` —
+  - `return Unmeasured("no cache was restored in the run")`
+  - `elif job.rust_cache.reason not in _NO_CACHE_TO_RESTORE:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_run_restoring_no_cache_is_not_measured`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_job_whose_cache_is_unknown_leaves_it_unmeasured`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_job_with_no_cache_to_restore_does_not_count`

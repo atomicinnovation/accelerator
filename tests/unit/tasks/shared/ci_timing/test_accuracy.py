@@ -17,6 +17,7 @@ from tasks.shared.ci_timing.record import (
     CriticalPath,
     FailureAttribution,
     JobConclusion,
+    JobRecord,
     MainCriticalPath,
     MatchedSignature,
     NotReported,
@@ -532,6 +533,85 @@ class TestOutputs:
             (result.status, result.measured)
             for result in evaluate(figures, records).results
         ] == [(FigureStatus.OK, "b9c20090"), (FigureStatus.OK, "true")]
+
+
+FULL_MATCH = _measured(
+    'selector = "rust-cache.every-restore-full-match"', "true", "exact"
+)
+
+
+class TestEveryRestoreFullMatch:
+    @staticmethod
+    def _restored(job: str, *, full_match: bool = True) -> JobRecord:
+        key = "v0-rust-test-integration-Linux-x64-b1c81373-b9c20090"
+        return job_record(
+            job,
+            os=OperatingSystem.UBUNTU,
+            rust_cache=Reported(
+                value=RustCache(
+                    restores=(
+                        RustCacheRestore(
+                            key=key, restored_from=key, full_match=full_match
+                        ),
+                    ),
+                    saved=False,
+                )
+            ),
+        )
+
+    def _judged(self, tmp_path, *jobs: JobRecord):
+        figures = _figures(tmp_path, _entry("full-match", mapping=FULL_MATCH))
+        return _only(evaluate(figures, _records(_pull_request(101, 0, *jobs))))
+
+    def test_a_restore_that_was_no_full_match_misses(self, tmp_path):
+        result = self._judged(
+            tmp_path,
+            self._restored(INTEGRATION_UBUNTU),
+            self._restored(GATE, full_match=False),
+        )
+
+        assert (result.status, result.measured) == (FigureStatus.MISS, "false")
+
+    def test_a_run_restoring_no_cache_is_not_measured(self, tmp_path):
+        result = self._judged(tmp_path, job_record(INTEGRATION_UBUNTU))
+
+        assert result.status is FigureStatus.MISS
+        assert "no cache was restored" in result.measured
+
+    def test_a_job_whose_cache_is_unknown_leaves_it_unmeasured(self, tmp_path):
+        result = self._judged(
+            tmp_path,
+            self._restored(INTEGRATION_UBUNTU),
+            job_record(
+                INTEGRATION_MACOS,
+                rust_cache=NotReported(reason=NotReportedReason.NO_JOB_LOG),
+            ),
+        )
+
+        assert result.status is FigureStatus.MISS
+        assert NotReportedReason.NO_JOB_LOG in result.measured
+
+    @pytest.mark.parametrize(
+        "conclusion", [JobConclusion.SKIPPED, JobConclusion.SUCCESS]
+    )
+    def test_a_job_with_no_cache_to_restore_does_not_count(
+        self, tmp_path, conclusion
+    ):
+        result = self._judged(
+            tmp_path,
+            self._restored(INTEGRATION_UBUNTU),
+            job_record(
+                INTEGRATION_MACOS,
+                conclusion=conclusion,
+                rust_cache=NotReported(
+                    reason=NotReportedReason.JOB_DID_NOT_RUN
+                    if conclusion is JobConclusion.SKIPPED
+                    else NotReportedReason.NO_CACHE_STEP
+                ),
+            ),
+        )
+
+        assert (result.status, result.measured) == (FigureStatus.OK, "true")
 
 
 class TestTolerances:

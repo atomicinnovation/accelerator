@@ -12,10 +12,12 @@ from tasks.shared.ci_timing.record import (
     MainCriticalPath,
     MatchedSignature,
     NotReported,
+    NotReportedReason,
     OperatingSystem,
     PullRequestCriticalPath,
     Reading,
     Reported,
+    RustCacheRestore,
     TaskRecord,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
@@ -254,13 +256,30 @@ def _restored_key_fragment(job: JobRecord, _: Output) -> Value | Unmeasured:
     return restored[0].rsplit("-", 1)[-1]
 
 
-def _every_restore_full_match(record: CiRunRecord, _: Output) -> Value:
-    return all(
-        restore.full_match
-        for job in record.jobs
-        if isinstance(job.rust_cache, Reported)
-        for restore in job.rust_cache.value.restores
-    )
+_NO_CACHE_TO_RESTORE = frozenset(
+    {
+        NotReportedReason.JOB_DID_NOT_RUN,
+        NotReportedReason.AWAITING_APPROVAL,
+        NotReportedReason.NO_CACHE_STEP,
+    }
+)
+
+
+def _every_restore_full_match(
+    record: CiRunRecord, _: Output
+) -> Value | Unmeasured:
+    restores: list[RustCacheRestore] = []
+    for job in record.jobs:
+        if isinstance(job.rust_cache, Reported):
+            restores.extend(job.rust_cache.value.restores)
+        elif job.rust_cache.reason not in _NO_CACHE_TO_RESTORE:
+            return Unmeasured(
+                f"rust cache of {job.name!r} not reported: "
+                f"{job.rust_cache.reason}"
+            )
+    if not restores:
+        return Unmeasured("no cache was restored in the run")
+    return all(restore.full_match for restore in restores)
 
 
 @unique
