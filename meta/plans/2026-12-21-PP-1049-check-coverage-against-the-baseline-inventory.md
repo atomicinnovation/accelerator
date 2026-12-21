@@ -1,0 +1,1791 @@
+---
+type: "plan"
+id: "2026-12-21-PP-1049-check-coverage-against-the-baseline-inventory"
+title: "Check Coverage Against the Baseline Inventory Implementation Plan"
+date: "2026-12-21T11:59:22+00:00"
+author: "Toby Clemson"
+producer: "create-plan"
+status: "draft"
+work_item_id: "work-item:PP-1049"
+parent: "work-item:PP-1049"
+derived_from: ["codebase-research:2026-12-21-PP-1049-coverage-check-against-the-baseline-inventory"]
+relates_to: ["work-item:PP-1051", "work-item:PP-1027", "work-item:PP-1020", "work-item:PP-1015"]
+tags: ["build-system", "ci", "measurement", "confidence", "baseline-inventory", "coverage"]
+revision: "9827e6a3fc87854cc56d815a6a5fbfe8370f30ab"
+repository: "accelerator"
+last_updated: "2026-12-21T11:59:22+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# Check Coverage Against the Baseline Inventory Implementation Plan
+
+## Overview
+
+PP-1049 builds `measure:check-coverage`, an operator-run task that
+judges a named set of CI run attempts against PP-1027's baseline
+inventory and the ledger's approved gate changes. It reports every
+baseline reference and check that no longer runs, and every lane whose
+test count has fallen, unless a gate change or an ordinary removal or
+rename accounts for it. With `--mapping` it prints how every baseline
+reference and check is accounted for, and with `--json` it prints the
+same as one versioned document.
+
+Before the check exists, the item makes the ledger's "Gate change"
+template machine-readable, so gate-change items can write entries the
+check reads.
+
+It builds on two things that exist or are planned:
+
+- PP-1020's CI timing tool, which rebuilds a run's record from its saved
+  copy (`record_for`);
+- PP-1051's shared inventory module,
+  `tasks/shared/ci_timing/baseline_inventory.py`, which reads the
+  inventory and derives a later run's lane references and check keys.
+
+## Current State Analysis
+
+- **Records.** `record_for` (`tasks/shared/ci_timing/read_path.py:30-43`)
+  rebuilds a `CiRunRecord` from a saved copy and fetches only what the
+  copy lacks. The record holds each job's `os`, `steps`, `tasks`,
+  `lanes`, `conclusion` and `ran`/`completed`, and the run's
+  `workflow_path`, `head_sha`, `event` and `qualification`
+  (`record.py:230-326`). Every value that may be absent is a `Reading`
+  with a reason.
+- **The inventory module** does not exist in this workspace yet.
+  PP-1051's plan fixes its API ("Shared Module API"): `read_inventory`,
+  `BaselineInventory` with `tests`, `lanes`, `pipelines`, `checks`,
+  `runs` and `runtime_pin_guard_run`, the text forms
+  `TestReference.text`/`parse` and `CheckKey.text`/`parse`,
+  `lane_references_of(record)`, `check_keys_of(job)`, `Pipeline.of`,
+  `attempt_id_of` and `escaped_field`. PP-1049 is built after PP-1051's
+  Phase 1 merges, on a branch stacked on PP-1051's.
+- **The ledger.** `meta/measurements/PP-1014-experiment-ledger.md:41-50`
+  holds a "Gate change" template with three free-text fields.
+  `tests/unit/tasks/test_experiment_ledger.py` pins each template's
+  top-level bold field names in order (`_FIELD`, line 49) and the `##`
+  headings. No gate-change entry exists.
+- **History.** `tasks/shared/build_measurement/history.py` has `JjHistory`
+  and `GitHistory` with `changed_paths(commit)`, the paths a commit
+  changes against its first parent, merges included. Nothing answers
+  "is this commit held?" or "is A an ancestor of B?". Their errors are
+  `HistoryError`, a `MeasurementRefusedError`, which
+  `counted_refusals()` does not map.
+- **Task wiring.** `tasks/measure.py:3917-4169` has
+  `DEFAULT_CI_REPOSITORY`, `counted_refusals()`, `_signatures`,
+  `_copy_source`, `compare_ci` (repeatable run options) and
+  `check_ci_accuracy` (per-run refusals collected, exit 1 on failure).
+- **Fences.** `tests/unit/tasks/test_mise.py:281-304` and
+  `tests/unit/tasks/test_workflows.py:899-941` keep `measure:` tasks out
+  of `check`, `default` and every workflow. `TestMeasureNamespaceDocs`
+  (`tests/unit/tasks/test_measure.py`, from 1356) asserts the README.
+- **Import rules.** `tests/unit/tasks/shared/ci_timing/test_imports.py`
+  lets `ci_timing` borrow only `timeline` and `record_model` from
+  `build_measurement`, so code that uses the history adapters cannot
+  live in `ci_timing`.
+
+## Desired End State
+
+- The ledger's "Gate change" template has seven fields: Gate, Replaced
+  by, Baseline references removed, Baseline references replaced, Lanes
+  removed from a pipeline, Baseline checks removed and Baseline checks
+  moved. Each list field states its item syntax and gives one example
+  item, and the template test asserts both.
+- `JjHistory` and `GitHistory` answer `has_commit` and `is_ancestor`
+  with read-only commands.
+- A new package, `tasks/shared/baseline_coverage/`, judges coverage
+  purely, over the inventory, the parsed ledger, the named commits, the
+  records and a history port, and renders the text report, the mapping
+  and the JSON document.
+- `mise run measure:check-coverage -- --run <id>/<attempt> …` reads the
+  committed inventory and ledger by default, prints the report and
+  `API requests: <n>`, and exits 1 when coverage is lost.
+- `tasks/README.md` documents the task, including how to fetch
+  pull-request head commits in a git checkout and in a jj workspace.
+- `mise run` exits 0.
+
+### Key Discoveries
+
+- `JobRecord.completed` is true for a success or failure conclusion
+  (`record.py:95-98, 250-252`), which is the "completed, whatever its
+  conclusion" rule for scheduled runs. `JobRecord.ran` excludes
+  `JOB_DID_NOT_RUN` and `AWAITING_APPROVAL`.
+- `main.yml` triggers on `push` to `main` and on `pull_request` only;
+  `runtime-pin-guard.yml` on `schedule` and `workflow_dispatch`. So a
+  run's workflow file plus its event classify it.
+- `git rev-list --no-walk --ignore-missing <sha>^{commit}` prints the
+  commit when held and nothing when absent, exiting 0 either way.
+  `git rev-list -n 1 <A> ^<B>` prints nothing exactly when A is B or an
+  ancestor of B. `jj --ignore-working-copy log --no-graph -r
+  'present(<sha>)'` and `-r '<A> & ::<B>'` answer the same by empty or
+  non-empty stdout. All four exit 0 for both answers, so they fit
+  `checked_run` and stay inside the existing read-only subcommand set
+  (`log`, `rev-list`). Probed on git 2.56 and jj 0.46.
+- Workspaces are non-colocated jj checkouts whose git store is
+  `jj git root` (here
+  `/Users/tobyclemson/Code/organisations/atomic/company/accelerator/.git`).
+  `jj git import` imports `refs/remotes/*` but not `refs/pull/*`.
+- `RecordModel` documents follow `record.py:329-347`:
+  `model_dump_json(indent=2) + "\n"`, `schema_version: Literal[1]`.
+- `check_ci_accuracy` catches `CiTimingRefusedError` per run
+  (`measure.py:4148-4159`). That is the model for listing an unreadable
+  run as a finding instead of aborting at the first.
+- `TestReference.text` and `CheckKey.text` never hold whitespace
+  (PP-1051 D9, D10), so a ledger item can be split at spaces.
+
+## What We're NOT Doing
+
+- Building or changing the inventory model, its text forms, or the
+  derivation of lane references and check keys. PP-1049 imports them
+  from PP-1051's module and never parses the inventory JSON itself.
+- Recording the baseline inventory (PP-1027), deciding or recording any
+  gate change, or writing any ledger entry.
+- Running the coverage check in CI.
+- Preserving saved copies past GitHub's log expiry (PP-1029).
+- Changing how the CI timing tool reads, records or qualifies a run.
+- Classifying a run by branch. The record holds none; `main.yml`'s
+  triggers make the event enough.
+
+## Implementation Approach
+
+### Phase order
+
+1. The ledger template, first and alone, so gate-change items can write
+   entries before the check exists.
+2. The read-only ancestry queries on the history adapters.
+3. The coverage package's foundations: errors, the history port and its
+   wiring, the gate-change ledger parser and the named commits.
+4. How each run stands, and what each counted run shows.
+5. The judgement of references and named commits.
+6. The judgement of lane counts.
+7. The judgement of checks.
+8. The report, the mapping and the JSON document.
+9. The task, task-level tests over synthetic saved copies, fences and
+   the README.
+
+Each phase adds code that nothing calls until Phase 9, or changes no
+behaviour, so each merges on its own with `mise run` green. Phases 1-8
+need only PP-1051's Phase 1. Phase 9's task-level tests write saved
+copies with PP-1051's test-side saved-run builder
+(`tests/unit/tasks/shared/baseline_inventory/saved_runs.py`, PP-1051
+Phase 3), so Phase 9 starts once that has landed on the stack.
+
+### Package layout
+
+```
+tasks/shared/baseline_coverage/
+  __init__.py
+  errors.py            refusals, each a CiTimingRefusedError
+  places.py            Place, Scope, scheduled-workflow naming
+  gate_changes.py      the "Gate change" ledger entries and their parser
+  named_commits.py     --removed / --renamed, and their judgement
+  history.py           the CommitHistory port
+  history_adapters.py  maps HistoryError into UnreadableHistoryError
+  wiring.py            live_history(root): the only importer of
+                       build_measurement.history and history_adapters
+  runs.py              how each run stands
+  observations.py      what a counted run shows
+  references.py        the judgement of baseline references
+  lane_counts.py       the judgement of lane counts
+  checks.py            the judgement of baseline checks
+  coverage.py          judge_coverage: the whole judgement, one result
+  coverage_report.py   the text report and mapping
+  coverage_document.py the versioned JSON document
+```
+
+A `test_imports.py` beside its tests, on the pattern of
+`ci_timing/test_imports.py`, holds that only `wiring` imports
+`history_adapters` or `tasks.shared.build_measurement.history`, that
+nothing imports `ci_timing.gh_api` or `ci_timing.wiring`, and that
+nothing outside `tasks.shared` is imported.
+
+### Testing seams
+
+- **Pure judgement** takes a `BaselineInventory`, parsed gate changes,
+  named commits, `CiRunRecord`s by `AttemptId` and a `CommitHistory`.
+  Its unit tests build inventories through PP-1051's model and records
+  through `doubles.py`'s builders, extended by a coverage test helper,
+  `tests/unit/tasks/shared/baseline_coverage/records.py`, that sets
+  `workflow_path`, `event`, `head_sha`, qualification reasons and lane
+  identities with `model_copy`. History is a fake `CommitHistory` over a
+  small commit graph.
+- **Adapters** are tested against real git and jj repositories built by
+  `tests/unit/tasks/shared/build_measurement/repositories.py`.
+- **The task** is tested over synthetic saved copies written into
+  `tmp_path` by PP-1051's saved-run builder and read back through the
+  real offline read path (`record_for`, read-only `CopySource`,
+  `offline=True`), with real git repositories for history.
+
+## Decisions
+
+**D1 The gate-change item syntax**
+
+Every item is one line, a sub-bullet indented two spaces under its
+field. A field with no items holds `none` after its colon; a field with
+items holds nothing after its colon. Reference and check key text never
+holds whitespace, so each item is split at single spaces:
+
+| Field | Item |
+|---|---|
+| Baseline references removed | `<reference> <scope>` |
+| Baseline references replaced | `<reference> by <replacement> <scope>` |
+| Lanes removed from a pipeline | `<lane> on <every run\|some runs> <scope>` |
+| Baseline checks removed | `<check key> <scope>` |
+| Baseline checks moved | `<check key> to <place> on <os>` |
+
+- `<reference>` and `<replacement>` are `TestReference` text, parsed by
+  `TestReference.parse`; the replacement is its leaf, OS and identity.
+- `<check key>` is `CheckKey` text, parsed by `CheckKey.parse`.
+- `<lane>` is `<leaf>|<os>`, with the leaf written as `escaped_field`
+  writes it and refused unless it reads back the same.
+- `<scope>` is `everywhere`, or `in ` followed by one or more places
+  separated by `, `.
+- `<place>` is a pipeline, `pull request` or `push to main` (the
+  `Pipeline` values), or a scheduled workflow by file name, such as
+  `runtime-pin-guard.yml`. References and lanes take pipelines only.
+- For a reference or lane, `everywhere` means both pipelines. For a
+  check it means every place the check ran in at the baseline.
+- A reference mapped to several replacements has one item per
+  replacement. A check moved to several destinations has one item per
+  destination.
+
+**D2 Malformed entries are findings**
+
+An entry with a field missing, an item that does not parse, a reference
+or check or lane the inventory does not hold, a replacement without its
+leaf, OS or identity, or a scheduled workflow given where only pipelines
+are allowed, is listed with the entry's heading, the field and the
+problem. It makes the check exit 1. Its well-formed fields are still
+applied, so what it fails to account for is reported as well.
+
+**D3 Classifying runs**
+
+- A run of `.github/workflows/main.yml` with event `pull_request` or
+  `push` is a pipeline run, of `Pipeline.of(event)`.
+- A run of any other workflow with event `schedule` or
+  `workflow_dispatch` is a scheduled-workflow run, named by its file
+  name.
+- Any other run is listed apart: "not a run of a pipeline or a
+  scheduled workflow".
+
+**D4 Counted runs and the inventory's source runs**
+
+- The baseline commit must be held, or the check refuses with
+  `BaselineCommitNotHeldError` naming the fetch remedy.
+- A run whose commit is not held is listed apart with that reason.
+- A pipeline run is counted when it qualifies and its commit contains
+  the baseline commit. Otherwise it is listed apart with its reasons:
+  each recorded non-qualifying reason, and "its commit does not contain
+  the baseline commit".
+- A scheduled-workflow run is counted for a check when its commit
+  contains the baseline commit and every job of the run completed. When
+  some job did not complete, or its conclusion is not reported, the run
+  is listed apart once, naming each check expected in its workflow that
+  no completed job ran, and each job that did not complete with its
+  conclusion or reason. Checks a completed job ran are still found.
+- Each of the inventory's source runs counts for what the inventory
+  takes from it, whatever its commit, held or not, and whatever its
+  qualification, because the baseline was read from it:
+  - a lane's `source` for that lane's references and count, in its
+    pipeline;
+  - a pipeline's `check_source` for the checks that pipeline ran;
+  - `runtime_pin_guard_run` for its workflow's checks, under the
+    completion rule above.
+
+  For anything else it counts only under the rules above.
+
+**D5 What a run shows**
+
+- Lanes come from `lane_references_of` over a copy of the record holding
+  only its readable jobs: jobs that ran, whose OS and lanes are
+  reported. A job that ran with its OS or lanes not reported is a
+  reading not reported, and nothing it ran is found.
+- A lane's count in the run is its reference set's size when its
+  references are reported. When they are not, and the lane has one leg,
+  it is that leg's recorded `count`. When any leg's count is not
+  reported, or several legs' identities cannot be counted together, the
+  count is not reported with the leg's reason, and the lane is fallen in
+  that run.
+- Checks come from `check_keys_of(job)` for each readable job: one that
+  ran (completed, in a scheduled run), whose OS and tasks are reported.
+  Each found check names the job that ran it. A job whose OS or tasks
+  are not reported is a reading not reported.
+- A step whose command is not reported for any reason but
+  `GITHUB_SUPPLIED_STEP` is a reading not reported that may hide a
+  step-command check on its job's OS.
+
+**D6 The CI-change rule reuses the first-parent diff**
+
+A named commit is a CI change when `changed_paths(commit)` holds a path
+whose first component is `.github` or `tasks`, or the path `mise.toml`.
+`changed_paths` is the existing `JjHistory`/`GitHistory` method, read
+against the first parent, merges included.
+
+**D7 Ancestry joins the history adapters**
+
+`JjHistory` and `GitHistory` gain `has_commit(commit)` and
+`is_ancestor(ancestor, descendant)` (ancestor or itself), using the
+commands in Key Discoveries. The names match PP-1051's `CommitAncestry`
+port, so the adapters satisfy it structurally. The coverage package
+reads them through its own `CommitHistory` port, which adds
+`changed_paths`. `history_adapters.RefusingHistory` wraps an adapter and
+turns `HistoryError` into `UnreadableHistoryError`, a
+`CiTimingRefusedError`, so `counted_refusals()` maps it to exit 1.
+
+**D8 Named commits are full SHAs**
+
+`--removed` and `--renamed` take `<reference>=<commit>`, split at the
+last `=` (identities may hold `=`). The commit must match
+`COMMIT_SHA_PATTERN`, so no revset or revision expression reaches jj or
+git. A malformed argument, or a reference the inventory does not hold,
+refuses with `UnreadableNamedCommitError` naming the argument.
+
+**D9 Unreadable runs are findings**
+
+Each run is read through `record_for` in its own `try`. A
+`CiTimingRefusedError` (a missing copy under `--offline`, an incomplete
+copy in a read-only root, an API failure) lists the run under "Runs not
+read" with the error, makes the check exit 1, and the judgement goes on
+without it.
+
+**D10 The local repository flag**
+
+The task's `--repository` keeps its meaning in the other CI timing
+tasks, the GitHub repository. The local repository whose history is
+read is `--checkout`, defaulting to `REPO_ROOT`.
+
+**D11 Exit status**
+
+The check exits 1 when it lists a missing reference, a missing check, a
+fallen lane count, a malformed entry or a run not read. Runs listed
+apart and checks not run at the baseline alone leave it at 0. Refusals
+(an unreadable inventory, ledger or argument, the baseline commit not
+held, unreadable history) exit 1 through `counted_refusals()`. Every
+path prints `API requests: <n>` to stderr.
+
+---
+
+## Phase 1: The machine-readable "Gate change" template
+
+### Overview
+
+Extends the ledger's "Gate change" template to the seven fields, each
+list field with its item syntax and one example item, and pins it in
+the template test. This phase is the item's first merge.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/test_experiment_ledger.py`
+
+- `FIELDS_BY_KIND["Gate change"]` becomes `["Gate", "Replaced by",
+  "Baseline references removed", "Baseline references replaced",
+  "Lanes removed from a pipeline", "Baseline checks removed",
+  "Baseline checks moved"]`. The existing
+  `test_each_template_names_the_fields_of_its_kind` then fails.
+- `GATE_CHANGE_LIST_FIELDS` lists the five list fields.
+- A helper `gate_change_examples() -> dict[str, list[str]]` slices
+  `_templates()["Gate change"]` from each `^- \*\*<field>\*\*:` line to
+  the next `^- \*\*`, and collects the text of its `^  - ` lines.
+- `test_each_gate_change_list_field_gives_one_example_item`, over
+  `GATE_CHANGE_LIST_FIELDS`: exactly one example item.
+- `test_each_gate_change_list_field_states_its_item_syntax`: the
+  field's line (with its continuation lines) holds `none` and the
+  field's syntax words from D1: `everywhere` for the scoped fields,
+  ` by ` for replacements, `every run` and `some runs` for lanes,
+  ` to ` and ` on ` for moves.
+- `test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms`:
+  the first token of each references example, and the replacement
+  token, parse with `TestReference.parse`; the first token of each
+  checks example parses with `CheckKey.parse`. This ties the template to
+  PP-1051's text forms; Phase 3 parses the whole example.
+
+#### 2. The template (green)
+
+**File**: `meta/measurements/PP-1014-experiment-ledger.md`
+
+````markdown
+### Gate change
+
+```markdown
+#### <gate>: <one-line summary>
+
+- **Gate**: <the gate changed or removed>
+- **Replaced by**: <what replaces it>
+- **Baseline references removed**: <one item a line, `<reference>
+  everywhere` or `<reference> in <pipelines>`, or none>
+  - test:unit:tasks|macos|tests/unit/tasks/test_example.py::test_one in pull request
+- **Baseline references replaced**: <one item a line per replacement,
+  `<reference> by <replacement reference> everywhere` or `... in
+  <pipelines>`, or none>
+  - test:integration:example|ubuntu|example%20one by test:unit:tasks|ubuntu|tests/unit/tasks/test_example.py::test_two everywhere
+- **Lanes removed from a pipeline**: <one item a line, `<leaf>|<os> on
+  every run in <pipelines>` or `<leaf>|<os> on some runs in
+  <pipelines>`, or none>
+  - test:unit:tasks|macos on some runs in pull request
+- **Baseline checks removed**: <one item a line, `<check key>
+  everywhere` or `<check key> in <pipelines or scheduled workflow
+  files>`, or none>
+  - ubuntu|task|lint:example in pull request
+- **Baseline checks moved**: <one item a line per destination, `<check
+  key> to <pipeline or scheduled workflow file> on <os>`, or none>
+  - ubuntu|task|lint:example to runtime-pin-guard.yml on ubuntu
+```
+````
+
+The ledger keeps its single ```` ```markdown ```` block per kind, so
+`_TEMPLATE_BLOCK` still ends at the block's closing fence. The paragraph above `## Templates`
+gains one sentence: "In a Gate change entry, write each list field's
+items as sub-bullets in the syntax its template states, every test as
+its reference text and every check as its key text from
+`PP-1014-baseline-inventory.json`, and `none` for a field that does not
+apply."
+
+The placeholder lines wrap with a two-space indent that never begins
+`- `, so no continuation is read as an item.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter test_experiment_ledger` passes,
+      having failed before the template changed.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] The rendered ledger shows the seven fields, and each example item
+      reads as a sample a gate-change author can copy.
+
+---
+
+## Phase 2: Read-only ancestry on the history adapters
+
+### Overview
+
+Adds `has_commit` and `is_ancestor` to `JjHistory` and `GitHistory`
+(D7), and widens the read-only guard's exercise to them.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/build_measurement/test_history.py`
+
+Over the existing `repository` fixture (jj and git):
+
+- `test_a_commit_in_the_repository_is_held`: `has_commit` of a made
+  commit is true.
+- `test_a_well_formed_commit_the_repository_lacks_is_not_held`:
+  `has_commit("1" * 40)` is false.
+- `test_a_commit_is_an_ancestor_of_its_descendant_and_itself`:
+  for `base` then `child`, `is_ancestor(base, child)` and
+  `is_ancestor(child, child)` are true, `is_ancestor(child, base)` false.
+- `test_a_merges_second_parent_is_an_ancestor_of_the_merge`: with
+  `repo.merge(main, side)`, `is_ancestor(side, merge)` is true.
+- `test_a_commit_on_a_sibling_branch_is_not_an_ancestor`.
+- `test_the_adapters_only_issue_read_only_commands` also calls
+  `has_commit`, `is_ancestor` and `changed_paths`; the allowed
+  subcommand set is unchanged.
+- `test_a_root_that_is_not_a_repository_raises_history_error`: each
+  adapter over an empty `tmp_path` directory raises `HistoryError` from
+  `has_commit`.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/build_measurement/history.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class JjHistory:
+    ...
+
+    def has_commit(self, commit: str) -> bool:
+        return bool(self._commits(f"present({commit})"))
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return bool(self._commits(f"{ancestor} & ::{descendant}"))
+
+    def _commits(self, revset: str) -> tuple[str, ...]:
+        return self._lines(
+            "--ignore-working-copy",
+            "log",
+            "--no-graph",
+            "-r",
+            revset,
+            "-T",
+            'commit_id ++ "\\n"',
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GitHistory:
+    ...
+
+    def has_commit(self, commit: str) -> bool:
+        return bool(
+            self._lines(
+                "rev-list",
+                "--no-walk",
+                "--ignore-missing",
+                f"{commit}^{{commit}}",
+            )
+        )
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return not self._lines(
+            "rev-list", "-n", "1", ancestor, f"^{descendant}"
+        )
+```
+
+`History` in `provenance.py` is unchanged; nothing there needs the new
+methods.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter test_history` passes, having
+      failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] In this jj workspace,
+      `uv run python -c "from pathlib import Path; from tasks.shared.build_measurement.history import JjHistory as H; h = H(Path('.')); print(h.has_commit('$(jj log --no-graph -r @- -T commit_id)'), h.has_commit('1'*40))"`
+      prints `True False`.
+
+---
+
+## Phase 3: Package foundations, the ledger parser and named commits
+
+### Overview
+
+Creates `tasks/shared/baseline_coverage/` with its errors, places, the
+history port and wiring, the gate-change parser and named commits.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/inventories.py` (new)
+
+A test helper that builds small `BaselineInventory`s through PP-1051's
+model: `inventory(*, tests, lanes, pipelines, checks, runs, …)` with
+defaults for a two-lane, two-pipeline inventory, and
+`baseline_test(leaf, name, *oses, source)` that fills the references.
+Fixture inventories are always written and read through
+`write_inventory`/`read_inventory` where a file is needed.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py` (new)
+
+- A full entry, with two items in each list field, parses into a
+  `GateChange` whose removals, replacements, lane removals, check
+  removals and moves equal the expected values; `everywhere` and
+  `in pull request, push to main` give the same pipeline scope.
+- A ledger with two entries gives both, by heading.
+- Every field `none` gives an entry with no mappings.
+- Only the `## Gate changes` section is read; the template block under
+  `## Templates` is not an entry.
+- **The template example**: the ledger built at test time from the
+  committed template (the `Gate change` block's text, with each list
+  field's placeholder removed and its example sub-bullet kept, under
+  `## Gate changes`), read over an inventory built from the examples'
+  references and checks, parses with no malformed finding. This reuses
+  `gate_change_examples()` from Phase 1's test through a shared helper
+  in `tests/unit/tasks/ledger_templates.py`, which both test modules
+  import.
+- Each of these gives one `MalformedEntry` naming the heading, the
+  field and the problem, and the other fields still parse:
+  - a field missing;
+  - a field with items and text after its colon, or `none` with items;
+  - an item with no scope;
+  - an unknown place, and a scheduled workflow under references or
+    lanes;
+  - a reference the inventory does not hold;
+  - a check the inventory does not hold;
+  - a lane the inventory does not hold;
+  - a replacement `by test:unit:tasks|ubuntu` (no identity), and one
+    with an unknown OS;
+  - `on most runs`;
+  - a move with no `on <os>`;
+  - an item continued onto a second line.
+- `everywhere` for a check resolves to the check's baseline places.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py` (new)
+
+- `removed("<ref text>=<40 hex>")` parses to a `NamedCommit` with kind
+  `REMOVED`, the reference and the commit; `renamed(…)` to `RENAMED`.
+- A reference whose identity holds `=` splits at the last `=`.
+- No `=`, a short SHA, `main`, uppercase hex, and an unparseable
+  reference each raise `UnreadableNamedCommitError` naming the argument.
+- A reference the inventory does not hold raises
+  `UnreadableNamedCommitError`.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_history_adapters.py` (new)
+
+- `RefusingHistory` over a fake that raises `HistoryError` raises
+  `UnreadableHistoryError` with the argv and stderr in its message, for
+  each of `has_commit`, `is_ancestor` and `changed_paths`.
+- `live_history(root)` gives a `RefusingHistory` over `JjHistory` for a
+  jj checkout and over `GitHistory` for a git one, and raises
+  `UnreadableHistoryError` for a directory that is neither.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_imports.py` (new)
+
+The import rules in "Package layout".
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/errors.py`
+
+Each subclasses `CiTimingRefusedError`, and each message ends with
+`; <remedy>`:
+
+- `UnreadableLedgerError`: the ledger is missing or has no
+  `## Gate changes` section.
+- `UnreadableNamedCommitError`
+- `UnreadableHistoryError`
+- `BaselineCommitNotHeldError`
+
+**File**: `tasks/shared/baseline_coverage/places.py`
+
+```python
+type ScheduledWorkflow = Annotated[
+    str, StringConstraints(pattern=r"^[A-Za-z0-9._-]+\.ya?ml$")
+]
+type Place = Pipeline | ScheduledWorkflow
+
+PIPELINE_WORKFLOW: Final = ".github/workflows/main.yml"
+
+def scheduled_workflow_of(workflow_path: str) -> ScheduledWorkflow: ...
+def baseline_places(check: BaselineCheck) -> frozenset[Place]: ...
+```
+
+`baseline_places` is the check's pipelines and scheduled workflows,
+less every place a `NotRun` marker names.
+
+**File**: `tasks/shared/baseline_coverage/gate_changes.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class ReferenceRemoval:
+    reference: TestReference
+    pipelines: frozenset[Pipeline]
+
+@dataclass(frozen=True, slots=True)
+class ReferenceReplacement:
+    reference: TestReference
+    replacement: TestReference
+    pipelines: frozenset[Pipeline]
+
+@unique
+class LaneRemovalExtent(StrEnum):
+    EVERY_RUN = "every run"
+    SOME_RUNS = "some runs"
+
+@dataclass(frozen=True, slots=True)
+class LaneRemoval:
+    lane: LaneKey
+    extent: LaneRemovalExtent
+    pipelines: frozenset[Pipeline]
+
+@dataclass(frozen=True, slots=True)
+class CheckRemoval:
+    check: CheckKey
+    places: frozenset[Place]
+
+@dataclass(frozen=True, slots=True)
+class CheckMove:
+    check: CheckKey
+    destination: Place
+    os: OperatingSystem
+
+@dataclass(frozen=True, slots=True)
+class GateChange:
+    entry: str
+    reference_removals: tuple[ReferenceRemoval, ...]
+    reference_replacements: tuple[ReferenceReplacement, ...]
+    lane_removals: tuple[LaneRemoval, ...]
+    check_removals: tuple[CheckRemoval, ...]
+    check_moves: tuple[CheckMove, ...]
+
+@dataclass(frozen=True, slots=True)
+class MalformedEntry:
+    entry: str
+    field: str
+    problem: str
+
+@dataclass(frozen=True, slots=True)
+class GateChangeLedger:
+    gate_changes: tuple[GateChange, ...]
+    malformed: tuple[MalformedEntry, ...]
+
+def parse_gate_changes(
+    text: str, inventory: BaselineInventory, *, source: Path
+) -> GateChangeLedger: ...
+def read_gate_changes(
+    path: Path, inventory: BaselineInventory
+) -> GateChangeLedger: ...
+```
+
+The parser takes the text between `\n## Gate changes\n` and the next
+`\n## `, splits it at `#### ` headings, and reads each field as the
+lines from its `- **<field>**:` line to the next top-level bullet.
+
+**File**: `tasks/shared/baseline_coverage/named_commits.py`
+
+```python
+@unique
+class OrdinaryChange(StrEnum):
+    REMOVED = "removed"
+    RENAMED = "renamed"
+
+@dataclass(frozen=True, slots=True)
+class NamedCommit:
+    kind: OrdinaryChange
+    reference: TestReference
+    commit: str
+
+def named_commit(
+    kind: OrdinaryChange, argument: str, inventory: BaselineInventory
+) -> NamedCommit: ...
+```
+
+**File**: `tasks/shared/baseline_coverage/history.py`
+
+```python
+class CommitHistory(Protocol):
+    def has_commit(self, commit: str) -> bool: ...
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool: ...
+    def changed_paths(self, commit: str) -> tuple[str, ...]: ...
+```
+
+**File**: `tasks/shared/baseline_coverage/history_adapters.py`
+
+`RefusingHistory(history: CommitHistory)`, delegating each method and
+raising `UnreadableHistoryError(...) from error` on `HistoryError`.
+
+**File**: `tasks/shared/baseline_coverage/wiring.py`
+
+`live_history(root: Path) -> CommitHistory`, choosing `JjHistory` or
+`GitHistory` by `repository_kind(root)` as `history_of` does, wrapped in
+`RefusingHistory`, and turning `NotARepositoryError` into
+`UnreadableHistoryError`.
+
+**File**: `tests/unit/tasks/ledger_templates.py` (new) and
+`tests/unit/tasks/test_experiment_ledger.py`
+
+Move `LEDGER`, `_section`, `_templates` and `gate_change_examples` into
+the shared helper; the template test imports them.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter "baseline_coverage or test_experiment_ledger"`
+      passes, having failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] Each malformed-entry message names the entry heading and the field
+      in words a gate-change author can act on.
+
+---
+
+## Phase 4: How each run stands and what it shows
+
+### Overview
+
+Classifies every run in the set (D3, D4) and reads what each counted run
+shows (D5).
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/records.py` (new)
+
+Builders on `doubles.py`'s `run_record`, `job_record` and `lane_record`:
+`pipeline_run(run_id, pipeline, commit, *, jobs, qualifying=True,
+reasons=())`, `scheduled_run(run_id, workflow, commit, *, event, jobs)`,
+`lane(leaf, *names, count=…, identities_not_reported=None)`,
+`job(name, os, *, lanes=(), tasks=(), steps=(), conclusion=…,
+os_not_reported=None, tasks_not_reported=None, lanes_not_reported=None)`.
+
+**File**: `tests/unit/tasks/shared/ci_timing/doubles.py`
+
+`run_record` gains keyword-only `workflow_path`, `event`, `head_sha` and
+`reasons`, defaulting to today's values so no existing caller changes.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_runs.py` (new)
+
+With a fake `CommitHistory` over a commit graph `B` (baseline), `A`
+(before `B`), `L` (after `B`), and `X` (not held):
+
+- A qualifying pull-request run at `L` is counted in the pull-request
+  pipeline; a `push` run of `main.yml` at `B` in the `main` pipeline.
+- A non-qualifying run at `L` is listed apart with each recorded reason.
+- A qualifying run at `A` is listed apart: "its commit does not contain
+  the baseline commit".
+- A run at `X` is listed apart: "the repository does not hold its
+  commit".
+- A `push` run of another workflow is listed apart as neither a
+  pipeline nor a scheduled-workflow run.
+- A `schedule` run, and a `workflow_dispatch` run, of
+  `runtime-pin-guard.yml` at `L` whose jobs all completed (one with a
+  failure) count for its checks.
+- A scheduled run at `L` with one job cancelled is listed apart once,
+  naming that job and its conclusion; a job with its conclusion not
+  reported is named with the reason.
+- A scheduled run at `A` that is not the inventory's
+  `runtime_pin_guard_run` is listed apart and counts for no check.
+- The inventory's `runtime_pin_guard_run`, at `A`, counts for its
+  workflow's checks.
+- A lane source run at `A` counts for its lanes only; a pipeline's check
+  source run at `A` counts for that pipeline's checks only; each is
+  listed apart for everything else.
+- A lane source run at `X` still counts for its lanes, and is listed
+  apart as not held.
+- The baseline commit not held raises `BaselineCommitNotHeldError`.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_observations.py` (new)
+
+- Two ubuntu legs of one leaf give one lane whose references are their
+  union and whose count is its size.
+- A lane whose single leg has identities `PER_TEST_LINES_NOT_RECOGNISED`
+  and count 12 shows references not reported, with the reason, and
+  count 12.
+- A lane with a leg whose count is `LANE_DID_NOT_FINISH` shows its count
+  not reported with that reason.
+- A lane with two legs, one with identities not reported, shows its
+  count not reported.
+- A job whose lanes are `NO_JOB_LOG` shows nothing from that job and one
+  reading not reported naming it and the reason; another job's lanes
+  are still shown.
+- A job whose OS is not reported shows neither its lanes nor its checks,
+  with one reading not reported.
+- A job whose tasks are not reported shows no checks, with one reading
+  not reported, and its lanes are still shown.
+- A job that did not run is passed over silently.
+- Checks are `check_keys_of` of each readable job, each naming its job;
+  the same check in two jobs names both.
+- A step with command `NO_WORKFLOW_STEP` is a reading not reported on
+  its job's OS; a `GITHUB_SUPPLIED_STEP` step is not.
+- In a scheduled run, only completed jobs' checks are shown.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/runs.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class PipelineRun:
+    record: CiRunRecord
+    pipeline: Pipeline
+
+@dataclass(frozen=True, slots=True)
+class ScheduledRun:
+    record: CiRunRecord
+    workflow: ScheduledWorkflow
+
+@dataclass(frozen=True, slots=True)
+class RunApart:
+    run: AttemptId
+    reasons: tuple[str, ...]
+    checks_not_counted: tuple[CheckKey, ...]
+    jobs_not_completed: tuple[str, ...]
+
+@dataclass(frozen=True, slots=True)
+class RunStandings:
+    counted_pipeline_runs: tuple[PipelineRun, ...]
+    counted_scheduled_runs: tuple[ScheduledRun, ...]
+    lane_sources: Mapping[LaneKey, PipelineRun]
+    check_sources: Mapping[Pipeline, PipelineRun]
+    runtime_pin_guard: ScheduledRun | None
+    apart: tuple[RunApart, ...]
+
+def run_standings(
+    records: Sequence[CiRunRecord],
+    inventory: BaselineInventory,
+    expected_scheduled_checks: Mapping[ScheduledWorkflow, frozenset[CheckKey]],
+    history: CommitHistory,
+) -> RunStandings: ...
+```
+
+`expected_scheduled_checks` is built in Phase 7 from the inventory and
+the moves; Phase 4's tests pass it directly.
+
+**File**: `tasks/shared/baseline_coverage/observations.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class LaneShown:
+    references: Reading[frozenset[TestReference]]
+    count: Reading[int]
+
+@dataclass(frozen=True, slots=True)
+class ReadingNotReported:
+    run: AttemptId
+    job: str
+    os: OperatingSystem | None
+    subject: str
+    reason: NotReportedReason
+
+@dataclass(frozen=True, slots=True)
+class RunShows:
+    run: AttemptId
+    lanes: Mapping[LaneKey, LaneShown]
+    checks: Mapping[CheckKey, tuple[str, ...]]
+    not_reported: tuple[ReadingNotReported, ...]
+
+def what_run_shows(
+    record: CiRunRecord, *, completed_jobs_only: bool
+) -> RunShows: ...
+```
+
+`subject` is `"os"`, `"tasks"`, `"lanes"`, `"lane <leaf> identities"`,
+`"lane <leaf> count"` or `"step <name> command"`.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+      having failed first.
+- [ ] Every existing CI timing test still passes:
+      `mise run test:unit:tasks --filter ci_timing`.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] Each apart reason reads as a sentence an operator can act on.
+
+---
+
+## Phase 5: Baseline references and named commits
+
+### Overview
+
+Judges every baseline reference: still runs, replaced or removed by a
+gate change, removed or renamed by a named commit, or missing.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py` (new)
+
+Against real git and jj repositories (the `repository` fixture pattern),
+with baseline `B`, a later counted run's commit `R` descending from it,
+and commits between:
+
+- A commit after `B`, reachable from `R`, changing only `src/x.py`, is
+  accepted, with its kind.
+- A commit changing `tasks/a.py`, `.github/workflows/main.yml` or
+  `mise.toml` is rejected as a CI change, naming the paths.
+- A commit changing only `cli/mise.toml` or `cli/tasks/a.rs` is
+  accepted.
+- A merge whose first-parent diff touches `tasks/` is rejected; a merge
+  whose second parent touched `tasks/` but whose first-parent diff does
+  not is accepted.
+- A commit reachable only from a run listed apart is rejected: "reachable
+  only from runs that do not count: <runs>".
+- A commit reachable from no run in the set is rejected.
+- A commit that is `B` or an ancestor of `B` is rejected: "reachable
+  from the baseline commit".
+- A commit the repository does not hold is rejected: "not reachable:
+  the repository does not hold it".
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_references.py` (new)
+
+Over in-memory records and a fake history:
+
+- **Still runs.** A reference found in a counted pull-request run still
+  runs, naming the run. A test found on ubuntu only in a pull-request
+  run and on macOS only in a `main` run: both references still run,
+  each naming its run.
+- **Not found.** An identity absent from its lane is missing, "not
+  found", with the OSes its test was found on in the set.
+- **macOS.** A test found only on ubuntu: its macOS reference is
+  missing.
+- **Not qualifying.** A reference found only in a non-qualifying run is
+  missing, and the run is listed apart.
+- **Not reported.** A lane whose identities are not reported in the only
+  counted run: each of its references is missing, naming the lane, the
+  run and the reason; found in another counted run, it still runs. A
+  job whose lanes are not reported: its references are missing with
+  that reading.
+- **Removed.** An entry removing a reference everywhere: removed by a
+  gate change, naming the entry. Removing a macOS reference from pull
+  requests only: still runs, naming the entry and the `main` run, when a
+  counted `main` run ran it on macOS; otherwise missing.
+- **Replaced.** Replaced everywhere and the replacement found: replaced
+  by a gate change, naming the entry, the replacement and its run. The
+  replacement absent: missing, naming the replacement expected. Two
+  replacements found in different counted runs: replaced. One of the two
+  absent: missing, naming that one. Replaced in pull requests only with
+  the replacement found in a pull-request run: replaced only if a
+  counted `main` run still runs the reference; otherwise missing. A
+  replacement found in a `main` run only does not satisfy a
+  pull-request replacement.
+- **Named commits.** An accepted `--removed`: removed by a named
+  commit, with the commit. An accepted `--renamed`: renamed by a named
+  commit. A rejected one: missing, with the commit's reason, even when
+  the reference is not found.
+- **Source runs.** A lane source run at a commit before the baseline:
+  its lanes' references are found in it; a reference of another lane in
+  it is not.
+- Every inventory reference appears in the judgement exactly once.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/named_commits.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class NamedCommitJudgement:
+    named: NamedCommit
+    accepted: bool
+    reason: str | None
+
+def judge_named_commits(
+    named: Sequence[NamedCommit],
+    standings: RunStandings,
+    all_runs: Sequence[CiRunRecord],
+    baseline_commit: str,
+    history: CommitHistory,
+) -> tuple[NamedCommitJudgement, ...]: ...
+
+def is_ci_change(paths: Iterable[str]) -> bool: ...
+```
+
+**File**: `tasks/shared/baseline_coverage/references.py`
+
+```python
+@unique
+class Accounting(StrEnum):
+    STILL_RUNS = "still runs"
+    REPLACED_BY_GATE_CHANGE = "replaced by a gate change"
+    REMOVED_BY_GATE_CHANGE = "removed by a gate change"
+    MOVED_BY_GATE_CHANGE = "moved by a gate change"
+    REMOVED_BY_NAMED_COMMIT = "removed by a named commit"
+    RENAMED_BY_NAMED_COMMIT = "renamed by a named commit"
+    NOT_RUN_AT_BASELINE = "not run at the baseline"
+    MISSING = "missing"
+
+@dataclass(frozen=True, slots=True)
+class Sighting:
+    run: AttemptId
+    place: Place
+    os: OperatingSystem
+    jobs: tuple[str, ...]
+
+@dataclass(frozen=True, slots=True)
+class ReferenceJudgement:
+    reference: TestReference
+    accounting: Accounting
+    sightings: tuple[Sighting, ...]
+    entries: tuple[str, ...]
+    replacements: tuple[tuple[TestReference, tuple[Sighting, ...]], ...]
+    named_commit: NamedCommitJudgement | None
+    reasons: tuple[str, ...]
+    found_on: tuple[OperatingSystem, ...]
+
+def judge_references(
+    inventory: BaselineInventory,
+    ledger: GateChangeLedger,
+    named: Sequence[NamedCommitJudgement],
+    shown: RunsShown,
+) -> tuple[ReferenceJudgement, ...]: ...
+```
+
+`RunsShown` bundles each counted run's `RunShows` with its place, and
+each source run's `RunShows` restricted to what it counts for.
+
+The rule, per reference:
+
+1. Named by a commit: accepted gives the named-commit accounting;
+   rejected gives missing with the commit's reason.
+2. Otherwise `removed` is the union of its removal scopes, `replaced`
+   the union of its replacement scopes, and `residual` both pipelines
+   less both. For each pipeline in `replaced`, every replacement whose
+   item includes it must be found in a counted run of that pipeline, or
+   the reference is missing naming each replacement not found.
+3. If `residual` is both pipelines, the reference must be found in a
+   counted pipeline run of either (or its lane source run). If
+   `residual` is one pipeline, it must be found in a counted run of
+   that pipeline. If `residual` is empty, nothing more is needed.
+4. The accounting is replaced by a gate change when any replacement was
+   required and found, else removed by a gate change when `residual` is
+   empty, else still runs, naming any entry that removed it somewhere.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+      having failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] The rule above reads the same as the work item's "What the
+      coverage check decides" for references; any divergence is a test
+      gap to fix before merging.
+
+---
+
+## Phase 6: Lane counts
+
+### Overview
+
+Compares each lane's count in each counted pipeline run with its
+expected count for that run's pipeline.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py` (new)
+
+- **The worked example.** A lane with baseline count 10 and three
+  entries, each everywhere: one removing one of its references, one
+  replacing another with a replacement in another lane, one replacing a
+  reference of another lane with a new replacement in this lane; plus an
+  accepted `--removed` and a `--renamed` reference. The expected count
+  is 8 in both pipelines; a run counting 8 passes; one counting 7 is
+  fallen, naming the lane, its OS, the run, 7 and 8.
+- Two entries mapping the same new replacement identity into the lane
+  add it once. A replacement that is itself a baseline reference is not
+  added.
+- A rejected `--removed` does not lower the expected count.
+- A pull-request-only removal of a macOS reference lowers the expected
+  count by one for pull-request runs and not for `main` runs. A
+  pull-request-only replacement raises its own lane's expected count
+  for pull-request runs only.
+- A pull-request-only lane with baseline count N: a counted
+  pull-request run counting N-1 is fallen.
+- A pull-request run that did not run a lane the pull-request pipeline
+  ran: the lane is fallen at count 0, unless an entry lists the lane
+  removed from pull requests. Listed `some runs`: a run without it is
+  not listed, a run with it below expected is. Listed `every run`: a run
+  with it below expected is not listed. A lane whose `ran_only_in` is
+  not empty: a run without it is not listed.
+- A lane whose count is not reported in a counted run is fallen in that
+  run, with the reason.
+- A lane source run before the baseline: its lanes are compared, other
+  lanes in it are not.
+- A lane not in the run's pipeline in the inventory is not compared.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/lane_counts.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class FallenLane:
+    lane: LaneKey
+    run: AttemptId
+    pipeline: Pipeline
+    count: Reading[int]
+    expected: int
+
+def expected_count(
+    lane: LaneKey,
+    pipeline: Pipeline,
+    inventory: BaselineInventory,
+    ledger: GateChangeLedger,
+    named: Sequence[NamedCommitJudgement],
+) -> int: ...
+
+def fallen_lanes(
+    inventory: BaselineInventory,
+    ledger: GateChangeLedger,
+    named: Sequence[NamedCommitJudgement],
+    shown: RunsShown,
+) -> tuple[FallenLane, ...]: ...
+```
+
+`expected_count` is the baseline count, less the set of the lane's
+references that an entry removes or replaces in the pipeline or an
+accepted `--removed` names, plus the set of replacement references mapped
+into the lane for the pipeline that are not baseline references.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+      having failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] The worked example's arithmetic matches the work item's criterion
+      by hand.
+
+---
+
+## Phase 7: Baseline checks
+
+### Overview
+
+Judges every baseline check: still runs, removed or moved by a gate
+change, not run at the baseline, or missing.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_checks.py` (new)
+
+- A check no counted run of its places ran on its OS is missing.
+- Removed from everywhere it ran: removed by a gate change. Removed from
+  pull requests only: still runs, naming the entry and the `main` run,
+  when a counted `main` run ran it; otherwise missing.
+- Moved to `runtime-pin-guard.yml`: moved by a gate change when a
+  counted run of that workflow ran it; otherwise missing, naming where
+  it was expected. Moved from ubuntu to macOS: moved when a counted run
+  ran it on macOS; otherwise missing naming macOS. Moved to a scheduled
+  workflow plus `main`: missing unless counted runs of both ran it.
+- A check marked not run, and run by nothing in the set: not run at the
+  baseline, with the marker's reason and place, never missing.
+- A check whose mise task now runs in a differently named job on the
+  same OS still runs, naming the new job. A step-command check is
+  matched by its command and is missing when the command differs in
+  every counted run.
+- A check found only on another OS, with no entry, is missing.
+- A scheduled run whose job running the check completed with a failure:
+  the check still runs. A scheduled run whose job did not complete: the
+  run is listed apart and does not count. No counted scheduled run:
+  each scheduled-workflow check is missing, "no counted run of
+  runtime-pin-guard.yml in the set".
+- A scheduled run in which the job running check A completed and the
+  job running check B did not: A still runs in it; the run is listed
+  apart for B, with the job.
+- A check source run before the baseline: the checks the inventory takes
+  from it are found in it, and no reference or lane count is.
+- A missing check lists each reading not reported that could hide it:
+  a job on its OS, or of unknown OS, with tasks not reported; for a
+  step-command check, a step on its OS with command not reported.
+- Every inventory check appears in the judgement exactly once.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/checks.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class CheckJudgement:
+    check: CheckKey
+    accounting: Accounting
+    sightings: tuple[Sighting, ...]
+    entries: tuple[str, ...]
+    destinations_not_found: tuple[CheckMove, ...]
+    not_run: tuple[NotRun, ...]
+    reasons: tuple[str, ...]
+
+def expected_scheduled_checks(
+    inventory: BaselineInventory, ledger: GateChangeLedger
+) -> Mapping[ScheduledWorkflow, frozenset[CheckKey]]: ...
+
+def judge_checks(
+    inventory: BaselineInventory,
+    ledger: GateChangeLedger,
+    standings: RunStandings,
+    shown: RunsShown,
+) -> tuple[CheckJudgement, ...]: ...
+```
+
+The rule, per check, with `places` its `baseline_places`:
+
+1. `places` empty: not run at the baseline, with its markers.
+2. Any move: moved by a gate change when every destination was found in
+   a counted run of its place on its OS; otherwise missing, naming each
+   destination not found.
+3. Otherwise `removed` is the union of its removal places (`everywhere`
+   resolved to `places`), and `residual` is `places` less `removed`.
+   `residual` empty: removed by a gate change. Otherwise it must be
+   found on its OS in a counted run of a place in `residual` (a check
+   source run counting for it), or it is missing; found, it still runs,
+   naming any removing entry.
+
+**File**: `tasks/shared/baseline_coverage/coverage.py`
+
+```python
+@dataclass(frozen=True, slots=True)
+class UnreadRun:
+    run: str
+    error: str
+
+@dataclass(frozen=True, slots=True)
+class Coverage:
+    inventory: BaselineInventory
+    standings: RunStandings
+    unread: tuple[UnreadRun, ...]
+    malformed: tuple[MalformedEntry, ...]
+    named_commits: tuple[NamedCommitJudgement, ...]
+    references: tuple[ReferenceJudgement, ...]
+    checks: tuple[CheckJudgement, ...]
+    fallen: tuple[FallenLane, ...]
+    not_reported: tuple[ReadingNotReported, ...]
+
+    @property
+    def holds(self) -> bool: ...
+
+def judge_coverage(
+    inventory: BaselineInventory,
+    ledger: GateChangeLedger,
+    named: Sequence[NamedCommit],
+    records: Sequence[CiRunRecord],
+    unread: Sequence[UnreadRun],
+    history: CommitHistory,
+) -> Coverage: ...
+```
+
+`holds` is false when any reference or check is missing, any lane is
+fallen, any entry is malformed or any run was not read (D11).
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+      having failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] The check rule reads the same as the work item's "Checks"
+      paragraph.
+
+---
+
+## Phase 8: The report, the mapping and the JSON document
+
+### Overview
+
+Renders a `Coverage` as the text report, the text mapping and the
+versioned JSON document.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py` (new)
+
+- A literal golden report, for a coverage holding one of each finding,
+  with these sections in order, each `<heading>: none` when empty, as
+  `comparison_report.py` does:
+  - the header, naming the inventory, its baseline commit and the
+    ledger;
+  - `Runs counted`;
+  - `Runs listed apart`, each with its reasons, and for a scheduled run
+    the checks it does not count for and the jobs;
+  - `Runs not read`;
+  - `Malformed gate-change entries`, as `<entry>: <field>: <problem>`;
+  - `Named commits`, each kind, reference, commit, and accepted or the
+    reason;
+  - `Readings not reported`;
+  - `Missing references`, with reasons and the OSes found on;
+  - `Missing checks`, with reasons;
+  - `Fallen lane counts`, as `<leaf> on <os> in run <run>: <count>
+    below <expected>`, or `not reported (<reason>)`;
+  - `Checks not run at the baseline`, with each marker's reason;
+  - `Coverage: holds` or `Coverage: lost`.
+- With the mapping, a literal golden `Mapping` section follows: every
+  reference, then every check, once, each with its accounting and the
+  runs and OSes where it still runs (and jobs, for checks), or the
+  entry, replacements or commit that accounts for it. A fixture
+  exercising every `Accounting` shows each.
+- A reference removed from pull requests only and run by a counted
+  `main` run is `still runs`, naming that run and that entry.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py` (new)
+
+- `coverage_document(coverage, mapping=True)` has `schema_version: 1`,
+  lists exactly the inventory's references and checks, each once, by
+  text form, with the same accounting as the text mapping.
+- Without the mapping, the document holds the missing reference, the
+  fallen lane, the run listed apart and the malformed entry of the same
+  fixture, and its `mapping` is `null`.
+- `parse_coverage_document(coverage_document_text(…))` round-trips, and
+  `schema_version: 2` is refused.
+
+#### 2. Code (green)
+
+**File**: `tasks/shared/baseline_coverage/coverage_report.py`
+
+`coverage_report(coverage, *, mapping: bool) -> str`.
+
+**File**: `tasks/shared/baseline_coverage/coverage_document.py`
+
+A frozen strict `RecordModel` tree, `CoverageDocument` with
+`schema_version: Literal[1] = 1`, holding every section of the text
+report as fields, references and checks by their text forms, readings
+not reported with their reason text, and `mapping: CoverageMapping |
+None`. `coverage_document_text(document) -> str` is
+`model_dump_json(indent=2) + "\n"`.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+      having failed first.
+- [ ] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0.
+
+#### Manual Verification
+
+- [ ] The golden report reads clearly to someone deciding a gate
+      change, without the code beside it.
+
+---
+
+## Phase 9: The task, saved-copy tests, fences and the README
+
+### Overview
+
+Wires `measure:check-coverage`, proves every acceptance criterion that
+runs the task over synthetic saved copies through the real offline read
+path, fences the task, and documents it.
+
+### Changes Required
+
+#### 1. Tests first (red)
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py` (new)
+
+Each test:
+
+- writes synthetic saved copies with PP-1051's `saved_run` into a
+  `tmp_path` copies root;
+- builds a real git repository with `GitRepository`, whose commits the
+  runs' `head_sha`s name (a baseline commit, later commits, a commit
+  that changes `tasks/`, and so on);
+- writes a fixture inventory with `write_inventory` and a fixture ledger
+  holding gate-change entries in the template's syntax;
+- calls `measure_module.check_coverage` with `--copies`, `--inventory`,
+  `--ledger` and `--checkout`, monkeypatching
+  `ci_timing_wiring.live_transport` with a transport that fails on any
+  request unless the test says otherwise.
+
+The scenarios:
+
+- Every reference, check and lane still runs or is accounted for, by
+  every kind of accounting: exit 0, `Coverage: holds`, stderr
+  `API requests: 0`.
+- One of each failure (a missing reference, a missing check, a fallen
+  lane, a malformed entry): exit 1, each in the report.
+- Runs listed apart and a check not run at the baseline only: exit 0.
+- `--offline` with every copy saved: completes, `API requests: 0`.
+  `--offline` with one copy missing: exit 1, the run named under "Runs
+  not read", `API requests: 0`.
+- A complete set without `--offline`: `API requests: 0`. A run with no
+  saved copy, with a `RecordedTransport` answering it: it is read and
+  the request count is the tool's.
+- A run whose commit the repository does not hold: listed apart with
+  that reason. `--removed` naming a commit not held: missing as not
+  reachable.
+- `--mapping` prints every reference and check once; `--json` prints a
+  document with `schema_version: 1`; `--mapping --json` holds both.
+- With no `--inventory` or `--ledger`, the task reads
+  `meta/measurements/PP-1014-baseline-inventory.json` and
+  `meta/measurements/PP-1014-experiment-ledger.md` under
+  `REPO_ROOT` (monkeypatched to a temporary tree holding both).
+- An unreadable inventory, an unreadable ledger, a malformed
+  `--removed`, and a baseline commit the checkout does not hold each
+  exit 1 with the named error.
+- The task's help keys are exactly its parameters.
+
+**File**: `tests/unit/tasks/test_mise.py`
+
+`measure:check-coverage` joins the set in
+`test_the_measure_module_is_reached_by_at_least_one_task`.
+
+**File**: `tests/unit/tasks/test_workflows.py`
+
+`measure.check_coverage.body` joins `CI_TIMING_TASK_BODIES`.
+
+**File**: `tests/unit/tasks/test_measure.py`
+
+In `TestMeasureNamespaceDocs`, `test_the_coverage_check_is_documented`
+asserts the README holds `mise run measure:check-coverage`,
+`--removed <reference>=<commit>`, `--mapping`, `jj git import` and
+`refs/pull/*/head`.
+
+#### 2. Code (green)
+
+**File**: `tasks/measure.py`
+
+```python
+@task(
+    name="check-coverage",
+    iterable=["run", "removed", "renamed"],
+    help={
+        "run": (
+            "A run to judge: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "removed": (
+            "A baseline reference an ordinary commit removed: "
+            "<reference>=<commit>. Repeatable."
+        ),
+        "renamed": (
+            "A baseline reference an ordinary commit renamed: "
+            "<reference>=<commit>. Repeatable."
+        ),
+        "inventory": (
+            "The baseline inventory (default "
+            "meta/measurements/PP-1014-baseline-inventory.json)."
+        ),
+        "ledger": (
+            "The experiment ledger whose gate changes apply (default "
+            "meta/measurements/PP-1014-experiment-ledger.md)."
+        ),
+        "checkout": (
+            "The jj or git checkout whose history is read (default the "
+            "working repository)."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+        "mapping": "Also print how every baseline test and check is accounted for.",
+        "json": "Print the versioned coverage document as JSON instead.",
+    },
+)
+def check_coverage(
+    context: Context,
+    run: list[str] | None = None,
+    removed: list[str] | None = None,
+    renamed: list[str] | None = None,
+    inventory: str | None = None,
+    ledger: str | None = None,
+    checkout: str | None = None,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+    mapping: bool = False,
+    json: bool = False,
+) -> None:
+    """Check a set of CI runs still covers the PP-1014 baseline inventory.
+
+    Rebuilds each run's record from its saved copy, fetching what a copy
+    lacks unless --offline, applies the ledger's gate changes and the
+    named ordinary removals and renames, and lists every baseline test
+    or check that no longer runs and every lane whose count fell. Exits
+    1 when coverage is lost.
+    """
+    del context
+    with counted_refusals() as transport:
+        baseline = read_inventory(_measurement(inventory, INVENTORY_FILE_NAME))
+        gate_changes = read_gate_changes(
+            _measurement(ledger, LEDGER_FILE_NAME), baseline
+        )
+        named = [
+            *(named_commit(OrdinaryChange.REMOVED, each, baseline) for each in removed or ()),
+            *(named_commit(OrdinaryChange.RENAMED, each, baseline) for each in renamed or ()),
+        ]
+        records, unread = _records_and_unread(
+            run or (), repository, transport, _copy_source(copies),
+            offline=offline, signatures=_signatures(signatures),
+        )
+        coverage = judge_coverage(
+            baseline,
+            gate_changes,
+            named,
+            records,
+            unread,
+            baseline_coverage_wiring.live_history(
+                Path(checkout) if checkout else REPO_ROOT
+            ),
+        )
+        print(
+            coverage_document_text(coverage_document(coverage, mapping=mapping))
+            if json
+            else coverage_report(coverage, mapping=mapping),
+            end="",
+        )
+        if not coverage.holds:
+            raise Exit(code=1)
+```
+
+`_records_and_unread` reads each run with `record_for` in its own `try`,
+as `check_ci_accuracy` does, giving `UnreadRun(reference, str(error))`
+for a `CiTimingRefusedError`. `_measurement(path, name)` is
+`Path(path)` when given, else `REPO_ROOT / MEASUREMENTS_RELATIVE / name`.
+`LEDGER_FILE_NAME` is `"PP-1014-experiment-ledger.md"`, in
+`gate_changes.py`. The module docstring's task list gains
+`check-coverage`.
+
+**File**: `mise.toml`
+
+```toml
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run judgement of named CI runs against the baseline
+# inventory, reading GitHub and the local history.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:check-coverage"]
+description = "Check named CI runs still cover the PP-1014 baseline inventory, applying the ledger's gate changes"
+depends = ["deps:install:python"]
+run = "invoke measure.check-coverage"
+```
+
+**File**: `tasks/README.md`
+
+- "### The measure namespace" names `measure:check-coverage` with the
+  other CI timing tasks.
+- "#### CI timing" opens with the right count of tasks, and gains a
+  `##### Coverage against the baseline inventory` subsection, after
+  "The accuracy check.", giving:
+  - the command, with `--run`, `--removed`, `--renamed`, `--mapping`,
+    `--json`, `--offline`, `--copies`, `--inventory`, `--ledger` and
+    `--checkout`;
+  - its inputs and their defaults, and that the inventory is read only
+    through PP-1051's module;
+  - the counting rules in brief: counted pipeline runs, scheduled runs
+    and `workflow_dispatch` runs of them, and the inventory's source
+    runs;
+  - the gate-change item syntax, by reference to the ledger template;
+  - the CI-change rule for `--removed`/`--renamed`;
+  - the exit status (D11) and `API requests: <n>`;
+  - that a gate-change author names later runs, since the inventory's
+    source runs vouch for the baseline itself;
+  - fetching pull-request head commits before running it. In a git
+    checkout:
+
+    ```bash
+    git fetch origin '+refs/pull/*/head:refs/remotes/origin/pull/*'
+    ```
+
+    In a jj workspace, which has no `.git` of its own:
+
+    ```bash
+    git --git-dir="$(jj git root)" fetch origin \
+      '+refs/pull/*/head:refs/remotes/origin/pull/*'
+    jj git import
+    ```
+
+    `jj git fetch` does not fetch `refs/pull/*`, and `jj git import`
+    makes the fetched commits visible to jj's revsets.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run test:unit:tasks --filter "baseline_coverage or test_mise or test_workflows or MeasureNamespaceDocs or test_experiment_ledger or test_history"`
+      passes, having failed first.
+- [ ] `mise run check` exits 0.
+- [ ] `mise run` exits 0.
+- [ ] `uv run invoke --help measure.check-coverage` lists every flag.
+
+#### Manual Verification
+
+- [ ] With the network off, run the task over a scratch copies root and
+      inventory written by the scenario tests' builders with
+      `--offline`; it completes and prints `API requests: 0`.
+- [ ] In this jj workspace, run the README's jj fetch commands, then
+      `jj log -r 'present(<a pull-request head sha>)'` shows the commit.
+- [ ] Once PP-1027 has committed the real inventory, and within about
+      90 days of its earliest baseline run (or from PP-1029's preserved
+      copies with `--copies`), run
+      `mise run measure:check-coverage -- --run <baseline main> --run <each other lane source run> --run <each check source run> --run <the runtime-pin-guard.yml run>`
+      with no path arguments: no missing reference, no missing check,
+      no fallen lane, each not-run check listed as not run at the
+      baseline, exit 0. This is the work item's first acceptance
+      criterion, and waits on PP-1027.
+
+---
+
+## Testing Strategy
+
+### Unit tests
+
+- **Template**: the seven fields, one example per list field, its stated
+  syntax, and the examples parsed through PP-1051's text forms; then the
+  whole example parsed by the ledger parser over a fixture inventory.
+- **History**: `has_commit` and `is_ancestor` over real git and jj
+  repositories, merges included, and the read-only guard.
+- **Parser**: every malformed shape names the entry and field.
+- **Judgement**: each work-item criterion as a named test over
+  in-memory records, fixture inventories built through PP-1051's model,
+  and a fake history; named commits over real repositories.
+- **Report and document**: literal goldens, the JSON round trip, and
+  text-to-JSON parity on the mapping.
+
+### Integration and task tests
+
+- The task over synthetic saved copies written by PP-1051's saved-run
+  builder and read through `record_for` with a read-only source, real
+  git repositories, fixture inventories written with `write_inventory`,
+  and fixture ledgers in the template's syntax.
+- The `API requests` count, offline and online.
+- The fences and the README assertions.
+
+### Manual testing steps
+
+1. Copy the template example into a scratch ledger's `## Gate changes`
+   and run the task over a fixture inventory holding its references and
+   checks; no malformed entry is listed.
+2. Break one item and see the entry and field named.
+3. In a jj workspace, fetch a pull request's head with the README
+   commands and see the run counted rather than listed apart as not
+   held.
+
+## Performance Considerations
+
+The real inventory holds about 20,000 identities per OS. Judgement is
+set membership per reference across counted runs, linear in references
+times runs. History calls are a few per run and per named commit, each
+one subprocess. Rebuilding records from copies dominates, as for
+`compare-ci`.
+
+## Migration Notes
+
+- The ledger's "Gate change" section is empty, so the template change
+  migrates nothing.
+- The coordinator records, in the items named in the work item's
+  "Coordination actions", that gate-change entries use the new fields.
+- PP-1051's shared module and the record fields it reads are a shared
+  contract: a change on either side needs this check's tests run with
+  it.
+- `JjHistory`/`GitHistory` now structurally satisfy PP-1051's
+  `CommitAncestry` port. Whether PP-1051's generator later reuses them
+  instead of its own adapters is left to a follow-up; nothing here
+  depends on it.
+
+## References
+
+- Work item: `meta/work/PP-1049-check-coverage-against-the-baseline-inventory.md`
+- Codebase research: `meta/research/codebase/2026-12-21-PP-1049-coverage-check-against-the-baseline-inventory.md`
+- PP-1051 plan, "Shared Module API", D9-D13, D18 and Migration Notes:
+  `meta/plans/2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator.md`
+  (in the `pp-1051` workspace)
+- PP-1020 plan, Decision Log D12, D13, D29, D51-D52, D85-D87:
+  `meta/plans/2026-12-20-PP-1020-build-the-ci-timing-tool.md`
+- PP-1015 plan, D24-D25: `meta/plans/2026-12-20-PP-1015-ci-experiment-harness-and-ledger.md`
+- Patterns: `tasks/measure.py:3920-4169` (`counted_refusals`,
+  `compare_ci`, `check_ci_accuracy`);
+  `tasks/shared/build_measurement/history.py`;
+  `tasks/shared/ci_timing/comparison_report.py` (report sections);
+  `tests/unit/tasks/shared/build_measurement/repositories.py`;
+  `tests/unit/tasks/shared/ci_timing/doubles.py:416-587`.
