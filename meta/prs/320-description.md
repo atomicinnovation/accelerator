@@ -11,9 +11,9 @@ parent: "work-item:PP-1015"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/320"
 pr_number: 320
 tags: []
-revision: "ebf9f59f92398c61a56413c74ac7e081b9f56a6b"
+revision: "4457468369e2ade80624b9db5df4e1fa0b5fe1ba"
 repository: "accelerator"
-last_updated: "2026-12-21T09:23:33+00:00"
+last_updated: "2026-12-21T10:07:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,7 +26,9 @@ The first live run of the CI experiment harness failed closed: every gate
 job died with `uv: command not found` before it could judge the attempt.
 This PR makes mise trust the directory the gate writes its tools to, pins
 the gate's mise to the version `main.yml` uses, and names a gate that
-crashes before judging as `NO_VERDICT` instead of "no reason".
+crashes before judging as `NO_VERDICT` instead of "no reason". In
+response to review, the gate also runs only the action refs the harness
+verified and checks its mise binary against the release checksum.
 
 ## Changes
 
@@ -43,16 +45,32 @@ crashes before judging as `NO_VERDICT` instead of "no reason".
   action fetched the newest mise (2026.12.14). It now passes
   `version: GATE_MISE_VERSION` (`2026.10.8`), the version `main.yml` pins.
   A test fails if the two diverge.
-- **Name a gate that reaches no verdict (D91).** A new fault,
-  `GateFault.NO_VERDICT` ("the gate did not run to a verdict"), covers a
-  gate that fails without writing a reason annotation, for example because
-  its tools failed to install or it timed out.
-  `GateFailedWithoutReasonError` is renamed `GateReachedNoVerdictError`, and
-  its message now starts `NO_VERDICT: the gate did not run to a verdict`.
-  `runs` prints `NO_VERDICT` where it used to print "no reason". `push`
-  still refuses with the transient exit code 75.
+- **Run only verified actions in the gate (D92).** The guard used to accept
+  any full commit SHA for the gate's checkout and mise-action steps, and
+  took its canonical refs from the attempt's own `main.yml`. An attempt
+  could therefore choose action code that runs in the gate job before the
+  gate, which could rewrite `GITHUB_ENV`/`GITHUB_PATH`. The canonical gate
+  now names `VERIFIED_CHECKOUT_ACTION_REF` and `VERIFIED_MISE_ACTION_REF`,
+  and the guard compares the gate job exactly. Tests fail when `main.yml`
+  moves either action. `ActionNotPinnedError` and the generator's base
+  pipeline are gone, because the gate no longer reads a pipeline.
+- **Verify the gate's mise binary (D93).** The install step passes the
+  action's `sha256` input: the linux-x64 binary checksum from mise
+  2026.10.8's `SHASUMS256.txt`. A test keeps the version and checksum
+  together.
+- **Name a gate that reaches no verdict (D91, D94, D95).** A new fault,
+  `GateFault.NO_VERDICT`, covers a gate that fails without writing a reason
+  annotation. `GateFailedWithoutReasonError` is renamed
+  `GateReachedNoVerdictError`. It carries its `GateReason`, and its message
+  is built by the shared reason format: `NO_VERDICT: the gate job <id>
+  failed without naming a reason, as when its tools fail to install, it
+  times out or the harness has a defect; read the gate job's log before
+  re-running, ...`. `NO_VERDICT` is inferred by the harness and is never
+  read from an annotation title. `runs` prints `NO_VERDICT` where it used
+  to print "no reason". `push` still refuses with exit code 75, and the
+  README's exit codes say the cause can be deterministic.
 - The compliant workflow fixture and PP-1015's plan record the new step
-  shape and decisions D90 and D91, along with what happened on the failed
+  shape and decisions D90 to D95, along with what happened on the failed
   attempt.
 
 ## Context
@@ -60,7 +78,8 @@ crashes before judging as `NO_VERDICT` instead of "no reason".
 - Work item: `meta/work/PP-1015-build-the-ci-experiment-harness-and-ledger.md`
   (in progress). The Phase 9 live checks found this defect.
 - Plan: `meta/plans/2026-12-20-PP-1015-ci-experiment-harness-and-ledger.md`
-  (decisions D90 and D91).
+  (decisions D90 to D95; D92 supersedes D4).
+- Review: `meta/reviews/prs/320-review-1.md`.
 - Failed attempt: runs 50765005041 and 50765005104. Both gate jobs stopped
   at "Run the experiment gate" with `uv: command not found`, so every
   repetition was skipped. No repetition ran, nothing was cached, and
@@ -68,8 +87,12 @@ crashes before judging as `NO_VERDICT` instead of "no reason".
 
 ## Testing
 
-- [x] `mise run test:unit:tasks --filter ci_experiment`: 1052 passed
-- [x] `mise run build-system:check`: lint, format and types are clean
+- [x] Bare `mise run` exits 0
+- [x] The guard refuses a gate whose checkout or mise-action sits at
+      another full SHA, including when the attempt's `main.yml` moves with
+      it (`BYPASSES_THE_GATE`)
+- [x] `test_the_gate_verifies_its_mise_binary_against_its_release_checksum`
+      fails when the version moves without its checksum
 - [x] `test_the_gate_installs_its_tools_with_the_mise_main_uses` checks that
       the gate's mise version matches every mise-action step in `main.yml`
 - [x] `test_mise_trusts_the_directory_the_gate_writes_its_tools_to` checks
@@ -78,7 +101,9 @@ crashes before judging as `NO_VERDICT` instead of "no reason".
       offline in paranoid mode (`MISE_PARANOID=1`) against the gate's
       layout. It applies the action's own exports, then each step's `env`,
       and checks that `uv` and Python resolve to the gate's pinned versions
-      in both steps.
+      in both steps. It skips when `mise` is missing, fails naming both
+      versions unless the local mise is `GATE_MISE_VERSION`, and fails when
+      `VERIFIED_MISE_ACTION_REF` moves past the modelled action.
 - [ ] Re-run Phase 9 step 1 after merge to confirm the fix against the real
       action on GitHub-hosted runners
 
@@ -93,9 +118,12 @@ crashes before judging as `NO_VERDICT` instead of "no reason".
   causes, the untrusted directory and the unpinned mise. The Phase 9 step 1
   re-run after merge will confirm it against the real action.
 - **Cost of D91:** a deterministic harness defect also exits 75, so a retry
-  loop would repeat it until someone reads the named `NO_VERDICT` fault.
-  The canonical gate job belongs to the harness, not the experimenter, so
-  no change to the attempt could fix it anyway.
+  loop would repeat it. The message and the README now say to read the
+  gate job's log before re-running. The canonical gate job belongs to the
+  harness, not the experimenter, so no change to the attempt could fix it.
+- **Cost of D92:** a bump of `actions/checkout` or `jdx/mise-action` on
+  `main` fails a test until the matching constant moves with it.
 - **Cost of D90:** the gate's mise version is now a constant next to
   `VERIFIED_MISE_ACTION_REF`. When `main.yml` moves to a new mise, the
-  version test fails until the constant is updated.
+  version test fails until the constant is updated. It is a constant, not
+  read from the pipeline, so that an attempt cannot move it.
