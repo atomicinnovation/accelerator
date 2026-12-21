@@ -11,11 +11,11 @@ status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:PP-1046"]
+blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:PP-1046", "work-item:PP-1049"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
-last_updated: "2026-12-21T00:19:26+00:00"
+last_updated: "2026-12-21T08:58:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1045"]
@@ -393,8 +393,9 @@ candidate is accepted and what counts as a regression.
 - Blocks: PP-1027, PP-1043, PP-1022, PP-1021, PP-1041, PP-1024, PP-1017,
   PP-1028, PP-1030, PP-1034, PP-1038, PP-1040, PP-1016, PP-1031, PP-1025,
   PP-1018, PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036;
-  and PP-1046, the release estimate, which builds on this item's
-  records and job-graph reading.
+  PP-1046, the release estimate, which builds on this item's
+  records and job-graph reading; and PP-1049, the coverage check, which
+  reads its records.
 - PP-1029: the saved-copy layout, raw API responses and job logs in a
   directory per run, is the contract between the two items, and PP-1029's
   refinement should adopt it. PP-1029 can archive in that layout before

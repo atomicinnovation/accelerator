@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-21T08:58:41+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -193,6 +193,11 @@ decisions on the candidate gate changes follow them.
   tests records which baseline tests its replacements cover, so a test
   that moves lane or level still counts, and lane counts are compared
   after applying those mappings.
+- A baseline test that a later change that is not a CI change removes or
+  renames counts as accounted for when the commit that removed or renamed
+  it is named and is not a CI change (the user's decision, 21 December
+  2026). Coverage against the baseline is checked with the coverage check
+  built from the CI timing tool's records, never by hand mapping.
 
 ### Gate-change decisions
 
@@ -398,9 +403,9 @@ children:
   writable; the user will raise it when it is needed.
 
 **Tooling and preconditions.** Closes against the criteria for the CI
-timing tool, the experiment harness and the baseline inventory. Every
-improvement except [1] and [2] waits for this group's tool, inventory and
-harness. The harness in turn needs a writable cache.
+timing tool, the experiment harness, the baseline inventory and coverage
+against it. Every improvement except [1] and [2] waits for this group's
+tool, inventory and harness. The harness in turn needs a writable cache.
 - PP-1045: Make every CI job report its CPU count and every test
   lane name its tests, before the tool and the baseline inventory.
 - PP-1020: Build the CI timing tool. Refinement: it includes the accuracy
@@ -412,6 +417,12 @@ harness. The harness in turn needs a writable cache.
   2027.
 - PP-1027: Record the baseline inventory with it before any
   improvement other than [1] and [2] merges.
+- PP-1049: Check coverage against the baseline inventory: given the
+  inventory, the ledger's gate-change mappings and a set of runs' records,
+  list every baseline test and check no longer running on its platforms,
+  on pull requests or on `main`. After the baseline inventory and the CI
+  timing tool; before the first gate change merges ([3], [10]) and the
+  evidence cases for [16] and [19].
 - PP-1015: Build the experiment harness, its guard test and its
   cache-prefix check, following the cache plan, and create the experiment
   ledger. Refinement: the guard derives its secrets and
@@ -577,7 +588,10 @@ target.
       and the baseline tests its replacements cover, and no lane's test
       count falls otherwise, once those mappings are applied. Unless such a
       gate change removes it, every test macOS runs in the baseline still
-      runs on macOS, on pull requests or on `main`.
+      runs on macOS, on pull requests or on `main`. A baseline test that
+      a change that is not a CI change removed or renamed is accounted for
+      when that commit is named. Coverage is shown by the coverage check
+      (PP-1049) from the CI timing tool's records.
 - [ ] The CI timing tool produces a record from a run's ID and compares a
       baseline set of runs with a candidate set within an OS and
       runner-size stratum, and every figure in these criteria comes from
@@ -629,6 +643,10 @@ target.
   provisions it, scoped no wider than the guardrails allow. Moving
   sccache to R2, if its GitHub Actions backend reaches its limits, needs
   a Cloudflare account, an owner for its bill and CI secrets.
+- Coverage ordering: the coverage check (PP-1049) follows the baseline
+  inventory (PP-1027) and the CI timing tool (PP-1020), and precedes the
+  first gate changes to merge, [3] (PP-1022) and [10] (PP-1024), and the
+  evidence cases for [16] (PP-1018) and [19] (PP-1031).
 - Blocks: none
 - Related: PP-953, whose CI criterion this epic took over; PP-961, which
   adds CI-only tasks to `default`. Every child that restructures CI keeps

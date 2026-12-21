@@ -11,12 +11,12 @@ status: "draft"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036"]
+blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:PP-1049"]
 blocked_by: ["work-item:PP-1020", "work-item:PP-1045"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T01:49:11+00:00"
+last_updated: "2026-12-21T08:58:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -178,7 +178,7 @@ What makes the inventory possible now:
 ### Out of scope
 
 - Checking later runs against the inventory and applying gate-change
-  mappings to it (see Open Questions).
+  mappings to it, which PP-1049 owns (see Open Questions).
 - Recording gate changes, which each gate-change item does in the ledger.
 - Preserving the raw saved copies past GitHub's log expiry, which
   PP-1029's preservation mechanism covers (see Dependencies).
@@ -223,27 +223,20 @@ What makes the inventory possible now:
 
 ## Open Questions
 
-- Who checks later runs against the inventory? PP-1020 leaves applying
-  gate-change test mappings to the ledger and this inventory, but no item
-  builds the check that, given the inventory, the ledger's gate-change
-  mappings and a set of runs, lists every baseline test no longer running
-  on its platforms. The options:
-  1. A new child, "Check coverage against the baseline inventory",
-     blocking the first gate change to merge (PP-1022, PP-1024) and the
-     evidence cases of PP-1018 and PP-1031. Recommended: it keeps this
-     item small, so the twenty items it blocks are released sooner.
-  2. Build the check in this item. It widens the item that every
-     improvement waits on.
-  3. Leave each gate-change item to map by hand. It conflicts with the
-     epic's rule that every figure comes from the tool.
-- How is a baseline test that later disappears through ordinary work,
-  removed or renamed by a change that is not a gate change, accounted
-  for? The epic's criterion reads as if it must still run. Paired
-  experiment arms share a base commit, so they are unaffected; the
-  epic-close check is not. A possible rule: such a test is accounted for
-  when the commit that removed or renamed it is named and is not a CI
-  change. This is for the epic and the coverage check to settle; the
-  inventory records each run's commit so either rule can be applied.
+None remain. The user settled both on 2026-12-21:
+
+- **Who checks later runs against the inventory.** A new child of
+  PP-1014, PP-1049 "Check coverage against the baseline inventory",
+  builds the check that, given this inventory, the ledger's gate-change
+  mappings and a set of runs' records, lists every baseline test no longer
+  running on its platforms, on pull requests or on `main`. It is blocked by
+  this item and PP-1020, and blocks PP-1022, PP-1024 and the evidence
+  cases of PP-1018 and PP-1031.
+- **Baseline tests removed by ordinary work.** A baseline test that a
+  later change that is not a CI change removes or renames counts as
+  accounted for when the commit that removed or renamed it is named and is
+  not a CI change. The inventory records each run's commit so the rule can
+  be applied.
 
 ## Dependencies
 
@@ -253,7 +246,8 @@ What makes the inventory possible now:
 - Blocks: PP-1022, PP-1021, PP-1041, PP-1024, PP-1017, PP-1028, PP-1030,
   PP-1038, PP-1040, PP-1016, PP-1031, PP-1025, PP-1018, PP-1032, PP-1026,
   PP-1042, PP-1023, PP-1035, PP-1019, PP-1036: every improvement other
-  than [1] and [2], so none merges before the baseline is recorded.
+  than [1] and [2], so none merges before the baseline is recorded; and
+  PP-1049, the coverage check, which reads the inventory.
 - PP-1015: the ledger's "Gate change" entries name the baseline tests a
   replacement covers by this inventory's references.
 - PP-1029: the baseline runs' saved copies should be preserved by the
@@ -319,8 +313,8 @@ What makes the inventory possible now:
 - Treated a lane without identities as a PP-1045 defect to fix first,
   not something to record around, so the inventory never starts with a
   coverage hole.
-- Left the coverage check out of scope and raised its owner as an open
-  question, and asked PP-1029 to preserve the baseline runs' copies rather
+- Left the coverage check out of scope; the user gave it to PP-1049 and
+  settled how removed or renamed baseline tests count. Asked PP-1029 to preserve the baseline runs' copies rather
   than committing raw logs here.
 
 ## References
@@ -331,4 +325,5 @@ What makes the inventory possible now:
   #319, and `tasks/README.md` "CI timing" on its branch), PP-1045
   (`meta/work/PP-1045-make-every-ci-job-report-its-cpu-count-and-every-test-lane.md`),
   PP-1015 (`meta/measurements/PP-1014-experiment-ledger.md`, PR #316),
-  PP-1029, PP-1022, PP-1031, PP-1018, PP-1024
+  PP-1029, PP-1022, PP-1031, PP-1018, PP-1024, PP-1049
+  (`meta/work/PP-1049-check-coverage-against-the-baseline-inventory.md`)
