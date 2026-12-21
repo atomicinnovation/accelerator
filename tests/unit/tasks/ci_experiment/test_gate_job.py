@@ -2,6 +2,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.gate_job import (
     GATE_TOOLS,
@@ -16,8 +18,12 @@ from tasks.ci_experiment.workflow import (
     Workflow,
 )
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
-from tests.unit.tasks.ci_experiment.canonical_gate import canonical_gate_steps
+from tests.unit.tasks.ci_experiment.canonical_gate import (
+    MISE_CONFIG_FILES,
+    canonical_gate_steps,
+)
 from tests.unit.tasks.ci_experiment.mise_action import (
+    MiseActionRun,
     run_of_the_verified_mise_action,
 )
 
@@ -62,7 +68,7 @@ def _mise_install() -> Step:
     )
 
 
-def test_the_gate_installs_its_tools_with_the_mise_main_uses():
+def test_the_gate_installs_the_mise_main_uses():
     versions = {
         step.inputs.get("version") for step in _main_steps_using(MISE_ACTION)
     }
@@ -113,18 +119,74 @@ def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
         assert trusted == gate_directory, step.name
 
 
-def test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate():
-    install = _mise_install()
+def test_no_gate_step_in_the_checkout_names_a_mise_config_file():
+    in_the_checkout = [
+        step
+        for step in canonical_gate_steps().values()
+        if "working-directory" not in step.definition
+    ]
 
-    action = run_of_the_verified_mise_action(
+    named = {
+        (step.name, config)
+        for step in in_the_checkout
+        for config in MISE_CONFIG_FILES
+        if config in step.run_text
+    }
+
+    assert in_the_checkout
+    assert named == set()
+
+
+def _gate_run_of_the_mise_action(
+    install: Step, *, job_token: str = "the-job-token"
+) -> MiseActionRun:
+    return run_of_the_verified_mise_action(
         install,
         Path("/workspace"),
         install.definition.get("env", {}),
         Path("/mise"),
+        job_token=job_token,
     )
+
+
+def test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate():
+    action = _gate_run_of_the_mise_action(_mise_install())
 
     assert action.writes == {}
     assert not action.installs
+
+
+def test_the_mise_action_exports_what_the_gate_step_leaves_unset():
+    action = _gate_run_of_the_mise_action(_mise_install())
+
+    assert action.exports == {
+        "MISE_LOG_LEVEL": "info",
+        "MISE_GITHUB_TOKEN": "the-job-token",
+        "MISE_YES": "1",
+    }
+
+
+def test_the_mise_action_exports_no_github_token_when_the_job_has_none():
+    action = _gate_run_of_the_mise_action(_mise_install(), job_token="")
+
+    assert "MISE_GITHUB_TOKEN" not in action.exports
+
+
+def test_the_mise_action_puts_mise_on_path_and_then_its_shims_before_it():
+    action = _gate_run_of_the_mise_action(_mise_install())
+
+    assert action.installs_mise_at == Path("/mise/bin/mise")
+    assert action.adds_to_path == (Path("/mise/bin"), Path("/mise/shims"))
+
+
+def test_the_mise_action_model_refuses_an_input_it_does_not_model():
+    install = _mise_install()
+    reshimming = Step(
+        {**install.definition, "with": {**install.inputs, "reshim": True}}
+    )
+
+    with pytest.raises(AssertionError, match="reshim"):
+        _gate_run_of_the_mise_action(reshimming)
 
 
 def test_the_gate_runs_only_the_verified_actions():
