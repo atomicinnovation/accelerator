@@ -515,7 +515,7 @@ run = "invoke measure.compare-ci"
 # runs, read over the network with a `gh` login unless --offline.
 # See tasks/README.md#the-measure-namespace.
 [tasks."measure:check-ci-accuracy"]
-description = "Check the CI timing tool reproduces every figure of the PP-1014 reference-runs appendix, or names why it is left out (network unless --offline, gh auth)"
+description = "Check the CI timing tool reproduces every figure of the CI pipeline speed research's reference-runs appendix, or names why it is left out (network unless --offline, gh auth)"
 depends = ["deps:install:python"]
 run = "invoke measure.check-ci-accuracy"
 

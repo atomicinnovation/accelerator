@@ -1,4 +1,4 @@
-"""A job's logical CPU count, read from the contract line PP-1045 prints.
+"""A job's logical CPU count, read from the contract line the CI jobs print.
 
 The prefixed and bare forms are captured from run 49881498629's
 ``Run integration tests (macos-latest)`` log; the shell form is the line

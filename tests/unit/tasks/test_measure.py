@@ -1441,7 +1441,7 @@ class TestMeasureNamespaceDocs:
             "tasks/shared/ci_timing/reference_figures.toml",
             "`ok`, `MISS`, `UNMAPPED`, `UNALLOWED` or `UNREADABLE`",
             "early to mid-March 2027",
-            "PP-1029",
+            "the reference copies are to be preserved",
             "--offline --copies <root>",
         ):
             assert required in section, required

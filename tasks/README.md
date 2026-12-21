@@ -988,9 +988,10 @@ attempt.json            GET runs/{id}/attempts/{n}
 jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
 jobs-all/page-<k>.json  GET runs/{id}/jobs?filter=all&per_page=100&page=<k>,
                         only when a job was carried over
-logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt a job ran in
-logs/job-<job-id>.txt   GET actions/jobs/{id}/logs, one per job that ran, in place
-                        of the zips while the run awaits an approval
+logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt a
+                        job ran in
+logs/job-<job-id>.txt   GET actions/jobs/{id}/logs, one per job that ran, in
+                        place of the zips while the run awaits an approval
 workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
 concurrency/job-<job-id>/runs-page-<k>.json
 concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
@@ -1056,8 +1057,10 @@ step, its execution time and the workflow command it ran; and per mise task,
 the step that ran it, its `Finished in` time, its outcome, the distinct
 third-party crates it compiled (a `Compiling` line whose source is not under
 the checkout's `cli/`) and each cargo build it ran, timed by cargo's
-`Finished` line, with the workspace crates the build compiled. A value that applies but cannot be read is recorded
-as `not reported` with its reason, never dropped. A log line belongs to the
+`Finished` line, with the workspace crates the build compiled. A value that
+applies but cannot be read is recorded as `not reported` with its reason,
+never dropped: a job whose log was not read records its tasks and lanes as
+not reported, not as none. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
@@ -1105,12 +1108,12 @@ is compared only in a `macos` stratum, admitted when every `macos` job on it
 that ran did so at the stratum's CPU count, and arms mixing pull-request and
 `main` critical paths are refused. The record reports a critical path only
 when its last job ran in the attempt and every job on it succeeded, so a run
-cut short by a cancelled or failed job gives no path. `--qualifying-only` leaves out every run
-that does not qualify. Every left-out run, job, critical path or value is
-listed with its run and reason: a value the record does not report (a job's
-time, a task's `Finished in` time, a lane's count, or the tasks and lanes of
-a job whose log was not read) is listed with the record's reason, never
-dropped.
+cut short by a cancelled or failed job gives no path. `--qualifying-only`
+leaves out every run that does not qualify. Every left-out run, job,
+critical path or value is listed with its run and reason: a value the
+record does not report (a job's time, a task's `Finished in` time, a lane's
+count, or the tasks and lanes of a job whose log was not read) is listed
+with the record's reason, never dropped.
 
 Figures are spelt the same way in `--figure`, the report and the JSON:
 `job:<job>` (execution time), `task:<job>/<task>[#<step>]` (a task's
@@ -1130,22 +1133,24 @@ maximum; a task's time or crates regress when the candidate median is more
 than 5% above the baseline median, so a rise of exactly 5% does not and any
 rise from zero does; a lane's count falls when the candidate's lowest is
 below the baseline's lowest. A run's count sums its admitted jobs of the
-stratum's OS, and a run admitting such jobs but none that ran the lane counts
-0. A run gives no count when a job that ran the lane in any compared run was
-left out of it, when an admitted job's log was not read, or when a failing
-task cut the lane short.
-The verdict is **rejected** when anything regressed or any task failed in a
-candidate run, even one `--qualifying-only` left out, naming each cause; otherwise **accepted** when the candidate
-median of the figure under test is below the baseline minimum, and **within
-noise** when it is not. Every verdict exits 0; a refusal exits 1. `--json`
-prints the comparison document instead of the report: `schema_version` 1,
-the stratum, the figure under test, each arm's runs, the spreads, the
-left-out entries, the failing candidate tasks, the regressions, the figures
-not judged and the verdict.
+stratum's OS, and a run admitting such jobs, none of which ran the lane,
+counts zero. A run gives no count when a job that ran the lane in any
+compared run was left out of it, when an admitted job's log was not read,
+or when a failing task cut the lane short. The verdict is **rejected** when
+anything regressed or any task failed in a candidate run, even one
+`--qualifying-only` left out, naming each cause; otherwise **accepted** when
+the candidate median of the figure under test is below the baseline
+minimum, and **within noise** when it is not. Every verdict exits 0; a
+refusal exits 1. `--json` prints the comparison document instead of the
+report: `schema_version` 1, the stratum, the figure under test, whether only
+qualifying runs were compared (`qualifying_only`), each arm's runs, the
+spreads, the left-out entries (each with the record's `not_reported` reason
+when it gives one), the failing candidate tasks, the regressions, the
+figures not judged and the verdict.
 
 **The accuracy check.** `measure:check-ci-accuracy` checks that the tool
-reproduces every figure of the PP-1014 research's reference-runs appendix
-(`meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`):
+reproduces every figure of the CI pipeline speed research's reference-runs
+appendix (`meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`):
 
 ```bash
 mise run measure:check-ci-accuracy [-- [--offline] [--copies <root>] \
@@ -1168,14 +1173,16 @@ again with their expected and measured values; it exits 1 when any figure
 fails. A run that cannot be read leaves its figures `UNREADABLE`; a run
 waiting only on an environment approval is read provisionally, as above.
 A cold check makes at most 500 requests plus, for each run read
-provisionally, its per-job log requests and holder lookups; a re-run reads
-the saved copies for none.
+provisionally, its per-job log requests and holder lookups. A re-run reads
+each complete copy of a completed run without a request, but, unless
+`--offline`, fetches each provisional run's attempt and jobs listing again
+to see whether it has completed.
 
 The appendix's December runs' logs expire around early to mid-March 2027,
 and the November prerelease failures' around mid-February 2027, after which
-GitHub serves no log to fetch. PP-1029 preserves the reference copies; check
-against them with `--offline --copies <root>`, which reads the preserved
-copies without a request and never writes to them.
+GitHub serves no log to fetch, so the reference copies are to be preserved
+before then; check against them with `--offline --copies <root>`, which
+reads the preserved copies without a request and never writes to them.
 
 **Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
 `gh api` writes the logs zip to a pipe unchanged, and a missing resource

@@ -1,4 +1,5 @@
-"""Every figure of the PP-1014 research's reference-runs appendix is claimed.
+"""Every figure of the CI pipeline speed research's reference-runs appendix is
+claimed.
 
 The appendix is tokenised mechanically: every number, every backticked cache
 key fragment, a backticked ``full match`` flag and a table cell's ``yes`` or

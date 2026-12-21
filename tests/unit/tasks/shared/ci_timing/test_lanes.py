@@ -3,7 +3,7 @@
 ``visualiser-passes-unmarked.txt`` is ``test:unit:visualiser`` in run
 49881498629's ``Run unit tests (ubuntu-latest)`` job, before each pass was
 marked; ``visualiser-passes-marked.txt`` is the same lane under
-``MISE_TASK_OUTPUT=prefix mise run test:unit:visualiser`` once PP-1045 marked
+``MISE_TASK_OUTPUT=prefix mise run test:unit:visualiser`` once the lane marked
 each pass with ``libtest pass: <feature-set>``. Neither keeps its compile
 lines.
 """

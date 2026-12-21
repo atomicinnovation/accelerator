@@ -1,10 +1,13 @@
-"""The `measure` namespace: latency, size and build-timing measurements.
+"""The `measure` namespace: latency, size, build and CI timing measurements.
 
 `measure:warm-dispatch` times the dispatched `vcs guard` (`G`) against the
 shell guard it replaced (`B`), recovered from history, and classifies the six
 cells C1-C6. `measure:build` times the default build, or each isolated task,
 from a chosen cache state, and `measure:compare-builds` compares two of its
-records.
+records. `measure:ci-run` reads a GitHub Actions run attempt into a saved
+copy and its record, `measure:compare-ci` compares a baseline and a
+candidate set of runs under the decision rule, and
+`measure:check-ci-accuracy` checks the tool against the reference runs.
 
 Prerequisites and the reason the namespace sits outside the aggregate `check`
 are in `tasks/README.md`'s `### The measure namespace`.
@@ -3962,8 +3965,9 @@ def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
             ".accelerator-measure/ci/; it is never written to."
         ),
         "record": (
-            "Where to write the record (default record.json beside the copy "
-            "under .accelerator-measure/ci/)."
+            "Where to write the record (default "
+            ".accelerator-measure/ci/<run-id>/attempt-<n>/record.json, "
+            "whichever root the copy was read from)."
         ),
         "signatures": _SIGNATURES_HELP,
         "repository": (
