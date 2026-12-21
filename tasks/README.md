@@ -1084,7 +1084,9 @@ mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
 ```
 
 A run reference is `<run-id>[/<attempt>]`; the report and the JSON name each
-run as the `<run-id>/<attempt>` it resolved to. The comparison is within one
+run as the `<run-id>/<attempt>` it resolved to. References resolving to the
+same run attempt, in one arm or across both, are refused, so no run counts
+twice. The comparison is within one
 stratum: `--os` is `ubuntu`, `macos` or `macos-intel`, and a `macos` stratum
 also names its runners' CPU count, as in `--os macos --cpus 3`; `--cpus` is
 refused with any other OS. A stratum selects jobs, not runs. A job of the

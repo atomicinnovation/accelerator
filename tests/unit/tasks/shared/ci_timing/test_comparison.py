@@ -29,6 +29,7 @@ from tasks.shared.ci_timing.errors import (
     CriticalPathStratumError,
     IncomparableCriticalPathsError,
     InvalidStratumError,
+    RepeatedRunError,
     UnknownFigureError,
 )
 from tasks.shared.ci_timing.figures import (
@@ -1090,6 +1091,30 @@ class TestTooFewRuns:
 
     def test_the_minimum_is_5_runs_an_arm(self):
         assert MINIMUM_RUNS_PER_ARM == 5
+
+
+class TestRepeatedRuns:
+    @pytest.mark.parametrize(
+        ("baseline", "candidate"),
+        [
+            ([*_steady(BASELINE_RUNS), *_steady(BASELINE_RUNS, runs=1)], []),
+            (_steady(BASELINE_RUNS), _steady(BASELINE_RUNS + 4, runs=1)),
+        ],
+        ids=["within an arm", "across the arms"],
+    )
+    def test_a_run_given_twice_is_refused_naming_it(self, baseline, candidate):
+        with pytest.raises(RepeatedRunError, match=r"10[04]/1"):
+            _compare(baseline, [*_steady(CANDIDATE_RUNS), *candidate])
+
+    def test_two_attempts_of_one_run_are_two_runs(self):
+        baseline = [
+            *_steady(BASELINE_RUNS, runs=4),
+            run_record(BASELINE_RUNS, job_record(INTEGRATION), attempt=2),
+        ]
+
+        comparison = _compare(baseline, _steady(CANDIDATE_RUNS))
+
+        assert comparison.verdict is Verdict.WITHIN_NOISE
 
 
 class TestNotJudged:

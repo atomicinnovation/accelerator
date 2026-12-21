@@ -72,6 +72,10 @@ class IncomparableCriticalPathsError(CiTimingRefusedError):
     pass
 
 
+class RepeatedRunError(CiTimingRefusedError):
+    pass
+
+
 class UnreadableSignaturesError(CiTimingRefusedError):
     pass
 

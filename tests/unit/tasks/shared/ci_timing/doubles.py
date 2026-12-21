@@ -136,10 +136,11 @@ def attempt_document(
     attempt: int = 1,
     event: str = "pull_request",
     status: str = "completed",
+    run_id: int = RUN_ID,
 ) -> bytes:
     return json.dumps(
         {
-            "id": RUN_ID,
+            "id": run_id,
             "run_attempt": attempt,
             "event": event,
             "status": status,
@@ -235,29 +236,39 @@ def logs_archive(entries: Mapping[str, str]) -> bytes:
     return buffer.getvalue()
 
 
-def attempt_endpoint(attempt: int = 1, repository: str = REPOSITORY) -> str:
-    return f"repos/{repository}/actions/runs/{RUN_ID}/attempts/{attempt}"
+def attempt_endpoint(
+    attempt: int = 1, repository: str = REPOSITORY, run_id: int = RUN_ID
+) -> str:
+    return f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}"
 
 
 def jobs_endpoint(
-    page: int, attempt: int = 1, repository: str = REPOSITORY
+    page: int,
+    attempt: int = 1,
+    repository: str = REPOSITORY,
+    run_id: int = RUN_ID,
 ) -> str:
     return (
-        f"{attempt_endpoint(attempt, repository)}/jobs?per_page=100&page={page}"
+        f"{attempt_endpoint(attempt, repository, run_id)}/jobs"
+        f"?per_page=100&page={page}"
     )
 
 
-def logs_endpoint(attempt: int = 1, repository: str = REPOSITORY) -> str:
-    return f"{attempt_endpoint(attempt, repository)}/logs"
+def logs_endpoint(
+    attempt: int = 1, repository: str = REPOSITORY, run_id: int = RUN_ID
+) -> str:
+    return f"{attempt_endpoint(attempt, repository, run_id)}/logs"
 
 
 def job_logs_endpoint(job_id: int, repository: str = REPOSITORY) -> str:
     return f"repos/{repository}/actions/jobs/{job_id}/logs"
 
 
-def all_jobs_endpoint(page: int, repository: str = REPOSITORY) -> str:
+def all_jobs_endpoint(
+    page: int, repository: str = REPOSITORY, run_id: int = RUN_ID
+) -> str:
     return (
-        f"repos/{repository}/actions/runs/{RUN_ID}/jobs"
+        f"repos/{repository}/actions/runs/{run_id}/jobs"
         f"?filter=all&per_page=100&page={page}"
     )
 
@@ -269,6 +280,7 @@ def workflow_endpoint(sha: str, repository: str = REPOSITORY) -> str:
 @dataclass
 class FixtureRun:
     repository: str = REPOSITORY
+    run_id: int = RUN_ID
     attempt: int = 1
     event: str = "pull_request"
     status: str = "completed"
@@ -284,27 +296,31 @@ class FixtureRun:
 
     def answer(self, transport: RecordedTransport) -> None:
         transport.answer(
-            f"repos/{self.repository}/actions/runs/{RUN_ID}",
+            f"repos/{self.repository}/actions/runs/{self.run_id}",
             json.dumps({"run_attempt": self.attempt}).encode(),
         )
         transport.answer(
-            attempt_endpoint(self.attempt, self.repository),
+            attempt_endpoint(self.attempt, self.repository, self.run_id),
             attempt_document(
-                attempt=self.attempt, event=self.event, status=self.status
+                attempt=self.attempt,
+                event=self.event,
+                status=self.status,
+                run_id=self.run_id,
             ),
         )
         for page, jobs in enumerate(self.pages, start=1):
             transport.answer(
-                jobs_endpoint(page, self.attempt, self.repository),
+                jobs_endpoint(page, self.attempt, self.repository, self.run_id),
                 jobs_page(jobs),
             )
         for page, jobs in enumerate(self.all_pages, start=1):
             transport.answer(
-                all_jobs_endpoint(page, self.repository), jobs_page(jobs)
+                all_jobs_endpoint(page, self.repository, self.run_id),
+                jobs_page(jobs),
             )
         for attempt, entries in self.archives.items():
             transport.answer(
-                logs_endpoint(attempt, self.repository),
+                logs_endpoint(attempt, self.repository, self.run_id),
                 logs_archive(entries),
             )
         for job_id, log in self.job_logs.items():

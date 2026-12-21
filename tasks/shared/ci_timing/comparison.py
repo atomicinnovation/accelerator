@@ -11,6 +11,7 @@ from tasks.shared.ci_timing.errors import (
     CriticalPathStratumError,
     IncomparableCriticalPathsError,
     InvalidStratumError,
+    RepeatedRunError,
     UnknownFigureError,
 )
 from tasks.shared.ci_timing.figures import (
@@ -496,6 +497,17 @@ def _gather(
     return figures
 
 
+def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
+    references = [_reference(record) for record in records]
+    if repeated := sorted(
+        {each for each in references if references.count(each) > 1}
+    ):
+        raise RepeatedRunError(
+            f"run attempts given more than once: {', '.join(repeated)}; "
+            f"name each run attempt once, in one arm"
+        )
+
+
 def _refuse_mixed_critical_paths(runs: Iterable[_ComparedRun]) -> None:
     kinds = sorted({run.record.critical_path.kind for run in runs})
     if len(kinds) > 1:
@@ -680,6 +692,7 @@ def compare_arms(
             f"a critical path crosses both OSes and is compared only in a "
             f"macos stratum, not {stratum.os}"
         )
+    _refuse_repeated_runs([*baseline, *candidate])
     comparing = _Comparing(stratum, [])
     baseline_runs = comparing.compared_runs(
         Arm.BASELINE, baseline, qualifying_only=qualifying_only

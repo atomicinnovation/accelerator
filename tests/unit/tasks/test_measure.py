@@ -4680,14 +4680,18 @@ def _key_orders(document: object, path: tuple[str, ...] = ()):
 
 
 class TestCompareCiTask:
-    FIVE_TIMES = (f"{RUN_ID}/1",) * 5
+    BASELINE = tuple(f"{RUN_ID + offset}/1" for offset in range(5))
+    CANDIDATE = tuple(f"{RUN_ID + offset}/1" for offset in range(5, 10))
 
     @pytest.fixture
     def transport(self, monkeypatch, tmp_path):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
-        transport = FixtureRun(
-            repository="atomicinnovation/accelerator"
-        ).transport()
+        transport = RecordedTransport()
+        for offset in range(10):
+            FixtureRun(
+                repository="atomicinnovation/accelerator",
+                run_id=RUN_ID + offset,
+            ).answer(transport)
         monkeypatch.setattr(
             ci_timing_wiring, "live_transport", lambda: transport
         )
@@ -4711,8 +4715,8 @@ class TestCompareCiTask:
 
     def _compare(self, **arguments) -> None:
         arguments = {
-            "baseline": list(self.FIVE_TIMES),
-            "candidate": list(self.FIVE_TIMES),
+            "baseline": list(self.BASELINE),
+            "candidate": list(self.CANDIDATE),
             "os": "ubuntu",
             "figure": "job:Check cli",
             **arguments,
@@ -4726,7 +4730,7 @@ class TestCompareCiTask:
 
         captured = capsys.readouterr()
         assert captured.out.endswith("\nVerdict: within noise\n")
-        assert captured.err == "API requests: 4\n"
+        assert captured.err == "API requests: 40\n"
 
     def test_offline_it_compares_saved_copies_with_no_request(
         self, transport, monkeypatch, capsys
@@ -4756,7 +4760,9 @@ class TestCompareCiTask:
         shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
         capsys.readouterr()
 
-        self._compare(baseline=[str(RUN_ID)], copies=str(preserved))
+        self._compare(
+            baseline=[str(RUN_ID), *self.BASELINE[1:]], copies=str(preserved)
+        )
 
         assert capsys.readouterr().err == "API requests: 0\n"
 
@@ -4765,7 +4771,7 @@ class TestCompareCiTask:
 
         out = capsys.readouterr().out
         assert f"Baseline runs: {RUN_ID}/1\n" in out
-        assert f"Candidate runs: {' '.join(self.FIVE_TIMES)}\n" in out
+        assert f"Candidate runs: {' '.join(self.CANDIDATE)}\n" in out
 
     def test_json_prints_the_comparison_document_alone(self, transport, capsys):
         self._compare(baseline=[str(RUN_ID)], json=True)
@@ -4774,7 +4780,7 @@ class TestCompareCiTask:
         comparison = ArmComparison.model_validate_json(captured.out)
         assert comparison.schema_version == 1
         assert comparison.baseline_runs == (f"{RUN_ID}/1",)
-        assert captured.err == "API requests: 5\n"
+        assert captured.err == "API requests: 25\n"
 
     def test_the_json_keys_are_in_the_committed_examples_order(
         self, transport, capsys

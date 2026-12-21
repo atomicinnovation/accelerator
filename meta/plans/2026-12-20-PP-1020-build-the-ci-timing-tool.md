@@ -3704,3 +3704,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestFetchRunCopy::test_a_head_commit_that_is_not_a_sha_is_refused`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_manifest_of_another_shape_is_unreadable`
+
+### D93: A run attempt given more than once is refused
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: count it once, silently
+- **Why**: `<id>` and `<id>/<attempt>`, or the same run in both arms, each
+  counted toward the 5-run minimum, so 3 runs could be judged as 5. A
+  repetition is an operator's slip, so it is refused naming the run rather
+  than quietly corrected. Two attempts of one run are two run attempts and
+  both count.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  `def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestRepeatedRuns::test_a_run_given_twice_is_refused_naming_it`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestRepeatedRuns::test_two_attempts_of_one_run_are_two_runs`
