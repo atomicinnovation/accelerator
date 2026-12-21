@@ -7,7 +7,7 @@ title: "Lanes that run dev binaries from cargo's output path fail during concurr
 date: "2026-12-20T19:43:36+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1047: Lanes that run dev binaries from cargo's output path fail during concurrent builds
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -231,7 +231,7 @@ The fix:
 
 ## Acceptance Criteria
 
-- [ ] Given each reader in the reader inventory, for each binary it resolves
+- [x] Given each reader in the reader inventory, for each binary it resolves
       (the hooks test for both the launcher and `accelerator-research`, the
       overlay with `corpus_bin=True` for both of its variables, the
       eval-fixtures toolchain for its launcher, `accelerator-corpus` and
@@ -241,7 +241,16 @@ The fix:
       `cli/target/`, is byte-identical to cargo's output for that binary, and
       has its executable bit set. Before the fix, each of these tests fails on
       that path assertion.
-- [ ] Given unit tests over fixture sources, when the guard runs on them, then
+      *Evidence*: `assert_claimed_copy_of` (`tests/support/claimed_copies.py`)
+      in `test_without_an_override_the_guard_is_a_claimed_copy` (both research
+      modules), `test_the_launcher_is_a_claimed_copy` and
+      `test_the_research_guard_is_a_claimed_copy` (hooks),
+      `test_without_an_override_the_launcher_is_a_claimed_copy` (conformance),
+      `test_the_overlay_hands_over_claimed_copies_of_the_dev_build`,
+      `test_without_an_override_the_work_binary_is_a_claimed_copy` and
+      `test_the_reference_toolchain_runs_claimed_copies_of_the_dev_build`.
+
+- [x] Given unit tests over fixture sources, when the guard runs on them, then
       it reports each of these forms naming cargo's output path, rooted at
       each repository root name: a string literal, a `/`-joined path, a join
       split into segments (`"cli" / "target" / "debug" / …`), an
@@ -255,7 +264,15 @@ The fix:
       outside the dev-build names (`CLI_TARGET_DIR /
       "debug/accelerator-visualiser"`), and reports that same path once the
       guard is given dev-build names that include `accelerator-visualiser`.
-- [ ] Given the source tree on `main`, when the guard runs, then it reports
+      *Evidence*: `tests/unit/tasks/test_cargo_output_readers.py`
+      (`test_every_form_of_cargos_output_path_is_reported_once_at_its_line`,
+      `test_the_claim_helpers_and_guard_fixtures_are_exempt`,
+      `test_paths_rooted_elsewhere_or_not_wholly_constant_are_not_readers`,
+      `test_a_binary_outside_the_dev_build_is_not_a_reader`,
+      `test_the_dev_build_decides_which_binaries_are_readers`), fixtures under
+      `tests/unit/tasks/fixtures/cargo-output-readers/`.
+
+- [x] Given the source tree on `main`, when the guard runs, then it reports
       exactly these ten findings, one per path expression or
       `Toolchain.debug` call, by file and the line where it starts:
       `tests/integration/research/test_lexer_differential.py:40`,
@@ -268,12 +285,20 @@ The fix:
       `tests/unit/tasks/test_ask_and_report_runs.py:14`,
       `tasks/test/helpers.py:35` and `tasks/test/helpers.py:44`. It does not
       report `tasks/test/e2e.py:28`. After the fix, it reports nothing.
-- [ ] Given a copy that raises `FileNotFoundError` on its first attempts and
+      *Evidence*: the guard's real-tree test landed in plan Phase 2 pinning
+      the ten findings and shrank each phase;
+      `test_the_tree_holds_no_reader_of_cargos_output_path` and
+      `test_the_visualiser_lane_is_not_a_reader` now pass on the tree.
+
+- [x] Given a copy that raises `FileNotFoundError` on its first attempts and
       then succeeds, when the task-side claim runs, then it returns a copy of
       the binary. This mirrors
       `test_claiming_retries_while_the_uplift_path_is_absent`
       (`tests/integration/entrypoint/test_built_artefacts.py`).
-- [ ] Given a copy that always raises `FileNotFoundError` and a shortened
+      *Evidence*: `tests/unit/tasks/shared/test_dev_binary_claims.py`
+      `test_a_source_absent_for_a_moment_is_still_copied`.
+
+- [x] Given a copy that always raises `FileNotFoundError` and a shortened
       timeout, when the task-side claim runs, then a unit test sees it raise
       invoke's `Exit` with a non-zero code and a message containing
       "not built: " followed by the absolute path of the missing binary. A
@@ -281,7 +306,12 @@ The fix:
       directory with a shortened timeout. It sees a non-zero exit code and no
       "Traceback (most recent call last)" on stderr. No test touches the real
       `cli/target/`.
-- [ ] Given the forced reproduction in Requirements, after the fix, every
+      *Evidence*: `test_a_binary_never_built_exits_naming_cargos_output_path`
+      and `test_a_task_claiming_an_unbuilt_binary_exits_without_a_traceback`
+      (`tests/unit/tasks/shared/test_dev_binary_claims.py`), both against a
+      temporary target directory.
+
+- [x] Given the forced reproduction in Requirements, after the fix, every
       failing test in the research suite with `accelerator-research` absent
       reports "not built: " followed by the absolute path of cargo's output.
       The research lookup runs in fixture setup, not at import, and the first
@@ -291,14 +321,22 @@ The fix:
       fails in the overlay before any test runs: it prints one "not built: "
       message and exits non-zero without printing a Python traceback. No
       output contains "No such file or directory".
-- [ ] Given a task process that claims through the task-side claim and starts
+      *Evidence*: Implementation Notes, forced reproductions: research 7
+      failures each "not built: ", first setup 5.06 s; conformance one
+      "not built: " line per binary, non-zero, no traceback, no test run.
+
+- [x] Given a task process that claims through the task-side claim and starts
       a child through `context.run`, when the child exits, then the claimed
       copy still exists, checked by the task process before it returns.
-- [ ] Given a task process that claims through the task-side claim, prints
+      *Evidence*: `test_a_claimed_copy_outlives_the_command_that_ran_it`.
+
+- [x] Given a task process that claims through the task-side claim, prints
       the claimed path and then waits on stdin, when a test sees the path
       exist, releases stdin and waits for the process to exit, then the path
       is gone.
-- [ ] Given an override variable set to a stub path, when the reader resolves
+      *Evidence*: `test_claimed_copies_are_removed_when_the_process_exits`.
+
+- [x] Given an override variable set to a stub path, when the reader resolves
       its binary, then the resolved path equals the stub path and no claim
       helper is called. The pairs checked are: `ACCELERATOR_RESEARCH_BIN`
       through each of the two research modules, `ACCELERATOR_BIN` through
@@ -306,33 +344,49 @@ The fix:
       through the overlay with `corpus_bin=True`, and `ACCELERATOR_WORK_BIN`
       through the evals contract test. The hooks test and the eval-fixtures
       toolchain have no override today and do not gain one.
-- [ ] Given three bare `mise run`s in a row on a developer machine doing
+      *Evidence*: `test_an_overridden_guard_is_used_without_claiming` (both
+      research modules), `test_an_overridden_launcher_is_used_without_claiming`
+      (conformance), `test_the_overlay_hands_over_overridden_binaries_without_claiming`
+      (`tests/unit/tasks/test_accelerator_env.py`, both variables) and
+      `test_an_overridden_work_binary_is_used_without_claiming` (evals).
+
+- [x] Given three bare `mise run`s in a row on a developer machine doing
       other work, no lane fails with "No such file or directory" for a
       `cli/target/debug/` binary. A run counts only if it reached every
       integration lane. A run that stopped early on an unrelated flake is run
       again, up to six runs in total, and the lanes that caused reruns are
       recorded. This is a smoke check of the real trigger. The forced
       reproduction and the simulated-gap tests carry the proof.
-- [ ] When this item lands, its implementer records in PP-1024's Requirements
+      *Evidence*: Implementation Notes, smoke runs: three consecutive bare
+      `mise run`s reaching all thirteen integration lanes, exit 0 (368 s,
+      487 s, 320 s), no reruns.
+
+- [x] When this item lands, its implementer records in PP-1024's Requirements
       whether PP-1024's "lexer-differential control" and "entrypoint cold cache"
       flakes were this failure. A flake counts as this failure only if a CI
       log cited by the PP-1014 research, or that log's archived copy
       (PP-1029), shows "No such file or directory" for a `cli/target/debug/` binary. A
       flake with no such evidence stays on PP-1024's list, marked as possibly
       this failure.
-- [ ] `mise run check` exits 0.
+      *Evidence*: PP-1024 Requirements record both flakes as possibly this
+      failure; no cited CI log shows the error and PP-1029 has archived none.
+
+- [x] `mise run check` exits 0.
+      *Evidence*: validation report
+      `meta/validations/2026-12-20-PP-1047-claim-dev-binaries-out-of-cargos-output-path-validation.md`
+      (pass); a bare `mise run` also exited 0 in 329 s.
 
 ## Open Questions
 
-- Does the PP-1014 owner agree that this bug is outside the epic's tooling
-  gate (see Dependencies): the CI timing tool (PP-1020), the baseline
-  inventory (PP-1027) and the experiment harness (PP-1015)? If not, this
-  item is blocked by whichever of them apply, and may not merge before they
-  land. The answer changes only when it may merge, not what is built.
+None. Decided (coordinator, 2026-12-21): this bug is outside PP-1014's
+tooling gate (the CI timing tool PP-1020, the baseline inventory PP-1027 and
+the experiment harness PP-1015). It is a test-reliability fix, makes no
+timing claim and is not on the research's ranked list, so it may merge
+without waiting for them.
 
 ## Dependencies
 
-- Blocked by: none, pending the Open Question. In PP-1014, the improvements from the research's ranked
+- Blocked by: none (decided by the coordinator, 2026-12-21). In PP-1014, the improvements from the research's ranked
   list wait until PP-1027 has recorded the baseline: every test and the lane
   it runs in, taken from named CI runs. The only exceptions are the cargo
   cache fix (PP-1039) and the prerelease race fix (PP-1033). The baseline
@@ -412,7 +466,8 @@ The fix:
 - The guard stays in this item rather than a follow-up: its expected findings
   on `main` are what prove the reader inventory complete.
 - Treating this bug as outside PP-1014's baseline gate is a reading of the
-  epic, recorded under Dependencies. The epic owner has not yet confirmed it.
+  epic, recorded under Dependencies. The coordinator confirmed it on
+  2026-12-21.
 - PP-1021 was downgraded from Blocks to Related, because shards do not share
   a target directory.
 - The guard's scope is the dev-build binaries, `DEV_BUILD_NAMES`, because
@@ -454,6 +509,14 @@ The fix:
   stay on its list, marked as possibly this failure: no CI log cited by the
   PP-1014 research shows "No such file or directory" for a
   `cli/target/debug/` binary, and PP-1029 has archived no copies.
+
+### Accepted limitations
+
+- Evals run by operators still build their toolchain with `Toolchain.debug`,
+  which resolves to cargo's output path, so an operator-run eval keeps the
+  race (plan decision D19's recorded cost).
+- A task process killed by a signal leaves its claimed copies in the
+  temporary directory, as the pytest-side claims already do.
 
 ## References
 
