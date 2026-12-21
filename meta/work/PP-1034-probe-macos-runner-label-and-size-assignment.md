@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "macos", "runners", "experiments"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-21T10:09:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -58,6 +58,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 - Blocked by: PP-1020, PP-1015
 - Blocks: none
+- Changes no runner label in `main.yml` before PP-1027's baseline
+  cut-off, so the baseline runs all ran on the labels it describes.
 
 ## Drafting Notes
 

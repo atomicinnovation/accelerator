@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-21T08:58:41+00:00"
+last_updated: "2026-12-21T10:09:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -415,6 +415,10 @@ tool, inventory and harness. The harness in turn needs a writable cache.
 - PP-1029: Read the reference runs' logs into tool records, or
   archive them under `meta/`, before the earliest expires in mid-February
   2027.
+- PP-1051: Build the baseline inventory model and generator: the shared
+  module that writes and reads the inventory and the offline `measure:`
+  task that regenerates it. After the CI timing tool; before the baseline
+  inventory and the coverage check.
 - PP-1027: Record the baseline inventory with it before any
   improvement other than [1] and [2] merges.
 - PP-1049: Check coverage against the baseline inventory: given the
@@ -644,7 +648,8 @@ target.
   sccache to R2, if its GitHub Actions backend reaches its limits, needs
   a Cloudflare account, an owner for its bill and CI secrets.
 - Coverage ordering: the coverage check (PP-1049) follows the baseline
-  inventory (PP-1027) and the CI timing tool (PP-1020), and precedes the
+  inventory (PP-1027), its model and generator (PP-1051) and the CI
+  timing tool (PP-1020), and precedes the
   first gate changes to merge, [3] (PP-1022) and [10] (PP-1024), and the
   evidence cases for [16] (PP-1018) and [19] (PP-1031).
 - Blocks: none
