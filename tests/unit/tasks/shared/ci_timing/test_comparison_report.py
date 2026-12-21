@@ -10,7 +10,7 @@ from tasks.shared.ci_timing.comparison import (
 )
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnit
-from tasks.shared.ci_timing.record import OperatingSystem
+from tasks.shared.ci_timing.record import NotReportedReason, OperatingSystem
 from tests.unit.tasks.shared.ci_timing.test_comparison import (
     INTEGRATION,
     INTEGRATION_FIGURE,
@@ -115,6 +115,29 @@ def test_a_left_out_run_and_a_left_out_critical_path_name_their_cause():
         f"  baseline 8/1 critical-path: the job ran off the stratum's CPU "
         f"count ({INTEGRATION})"
     ) in lines
+
+
+def test_a_value_not_reported_says_why():
+    comparison = example_comparison().model_copy(
+        update={
+            "left_out": (
+                LeftOut(
+                    arm=Arm.CANDIDATE,
+                    run="9/1",
+                    figure="lane:test:integration:tasks",
+                    job=INTEGRATION,
+                    reason=LeftOutReason.VALUE_NOT_REPORTED,
+                    not_reported=NotReportedReason.NO_JOB_LOG,
+                ),
+            )
+        }
+    )
+
+    assert (
+        "  candidate 9/1 lane:test:integration:tasks: the run does not "
+        "report the value, as the attempt's logs archive holds no log for "
+        f"the job ({INTEGRATION})"
+    ) in _report_lines(comparison)
 
 
 def test_failing_tasks_regressions_and_figures_not_judged_are_listed():

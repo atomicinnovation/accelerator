@@ -43,8 +43,8 @@ def _job(
         execution_seconds=measured,
         conclusion=Reported(value=conclusion),
         steps=(),
-        tasks=(),
-        lanes=(),
+        tasks=Reported(value=()) if ran else NOT_RUN,
+        lanes=Reported(value=()) if ran else NOT_RUN,
         rust_cache=NotReported(reason=NotReportedReason.NO_CACHE_STEP),
         failure=None,
     )

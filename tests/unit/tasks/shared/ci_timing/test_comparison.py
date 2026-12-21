@@ -42,6 +42,7 @@ from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
     JobRecord,
+    NotReported,
     NotReportedReason,
     OperatingSystem,
     RunCriticalPath,
@@ -280,6 +281,7 @@ class TestStratumSelection:
                 figure="critical-path",
                 job=None,
                 reason=LeftOutReason.PATH_NOT_REPORTED,
+                not_reported=NotReportedReason.TARGET_DID_NOT_RUN,
             ),
         )
 
@@ -698,6 +700,83 @@ class TestLaneCounts:
             in comparison.not_judged
         )
 
+    @pytest.mark.parametrize(
+        ("integration", "reason"),
+        [
+            (
+                {"cpus": 5, "lanes": [lane_record(LANE, 100)]},
+                LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            ),
+            (
+                {"conclusion": JobConclusion.CANCELLED},
+                LeftOutReason.DID_NOT_COMPLETE,
+            ),
+        ],
+    )
+    def test_a_lane_whose_job_was_left_out_gives_no_value(
+        self, integration, reason
+    ):
+        def run(run_id: int, **fields) -> CiRunRecord:
+            return run_record(
+                run_id,
+                job_record(INTEGRATION, **fields),
+                job_record(UNIT_MACOS),
+            )
+
+        baseline = [
+            run(BASELINE_RUNS + offset, lanes=[lane_record(LANE, 100)])
+            for offset in range(5)
+        ]
+        candidate = [
+            *(
+                run(CANDIDATE_RUNS + offset, lanes=[lane_record(LANE, 100)])
+                for offset in range(5)
+            ),
+            run(205, **integration),
+        ]
+
+        comparison = _compare(baseline, candidate)
+
+        assert comparison.regressions == ()
+        assert (
+            LeftOut(
+                arm=Arm.CANDIDATE,
+                run="205/1",
+                figure=f"lane:{LANE}",
+                job=INTEGRATION,
+                reason=reason,
+                not_reported=None,
+            )
+            in comparison.left_out
+        )
+        spread = _spread(comparison, f"lane:{LANE}", Arm.CANDIDATE)
+        assert spread is not None
+        assert spread.values == 5
+
+    def test_a_lane_of_a_run_admitting_no_job_is_listed_as_left_out(self):
+        candidate = [
+            *self._lane_arm(CANDIDATE_RUNS, [100] * 5),
+            run_record(
+                205,
+                job_record(INTEGRATION, cpus=5, lanes=[lane_record(LANE, 100)]),
+            ),
+        ]
+
+        comparison = _compare(
+            self._lane_arm(BASELINE_RUNS, [100] * 5), candidate
+        )
+
+        assert (
+            LeftOut(
+                arm=Arm.CANDIDATE,
+                run="205/1",
+                figure=f"lane:{LANE}",
+                job=INTEGRATION,
+                reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            )
+            in comparison.left_out
+        )
+
     def test_a_lane_cut_short_by_a_failing_sibling_gives_no_value(self):
         failed = task_record(
             "test:integration:dev", seconds=None, outcome=TaskOutcome.FAILED
@@ -738,6 +817,126 @@ class TestLaneCounts:
             FailingTask(
                 run="205/1", job=INTEGRATION, task="test:integration:dev"
             ),
+        )
+        assert [
+            (entry.figure, entry.not_reported)
+            for entry in comparison.left_out
+            if entry.figure is not None and entry.figure.startswith("lane:")
+        ] == [
+            (leaf, NotReportedReason.LANE_DID_NOT_FINISH)
+            for leaf in ("lane:test:integration:hooks", f"lane:{LANE}")
+        ]
+
+
+class TestValuesNotReported:
+    @staticmethod
+    def _arm(first: int, runs: int = 5) -> list:
+        return _steady(
+            first,
+            runs,
+            tasks=[task_record("build:cli:dev")],
+            lanes=[lane_record(LANE, 100)],
+        )
+
+    @staticmethod
+    def _not_reported(
+        figure: str, reason: NotReportedReason, job: str = INTEGRATION
+    ) -> LeftOut:
+        return LeftOut(
+            arm=Arm.CANDIDATE,
+            run="205/1",
+            figure=figure,
+            job=job,
+            reason=LeftOutReason.VALUE_NOT_REPORTED,
+            not_reported=reason,
+        )
+
+    def test_a_job_whose_log_was_not_read_gives_no_task_or_lane_value(self):
+        unread = run_record(
+            205,
+            job_record(INTEGRATION, unread_log=NotReportedReason.NO_JOB_LOG),
+        )
+
+        comparison = _compare(
+            self._arm(BASELINE_RUNS), [*self._arm(CANDIDATE_RUNS), unread]
+        )
+
+        assert comparison.regressions == ()
+        assert comparison.left_out == tuple(
+            self._not_reported(figure, NotReportedReason.NO_JOB_LOG)
+            for figure in (
+                f"task:{INTEGRATION}/build:cli:dev",
+                f"crates:{INTEGRATION}/build:cli:dev",
+                f"lane:{LANE}",
+            )
+        )
+        for figure in (f"lane:{LANE}", f"task:{INTEGRATION}/build:cli:dev"):
+            spread = _spread(comparison, figure, Arm.CANDIDATE)
+            assert spread is not None
+            assert spread.values == 5, figure
+
+    def test_a_job_whose_time_is_not_reported_is_listed_as_left_out(self):
+        [untimed] = self._arm(CANDIDATE_RUNS + 5, runs=1)
+        [job] = untimed.jobs
+        missing = NotReportedReason.NO_CARRIED_OVER_ORIGIN
+        untimed = untimed.model_copy(
+            update={
+                "jobs": (
+                    job.model_copy(
+                        update={
+                            "execution_seconds": NotReported(reason=missing)
+                        }
+                    ),
+                )
+            }
+        )
+
+        comparison = _compare(
+            self._arm(BASELINE_RUNS), [*self._arm(CANDIDATE_RUNS), untimed]
+        )
+
+        assert comparison.left_out == (
+            self._not_reported(INTEGRATION_FIGURE, missing),
+        )
+
+    def test_a_task_without_its_finished_in_line_is_listed_as_left_out(self):
+        untimed = run_record(
+            205,
+            job_record(
+                INTEGRATION,
+                tasks=[task_record("build:cli:dev", seconds=None)],
+                lanes=[lane_record(LANE, 100)],
+            ),
+        )
+
+        comparison = _compare(
+            self._arm(BASELINE_RUNS), [*self._arm(CANDIDATE_RUNS), untimed]
+        )
+
+        assert comparison.left_out == (
+            self._not_reported(
+                f"task:{INTEGRATION}/build:cli:dev",
+                NotReportedReason.NO_FINISHED_IN_LINE,
+            ),
+        )
+
+    def test_a_lane_count_not_reported_is_listed_as_left_out(self):
+        reason = NotReportedReason.NO_RUNNER_SUMMARY
+        uncounted = run_record(
+            205,
+            job_record(
+                INTEGRATION,
+                tasks=[task_record("build:cli:dev")],
+                lanes=[lane_record(LANE, reason)],
+            ),
+        )
+
+        comparison = _compare(
+            self._arm(BASELINE_RUNS), [*self._arm(CANDIDATE_RUNS), uncounted]
+        )
+
+        assert comparison.left_out == (
+            self._not_reported(f"lane:{LANE}", reason),
         )
 
 

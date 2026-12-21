@@ -2960,7 +2960,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D56: A run's lane count sums its admitted jobs, absence is 0, and a cut-short lane gives none
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D86
 - **Alternatives**: count a lane per job; take a cut-short lane's partial
   count, or 0
 - **Why**: a lane is a leaf on one OS, so moving it between jobs is no fall;
@@ -3516,3 +3516,87 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `failing = _failing_tasks(candidate)`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFailingCandidateRuns::test_a_failed_task_in_a_run_left_out_as_not_qualifying_rejects`
+
+### D85: A job's tasks and lanes are readings, not reported when its log was not read
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D13
+- **Alternatives**: one `log` reading on the job beside plain tuples; leave
+  the job out of the comparison whole
+- **Why**: an unreadable or absent log left `tasks` and `lanes` empty, so a
+  job whose log could not be read looked like a job that ran no task and no
+  lane, and summed a lane count of 0. `JobRecord.tasks` and
+  `JobRecord.lanes` are now `Reading`s, not reported with the log's reason
+  (no log in the archive, the job did not run, awaiting approval, no
+  carried-over origin). The job's API figures, such as its execution time,
+  are still read.
+- **Cost**: a reader of the record unwraps `tasks` and `lanes`; the record's
+  JSON nests them under `standing` and `value`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` —
+    `tasks: Reading[tuple[TaskRecord, ...]]`
+  - `tasks/shared/ci_timing/reading.py` — `def unreadable(cls, absent: NotReported) -> Self:`
+  - `tasks/shared/ci_timing/accuracy.py` —
+    `if isinstance(job.tasks, NotReported):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_a_job_whose_log_is_missing_reports_nothing_its_log_holds`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_skipped_job_records_nothing_it_would_have_measured`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_a_task_of_a_job_whose_log_was_not_read_misses_saying_why`
+
+### D86: A lane gives no count for a run that left out a job running it
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; supersedes D56
+- **Alternatives**: D56's rule, summing only the admitted jobs; give no
+  count whenever any job of the stratum's OS was left out
+- **Why**: a lane whose job was left out of a run (it did not complete, or
+  ran off the stratum's CPU count) while another job of the OS was admitted
+  summed to 0, a false fall in the candidate or a baseline minimum of 0
+  that hid a real one. The jobs that run a lane are those of the stratum's
+  OS that ran it in any compared run, admitted or not; a run that left any
+  of them out gives no count, listed as left out with the job's reason.
+  Leaving out every lane whenever any job of the OS was left out would drop
+  every macOS lane of a pull-request run, whose push-only macOS jobs are
+  always skipped. A run admitting jobs of the OS, none of which ran the
+  lane, still counts 0; a lane cut short, or an admitted job whose log was
+  not read, gives no count, each listed with the record's reason. A run
+  admitting no job of the OS gives no count either, listed with the job's
+  reason when a job that runs the lane was left out of it.
+- **Cost**: a lane that only ever ran in left-out jobs has no figure at all;
+  its jobs are listed as left out.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `def lane_count(`
+  - `lane_jobs: Mapping[str, frozenset[str]]`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_whose_job_was_left_out_gives_no_value`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_cut_short_by_a_failing_sibling_gives_no_value`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_moved_to_another_job_of_the_os_has_not_fallen`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_job_whose_log_was_not_read_gives_no_task_or_lane_value`
+
+### D87: A value the record does not report is listed as left out with the record's reason
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D62
+- **Alternatives**: drop such a value silently, as before; a left-out
+  reason per record reason
+- **Why**: a job time, task time, lane count or task list the record holds
+  as not reported was skipped with no left-out entry, so an arm could fall
+  below 5 runs or shift its median with no reason in the report. Each is
+  now a left-out entry, `the run does not report the value`, naming the
+  figure and job, with the record's own reason in `not_reported`. A path
+  not reported carries its reason the same way.
+- **Cost**: the comparison document's left-out entries gain a
+  `not_reported` field, null for every other reason; reports list more
+  entries.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` —
+    `VALUE_NOT_REPORTED = "the run does not report the value"`
+  - `tasks/shared/ci_timing/comparison.py` —
+    `not_reported: NotReportedReason | None = None`
+  - `tasks/shared/ci_timing/comparison_report.py` —
+    `why = "" if entry.not_reported is None else f", as {entry.not_reported}"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_job_whose_time_is_not_reported_is_listed_as_left_out`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_task_without_its_finished_in_line_is_listed_as_left_out`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_lane_count_not_reported_is_listed_as_left_out`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_a_value_not_reported_says_why`

@@ -53,7 +53,8 @@
       "run": "49686152022/1",
       "figure": "job:Run integration tests (macos-latest)",
       "job": "Run integration tests (macos-latest)",
-      "reason": "the job ran off the stratum's CPU count"
+      "reason": "the job ran off the stratum's CPU count",
+      "not_reported": null
     }
   ],
   "failing_candidate_tasks": [

@@ -236,8 +236,8 @@ class JobRecord(RecordModel):
     execution_seconds: Reading[float]
     conclusion: Reading[JobConclusion]
     steps: tuple[StepRecord, ...]
-    tasks: tuple[TaskRecord, ...]
-    lanes: tuple[LaneRecord, ...]
+    tasks: Reading[tuple[TaskRecord, ...]]
+    lanes: Reading[tuple[LaneRecord, ...]]
     rust_cache: Reading[RustCache]
     failure: Reading[FailureAttribution] | None
 

@@ -459,6 +459,37 @@ class TestOutputs:
             for result in evaluate(figures, records).results
         ] == [(FigureStatus.OK, "268"), (FigureStatus.OK, "92.15")]
 
+    def test_a_task_of_a_job_whose_log_was_not_read_misses_saying_why(
+        self, tmp_path
+    ):
+        figures = _figures(
+            tmp_path,
+            _entry(
+                "crates",
+                mapping=_measured(
+                    'selector = "task.third-party-crates", '
+                    f'job = "{INTEGRATION_MACOS}", task = "build:cli:dev"',
+                    "268",
+                    "exact",
+                ),
+            ),
+        )
+        records = _records(
+            _pull_request(
+                101,
+                0,
+                job_record(
+                    INTEGRATION_MACOS,
+                    unread_log=NotReportedReason.NO_JOB_LOG,
+                ),
+            )
+        )
+
+        result = _only(evaluate(figures, records))
+
+        assert result.status is FigureStatus.MISS
+        assert NotReportedReason.NO_JOB_LOG in result.measured
+
     def test_a_restored_cache_key_and_its_full_match(self, tmp_path):
         figures = _figures(
             tmp_path,

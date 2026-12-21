@@ -65,7 +65,8 @@ def _left_out(entry: LeftOut) -> str:
         if entry.job is not None and entry.figure != f"job:{entry.job}"
         else ""
     )
-    return f"  {entry.arm} {subject}: {entry.reason}{cause}"
+    why = "" if entry.not_reported is None else f", as {entry.not_reported}"
+    return f"  {entry.arm} {subject}: {entry.reason}{why}{cause}"
 
 
 def _failing(entry: FailingTask) -> str:

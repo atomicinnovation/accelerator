@@ -209,7 +209,9 @@ def _task(
     measure: Callable[[TaskRecord, Output], Value | Unmeasured],
 ) -> Callable[[JobRecord, Output], Value | Unmeasured]:
     def measured(job: JobRecord, output: Output) -> Value | Unmeasured:
-        tasks = [task for task in job.tasks if task.name == output.task]
+        if isinstance(job.tasks, NotReported):
+            return Unmeasured(f"tasks not reported: {job.tasks.reason}")
+        tasks = [task for task in job.tasks.value if task.name == output.task]
         if len(tasks) != 1:
             return Unmeasured(f"{len(tasks)} tasks named {output.task!r}")
         return measure(tasks[0], output)

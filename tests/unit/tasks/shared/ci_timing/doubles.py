@@ -452,13 +452,21 @@ def job_record(
     queue_split: QueueSplit | None = None,
     rust_cache: Reading[RustCache] = NO_CACHE_STEP,
     failure: Reading[FailureAttribution] | None = None,
+    unread_log: NotReportedReason | None = None,
 ) -> JobRecord:
     """A job's record with only the figures a comparison or check reads.
 
-    A job concluded `skipped` did not run, so it reports no time or CPUs.
+    A job concluded `skipped` did not run, so it reports no time or CPUs,
+    and a job whose log was not read, `unread_log` saying why, reports no
+    tasks or lanes.
     """
     did_not_run = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
     ran = conclusion is not JobConclusion.SKIPPED
+    unread: NotReported | None = None
+    if unread_log is not None:
+        unread = NotReported(reason=unread_log)
+    elif not ran:
+        unread = did_not_run
     return JobRecord(
         job_id=job_id,
         name=name,
@@ -478,8 +486,8 @@ def job_record(
         execution_seconds=Reported(value=seconds) if ran else did_not_run,
         conclusion=Reported(value=conclusion),
         steps=tuple(steps),
-        tasks=tuple(tasks),
-        lanes=tuple(lanes),
+        tasks=Reported(value=tuple(tasks)) if unread is None else unread,
+        lanes=Reported(value=tuple(lanes)) if unread is None else unread,
         rust_cache=rust_cache,
         failure=failure,
     )

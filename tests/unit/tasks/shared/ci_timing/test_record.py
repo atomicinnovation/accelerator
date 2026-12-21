@@ -108,54 +108,58 @@ def example_record() -> CiRunRecord:
                         execution_seconds=Reported(value=1877.0),
                     ),
                 ),
-                tasks=(
-                    TaskRecord(
-                        name="build:cli:dev",
-                        step="Run integration tests",
-                        finished_in_seconds=Reported(value=573.1),
-                        outcome=TaskOutcome.SUCCEEDED,
-                        third_party_crates=268,
-                        cargo_builds=(
-                            CargoBuild(
-                                profile="dev",
-                                seconds=561.0,
-                                workspace_crates=("kernel", "accelerator"),
+                tasks=Reported(
+                    value=(
+                        TaskRecord(
+                            name="build:cli:dev",
+                            step="Run integration tests",
+                            finished_in_seconds=Reported(value=573.1),
+                            outcome=TaskOutcome.SUCCEEDED,
+                            third_party_crates=268,
+                            cargo_builds=(
+                                CargoBuild(
+                                    profile="dev",
+                                    seconds=561.0,
+                                    workspace_crates=("kernel", "accelerator"),
+                                ),
                             ),
                         ),
-                    ),
-                    TaskRecord(
-                        name="deps:install:python",
-                        step="Report the runner's CPU counts",
-                        finished_in_seconds=NotReported(
-                            reason=NotReportedReason.NO_FINISHED_IN_LINE
+                        TaskRecord(
+                            name="deps:install:python",
+                            step="Report the runner's CPU counts",
+                            finished_in_seconds=NotReported(
+                                reason=NotReportedReason.NO_FINISHED_IN_LINE
+                            ),
+                            outcome=TaskOutcome.SUCCEEDED,
+                            third_party_crates=0,
+                            cargo_builds=(),
                         ),
-                        outcome=TaskOutcome.SUCCEEDED,
-                        third_party_crates=0,
-                        cargo_builds=(),
-                    ),
+                    )
                 ),
-                lanes=(
-                    LaneRecord(
-                        leaf="test:integration:fixture-size",
-                        identities=Reported(
-                            value=(
-                                ExecutedTest(
-                                    pass_label=None,
-                                    name="test:integration:fixture-size",
-                                ),
-                            )
+                lanes=Reported(
+                    value=(
+                        LaneRecord(
+                            leaf="test:integration:fixture-size",
+                            identities=Reported(
+                                value=(
+                                    ExecutedTest(
+                                        pass_label=None,
+                                        name="test:integration:fixture-size",
+                                    ),
+                                )
+                            ),
+                            count=Reported(value=1),
+                            runner_reported_run=Reported(value=1),
                         ),
-                        count=Reported(value=1),
-                        runner_reported_run=Reported(value=1),
-                    ),
-                    LaneRecord(
-                        leaf="test:integration:visualiser",
-                        identities=NotReported(
-                            reason=NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED
+                        LaneRecord(
+                            leaf="test:integration:visualiser",
+                            identities=NotReported(
+                                reason=NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED
+                            ),
+                            count=Reported(value=164),
+                            runner_reported_run=Reported(value=164),
                         ),
-                        count=Reported(value=164),
-                        runner_reported_run=Reported(value=164),
-                    ),
+                    )
                 ),
                 rust_cache=Reported(
                     value=RustCache(
@@ -186,8 +190,8 @@ def example_record() -> CiRunRecord:
                 ),
                 conclusion=Reported(value=JobConclusion.SKIPPED),
                 steps=(),
-                tasks=(),
-                lanes=(),
+                tasks=NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN),
+                lanes=NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN),
                 rust_cache=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),

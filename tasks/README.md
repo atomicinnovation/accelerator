@@ -1093,8 +1093,11 @@ ran at another CPU count or with no reported CPU count. A run's critical path
 is compared only in a `macos` stratum, admitted when every `macos` job on it
 that ran did so at the stratum's CPU count, and arms mixing pull-request and
 `main` critical paths are refused. `--qualifying-only` leaves out every run
-that does not qualify. Every left-out run, job or critical path is listed with
-its run and reason.
+that does not qualify. Every left-out run, job, critical path or value is
+listed with its run and reason: a value the record does not report (a job's
+time, a task's `Finished in` time, a lane's count, or the tasks and lanes of
+a job whose log was not read) is listed with the record's reason, never
+dropped.
 
 Figures are spelt the same way in `--figure`, the report and the JSON:
 `job:<job>` (execution time), `task:<job>/<task>[#<step>]` (a task's
@@ -1113,8 +1116,11 @@ critical path regresses when the candidate median is above the baseline
 maximum; a task's time or crates regress when the candidate median is more
 than 5% above the baseline median, so a rise of exactly 5% does not and any
 rise from zero does; a lane's count falls when the candidate's lowest is
-below the baseline's lowest, a candidate run in which no admitted job ran the
-lane counting 0. A lane a failing task cut short gives no value for its run.
+below the baseline's lowest. A run's count sums its admitted jobs of the
+stratum's OS, and a run admitting such jobs but none that ran the lane counts
+0. A run gives no count when a job that ran the lane in any compared run was
+left out of it, when an admitted job's log was not read, or when a failing
+task cut the lane short.
 The verdict is **rejected** when anything regressed or any task failed in a
 candidate run, even one `--qualifying-only` left out, naming each cause; otherwise **accepted** when the candidate
 median of the figure under test is below the baseline minimum, and **within

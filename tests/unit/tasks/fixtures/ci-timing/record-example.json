@@ -98,76 +98,82 @@
           }
         }
       ],
-      "tasks": [
-        {
-          "name": "build:cli:dev",
-          "step": "Run integration tests",
-          "finished_in_seconds": {
-            "standing": "reported",
-            "value": 573.1
-          },
-          "outcome": "succeeded",
-          "third_party_crates": 268,
-          "cargo_builds": [
-            {
-              "profile": "dev",
-              "seconds": 561.0,
-              "workspace_crates": [
-                "kernel",
-                "accelerator"
-              ]
-            }
-          ]
-        },
-        {
-          "name": "deps:install:python",
-          "step": "Report the runner's CPU counts",
-          "finished_in_seconds": {
-            "standing": "not reported",
-            "reason": "mise printed no Finished in line for the task"
-          },
-          "outcome": "succeeded",
-          "third_party_crates": 0,
-          "cargo_builds": []
-        }
-      ],
-      "lanes": [
-        {
-          "leaf": "test:integration:fixture-size",
-          "identities": {
-            "standing": "reported",
-            "value": [
+      "tasks": {
+        "standing": "reported",
+        "value": [
+          {
+            "name": "build:cli:dev",
+            "step": "Run integration tests",
+            "finished_in_seconds": {
+              "standing": "reported",
+              "value": 573.1
+            },
+            "outcome": "succeeded",
+            "third_party_crates": 268,
+            "cargo_builds": [
               {
-                "pass_label": null,
-                "name": "test:integration:fixture-size"
+                "profile": "dev",
+                "seconds": 561.0,
+                "workspace_crates": [
+                  "kernel",
+                  "accelerator"
+                ]
               }
             ]
           },
-          "count": {
-            "standing": "reported",
-            "value": 1
-          },
-          "runner_reported_run": {
-            "standing": "reported",
-            "value": 1
+          {
+            "name": "deps:install:python",
+            "step": "Report the runner's CPU counts",
+            "finished_in_seconds": {
+              "standing": "not reported",
+              "reason": "mise printed no Finished in line for the task"
+            },
+            "outcome": "succeeded",
+            "third_party_crates": 0,
+            "cargo_builds": []
           }
-        },
-        {
-          "leaf": "test:integration:visualiser",
-          "identities": {
-            "standing": "not reported",
-            "reason": "the tests the lane's runner names disagree with its summary"
+        ]
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": [
+          {
+            "leaf": "test:integration:fixture-size",
+            "identities": {
+              "standing": "reported",
+              "value": [
+                {
+                  "pass_label": null,
+                  "name": "test:integration:fixture-size"
+                }
+              ]
+            },
+            "count": {
+              "standing": "reported",
+              "value": 1
+            },
+            "runner_reported_run": {
+              "standing": "reported",
+              "value": 1
+            }
           },
-          "count": {
-            "standing": "reported",
-            "value": 164
-          },
-          "runner_reported_run": {
-            "standing": "reported",
-            "value": 164
+          {
+            "leaf": "test:integration:visualiser",
+            "identities": {
+              "standing": "not reported",
+              "reason": "the tests the lane's runner names disagree with its summary"
+            },
+            "count": {
+              "standing": "reported",
+              "value": 164
+            },
+            "runner_reported_run": {
+              "standing": "reported",
+              "value": 164
+            }
           }
-        }
-      ],
+        ]
+      },
       "rust_cache": {
         "standing": "reported",
         "value": {
@@ -209,8 +215,14 @@
         "value": "skipped"
       },
       "steps": [],
-      "tasks": [],
-      "lanes": [],
+      "tasks": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "lanes": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
       "rust_cache": {
         "standing": "not reported",
         "reason": "the job did not run"

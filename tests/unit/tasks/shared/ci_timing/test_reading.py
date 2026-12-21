@@ -87,7 +87,8 @@ def jobs(copy) -> dict[str, JobRecord]:
 
 
 def _tasks(job: JobRecord) -> dict[tuple[str, str], TaskRecord]:
-    return {(task.step, task.name): task for task in job.tasks}
+    assert isinstance(job.tasks, Reported)
+    return {(task.step, task.name): task for task in job.tasks.value}
 
 
 def test_the_run_is_described_as_its_copy_records_it(copy):
@@ -215,7 +216,9 @@ def test_a_task_two_steps_ran_is_recorded_for_each(jobs):
 
 
 def test_each_lane_a_job_ran_records_the_tests_its_runner_named(jobs):
-    lanes = {lane.leaf: lane for lane in jobs[UNIT_UBUNTU].lanes}
+    ran = jobs[UNIT_UBUNTU].lanes
+    assert isinstance(ran, Reported)
+    lanes = {lane.leaf: lane for lane in ran.value}
 
     assert set(lanes) == {
         "test:unit:cli",
@@ -269,8 +272,8 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
         NOT_RUN,
         Reported(value=JobConclusion.SKIPPED),
         (),
-        (),
-        (),
+        NOT_RUN,
+        NOT_RUN,
     )
 
 
@@ -396,15 +399,16 @@ class TestJobRecord:
             else Reported(value=os)
         )
 
-    def test_a_job_whose_log_is_missing_reports_no_cpu_count(self):
+    def test_a_job_whose_log_is_missing_reports_nothing_its_log_holds(self):
         record = self._record(self._job(), log=None)
 
-        assert record.cpu_count == NotReported(
-            reason=NotReportedReason.NO_JOB_LOG
-        )
-        assert record.rust_cache == NotReported(
-            reason=NotReportedReason.NO_JOB_LOG
-        )
+        no_log = NotReported(reason=NotReportedReason.NO_JOB_LOG)
+        assert (
+            record.cpu_count,
+            record.rust_cache,
+            record.tasks,
+            record.lanes,
+        ) == (no_log, no_log, no_log, no_log)
         assert record.execution_seconds == Reported(value=60.0)
 
     def test_a_failed_job_records_its_failure(self):
@@ -476,7 +480,7 @@ class TestJobRecord:
             record.execution_seconds,
             record.tasks,
             record.lanes,
-        ) == (missing, missing, missing, missing, (), ())
+        ) == (missing, missing, missing, missing, missing, missing)
         assert record.steps[0].execution_seconds == Reported(value=2.0)
 
 

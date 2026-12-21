@@ -105,12 +105,18 @@ class _LogReadings:
     cpu_count: Reading[int]
     rust_cache: Reading[RustCache]
     failure: Reading[FailureAttribution]
-    tasks: tuple[TaskRecord, ...] = ()
-    lanes: tuple[LaneRecord, ...] = ()
+    tasks: Reading[tuple[TaskRecord, ...]]
+    lanes: Reading[tuple[LaneRecord, ...]]
 
     @classmethod
     def unreadable(cls, absent: NotReported) -> Self:
-        return cls(cpu_count=absent, rust_cache=absent, failure=absent)
+        return cls(
+            cpu_count=absent,
+            rust_cache=absent,
+            failure=absent,
+            tasks=absent,
+            lanes=absent,
+        )
 
 
 def _readings_of(
@@ -133,8 +139,8 @@ def _readings_of(
         cpu_count(lines),
         rust_cache(lines),
         Reported(value=attribute_failure(by_step, signatures)),
-        task_records(by_step),
-        lanes_of(lines),
+        Reported(value=task_records(by_step)),
+        Reported(value=lanes_of(lines)),
     )
 
 
