@@ -16,6 +16,7 @@ from tasks.ci_experiment.workflow import (
     Workflow,
 )
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
+from tests.unit.tasks.ci_experiment.canonical_gate import canonical_gate_steps
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -28,14 +29,18 @@ def test_the_gate_tools_are_the_repositorys_uv_and_python_pins():
     assert {"uv": tools["uv"], "python": tools["python"]} == GATE_TOOLS
 
 
-def _main_refs_of(action: str) -> set[str | None]:
+def _main_steps_using(action: str) -> list[Step]:
     main = Workflow.load((REPO_ROOT / ".github/workflows/main.yml").read_text())
-    return {
-        step.ref
+    return [
+        step
         for job in main.jobs.values()
         for step in job.steps
         if step.action == action
-    }
+    ]
+
+
+def _main_refs_of(action: str) -> set[str | None]:
+    return {step.ref for step in _main_steps_using(action)}
 
 
 def test_the_verified_mise_action_ref_is_the_one_main_uses():
@@ -46,26 +51,18 @@ def test_the_verified_checkout_action_ref_is_the_one_main_uses():
     assert _main_refs_of(CHECKOUT_ACTION) == {VERIFIED_CHECKOUT_ACTION_REF}
 
 
-def _main_mise_steps() -> list[Step]:
-    main = Workflow.load((REPO_ROOT / ".github/workflows/main.yml").read_text())
-    return [
-        step
-        for job in main.jobs.values()
-        for step in job.steps
-        if step.action == MISE_ACTION
-    ]
-
-
-def _gate_steps() -> list[Step]:
-    return [Step(step) for step in canonical_gate_job(BRANCH)["steps"]]
-
-
 def _gate_tool_install() -> Step:
-    return next(step for step in _gate_steps() if step.action == MISE_ACTION)
+    return next(
+        step
+        for step in canonical_gate_steps().values()
+        if step.action == MISE_ACTION
+    )
 
 
 def test_the_gate_installs_its_tools_with_the_mise_main_uses():
-    versions = {step.inputs.get("version") for step in _main_mise_steps()}
+    versions = {
+        step.inputs.get("version") for step in _main_steps_using(MISE_ACTION)
+    }
 
     assert versions == {_gate_tool_install().inputs.get("version")}
 
@@ -93,7 +90,7 @@ def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
     gate_directory = _gate_tool_install().inputs["working_directory"]
     in_gate_directory = [
         step
-        for step in _gate_steps()
+        for step in canonical_gate_steps().values()
         if gate_directory
         in (
             step.inputs.get("working_directory"),
