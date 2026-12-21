@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1045", "work-item:PP-1046", "work-item:PP-1027", "wor
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "8e916f26d26577390f90fbb01c3e467ae67644dc"
 repository: "accelerator"
-last_updated: "2026-12-20T19:45:00+00:00"
+last_updated: "2026-12-21T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -206,8 +206,10 @@ accuracy check.
   `.accelerator-measure/`; PP-1029 commits preserved copies.
 - Reading Cargo manifests at the run's commit: the `Compiling` path
   discriminates workspace crates on its own (decision 6).
-- Rate-limit back-off or a request budget flag: a full accuracy check is
-  under 500 requests (see Performance Considerations).
+- Rate-limit back-off or a request budget flag: a cold accuracy check
+  makes at most 500 requests plus, for each run read provisionally, its
+  per-job log requests and holder lookups (D82, Performance
+  Considerations).
 
 ## Decisions This Plan Makes
 
@@ -1911,8 +1913,13 @@ vacuity sets. **`tasks/README.md`**: document the check.
 
 #### Manual Verification
 
-- [ ] `mise run measure:check-ci-accuracy` exits 0 against the live
-      reference runs, and its `API requests` line is under 500.
+- [x] `mise run measure:check-ci-accuracy` exits 0 against the live
+      reference runs, and a cold check's `API requests` line is at most
+      500 plus, for each run read provisionally, its per-job log requests
+      and holder lookups (D82). The cold check made 599 requests and judged
+      139 of 140 figures `ok`, the last `UNREADABLE` on an HTTP 502 (see
+      Implementation notes); the follow-up live read made 20 and judged
+      140 `ok`. The bound is 500 + 144 + 130 = 774, and 599 is within it.
 - [x] Re-run with `--offline`: exits 0 with `API requests: 0`.
 - [ ] Every work-item acceptance criterion is ticked against the record,
       comparison and accuracy outputs above.
@@ -1933,11 +1940,23 @@ vacuity sets. **`tasks/README.md`**: document the check.
   and refreshed the six provisional copies, making 20 requests: 140 `ok`,
   exit 0. The offline re-run made no request: 140 `ok`, exit 0. The six
   prereleases' rows are within 5%, and the cross-compile of job
-  153044823550 measures 92.15 min. The cold count is over the 500 the
-  first manual criterion names: until those runs complete, each of the six
-  copies costs a request per job that ran instead of one logs zip, and
-  their release-lock holder lookups, which an unreadable run never made,
-  count too. Once the runs complete, a read refetches them with logs zips.
+  153044823550 measures 92.15 min.
+- **The request bound (D82).** Recounted offline from the saved copies,
+  one saved file to a request: the cold check saved 598 files and made
+  one failed request, the 502, so 599. The 21 completed run attempts
+  account for 307 of them (306 saved, of which 218 are holder lookups,
+  plus the 502). The six provisional copies account for 292: 18 for their
+  attempts, jobs pages and workflow files, 144 job logs (24 jobs ran in
+  each) and 130 holder lookups. The bound is therefore 500 + 144 + 130 =
+  774, and 599 is within it; the requests it leaves to the 500, 307 + 18
+  = 325, are within that too. The follow-up's 20 are the 8 holder lookups
+  of 44266399827 the 502 cut short and, for each provisional copy, its
+  attempt and jobs page again (12). The six runs complete when GitHub
+  fails their pending approvals, 30 days after each began waiting:
+  between 4 and 15 January 2027. A cold check after that reads each with
+  one logs zip instead of its job logs: the 314 files the completed
+  copies now hold, 6 × 4 for the six, and their 130 holder lookups, about
+  468 requests, under 500.
 - **Measured against the appendix.** Pull-request walls 20.98 to 88.83 min
   (median 48.46); 15 jobs before `CI passed`, 3 on macOS, in each of the
   ten; macOS integration medians 30.66 min on 3 CPUs and 12.05 on 5;
@@ -2003,6 +2022,11 @@ vacuity sets. **`tasks/README.md`**: document the check.
   for the attempts and up to about 250 for the lookups, so under 500,
   inside the 1,000 an hour budget. A cold check is run once; re-runs read
   the copies for free.
+- A run read provisionally (D81) costs a request per job that ran instead
+  of one logs zip, and an online re-read fetches its attempt and jobs
+  page again. So the bound on a cold check is 500 for what a completed
+  run would cost plus, for each run read provisionally, its per-job log
+  requests and holder lookups (D82).
 - The logs zip for a pull-request run is about 1.2 MB; logs are read job
   by job from the zip without extracting it.
 
@@ -3421,3 +3445,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_an_approval_alongside_another_unfinished_job_is_refused`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_a_marked_copy_is_refetched_once_the_run_completes`,
   `tests/unit/tasks/shared/ci_timing/test_reading.py::TestARunAwaitingApproval::test_the_job_awaiting_approval_reports_nothing_it_would_measure`
+
+### D82: A cold accuracy check's request bound adds each provisional run's job logs and holder lookups to 500
+
+- **Decided in**: implementation (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines the plan's "under 500 requests" for runs read
+  under D81
+- **Alternatives**: raise the bound to a blanket figure, such as 650; keep
+  500 and leave the live criterion unticked until the six prereleases
+  complete
+- **Why**: D81 reads six reference prereleases while they await approval,
+  and GitHub serves no logs zip for them, so each costs a request per job
+  that ran; their release-lock holder lookups, which a refused run never
+  made, count too. A blanket figure would hide a regression in what
+  completed runs cost; the exact allowance follows from what the tool
+  reads, and falls away as the runs complete.
+- **Cost**: the bound is computed from the copies rather than read off a
+  single number, and no test asserts it: it is checked by hand in Phase
+  8's live criterion.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` — `def _job_logs_file(`
+  - `tasks/shared/ci_timing/transport.py` — `class CountingTransport:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_each_job_that_ran_has_its_own_log_saved`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_a_marked_copy_still_awaiting_approval_is_kept`

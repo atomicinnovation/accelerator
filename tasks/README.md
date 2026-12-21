@@ -1147,8 +1147,10 @@ lacks unless `--offline`, then prints a line per figure led by `ok`, `MISS`,
 `UNMAPPED`, `UNALLOWED` or `UNREADABLE`, a tally, and the failing figures
 again with their expected and measured values; it exits 1 when any figure
 fails. A run that cannot be read leaves its figures `UNREADABLE`; a run
-waiting only on an environment approval is read provisionally, as above. A cold check makes a few hundred requests; a re-run reads the
-saved copies for none.
+waiting only on an environment approval is read provisionally, as above.
+A cold check makes at most 500 requests plus, for each run read
+provisionally, its per-job log requests and holder lookups; a re-run reads
+the saved copies for none.
 
 The appendix's December runs' logs expire around early to mid-March 2027,
 and the November prerelease failures' around mid-February 2027, after which
