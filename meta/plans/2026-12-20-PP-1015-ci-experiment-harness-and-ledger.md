@@ -145,6 +145,10 @@ After this item's pull request merges:
   `ci-experiment:quota` trims the experiments' cache prefix to
   20 × 10^9 bytes (`--dry-run` lists without deleting);
   `ci-experiment:generate` prints an attempt's workflow offline.
+- Guardrail on saving: a push that opts in to saving reads the repository's
+  Actions cache usage and storage limit first and waits, exiting 75, while
+  the usage is over the limit, because GitHub then evicts the least recently
+  used entries repository-wide, `main`'s included (D87).
 - `meta/measurements/PP-1014-experiment-ledger.md` holds the four entry
   templates.
 - `mise run` exits 0, with the guard, generator, gate, request record, push,
@@ -3028,3 +3032,154 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_guard.py::test_every_workflow_held_to_the_cpu_count_report_is_guarded`
   - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_a_ci_experiment_push_would_run_is_held`
+
+### D79: A gated job's condition may call no status function
+
+- **Decided in**: response to PR #316's review, a coordinator decision
+- **Status**: active
+- **Alternatives**: accept only a top-level conjunction beginning with
+  `success()`
+- **Why**: GitHub adds the implicit `success() &&` only to a condition that
+  names no status function, so `!success()` or `success() || true` start a
+  job after the gate fails, and function names are case-insensitive
+  (`Always()`). Refusing any call to `success`, `failure`, `always` or
+  `cancelled`, in any case and anywhere in the condition, leaves no form that
+  replaces the implicit check.
+- **Cost**: a job under test cannot name `success()` even where it would be
+  harmless; no job `main.yml` offers does.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `_STATUS_CHECK = re.compile(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`
+
+### D80: The guard reads `secrets` in any case, from an expression's opener to the end of its value
+
+- **Decided in**: response to PR #316's review
+- **Status**: active
+- **Alternatives**: parse each `${{ }}` expression, string literals included
+- **Why**: GitHub's contexts are case-insensitive (`SECRETS.X`), and a
+  non-greedy match stopped at a `}}` inside a string literal
+  (`format('}}{0}', secrets.X)`). Searching the whole value from its first
+  `${{` needs no expression parser and misses neither form.
+- **Cost**: the word `secrets` in text that follows an expression in the
+  same value is refused even outside an expression.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `yield where, value[value.index(_EXPRESSION_OPENER) :]`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`, `test_each_compliant_variant_breaks_no_rule`
+
+### D81: The guard refuses reusable workflows and local actions
+
+- **Decided in**: response to PR #316's review, a coordinator decision
+- **Status**: active
+- **Alternatives**: load and guard the referenced local files
+- **Why**: the guard checks only steps written in the experiment workflow;
+  a job's `uses:` or a step's `uses: ./…` runs code it never sees, which
+  could declare an environment, save a cache under any key or release. A
+  new rule, `RUNS_CODE_IT_CANNOT_SEE`, fails closed on any job of an
+  experiment workflow.
+- **Cost**: a job built from a reusable workflow or a local action cannot be
+  tested until the guard reads such files; `main.yml` has none.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `def _unseen_code_findings(workflow: Workflow) -> Iterator[GuardFinding]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`, `tests/unit/tasks/ci_experiment/test_push.py::test_every_guard_rule_refuses_the_push_with_exit_1`
+
+### D82: A gh failure exits by what clears it, and a 404 is found by its status
+
+- **Decided in**: response to PR #316's review, a coordinator decision
+- **Status**: active
+- **Alternatives**: keep every gh failure transient
+- **Why**: exit 75 promises that waiting clears the refusal, so a missing
+  `gh`, a missing or refused login (`gh` exits 4, or HTTP 401) and any other
+  4xx answer exit 1, naming `gh auth status` for a login. A timeout, a
+  network failure, a 5xx, a 429, and a 403 that names a rate limit exit 75.
+  `gh api` exits 1 for every HTTP failure, so the status is read from the
+  `(HTTP nnn)` its message ends with; a 404 is matched on that status.
+- **Cost**: an unrecognised failure with no status and no network signal
+  exits 1, so an agent stops rather than retries.
+- **Enforced at**: `tasks/ci_experiment/gh.py` — `def gh_failure(request: str, exit_code: int, stderr: str) -> GhRequestError:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gh.py`, `tests/unit/tasks/ci_experiment/test_push.py::test_a_missing_publish_environment_is_named_as_missing`
+
+### D83: Every jj call is bounded, and a refusing origin is told from an unreachable one
+
+- **Decided in**: response to PR #316's review, a coordinator decision
+- **Status**: active
+- **Alternatives**: bound only the remote calls
+- **Why**: a stalled fetch or push held the per-repository push lock with no
+  end. Remote calls now stop after 5 minutes and local ones after 2; a
+  missing `jj` is a refusal naming it. A remote failure whose message shows a
+  network fault, or no answer in time, is `RemoteUnreachableError` (75); any
+  other is `RemoteRefusedError` (1). Both settle a failed push as before, and
+  leaving the lock's context releases it.
+- **Cost**: a push slower than 5 minutes is refused and settled; re-running
+  resumes it.
+- **Enforced at**: `tasks/ci_experiment/vcs.py` — `def _jj_remote(self, *argv: str) -> None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_vcs.py::test_a_remote_command_that_hangs_is_refused_once_its_time_is_up`, `test_an_origin_refusing_every_branch_needs_a_change`, `test_an_unreachable_origin_clears_by_waiting`, `test_a_missing_jj_needs_a_change_naming_it`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_push_origin_never_answers_releases_the_lock_and_says_so`
+
+### D84: The run tracker refuses a badly shaped answer
+
+- **Decided in**: response to PR #316's review
+- **Status**: active
+- **Alternatives**: one shared gh reading and paging helper for every adapter
+- **Why**: a listing without its key, with a record that is not an object,
+  or a run or gate job without an id was read as no runs, which counted the
+  attempt as one that failed to start. It is now a failed read, as in the
+  other adapters.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `def _listed(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_a_badly_shaped_runs_listing_is_a_failed_read`, `test_a_badly_shaped_jobs_listing_is_a_failed_read`, `test_a_run_answered_without_an_id_is_a_failed_read`
+
+### D85: A quota trim stopped partway names what it had deleted
+
+- **Decided in**: response to PR #316's review
+- **Status**: active
+- **Alternatives**: report each deletion as it happens
+- **Why**: deletions cannot be undone, and a failure partway hid which
+  entries, and which slugs' entries, were gone. The refusal keeps its
+  cause's exit class and names the deleted keys and slugs.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def _delete_in_turn(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_trim_stopped_partway_names_what_it_had_deleted`, `test_a_deletion_refused_other_than_404_stops_the_trim`
+
+### D86: A timeout requested for a job that sets its own is refused
+
+- **Decided in**: response to PR #316's review, a coordinator decision
+- **Status**: active
+- **Alternatives**: let the requested timeout override the job's own
+- **Why**: the job's own `timeout-minutes` was kept and the requested one
+  ignored without a word. An experiment measures the job as `main` runs it,
+  so its own timeout stands and a different request is refused; a request
+  equal to it, as a top-up's recorded settings carry, is accepted. The
+  60-minute default applies only when neither sets one.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _require_no_second_timeout(job: Job, requested: int | None) -> None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_timeout_requested_for_a_job_that_sets_its_own_is_refused`, `tests/unit/tasks/ci_experiment/test_push.py::test_a_timeout_for_a_job_that_sets_its_own_refuses_the_first_push`, `test_a_top_up_of_a_job_with_its_own_timeout_is_admitted`
+
+### D87: A saving push waits while the repository's Actions caches are over GitHub's limit
+
+- **Decided in**: response to PR #316's review, a coordinator decision; a
+  guardrail
+- **Status**: active
+- **Alternatives**: refuse when the usage plus the experiments' 20 GB quota
+  would pass the limit; document the eviction pressure only
+- **Why**: GitHub evicts least recently used entries across the whole
+  repository once its storage limit is passed, so a saving experiment's
+  entries can push `main`'s out. Before a saving push, after the budget, the
+  harness reads `actions/cache/usage` and `actions/cache/storage-limit`
+  (two counted requests) and refuses with exit 75 while the usage is over
+  the limit, reading the limit's gigabytes as 10^9 bytes, the smaller
+  reading. A restore-only push reads neither; a dry run reports the reading.
+- **Cost**: a saving experiment waits while the repository is over its
+  limit. At decision time the repository held 236.1 × 10^9 bytes of a
+  250 GB limit, so the guard admits saving today.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `def _require_room_to_save(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repositorys_caches_are_over_the_limit`, `test_a_saving_push_at_the_repositorys_cache_limit_is_admitted`, `test_a_restore_only_push_makes_no_quota_request`; `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_the_repositorys_cache_usage_is_read_against_its_limit`
+
+### D88: The in-run gate is a safety net; the `publish` environment is the barrier
+
+- **Decided in**: response to PR #316's review
+- **Status**: active
+- **Alternatives**: a ruleset restricting who may push `ci-experiment/**`
+- **Why**: the gate runs the harness from the tree it judges, and the rule
+  that every job needs the gate is enforced by that gate, so a hand push can
+  edit or drop it. The README says so; the barrier to the release secrets is
+  the `publish` environment's main-only policy (checked live), which the
+  pre-check verifies before every push.
+- **Cost**: a careless hand push is not stopped by anything in its run.
+- **Enforced at**: `tasks/README.md` — `a safety net against mistakes made through the push command`
+- **Pinned by**: none; a statement of the trust model.
