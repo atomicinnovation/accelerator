@@ -11,7 +11,13 @@ from .actions_state import PAGE_SIZE
 from .branches import Arm
 from .cache_actions import EXPERIMENT_CACHE_PREFIX
 from .gh import GhRunner
-from .refusals import GhRequestFailedError, GhRequestRejectedError
+from .refusals import (
+    ChangeRequiredError,
+    ExperimentRefusedError,
+    GhRequestFailedError,
+    GhRequestRejectedError,
+    TransientRefusalError,
+)
 
 QUOTA_BYTES = 20 * 10**9
 
@@ -92,19 +98,67 @@ class QuotaTrim:
         )
 
 
+def _interrupted_trim_message(
+    deleted: Sequence[ExperimentCacheEntry], cause: ExperimentRefusedError
+) -> str:
+    trim = QuotaTrim(tuple(deleted), 0)
+    return (
+        f"the quota trim stopped: {cause}; before it stopped it deleted "
+        f"{', '.join(entry.key for entry in deleted) or 'nothing'}, and the "
+        f"slugs that lost entries are {', '.join(trim.slugs) or 'none'}"
+    )
+
+
+class QuotaTrimInterruptedError(ChangeRequiredError):
+    def __init__(
+        self,
+        deleted: Sequence[ExperimentCacheEntry],
+        cause: ExperimentRefusedError,
+    ) -> None:
+        super().__init__(_interrupted_trim_message(deleted, cause))
+
+
+class QuotaTrimInterruptedTransientlyError(TransientRefusalError):
+    def __init__(
+        self,
+        deleted: Sequence[ExperimentCacheEntry],
+        cause: ExperimentRefusedError,
+    ) -> None:
+        super().__init__(_interrupted_trim_message(deleted, cause))
+
+
+def quota_trim_interrupted(
+    deleted: Sequence[ExperimentCacheEntry], cause: ExperimentRefusedError
+) -> QuotaTrimInterruptedError | QuotaTrimInterruptedTransientlyError:
+    if isinstance(cause, TransientRefusalError):
+        return QuotaTrimInterruptedTransientlyError(deleted, cause)
+    return QuotaTrimInterruptedError(deleted, cause)
+
+
 def trim_to_quota(
     caches: ExperimentCaches, *, dry_run: bool = False
 ) -> QuotaTrim:
     entries = [entry for entry in caches.entries() if entry.is_an_experiments]
     evicted = entries_to_evict(entries)
     if not dry_run:
-        for entry in evicted:
-            caches.delete(entry)
+        _delete_in_turn(caches, evicted)
     total = sum(entry.size_in_bytes for entry in entries)
     return QuotaTrim(
         tuple(evicted),
         total - sum(entry.size_in_bytes for entry in evicted),
     )
+
+
+def _delete_in_turn(
+    caches: ExperimentCaches, evicted: Sequence[ExperimentCacheEntry]
+) -> None:
+    deleted: list[ExperimentCacheEntry] = []
+    for entry in evicted:
+        try:
+            caches.delete(entry)
+        except ExperimentRefusedError as cause:
+            raise quota_trim_interrupted(deleted, cause) from cause
+        deleted.append(entry)
 
 
 def quota_report(trim: QuotaTrim, *, dry_run: bool) -> list[str]:

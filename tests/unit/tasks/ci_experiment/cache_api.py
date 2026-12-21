@@ -48,11 +48,20 @@ class FakeCaches:
         self.caches = list(caches)
         self.honours_the_key_filter = honours_the_key_filter
         self.vanished: set[int] = set()
+        self.refused_deletions: dict[int, str] = {}
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
         from tasks.ci_experiment.gh import gh_failure
 
+        deletion = _DELETION.fullmatch(" ".join(argv))
+        if deletion and int(deletion["id"]) in self.refused_deletions:
+            self.calls.append(list(argv))
+            raise gh_failure(
+                " ".join(["gh", *argv]),
+                1,
+                self.refused_deletions[int(deletion["id"])],
+            )
         answer = self.answer(argv)
         if answer is None:
             raise gh_failure(

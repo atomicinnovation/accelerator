@@ -11,7 +11,11 @@ from tasks.ci_experiment.cache_quota import (
     trim_to_quota,
 )
 from tasks.ci_experiment.commands import quota_with
-from tasks.ci_experiment.refusals import GhRequestFailedError
+from tasks.ci_experiment.refusals import (
+    ChangeRequiredError,
+    GhRequestFailedError,
+    GhRequestRejectedError,
+)
 from tests.unit.tasks.ci_experiment.actions_api import REPOSITORY
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches, cache_record
 
@@ -165,6 +169,41 @@ def test_trimming_deletes_the_rest_when_one_deletion_answers_404():
     assert fake.deletions == [1, 2]
     assert _ids(trim.evicted) == [1, 2]
     assert fake.total <= QUOTA_BYTES
+
+
+def test_a_deletion_refused_other_than_404_stops_the_trim():
+    fake = _fake((10 * GB, 5), (10 * GB, 4), (10 * GB, 3), (10 * GB, 1))
+    fake.refused_deletions[1] = "gh: Forbidden (HTTP 403)"
+
+    with pytest.raises(ChangeRequiredError) as refused:
+        trim_to_quota(GhExperimentCaches(REPOSITORY, fake))
+
+    cause = refused.value.__cause__
+    assert isinstance(cause, GhRequestRejectedError)
+    assert cause.status == 403
+    assert fake.deletions == [1]
+    assert len(fake.caches) == 4
+
+
+@pytest.mark.parametrize(
+    ("refusal", "exit_code"),
+    [("gh: Bad Gateway (HTTP 502)", 75), ("gh: Forbidden (HTTP 403)", 1)],
+    ids=["clears by waiting", "needs a change"],
+)
+def test_a_trim_stopped_partway_names_what_it_had_deleted(refusal, exit_code):
+    fake = _fake((10 * GB, 5), (10 * GB, 4), (10 * GB, 3), (10 * GB, 1))
+    fake.refused_deletions[2] = refusal
+
+    with pytest.raises(Exit) as refused:
+        quota_with(GhExperimentCaches(REPOSITORY, fake), dry_run=False)
+
+    message = str(refused.value.message)
+    assert refused.value.code == exit_code
+    assert "ci-experiment-slug-1-baseline-v0-rust" in message
+    assert "slug-1" in message
+    assert "ci-experiment-slug-2-baseline-v0-rust" not in message
+    assert refusal in message
+    assert fake.deletions == [1, 2]
 
 
 def test_trimming_leaves_the_prefix_within_the_quota_and_names_the_slugs():

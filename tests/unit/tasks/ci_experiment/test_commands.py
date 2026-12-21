@@ -117,6 +117,7 @@ def _refusals() -> dict[type, object]:
         api_requests,
         branches,
         budget,
+        cache_quota,
         generator,
         github_repository,
         guard,
@@ -225,6 +226,12 @@ def _refusals() -> dict[type, object]:
         push.ConflictingSettingError("job", "check-cli", request),
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
+        cache_quota.QuotaTrimInterruptedError(
+            [], refusals.GhRequestRejectedError("gh api x", "HTTP 403", 403)
+        ),
+        cache_quota.QuotaTrimInterruptedTransientlyError(
+            [], refusals.GhRequestFailedError("gh api x", "HTTP 502", 502)
+        ),
     ]
     return {type(instance): instance for instance in instances}
 
