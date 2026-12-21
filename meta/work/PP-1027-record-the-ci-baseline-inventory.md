@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T08:58:26+00:00"
+last_updated: "2026-12-21T09:03:20+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,15 +30,18 @@ schema_version: 1
 ## Summary
 
 Record, with the CI timing tool (PP-1020), the baseline inventory that the
-PP-1014 epic judges coverage against: every test in every lane by identity,
-every check every job runs, the platforms each runs on, and each lane's
-test count, together with the per-job, per-task and critical-path figures
-of the pipeline as it stands. It is taken from named qualifying
-pull-request and `main` runs made after PP-1045 merged and before any
-improvement other than [1] and [2] merges, and committed under
-`meta/measurements/`. Gate-change decisions, starting with PP-1022, and the
-epic's coverage criterion then map every baseline test to where it still
-runs, and judge lane counts against it.
+PP-1014 epic judges coverage against. It holds every test in every lane by
+identity, each with a stable reference per OS; every check every job runs,
+with its platforms; the lanes each pipeline runs and each lane's test
+count; and the per-job, per-task and critical-path figures of the pipeline
+as it stands. It is taken from named qualifying pull-request and `main`
+runs made after PP-1045 merged and before any improvement merges other
+than the epic's [1], the cargo cache fix (PP-1039), and [2], the
+prerelease race fix (PP-1033). It is committed under `meta/measurements/`
+as an index document and a machine-readable test file, with a new
+operator-run `measure:` task that regenerates both offline. PP-1049's
+coverage check and each gate-change entry in the experiment ledger then
+name baseline tests by their references.
 
 ## Context
 
@@ -60,33 +63,32 @@ principles make the inventory the reference for coverage:
   baseline still runs on macOS, on pull requests or on `main`.
 
 A **qualifying run** has every required job completed, every macOS job on
-a 3-CPU runner, and a green result; for `main` it includes the run's
-prerelease.
+a 3-CPU runner, and a green result; for `main` it is a run with its
+prerelease (see Open Questions for how the tool judges this today).
 
 What makes the inventory possible now:
 
 - PP-1045 merged in PR #314 (merge commit `2022045a`, 20 December 2026).
   Every job prints `logical CPUs (psutil): <n>`, and every lane names each
   test it runs once. On the first `main` run after it, `50686327383`, all
-  24 completed jobs report a CPU count, and on all 44 lane instances the
-  tests named equal the distinct names and the runner's summary count.
-  Earlier runs cannot serve: most jobs report no CPU count, and the
-  Playwright and Vitest lanes name no passing tests, so the tool records
-  their identities as not reported.
-- PP-1020 (PR #319) provides `measure:ci-run`, which saves a run's raw API
-  responses and logs as a copy under
+  24 completed jobs report a CPU count, and on all 44 lanes the tests
+  named equal the distinct names and the runner's summary count. Earlier
+  runs cannot serve: most jobs report no CPU count, and the Playwright and
+  Vitest lanes name no passing tests, so the tool records their identities
+  as not reported.
+- PP-1020 (PR #319, merged) provides `measure:ci-run`, which saves a run's
+  raw API responses and logs as a copy under
   `.accelerator-measure/ci/<run-id>/attempt-<n>/` and builds a versioned
-  record from the copy alone; `measure:compare-ci`, which reports each
-  job's, task's and lane's median, minimum and maximum within one OS and
-  CPU-count stratum and applies the decision rule; and
-  `measure:check-ci-accuracy`. A record holds, per job, its OS, runner
-  labels, CPU count, queue and execution times, conclusion and steps; per
-  mise task, its `Finished in` time, outcome and third-party crates; per
-  lane, every test identity, the count and the runner's reported count;
-  the Rust-cache state; the critical paths; and the run's qualification
-  with every reason it fails. PP-1020 leaves applying gate-change test
-  mappings to the ledger and this inventory, and expects this item to
-  commit the records that must last.
+  record from the copy alone; `measure:compare-ci`, which compares a
+  baseline and a candidate set of runs within one OS and CPU-count stratum
+  under the decision rule; and `measure:check-ci-accuracy`. A record holds,
+  per job, its OS, runner labels, CPU count, queue and execution times,
+  conclusion and steps; per mise task, its `Finished in` time, outcome and
+  third-party crates; per lane, every test identity, the count and the
+  runner's reported count; the Rust-cache state; the critical path; and
+  the run's qualification with every reason it fails. PP-1020 leaves
+  applying gate-change test mappings to the ledger and this inventory, and
+  expects this item to commit the records that must last.
 - The cargo cache fix [1] (PP-1039) has merged, so the baseline reflects
   the fixed cache. The prerelease race fix [2] (PP-1033) may merge before
   or during the baseline window. Every other improvement child is blocked
@@ -101,79 +103,99 @@ What makes the inventory possible now:
 
 - Taken from runs of the `Main` workflow on commits that contain PP-1045's
   merge commit `2022045a`, and made before the first merge of any PP-1014
-  improvement other than [1] (PP-1039) and [2] (PP-1033). The tooling and
-  precondition children (PP-1045, PP-1020, PP-1015, PP-1029, PP-1046) are
-  not improvements.
+  improvement other than [1] (PP-1039) and [2] (PP-1033). The tooling,
+  precondition and probe children (PP-1045, PP-1020, PP-1015, PP-1029,
+  PP-1046, PP-1034, PP-1043, PP-1037, PP-1049) are not improvements;
+  neither is a fix to PP-1045's contract raised by this item.
+- A pull-request run counts only when its branch contains no PP-1014
+  improvement other than [1] and [2]. Experiment runs on `ci-experiment/`
+  branches are not in the set.
+- If a fix to PP-1045's contract merges, only runs on commits containing
+  that fix's merge commit are used.
 - At least 5 qualifying pull-request run attempts and at least 5
-  qualifying `main` runs, each `main` run with its published prerelease.
-  Five is the decision rule's smallest arm, so the inventory's spreads are
-  of the grade the rule judges. A re-run attempt of a pull-request run
-  counts as its own run.
+  qualifying `main` run attempts, each `main` run with its published
+  prerelease. Five is the decision rule's smallest arm, so the inventory's
+  spreads are of the grade the rule judges. In both pipelines a re-run
+  attempt counts as its own run, as the tool treats it.
 - Names every run by `<run-id>/<attempt>`, with its event, commit, pull
-  request where it has one, date and qualification as the tool records
-  it. Runs read but left out are listed with the tool's reasons.
+  request where it has one, date, qualification as the tool records it,
+  and, for `main` runs, whether its commit contains PP-1033's merge. Runs
+  read but left out are listed with the tool's reasons.
 - The **baseline commit** is the commit of the latest `main` run in the
   set. Test identities are taken from that run.
 
 ### What the inventory holds
 
-- **Tests.** Every lane of the baseline commit's `main` run, on each OS,
-  with every test it ran by identity, under the tool's identity rule: the
-  attempts of a retried test are one test; a `test:unit:visualiser` test
-  is its feature-set pass and its name; a single-check leaf, such as
+- **Tests.** Every lane of the baseline commit's `main` run, with every
+  test it ran by identity, under the tool's identity rule: the attempts of
+  a retried test are one test; a `test:unit:visualiser` test is its
+  feature-set pass and its name; a single-check leaf, such as
   `test:integration:fixture-size`, is one test named by its leaf. Each
-  test is listed once, with the OSes it runs on.
-- **References.** Each baseline test has a stable reference, made of its
-  leaf, its OS and its identity, by which a ledger entry and a later
-  coverage mapping name it.
+  test is one entry, keyed by its leaf and identity, listing the OSes it
+  runs on. For each leaf run on more than one OS, the identities found on
+  only one of them are listed.
+- **References.** Each entry carries one stable reference per OS it runs
+  on, made of its leaf, that OS and its identity, by which a ledger entry
+  and a later coverage mapping name the test on that platform. A test run
+  on ubuntu and macOS has two references under one entry.
 - **Lane counts.** Each lane's test count at the baseline commit, which
-  equals both the number of identities it lists and the count its
-  runner's summary reports as run, and each lane's count in every other
+  equals both the number of references it holds and the count its
+  runner's summary reports as run; and each lane's count in every other
   run of the set, with that run's commit.
 - **Lanes per pipeline.** Which lanes pull-request runs and `main` runs
-  each run, on which OS, with any difference between the two listed.
-- **Checks.** Every job each pipeline runs, with its OS, its steps by
-  workflow command and the mise tasks it runs, so that a check that is
-  not a test lane, such as a format, lint, type, licence, audit,
-  architecture or attribution check or a prerelease artefact gate, is
-  listed by identity and platform. The push-only jobs of `main` runs are
-  included. A job in `main.yml` at the baseline commit that no run in the
-  set started (`approve-release`, `release`, `build-docs`, `deploy-docs`)
-  is listed from the workflow file, marked as not run, with the reason.
+  each run, with any difference between the two listed. A lane that
+  pull-request runs run and the baseline `main` run does not is treated
+  as a lane without identities.
+- **Checks.** Every job each pipeline runs, with its OS, its steps by the
+  workflow command each runs (`run:` or `uses:`, as the tool records it)
+  and the mise tasks it runs, so that a check that is not a test lane,
+  such as a format, lint, type, licence, audit, architecture or
+  attribution check or a prerelease artefact gate, is listed by identity
+  and platform. The push-only jobs of `main` runs are included. A job in
+  `main.yml` at the baseline commit that no run in the set ran
+  (`approve-release`, `release`, `build-docs`, `deploy-docs`) is listed
+  from the workflow file, marked as not run, with the reason.
 - **Scheduled checks.** The scheduled `runtime-pin-guard.yml` workflow is
-  listed with its checks, from its latest run read with the tool, so that
-  moving time-driven checks to a schedule (PP-1024) is judged against a
-  complete list.
-- **Figures.** For each pipeline and stratum (ubuntu, and macOS on 3
-  CPUs), the median, minimum and maximum over the qualifying runs of each
-  job's queue and execution time, each task's `Finished in` time and
-  third-party crate count, and the critical path: to `CI passed` for
-  pull-request runs, and from the merge push to the published prerelease
-  for `main` runs, with runner queue and release-lock wait reported
-  apart. Each job's CPU count and Rust-cache restore and save state are
-  listed per run. Runs with a macOS job on 5 CPUs are listed apart as
-  bonus data and never mixed into a 3-CPU stratum.
-- Every figure comes from the tool's records or comparisons; none is
-  transcribed by hand. A figure the tool records as not reported stays
+  listed with every job, its OS, steps and mise tasks, from its latest run
+  before the baseline commit's `main` run, named by `<run-id>/<attempt>`
+  and read with the tool, so that moving time-driven checks to a schedule
+  (PP-1024) is judged against a complete list.
+- **Figures.** For each pipeline, over its qualifying runs, the median,
+  minimum and maximum of each job's queue and execution time and each
+  task's `Finished in` time and third-party crate count, per stratum
+  (ubuntu, and macOS on 3 CPUs). The critical path, which crosses OSes, is
+  given in the macOS 3-CPU stratum as the tool records it: execution along
+  the path, with runner queue and release-lock wait as separate figures,
+  and the wall time to `CI passed` for pull-request runs, and to the
+  published prerelease for `main` runs. Each job's CPU count and
+  Rust-cache restore and save state are listed per run.
+- **Bonus data.** A run with a macOS job on 5 CPUs does not qualify. It is
+  listed among the runs left out, and its macOS jobs' figures are given in
+  a separate macOS 5-CPU section, never mixed into a 3-CPU stratum.
+- Every figure comes from the tool's records or its comparison code; none
+  is transcribed by hand. A figure the tool records as not reported stays
   not reported, with its reason.
 
 ### Where and how
 
-- Committed under `meta/measurements/`, next to the experiment ledger: an
-  index document, `PP-1014-baseline-inventory.md`, holding the runs, the
-  baseline commit, the lanes and counts per OS, the checks and the
-  figures; and a machine-readable file of the baseline tests, each with
-  its reference and OSes, for coverage mappings to read.
-- A documented command regenerates the committed inventory from the runs'
-  saved copies with no network access, byte for byte, making no API
-  request.
+- Committed under `meta/measurements/`, next to the experiment ledger:
+  the index document `PP-1014-baseline-inventory.md`, holding the runs,
+  the baseline commit, the lanes and counts, the checks and the figures;
+  and `PP-1014-baseline-tests.json`, a versioned document of every
+  baseline test entry with its leaf, identity, OSes and references, and
+  every lane's baseline count, for coverage mappings to read.
+- A new operator-run `measure:` task assembles both files from the runs'
+  saved copies, with no network access and no API request, byte for byte.
+  Like the rest of the namespace it is kept out of `check`, `default` and
+  every workflow, and it is documented in `tasks/README.md` beside "CI
+  timing". Its internal design is for the plan.
 - Reading the runs stays within the epic's budget of 1,000 GitHub API
   requests an hour, and costs no CI minutes.
 - Changes no test, check, workflow or gate.
 - A lane whose identities the tool records as not reported, or whose
   count disagrees with its runner's summary, breaks PP-1045's contract.
-  It is raised as its own bug and fixed before the inventory is recorded,
-  never recorded around.
+  It is raised as its own bug, which blocks this item, and fixed before
+  the inventory is recorded, never recorded around.
 
 ### Out of scope
 
@@ -186,44 +208,78 @@ What makes the inventory possible now:
 ## Acceptance Criteria
 
 - [ ] Given the committed inventory, then it names at least 5 qualifying
-      pull-request run attempts and at least 5 qualifying `main` runs,
-      each with its published prerelease; each run's record marks it
-      qualifying; every run is on a commit that contains `2022045a` and
-      was made before the first merge of an improvement other than [1]
-      and [2]; and every run read but left out is listed with the tool's
-      reasons.
+      pull-request run attempts and at least 5 qualifying `main` run
+      attempts, each `main` run with its published prerelease; each run is
+      named with its event, commit, pull request where it has one, date and
+      qualification, and its record marks it qualifying; every run is on a
+      commit that contains `2022045a`, was made before the first merge of
+      an improvement other than [1] and [2], and for a pull-request run is
+      on a branch with no such improvement; each `main` run says whether
+      its commit contains PP-1033's merge; the baseline commit is the
+      commit of the latest `main` run in the set; and every run read but
+      left out is listed with the tool's reasons.
 - [ ] Given the baseline commit's `main` run, then the inventory lists
-      every lane on every OS with every test identity it ran; each lane's
-      count equals both its number of identities and its runner's
-      reported count; and no lane's identities are recorded as not
-      reported.
+      every lane with every test identity it ran; each lane's count equals
+      both its number of references and its runner's reported count; no
+      lane's identities are recorded as not reported; and no lane that
+      pull-request runs run is missing from that run.
 - [ ] Given a test the baseline runs on both ubuntu and macOS, then it is
-      listed once with both OSes; given a lane that runs on one OS only,
-      such as `test:e2e:visualiser:docker`, then its tests list only that
-      OS; and every test carries a reference made of its leaf, OS and
-      identity, unique across the inventory.
+      one entry listing both OSes and carrying one reference per OS; given
+      a lane on one OS only, such as `test:e2e:visualiser:docker`'s, then
+      its entries list only that OS and carry one reference; every
+      reference is unique across the inventory; the number of references
+      equals the sum of the lanes' baseline counts; and for each leaf run
+      on both OSes, the identities found on only one OS are listed.
+- [ ] Given each lane and each run in the set, then the inventory lists
+      the lane's count in that run with the run's commit, equal to the
+      run's record, or the record's not-reported reason.
 - [ ] Given `main.yml` at the baseline commit, then every job in it is
-      listed: each job a run in the set started with its OS, CPU count,
-      steps and mise tasks, and each job no run started marked as not run
-      with the reason. The lanes each pipeline runs are listed per OS, with
-      any difference between pull-request and `main` runs named.
-- [ ] Given the scheduled `runtime-pin-guard.yml` workflow, then its
-      latest run is read with the tool and its checks are listed.
+      listed: each job a run in the set ran with its OS, CPU count,
+      Rust-cache restore and save state per run, steps and mise tasks, and
+      each job no run ran marked as not run with the reason. The lanes each
+      pipeline runs are listed, with any difference between pull-request
+      and `main` runs named.
+- [ ] Given `runtime-pin-guard.yml`, then its latest run before the
+      baseline commit's `main` run is named, read with the tool, and every
+      job in it is listed with its OS, steps and mise tasks.
 - [ ] Given the inventory's runs, then for each pipeline it reports, per
       stratum, the median, minimum and maximum of every job's queue and
-      execution time, every task's `Finished in` time and third-party
-      crate count, and the critical path, with runner queue and
-      release-lock wait apart for `main` runs, each equal to what the
-      tool reports for the same runs; and runs with a 5-CPU macOS job are
-      listed apart.
-- [ ] Given the runs' saved copies and no network access, when the
-      documented regeneration command runs, then it reproduces the
-      committed inventory byte for byte and reports `API requests: 0`.
-- [ ] No test, check, workflow or gate is changed, and `mise run` exits 0.
+      execution time and every task's `Finished in` time and third-party
+      crate count, and in the macOS 3-CPU stratum the critical path, with
+      runner queue and release-lock wait as separate figures, each equal to
+      what the tool computes for the same runs; every value the tool
+      records as not reported is shown with its reason; and runs with a
+      5-CPU macOS job are listed apart.
+- [ ] Given `PP-1014-baseline-tests.json`, then a program reads its format
+      version, every entry's leaf, identity, OSes and references, and
+      every lane's baseline count, and they equal those in
+      `PP-1014-baseline-inventory.md`.
+- [ ] Given a clean checkout and, within GitHub's log retention, the
+      named runs fetched with `measure:ci-run` (or, after it, the copies
+      PP-1029 preserves), when the documented `measure:` task runs with no
+      network access, then it reproduces both committed files byte for
+      byte and reports `API requests: 0`.
+- [ ] Given the tool's request counts for reading the runs, then no hour
+      exceeds 1,000 API requests.
+- [ ] The change touches no file under `.github/workflows/` and no test
+      other than the new task's own; the new task is absent from `check`,
+      `default` and every workflow; and `mise run` exits 0.
 
 ## Open Questions
 
-None remain. The user settled both on 2026-12-21:
+- **How a `main` run qualifies while its stable release awaits approval.**
+  Found on review on 2026-12-21; needs the user's decision. The tool's
+  qualification (`tasks/shared/ci_timing/qualification.py`) judges the
+  run's conclusion, and gives a run awaiting an environment approval the
+  reason "an environment approval is still pending". Every green `main`
+  run since PP-1045 merged (`50686327383`, `50708091811`, `50710528049`,
+  `50716900970`) is `waiting` on `Approve release`. Rejecting the approval,
+  or letting it time out, fails the run. So, as the tool stands, a `main`
+  run qualifies only when its stable release is approved, and the 5
+  qualifying `main` runs this item needs cannot be gathered otherwise. The
+  epic's post-merge check over 8 qualifying merges meets the same limit.
+
+The user settled two questions on 2026-12-21:
 
 - **Who checks later runs against the inventory.** A new child of
   PP-1014, PP-1049 "Check coverage against the baseline inventory",
@@ -240,9 +296,9 @@ None remain. The user settled both on 2026-12-21:
 
 ## Dependencies
 
-- Blocked by: PP-1020, the CI timing tool (PR #319), which records the
-  runs; PP-1045, done, whose CPU-count line and test names the inventory
-  reads.
+- Blocked by: PP-1020, the CI timing tool (PR #319, merged), which records
+  the runs; PP-1045, done, whose CPU-count line and test names the
+  inventory reads; and any bug raised here against PP-1045's contract.
 - Blocks: PP-1022, PP-1021, PP-1041, PP-1024, PP-1017, PP-1028, PP-1030,
   PP-1038, PP-1040, PP-1016, PP-1031, PP-1025, PP-1018, PP-1032, PP-1026,
   PP-1042, PP-1023, PP-1035, PP-1019, PP-1036: every improvement other
@@ -257,6 +313,12 @@ None remain. The user settled both on 2026-12-21:
   add the baseline runs to its scope. Recording does not wait on it.
 - PP-1039 [1] has merged; PP-1033 [2] may merge during the window, and
   the inventory names which `main` runs come before and after it.
+- The organisation's Actions budget: the epic expects it to run out
+  between 22 and 28 December, which makes the Actions cache read-only.
+  The user raises it so that the cache stays writable through the window;
+  each run's Rust-cache save state shows whether it did.
+- Reading the runs needs a `gh` login that can read the repository's
+  Actions, as the tool requires.
 - Timing risk: every improvement waits on this item, and gathering 5
   qualifying `main` runs takes 5 merges whose macOS jobs land on 3-CPU
   runners.
@@ -264,7 +326,9 @@ None remain. The user settled both on 2026-12-21:
 ## Assumptions
 
 - A test's identity is the same on ubuntu and macOS, so the OSes a test
-  runs on can be found by matching identities across a lane's OS legs.
+  runs on can be found by matching identities across a leaf's lanes. The
+  identities found on only one OS are listed, so a break in this
+  assumption shows.
 - Enough merges reach `main` in the window, with macOS jobs on 3-CPU
   runners, to give 5 qualifying `main` runs without waiting long.
 
@@ -273,22 +337,24 @@ None remain. The user settled both on 2026-12-21:
 - Commands: `mise run measure:ci-run -- <run-id>[/<attempt>]` reads a run
   and writes its record to
   `.accelerator-measure/ci/<run-id>/attempt-<n>/record.json`;
-  `--offline` rebuilds it without a request. `measure:compare-ci` with
-  `--os ubuntu`, or `--os macos --cpus 3`, and `--qualifying-only` gives
-  per-arm spreads for every `job:`, `task:`, `crates:` and `lane:` figure
-  and the critical path; `--json` prints them as a versioned document.
-  Whether the inventory is assembled from those outputs by a small new
-  `measure:` task, kept out of `check`, `default` and every workflow like
-  the rest of the namespace, is for the plan.
+  `--offline` rebuilds it without a request. `measure:compare-ci` judges a
+  candidate set against a baseline set, refuses a run given in both, and
+  compares the critical path only in a `macos` stratum, so it does not
+  print one set's spreads alone. The new `measure:` task computes the
+  inventory's spreads with the tool's own comparison code over the
+  records, so that its figures equal the tool's.
 - Runner formats behind the identities: pytest `-v` node IDs, nextest and
   libtest test paths, `node --test` TAP names, Playwright `list` and
   Vitest `verbose` file and title paths.
 - Size: at PP-1045's run the lanes held about 8,850 nextest, 6,880
   pytest, 2,720 Vitest, 580 Playwright, 740 visualiser and 160 TAP tests
   on each OS that runs them, so the test file lists each test once with
-  its OSes rather than once per run.
+  its OSes and references rather than once per run.
 - `main` run `50686327383`, the first after PP-1045's merge, is a
   candidate `main` run if it qualifies.
+- The only lane `main` runs that pull-request runs do not is
+  `test:integration:measure`, in the push-only `check-measure-harness`
+  job.
 
 ## Drafting Notes
 
@@ -297,13 +363,18 @@ None remain. The user settled both on 2026-12-21:
 - Took the window's start as runs on commits containing PP-1045's merge,
   since earlier runs lack CPU counts and Playwright and Vitest test names,
   and defined the improvements that close it as every child other than
-  [1], [2] and the tooling and precondition children.
+  [1], [2] and the tooling, precondition and probe children.
 - Required at least 5 qualifying runs per pipeline, the decision rule's
   smallest arm, rather than the post-merge check's 8, so that the window
   closes sooner while the spreads stay of decision-rule grade.
 - Took test identities from one `main` run at a named baseline commit
   rather than a union over runs, because pull-request runs test their own
   branches' changes; other runs contribute counts and figures.
+- Kept the test inventory and the figures in one item: both must precede
+  the same improvements and come from the same runs.
+- Gave each test one entry listing its OSes, with a reference per OS, so
+  that the ledger and PP-1049 can name a test on one platform, as the
+  macOS principle needs.
 - Added stable test references, the lanes each pipeline runs, the jobs no
   baseline run started, and the scheduled workflow, so that ledger
   entries, the evidence cases for [16] and [19] and PP-1024's schedule
@@ -314,15 +385,20 @@ None remain. The user settled both on 2026-12-21:
   not something to record around, so the inventory never starts with a
   coverage hole.
 - Left the coverage check out of scope; the user gave it to PP-1049 and
-  settled how removed or renamed baseline tests count. Asked PP-1029 to preserve the baseline runs' copies rather
-  than committing raw logs here.
+  settled how removed or renamed baseline tests count. Asked PP-1029 to
+  preserve the baseline runs' copies rather than committing raw logs here.
+- After the first review: fixed the reference shape, named the test file
+  and the new task, added criteria for per-run lane counts, cache state,
+  the test file, the API budget and the PP-1033 marking, and recorded the
+  Actions budget and the `main` qualification question.
 
 ## References
 
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
+- Review: `meta/reviews/work/PP-1027-record-the-ci-baseline-inventory-review-1.md`
 - Related: PP-1020 (`meta/work/PP-1020-build-the-ci-timing-tool.md`, PR
-  #319, and `tasks/README.md` "CI timing" on its branch), PP-1045
+  #319, and `tasks/README.md` "CI timing"), PP-1045
   (`meta/work/PP-1045-make-every-ci-job-report-its-cpu-count-and-every-test-lane.md`),
   PP-1015 (`meta/measurements/PP-1014-experiment-ledger.md`, PR #316),
   PP-1029, PP-1022, PP-1031, PP-1018, PP-1024, PP-1049
