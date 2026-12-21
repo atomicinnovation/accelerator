@@ -1246,8 +1246,7 @@ def test_a_rejected_alternating_attempt_stops_the_command(world, reason, code):
 
     message = str(refusal.message)
     assert refusal.code == code
-    if reason is not None:
-        assert reason.title in message
+    assert (reason or GateReason(GateFault.NO_VERDICT)).title in message
     assert "baseline 1" in message
     assert "candidate 0" in message
     assert f"--slug {ALTERNATING_SLUG}" in message

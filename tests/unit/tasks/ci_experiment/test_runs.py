@@ -14,7 +14,7 @@ from tasks.ci_experiment.runs import (
     AttemptRejectedError,
     AttemptRejectedTransientlyError,
     AttemptRunState,
-    GateFailedWithoutReasonError,
+    GateReachedNoVerdictError,
     GateReasons,
     RunTracker,
     attempt_rejected,
@@ -97,17 +97,20 @@ def test_the_gates_reasons_are_read_from_its_check_run_annotations():
     ]
 
 
-def test_a_failed_gate_with_no_recognised_annotation_has_no_reason():
+def test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict():
     api = FakeActionsApi(
         annotations={
             GATE_JOB: [_annotation("", "Process completed with exit code 1.")]
         }
     )
 
-    with pytest.raises(GateFailedWithoutReasonError) as failed:
+    with pytest.raises(GateReachedNoVerdictError) as failed:
         _tracker(api).gate_reasons(GATE_JOB)
 
     assert isinstance(failed.value, TransientRefusalError)
+    assert str(failed.value).startswith(
+        f"{GateFault.NO_VERDICT.name}: {GateFault.NO_VERDICT.value}"
+    )
 
 
 def test_nine_guard_rules_and_more_reasons_give_the_rules_and_the_count():

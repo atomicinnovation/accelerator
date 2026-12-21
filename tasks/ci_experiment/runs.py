@@ -73,17 +73,18 @@ def _standing(landed: Mapping[Arm, int] | None, resume: str | None) -> str:
     return "".join(f"\n{line}" for line in lines)
 
 
-class GateFailedWithoutReasonError(TransientRefusalError):
+class GateReachedNoVerdictError(TransientRefusalError):
     def __init__(
         self,
         gate_job_id: int,
         landed: Mapping[Arm, int] | None = None,
         resume: str | None = None,
     ) -> None:
+        no_verdict = GateReason(GateFault.NO_VERDICT)
         super().__init__(
-            f"the gate job {gate_job_id} failed without naming a reason, as "
-            "when its tools fail to install or it times out"
-            f"{_standing(landed, resume)}"
+            f"{no_verdict.title}: {no_verdict.text}: the gate job "
+            f"{gate_job_id} failed without naming a reason, as when its "
+            f"tools fail to install or it times out{_standing(landed, resume)}"
         )
 
 
@@ -201,7 +202,7 @@ class RunTracker:
             else:
                 reasons.append((reason, detail))
         if not reasons:
-            raise GateFailedWithoutReasonError(gate_job_id)
+            raise GateReachedNoVerdictError(gate_job_id)
         return GateReasons(tuple(reasons), omitted)
 
     def _classified(

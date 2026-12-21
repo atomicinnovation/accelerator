@@ -259,7 +259,7 @@ def _refusals() -> dict[type, object]:
             request,
         ),
         run_plan.InvalidRepetitionRangeError(2, 1),
-        runs.GateFailedWithoutReasonError(1),
+        runs.GateReachedNoVerdictError(1),
         runs.AttemptRejectedError(reasons, {}),
         runs.AttemptRejectedTransientlyError(reasons, {}),
         push.UnknownSlugError("s"),
@@ -464,7 +464,7 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
         "failure",
         "ci-experiment/aa-check-cli/candidate/2 reps 6-7 1004 completed "
-        "failure no reason",
+        "failure NO_VERDICT",
         "ci-experiment/aa-check-cli/candidate/3 reps 8-9 no run yet",
         "baseline: 5 landed repetitions",
         "candidate: 7 landed repetitions",

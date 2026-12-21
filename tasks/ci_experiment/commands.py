@@ -19,6 +19,7 @@ from .cache_quota import (
     trim_to_quota,
 )
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
+from .gate_reasons import GateFault, GateReason
 from .generator import experiment_workflow
 from .gh import run_gh
 from .history import ArmHistory
@@ -43,7 +44,7 @@ from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
     AttemptRunState,
-    GateFailedWithoutReasonError,
+    GateReachedNoVerdictError,
     RunTracker,
 )
 from .schedule import RunTracking
@@ -415,8 +416,8 @@ def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
         return line
     try:
         reasons = run_tracker.gate_reasons(run.gate_job_id)
-    except GateFailedWithoutReasonError:
-        return f"{line} no reason"
+    except GateReachedNoVerdictError:
+        return f"{line} {GateReason(GateFault.NO_VERDICT).title}"
     return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
 
 

@@ -14,6 +14,7 @@ MAXIMUM_ANNOTATIONS = 10
 class GateFault(StrEnum):
     COULD_NOT_READ_GITHUB = "the gate could not read the repository's Actions"
     MORE_REASONS = "GitHub keeps no more annotations for the gate"
+    NO_VERDICT = "the gate did not run to a verdict"
 
 
 type ReasonMember = GuardRule | BudgetLimit | GateFault
