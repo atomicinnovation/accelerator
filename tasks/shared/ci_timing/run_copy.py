@@ -486,6 +486,7 @@ def _read_manifest(directory: Path) -> CopyManifest | None:
     path = directory / MANIFEST_NAME
     if not path.exists():
         return None
+    _refuse_a_newer_layout(directory)
     try:
         return CopyManifest.model_validate_json(path.read_bytes())
     except ValidationError as error:
@@ -495,6 +496,19 @@ def _read_manifest(directory: Path) -> CopyManifest | None:
             f"{path} is not a readable copy manifest: {location}: "
             f"{first['msg']}"
         ) from error
+
+
+def _refuse_another_layout(
+    directory: Path, manifest: CopyManifest, settled: _SettledCopy
+) -> None:
+    recorded = set(manifest.files)
+    derived = {file.entry for file in settled.files}
+    if differing := sorted({entry.path for entry in recorded ^ derived}):
+        raise UnreadableRunCopyError(
+            f"{directory / MANIFEST_NAME} records {', '.join(differing)} "
+            f"with other requests than layout_version {LAYOUT_VERSION} "
+            f"makes; a layout change needs a new layout_version"
+        )
 
 
 def missing_files(address: RunAddress, directory: Path) -> tuple[str, ...]:
@@ -534,6 +548,8 @@ class RunCopy:
             )
         manifest = _read_manifest(directory)
         settled = _derive(address, directory).settled_in(directory)
+        if manifest is not None and settled is not None:
+            _refuse_another_layout(directory, manifest, settled)
         missing = missing_files(address, directory)
         if manifest is None or settled is None or missing:
             raise IncompleteRunCopyError(

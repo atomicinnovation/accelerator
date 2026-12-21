@@ -1010,12 +1010,21 @@ queries are the holder lookups for a job that waited on a concurrency group.
 
 `copy.json` holds `layout_version: 1`, the repository, run, attempt, the
 workflow commit and its source, whether the copy was taken while the run
-awaited an approval, and each file's path, endpoint and accept header. It is the contract PP-1029 preserves copies under, so its fields are
-fixed: an unknown field or another `layout_version` makes the copy
-unreadable, and a fetch never rewrites a manifest of a newer layout. A copy
-is complete when nothing the manifest lists, nor anything the saved
-responses show is needed, is missing; an interrupted fetch resumes by
-requesting only what is missing, and a complete copy costs no request.
+awaited an approval, and each file's path, endpoint and accept header. It
+is the contract copies are preserved under once GitHub stops serving their
+logs, so its fields are fixed: an unknown field or another
+`layout_version` makes the copy unreadable, and neither a fetch nor a read
+accepts a manifest of a newer layout. Layout 1 is the paths, endpoints,
+page sizes and holder lookback above, and a copy is read only when its
+manifest records exactly the requests this checkout's layout 1 would make
+for it. The golden copies under
+`tests/unit/tasks/fixtures/ci-timing/layout-v1/` pin it: each must read
+back to the `record.json` beside it, and fetching its run must make the
+requests and save the files its manifest records, so changing any of them
+fails unless the layout version changes too. A copy is complete when
+nothing the manifest lists, nor anything the saved responses show is
+needed, is missing; an interrupted fetch resumes by requesting only what is
+missing, and a complete copy of a completed run costs no request.
 
 **Unfinished runs.** A run attempt that has not completed is refused,
 saving nothing, unless its only unfinished jobs are waiting on an

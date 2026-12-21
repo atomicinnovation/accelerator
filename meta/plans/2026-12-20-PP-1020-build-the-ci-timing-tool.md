@@ -3721,3 +3721,35 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestRepeatedRuns::test_a_run_given_twice_is_refused_naming_it`,
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestRepeatedRuns::test_two_attempts_of_one_run_are_two_runs`
+
+### D94: Layout 1 is pinned by golden copies and checked against each manifest
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D3
+- **Alternatives**: rely on fetch and read changing together, as before; a
+  hand-written table of templates asserted in a test
+- **Why**: layout 1 was the sum of path templates, page sizes and the
+  holder lookback in two modules, never checked against what a copy
+  recorded, and every test copy was made by the current fetch, so changing
+  any of them without a new layout version passed every test and would
+  misread preserved copies, the only source once logs expire. Two golden
+  copies are checked in: the `main` fixture run (attempt listing, logs zip,
+  workflow, holder lookups) and a synthetic re-run awaiting approval
+  (every-attempt listing, per-job logs), together using every template.
+  Each must read back to the record beside it, and fetching its run from
+  responses keyed by the endpoints its manifest records must save the same
+  files and manifest. `RunCopy.open` also refuses a copy whose manifest
+  records other paths, endpoints or accept headers than this checkout
+  derives, and refuses a newer layout with its remedy as a fetch does.
+- **Cost**: a record schema change regenerates the golden records; a layout
+  change needs a new version and a new golden copy.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` — `def _refuse_another_layout(`
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `_refuse_a_newer_layout(directory)` in `_read_manifest`
+  - `tests/unit/tasks/fixtures/ci-timing/layout-v1/`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestLayoutVersion1::test_a_preserved_copy_reads_back_to_its_record`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestLayoutVersion1::test_a_fetch_makes_the_requests_and_saves_the_files_it_recorded`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_manifest_recording_other_requests_is_unreadable`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_copy_of_a_newer_layout_names_the_remedy`

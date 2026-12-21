@@ -13,8 +13,14 @@ from tasks.shared.ci_timing.errors import (
     RunNotCompletedError,
     UnreadableRunCopyError,
 )
-from tasks.shared.ci_timing.record import NotReported, NotReportedReason
+from tasks.shared.ci_timing.reading import read_run
+from tasks.shared.ci_timing.record import (
+    NotReported,
+    NotReportedReason,
+    record_text,
+)
 from tasks.shared.ci_timing.run_copy import (
+    LAYOUT_VERSION,
     RunCopy,
     fetch_run_copy,
     missing_files,
@@ -22,12 +28,14 @@ from tasks.shared.ci_timing.run_copy import (
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import MediaType
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     GROUP_WORKFLOW,
     HEAD_SHA,
     MERGE_SHA,
     REPOSITORY,
     RUN_ID,
+    SIGNATURES,
     WORKFLOW,
     FixtureRun,
     RecordedTransport,
@@ -312,7 +320,6 @@ class TestFetchRunCopy:
         assert _saved(directory) == {"copy.json"}
         assert (directory / "copy.json").read_text() == newer
 
-
     @pytest.mark.parametrize(
         "head_sha", ["../../../outside", "B" * 40, "b" * 39, ""]
     )
@@ -400,6 +407,43 @@ class TestOpen:
         (directory / "copy.json").write_text(json.dumps(written))
 
         with pytest.raises(UnreadableRunCopyError, match=r"copy\.json"):
+            RunCopy.open(ADDRESS, source)
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            (
+                "endpoint",
+                f"{jobs_endpoint(1)}".replace("per_page=100", "per_page=50"),
+            ),
+            ("path", "jobs/page-01.json"),
+            ("accept", "application/vnd.github.raw"),
+        ],
+    )
+    def test_a_manifest_recording_other_requests_is_unreadable(
+        self, source, directory, field, value
+    ):
+        fetch_run_copy(ADDRESS, FixtureRun().transport(), directory)
+        written = _manifest(directory)
+        [jobs_file] = [
+            entry
+            for entry in written["files"]
+            if entry["path"] == "jobs/page-1.json"
+        ]
+        jobs_file[field] = value
+        (directory / "copy.json").write_text(json.dumps(written))
+
+        with pytest.raises(UnreadableRunCopyError, match="layout") as refusal:
+            RunCopy.open(ADDRESS, source)
+
+        assert "jobs/page-1.json" in str(refusal.value)
+
+    def test_a_copy_of_a_newer_layout_names_the_remedy(self, source, directory):
+        fetch_run_copy(ADDRESS, FixtureRun().transport(), directory)
+        written = _manifest(directory) | {"layout_version": 2}
+        (directory / "copy.json").write_text(json.dumps(written))
+
+        with pytest.raises(UnreadableRunCopyError, match="newer checkout"):
             RunCopy.open(ADDRESS, source)
 
 
@@ -923,3 +967,54 @@ def test_a_carried_over_group_job_waits_as_the_job_it_copies(directory):
     fetch_run_copy(RunAddress(REPOSITORY, RUN_ID, 2), transport, directory)
 
     assert (directory / PRERELEASE_DIRECTORY / "runs-page-1.json").exists()
+
+
+LAYOUT_V1 = CopySource(
+    REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/layout-v1", writable=False
+)
+LAYOUT_V1_RUNS = [
+    RunAddress("atomicinnovation/accelerator", 48501144593, 1),
+    RunAddress(REPOSITORY, RUN_ID, 2),
+]
+
+
+def _preserved(address: RunAddress) -> Path:
+    return LAYOUT_V1.attempt_directory(address.run_id, address.attempt)
+
+
+class TestLayoutVersion1:
+    def test_this_checkout_reads_and_writes_layout_version_1(self):
+        assert LAYOUT_VERSION == 1
+
+    @pytest.mark.parametrize("address", LAYOUT_V1_RUNS, ids=str)
+    def test_a_preserved_copy_reads_back_to_its_record(self, address):
+        copy = RunCopy.open(address, LAYOUT_V1)
+
+        assert (
+            record_text(read_run(copy, SIGNATURES))
+            == (_preserved(address) / "record.json").read_text()
+        )
+
+    @pytest.mark.parametrize("address", LAYOUT_V1_RUNS, ids=str)
+    def test_a_fetch_makes_the_requests_and_saves_the_files_it_recorded(
+        self, tmp_path, address
+    ):
+        preserved = _preserved(address)
+        recorded = _manifest(preserved)
+        transport = RecordedTransport()
+        for entry in recorded["files"]:
+            transport.answer(
+                entry["endpoint"],
+                (preserved / entry["path"]).read_bytes(),
+                MediaType(entry["accept"]),
+            )
+        directory = tmp_path / "copy"
+
+        fetch_run_copy(address, transport, directory)
+
+        assert _manifest(directory) == recorded
+        assert _saved(directory) == _saved(preserved) - {"record.json"}
+        for saved in _saved(directory):
+            assert (directory / saved).read_bytes() == (
+                preserved / saved
+            ).read_bytes(), saved

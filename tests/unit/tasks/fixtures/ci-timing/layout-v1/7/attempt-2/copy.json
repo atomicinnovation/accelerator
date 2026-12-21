@@ -1,0 +1,41 @@
+{
+  "layout_version": 1,
+  "repository": "o/r",
+  "run_id": 7,
+  "attempt": 2,
+  "workflow_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "workflow_commit_source": "merge commit",
+  "taken_awaiting_approval": true,
+  "files": [
+    {
+      "path": "attempt.json",
+      "endpoint": "repos/o/r/actions/runs/7/attempts/2",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "jobs/page-1.json",
+      "endpoint": "repos/o/r/actions/runs/7/attempts/2/jobs?per_page=100&page=1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "jobs-all/page-1.json",
+      "endpoint": "repos/o/r/actions/runs/7/jobs?filter=all&per_page=100&page=1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "logs/job-1.txt",
+      "endpoint": "repos/o/r/actions/jobs/1/logs",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "logs/job-12.txt",
+      "endpoint": "repos/o/r/actions/jobs/12/logs",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "workflow/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.yml",
+      "endpoint": "repos/o/r/contents/.github/workflows/main.yml?ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accept": "application/vnd.github.raw"
+    }
+  ]
+}

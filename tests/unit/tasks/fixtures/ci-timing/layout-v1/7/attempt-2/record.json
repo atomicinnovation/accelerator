@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "repository": "o/r",
+  "run_id": 7,
+  "attempt": 2,
+  "workflow_path": ".github/workflows/main.yml",
+  "workflow_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "workflow_commit_source": "merge commit",
+  "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "event": "pull_request",
+  "created_at": "2026-12-16T17:14:50Z",
+  "attempt_started_at": "2026-12-16T17:14:50Z",
+  "conclusion": {
+    "standing": "not reported",
+    "reason": "an environment approval is still pending"
+  },
+  "critical_path": {
+    "kind": "workflow",
+    "path": {
+      "standing": "reported",
+      "value": {
+        "jobs": [
+          "Run integration tests"
+        ],
+        "execution_seconds": 1800.0,
+        "runner_queue_seconds": 604.0,
+        "lock_wait_seconds": 0.0
+      }
+    }
+  },
+  "qualification": {
+    "qualifying": false,
+    "reasons": [
+      {
+        "kind": "an environment approval is still pending",
+        "job": null
+      },
+      {
+        "kind": "a macos job ran with no reported CPU count",
+        "job": "Run integration tests"
+      },
+      {
+        "kind": "no required-checks gate",
+        "job": null
+      }
+    ]
+  },
+  "signatures": {
+    "path": "tasks/shared/ci_timing/failure_signatures.toml",
+    "sha256": "73ac2627d36f844fea8dd3b67a8da4988b352ba1af8e70ec942dcdd4b0a45153"
+  },
+  "jobs": [
+    {
+      "job_id": 11,
+      "name": "Check cli",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 2.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 0.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 12,
+      "name": "Run integration tests",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job's log has no logical CPUs line"
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 604.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 1800.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [],
+      "tasks": {
+        "standing": "reported",
+        "value": []
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": []
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job's log shows no rust-cache restore or save"
+      },
+      "failure": null
+    },
+    {
+      "job_id": 13,
+      "name": "Approve release",
+      "os": {
+        "standing": "reported",
+        "value": "ubuntu"
+      },
+      "runner_labels": [
+        "ubuntu-latest"
+      ],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "queue_seconds": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "conclusion": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "steps": [],
+      "tasks": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "lanes": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "failure": null
+    }
+  ]
+}
