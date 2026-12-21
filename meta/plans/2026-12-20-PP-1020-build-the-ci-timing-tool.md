@@ -3815,3 +3815,35 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_an_output_field_of_the_wrong_type_is_refused_naming_it`,
   `tests/unit/tasks/shared/ci_timing/test_accuracy.py::test_a_job_without_a_queue_split_says_why`
+
+### D97: An experiment's repetitions are values of one figure per slug and OS
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21, found
+  while refining PP-1043)
+- **Status**: active
+- **Alternatives**: leave figures keyed by the job's display name and have
+  PP-1015's harness name its jobs to suit; have `measure:ci-run` fold a
+  run's repetitions into one job record
+- **Why**: PP-1015's harness names each repetition of the job under test
+  `<slug> / <arm> / <os> / rep <n>` and each gate job
+  `<slug> / <arm> / gate / attempt <n>`, one workflow run per attempt with
+  a repetitions matrix. Keyed by display name, the arms shared no figure
+  and every repetition was a figure of its own, so every experiment
+  comparison gave too few runs or an unknown figure. A repetition is now one
+  value of the figures of `<slug> / <os>` (`job:<slug> / <os>`,
+  `task:<slug> / <os>/<task>[#<step>]`, `crates:…`, and
+  `lane:<slug> / <os>/<leaf>` counted per repetition), so five repetitions
+  in one run are five values and a top-up adds to its arm. Gate jobs give
+  no figure, are never left out and fail no candidate. The patterns mirror
+  PP-1015's slug pattern, arms and name templates, pinned against a name
+  rendered from its template. The decision rule is unchanged, and
+  pull-request and `main` runs, whose job names never take this shape, are
+  compared as before.
+- **Cost**: the name shape is mirrored, not shared; a change to the
+  harness's job names must be made here too.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/experiment_jobs.py` — `def repetition_figure(job: str) -> str | None:`
+  - `tasks/shared/ci_timing/comparison.py` — `def _lane_samples(run: _ComparedRun) -> Iterator[_LaneSample]:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_experiment_jobs.py::TestRepetitionFigure::test_a_generated_repetition_is_a_value_of_its_slug_on_its_os`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExperimentRuns`

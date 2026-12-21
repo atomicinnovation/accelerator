@@ -133,6 +133,15 @@ as three operator-run mise tasks.
   Every left-out run, job, critical path or value is listed with its
   reason. A value the record does not report is listed with the
   record's own reason. A run attempt given more than once is refused.
+
+  For PP-1015's experiment runs, each repetition of the job under test
+  (`<slug> / <arm> / <os> / rep <n>`) is one value of the figures of
+  `<slug> / <os>`, whichever arm and run it landed in:
+  `job:<slug> / <os>`, `task:<slug> / <os>/<task>[#<step>]`,
+  `crates:<slug> / <os>/<task>[#<step>]` and `lane:<slug> / <os>/<leaf>`
+  (counted per repetition). Five repetitions in one run are five values,
+  and a top-up attempt adds to its arm. Gate jobs give no figure. Two slugs
+  or two OS labels are never one figure.
   `--json` prints the versioned comparison document instead.
 - **Failure attribution with signatures.** A failed job's record names:
   - the failing step

@@ -57,11 +57,14 @@ class CratesFigure:
 @dataclass(frozen=True, slots=True)
 class LaneFigure:
     leaf: str
+    repetitions_of: str | None = None
     unit: ClassVar[FigureUnit] = FigureUnit.TESTS
 
     @override
     def __str__(self) -> str:
-        return f"lane:{self.leaf}"
+        if self.repetitions_of is None:
+            return f"lane:{self.leaf}"
+        return f"lane:{self.repetitions_of}/{self.leaf}"
 
 
 @dataclass(frozen=True, slots=True)

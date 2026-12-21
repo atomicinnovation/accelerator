@@ -15,6 +15,10 @@ from tasks.shared.ci_timing.errors import (
     UnknownFigureError,
 )
 from tasks.shared.ci_timing.exact_arithmetic import exactly, median
+from tasks.shared.ci_timing.experiment_jobs import (
+    is_experiment_gate,
+    repetition_figure,
+)
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     CriticalPathFigure,
@@ -235,6 +239,37 @@ class _ArmFigures:
         return self.values.get(figure, [])
 
 
+def _figure_job(job: JobRecord) -> str:
+    return repetition_figure(job.name) or job.name
+
+
+def _compared_jobs(record: CiRunRecord) -> Iterator[JobRecord]:
+    return (job for job in record.jobs if not is_experiment_gate(job.name))
+
+
+@dataclass(frozen=True, slots=True)
+class _LaneSample:
+    repetitions_of: str | None
+    jobs: tuple[JobRecord, ...]
+
+    def figure(self, leaf: str) -> LaneFigure:
+        return LaneFigure(leaf, self.repetitions_of)
+
+
+def _lane_samples(run: _ComparedRun) -> Iterator[_LaneSample]:
+    yield _LaneSample(
+        None,
+        tuple(
+            job
+            for job in run.admitted_jobs
+            if repetition_figure(job.name) is None
+        ),
+    )
+    for job in run.admitted_jobs:
+        if (repetitions_of := repetition_figure(job.name)) is not None:
+            yield _LaneSample(repetitions_of, (job,))
+
+
 def _reported[T](reading: Reading[tuple[T, ...]]) -> tuple[T, ...]:
     return reading.value if isinstance(reading, Reported) else ()
 
@@ -249,35 +284,34 @@ def _a_task_failed(job: JobRecord) -> bool:
 class _FiguresSeen:
     task_steps: Mapping[tuple[str, str], frozenset[str]]
     lane_jobs: Mapping[str, frozenset[str]]
-    leaves: tuple[str, ...]
+    leaves: Mapping[str | None, tuple[str, ...]]
 
     @classmethod
     def across(cls, stratum: Stratum, runs: Sequence[_ComparedRun]) -> Self:
         task_steps: dict[tuple[str, str], set[str]] = {}
         lane_jobs: dict[str, set[str]] = {}
+        leaves: dict[str | None, set[str]] = {}
         for run in runs:
             for job in run.admitted_jobs:
                 for task in _reported(job.tasks):
-                    task_steps.setdefault((job.name, task.name), set()).add(
-                        task.step
+                    task_steps.setdefault(
+                        (_figure_job(job), task.name), set()
+                    ).add(task.step)
+                for lane in _reported(job.lanes):
+                    leaves.setdefault(repetition_figure(job.name), set()).add(
+                        lane.leaf
                     )
-            for job in run.record.jobs:
-                if stratum.holds(job):
+            for job in _compared_jobs(run.record):
+                if stratum.holds(job) and repetition_figure(job.name) is None:
                     for lane in _reported(job.lanes):
                         lane_jobs.setdefault(lane.leaf, set()).add(job.name)
         return cls(
             {key: frozenset(steps) for key, steps in task_steps.items()},
             {leaf: frozenset(jobs) for leaf, jobs in lane_jobs.items()},
-            tuple(
-                sorted(
-                    {
-                        lane.leaf
-                        for run in runs
-                        for job in run.admitted_jobs
-                        for lane in _reported(job.lanes)
-                    }
-                )
-            ),
+            {
+                repetitions_of: tuple(sorted(each))
+                for repetitions_of, each in leaves.items()
+            },
         )
 
     def task_figures(
@@ -358,7 +392,7 @@ class _Comparing:
         return compared
 
     def _admitted(self, arm: Arm, record: CiRunRecord) -> Iterator[JobRecord]:
-        for job in record.jobs:
+        for job in _compared_jobs(record):
             if not self.stratum.holds(job):
                 continue
             if reason := self.stratum.reason_to_leave_out(job):
@@ -366,7 +400,7 @@ class _Comparing:
                     arm,
                     record,
                     reason,
-                    figure=JobFigure(job.name),
+                    figure=JobFigure(_figure_job(job)),
                     job=job.name,
                 )
             else:
@@ -406,36 +440,41 @@ class _Comparing:
         job: JobRecord,
         seen: _FiguresSeen,
     ) -> None:
+        named = _figure_job(job)
         if isinstance(job.execution_seconds, Reported):
-            figures.add(
-                JobFigure(job.name), exactly(job.execution_seconds.value)
-            )
+            figures.add(JobFigure(named), exactly(job.execution_seconds.value))
         else:
             self._not_reported(
-                run, JobFigure(job.name), job, job.execution_seconds
+                run, JobFigure(named), job, job.execution_seconds
             )
         if isinstance(job.tasks, NotReported):
-            for figure in seen.task_figures_of(job.name):
+            for figure in seen.task_figures_of(named):
                 self._not_reported(run, figure, job, job.tasks)
             return
         for task in job.tasks.value:
-            timing, crates = seen.task_figures(job.name, task.name, task.step)
+            timing, crates = seen.task_figures(named, task.name, task.step)
             if isinstance(task.finished_in_seconds, Reported):
                 figures.add(timing, exactly(task.finished_in_seconds.value))
             else:
                 self._not_reported(run, timing, job, task.finished_in_seconds)
             figures.add(crates, exactly(task.third_party_crates))
         figures.lanes_ran.update(
-            LaneFigure(lane.leaf) for lane in _reported(job.lanes)
+            LaneFigure(lane.leaf, repetition_figure(job.name))
+            for lane in _reported(job.lanes)
         )
 
     def lane_count(
-        self, run: _ComparedRun, leaf: str, seen: _FiguresSeen
+        self,
+        run: _ComparedRun,
+        sample: _LaneSample,
+        leaf: str,
+        seen: _FiguresSeen,
     ) -> Fraction | None:
-        figure = LaneFigure(leaf)
+        figure = sample.figure(leaf)
         for job in run.record.jobs:
             if (
-                job.name in seen.lane_jobs[leaf]
+                sample.repetitions_of is None
+                and job.name in seen.lane_jobs[leaf]
                 and self.stratum.holds(job)
                 and (reason := self.stratum.reason_to_leave_out(job))
             ):
@@ -443,10 +482,10 @@ class _Comparing:
                     run.arm, run.record, reason, figure=figure, job=job.name
                 )
                 return None
-        if not run.admitted_jobs:
+        if not sample.jobs:
             return None
         total = 0
-        for job in run.admitted_jobs:
+        for job in sample.jobs:
             if isinstance(job.lanes, NotReported):
                 self._not_reported(run, figure, job, job.lanes)
                 return None
@@ -477,9 +516,11 @@ def _gather(
     for run in runs:
         for job in run.admitted_jobs:
             comparing.add_job_figures(figures, run, job, seen)
-        for leaf in seen.leaves:
-            if (count := comparing.lane_count(run, leaf, seen)) is not None:
-                figures.add(LaneFigure(leaf), count)
+        for sample in _lane_samples(run):
+            for leaf in seen.leaves.get(sample.repetitions_of, ()):
+                count = comparing.lane_count(run, sample, leaf, seen)
+                if count is not None:
+                    figures.add(sample.figure(leaf), count)
         if comparing.stratum.os is OperatingSystem.MACOS:
             seconds = comparing.critical_path_seconds(run)
             if seconds is not None:
@@ -518,9 +559,9 @@ def _figures_under_test_present(
         if isinstance(figure, JobFigure | TaskFigure | CriticalPathFigure)
     }
     present.update(
-        str(JobFigure(job.name))
+        str(JobFigure(_figure_job(job)))
         for record in records
-        for job in record.jobs
+        for job in _compared_jobs(record)
         if stratum.holds(job)
     )
     if stratum.os is OperatingSystem.MACOS:
@@ -628,7 +669,7 @@ def _failing_tasks(
     return tuple(
         FailingTask(run=_reference(record), job=job.name, task=task.name)
         for record in records
-        for job in record.jobs
+        for job in _compared_jobs(record)
         for task in _reported(job.tasks)
         if task.outcome is TaskOutcome.FAILED
     )

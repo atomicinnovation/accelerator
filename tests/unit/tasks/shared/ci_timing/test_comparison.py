@@ -1460,3 +1460,391 @@ class TestTheComparisonDocument:
 
     def test_it_carries_schema_version_1(self):
         assert json.loads(EXAMPLE.read_text())["schema_version"] == 1
+
+
+SLUG = "release-guard"
+UBUNTU_LABEL = "ubuntu-latest"
+MACOS_LABEL = "macos-latest"
+EXPERIMENT_STRATA = [
+    pytest.param(UBUNTU, UBUNTU_LABEL, OperatingSystem.UBUNTU, id="ubuntu"),
+    pytest.param(MACOS_ON_3, MACOS_LABEL, OperatingSystem.MACOS, id="macos"),
+]
+
+
+def _repetition_name(
+    arm: Arm, label: str, repetition: int, slug: str = SLUG
+) -> str:
+    return f"{slug} / {arm} / {label} / rep {repetition}"
+
+
+def _gate_name(arm: Arm, attempt: int) -> str:
+    return f"{SLUG} / {arm} / gate / attempt {attempt}"
+
+
+def _experiment_run(
+    run_id: int,
+    arm: Arm,
+    seconds: Sequence[float],
+    *,
+    label: str = UBUNTU_LABEL,
+    os: OperatingSystem = OperatingSystem.UBUNTU,
+    first_repetition: int = 1,
+    attempt: int = 1,
+    slug: str = SLUG,
+    gate: JobRecord | None = None,
+    **job_fields,
+) -> CiRunRecord:
+    return run_record(
+        run_id,
+        gate
+        or job_record(
+            _gate_name(arm, attempt), seconds=5.0, os=OperatingSystem.UBUNTU
+        ),
+        *(
+            job_record(
+                _repetition_name(arm, label, first_repetition + offset, slug),
+                seconds=each,
+                os=os,
+                **job_fields,
+            )
+            for offset, each in enumerate(seconds)
+        ),
+    )
+
+
+class TestExperimentRuns:
+    @pytest.mark.parametrize(("stratum", "label", "os"), EXPERIMENT_STRATA)
+    def test_every_repetition_is_one_value_of_its_slug_on_its_os(
+        self, stratum, label, os
+    ):
+        figure = f"job:{SLUG} / {label}"
+
+        comparison = _compare(
+            [
+                _experiment_run(
+                    100, Arm.BASELINE, [50, 10, 30, 40, 20], label=label, os=os
+                )
+            ],
+            [
+                _experiment_run(
+                    200, Arm.CANDIDATE, [9, 8, 7, 6, 5], label=label, os=os
+                )
+            ],
+            figure,
+            stratum=stratum,
+        )
+
+        assert _spread(comparison, figure, Arm.BASELINE) == Spread(
+            median=30.0, minimum=10.0, maximum=50.0, values=5
+        )
+        assert _spread(comparison, figure, Arm.CANDIDATE) == Spread(
+            median=7.0, minimum=5.0, maximum=9.0, values=5
+        )
+        assert comparison.left_out == ()
+        assert comparison.verdict is Verdict.ACCEPTED
+
+    @pytest.mark.parametrize(("stratum", "label", "os"), EXPERIMENT_STRATA)
+    def test_a_top_up_adds_its_repetitions_to_its_arm(self, stratum, label, os):
+        figure = f"job:{SLUG} / {label}"
+        baseline = [
+            _experiment_run(100, Arm.BASELINE, [60] * 4, label=label, os=os),
+            _experiment_run(
+                101,
+                Arm.BASELINE,
+                [60],
+                label=label,
+                os=os,
+                first_repetition=5,
+                attempt=2,
+            ),
+        ]
+
+        comparison = _compare(
+            baseline,
+            [_experiment_run(200, Arm.CANDIDATE, [60] * 5, label=label, os=os)],
+            figure,
+            stratum=stratum,
+        )
+
+        spread = _spread(comparison, figure, Arm.BASELINE)
+        assert spread is not None
+        assert spread.values == 5
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    def test_an_arm_of_four_landed_repetitions_is_too_few(self):
+        comparison = _compare(
+            [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+            [_experiment_run(200, Arm.CANDIDATE, [60] * 4)],
+            f"job:{SLUG} / {UBUNTU_LABEL}",
+            stratum=UBUNTU,
+        )
+
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+
+    @pytest.mark.parametrize(("stratum", "label", "os"), EXPERIMENT_STRATA)
+    def test_a_repetitions_tasks_are_figures_of_its_slug_on_its_os(
+        self, stratum, label, os
+    ):
+        def arm(run_id: int, which: Arm) -> CiRunRecord:
+            return _experiment_run(
+                run_id,
+                which,
+                [60] * 5,
+                label=label,
+                os=os,
+                tasks=[task_record("build:cli:dev", seconds=12.5, crates=40)],
+            )
+
+        timing = f"task:{SLUG} / {label}/build:cli:dev"
+
+        comparison = _compare(
+            [arm(100, Arm.BASELINE)],
+            [arm(200, Arm.CANDIDATE)],
+            timing,
+            stratum=stratum,
+        )
+
+        assert _spread(comparison, timing, Arm.BASELINE) == Spread(
+            median=12.5, minimum=12.5, maximum=12.5, values=5
+        )
+        crates = _spread(
+            comparison, f"crates:{SLUG} / {label}/build:cli:dev", Arm.CANDIDATE
+        )
+        assert crates is not None
+        assert crates.values == 5
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    @pytest.mark.parametrize(("stratum", "label", "os"), EXPERIMENT_STRATA)
+    def test_each_repetition_counts_its_own_lane(self, stratum, label, os):
+        def arm(run_id: int, which: Arm, count: int) -> CiRunRecord:
+            return _experiment_run(
+                run_id,
+                which,
+                [60] * 5,
+                label=label,
+                os=os,
+                lanes=[lane_record(LANE, count)],
+            )
+
+        lane = f"lane:{SLUG} / {label}/{LANE}"
+
+        comparison = _compare(
+            [arm(100, Arm.BASELINE, 100)],
+            [arm(200, Arm.CANDIDATE, 99)],
+            f"job:{SLUG} / {label}",
+            stratum=stratum,
+        )
+
+        assert _spread(comparison, lane, Arm.BASELINE) == Spread(
+            median=100.0, minimum=100.0, maximum=100.0, values=5
+        )
+        assert comparison.regressions == (
+            Regression(
+                figure=lane,
+                kind=RegressionKind.LOWEST_COUNT_FELL,
+                baseline=100.0,
+                candidate=99.0,
+            ),
+        )
+        assert comparison.verdict is Verdict.REJECTED
+
+    def test_a_repetition_without_the_lane_counts_zero(self):
+        lane = f"lane:{SLUG} / {UBUNTU_LABEL}/{LANE}"
+        baseline = _experiment_run(
+            100, Arm.BASELINE, [60] * 5, lanes=[lane_record(LANE, 100)]
+        )
+        candidate = _experiment_run(200, Arm.CANDIDATE, [60] * 5)
+
+        comparison = _compare(
+            [baseline],
+            [candidate],
+            f"job:{SLUG} / {UBUNTU_LABEL}",
+            stratum=UBUNTU,
+        )
+
+        assert comparison.regressions == (
+            Regression(
+                figure=lane,
+                kind=RegressionKind.ABSENT_FROM_THE_CANDIDATE,
+                baseline=100.0,
+                candidate=0.0,
+            ),
+        )
+
+    def test_gate_jobs_give_no_figure_and_are_never_left_out(self):
+        failing_gate = job_record(
+            _gate_name(Arm.CANDIDATE, 1),
+            os=OperatingSystem.UBUNTU,
+            conclusion=JobConclusion.FAILURE,
+            tasks=[task_record("gate", outcome=TaskOutcome.FAILED)],
+        )
+
+        comparison = _compare(
+            [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+            [_experiment_run(200, Arm.CANDIDATE, [60] * 5, gate=failing_gate)],
+            f"job:{SLUG} / {UBUNTU_LABEL}",
+            stratum=UBUNTU,
+        )
+
+        assert not [s.figure for s in comparison.spreads if "gate" in s.figure]
+        assert comparison.left_out == ()
+        assert comparison.failing_candidate_tasks == ()
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    def test_a_gate_job_is_no_figure_under_test(self):
+        with pytest.raises(UnknownFigureError):
+            _compare(
+                [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+                [_experiment_run(200, Arm.CANDIDATE, [60] * 5)],
+                f"job:{_gate_name(Arm.BASELINE, 1)}",
+                stratum=UBUNTU,
+            )
+
+    def test_two_slugs_are_never_one_figure(self):
+        comparison = _compare(
+            [
+                _experiment_run(100, Arm.BASELINE, [60] * 3),
+                _experiment_run(101, Arm.BASELINE, [60] * 2, slug="other"),
+            ],
+            [
+                _experiment_run(200, Arm.CANDIDATE, [60] * 3),
+                _experiment_run(201, Arm.CANDIDATE, [60] * 2, slug="other"),
+            ],
+            f"job:{SLUG} / {UBUNTU_LABEL}",
+            stratum=UBUNTU,
+        )
+
+        jobs = {
+            s.figure: s.baseline
+            for s in comparison.spreads
+            if s.figure.startswith("job:")
+        }
+        assert {figure: spread.values for figure, spread in jobs.items()} == {
+            f"job:{SLUG} / {UBUNTU_LABEL}": 3,
+            f"job:other / {UBUNTU_LABEL}": 2,
+        }
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+
+    def test_two_oses_are_never_one_figure(self):
+        def arm(run_id: int, which: Arm) -> list:
+            return [
+                _experiment_run(
+                    run_id,
+                    which,
+                    [60] * 3,
+                    label=MACOS_LABEL,
+                    os=OperatingSystem.MACOS,
+                ),
+                _experiment_run(
+                    run_id + 1,
+                    which,
+                    [60] * 2,
+                    label="macos-15",
+                    os=OperatingSystem.MACOS,
+                ),
+            ]
+
+        comparison = _compare(
+            arm(100, Arm.BASELINE),
+            arm(200, Arm.CANDIDATE),
+            f"job:{SLUG} / {MACOS_LABEL}",
+        )
+
+        jobs = {
+            s.figure: s.baseline
+            for s in comparison.spreads
+            if s.figure.startswith("job:")
+        }
+        assert {figure: spread.values for figure, spread in jobs.items()} == {
+            f"job:{SLUG} / {MACOS_LABEL}": 3,
+            f"job:{SLUG} / macos-15": 2,
+        }
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+
+    def test_a_failed_task_in_a_candidate_repetition_rejects(self):
+        failing = _experiment_run(
+            200,
+            Arm.CANDIDATE,
+            [5] * 5,
+            tasks=[task_record("test:integration", outcome=TaskOutcome.FAILED)],
+        )
+
+        comparison = _compare(
+            [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+            [failing],
+            f"job:{SLUG} / {UBUNTU_LABEL}",
+            stratum=UBUNTU,
+        )
+
+        assert comparison.failing_candidate_tasks == tuple(
+            FailingTask(
+                run="200/1",
+                job=_repetition_name(Arm.CANDIDATE, UBUNTU_LABEL, repetition),
+                task="test:integration",
+            )
+            for repetition in range(1, 6)
+        )
+        assert comparison.verdict is Verdict.REJECTED
+
+    def test_a_repetition_off_the_cpu_count_is_left_out_of_its_figure(self):
+        figure = f"job:{SLUG} / {MACOS_LABEL}"
+        off_the_count = job_record(
+            _repetition_name(Arm.BASELINE, MACOS_LABEL, 6), cpus=4
+        )
+        baseline = _experiment_run(
+            100,
+            Arm.BASELINE,
+            [60] * 5,
+            label=MACOS_LABEL,
+            os=OperatingSystem.MACOS,
+        )
+        baseline = baseline.model_copy(
+            update={"jobs": (*baseline.jobs, off_the_count)}
+        )
+
+        comparison = _compare(
+            [baseline],
+            [
+                _experiment_run(
+                    200,
+                    Arm.CANDIDATE,
+                    [60] * 5,
+                    label=MACOS_LABEL,
+                    os=OperatingSystem.MACOS,
+                )
+            ],
+            figure,
+        )
+
+        assert comparison.left_out == (
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="100/1",
+                figure=figure,
+                job=_repetition_name(Arm.BASELINE, MACOS_LABEL, 6),
+                reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            ),
+        )
+        spread = _spread(comparison, figure, Arm.BASELINE)
+        assert spread is not None
+        assert spread.values == 5
+
+    def test_a_slower_candidate_regresses_its_experiment_figure(self):
+        figure = f"job:{SLUG} / {UBUNTU_LABEL}"
+
+        comparison = _compare(
+            [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+            [_experiment_run(200, Arm.CANDIDATE, [70] * 5)],
+            figure,
+            stratum=UBUNTU,
+        )
+
+        assert comparison.regressions == (
+            Regression(
+                figure=figure,
+                kind=RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
+                baseline=60.0,
+                candidate=70.0,
+            ),
+        )
+        assert comparison.verdict is Verdict.REJECTED

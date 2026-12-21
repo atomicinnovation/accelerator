@@ -1124,8 +1124,20 @@ figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
 is reported per arm as its median, minimum and maximum, computed exactly from
 the decimals the logs print.
 
-The decision rule. A run counts towards an arm when it gives a value of the
-figure under test; an arm of fewer than 5 counted runs gives **too few runs**
+An experiment run names each repetition of its job under test
+`<slug> / <arm> / <os> / rep <n>` and its gate job
+`<slug> / <arm> / gate / attempt <n>`. Every repetition is one value of the
+figures of `<slug> / <os>`, whichever arm and run it landed in:
+`job:<slug> / <os>`, `task:<slug> / <os>/<task>[#<step>]`,
+`crates:<slug> / <os>/<task>[#<step>]` and `lane:<slug> / <os>/<leaf>`, the
+lane counted per repetition rather than summed over the run. So five repetitions in one run are five values, and a
+top-up attempt's repetitions add to its arm. Two slugs or two OS labels are
+never one figure. Gate jobs give no figure, are never left out and fail no
+candidate.
+
+The decision rule. A run, or in an experiment a repetition, counts towards an
+arm when it gives a value of the figure under test; an arm of fewer than 5
+counted runs gives **too few runs**
 and nothing is judged. Otherwise every figure with at least 5 values in each
 arm is judged, and one with fewer is listed as not judged. A job or the
 critical path regresses when the candidate median is above the baseline
