@@ -2802,7 +2802,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D47: A gate that did not run leaves its path but not its wall
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D88
 - **Alternatives**: report neither; take the skipped job's `completed_at`
 - **Why**: a skipped job's `completed_at` is when GitHub skipped it, not when
   checks passed; the jobs that ran before it still form a path.
@@ -3600,3 +3600,45 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_task_without_its_finished_in_line_is_listed_as_left_out`,
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestValuesNotReported::test_a_lane_count_not_reported_is_listed_as_left_out`,
   `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_a_value_not_reported_says_why`
+
+### D88: A critical path is reported only when its last job ran and every job on it succeeded
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; supersedes D47
+- **Alternatives**:
+  - D47's rule, reporting the jobs that ran before a gate that did not
+  - leave the path out in the comparison when a path job did not complete
+    (cancelled, timed out), admitting failed ones
+- **Why**: a path through a job cancelled midway, or a run cut short by a
+  failure outside any mise task (checkout, setup, a lost runner), is
+  truncated and shorter; with no failed task nothing rejected it, so broken
+  candidate runs pulled the median down and could be accepted. A job that
+  concluded `failure` stopped early too, so success is required, not just
+  completion; the gate runs `if: always()` and fails when a need did, so
+  a gate that succeeded vouches for the jobs behind it. Carried-over jobs
+  are not on the path and are not judged. The path is `not reported`,
+  `the path's last job did not run` or `a job on the path did not
+  succeed`, and the comparison lists the run's path as left out with that
+  reason. The walls are unchanged: they are read off the gate's and the
+  prerelease's own times.
+- **Cost**: a red run, baseline or candidate, gives no critical path.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  - `def reported_path(self, to: ApiJob) -> Reading[CriticalPath]:`
+  - `if any(job.job.conclusion != _SUCCESS for job in on_path):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_gate_that_never_ran_has_neither_a_path_nor_a_wall`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_path_through_a_job_that_did_not_succeed_is_not_reported`
+
+### D89: A main run's wall to the gate is not reported when no job the prerelease needs finished
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: the attempt's start, as before, giving a measured 0
+- **Why**: with no finish time among the prerelease's needs there is no
+  instant at which the gate was done; a 0 would read as a measured wall.
+- **Cost**: none known; every reference run has a need that finished, and
+  the offline accuracy check stayed 140/140.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  `NotReported(reason=NotReportedReason.NO_GATE_JOB_FINISHED),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestAMainRun::test_a_gate_none_of_whose_jobs_finished_has_no_wall`

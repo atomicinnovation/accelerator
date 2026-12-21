@@ -378,6 +378,18 @@ class TestAMainRun:
             )
         )
 
+    def test_a_gate_none_of_whose_jobs_finished_has_no_wall(self):
+        jobs = [
+            _skipped(1, "Check cli", 0),
+            _skipped(2, "Assemble vendored runtime", 0),
+            _skipped(3, "CI passed", 0),
+            _job(4, "Create prerelease", created=1, started=2, completed=9),
+        ]
+
+        assert self._record(jobs).wall_to_gate_seconds == NotReported(
+            reason=NotReportedReason.NO_GATE_JOB_FINISHED
+        )
+
     def test_a_carried_over_prerelease_has_no_path_of_its_own(self):
         jobs = [
             _job(
@@ -463,7 +475,9 @@ jobs:
     )
 
 
-def test_a_gate_that_never_ran_has_a_path_but_no_wall():
+def test_a_gate_that_never_ran_has_neither_a_path_nor_a_wall():
+    did_not_run = NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN)
+
     record = critical_path_record(
         _graph(
             PULL_REQUEST,
@@ -476,18 +490,53 @@ def test_a_gate_that_never_ran_has_a_path_but_no_wall():
         _attempt(event="pull_request"),
     )
 
+    assert record == PullRequestCriticalPath(
+        path=did_not_run, wall_to_ci_passed_seconds=did_not_run
+    )
+
+
+@pytest.mark.parametrize(
+    ("integration", "gate"),
+    [
+        ("cancelled", "failure"),
+        ("success", "failure"),
+        ("timed_out", "success"),
+    ],
+    ids=["a path job cancelled", "the gate failed", "a path job timed out"],
+)
+def test_a_path_through_a_job_that_did_not_succeed_is_not_reported(
+    integration, gate
+):
+    record = critical_path_record(
+        _graph(
+            PULL_REQUEST,
+            [
+                _job(1, "Run unit tests", started=1, completed=11),
+                _job(
+                    2,
+                    "Run integration tests",
+                    started=2,
+                    completed=32,
+                    conclusion=integration,
+                ),
+                _job(
+                    3,
+                    "CI passed",
+                    created=32,
+                    started=33,
+                    completed=34,
+                    conclusion=gate,
+                ),
+            ],
+        ),
+        _attempt(event="pull_request"),
+    )
+
     assert isinstance(record, PullRequestCriticalPath)
-    assert record.wall_to_ci_passed_seconds == NotReported(
-        reason=NotReportedReason.TARGET_DID_NOT_RUN
+    assert record.path == NotReported(
+        reason=NotReportedReason.PATH_JOB_DID_NOT_SUCCEED
     )
-    assert record.path == Reported(
-        value=CriticalPath(
-            jobs=("Run integration tests",),
-            execution_seconds=30 * 60,
-            runner_queue_seconds=2 * 60,
-            lock_wait_seconds=0,
-        )
-    )
+    assert record.wall_to_ci_passed_seconds == Reported(value=34 * 60)
 
 
 def test_another_workflow_in_which_no_job_ran_has_no_path():

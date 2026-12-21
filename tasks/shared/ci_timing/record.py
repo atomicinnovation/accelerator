@@ -45,6 +45,8 @@ class NotReportedReason(StrEnum):
         "the path's last job was carried over from an earlier attempt"
     )
     TARGET_DID_NOT_RUN = "the path's last job did not run"
+    PATH_JOB_DID_NOT_SUCCEED = "a job on the path did not succeed"
+    NO_GATE_JOB_FINISHED = "no job the prerelease needs finished"
     PRERELEASE_DID_NOT_SUCCEED = "the prerelease job did not succeed"
     NO_JOB_RAN = "no job ran in the attempt"
     NO_CACHE_STEP = "the job's log shows no rust-cache restore or save"

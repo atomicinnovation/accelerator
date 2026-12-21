@@ -1092,7 +1092,9 @@ stratum's OS is left out when it did not complete or, in a `macos` stratum,
 ran at another CPU count or with no reported CPU count. A run's critical path
 is compared only in a `macos` stratum, admitted when every `macos` job on it
 that ran did so at the stratum's CPU count, and arms mixing pull-request and
-`main` critical paths are refused. `--qualifying-only` leaves out every run
+`main` critical paths are refused. The record reports a critical path only
+when its last job ran in the attempt and every job on it succeeded, so a run
+cut short by a cancelled or failed job gives no path. `--qualifying-only` leaves out every run
 that does not qualify. Every left-out run, job, critical path or value is
 listed with its run and reason: a value the record does not report (a job's
 time, a task's `Finished in` time, a lane's count, or the tasks and lanes of

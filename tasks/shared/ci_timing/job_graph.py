@@ -22,6 +22,12 @@ from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE, Workflow
 PRERELEASE_JOB = "prerelease"
 _PULL_REQUEST = "pull_request"
 _PUSH = "push"
+_SUCCESS = "success"
+_TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
+_TARGET_DID_NOT_RUN = NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN)
+_PATH_JOB_DID_NOT_SUCCEED = NotReported(
+    reason=NotReportedReason.PATH_JOB_DID_NOT_SUCCEED
+)
 
 
 def _seconds(start: datetime | None, end: datetime | None) -> float:
@@ -153,12 +159,26 @@ class JobGraph:
             (*longest.jobs, graph_job),
         )
 
-    def critical_path(self, to: ApiJob) -> CriticalPath:
-        on_path = tuple(
+    def _on_path_to(self, to: ApiJob) -> tuple[_GraphJob, ...]:
+        return tuple(
             graph_job
             for graph_job in self._longest_chain_to(self._graph_job(to)).jobs
             if graph_job.ran_in_attempt
         )
+
+    def critical_path(self, to: ApiJob) -> CriticalPath:
+        return self._path_of(self._on_path_to(to))
+
+    def reported_path(self, to: ApiJob) -> Reading[CriticalPath]:
+        if not self._graph_job(to).ran_in_attempt:
+            return _TARGET_DID_NOT_RUN
+        on_path = self._on_path_to(to)
+        if any(job.job.conclusion != _SUCCESS for job in on_path):
+            return _PATH_JOB_DID_NOT_SUCCEED
+        return Reported(value=self._path_of(on_path))
+
+    @staticmethod
+    def _path_of(on_path: Sequence[_GraphJob]) -> CriticalPath:
         return CriticalPath(
             jobs=tuple(graph_job.job.name for graph_job in on_path),
             execution_seconds=sum(job.execution_seconds for job in on_path),
@@ -167,9 +187,6 @@ class JobGraph:
             ),
             lock_wait_seconds=sum(job.lock_wait_seconds for job in on_path),
         )
-
-
-_TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,10 +221,9 @@ def _pull_request_path(
             wall_to_ci_passed_seconds=_TARGET_CARRIED_OVER,
         )
     return PullRequestCriticalPath(
-        path=Reported(value=graph.critical_path(to=gate)),
+        path=graph.reported_path(to=gate),
         wall_to_ci_passed_seconds=walls.to(
-            walls.finished(gate),
-            NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN),
+            walls.finished(gate), _TARGET_DID_NOT_RUN
         ),
     )
 
@@ -227,15 +243,16 @@ def _main_path(
             for need in graph.needs_of(prerelease)
             if (finished := walls.finished(need)) is not None
         ),
-        default=walls.start,
+        default=None,
     )
     published = (
-        prerelease.completed_at if prerelease.conclusion == "success" else None
+        prerelease.completed_at if prerelease.conclusion == _SUCCESS else None
     )
     return MainCriticalPath(
-        path=Reported(value=graph.critical_path(to=prerelease)),
-        wall_to_gate_seconds=Reported(
-            value=(gate_done - walls.start).total_seconds()
+        path=graph.reported_path(to=prerelease),
+        wall_to_gate_seconds=walls.to(
+            gate_done,
+            NotReported(reason=NotReportedReason.NO_GATE_JOB_FINISHED),
         ),
         wall_to_prerelease_seconds=walls.to(
             published,
@@ -260,6 +277,4 @@ def critical_path_record(
         return WorkflowCriticalPath(
             path=NotReported(reason=NotReportedReason.NO_JOB_RAN)
         )
-    return WorkflowCriticalPath(
-        path=Reported(value=graph.critical_path(to=last))
-    )
+    return WorkflowCriticalPath(path=graph.reported_path(to=last))
