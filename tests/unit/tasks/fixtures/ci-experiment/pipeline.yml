@@ -1,0 +1,56 @@
+name: Main
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check-build-system:
+    name: Check the build system
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@1111111111111111111111111111111111111111
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        uses: jdx/mise-action@2222222222222222222222222222222222222222
+        with:
+          cache: true
+      - name: Check
+        run: mise run build-system:check
+
+  prerelease:
+    name: Publish a prerelease
+    needs: check-build-system
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@1111111111111111111111111111111111111111
+      - name: Publish
+        run: mise run prerelease
+
+  approve-release:
+    name: Approve the release
+    needs: prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo approved
+
+  build-docs:
+    name: Build the docs
+    needs: [approve-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: mise run docs:build

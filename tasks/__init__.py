@@ -24,6 +24,7 @@ from . import (
 )
 from . import eval as eval_
 from . import format as format_  # `format` shadows a builtin; alias the import
+from .ci_experiment import commands as ci_experiment_commands
 from .vendor import commands as vendor_commands
 
 ns = Collection()
@@ -74,6 +75,9 @@ ns.add_collection(Collection.from_module(pup))
 ns.add_collection(Collection.from_module(test))
 ns.add_collection(Collection.from_module(version))
 ns.add_collection(Collection.from_module(eval_, name="eval"))
+ns.add_collection(
+    Collection.from_module(ci_experiment_commands, name="ci-experiment")
+)
 
 ns_vendor = Collection("vendor")
 ns_vendor.add_task(vendor_commands.check_trust_anchors)

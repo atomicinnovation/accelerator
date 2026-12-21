@@ -1,0 +1,484 @@
+"""A simulated repository, GitHub and clock for driving the push command."""
+
+import copy
+import dataclasses
+import json
+import re
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from tasks.ci_experiment.actions_state import GhActions
+from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
+from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.cache_quota import GhExperimentCaches
+from tasks.ci_experiment.gate_job import gate_job_name
+from tasks.ci_experiment.generator import cache_policy_of
+from tasks.ci_experiment.gh import gh_failure
+from tasks.ci_experiment.github_repository import GitHubRepository
+from tasks.ci_experiment.harness import running_harness
+from tasks.ci_experiment.history import (
+    ExperimentRecord,
+    PushedAttempt,
+    PushedAttempts,
+)
+from tasks.ci_experiment.publish_policy import GhPublishPolicy
+from tasks.ci_experiment.push import ExperimentPorts
+from tasks.ci_experiment.run_plan import (
+    EXPERIMENT_WORKFLOW_PATH,
+    ExperimentRunPlan,
+)
+from tasks.ci_experiment.runs import RunTracker
+from tasks.ci_experiment.vcs import (
+    HARNESS_DIRECTORY,
+    AttemptCommit,
+    PartialPushError,
+    RemoteUnreachableError,
+    RevisionUnresolvableError,
+)
+from tasks.ci_experiment.workflow import Workflow
+from tasks.shared.clock import Clock
+from tests.unit.tasks.ci_experiment.actions_api import (
+    REPOSITORY,
+    FakeActionsApi,
+    experiment_run_record,
+    job_record,
+    stamp,
+)
+from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+REPETITION_DURATION = timedelta(minutes=10)
+REPO_ROOT = Path(__file__).resolve().parents[4]
+PIPELINE_PATH = ".github/workflows/main.yml"
+MAIN_TEXT = (REPO_ROOT / PIPELINE_PATH).read_text()
+GITHUB_REPOSITORY = GitHubRepository("atomicinnovation", "accelerator")
+MARKER_STEP = {"name": "Mark the candidate", "run": "echo candidate"}
+PUBLISH = f"repos/{REPOSITORY}/environments/publish"
+PUBLISH_POLICIES = f"{PUBLISH}/deployment-branch-policies"
+MAIN_ONLY_ENVIRONMENT = {
+    "name": "publish",
+    "deployment_branch_policy": {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    },
+}
+SINGLE_RUN = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)")
+MAIN_ONLY_POLICIES = {
+    "total_count": 1,
+    "branch_policies": [{"id": 1, "name": "main", "type": "branch"}],
+}
+
+
+def candidate_pipeline() -> str:
+    pipeline = Workflow.load(MAIN_TEXT)
+    document = copy.deepcopy(pipeline.document)
+    document["jobs"]["check-cli"]["steps"].append(dict(MARKER_STEP))
+    return Workflow(document).dump()
+
+
+class FakeTime:
+    def __init__(self, start: datetime = NOW) -> None:
+        self.moment = start
+        self.sleeps: list[float] = []
+        self.on_sleep: list[Callable[[], None]] = []
+
+    def now(self) -> datetime:
+        return self.moment
+
+    def monotonic(self) -> float:
+        return (self.moment - NOW).total_seconds()
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.moment += timedelta(seconds=seconds)
+        for hook in list(self.on_sleep):
+            hook()
+
+    def clock(self) -> Clock:
+        return Clock(sleep=self.sleep, now=self.monotonic)
+
+
+@dataclasses.dataclass
+class Commit:
+    files: dict[str, str]
+    parent: str | None
+
+
+def harness_files() -> dict[str, str]:
+    return {
+        f"{HARNESS_DIRECTORY}/{name}": text
+        for name, text in running_harness().items()
+    }
+
+
+class FakeRepository:
+    def __init__(self, time: FakeTime) -> None:
+        self.time = time
+        self.commits: dict[str, Commit] = {}
+        self.names: dict[str, str] = {}
+        self.remote: dict[str, PushedAttempt] = {}
+        self.pushes: list[list[AttemptCommit]] = []
+        self.rejecting: set[Arm] = set()
+        self.origin_hangs = False
+        self.on_push: list[Callable[[AttemptCommit, str], None]] = []
+        self.workflows_by_commit: dict[str, str] = {}
+        base_files = {
+            PIPELINE_PATH: MAIN_TEXT,
+            "src/code.txt": "original\n",
+            "pyproject.toml": "[project]\n",
+            "uv.lock": "lock\n",
+            **harness_files(),
+        }
+        self.add("old-main", base_files, None)
+        self.add("base", base_files, "old-main")
+        self.names["main@origin"] = "base"
+        self.add(
+            "candidate",
+            base_files
+            | {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"},
+            "base",
+        )
+
+    def add(
+        self, commit: str, files: dict[str, str], parent: str | None
+    ) -> str:
+        self.commits[commit] = Commit(dict(files), parent)
+        return commit
+
+    def child(
+        self, commit: str, parent: str, changes: Mapping[str, str] = {}
+    ) -> str:
+        return self.add(commit, self.commits[parent].files | changes, parent)
+
+    def origin(self) -> GitHubRepository:
+        return GITHUB_REPOSITORY
+
+    def resolve(self, revision: str) -> str:
+        commit = self.names.get(revision, revision)
+        if commit not in self.commits:
+            raise RevisionUnresolvableError(revision, "no such commit")
+        return commit
+
+    def file_at(self, revision: str, path: str) -> str | None:
+        return self.commits[self.resolve(revision)].files.get(path)
+
+    def workflows_at(self, revision: str) -> dict[str, str]:
+        return self._directory_at(revision, ".github/workflows/")
+
+    def harness_at(self, revision: str) -> dict[str, str]:
+        return self._directory_at(revision, f"{HARNESS_DIRECTORY}/")
+
+    def _directory_at(self, revision: str, directory: str) -> dict[str, str]:
+        return {
+            path.removeprefix(directory): text
+            for path, text in self.commits[self.resolve(revision)].files.items()
+            if path.startswith(directory)
+            and "/" not in path.removeprefix(directory)
+        }
+
+    def _ancestors(self, commit: str | None) -> list[str]:
+        ancestors: list[str] = []
+        while commit is not None:
+            ancestors.append(commit)
+            commit = self.commits[commit].parent
+        return ancestors
+
+    def is_on_main(self, revision: str) -> bool:
+        return self.resolve(revision) in self._ancestors(
+            self.names["main@origin"]
+        )
+
+    def descends_from(self, revision: str, ancestor: str) -> bool:
+        return self.resolve(ancestor) in self._ancestors(self.resolve(revision))
+
+    def paths_changed(self, base: str, revision: str) -> list[str]:
+        before = self.commits[self.resolve(base)].files
+        after = self.commits[self.resolve(revision)].files
+        return sorted(
+            path
+            for path in before.keys() | after.keys()
+            if before.get(path) != after.get(path)
+        )
+
+    def history(self, slug: str, arm: Arm) -> PushedAttempts:
+        return PushedAttempts(
+            tuple(
+                sorted(
+                    (
+                        attempt
+                        for attempt in self.remote.values()
+                        if attempt.branch.slug == slug
+                        and attempt.branch.arm is arm
+                    ),
+                    key=lambda attempt: attempt.branch.attempt,
+                )
+            )
+        )
+
+    def push_attempts(self, attempts: Sequence[AttemptCommit]) -> None:
+        self.pushes.append(list(attempts))
+        if self.origin_hangs:
+            raise RemoteUnreachableError(
+                ["git", "push"], "no answer within 300s"
+            )
+        pushed: list[ExperimentBranch] = []
+        for attempt in attempts:
+            if attempt.branch.arm in self.rejecting:
+                continue
+            self.land(attempt)
+            pushed.append(attempt.branch)
+        if len(pushed) < len(attempts):
+            raise PartialPushError(pushed)
+
+    def land(self, attempt: AttemptCommit) -> str:
+        commit = f"{attempt.branch.name}#commit"
+        tree = self.commits[self.resolve(attempt.tree_from)].files
+        self.add(
+            commit,
+            tree | {EXPERIMENT_WORKFLOW_PATH: attempt.workflow},
+            attempt.base,
+        )
+        self.workflows_by_commit[commit] = attempt.workflow
+        self.remote[attempt.branch.name] = PushedAttempt(
+            branch=attempt.branch,
+            commit=commit,
+            plan=ExperimentRunPlan.of(Workflow.load(attempt.workflow)),
+            record=attempt.record,
+            pushed_at=self.time.now(),
+            cache_policy=cache_policy_of(Workflow.load(attempt.workflow)),
+        )
+        for hook in self.on_push:
+            hook(attempt, commit)
+        return commit
+
+    @property
+    def pushed_branches(self) -> list[str]:
+        return [attempt.branch.name for push in self.pushes for attempt in push]
+
+
+@dataclasses.dataclass
+class RunScript:
+    """How a run progresses as its status is read, one read at a time."""
+
+    polls_in_progress: int = 2
+    conclusion: str = "success"
+    gate: str = "success"
+    annotations: Sequence[dict[str, object]] = ()
+
+
+class FakeGitHub(FakeActionsApi):
+    def __init__(self, time: FakeTime) -> None:
+        super().__init__(
+            answers={
+                PUBLISH: MAIN_ONLY_ENVIRONMENT,
+                PUBLISH_POLICIES: MAIN_ONLY_POLICIES,
+            }
+        )
+        self.time = time
+        self.unlisted_polls: dict[str, int] = {}
+        self.server_errors: set[str] = set()
+        self.next_run_id = 1000
+        self.scripts: dict[int, RunScript] = {}
+        self.caches = FakeCaches()
+
+    def __call__(self, argv: Sequence[str]) -> str:
+        if urlsplit(argv[-1]).path in self.server_errors:
+            self.calls.append(list(argv))
+            raise gh_failure(
+                " ".join(["gh", *argv]), 1, "gh: Bad Gateway (HTTP 502)"
+            )
+        return super().__call__(argv)
+
+    def answer(self, argv: Sequence[str]) -> str | None:
+        if self.caches.is_cache_request(argv):
+            self.calls.append(list(argv))
+            return self.caches.answer(argv)
+        address = urlsplit(argv[-1])
+        if single := SINGLE_RUN.fullmatch(address.path):
+            self._progress(int(single["run"]))
+        branch = parse_qs(address.query).get("branch", [None])[0]
+        if branch is not None and self.unlisted_polls.get(branch, 0) > 0:
+            self.calls.append(list(argv))
+            self.unlisted_polls[branch] -= 1
+            return json.dumps({"workflow_runs": []})
+        return super().answer(argv)
+
+    def _progress(self, run_id: int) -> None:
+        script = self.scripts.get(run_id)
+        if script is None:
+            return
+        run = next(run for run in self.runs if run["id"] == run_id)
+        if script.polls_in_progress > 0:
+            script.polls_in_progress -= 1
+            run["status"] = "in_progress"
+            return
+        del self.scripts[run_id]
+        run["status"] = "completed"
+        run["conclusion"] = script.conclusion
+        run["updated_at"] = stamp(self.time.now())
+        gate_job_id = run_id * 10
+        self.jobs[run_id] = [
+            job_record(
+                "completed",
+                ["ubuntu-latest"],
+                self.time.now(),
+                name=gate_job_name(
+                    ExperimentBranch.parse(str(run["head_branch"]))
+                ),
+                job_id=gate_job_id,
+                conclusion=script.gate,
+            ),
+            *self._repetitions_of(run, gate_job_id),
+        ]
+        self.annotations[gate_job_id] = list(script.annotations)
+
+    def _repetitions_of(
+        self, run: dict[str, object], gate_job_id: int
+    ) -> list[dict[str, object]]:
+        plan = ExperimentRunPlan.of(
+            Workflow.load(self.workflows[str(run["head_sha"])])
+        )
+        started = self.time.now() - REPETITION_DURATION
+        return [
+            job_record(
+                "completed",
+                [os],
+                started,
+                started_at=started,
+                completed_at=self.time.now(),
+                job_id=gate_job_id + index,
+                conclusion="success",
+            )
+            for index, os in enumerate(
+                (
+                    os
+                    for os, count in plan.os_counts.items()
+                    for _ in range(count)
+                ),
+                start=1,
+            )
+        ]
+
+    def start_run(
+        self,
+        branch: str,
+        commit: str,
+        *,
+        status: str = "queued",
+        conclusion: str = "success",
+        created_at: datetime = NOW,
+        gate_conclusion: str | None = None,
+        gate_name: str | None = None,
+    ) -> int:
+        self.next_run_id += 1
+        run_id = self.next_run_id
+        run = experiment_run_record(
+            run_id, status, created_at, branch=branch, conclusion=conclusion
+        )
+        run["head_sha"] = commit
+        self.runs.append(run)
+        if gate_conclusion is not None:
+            self.jobs[run_id] = [
+                job_record(
+                    "completed",
+                    ["ubuntu-latest"],
+                    created_at,
+                    name=gate_name or "",
+                    job_id=run_id * 10,
+                    conclusion=gate_conclusion,
+                )
+            ]
+        return run_id
+
+
+class RecordedProgress:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.on_report: list[Callable[[str], None]] = []
+
+    def report(self, line: str) -> None:
+        self.lines.append(line)
+        for hook in self.on_report:
+            hook(line)
+
+
+class World:
+    def __init__(self, tmp_path: Path) -> None:
+        self.time = FakeTime()
+        self.repository = FakeRepository(self.time)
+        self.github = FakeGitHub(self.time)
+        self.github.workflows = self.repository.workflows_by_commit
+        self.run_scripts: dict[str, RunScript] = {}
+        self.default_script: RunScript | None = None
+        self.record = ApiRequestRecord(
+            tmp_path / "api-requests.json", now=self.time.now
+        )
+        self.start_runs_on_push = True
+        self.repository.on_push.append(self._start_run)
+
+    def _start_run(self, attempt: AttemptCommit, commit: str) -> None:
+        if self.start_runs_on_push:
+            run_id = self.github.start_run(
+                attempt.branch.name, commit, created_at=self.time.now()
+            )
+            script = self.run_scripts.get(
+                attempt.branch.name, self.default_script
+            )
+            if script is not None:
+                self.github.scripts[run_id] = copy.copy(script)
+
+    def ports(
+        self, progress: RecordedProgress | None = None
+    ) -> ExperimentPorts:
+        counted = CountedGh(self.record, self.github)
+        return ExperimentPorts(
+            revisions=self.repository,
+            attempt_branches=self.repository,
+            actions=GhActions(REPOSITORY, counted),
+            run_tracker=RunTracker(REPOSITORY, counted),
+            publish_policy=GhPublishPolicy(REPOSITORY, counted),
+            experiment_caches=GhExperimentCaches(REPOSITORY, counted),
+            request_record=self.record,
+            progress=progress or RecordedProgress(),
+            now=self.time.now,
+            clock=self.time.clock(),
+        )
+
+    def seed(
+        self,
+        branch: ExperimentBranch,
+        workflow: str,
+        *,
+        pushed_at: datetime,
+        tree_from: str | None = None,
+        record: ExperimentRecord | None = None,
+    ) -> str:
+        default = "base" if branch.arm is Arm.BASELINE else "candidate"
+        start = self.repository.time.moment
+        self.repository.time.moment = pushed_at
+        hooks, self.repository.on_push = self.repository.on_push, []
+        try:
+            return self.repository.land(
+                AttemptCommit(
+                    branch=branch,
+                    base="base",
+                    tree_from=tree_from or default,
+                    workflow=workflow,
+                    record=record
+                    or ExperimentRecord(
+                        base="base", baseline="base", candidate="candidate"
+                    ),
+                )
+            )
+        finally:
+            self.repository.on_push = hooks
+            self.repository.time.moment = start
+
+    def request_count(self) -> int:
+        return self.record.count()
+
+
+def runs_listed_for(github: FakeGitHub) -> Mapping[str, int]:
+    return {str(run["head_branch"]): int(str(run["id"])) for run in github.runs}

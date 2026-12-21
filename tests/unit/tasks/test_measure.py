@@ -1286,9 +1286,9 @@ class TestResidualVerdict:
 class TestCriterionConstantsLockstep:
     """The doc block and `criterion_constants()` must agree, both ways.
 
-    Deliberately does not read `meta/`: no test under `tests/` does, and corpus
-    documents have their own gate. This table is the authoritative numeric
-    source, so the two cannot drift without the doc block changing.
+    Deliberately does not read `meta/`: corpus documents have their own gate.
+    This table is the authoritative numeric source, so the two cannot drift
+    without the doc block changing.
     """
 
     def block(self) -> dict[str, float]:

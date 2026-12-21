@@ -1,0 +1,455 @@
+import os
+from collections.abc import Callable
+from datetime import datetime
+
+from invoke import Context, Exit, task
+
+from tasks.shared.clock import Clock
+from tasks.shared.paths import REPO_ROOT
+
+from .actions_state import GhActions
+from .admission import plan_of
+from .api_requests import ApiRequestRecord, CountedGh
+from .branches import Arm, ExperimentBranch
+from .budget import hours_and_minutes
+from .cache_quota import (
+    ExperimentCaches,
+    GhExperimentCaches,
+    quota_report,
+    trim_to_quota,
+)
+from .design import CachePolicy, ExperimentDesign, default_max_parallel
+from .generator import experiment_workflow
+from .gh import run_gh
+from .history import ArmHistory
+from .progress import PrintedProgress
+from .publish_policy import GhPublishPolicy
+from .push import (
+    ExperimentPorts,
+    ExperimentRequest,
+    NothingToPush,
+    PushedAlternating,
+    PushedPaired,
+    PushOutcome,
+    WouldPush,
+    push_experiment,
+)
+from .refusals import (
+    ChangeRequiredError,
+    ExperimentRefusedError,
+    TransientRefusalError,
+)
+from .run_plan import RepetitionRange
+from .runs import (
+    AttemptRun,
+    AttemptRunState,
+    GateFailedWithoutReasonError,
+    RunTracker,
+)
+from .schedule import RunTracking
+from .vcs import AttemptBranches, AttemptCommit, JjExperimentRepository
+from .wall_clock import utc_now
+from .workflow import UnreadableWorkflowError, Workflow
+
+PIPELINE = REPO_ROOT / ".github/workflows/main.yml"
+EXIT_TRANSIENT = os.EX_TEMPFAIL
+EXIT_CHANGE_REQUIRED = 1
+
+
+class WorkingCopyPipelineUnreadableError(ChangeRequiredError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"{PIPELINE} cannot be read: {reason}")
+
+
+@task(
+    name="generate",
+    iterable=["os_"],
+    help={
+        "slug": "The experiment's slug: lower-case words joined by hyphens.",
+        "arm": "baseline or candidate.",
+        "attempt": "The attempt number, 1 or more.",
+        "job": "The id of the main.yml job under test, e.g. check-cli.",
+        "os_": "An OS the job runs on in main.yml; repeat for several.",
+        "first_repetition": "The first repetition's number (default 1).",
+        "last_repetition": "The last repetition's number (default 5).",
+        "max_parallel": (
+            "Repetitions run at once (default 2 on ubuntu, 1 with macOS)."
+        ),
+        "timeout_minutes": (
+            "The job's timeout when main.yml sets none (default 60)."
+        ),
+    },
+)
+def generate(
+    context: Context,
+    slug: str | None = None,
+    arm: str | None = None,
+    attempt: int | None = None,
+    job: str | None = None,
+    os_: list[str] | None = None,
+    first_repetition: int = 1,
+    last_repetition: int = 5,
+    max_parallel: int | None = None,
+    timeout_minutes: int | None = None,
+) -> None:
+    """Print an attempt's experiment workflow, offline.
+
+    The working copy's main.yml is both the arm's and the base's pipeline.
+
+    Example:
+        mise run ci-experiment:generate -- --slug probe --arm baseline
+        --attempt 1 --job check-cli --os ubuntu-latest
+
+    """
+    print(
+        generate_with(
+            _working_copy_pipeline(),
+            slug=_required("--slug", slug),
+            arm=_required("--arm", arm),
+            attempt=_whole_number("--attempt", _required("--attempt", attempt)),
+            job=_required("--job", job),
+            oses=os_ or [],
+            first_repetition=_whole_number(
+                "--first-repetition", first_repetition
+            ),
+            last_repetition=_whole_number("--last-repetition", last_repetition),
+            max_parallel=None
+            if max_parallel is None
+            else _whole_number("--max-parallel", max_parallel),
+            timeout_minutes=None
+            if timeout_minutes is None
+            else _whole_number("--timeout-minutes", timeout_minutes),
+        ),
+        end="",
+    )
+
+
+def _working_copy_pipeline() -> Workflow:
+    try:
+        return Workflow.load(PIPELINE.read_text())
+    except (OSError, UnicodeDecodeError, UnreadableWorkflowError) as error:
+        raise refused(WorkingCopyPipelineUnreadableError(str(error))) from error
+
+
+def generate_with(
+    pipeline: Workflow,
+    *,
+    slug: str,
+    arm: str,
+    attempt: int,
+    job: str,
+    oses: list[str],
+    first_repetition: int,
+    last_repetition: int,
+    max_parallel: int | None,
+    timeout_minutes: int | None,
+) -> str:
+    if not oses:
+        raise Exit("pass --os at least once", code=EXIT_CHANGE_REQUIRED)
+    try:
+        design = ExperimentDesign(
+            branch=ExperimentBranch(slug, Arm.named(arm), attempt),
+            job_id=job,
+            oses=tuple(oses),
+            repetitions=RepetitionRange(first_repetition, last_repetition),
+            max_parallel=default_max_parallel(oses, CachePolicy.RESTORE_ONLY)
+            if max_parallel is None
+            else max_parallel,
+            timeout_minutes=timeout_minutes,
+            cache_policy=CachePolicy.RESTORE_ONLY,
+        )
+        return experiment_workflow(pipeline, pipeline, design).dump()
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+
+
+def refused(refusal: ExperimentRefusedError) -> Exit:
+    transient = isinstance(refusal, TransientRefusalError)
+    return Exit(
+        str(refusal),
+        code=EXIT_TRANSIENT if transient else EXIT_CHANGE_REQUIRED,
+    )
+
+
+def _whole_number(option: str, value: object) -> int:
+    try:
+        return int(str(value))
+    except ValueError:
+        raise Exit(
+            f"{option} must be a whole number, not {value!r}",
+            code=EXIT_CHANGE_REQUIRED,
+        ) from None
+
+
+def push_with(request: ExperimentRequest, ports: ExperimentPorts) -> str:
+    try:
+        return report_of(push_experiment(request, ports))
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+
+
+def report_of(outcome: PushOutcome) -> str:
+    match outcome:
+        case PushedPaired(attempts=attempts, runs=runs, pending_because=None):
+            return "\n".join(
+                f"pushed {_described(attempt)}, run {runs[attempt.branch].id}"
+                for attempt in attempts
+            )
+        case PushedPaired(attempts=attempts, pending_because=reason):
+            pushed = "\n".join(
+                f"pushed {_described(attempt)}" for attempt in attempts
+            )
+            return (
+                f"{pushed}\nthe runs of these attempts count as pending "
+                f"until they are listed; listing them stopped: {reason}"
+            )
+        case PushedAlternating(attempt=attempt, pending_because=reason):
+            return (
+                f"pushed {_described(attempt)}\nits run counts as pending "
+                f"until it is listed; listing it stopped: {reason}"
+            )
+        case NothingToPush(request=request, landed=landed):
+            counts = ", ".join(f"{arm} {landed[arm]}" for arm in Arm)
+            raised = request.short_form_toward(request.repetitions + 1)
+            return (
+                f"every arm named meets the target of {request.repetitions} "
+                f"landed repetitions ({counts}); to add more, raise "
+                f"--repetitions: {raised}"
+            )
+        case WouldPush(
+            attempts=attempts,
+            schedule=schedule,
+            readings=readings,
+            requests_this_hour=requests,
+            awaiting=awaiting,
+            quota_trim=quota_trim,
+            cache_usage=cache_usage,
+        ):
+            lines = [
+                f"would wait for {branch.name}'s run to complete first"
+                for branch in awaiting
+            ]
+            lines.append(f"schedule: {schedule}")
+            lines += [
+                f"would push {_described(attempt)}, "
+                f"{hours_and_minutes(plan_of(attempt).macos_job_hours)} macOS "
+                "job-hours"
+                for attempt in attempts
+            ]
+            lines += [
+                f"{reading.limit}: {reading.detail}"
+                + (" (breached)" if reading.breached else "")
+                for reading in readings
+            ]
+            if cache_usage is not None:
+                verdict = (
+                    "admitted" if cache_usage.has_room_to_save else "refused"
+                )
+                lines.append(
+                    f"{cache_usage.described}; a saving push would be {verdict}"
+                )
+            if quota_trim is not None:
+                lines += quota_report(quota_trim, dry_run=True)
+            lines.append(f"{requests} GitHub API requests in the last hour")
+            return "\n".join(lines)
+
+
+def _described(attempt: AttemptCommit) -> str:
+    repetitions = plan_of(attempt).repetitions
+    return f"{attempt.branch.name} reps {repetitions.first}-{repetitions.last}"
+
+
+@task(
+    name="push",
+    iterable=["arm", "os_"],
+    help={
+        "slug": "The experiment's slug: lower-case words joined by hyphens.",
+        "arm": "baseline or candidate; repeat for both (the default).",
+        "repetitions": (
+            "Landed repetitions each arm named should reach (default 5)."
+        ),
+        "base": "The main commit both arms sit on (first push only).",
+        "candidate": "The revision the candidate arm measures (first push).",
+        "job": "The id of the main.yml job under test (first push only).",
+        "os_": "An OS the job runs on in main.yml; repeat for several.",
+        "timeout_minutes": (
+            "The job's timeout when main.yml sets none (default 60)."
+        ),
+        "save_caches": (
+            "Save caches under the experiment's own prefix (first push only)."
+        ),
+        "dry_run": (
+            "Report what would be pushed and the headroom; push nothing."
+        ),
+    },
+)
+def push(
+    context: Context,
+    slug: str | None = None,
+    arm: list[str] | None = None,
+    repetitions: int = 5,
+    base: str | None = None,
+    candidate: str | None = None,
+    job: str | None = None,
+    os_: list[str] | None = None,
+    timeout_minutes: int | None = None,
+    save_caches: bool = False,
+    dry_run: bool = False,
+) -> None:
+    """Push an experiment's attempts until each arm reaches its target.
+
+    Networked: reads GitHub with the gh login and pushes with jj. Re-running
+    any push of a slug pushes only what its arms still lack. A macOS job
+    whose pair does not fit the budget alternates single-repetition
+    attempts, waiting for each run, so run it in the background.
+
+    Examples:
+        mise run ci-experiment:push -- --slug aa-check-cli --base main@origin
+        --candidate main@origin --job check-cli --os ubuntu-latest
+
+        mise run ci-experiment:push -- --slug aa-check-cli --arm candidate
+        --repetitions 6
+
+    """
+    try:
+        request = ExperimentRequest(
+            slug=_required("--slug", slug),
+            arms=tuple(Arm.named(name) for name in arm or []),
+            repetitions=_whole_number("--repetitions", repetitions),
+            base=base,
+            candidate=candidate,
+            job=job,
+            oses=tuple(os_ or []),
+            timeout_minutes=None
+            if timeout_minutes is None
+            else _whole_number("--timeout-minutes", timeout_minutes),
+            save_caches=save_caches,
+            dry_run=dry_run,
+        )
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+    print(push_with(request, _live_ports()))
+
+
+@task(
+    name="runs",
+    help={"slug": "The experiment's slug."},
+)
+def runs(context: Context, slug: str | None = None) -> None:
+    """List an experiment's attempts, their runs and landed repetitions.
+
+    Networked: reads GitHub with the gh login, one request per attempt.
+
+    Example:
+        mise run ci-experiment:runs -- --slug aa-check-cli
+
+    """
+    ports = _live_ports()
+    try:
+        report = runs_with(
+            _required("--slug", slug),
+            attempt_branches=ports.attempt_branches,
+            run_tracker=ports.run_tracker,
+            now=ports.now,
+        )
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+    print(report)
+
+
+def _live_ports() -> ExperimentPorts:
+    repository = JjExperimentRepository(REPO_ROOT)
+    try:
+        github = repository.origin()
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+    record = ApiRequestRecord.of(github)
+    counted = CountedGh(record, run_gh)
+    return ExperimentPorts(
+        revisions=repository,
+        attempt_branches=repository,
+        actions=GhActions(str(github), counted),
+        run_tracker=RunTracker(str(github), counted),
+        publish_policy=GhPublishPolicy(str(github), counted),
+        experiment_caches=GhExperimentCaches(str(github), counted),
+        request_record=record,
+        progress=PrintedProgress(),
+        now=utc_now,
+        clock=Clock(),
+    )
+
+
+def runs_with(
+    slug: str,
+    *,
+    attempt_branches: AttemptBranches,
+    run_tracker: RunTracking,
+    now: Callable[[], datetime],
+) -> str:
+    lines: list[str] = []
+    landed: list[str] = []
+    for arm in Arm:
+        pushed = attempt_branches.history(slug, arm)
+        listed = {
+            attempt.branch: run_tracker.run_for(attempt.branch)
+            for attempt in pushed.attempts
+        }
+        for attempt in pushed.attempts:
+            repetitions = attempt.plan.repetitions
+            line = (
+                f"{attempt.branch.name} reps "
+                f"{repetitions.first}-{repetitions.last}"
+            )
+            run = listed[attempt.branch]
+            lines.append(f"{line} {_run_line(run, run_tracker)}")
+        history = ArmHistory.of(arm, pushed, listed, now())
+        landed.append(f"{arm}: {history.landed_repetitions} landed repetitions")
+    return "\n".join([*lines, *landed])
+
+
+def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
+    if run is None:
+        return "no run yet"
+    line = f"{run.id} {run.status} {run.conclusion or '-'}"
+    if run.state is not AttemptRunState.REJECTED or run.gate_job_id is None:
+        return line
+    try:
+        reasons = run_tracker.gate_reasons(run.gate_job_id)
+    except GateFailedWithoutReasonError:
+        return f"{line} no reason"
+    return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
+
+
+@task(
+    name="quota",
+    help={
+        "dry_run": "List what would be deleted; delete nothing.",
+    },
+)
+def quota(context: Context, dry_run: bool = False) -> None:
+    """Trim the experiments' cache entries to the 20 GB quota.
+
+    Networked: reads and deletes GitHub Actions cache entries with the gh
+    login, only those under the ci-experiment- key prefix, least recently
+    used first.
+
+    Example:
+        mise run ci-experiment:quota -- --dry-run
+
+    """
+    ports = _live_ports()
+    print(quota_with(ports.experiment_caches, dry_run=dry_run))
+
+
+def quota_with(caches: ExperimentCaches, *, dry_run: bool) -> str:
+    try:
+        trim = trim_to_quota(caches, dry_run=dry_run)
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+    return "\n".join(quota_report(trim, dry_run=dry_run))
+
+
+def _required[Value](option: str, value: Value | None) -> Value:
+    if value is None or value == "":
+        raise Exit(f"pass {option}", code=EXIT_CHANGE_REQUIRED)
+    return value

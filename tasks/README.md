@@ -1103,6 +1103,186 @@ Try it against a throwaway repository:
 GH_REPO=<owner>/<throwaway> mise run vendor:guard-pins -- --open-issues --issue-author <your-login>
 ```
 
+### The ci-experiment namespace
+
+The CI experiment harness (`tasks/ci_experiment/`) measures a change to one
+`main.yml` job against the job as it is: it pushes a baseline arm and a
+candidate arm as attempt branches `ci-experiment/<slug>/<arm>/<attempt>`,
+whose runs repeat the job under test.
+
+- **`ci-experiment:generate`** prints an attempt's workflow from the working
+  copy's `main.yml`, offline.
+- **`ci-experiment:push`** pushes an experiment. A first push names
+  everything; any later push of the slug takes the base, candidate, job,
+  OSes, timeout and cache policy from the slug's history, and refuses a
+  value that conflicts with it:
+
+  ```bash
+  mise run ci-experiment:push -- --slug aa-check-cli --base main@origin \
+    --candidate main@origin --job check-cli --os ubuntu-latest
+  mise run ci-experiment:push -- --slug aa-check-cli --arm candidate \
+    --repetitions 6
+  ```
+
+  `--repetitions` is always a per-arm target of *landed* repetitions
+  (default 5): those whose run is in flight, whose attempt was pushed under
+  5 minutes ago and has no run listed yet, or whose run passed its gate. A
+  push pushes only what each named arm lacks, so re-running any push of a
+  slug resumes it after an interruption, a rejected attempt or a partial
+  pair; a repetition number is never reused. `--dry-run` reads everything,
+  pushes nothing, and prints each attempt it would push with the headroom
+  against every budget limit.
+- **`ci-experiment:runs`** lists each attempt with its repetitions, run,
+  status and, for a run its gate rejected, the rule or limit the gate
+  named, then each arm's landed repetitions.
+- **`ci-experiment:quota`** deletes cache entries under the experiments'
+  key prefix, `ci-experiment-`, least recently used first (the oldest
+  created among ties), until they total at most 20 × 10^9 bytes. It prints
+  what it deleted, the slugs that lost entries (record an eviction that
+  touched a running experiment in the ledger) and the prefix's total after,
+  and touches no entry outside the prefix. `--dry-run` prints what it would
+  delete and deletes nothing.
+
+Agents drive experiments only through `ci-experiment:push`. A branch pushed
+by hand skips the pre-check, and its in-run gate is no barrier: the gate
+runs the harness from the very tree it judges, so a hand push can edit the
+gate, or drop the gate job, and nothing in the run would notice. The gate is
+a safety net against mistakes made through the push command. What keeps an
+experiment away from the release secrets is the `publish` environment,
+which admits deployments from `main` alone (checked live; the release
+secrets live only there, and the pre-check refuses any push while the policy
+is looser), together with who may push to the repository. The networked
+commands push through jj with the user's SSH key and read GitHub with the
+user's `gh` login, so they are in neither `check` nor `default`; a
+transitive-closure guard in `tests/unit/tasks/test_mise.py`, keyed on the
+`run` string, enforces that. The package lives in `tasks/ci_experiment/`
+rather than `tasks/shared/` because the gate runs a copy of it alone, so it
+may import nothing outside itself.
+
+**The pre-check and the gate.** Before pushing, the command refuses a base
+not on `main@origin` (run `jj git fetch` if `main` moved), a candidate that
+does not descend from the base, an attempt tree whose `tasks/ci_experiment/`,
+`pyproject.toml` or `uv.lock` differs from the base's (land such a change on
+`main` first, then experiment on its use), and a base whose gate modules
+differ from the harness running the push (push from a jj workspace at the
+slug's base, or start a new slug). It then runs the guard over every
+experiment workflow in each attempt tree, checks that the `publish`
+environment admits deployments from `main` alone, and applies the budget to
+the live Actions state with every planned run counted. Every run's first
+job, `experiment-gate`, applies the guard and the budget again. It runs
+`python -E -s -m ci_experiment.gate` from a copy of the package in the
+runner's temporary directory, not `python -m tasks.ci_experiment.gate` from
+the workspace, so neither the rest of `tasks/` nor the candidate's mise and
+uv configuration can change what the gate runs. The guard refuses a job
+whose condition calls any status function (`success()`, `failure()`,
+`always()`, `cancelled()`, in any case), since naming one drops GitHub's
+implicit `success()` check, and refuses reusable workflows and local
+actions, whose code it cannot see.
+
+**The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
+concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
+day, and 2 experiment runs in flight. Experiments pause while a real run has
+a job queued for over 3 minutes or a macOS job queued or running, and while
+3 or more real runs are in progress.
+
+**macOS alternation.** A job under test on macOS pushes both arms together
+only when the pair fits: off-peak, within the macOS concurrency limit and
+the day's remaining macOS job-hours. Otherwise the command alternates
+single-repetition attempts, the arm with fewer landed repetitions first
+(baseline on a tie), each pushed only after the previous attempt's run has
+finished. It polls each run every 30 seconds without holding the push lock,
+and gives up on a run not listed within 5 minutes of its push or not
+complete within its plan's duration plus 30 minutes. A macOS push that finds
+one of the slug's attempts still in flight waits for that run first. An
+alternating command can take hours, so run it in the background with its
+output in a file; each line is stamped with UTC time and each arm's landed
+repetitions:
+
+```bash
+nohup mise run ci-experiment:push -- --slug aa-test-unit \
+  --base main@origin --candidate main@origin --job test-unit \
+  --os macos-latest > aa-test-unit.log 2>&1 &
+```
+
+It stops, naming the reasons and the command that resumes it, when a gate
+rejects an attempt or a run is cancelled, and every poll counts against the
+API-request limit.
+
+**Caches.** An experiment restores `main`'s cache entries under the keys
+`main` computes and saves nothing, unless its first push passes
+`--save-caches`. A saving experiment, for a hypothesis about saving
+(PP-1017, PP-1016, PP-1028), rewrites every cache step's key to start with
+`ci-experiment-<slug>-<arm>-` followed by the step's own key or prefix, so it
+restores and saves only within its own prefix and starts cold. GitHub
+scopes a saved entry to the branch that saved it, so the isolation is per
+attempt branch: a top-up attempt starts cold again, and within one attempt
+a later repetition may restore an earlier one's entries, which is why a
+saving experiment runs one repetition at a time. Before pushing a saving
+attempt, once every other check has passed, the push trims the prefix to
+its quota as `ci-experiment:quota` does. The guard refuses a cache step that
+saves outside the prefix, but a `run:` step could still save through the
+runner's token; the guard does not look inside scripts.
+
+The repository's Actions caches share one storage limit, and GitHub evicts
+the least recently used entries, `main`'s included, once the total passes
+it. So a saving push, and only a saving push, first reads the repository's
+cache usage and storage limit (two counted requests, the limit read in
+units of 10^9 bytes) and waits, exiting 75, until the usage plus the
+experiments' 20 × 10^9-byte quota fits within the limit, so that a saving
+experiment can never push the repository over it. The refusal names the
+usage, the limit and the headroom needed; tidying the repository's caches
+(PP-1017) frees room. Its dry run reports the reading and whether a saving
+push would be admitted. A restore-only push reads neither.
+
+**API requests.** The harness makes at most 1,000 GitHub API requests an
+hour, counted in a record every workspace on the machine shares, at
+`${XDG_STATE_HOME:-~/.local/state}/accelerator/ci-experiment/<owner>/<repo>/api-requests.json`.
+One push runs at a time per repository, under a lock beside the record; a
+second command reports that it is waiting for the lock. A push whose run
+listing reaches the limit still exits 0: its attempts were pushed and count
+as pending.
+
+**Exit codes.** A refusal that clears by waiting exits 75: a budget limit,
+the request limit, too little room under the repository's cache limit for
+a saving push, a GitHub read that timed out, met a network failure, a rate
+limit or a 5xx answer, an origin jj could not reach or that gave no answer
+within 5 minutes, a run not listed or not complete in time, or a partial
+push. Re-run the same command later; a refusal that can name a narrower
+command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
+unsupported job, OS or timeout, the trust boundary, a loosened `publish`
+policy, conflicting flags, an unknown slug, a cancelled run, a missing `gh`
+or `jj`, a `gh` login that is missing or refused, any other 4xx answer, or
+a push `origin` refused. A gate's rejection exits 75 when every reason it
+named clears by waiting, and 1 otherwise. A dry run exits 0 even when it
+marks a limit breached, since it reports headroom.
+
+**Fetching.** A plain `jj git fetch` imports attempt branches as untracked
+remote bookmarks. That is harmless: they sit on `main` commits, and jj treats
+them as immutable.
+
+**Emergency stop.** First stop whatever agent or loop drives pushes: a
+cancelled attempt has not landed, so the next push re-pushes it. Then stop
+any running `ci-experiment:push`, background ones included, and cancel the
+experiment runs; a cancelled run also stops an alternating push:
+
+```bash
+for state in requested waiting pending queued in_progress; do
+  gh api --paginate \
+    "repos/{owner}/{repo}/actions/runs?status=$state&per_page=100" \
+    --jq '.workflow_runs[]
+      | select(.head_branch | startswith("ci-experiment/")) | .id'
+done | sort -u | xargs -n 1 gh run cancel
+```
+
+It pages through every run that has not completed, however many there are.
+
+**Recovery.** A push builds each attempt commit in a temporary jj workspace
+named `ci-experiment-<slug>-<arm>-<attempt>`; a resumed push replaces one a
+killed push left behind, and `jj workspace forget` removes any other. An
+API-request record that cannot be read refuses every push; delete it only
+once an hour has passed since the harness's last request, which the refusal
+names.
+
 ### Criterion constants
 
 The pre-registered numbers a run is judged by, held in lockstep with

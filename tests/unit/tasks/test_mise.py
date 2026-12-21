@@ -359,6 +359,46 @@ def test_no_pin_guard_reaching_task_is_in_the_ci_mirror(mise, root):
     )
 
 
+_NETWORKED_EXPERIMENT_INVOCATIONS = (
+    "invoke ci-experiment.push",
+    "invoke ci-experiment.quota",
+    "invoke ci-experiment.runs",
+)
+
+
+def _tasks_reaching_a_networked_experiment_command(mise: dict) -> set[str]:
+    return {
+        name
+        for name, body in mise["tasks"].items()
+        if any(
+            invocation in str(body.get("run", ""))
+            for invocation in _NETWORKED_EXPERIMENT_INVOCATIONS
+        )
+    }
+
+
+def test_the_networked_experiment_commands_are_reached_by_their_own_tasks(
+    mise,
+):
+    assert _tasks_reaching_a_networked_experiment_command(mise) >= {
+        "ci-experiment:push",
+        "ci-experiment:quota",
+        "ci-experiment:runs",
+    }
+
+
+@pytest.mark.parametrize("root", ["check", "default"])
+def test_no_networked_experiment_command_is_in_the_ci_mirror(mise, root):
+    closure = _transitive_depends(mise, root) | {root}
+    offenders = sorted(
+        closure & _tasks_reaching_a_networked_experiment_command(mise)
+    )
+    assert not offenders, (
+        f"{offenders} reach a networked ci-experiment command from {root} — "
+        f"every `mise run {root}` would read GitHub or push branches"
+    )
+
+
 @pytest.mark.parametrize("root", ["default", "test", "check"])
 def test_no_local_mirror_task_reaches_the_live_contract_lane(mise, root):
     # The lane needs a real tenant, credentials no CI job holds and network

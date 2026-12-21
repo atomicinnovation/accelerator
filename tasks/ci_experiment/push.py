@@ -1,0 +1,597 @@
+import dataclasses
+import re
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
+
+from tasks.shared.clock import Clock
+
+from .admission import (
+    ActionsReader,
+    admitting_state,
+    budget_readings,
+    plan_of,
+    require_admissible,
+    require_within_budget,
+)
+from .api_requests import ApiRequestLimitReachedError, ApiRequestRecord
+from .branches import SLUG_PATTERN, Arm, ExperimentBranch, InvalidSlugError
+from .budget import BudgetReading
+from .cache_quota import (
+    ExperimentCaches,
+    QuotaTrim,
+    RepositoryCacheUsage,
+    quota_report,
+    trim_to_quota,
+)
+from .design import (
+    CachePolicy,
+    ExperimentDesign,
+    ExperimentSettings,
+    default_max_parallel,
+)
+from .generator import experiment_workflow
+from .history import ArmHistory, ExperimentRecord
+from .progress import Progress
+from .publish_policy import PublishPolicy
+from .push_lock import held_push_lock
+from .refusals import ChangeRequiredError, TransientRefusalError
+from .run_plan import RepetitionRange
+from .runs import (
+    AttemptRun,
+    AttemptRunState,
+    GateFailedWithoutReasonError,
+    RunCancelledError,
+    RunFailedToStartError,
+    attempt_rejected,
+    landed_counts,
+)
+from .schedule import (
+    AwaitedAttempt,
+    RunTracking,
+    RunWaiter,
+    Schedule,
+    alternating_arm,
+    schedule_policy,
+)
+from .vcs import AttemptBranches, AttemptCommit, PartialPushError, Revisions
+from .workflow import UnreadableWorkflowError, Workflow
+
+DEFAULT_REPETITIONS = 5
+PIPELINE_PATH = ".github/workflows/main.yml"
+PUSH_COMMAND = "mise run ci-experiment:push --"
+
+
+@dataclasses.dataclass(frozen=True)
+class ExperimentRequest:
+    slug: str
+    arms: tuple[Arm, ...] = ()
+    repetitions: int = DEFAULT_REPETITIONS
+    base: str | None = None
+    candidate: str | None = None
+    job: str | None = None
+    oses: tuple[str, ...] = ()
+    timeout_minutes: int | None = None
+    save_caches: bool = False
+    dry_run: bool = False
+
+    def __post_init__(self) -> None:
+        if not re.fullmatch(SLUG_PATTERN, self.slug):
+            raise InvalidSlugError(self.slug)
+
+    @property
+    def named_arms(self) -> tuple[Arm, ...]:
+        return self.arms or tuple(Arm)
+
+    @property
+    def short_form(self) -> str:
+        return self.short_form_toward(self.repetitions)
+
+    def short_form_toward(self, target: int) -> str:
+        arms = "".join(f" --arm {arm}" for arm in self.arms)
+        return f"{PUSH_COMMAND} --slug {self.slug}{arms} --repetitions {target}"
+
+
+class UnknownSlugError(ChangeRequiredError):
+    def __init__(self, slug: str) -> None:
+        super().__init__(
+            f"no attempts exist for the slug {slug} on origin; a first push "
+            "needs --base, --candidate, --job and --os"
+        )
+
+
+class ConflictingSettingError(ChangeRequiredError):
+    def __init__(
+        self, field: str, recorded: object, request: ExperimentRequest
+    ) -> None:
+        message = (
+            f"the {field} given conflicts with the slug {request.slug}'s "
+            f"recorded {field}, {recorded}"
+        )
+        if field in {"base", "candidate"}:
+            message += (
+                f"; to keep measuring the recorded commits, run "
+                f"{request.short_form}, or to measure the new ones, start a "
+                "new slug"
+            )
+        super().__init__(message)
+
+
+class PartialPairError(TransientRefusalError):
+    def __init__(
+        self, pushed: Sequence[ExperimentBranch], request: ExperimentRequest
+    ) -> None:
+        super().__init__(
+            "the push reached origin only in part; pushed "
+            f"{', '.join(branch.name for branch in pushed)}; re-running "
+            f"completes the pair: {request.short_form}"
+        )
+
+
+class ArmPipelineUnreadableError(ChangeRequiredError):
+    def __init__(self, revision: str, reason: str) -> None:
+        super().__init__(f"the main.yml at {revision} cannot be read: {reason}")
+
+
+@dataclasses.dataclass(frozen=True)
+class ExperimentPorts:
+    revisions: Revisions
+    attempt_branches: AttemptBranches
+    actions: ActionsReader
+    run_tracker: RunTracking
+    publish_policy: PublishPolicy
+    experiment_caches: ExperimentCaches
+    request_record: ApiRequestRecord
+    progress: Progress
+    now: Callable[[], datetime]
+    clock: Clock
+
+
+@dataclasses.dataclass(frozen=True)
+class PushedPaired:
+    attempts: tuple[AttemptCommit, ...]
+    runs: Mapping[ExperimentBranch, AttemptRun]
+    pending_because: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class PushedAlternating:
+    attempt: AttemptCommit
+    awaited: tuple[AwaitedAttempt, ...]
+    landed: Mapping[Arm, int]
+    attempts_remain: bool
+    pending_because: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class AwaitingRuns:
+    awaited: tuple[AwaitedAttempt, ...]
+    landed: Mapping[Arm, int]
+
+
+@dataclasses.dataclass(frozen=True)
+class NothingToPush:
+    request: ExperimentRequest
+    landed: Mapping[Arm, int]
+
+
+@dataclasses.dataclass(frozen=True)
+class WouldPush:
+    attempts: tuple[AttemptCommit, ...]
+    schedule: Schedule
+    readings: tuple[BudgetReading, ...]
+    requests_this_hour: int
+    awaiting: tuple[ExperimentBranch, ...] = ()
+    quota_trim: QuotaTrim | None = None
+    cache_usage: RepositoryCacheUsage | None = None
+
+
+class NoRoomToSaveError(TransientRefusalError):
+    def __init__(
+        self, usage: RepositoryCacheUsage, request: ExperimentRequest
+    ) -> None:
+        super().__init__(
+            f"{usage.described}, so saving its entries could make GitHub "
+            "evict main's; a saving experiment waits until the headroom is "
+            "there, which tidying the repository's caches (PP-1017) frees, "
+            "and restore-only experiments are unaffected; re-run then: "
+            f"{request.short_form}"
+        )
+
+
+class AlternationPausedError(TransientRefusalError):
+    def __init__(
+        self, outcome: PushedAlternating, request: ExperimentRequest
+    ) -> None:
+        super().__init__(
+            f"{outcome.pending_because}; {outcome.attempt.branch.name} was "
+            "pushed and its run counts as pending until it is listed; "
+            f"re-running continues the experiment: {request.short_form}"
+        )
+
+
+type PushOutcome = PushedPaired | PushedAlternating | NothingToPush | WouldPush
+type PushStep = PushOutcome | AwaitingRuns
+
+
+def push_experiment(
+    request: ExperimentRequest, ports: ExperimentPorts
+) -> PushOutcome:
+    waiter = RunWaiter(ports.run_tracker, ports.clock, ports.now)
+    while True:
+        step = _locked_push_step(request, ports)
+        if isinstance(step, PushedAlternating) and step.pending_because:
+            if step.attempts_remain:
+                raise AlternationPausedError(step, request)
+            return step
+        if not isinstance(step, PushedAlternating | AwaitingRuns):
+            return step
+        _settle(step, waiter, request, ports)
+
+
+def _locked_push_step(
+    request: ExperimentRequest, ports: ExperimentPorts
+) -> PushStep:
+    repository = ports.revisions.origin()
+    with held_push_lock(
+        repository,
+        on_wait=lambda: ports.progress.report(
+            f"waiting for the push lock of {repository}"
+        ),
+    ):
+        return _push_step(request, ports)
+
+
+def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
+    histories = {arm: _history_of(request.slug, arm, ports) for arm in Arm}
+    settings = _settings(request, histories, ports.revisions)
+    awaited = _awaited_before_macos_pushes(histories, settings)
+    if awaited and not request.dry_run:
+        return AwaitingRuns(
+            awaited,
+            {arm: histories[arm].settled_repetitions for arm in Arm},
+        )
+    landed = {arm: histories[arm].landed_repetitions for arm in Arm}
+    paired = tuple(
+        attempt
+        for arm in request.named_arms
+        if (attempt := _next_attempt(request, histories[arm], settings, ports))
+    )
+    if not paired:
+        return NothingToPush(request, landed)
+    require_admissible(paired, settings, ports.revisions)
+    moment = ports.now()
+    state = admitting_state(ports.publish_policy, ports.actions, moment)
+    pending = [
+        plan for history in histories.values() for plan in history.pending_plans
+    ]
+    schedule = schedule_policy([*map(plan_of, paired), *pending], state, moment)
+    attempts = (
+        paired
+        if schedule is Schedule.PAIRED
+        else _single_attempt(request, paired, histories, settings, ports)
+    )
+    readings = budget_readings(state, attempts, pending, moment)
+    if request.dry_run:
+        cache_usage = _cache_usage_for(settings, ports)
+        quota_trim = _trimmed_for(settings, ports, dry_run=True)
+        return WouldPush(
+            attempts,
+            schedule,
+            tuple(readings),
+            ports.request_record.count(),
+            tuple(attempt.branch for attempt in awaited),
+            quota_trim,
+            cache_usage,
+        )
+    require_within_budget(readings)
+    _require_room_to_save(settings, request, ports)
+    ports.progress.report(f"schedule: {schedule}")
+    quota_trim = _trimmed_for(settings, ports, dry_run=False)
+    if quota_trim is not None:
+        for line in quota_report(quota_trim, dry_run=False):
+            ports.progress.report(line)
+    if schedule is Schedule.PAIRED:
+        return _pushed_paired(request, attempts, ports)
+    return _pushed_alternating(request, attempts[0], histories, ports)
+
+
+def _cache_usage_for(
+    settings: ExperimentSettings, ports: ExperimentPorts
+) -> RepositoryCacheUsage | None:
+    if settings.cache_policy is not CachePolicy.SAVE_UNDER_PREFIX:
+        return None
+    return ports.experiment_caches.repository_usage()
+
+
+def _require_room_to_save(
+    settings: ExperimentSettings,
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+) -> None:
+    usage = _cache_usage_for(settings, ports)
+    if usage is not None and not usage.has_room_to_save:
+        raise NoRoomToSaveError(usage, request)
+
+
+def _trimmed_for(
+    settings: ExperimentSettings, ports: ExperimentPorts, *, dry_run: bool
+) -> QuotaTrim | None:
+    if settings.cache_policy is not CachePolicy.SAVE_UNDER_PREFIX:
+        return None
+    return trim_to_quota(ports.experiment_caches, dry_run=dry_run)
+
+
+def _single_attempt(
+    request: ExperimentRequest,
+    paired: tuple[AttemptCommit, ...],
+    histories: Mapping[Arm, ArmHistory],
+    settings: ExperimentSettings,
+    ports: ExperimentPorts,
+) -> tuple[AttemptCommit, ...]:
+    landed = {arm: histories[arm].landed_repetitions for arm in Arm}
+    arm = alternating_arm(landed, [attempt.branch.arm for attempt in paired])
+    history = histories[arm]
+    single = (
+        _attempt_of(request, history, history.next_repetition, settings, ports),
+    )
+    require_admissible(single, settings, ports.revisions)
+    return single
+
+
+def _awaited_before_macos_pushes(
+    histories: Mapping[Arm, ArmHistory], settings: ExperimentSettings
+) -> tuple[AwaitedAttempt, ...]:
+    if not settings.runs_on_macos:
+        return ()
+    return tuple(
+        AwaitedAttempt.of(attempt)
+        for history in histories.values()
+        for attempt in history.unsettled
+    )
+
+
+def _pushed_paired(
+    request: ExperimentRequest,
+    attempts: tuple[AttemptCommit, ...],
+    ports: ExperimentPorts,
+) -> PushedPaired:
+    _, runs, pending_because = _push_and_list(request, attempts, ports)
+    return PushedPaired(attempts, runs, pending_because)
+
+
+def _pushed_alternating(
+    request: ExperimentRequest,
+    attempt: AttemptCommit,
+    histories: Mapping[Arm, ArmHistory],
+    ports: ExperimentPorts,
+) -> PushedAlternating:
+    pushed_at, runs, pending_because = _push_and_list(
+        request, (attempt,), ports
+    )
+    landed = {arm: histories[arm].settled_repetitions for arm in Arm}
+    lacking = sum(
+        histories[arm].lacking_toward(request.repetitions)
+        for arm in request.named_arms
+    )
+    repetitions = plan_of(attempt).repetitions
+    ports.progress.report(
+        f"pushed {attempt.branch.name} reps "
+        f"{repetitions.first}-{repetitions.last}; landed repetitions: "
+        f"{landed_counts(landed)}"
+    )
+    run = runs.get(attempt.branch)
+    return PushedAlternating(
+        attempt=attempt,
+        awaited=(
+            AwaitedAttempt(
+                attempt.branch,
+                pushed_at,
+                plan_of(attempt),
+                run.id if run else None,
+            ),
+        ),
+        landed=landed,
+        attempts_remain=lacking > len(repetitions.repetitions),
+        pending_because=pending_because,
+    )
+
+
+def _push_and_list(
+    request: ExperimentRequest,
+    attempts: tuple[AttemptCommit, ...],
+    ports: ExperimentPorts,
+) -> tuple[datetime, dict[ExperimentBranch, AttemptRun], str | None]:
+    pushed_at = ports.now()
+    try:
+        ports.attempt_branches.push_attempts(attempts)
+    except PartialPushError as partial:
+        raise PartialPairError(partial.pushed, request) from partial
+    waiter = RunWaiter(ports.run_tracker, ports.clock, ports.now)
+    try:
+        runs = waiter.wait_until_listed(
+            [attempt.branch for attempt in attempts],
+            pushed_at,
+            request.short_form,
+        )
+    except ApiRequestLimitReachedError as limit:
+        return pushed_at, {}, str(limit)
+    return pushed_at, runs, None
+
+
+def _settle(
+    step: PushedAlternating | AwaitingRuns,
+    waiter: RunWaiter,
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+) -> None:
+    runs = waiter.wait_until_complete(step.awaited, request.short_form)
+    landed = dict(step.landed)
+    for awaited in step.awaited:
+        if runs[awaited.branch].state is AttemptRunState.GATE_PASSED:
+            landed[awaited.branch.arm] += len(
+                awaited.plan.repetitions.repetitions
+            )
+    for awaited in step.awaited:
+        run = runs[awaited.branch]
+        ports.progress.report(
+            f"{awaited.branch.name} run {run.id} {run.state}; landed "
+            f"repetitions: {landed_counts(landed)}"
+        )
+    for awaited in step.awaited:
+        _require_landed(
+            runs[awaited.branch], awaited.branch, landed, request, ports
+        )
+
+
+def _require_landed(
+    run: AttemptRun,
+    branch: ExperimentBranch,
+    landed: Mapping[Arm, int],
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+) -> None:
+    resume = request.short_form
+    if run.state is AttemptRunState.CANCELLED:
+        raise RunCancelledError(run, branch, resume)
+    if run.state is AttemptRunState.FAILED_TO_START:
+        raise RunFailedToStartError(run, branch)
+    if run.state is not AttemptRunState.REJECTED or run.gate_job_id is None:
+        return
+    try:
+        reasons = ports.run_tracker.gate_reasons(run.gate_job_id)
+    except GateFailedWithoutReasonError as failed:
+        raise GateFailedWithoutReasonError(
+            run.gate_job_id, landed, resume
+        ) from failed
+    raise attempt_rejected(reasons, landed, resume)
+
+
+def _history_of(slug: str, arm: Arm, ports: ExperimentPorts) -> ArmHistory:
+    pushed = ports.attempt_branches.history(slug, arm)
+    runs = {
+        attempt.branch: ports.run_tracker.run_for(attempt.branch)
+        for attempt in pushed.attempts
+    }
+    return ArmHistory.of(arm, pushed, runs, ports.now())
+
+
+def _settings(
+    request: ExperimentRequest,
+    histories: Mapping[Arm, ArmHistory],
+    revisions: Revisions,
+) -> ExperimentSettings:
+    recorded = next(
+        (
+            attempt.pushed.settings
+            for history in histories.values()
+            for attempt in history.attempts
+        ),
+        None,
+    )
+    if recorded is None:
+        return _first_settings(request, revisions)
+    requested: dict[str, tuple[object, object]] = {
+        "base": (
+            request.base and revisions.resolve(request.base),
+            recorded.base,
+        ),
+        "candidate": (
+            request.candidate and revisions.resolve(request.candidate),
+            recorded.candidate,
+        ),
+        "job": (request.job, recorded.job_id),
+        "os": (
+            request.oses and tuple(sorted(request.oses)),
+            tuple(sorted(recorded.oses)),
+        ),
+        "timeout": (request.timeout_minutes, recorded.timeout_minutes),
+        "cache policy": (
+            _cache_policy_requested(request),
+            recorded.cache_policy,
+        ),
+    }
+    for field, (given, kept) in requested.items():
+        if given and given != kept:
+            raise ConflictingSettingError(field, kept, request)
+    return recorded
+
+
+def _first_settings(
+    request: ExperimentRequest, revisions: Revisions
+) -> ExperimentSettings:
+    if not (
+        request.base and request.candidate and request.job and request.oses
+    ):
+        raise UnknownSlugError(request.slug)
+    return ExperimentSettings(
+        base=revisions.resolve(request.base),
+        candidate=revisions.resolve(request.candidate),
+        job_id=request.job,
+        oses=request.oses,
+        timeout_minutes=request.timeout_minutes,
+        cache_policy=_cache_policy_requested(request)
+        or CachePolicy.RESTORE_ONLY,
+    )
+
+
+def _cache_policy_requested(request: ExperimentRequest) -> CachePolicy | None:
+    return CachePolicy.SAVE_UNDER_PREFIX if request.save_caches else None
+
+
+def _next_attempt(
+    request: ExperimentRequest,
+    history: ArmHistory,
+    settings: ExperimentSettings,
+    ports: ExperimentPorts,
+) -> AttemptCommit | None:
+    repetitions = history.repetitions_toward(request.repetitions)
+    if repetitions is None:
+        return None
+    return _attempt_of(request, history, repetitions, settings, ports)
+
+
+def _attempt_of(
+    request: ExperimentRequest,
+    history: ArmHistory,
+    repetitions: RepetitionRange,
+    settings: ExperimentSettings,
+    ports: ExperimentPorts,
+) -> AttemptCommit:
+    tree_from = history.latest_commit or settings.revision_of(history.arm)
+    design = ExperimentDesign(
+        branch=ExperimentBranch(
+            request.slug, history.arm, history.next_attempt
+        ),
+        job_id=settings.job_id,
+        oses=settings.oses,
+        repetitions=repetitions,
+        max_parallel=default_max_parallel(settings.oses, settings.cache_policy),
+        timeout_minutes=settings.timeout_minutes,
+        cache_policy=settings.cache_policy,
+    )
+    workflow = experiment_workflow(
+        _pipeline_at(tree_from, ports.revisions),
+        _pipeline_at(settings.base, ports.revisions),
+        design,
+    )
+    return AttemptCommit(
+        branch=design.branch,
+        base=settings.base,
+        tree_from=tree_from,
+        workflow=workflow.dump(),
+        record=ExperimentRecord(
+            base=settings.base,
+            baseline=settings.base,
+            candidate=settings.candidate,
+        ),
+    )
+
+
+def _pipeline_at(revision: str, revisions: Revisions) -> Workflow:
+    text = revisions.file_at(revision, PIPELINE_PATH)
+    if text is None:
+        raise ArmPipelineUnreadableError(revision, "it is missing")
+    try:
+        return Workflow.load(text)
+    except UnreadableWorkflowError as error:
+        raise ArmPipelineUnreadableError(revision, str(error)) from error

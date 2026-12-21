@@ -1,0 +1,518 @@
+import copy
+from pathlib import Path
+
+import pytest
+from invoke import Exit
+
+from tasks.ci_experiment.branches import SLUG_PATTERN
+from tasks.ci_experiment.commands import generate_with
+from tasks.ci_experiment.workflow import Workflow
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+MAIN = Workflow.load((REPO_ROOT / ".github/workflows/main.yml").read_text())
+
+
+def _generate(**options) -> str:
+    chosen = {
+        "slug": "probe",
+        "arm": "baseline",
+        "attempt": 1,
+        "job": "test-unit",
+        "oses": ["ubuntu-latest"],
+        "first_repetition": 1,
+        "last_repetition": 5,
+        "max_parallel": None,
+        "timeout_minutes": 60,
+    } | options
+    return generate_with(MAIN, **chosen)
+
+
+def test_generate_refuses_a_timeout_for_a_job_that_sets_its_own():
+    with pytest.raises(Exit) as refused:
+        _generate(job="test-visual-regression", timeout_minutes=45)
+
+    assert refused.value.code == 1
+    assert "timeout-minutes: 20" in str(refused.value.message)
+
+
+def test_generate_refuses_a_pipeline_without_the_gates_pinned_actions():
+    document = copy.deepcopy(MAIN.document)
+    for job in document["jobs"].values():
+        job["steps"] = [
+            step
+            for step in job.get("steps", [])
+            if "actions/checkout" not in str(step.get("uses", ""))
+        ]
+
+    with pytest.raises(Exit) as refused:
+        generate_with(
+            Workflow(document),
+            slug="probe",
+            arm="baseline",
+            attempt=1,
+            job="test-unit",
+            oses=["ubuntu-latest"],
+            first_repetition=1,
+            last_repetition=5,
+            max_parallel=None,
+            timeout_minutes=None,
+        )
+
+    assert refused.value.code == 1
+    assert "actions/checkout" in str(refused.value.message)
+
+
+def _strategy(text: str, job: str) -> dict:
+    return Workflow.load(text).document["jobs"][job]["strategy"]
+
+
+def test_generating_prints_the_workflow_for_every_os_given():
+    text = _generate(oses=["ubuntu-latest", "macos-latest"])
+
+    assert _strategy(text, "test-unit")["matrix"]["os"] == [
+        "ubuntu-latest",
+        "macos-latest",
+    ]
+    assert Workflow.load(text).document["run-name"] == (
+        "probe / baseline / attempt 1"
+    )
+
+
+def test_generating_writes_the_repetition_range_given():
+    text = _generate(first_repetition=6, last_repetition=7)
+
+    assert _strategy(text, "test-unit")["matrix"]["rep"] == [6, 7]
+
+
+@pytest.mark.parametrize(
+    ("oses", "max_parallel"),
+    [(["ubuntu-latest"], 2), (["ubuntu-latest", "macos-latest"], 1)],
+)
+def test_without_a_max_parallel_the_default_for_the_oses_applies(
+    oses, max_parallel
+):
+    text = _generate(oses=oses)
+
+    assert _strategy(text, "test-unit")["max-parallel"] == max_parallel
+
+
+def test_a_max_parallel_given_is_used():
+    text = _generate(max_parallel=4)
+
+    assert _strategy(text, "test-unit")["max-parallel"] == 4
+
+
+@pytest.mark.parametrize(
+    ("options", "named"),
+    [
+        ({"job": "release", "oses": ["macos-latest"]}, ["release", "publish"]),
+        ({"slug": "Probe"}, [SLUG_PATTERN]),
+        ({"arm": "control"}, ["control"]),
+        ({"attempt": 0}, ["attempt 0"]),
+        ({"first_repetition": 0}, ["0"]),
+        ({"oses": ["windows-latest"]}, ["windows-latest"]),
+        ({"oses": []}, ["--os"]),
+    ],
+)
+def test_a_refused_generation_exits_1_naming_the_cause(options, named):
+    with pytest.raises(Exit) as refused:
+        _generate(**options)
+
+    assert refused.value.code == 1
+    assert all(name in str(refused.value.message) for name in named)
+
+
+def _all_refusal_classes() -> set[type]:
+    import importlib
+    import pkgutil
+
+    import tasks.ci_experiment as package
+    from tasks.ci_experiment.refusals import (
+        ChangeRequiredError,
+        ExperimentRefusedError,
+        GhRequestError,
+        TransientRefusalError,
+    )
+
+    for module in pkgutil.iter_modules(package.__path__):
+        importlib.import_module(f"tasks.ci_experiment.{module.name}")
+    found: set[type] = set()
+    pending = [ExperimentRefusedError]
+    while pending:
+        for subclass in pending.pop().__subclasses__():
+            found.add(subclass)
+            pending.append(subclass)
+    return found - {ChangeRequiredError, TransientRefusalError, GhRequestError}
+
+
+def _refusals() -> dict[type, object]:
+    from datetime import UTC, datetime, timedelta
+
+    from tasks.ci_experiment import (
+        admission,
+        api_requests,
+        branches,
+        budget,
+        cache_quota,
+        commands,
+        gate_job,
+        generator,
+        github_repository,
+        guard,
+        publish_policy,
+        push,
+        refusals,
+        run_plan,
+        runs,
+        schedule,
+        vcs,
+    )
+    from tasks.ci_experiment.gate_reasons import GateReason
+    from tasks.ci_experiment.history import ExperimentRecord
+    from tasks.ci_experiment.workflow import Step
+
+    branch = branches.ExperimentBranch("s", branches.Arm.BASELINE, 1)
+    attempt = vcs.AttemptCommit(
+        branch, "b", "b", "", ExperimentRecord("b", "b", "c")
+    )
+    request = push.ExperimentRequest(slug="s")
+    reasons = runs.GateReasons(
+        (
+            (GateReason(guard.GuardRule.RELEASES), "first reason"),
+            (GateReason(budget.BudgetLimit.DAILY_RUNS), "second reason"),
+        ),
+        omitted=0,
+    )
+    unreadable = REPO_ROOT / "pyproject.toml"
+    moment = datetime(2026, 12, 20, tzinfo=UTC)
+    run = runs.AttemptRun(
+        7, "in_progress", None, runs.AttemptRunState.IN_FLIGHT
+    )
+    plan = run_plan.ExperimentRunPlan(
+        job_id="test-unit",
+        os_counts={"macos-latest": 1},
+        max_parallel=1,
+        timeout_minutes=15,
+        repetitions=run_plan.RepetitionRange(1, 1),
+    )
+    instances = [
+        admission.BaseNotOnMainError("b"),
+        admission.CandidateNotOnBaseError("c", "b"),
+        admission.GateTouchedError("uv.lock", attempt),
+        admission.BaseLacksTheGateError("b"),
+        admission.HarnessDiffersError("budget", "b"),
+        budget.BudgetBreachedError(
+            [
+                budget.BudgetBreach(budget.BudgetLimit.DAILY_RUNS, "first"),
+                budget.BudgetBreach(budget.BudgetLimit.BUSY_PIPELINE, "second"),
+            ]
+        ),
+        api_requests.ApiRequestLimitReachedError(
+            1000, 1000, datetime(2026, 12, 20, tzinfo=UTC)
+        ),
+        api_requests.ApiRequestRecordUnreadableError(unreadable, "bad"),
+        branches.InvalidSlugError("S"),
+        branches.UnknownArmError("x"),
+        branches.InvalidAttemptError(0),
+        branches.NotAnExperimentBranchError("main"),
+        github_repository.NotAGitHubRemoteError("x"),
+        generator.PublishingJobRefusedError("release", "release"),
+        generator.UnsupportedJobError("ci-passed", "needs all", ["check-cli"]),
+        generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
+        generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
+        generator.CpuCountsNotReportedError("check-cli"),
+        gate_job.ActionNotPinnedError("actions/checkout"),
+        generator.TimeoutSetByTheJobError("test-visual-regression", 20, 45),
+        guard.GuardViolatedError(
+            [
+                guard.GuardFinding(guard.GuardRule.RELEASES, "first"),
+                guard.GuardFinding(guard.GuardRule.CANNOT_BE_READ, "second"),
+            ]
+        ),
+        publish_policy.PublishPolicyLoosenedError("it is gone"),
+        refusals.RunPlanUnreadableError("bad"),
+        refusals.GhRequestFailedError("gh api x", "HTTP 502", 502),
+        refusals.GhRequestRejectedError("gh api x", "HTTP 404", 404),
+        vcs.RevisionUnresolvableError("x", "missing"),
+        vcs.JjFailedError(["log"], "broken"),
+        vcs.JjTimedOutError(["log"], timedelta(minutes=2)),
+        vcs.RemoteUnreachableError(["git", "push"], "offline"),
+        vcs.RemoteRefusedError(["git", "push"], "rejected"),
+        vcs.PartialPushError([branch]),
+        vcs.AttemptUnreadableError("b", "no record"),
+        schedule.RunNotFoundError([branch], "resume"),
+        schedule.RunOverdueError(
+            run,
+            schedule.AwaitedAttempt(branch, moment, plan, run.id),
+            "resume",
+        ),
+        runs.RunCancelledError(run, branch, "resume"),
+        runs.RunFailedToStartError(run, branch),
+        push.AlternationPausedError(
+            push.PushedAlternating(
+                attempt=attempt,
+                awaited=(),
+                landed={},
+                attempts_remain=True,
+                pending_because="the limit",
+            ),
+            request,
+        ),
+        run_plan.InvalidRepetitionRangeError(2, 1),
+        runs.GateFailedWithoutReasonError(1),
+        runs.AttemptRejectedError(reasons, {}),
+        runs.AttemptRejectedTransientlyError(reasons, {}),
+        push.UnknownSlugError("s"),
+        push.ConflictingSettingError("job", "check-cli", request),
+        push.PartialPairError([branch], request),
+        push.ArmPipelineUnreadableError("b", "missing"),
+        commands.WorkingCopyPipelineUnreadableError("missing"),
+        push.NoRoomToSaveError(
+            cache_quota.RepositoryCacheUsage(251, 250), request
+        ),
+        cache_quota.QuotaTrimInterruptedError(
+            [], refusals.GhRequestRejectedError("gh api x", "HTTP 403", 403)
+        ),
+        cache_quota.QuotaTrimInterruptedTransientlyError(
+            [], refusals.GhRequestFailedError("gh api x", "HTTP 502", 502)
+        ),
+    ]
+    return {type(instance): instance for instance in instances}
+
+
+def test_every_refusal_class_is_exercised_by_the_exit_code_test():
+    assert set(_refusals()) == _all_refusal_classes()
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    list(_refusals().values()),
+    ids=lambda refusal: type(refusal).__name__,
+)
+def test_a_refused_push_exits_by_the_class_of_its_refusal(monkeypatch, refusal):
+    from tasks.ci_experiment import commands
+    from tasks.ci_experiment.push import ExperimentRequest
+    from tasks.ci_experiment.refusals import TransientRefusalError
+
+    def refuse(request, ports):
+        raise refusal
+
+    monkeypatch.setattr(commands, "push_experiment", refuse)
+
+    with pytest.raises(Exit) as refused:
+        commands.push_with(ExperimentRequest(slug="s"), ports=None)
+
+    transient = isinstance(refusal, TransientRefusalError)
+    assert refused.value.code == (75 if transient else 1)
+    message = str(refused.value.message)
+    for reason in getattr(refusal, "reasons", []):
+        assert reason[1] in message
+    assert message == str(refusal)
+
+
+def test_every_task_value_is_an_option():
+    import inspect
+
+    from tasks.ci_experiment.commands import generate, push, quota, runs
+
+    for task in (generate, push, quota, runs):
+        parameters = inspect.signature(task.body).parameters.values()
+        positional = [
+            parameter.name
+            for parameter in parameters
+            if parameter.name != "context"
+            and parameter.default is inspect.Parameter.empty
+        ]
+        assert positional == [], task.name
+
+
+@pytest.mark.parametrize("missing", ["slug", "arm", "attempt", "job"])
+def test_generating_without_a_required_option_names_it(missing):
+    from invoke import Context
+
+    from tasks.ci_experiment.commands import generate
+
+    options = {
+        "slug": "probe",
+        "arm": "baseline",
+        "attempt": 1,
+        "job": "test-unit",
+        "os_": ["ubuntu-latest"],
+    }
+    del options[missing]
+
+    with pytest.raises(Exit) as refused:
+        generate.body(Context(), **options)
+
+    assert refused.value.code == 1
+    assert f"--{missing}" in str(refused.value.message)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [None, b"jobs: [unclosed\n", b"- a list\n", b"\xff\xfe"],
+    ids=["missing", "not YAML", "not a mapping", "not UTF-8"],
+)
+def test_generate_refuses_a_working_copy_pipeline_it_cannot_read(
+    monkeypatch, tmp_path, written
+):
+    from invoke import Context
+
+    from tasks.ci_experiment import commands
+
+    pipeline = tmp_path / "main.yml"
+    if written is not None:
+        pipeline.write_bytes(written)
+    monkeypatch.setattr(commands, "PIPELINE", pipeline)
+
+    with pytest.raises(Exit) as refused:
+        commands.generate.body(
+            Context(),
+            slug="probe",
+            arm="baseline",
+            attempt=1,
+            job="test-unit",
+            os_=["ubuntu-latest"],
+        )
+
+    assert refused.value.code == 1
+    assert str(pipeline) in str(refused.value.message)
+
+
+def test_every_task_parameter_has_help_text():
+    import inspect
+
+    from tasks.ci_experiment.commands import generate, push, quota, runs
+
+    for task in (generate, push, quota, runs):
+        parameters = set(inspect.signature(task.body).parameters) - {"context"}
+        assert parameters == set(task.help), task.name
+
+
+def _runs_world(tmp_path):
+    from datetime import timedelta
+
+    from tasks.ci_experiment.branches import Arm, ExperimentBranch
+    from tasks.ci_experiment.gate_job import gate_job_name
+    from tests.unit.tasks.ci_experiment.push_world import NOW, World
+    from tests.unit.tasks.ci_experiment.test_push import _generated
+
+    world = World(tmp_path)
+    attempts = [
+        (Arm.BASELINE, 1, (1, 5), {"conclusion": "success"}),
+        (Arm.BASELINE, 2, (6, 7), {"conclusion": "failure", "gate": "failure"}),
+        (
+            Arm.CANDIDATE,
+            1,
+            (1, 5),
+            {"conclusion": "failure", "gate": "success"},
+        ),
+        (
+            Arm.CANDIDATE,
+            2,
+            (6, 7),
+            {"conclusion": "failure", "gate": "failure"},
+        ),
+        (Arm.CANDIDATE, 3, (8, 9), None),
+    ]
+    for arm, number, (first, last), run in attempts:
+        branch = ExperimentBranch("aa-check-cli", arm, number)
+        commit = world.seed(
+            branch,
+            _generated(branch, first, last),
+            pushed_at=NOW - timedelta(minutes=1),
+        )
+        if run is not None:
+            world.github.start_run(
+                branch.name,
+                commit,
+                status="completed",
+                conclusion=run["conclusion"],
+                gate_conclusion=run.get("gate"),
+                gate_name=gate_job_name(branch),
+            )
+    return world
+
+
+def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
+    from tasks.ci_experiment.budget import BudgetLimit
+    from tasks.ci_experiment.commands import runs_with
+    from tasks.ci_experiment.gate_reasons import GateReason
+
+    world = _runs_world(tmp_path)
+    reason = GateReason(BudgetLimit.DAILY_RUNS)
+    rejected = world.github.runs[1]
+    world.github.annotations[int(rejected["id"]) * 10] = [
+        {
+            "annotation_level": "failure",
+            "title": reason.title,
+            "message": f"{reason.text}: 25 against a limit of 24",
+        }
+    ]
+
+    lines = runs_with(
+        "aa-check-cli",
+        attempt_branches=world.repository,
+        run_tracker=world.ports().run_tracker,
+        now=world.time.now,
+    ).splitlines()
+
+    assert lines == [
+        "ci-experiment/aa-check-cli/baseline/1 reps 1-5 1001 completed success",
+        "ci-experiment/aa-check-cli/baseline/2 reps 6-7 1002 completed "
+        "failure DAILY_RUNS",
+        "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
+        "failure",
+        "ci-experiment/aa-check-cli/candidate/2 reps 6-7 1004 completed "
+        "failure no reason",
+        "ci-experiment/aa-check-cli/candidate/3 reps 8-9 no run yet",
+        "baseline: 5 landed repetitions",
+        "candidate: 7 landed repetitions",
+    ]
+    assert world.request_count() == 5 + 3 + 2
+
+
+def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
+    from invoke import Context
+
+    from tasks.ci_experiment import commands
+    from tasks.ci_experiment.branches import Arm
+    from tasks.ci_experiment.push import ExperimentRequest
+
+    requested: list[ExperimentRequest] = []
+
+    def record(request, ports):
+        requested.append(request)
+        return "pushed"
+
+    monkeypatch.setattr(commands, "_live_ports", lambda: None)
+    monkeypatch.setattr(commands, "push_with", record)
+
+    commands.push.body(
+        Context(),
+        slug="aa-check-cli",
+        arm=["candidate"],
+        repetitions=6,
+        base="b",
+        candidate="c",
+        job="check-cli",
+        os_=["ubuntu-latest"],
+        timeout_minutes=30,
+        save_caches=True,
+        dry_run=True,
+    )
+
+    assert requested == [
+        ExperimentRequest(
+            slug="aa-check-cli",
+            arms=(Arm.CANDIDATE,),
+            repetitions=6,
+            base="b",
+            candidate="c",
+            job="check-cli",
+            oses=("ubuntu-latest",),
+            timeout_minutes=30,
+            save_caches=True,
+            dry_run=True,
+        )
+    ]
