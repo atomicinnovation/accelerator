@@ -80,7 +80,7 @@ def research() -> Path:
     return built_research()
 
 
-def _plugin_root(tmp_path: Path, built_launcher: Path) -> Path:
+def _plugin_root(tmp_path: Path, claimed_launcher: Path) -> Path:
     alias = _PLATFORMS[(platform.system(), platform.machine())]
     root = tmp_path / "plugin"
     (root / ".claude-plugin").mkdir(parents=True)
@@ -99,7 +99,7 @@ def _plugin_root(tmp_path: Path, built_launcher: Path) -> Path:
     (root / ".accelerator-dev-launcher").touch()
     launcher = root / "cli/target/debug/accelerator"
     launcher.parent.mkdir(parents=True)
-    shutil.copy2(built_launcher, launcher)
+    shutil.copy2(claimed_launcher, launcher)
     return root
 
 

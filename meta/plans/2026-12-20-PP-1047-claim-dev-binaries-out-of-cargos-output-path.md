@@ -5,14 +5,14 @@ title: "Claim Dev Binaries Out of Cargo's Output Path Implementation Plan"
 date: "2026-12-20T20:14:26+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1047"
 parent: "work-item:PP-1047"
 derived_from: ["codebase-research:2026-12-20-PP-1047-claiming-dev-binaries-from-cargo-output"]
 tags: ["build-system", "ci", "flakes"]
 revision: "b37a561e86ef6271885ae09e199e882b9769acf0"
 repository: "accelerator"
-last_updated: "2026-12-20T20:14:26+00:00"
+last_updated: "2026-12-21T00:13:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
