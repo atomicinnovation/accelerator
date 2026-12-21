@@ -414,6 +414,31 @@ class TestAMainRun:
         )
 
 
+def test_a_re_run_carrying_its_gate_over_has_no_path_of_its_own():
+    jobs = [
+        _carried_over(11, "Run unit tests", ran_until=11),
+        _carried_over(12, "Run integration tests", ran_until=32),
+        _carried_over(13, "CI passed", ran_until=34),
+        _job(
+            14,
+            "Create prerelease",
+            created=300,
+            started=301,
+            completed=310,
+            run_attempt=2,
+        ),
+    ]
+
+    record = critical_path_record(
+        _graph(PULL_REQUEST, jobs),
+        _attempt(event="pull_request", attempt=2, run_started=300),
+    )
+
+    assert record == PullRequestCriticalPath(
+        path=TARGET_CARRIED_OVER, wall_to_ci_passed_seconds=TARGET_CARRIED_OVER
+    )
+
+
 def test_a_re_run_counts_only_the_jobs_it_ran_again():
     first_longest = _carried_over(11, "Run integration tests", ran_until=60)
     re_run = _job(

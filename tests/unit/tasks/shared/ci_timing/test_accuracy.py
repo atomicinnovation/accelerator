@@ -281,6 +281,54 @@ class TestOutputs:
 
         assert _only(evaluate(figures, records)).status is FigureStatus.OK
 
+    @pytest.mark.parametrize(
+        ("expected", "status"),
+        [("1", FigureStatus.OK), ("2", FigureStatus.MISS)],
+    )
+    def test_a_count_counts_only_the_runs_giving_its_value(
+        self, tmp_path, expected, status
+    ):
+        figures = _figures(
+            tmp_path,
+            _entry(
+                "rejected",
+                runs=("101/1", "102/1"),
+                mapping=_measured(
+                    'selector = "job.failure.signature", '
+                    f'job = "{PRERELEASE}", combination = "count", '
+                    'counting = "rejected-push"',
+                    expected,
+                    "exact",
+                ),
+            ),
+        )
+
+        def failed_with(signature: str) -> CiRunRecord:
+            return _main(
+                101 if signature == "rejected-push" else 102,
+                0,
+                0,
+                job_record(
+                    PRERELEASE,
+                    failure=Reported(
+                        value=FailureAttribution(
+                            step=Reported(value="Finalise prerelease"),
+                            task="prerelease:finalise",
+                            test=None,
+                            cause=MatchedSignature(signature=signature),
+                        )
+                    ),
+                ),
+            )
+
+        records = _records(
+            failed_with("rejected-push"), failed_with("release-upload")
+        )
+
+        result = _only(evaluate(figures, records))
+
+        assert (result.status, result.measured) == (status, "1")
+
     def test_a_job_is_named_by_its_id(self, tmp_path):
         figures = _figures(
             tmp_path,
@@ -332,6 +380,28 @@ class TestOutputs:
         )
 
         assert _only(evaluate(figures, records)).measured == "1"
+
+    def test_the_jobs_before_ci_passed_leave_out_the_gate(self, tmp_path):
+        figures = _figures(
+            tmp_path,
+            _entry(
+                "jobs",
+                mapping=_measured(
+                    'selector = "jobs-before-ci-passed.count"', "2", "exact"
+                ),
+            ),
+        )
+        records = _records(
+            _pull_request(
+                101,
+                0,
+                job_record(INTEGRATION_MACOS),
+                job_record(INTEGRATION_UBUNTU, os=OperatingSystem.UBUNTU),
+                job_record(GATE, os=OperatingSystem.UBUNTU),
+            )
+        )
+
+        assert _only(evaluate(figures, records)).status is FigureStatus.OK
 
     def test_a_main_runs_walls_steps_and_concurrency_wait(self, tmp_path):
         figures = _figures(

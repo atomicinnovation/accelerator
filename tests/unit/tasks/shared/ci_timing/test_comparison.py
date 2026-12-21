@@ -1089,6 +1089,38 @@ class TestTooFewRuns:
             ),
         )
 
+    def test_a_baseline_of_4_counted_runs_judges_nothing(self):
+        baseline = [
+            *_steady(BASELINE_RUNS, runs=4),
+            run_record(104, job_record(INTEGRATION, cpus=5)),
+        ]
+
+        comparison = _compare(baseline, _timed(CANDIDATE_RUNS, [200.0] * 5))
+
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+        assert comparison.regressions == ()
+
+    def test_a_failed_task_in_too_few_runs_is_listed_but_judges_nothing(self):
+        failing = run_record(
+            203,
+            job_record(
+                INTEGRATION,
+                tasks=[
+                    task_record("test:integration", outcome=TaskOutcome.FAILED)
+                ],
+            ),
+        )
+
+        comparison = _compare(
+            _steady(BASELINE_RUNS),
+            [*_steady(CANDIDATE_RUNS, runs=3), failing],
+        )
+
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+        assert comparison.failing_candidate_tasks == (
+            FailingTask(run="203/1", job=INTEGRATION, task="test:integration"),
+        )
+
     def test_the_minimum_is_5_runs_an_arm(self):
         assert MINIMUM_RUNS_PER_ARM == 5
 
@@ -1149,6 +1181,32 @@ class TestNotJudged:
                 baseline_values=5,
                 candidate_values=4,
             ),
+        )
+
+    def test_a_figure_with_fewer_than_5_baseline_values_is_not_judged(self):
+        def arm(first: int, with_the_task: int) -> list:
+            return _runs(
+                first,
+                [
+                    job_record(
+                        INTEGRATION,
+                        tasks=[task_record("build:cli:dev", seconds=10.0)]
+                        if offset < with_the_task
+                        else [],
+                    )
+                    for offset in range(5)
+                ],
+            )
+
+        comparison = _compare(arm(BASELINE_RUNS, 4), arm(CANDIDATE_RUNS, 5))
+
+        assert (
+            NotJudged(
+                figure=f"task:{INTEGRATION}/build:cli:dev",
+                baseline_values=4,
+                candidate_values=5,
+            )
+            in comparison.not_judged
         )
 
 
@@ -1312,6 +1370,8 @@ class TestStratum:
             ("windows", None, "macos"),
             (None, None, "--os"),
             ("macos", "three", "three"),
+            ("macos", "0", "'0'"),
+            ("macos", "-3", "'-3'"),
         ],
     )
     def test_a_stratum_that_cannot_be_formed_is_refused(self, os, cpus, named):

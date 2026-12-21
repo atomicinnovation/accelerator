@@ -21,7 +21,7 @@ from tasks.shared.ci_timing.concurrency_wait import (
     WaitingJob,
     group_members,
     holder_candidates,
-    holder_lookup_requests,
+    holder_lookup,
     queue_split,
 )
 from tasks.shared.ci_timing.errors import HolderWindowTruncatedError
@@ -211,7 +211,8 @@ def _jobs_endpoint(run_id: int, page: int = 1) -> str:
 def _requested(saved: Mapping[str, bytes]) -> list[tuple[str, str]]:
     return [
         (request.path, request.endpoint)
-        for request in holder_lookup_requests(WINDOW, saved.get)
+        for request in holder_lookup(WINDOW, saved.get).requests
+        if request.path not in saved
     ]
 
 
@@ -284,7 +285,12 @@ class TestHolderLookupRequests:
         saved = {_runs_path(1): _runs_page([], total_count=1001)}
 
         with pytest.raises(HolderWindowTruncatedError, match="1001"):
-            holder_lookup_requests(WINDOW, saved.get)
+            holder_lookup(WINDOW, saved.get)
+
+    def test_a_window_of_exactly_1000_runs_is_read(self):
+        saved = {_runs_path(1): _runs_page([], total_count=1000)}
+
+        assert holder_candidates(WINDOW, saved.get) == ()
 
 
 class TestHolderCandidates:
@@ -338,6 +344,23 @@ class TestHolderCandidates:
 
     def test_an_incomplete_lookup_has_no_candidates_yet(self):
         assert holder_candidates(WINDOW, {}.get) is None
+
+    def test_a_lookup_missing_one_runs_jobs_has_no_candidates_yet(self):
+        saved = {
+            _runs_path(1): _runs_page(
+                [(5, "2026-12-15T09:23:13Z"), (6, "2026-12-15T09:23:13Z")]
+            ),
+            _jobs_path(5): _jobs_page([_job_entry(149009682350)]),
+        }
+
+        assert holder_candidates(WINDOW, saved.get) is None
+
+    def test_a_run_last_updated_as_the_wait_began_is_not_read(self):
+        saved = {
+            _runs_path(1): _runs_page([(5, "2026-12-10T08:39:22Z")]),
+        }
+
+        assert holder_candidates(WINDOW, saved.get) == ()
 
 
 @pytest.mark.parametrize(

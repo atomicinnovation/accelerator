@@ -201,16 +201,6 @@ def holder_lookup(window: HolderWindow, saved: SavedResponse) -> HolderLookup:
     )
 
 
-def holder_lookup_requests(
-    window: HolderWindow, saved: SavedResponse
-) -> tuple[LookupRequest, ...]:
-    return tuple(
-        request
-        for request in holder_lookup(window, saved).requests
-        if saved(request.path) is None
-    )
-
-
 def holder_candidates(
     window: HolderWindow, saved: SavedResponse
 ) -> tuple[CandidateJob, ...] | None:
