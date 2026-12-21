@@ -14,6 +14,7 @@ from tasks.shared.ci_timing.errors import (
     RepeatedRunError,
     UnknownFigureError,
 )
+from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     CriticalPathFigure,
@@ -204,18 +205,7 @@ class ExactSpread:
 
 
 def exact_spread(values: Sequence[Fraction]) -> ExactSpread:
-    ordered = sorted(values)
-    middle = len(ordered) // 2
-    median = (
-        ordered[middle]
-        if len(ordered) % 2
-        else (ordered[middle - 1] + ordered[middle]) / 2
-    )
-    return ExactSpread(median, ordered[0], ordered[-1], len(ordered))
-
-
-def _exact(value: float) -> Fraction:
-    return Fraction(str(value))
+    return ExactSpread(median(values), min(values), max(values), len(values))
 
 
 def _reference(record: CiRunRecord) -> str:
@@ -407,7 +397,7 @@ class _Comparing:
                     job=name,
                 )
                 return None
-        return _exact(path.value.execution_seconds)
+        return exactly(path.value.execution_seconds)
 
     def add_job_figures(
         self,
@@ -418,7 +408,7 @@ class _Comparing:
     ) -> None:
         if isinstance(job.execution_seconds, Reported):
             figures.add(
-                JobFigure(job.name), _exact(job.execution_seconds.value)
+                JobFigure(job.name), exactly(job.execution_seconds.value)
             )
         else:
             self._not_reported(
@@ -431,10 +421,10 @@ class _Comparing:
         for task in job.tasks.value:
             timing, crates = seen.task_figures(job.name, task.name, task.step)
             if isinstance(task.finished_in_seconds, Reported):
-                figures.add(timing, _exact(task.finished_in_seconds.value))
+                figures.add(timing, exactly(task.finished_in_seconds.value))
             else:
                 self._not_reported(run, timing, job, task.finished_in_seconds)
-            figures.add(crates, _exact(task.third_party_crates))
+            figures.add(crates, exactly(task.third_party_crates))
         figures.lanes_ran.update(
             LaneFigure(lane.leaf) for lane in _reported(job.lanes)
         )

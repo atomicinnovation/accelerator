@@ -12,12 +12,12 @@ from tasks.shared.ci_timing.api_resources import (
     unreadable,
 )
 from tasks.shared.ci_timing.errors import HolderWindowTruncatedError
+from tasks.shared.ci_timing.paging import PER_PAGE, entries_up_to_a_short_page
 from tasks.shared.ci_timing.record import QueueSplit
 from tasks.shared.ci_timing.workflow import Workflow
 
 HOLDER_LOOKBACK = timedelta(days=30)
 FILTERED_LISTING_CAP = 1000
-PER_PAGE = 100
 _WINDOW_BOUND = "%Y-%m-%dT%H:%M:%SZ"
 
 type SavedResponse = Callable[[str], bytes | None]
@@ -122,18 +122,14 @@ def _saved_pages[T](
     entries_on: Callable[[LookupRequest, bytes], Sequence[T]],
     requests: list[LookupRequest],
 ) -> list[T] | None:
-    entries: list[T] = []
-    page = 1
-    while True:
+    def saved_entries_on(page: int) -> Sequence[T] | None:
         request = page_request(page)
         requests.append(request)
         if (content := saved(request.path)) is None:
             return None
-        on_page = entries_on(request, content)
-        entries.extend(on_page)
-        if len(on_page) < PER_PAGE:
-            return entries
-        page += 1
+        return entries_on(request, content)
+
+    return entries_up_to_a_short_page(saved_entries_on)
 
 
 def _runs_updated_after_the_wait_began(

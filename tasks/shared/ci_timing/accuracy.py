@@ -6,6 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from tasks.shared.ci_timing.errors import UnreadableReferenceFiguresError
+from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobRecord,
@@ -84,7 +85,7 @@ class Output:
 def _seconds(reading: Reading[float], what: str) -> Fraction | Unmeasured:
     if isinstance(reading, NotReported):
         return Unmeasured(f"{what} not reported: {reading.reason}")
-    return Fraction(str(reading.value))
+    return exactly(reading.value)
 
 
 def _minutes(reading: Reading[float], what: str) -> Fraction | Unmeasured:
@@ -178,14 +179,15 @@ def _cpu_count(job: JobRecord, _: Output) -> Value | Unmeasured:
 
 
 def _concurrency_wait(job: JobRecord, _: Output) -> Value | Unmeasured:
+    if job.queue_split is None and not job.ran:
+        return Unmeasured("the job did not run, so waited on no group")
     if job.queue_split is None:
         return Unmeasured("the job is in no concurrency group")
     if isinstance(job.queue_split, NotReported):
         return Unmeasured(f"queue split not reported: {job.queue_split.reason}")
     split = job.queue_split.value
     return (
-        Fraction(str(split.lock_wait_seconds))
-        + Fraction(str(split.runner_queue_seconds))
+        exactly(split.lock_wait_seconds) + exactly(split.runner_queue_seconds)
     ) / _SECONDS_IN_A_MINUTE
 
 
@@ -238,7 +240,7 @@ def _cargo_builds(task: TaskRecord, output: Output) -> Value | Unmeasured:
     if not builds:
         return Unmeasured(f"no cargo build compiled {output.compiling!r}")
     return (
-        sum((Fraction(str(build.seconds)) for build in builds), Fraction(0))
+        sum((exactly(build.seconds) for build in builds), Fraction(0))
         / _SECONDS_IN_A_MINUTE
     )
 
@@ -507,15 +509,22 @@ class _FigureEntry:
         if (combination is Combination.COUNT) != ("counting" in fields):
             raise self.refused("only a count, and every count, names counting")
         job = fields.get("job")
+        if not (job is None or isinstance(job, str) or _is_integer(job)):
+            raise self.refused("its job is neither a name nor a job ID")
         return Output(
             selector=selector,
             combination=combination,
-            job=job if isinstance(job, int | str) else None,
-            step=fields.get("step"),
-            task=fields.get("task"),
-            compiling=fields.get("compiling"),
-            counting=fields.get("counting"),
+            job=job,
+            step=self.optional_text("step", fields),
+            task=self.optional_text("task", fields),
+            compiling=self.optional_text("compiling", fields),
+            counting=self.optional_text("counting", fields),
         )
+
+    def optional_text(
+        self, key: str, fields: Mapping[str, object]
+    ) -> str | None:
+        return None if key not in fields else self.text(key, fields)
 
     def expected(self, combination: Combination) -> Expected:
         expected = self.fields.get("expected")
@@ -525,12 +534,12 @@ class _FigureEntry:
                 and len(expected) == 2
                 and all(_is_number(each) for each in expected)
             ):
-                return (_exact(expected[0]), _exact(expected[1]))
+                return (exactly(expected[0]), exactly(expected[1]))
             raise self.refused("a range expects a minimum and a maximum")
         if isinstance(expected, bool | str):
             return expected
         if _is_number(expected):
-            return _exact(expected)
+            return exactly(expected)
         raise self.refused("its expected value is not a number, text or flag")
 
     def measured(self) -> Measured:
@@ -581,12 +590,12 @@ class _FigureEntry:
         )
 
 
+def _is_integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _is_number(value: object) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
-
-
-def _exact(value: object) -> Fraction:
-    return Fraction(str(value))
 
 
 def load_reference_figures(path: Path) -> tuple[ReferenceFigure, ...]:
@@ -675,14 +684,6 @@ def _numbers(
     return numbers
 
 
-def _median(numbers: Sequence[Fraction]) -> Fraction:
-    ordered = sorted(numbers)
-    middle = len(ordered) // 2
-    if len(ordered) % 2:
-        return ordered[middle]
-    return (ordered[middle - 1] + ordered[middle]) / 2
-
-
 @dataclass(frozen=True, slots=True)
 class _Judged:
     within: bool
@@ -727,7 +728,7 @@ def _judge(values: Sequence[Value], measured: Measured) -> _Judged:
             shown(ends),
         )
     combined = (
-        _median(numbers)
+        median(numbers)
         if measured.output.combination is Combination.MEDIAN
         else sum(numbers, Fraction(0))
     )

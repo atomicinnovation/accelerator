@@ -32,6 +32,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableRunCopyError,
 )
 from tasks.shared.ci_timing.log_archive import job_log_in
+from tasks.shared.ci_timing.paging import PER_PAGE, entries_up_to_a_short_page
 from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
@@ -44,7 +45,6 @@ from tasks.shared.ci_timing.workflow_commit import (
 from tasks.shared.files import atomic_write_bytes, atomic_write_text
 
 LAYOUT_VERSION = 1
-JOBS_PER_PAGE = 100
 ATTEMPT_FILE = "attempt.json"
 
 
@@ -87,7 +87,7 @@ def _jobs_file(address: RunAddress, page: int) -> CopyFile:
     return CopyFile(
         f"jobs/page-{page}.json",
         f"{_attempt_endpoint(address, address.attempt)}/jobs"
-        f"?per_page={JOBS_PER_PAGE}&page={page}",
+        f"?per_page={PER_PAGE}&page={page}",
     )
 
 
@@ -95,7 +95,7 @@ def _every_attempts_jobs_file(address: RunAddress, page: int) -> CopyFile:
     return CopyFile(
         f"jobs-all/page-{page}.json",
         f"{address.run_endpoint}/jobs"
-        f"?filter=all&per_page={JOBS_PER_PAGE}&page={page}",
+        f"?filter=all&per_page={PER_PAGE}&page={page}",
     )
 
 
@@ -224,20 +224,17 @@ def _saved_listing(
     file_for_page: Callable[[int], CopyFile],
     files: list[CopyFile],
 ) -> tuple[ApiJob, ...] | None:
-    jobs: list[ApiJob] = []
-    page = 1
-    while True:
+    def saved_jobs_on(page: int) -> tuple[ApiJob, ...] | None:
         page_file = file_for_page(page)
         files.append(page_file)
         if (saved_page := _read(directory, page_file)) is None:
             return None
-        on_page = jobs_on_page(
+        return jobs_on_page(
             saved_page, described_as=str(directory / page_file.path)
         )
-        jobs.extend(on_page)
-        if len(on_page) < JOBS_PER_PAGE:
-            return tuple(jobs)
-        page += 1
+
+    jobs = entries_up_to_a_short_page(saved_jobs_on)
+    return None if jobs is None else tuple(jobs)
 
 
 def _derive(address: RunAddress, directory: Path) -> _Derivation:
@@ -366,15 +363,15 @@ def _fetch_listing(
     address: RunAddress, transport: ApiTransport
 ) -> _FetchedListing:
     pages: list[tuple[CopyFile, bytes]] = []
-    jobs: list[ApiJob] = []
-    while True:
-        page_file = _jobs_file(address, len(pages) + 1)
+
+    def fetched_jobs_on(page: int) -> tuple[ApiJob, ...]:
+        page_file = _jobs_file(address, page)
         content = transport.get(page_file.endpoint, page_file.accept)
-        on_page = jobs_on_page(content, described_as=page_file.endpoint)
         pages.append((page_file, content))
-        jobs.extend(on_page)
-        if len(on_page) < JOBS_PER_PAGE:
-            return _FetchedListing(tuple(pages), tuple(jobs))
+        return jobs_on_page(content, described_as=page_file.endpoint)
+
+    jobs = entries_up_to_a_short_page(fetched_jobs_on) or []
+    return _FetchedListing(tuple(pages), tuple(jobs))
 
 
 def _unfinished_without_approval(jobs: Sequence[ApiJob]) -> tuple[ApiJob, ...]:

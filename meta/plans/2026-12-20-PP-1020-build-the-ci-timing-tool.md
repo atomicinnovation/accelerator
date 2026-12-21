@@ -3753,3 +3753,45 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestLayoutVersion1::test_a_fetch_makes_the_requests_and_saves_the_files_it_recorded`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_manifest_recording_other_requests_is_unreadable`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_copy_of_a_newer_layout_names_the_remedy`
+
+### D95: Exact decimals, the median and paging each live in one place
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D59 and D38, whose rules are unchanged
+- **Alternatives**: keep the copies, as before
+- **Why**: the exact median and `Fraction(str(value))` were written in both
+  the comparison and the accuracy check, and the read-pages-until-a-short-
+  page loop three times with two page-size constants, so a fix to one
+  could miss the others. `exact_arithmetic.py` holds `exactly` and
+  `median`; `paging.py` holds `PER_PAGE` and `entries_up_to_a_short_page`,
+  which the saved and fetched job listings and the holder lookup use. The
+  holder lookup's request filter, used only by tests, moved into them.
+  The layout 1 golden copies pin that the requests are unchanged.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/exact_arithmetic.py` — `def exactly(value: object) -> Fraction:`
+  - `tasks/shared/ci_timing/paging.py` — `def entries_up_to_a_short_page[T](`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExactSpread::test_an_even_number_of_values_takes_the_mean_of_the_middle_two`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestLayoutVersion1::test_a_fetch_makes_the_requests_and_saves_the_files_it_recorded`
+
+### D96: A reference figure's output fields are typed, and a missing queue split says why
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D80
+- **Alternatives**: coerce an output's `job` and read its other fields
+  untyped, as before; give the record's `queue_split` a reading for a job
+  that did not run
+- **Why**: a TOML slip such as `task = 3` or `job = 1.5` surfaced as a
+  `MISS` that looked like a measurement; it is now refused on loading,
+  naming the field. A queue split absent for a job that did not run was
+  reported as "in no concurrency group"; the record keeps `None` for both
+  (D43, a value that does not apply), and the check now says which.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/accuracy.py` — `def optional_text(`
+  - `tasks/shared/ci_timing/accuracy.py` —
+    `if job.queue_split is None and not job.ran:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_an_output_field_of_the_wrong_type_is_refused_naming_it`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::test_a_job_without_a_queue_split_says_why`

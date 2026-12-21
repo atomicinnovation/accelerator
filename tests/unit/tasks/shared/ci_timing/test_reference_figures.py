@@ -396,6 +396,55 @@ def test_a_figure_that_cannot_be_read_is_refused_saying_why(
         load_reference_figures(path)
 
 
+@pytest.mark.parametrize(
+    ("output", "tolerance", "named"),
+    [
+        ('selector = "job.execution.minutes", job = 1.5', "duration", "job"),
+        ('selector = "job.execution.minutes", job = true', "duration", "job"),
+        (
+            'selector = "task.finished-in.seconds", job = "a", task = 3',
+            "duration",
+            "task",
+        ),
+        (
+            'selector = "step.execution.minutes", job = "a", step = ["b"]',
+            "duration",
+            "step",
+        ),
+        (
+            'selector = "task.cargo-builds.minutes", job = "a", '
+            'task = "b", compiling = 1',
+            "duration",
+            "compiling",
+        ),
+        (
+            'selector = "job.failure.signature", job = "a", '
+            'combination = "count", counting = 2',
+            "exact",
+            "counting",
+        ),
+    ],
+)
+def test_an_output_field_of_the_wrong_type_is_refused_naming_it(
+    tmp_path, output, tolerance, named
+):
+    path = tmp_path / "reference_figures.toml"
+    path.write_text(
+        "[[figure]]\n"
+        'id = "figure"\n'
+        'runs = ["101/1"]\n'
+        'appendix = "1"\n'
+        'passage = "1"\n'
+        "index = 0\n"
+        f"output = {{ {output} }}\n"
+        "expected = 1\n"
+        f'tolerance = "{tolerance}"\n'
+    )
+
+    with pytest.raises(UnreadableReferenceFiguresError, match=f"its {named}"):
+        load_reference_figures(path)
+
+
 def test_a_passage_claim_and_a_cell_claim_load():
     assert {type(figure.claim) for figure in FIGURES} == {
         CellClaim,

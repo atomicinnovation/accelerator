@@ -605,6 +605,36 @@ class TestOutputs:
         ] == [(FigureStatus.OK, "b9c20090"), (FigureStatus.OK, "true")]
 
 
+@pytest.mark.parametrize(
+    ("conclusion", "why"),
+    [
+        (JobConclusion.SUCCESS, "in no concurrency group"),
+        (JobConclusion.SKIPPED, "did not run"),
+    ],
+)
+def test_a_job_without_a_queue_split_says_why(tmp_path, conclusion, why):
+    figures = _figures(
+        tmp_path,
+        _entry(
+            "wait",
+            mapping=_measured(
+                'selector = "job.concurrency-wait.minutes", '
+                f'job = "{PRERELEASE}"',
+                "91.5",
+                "duration",
+            ),
+        ),
+    )
+    records = _records(
+        _main(101, 0, 0, job_record(PRERELEASE, conclusion=conclusion))
+    )
+
+    result = _only(evaluate(figures, records))
+
+    assert result.status is FigureStatus.MISS
+    assert why in result.measured
+
+
 FULL_MATCH = _measured(
     'selector = "rust-cache.every-restore-full-match"', "true", "exact"
 )
