@@ -1795,6 +1795,19 @@ pushes to `main`, approves an environment or runs a release job.
    The action wrote its `mise_toml` input into the checkout, not the gate's
    directory where it ran mise, so the gate now writes its own tool config
    and installs from it (D96).
+   The second attempt, after PR #320 (slug `aa2-check-cli`, base and
+   candidate `6646e813`, runs 50794145018 baseline and 50794144508
+   candidate, pushed 2026-12-21T11:47:57Z) also failed closed: both gate
+   jobs stopped at "Run the experiment gate" with `uv: command not found`
+   (exit 127), every repetition was skipped, `runs` reported `NO_VERDICT`
+   for both, and neither attempt's ref has a cache entry. mise 2026.10.8
+   was downloaded with its checksum, but `mise install` reported "all tools
+   are installed" and `mise ls` listed nothing. The pinned mise-action
+   (`e6a8b39`) writes `mise_toml` to `mise.toml` relative to the process's
+   working directory, the checkout (`writeFile('mise.toml', toml)` in
+   `src/index.ts`), not to `working_directory`, so the gate directory
+   `/home/runner/work/_temp/gate` that mise runs in and trusts holds no
+   `mise.toml`. Steps 2–7 and 9 were not run.
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
