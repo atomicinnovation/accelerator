@@ -74,7 +74,11 @@ def test_a_green_complete_run_on_three_cpus_qualifies():
 
 
 def test_a_macos_job_on_five_cpus_does_not_qualify():
-    jobs = [_job(UNIT), _macos(INTEGRATION_MACOS, Reported(value=5))]
+    jobs = [
+        _job(UNIT),
+        _macos(INTEGRATION_MACOS, Reported(value=5)),
+        _macos(E2E_MACOS),
+    ]
 
     assert _reasons(
         qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
@@ -84,7 +88,11 @@ def test_a_macos_job_on_five_cpus_does_not_qualify():
 
 
 def test_a_macos_job_with_no_cpu_count_does_not_qualify():
-    jobs = [_job(UNIT), _macos(INTEGRATION_MACOS, NO_CPU_COUNT)]
+    jobs = [
+        _job(UNIT),
+        _macos(INTEGRATION_MACOS, NO_CPU_COUNT),
+        _macos(E2E_MACOS),
+    ]
 
     assert _reasons(
         qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
@@ -102,7 +110,11 @@ def test_a_red_result_does_not_qualify():
 
 
 def test_a_cancelled_required_job_did_not_complete():
-    jobs = [_job(UNIT, conclusion=JobConclusion.CANCELLED), _macos(E2E_MACOS)]
+    jobs = [
+        _job(UNIT, conclusion=JobConclusion.CANCELLED),
+        _macos(INTEGRATION_MACOS),
+        _macos(E2E_MACOS),
+    ]
 
     assert _reasons(
         qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
@@ -112,6 +124,7 @@ def test_a_cancelled_required_job_did_not_complete():
 def test_a_skipped_required_job_did_not_complete():
     jobs = [
         _job(UNIT),
+        _macos(INTEGRATION_MACOS),
         _macos(E2E_MACOS, conclusion=JobConclusion.SKIPPED, ran=False),
     ]
 
@@ -121,11 +134,32 @@ def test_a_skipped_required_job_did_not_complete():
 
 
 def test_a_failed_required_job_completed():
-    jobs = [_job(UNIT, conclusion=JobConclusion.FAILURE)]
+    jobs = [
+        _job(UNIT, conclusion=JobConclusion.FAILURE),
+        _macos(INTEGRATION_MACOS),
+        _macos(E2E_MACOS),
+    ]
 
     assert _reasons(
         qualify(Reported(value=JobConclusion.FAILURE), jobs, REQUIRED)
     ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
+
+
+def test_a_required_job_missing_from_the_run_did_not_complete():
+    jobs = [_job(UNIT), _macos(INTEGRATION_MACOS)]
+
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
+    ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, E2E_MACOS),)
+
+
+def test_a_run_missing_every_required_job_names_each_one():
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), [], REQUIRED)
+    ) == tuple(
+        _reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, job)
+        for job in sorted(REQUIRED)
+    )
 
 
 def test_every_reason_is_listed_at_once():
@@ -217,6 +251,33 @@ jobs:
                 "CI passed",
             ],
         ) == frozenset(
+            {
+                "Run unit tests (ubuntu-latest)",
+                "Run unit tests (macos-latest)",
+                "Check cli",
+            }
+        )
+
+    def test_a_needed_job_absent_from_the_run_is_still_required(self):
+        assert required_jobs(
+            self.WORKFLOW,
+            [
+                "Run unit tests (ubuntu-latest)",
+                "Run unit tests (macos-latest)",
+                "CI passed",
+            ],
+        ) == frozenset(
+            {
+                "Run unit tests (ubuntu-latest)",
+                "Run unit tests (macos-latest)",
+                "Check cli",
+            }
+        )
+
+    def test_a_needed_matrix_job_absent_from_the_run_requires_each_instance(
+        self,
+    ):
+        assert required_jobs(self.WORKFLOW, ["Check cli"]) == frozenset(
             {
                 "Run unit tests (ubuntu-latest)",
                 "Run unit tests (macos-latest)",

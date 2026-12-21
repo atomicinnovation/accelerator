@@ -22,8 +22,16 @@ def required_jobs(
     gate = workflow.required_checks_gate()
     if gate is None:
         return None
+    listed_by_key: dict[str, set[str]] = {key: set() for key in gate.needs}
+    for name in api_names:
+        listed = listed_by_key.get(workflow.job_named(name).key)
+        if listed is not None:
+            listed.add(name)
     return frozenset(
-        name for name in api_names if workflow.job_named(name).key in gate.needs
+        name
+        for job in workflow.jobs
+        if job.key in listed_by_key
+        for name in listed_by_key[job.key] or job.instance_names
     )
 
 
@@ -71,6 +79,11 @@ def _reasons(
     if required is None:
         yield NonQualifyingReason(
             kind=NonQualifyingKind.NO_REQUIRED_CHECKS_GATE, job=None
+        )
+        return
+    for missing in sorted(required - {job.name for job in jobs}):
+        yield NonQualifyingReason(
+            kind=NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, job=missing
         )
 
 

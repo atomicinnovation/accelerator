@@ -94,13 +94,16 @@ Every mutation was restored, and the suites were green on restore.
 
 #### Potential Issues:
 
-- The single-reason qualification tests omit required jobs from the run.
-  A required job absent from the run entirely gives no "did not complete"
-  reason. That is consistent with decision 9 (it judges the jobs listed),
-  but no test pins it as intended.
-- `TestCiRunTask::test_it_reports_the_requests_it_made` asserts hard-coded
-  counts; the equality with the transport's received requests is pinned in
-  `test_transport.py`.
+- Fixed after validation (D83): a required job absent from the run
+  entirely gave no "did not complete" reason, so such a run could qualify.
+  Required jobs now come from the gate's `needs` whether listed or not, and
+  a missing one is named as not completing. The single-reason tests now
+  list every required job. Re-reading every saved copy gave the same
+  qualification as before; the offline accuracy check stayed 140/140 with
+  0 requests.
+- Fixed after validation: `TestCiRunTask`'s request-count tests now also
+  assert the count the recorded transport received, not only the printed
+  number.
 - The six provisional prereleases complete between 4 and 15 January 2027;
   after that a cold check should cost about 468 requests (Phase 8 notes).
 
@@ -115,5 +118,5 @@ Every mutation was restored, and the suites were green on restore.
 
 ### Recommendations:
 
-- Consider a test pinning how qualification treats a required job missing
-  from the run.
+- Done (D83): tests pin that a required job missing from the run does not
+  qualify and is named.

@@ -3469,3 +3469,32 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_each_job_that_ran_has_its_own_log_saved`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_a_marked_copy_still_awaiting_approval_is_kept`
+
+### D83: A required job missing from the run did not complete
+
+- **Decided in**: validation (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D51 and D52
+- **Alternatives**: judge only the jobs the listing holds, as before; a
+  reason kind of its own for a missing job
+- **Why**: a run must never qualify unless every required job is present
+  and completed. Required jobs were read from the listing, so a `needs`
+  job GitHub never listed was never required and the run could qualify.
+  Each `needs` job is now required whether listed or not: by the names it
+  is listed under, or, when none is listed, by each name its matrix
+  renders to (its display name when it has no matrix). A missing job gives
+  the existing "a required job did not complete" reason, so records and
+  reports keep their shape. Re-reading every saved copy gave the same
+  qualification as before, and the offline accuracy check stayed 140/140.
+- **Cost**: a needs job whose matrix the workflow file cannot render, such
+  as one built with `fromJSON`, is named by its unrendered display name.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/qualification.py` — `def required_jobs(`
+  - `tasks/shared/ci_timing/qualification.py` —
+    `for missing in sorted(required - {job.name for job in jobs}):`
+  - `tasks/shared/ci_timing/workflow.py` — `instance_names: frozenset[str]`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_required_job_missing_from_the_run_did_not_complete`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_run_missing_every_required_job_names_each_one`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestRequiredJobs::test_a_needed_job_absent_from_the_run_is_still_required`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestRequiredJobs::test_a_needed_matrix_job_absent_from_the_run_requires_each_instance`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_green_run_lacking_required_jobs_names_only_those_jobs`

@@ -4387,6 +4387,7 @@ class TestCiRunTask:
     ):
         ci_run_task(Context(), reference)
 
+        assert len(transport.requests) == requests
         assert capsys.readouterr().err == f"API requests: {requests}\n"
 
     def test_a_second_read_of_an_attempt_makes_no_request(
@@ -4421,6 +4422,7 @@ class TestCiRunTask:
             ci_run_task(Context(), str(RUN_ID))
 
         assert refusal.value.code == 1
+        assert len(transport.requests) == 3
         assert capsys.readouterr().err == "API requests: 3\n"
 
     def test_an_invalid_run_reference_exits_one(self, transport):

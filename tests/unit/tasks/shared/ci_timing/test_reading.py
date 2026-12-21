@@ -35,6 +35,7 @@ from tasks.shared.ci_timing.record import (
     LaneRecord,
     MainCriticalPath,
     NonQualifyingKind,
+    NonQualifyingReason,
     NotReported,
     NotReportedReason,
     OperatingSystem,
@@ -309,9 +310,27 @@ def test_a_job_that_did_not_fail_records_no_failure(jobs):
     assert {job.failure for job in jobs.values()} == {None}
 
 
-def test_a_green_complete_run_on_three_cpus_qualifies(copy):
+def test_a_green_run_lacking_required_jobs_names_only_those_jobs(copy):
     assert read_run(copy, SIGNATURES).qualification == Qualification(
-        qualifying=True, reasons=()
+        qualifying=False,
+        reasons=tuple(
+            NonQualifyingReason(
+                kind=NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, job=job
+            )
+            for job in (
+                "Check architecture",
+                "Check build system",
+                "Check cli",
+                "Check documentation site",
+                "Check supply chain",
+                "Check third-party attribution",
+                "Check visualiser frontend",
+                "Check visualiser server",
+                "Run E2E tests (macos-latest)",
+                "Run E2E tests (ubuntu-latest)",
+                "Run visual regression tests",
+            )
+        ),
     )
 
 

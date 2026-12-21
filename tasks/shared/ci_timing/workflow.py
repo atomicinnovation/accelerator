@@ -140,6 +140,7 @@ def _concurrency_group(job: Mapping[str, Any]) -> str | None:
 class WorkflowJob:
     key: str
     listed_names: frozenset[str]
+    instance_names: frozenset[str]
     steps: tuple[WorkflowStep, ...]
     needs: tuple[str, ...]
     concurrency_group: str | None
@@ -148,17 +149,14 @@ class WorkflowJob:
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
         display_name = str(job.get("name") or key)
         matrix = (job.get("strategy") or {}).get("matrix")
+        instance_names = frozenset(
+            _rendered(display_name, combination)
+            for combination in _combinations(matrix)
+        ) or frozenset({display_name})
         return cls(
             key=key,
-            listed_names=frozenset(
-                {
-                    display_name,
-                    *(
-                        _rendered(display_name, combination)
-                        for combination in _combinations(matrix)
-                    ),
-                }
-            ),
+            listed_names=instance_names | {display_name},
+            instance_names=instance_names,
             steps=tuple(
                 WorkflowStep.from_yaml(step) for step in job.get("steps") or ()
             ),
