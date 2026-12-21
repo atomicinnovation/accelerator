@@ -148,28 +148,59 @@ the workspace's `.accelerator-measure/ci/`.
 EVIDENCE=~/.local/share/accelerator/ci-copies
 SCRATCH=$(mktemp -d)
 mkdir -p "$EVIDENCE"
+chmod -R u+w "$EVIDENCE"
+unpreserved=""
 for run in 50686327383 50708091811 50710528049 50716900970; do
-  gh api "repos/atomicinnovation/accelerator/actions/runs/$run" --jq .status
-  mise run measure:ci-run -- "$run"
-  cp -R ".accelerator-measure/ci/$run" "$EVIDENCE/"
+  status=$(gh api "repos/atomicinnovation/accelerator/actions/runs/$run" \
+    --jq .status)
+  if [ "$status" = waiting ] \
+    && mise run measure:ci-run -- "$run" \
+    && jq -e '.taken_awaiting_approval' \
+      ".accelerator-measure/ci/$run/attempt-1/copy.json" >/dev/null \
+    && cp -R ".accelerator-measure/ci/$run" "$EVIDENCE/"; then
+    :
+  else
+    unpreserved="$unpreserved $run($status)"
+  fi
 done
-(cd "$EVIDENCE" && find . -type f ! -name record.json -print0 \
-  | sort -z | xargs -0 shasum -a 256 > SHA256SUMS)
+(cd "$EVIDENCE" && find . -type f ! -name record.json ! -name SHA256SUMS \
+  -print0 | sort -z | xargs -0 shasum -a 256 > "$SCRATCH/SHA256SUMS")
+mv "$SCRATCH/SHA256SUMS" "$EVIDENCE/SHA256SUMS"
+chmod -R a-w "$EVIDENCE"
+echo "unpreserved:${unpreserved:- none}"
 ```
 
-Each `gh api` must print `waiting` and each read must print the
-`Provisional:` line; stop and report if any run is no longer `waiting`.
-Never point an online read at `$EVIDENCE`, and never read the copies under
-`.accelerator-measure/ci/` online again after this step: D81 would replace
-them once the runs complete.
+A run is preserved only if it is still `waiting`, its read succeeds and
+its copy was taken awaiting approval; any other run is skipped, the loop
+carries on so every run still waiting is preserved, and the skipped runs
+are reported at the end. Never point an online read at `$EVIDENCE`, and
+never read the copies under `.accelerator-measure/ci/` online again after
+this step: D81 would replace them once the runs complete. The evidence
+root is left read-only on disk; the trim in §3 works only on
+the fixture copy under `tests/unit/tasks/fixtures/ci-timing/layout-v1/`.
 
-#### 2. Trimmed golden copy of 50686327383
+#### 2. Pin 50686327383 as a golden copy, red first
+
+**File**: `tests/unit/tasks/shared/ci_timing/test_run_copy.py`
+
+Add the address before the copy exists, and see both parametrised
+`TestLayoutVersion1` tests fail for it; §3 then adds the copy.
+
+```python
+LAYOUT_V1_RUNS = [
+    RunAddress("atomicinnovation/accelerator", 48501144593, 1),
+    RunAddress("atomicinnovation/accelerator", 50686327383, 1),
+    RunAddress(REPOSITORY, RUN_ID, 2),
+]
+```
+
+#### 3. Trimmed golden copy of 50686327383
 
 **Directory**:
 `tests/unit/tasks/fixtures/ci-timing/layout-v1/50686327383/attempt-1/`
 
-Copy the attempt directory from `$EVIDENCE`, without `record.json`, then
-trim it:
+Copy the attempt directory from `$EVIDENCE`, without `record.json`, make
+the copy writable (`chmod -R u+w`), then trim it:
 
 - `attempt.json`, `copy.json`, `jobs/page-*.json` and
   `workflow/<commit>.yml`: kept whole.
@@ -191,21 +222,6 @@ mise run measure:ci-run -- 50686327383 --offline --copies "$L" \
   --record "$L/50686327383/attempt-1/record.json"
 ```
 
-#### 3. Pin it as a golden copy
-
-**File**: `tests/unit/tasks/shared/ci_timing/test_run_copy.py`
-
-Red first: add the address before the copy exists, and see both
-parametrised `TestLayoutVersion1` tests fail for it; then add the copy.
-
-```python
-LAYOUT_V1_RUNS = [
-    RunAddress("atomicinnovation/accelerator", 48501144593, 1),
-    RunAddress("atomicinnovation/accelerator", 50686327383, 1),
-    RunAddress(REPOSITORY, RUN_ID, 2),
-]
-```
-
 ### Success Criteria
 
 #### Automated Verification
@@ -216,6 +232,7 @@ LAYOUT_V1_RUNS = [
 
 #### Manual Verification
 
+- [ ] The loop reports `unpreserved: none`.
 - [ ] `$EVIDENCE` holds `<run>/attempt-1/` for all four runs, each
       `copy.json` has `"taken_awaiting_approval": true`, and
       `shasum -a 256 -c SHA256SUMS` passes from `$EVIDENCE`.
@@ -247,33 +264,36 @@ passes it.
 **File**: `tasks/shared/ci_timing/workflow.py`
 
 Move `PRERELEASE_JOB` here beside `REQUIRED_CHECKS_GATE`; `job_graph.py`
-imports it.
+imports it. The workflow exposes its prerelease as it exposes its gate.
 
 ```python
 PRERELEASE_JOB = "prerelease"
 
 
-    def job_keyed(self, key: str) -> WorkflowJob | None:
-        return next((job for job in self.jobs if job.key == key), None)
+    def prerelease(self) -> WorkflowJob | None:
+        return self._job_keyed(PRERELEASE_JOB)
 
-    def needs_closure(self, key: str) -> frozenset[str]:
+    def needs_closure(self, job: WorkflowJob) -> frozenset[str]:
         closure: set[str] = set()
-        pending = [key]
+        pending = [job.key]
         while pending:
             current = pending.pop()
             if current in closure:
                 continue
             closure.add(current)
-            if (job := self.job_keyed(current)) is not None:
-                pending.extend(job.needs)
+            if (needed := self._job_keyed(current)) is not None:
+                pending.extend(needed.needs)
         return frozenset(closure)
+
+    def _job_keyed(self, key: str) -> WorkflowJob | None:
+        return next((job for job in self.jobs if job.key == key), None)
 ```
 
 **Tests** (`tests/unit/tasks/shared/ci_timing/test_workflow.py`), on an
 inline workflow where `prerelease` needs `a`, `a` needs `b`:
 
 - `test_a_needs_closure_holds_the_job_and_every_job_it_needs_transitively`
-- `test_a_job_the_workflow_does_not_define_has_no_job_keyed`
+- `test_a_workflow_that_defines_no_prerelease_has_none`
 
 #### 2. Record: a green job
 
@@ -296,13 +316,20 @@ approval.
 ```python
 @dataclass(frozen=True, slots=True)
 class MergeTarget:
-    jobs: frozenset[str]
+    judged_names: frozenset[str]
 
     def judges(self, job: JobRecord) -> bool:
-        return job.name in self.jobs
+        return job.name in self.judged_names
 
-    def ended_green(self, jobs: Sequence[JobRecord]) -> bool:
-        return self.jobs <= {job.name for job in jobs if job.green}
+    def result_reason(
+        self, jobs: Sequence[JobRecord]
+    ) -> NonQualifyingReason | None:
+        green = {job.name for job in jobs if job.green}
+        if self.judged_names <= green:
+            return None
+        return NonQualifyingReason(
+            kind=NonQualifyingKind.RED_RESULT, job=None
+        )
 
 
 def _reported_names(
@@ -330,56 +357,63 @@ def required_jobs(
     return _reported_names(workflow, gate.needs, api_names)
 
 
-def merge_target(
+def merge_target_of(
     workflow: Workflow, event: RunEvent, api_names: Sequence[str]
 ) -> MergeTarget | None:
     if event is not RunEvent.PUSH:
         return None
-    if workflow.job_keyed(PRERELEASE_JOB) is None:
+    if (prerelease := workflow.prerelease()) is None:
         return None
     return MergeTarget(
         _reported_names(
-            workflow, workflow.needs_closure(PRERELEASE_JOB), api_names
+            workflow, workflow.needs_closure(prerelease), api_names
         )
     )
 
 
-def _result_reason(
+def _whole_run_result_reason(
     conclusion: Reading[JobConclusion],
-    jobs: Sequence[JobRecord],
-    target: MergeTarget | None,
 ) -> NonQualifyingReason | None:
-    if target is not None:
-        if target.ended_green(jobs):
+    match conclusion:
+        case Reported(value=JobConclusion.SUCCESS):
             return None
-        kind = NonQualifyingKind.RED_RESULT
-    else:
-        match conclusion:
-            case Reported(value=JobConclusion.SUCCESS):
-                return None
-            case NotReported():
-                kind = NonQualifyingKind.AWAITING_APPROVAL
-            case Reported():
-                kind = NonQualifyingKind.RED_RESULT
+        case NotReported():
+            kind = NonQualifyingKind.AWAITING_APPROVAL
+        case Reported():
+            kind = NonQualifyingKind.RED_RESULT
     return NonQualifyingReason(kind=kind, job=None)
 ```
 
-`_reasons` and `qualify` take `target: MergeTarget | None` as a required
-keyword `merge_target`; the CPU reason is yielded only when `target is None
-or target.judges(job)`. The order of reasons is unchanged. Existing
+`_whole_run_result_reason` is today's `_result_reason`, renamed. `_reasons`
+and `qualify` take a required keyword `merge_target: MergeTarget | None`.
+`_reasons` takes its result reason from `merge_target.result_reason(jobs)`
+when there is a merge target and from `_whole_run_result_reason(conclusion)`
+otherwise, and yields a CPU reason only when `merge_target is None or
+merge_target.judges(job)`. The order of reasons is unchanged. Existing
 `qualify` calls in tests pass `merge_target=None` (mechanical).
 
 **Tests** (`tests/unit/tasks/shared/ci_timing/test_qualification.py`), in a
 new `TestAMainRun` class over an inline main-shaped workflow mirroring
 `main.yml`: `check`, a macOS-and-Ubuntu `test-integration` matrix,
 `assemble-runtime`, `smoke-runtime` (needs `assemble-runtime`),
-`prerelease` (macOS, needs the tests, `assemble-runtime`, `smoke-runtime`),
+`prerelease` (macOS, needs exactly `check`, `test-integration`,
+`assemble-runtime` and `smoke-runtime`),
 `ci-passed` (needs `check` and `test-integration`), a macOS-and-Ubuntu
 `check-measure-harness`, `approve-release`, `release`, `build-docs`,
 `deploy-docs`. Each test name states its behaviour:
 
-- `merge_target`:
-  - `test_a_main_run_judges_the_prerelease_and_every_job_it_needs`
+- `merge_target_of`:
+  - `test_a_main_run_judges_the_prerelease_and_every_job_it_needs`:
+    asserts equality with the full `MergeTarget` (every reported name of
+    `prerelease`, both `test-integration` legs, `assemble-runtime`,
+    `smoke-runtime` and `check`, written out literally), as
+    `TestRequiredJobs` does for `required_jobs`
+  - `test_the_main_workflow_judges_its_prerelease_but_not_its_release`:
+    over the real `.github/workflows/main.yml` (read as
+    `tests/unit/tasks/test_workflows.py` reads it), a push run's merge
+    target exists, holds `Create prerelease`, and holds neither
+    `Approve release` nor `CI passed` (an empty listing, so each judged
+    job is named by its instance names)
   - `test_a_job_needed_only_through_another_need_is_judged` (a separate
     inline workflow: `prerelease` needs `a`, `a` needs `b`; `ci-passed`
     needs `a`)
@@ -392,7 +426,9 @@ new `TestAMainRun` class over an inline main-shaped workflow mirroring
     (parametrised: `failure`, `skipped` not ran, missing)
   - `test_a_judged_need_that_is_not_green_gives_the_red_result`
     (parametrised: `failure`, `cancelled`, `skipped`, missing
-    `smoke-runtime`, and the transitive `b`)
+    `smoke-runtime`)
+  - `test_a_job_judged_only_through_another_need_that_failed_gives_the_red_result`
+    (over the `a`/`b` workflow, `b` failed)
   - `test_an_unjudged_job_gives_no_reason_whatever_its_outcome`
     (parametrised: `approve-release` failed or awaiting, `release`
     failed, `build-docs` timed out, `deploy-docs` cancelled, `ci-passed`
@@ -401,7 +437,8 @@ new `TestAMainRun` class over an inline main-shaped workflow mirroring
   - `test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today`
     (parametrised: 5 CPUs, no count)
   - `test_a_required_linux_job_that_did_not_complete_gives_the_red_result_then_the_required_reason`
-    (parametrised: cancelled, missing; reasons exactly `[RED_RESULT,
+    (the Ubuntu `test-integration` leg, judged and required;
+    parametrised: cancelled, missing; reasons exactly `[RED_RESULT,
     REQUIRED_JOB_DID_NOT_COMPLETE(job)]`)
   - `test_a_main_run_with_no_gate_gives_only_the_gate_reason`
 - Whole-run judgement kept:
@@ -419,7 +456,7 @@ new `TestAMainRun` class over an inline main-shaped workflow mirroring
             conclusion,
             jobs,
             required_jobs(workflow, listed),
-            merge_target=merge_target(workflow, event, listed),
+            merge_target=merge_target_of(workflow, event, listed),
         ),
 ```
 
@@ -437,7 +474,7 @@ needs `check-cli`; `approve-release` needs `prerelease`; `release` needs
 - `test_the_evidence_copy_awaiting_approval_qualifies`: reads
   `layout-v1/50686327383/attempt-1` and asserts `Qualification(
   qualifying=True, reasons=())`.
-- `test_the_approval_outcome_changes_only_the_runs_conclusion`: one
+- `test_the_approval_outcome_changes_neither_qualification_nor_main_critical_path`: one
   waiting copy (`status="waiting"`, `awaiting_approval_job`, `job_logs`)
   and completed copies after the approval was rejected (`approve-release`
   failed, run `failure`), timed out (`approve-release` `timed_out`, run
@@ -452,9 +489,21 @@ needs `check-cli`; `approve-release` needs `prerelease`; `release` needs
 #### 5. Regenerate the evidence golden record
 
 After the fix, `test_a_preserved_copy_reads_back_to_its_record` fails for
-50686327383 only. Regenerate its record with the Phase 1 command. Its diff
-must touch only `qualification` (now `qualifying: true`, no reasons). The
-`48501144593` and `7` records must not change.
+50686327383 only. Keep the old record, regenerate it with the Phase 1
+command, and check that it differs only in `qualification` (now
+`qualifying: true`, no reasons):
+
+```bash
+R=tests/unit/tasks/fixtures/ci-timing/layout-v1/50686327383/attempt-1/record.json
+BEFORE=$(mktemp)
+cp "$R" "$BEFORE"
+L=tests/unit/tasks/fixtures/ci-timing/layout-v1
+mise run measure:ci-run -- 50686327383 --offline --copies "$L" --record "$R"
+cmp <(jq -S 'del(.qualification)' "$BEFORE") \
+  <(jq -S 'del(.qualification)' "$R")
+```
+
+The `48501144593` and `7` records must not change.
 
 ### Success Criteria
 
@@ -464,10 +513,14 @@ must touch only `qualification` (now `qualifying: true`, no reasons). The
       `mise run test:unit:tasks -- --filter ci_timing`
 - [ ] Golden records: `jj diff --stat` shows no change under
       `layout-v1/48501144593/` or `layout-v1/7/`
+- [ ] The regenerated 50686327383 record differs only in `qualification`
+      (the `cmp` in §5 exits 0)
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
 
 #### Manual Verification
+
+Run these with `SCRATCH=$(mktemp -d)` set in the shell.
 
 - [ ] For each evidence run, `mise run measure:ci-run -- <run> --offline
       --copies ~/.local/share/accelerator/ci-copies --record
@@ -553,8 +606,8 @@ Add one bullet under **Dependencies** in each item:
 
 ### Unit Tests
 
-- `Workflow.needs_closure`, `job_keyed`; `JobRecord.green`;
-  `merge_target`; `qualify` with and without a merge target, covering
+- `Workflow.prerelease`, `needs_closure`; `JobRecord.green`;
+  `merge_target_of`, `MergeTarget.result_reason`; `qualify` with and without a merge target, covering
   every acceptance criterion's outcomes, the reason order and the single
   `job=None` red reason.
 
@@ -605,7 +658,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   reason on `main`; renaming or splitting `prerelease`, or skipping a
   judged job on `main`, changes which runs qualify.
 - **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
-  `def merge_target(`
+  `def merge_target_of(`
 - **Pinned by**: `test_qualification.py::TestAMainRun`,
   `test_reading.py::TestAMainRunAwaitingItsReleaseApproval`
 
