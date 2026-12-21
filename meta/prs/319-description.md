@@ -14,7 +14,7 @@ pr_number: 319
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "311b308895b15bb3612618025fd7a7bae8abd899"
 repository: "accelerator"
-last_updated: "2026-12-21T02:10:00+00:00"
+last_updated: "2026-12-21T02:09:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -136,12 +136,17 @@ as three operator-run mise tasks.
 
   For PP-1015's experiment runs, each repetition of the job under test
   (`<slug> / <arm> / <os> / rep <n>`) is one value of the figures of
-  `<slug> / <os>`, whichever arm and run it landed in:
+  `<slug> / <os>`, in its arm, whichever run it landed in:
   `job:<slug> / <os>`, `task:<slug> / <os>/<task>[#<step>]`,
   `crates:<slug> / <os>/<task>[#<step>]` and `lane:<slug> / <os>/<leaf>`
   (counted per repetition). Five repetitions in one run are five values,
-  and a top-up attempt adds to its arm. Gate jobs give no figure. Two slugs
-  or two OS labels are never one figure.
+  and a top-up attempt adds to its arm. Gate jobs give no figure. A run
+  given as one arm that holds a repetition of the other is refused,
+  naming the run and the job. Two slugs or two OS labels are never
+  pooled; they give separate figures rather than a refusal. A test
+  generates real experiment workflows with PP-1015's own generator and
+  checks these name patterns parse every job it names, so the mirrored
+  patterns cannot drift from the harness.
   `--json` prints the versioned comparison document instead.
 - **Failure attribution with signatures.** A failed job's record names:
   - the failing step
@@ -248,6 +253,13 @@ workflows, keyed on the invoke target so it also catches an alias.
   passed), and the offline accuracy check is **140/140** `ok`, line for
   line as before, with `API requests: 0`. The Phase 6 comparison checks
   were re-run offline; their changes are recorded in the plan.
+- [x] After the experiment-run follow-ups (D98 to D100): bare `mise run`
+  exits 0 on the branch rebased onto `main` with PP-1015's harness (8855
+  tasks tests passed), and the offline accuracy check is **140/140** `ok`
+  with `API requests: 0`.
+  Mutation checks: dropping either arm's check turns its direction red,
+  and altering the harness's repetition or gate name template turns the
+  drift test red.
 - [ ] **Follow-up cold check after 15 January 2027.** The six provisional
   prereleases complete between about 4 and 15 January 2027, when GitHub
   fails their pending approvals. After that, re-run a cold
