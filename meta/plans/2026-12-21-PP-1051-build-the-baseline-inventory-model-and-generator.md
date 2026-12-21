@@ -1180,15 +1180,15 @@ def set_figures(
 
 #### Automated Verification
 
-- [ ] The golden tests pass on the commit before `comparison.py`
+- [x] The golden tests pass on the commit before `comparison.py`
       changes, and still pass after it, with the expected files
       byte-equal.
-- [ ] `git diff`, or `jj diff`, shows no edit to an assertion in
+- [x] `git diff`, or `jj diff`, shows no edit to an assertion in
       `test_comparison.py`, `test_comparison_report.py` or
       `test_measure.py`'s `TestCompareCiTask`.
-- [ ] `mise run test:unit:tasks --filter "comparison or compare_ci or set_figures"`
+- [x] `mise run test:unit:tasks --filter "comparison or compare_ci or set_figures"`
       passes.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
@@ -2561,3 +2561,61 @@ append-only; a changed decision is a new entry that supersedes the old.
   `return (lane.leaf, _OS_ORDER[lane.os])`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestLaneReferencesOfARun::test_lanes_are_ordered_by_leaf_then_os_declaration`
+
+### D13: Attach each left-out entry's arm by its run after gathering
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep passing the arm through every gathering helper
+- **Why**: a single set has no arm; each run belongs to exactly one arm,
+  so the arm is recoverable afterwards and the order of entries is kept.
+- **Cost**: one lookup per left-out entry in `compare_arms`.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  `def _attached_to_arms(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestRecordLevelGolden::test_the_comparison_document_is_unchanged`
+
+### D14: A set's figures admit every run, qualifying or not
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: honour a qualifying-only filter as `compare_arms` does
+- **Why**: the inventory's runs are chosen by the operator; whether a run
+  qualifies is reported elsewhere, not used to drop its figures.
+- **Cost**: a set's caller must choose its runs itself.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  `runs = gathering.compared_runs(records, qualifying_only=False)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_set_figures.py::test_every_run_is_admitted_whether_or_not_it_qualifies`
+
+### D15: Rename `_Comparing` to `_Gathering`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the name `_Comparing`
+- **Why**: it now gathers one set's figures and left-out entries, and no
+  longer knows of arms; `set_figures` compares nothing.
+- **Cost**: none; the class is private.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  `class _Gathering:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_set_figures.py::TestTheSameFiguresAsABaselineArm::test_every_left_out_entry_equals_the_baseline_arms`
+
+### D16: Give the golden baseline a sixth, non-qualifying run and judge a repetition figure in ubuntu
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: five runs per arm, one of them non-qualifying, and
+  `job:Check cli` under test in ubuntu
+- **Why**: with five qualifying runs per arm the figure under test keeps
+  five values, so the golden pins `_judge` and the verdict rather than
+  `too few runs`; a repetition figure under test frees the ubuntu jobs to
+  vary, so one run admits no non-repetition lane job and `lane_count`'s
+  empty-sample branch is reached.
+- **Cost**: the golden records hold eleven runs, not ten.
+- **Enforced at**:
+  `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py` —
+  - `_Variation(qualifying=False),`
+  - `"job:golden / ubuntu",`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestRecordLevelGolden::test_the_comparison_report_is_unchanged`

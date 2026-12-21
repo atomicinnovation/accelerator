@@ -147,6 +147,14 @@ class FigureSpread(RecordModel):
     candidate: Spread | None
 
 
+class SetLeftOut(RecordModel):
+    run: str
+    figure: str | None
+    job: str | None
+    reason: LeftOutReason
+    not_reported: NotReportedReason | None = None
+
+
 class LeftOut(RecordModel):
     arm: Arm
     run: str
@@ -214,13 +222,25 @@ def exact_spread(values: Sequence[Fraction]) -> ExactSpread:
     return ExactSpread(median(values), min(values), max(values), len(values))
 
 
+@dataclass(frozen=True, slots=True)
+class SetFigures:
+    stratum: Stratum
+    runs: tuple[str, ...]
+    spreads: tuple[tuple[Figure, ExactSpread], ...]
+    left_out: tuple[SetLeftOut, ...]
+
+    def spread_of(self, figure: Figure) -> ExactSpread | None:
+        return next(
+            (spread for each, spread in self.spreads if each == figure), None
+        )
+
+
 def _reference(record: CiRunRecord) -> str:
     return f"{record.run_id}/{record.attempt}"
 
 
 @dataclass(frozen=True, slots=True)
 class _ComparedRun:
-    arm: Arm
     record: CiRunRecord
     admitted_jobs: tuple[JobRecord, ...]
 
@@ -333,13 +353,12 @@ class _FiguresSeen:
 
 
 @dataclass(frozen=True, slots=True)
-class _Comparing:
+class _Gathering:
     stratum: Stratum
-    left_out: list[LeftOut]
+    left_out: list[SetLeftOut]
 
     def leave_out(
         self,
-        arm: Arm,
         record: CiRunRecord,
         reason: LeftOutReason,
         *,
@@ -348,8 +367,7 @@ class _Comparing:
         not_reported: NotReported | None = None,
     ) -> None:
         self.left_out.append(
-            LeftOut(
-                arm=arm,
+            SetLeftOut(
                 run=_reference(record),
                 figure=None if figure is None else str(figure),
                 job=job,
@@ -368,7 +386,6 @@ class _Comparing:
         absent: NotReported,
     ) -> None:
         self.leave_out(
-            run.arm,
             run.record,
             LeftOutReason.VALUE_NOT_REPORTED,
             figure=figure,
@@ -378,7 +395,6 @@ class _Comparing:
 
     def compared_runs(
         self,
-        arm: Arm,
         records: Sequence[CiRunRecord],
         *,
         qualifying_only: bool,
@@ -386,20 +402,17 @@ class _Comparing:
         compared = []
         for record in records:
             if qualifying_only and not record.qualification.qualifying:
-                self.leave_out(arm, record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
+                self.leave_out(record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
                 continue
-            compared.append(
-                _ComparedRun(arm, record, tuple(self._admitted(arm, record)))
-            )
+            compared.append(_ComparedRun(record, tuple(self._admitted(record))))
         return compared
 
-    def _admitted(self, arm: Arm, record: CiRunRecord) -> Iterator[JobRecord]:
+    def _admitted(self, record: CiRunRecord) -> Iterator[JobRecord]:
         for job in _compared_jobs(record):
             if not self.stratum.holds(job):
                 continue
             if reason := self.stratum.reason_to_leave_out(job):
                 self.leave_out(
-                    arm,
                     record,
                     reason,
                     figure=JobFigure(_figure_job(job)),
@@ -412,7 +425,6 @@ class _Comparing:
         path = run.record.critical_path.path
         if not isinstance(path, Reported):
             self.leave_out(
-                run.arm,
                 run.record,
                 LeftOutReason.PATH_NOT_REPORTED,
                 figure=CriticalPathFigure(),
@@ -426,7 +438,6 @@ class _Comparing:
                 continue
             if reason := self.stratum.cpu_count_reason_to_leave_out(job):
                 self.leave_out(
-                    run.arm,
                     run.record,
                     reason,
                     figure=CriticalPathFigure(),
@@ -480,9 +491,7 @@ class _Comparing:
                 and self.stratum.holds(job)
                 and (reason := self.stratum.reason_to_leave_out(job))
             ):
-                self.leave_out(
-                    run.arm, run.record, reason, figure=figure, job=job.name
-                )
+                self.leave_out(run.record, reason, figure=figure, job=job.name)
                 return None
         if not sample.jobs:
             return None
@@ -510,21 +519,21 @@ _LANE_DID_NOT_FINISH = NotReported(reason=NotReportedReason.LANE_DID_NOT_FINISH)
 
 
 def _gather(
-    comparing: _Comparing,
+    gathering: _Gathering,
     runs: Sequence[_ComparedRun],
     seen: _FiguresSeen,
 ) -> _ArmFigures:
     figures = _ArmFigures()
     for run in runs:
         for job in run.admitted_jobs:
-            comparing.add_job_figures(figures, run, job, seen)
+            gathering.add_job_figures(figures, run, job, seen)
         for sample in _lane_samples(run):
             for leaf in seen.leaves.get(sample.repetitions_of, ()):
-                count = comparing.lane_count(run, sample, leaf, seen)
+                count = gathering.lane_count(run, sample, leaf, seen)
                 if count is not None:
                     figures.add(sample.figure(leaf), count)
-        if comparing.stratum.os is OperatingSystem.MACOS:
-            seconds = comparing.critical_path_seconds(run)
+        if gathering.stratum.os is OperatingSystem.MACOS:
+            seconds = gathering.critical_path_seconds(run)
             if seconds is not None:
                 figures.add(CriticalPathFigure(), seconds)
     return figures
@@ -720,6 +729,43 @@ def _verdict(
     return Verdict.ACCEPTED if improved else Verdict.WITHIN_NOISE
 
 
+def set_figures(records: Sequence[CiRunRecord], stratum: Stratum) -> SetFigures:
+    """Gather one set's figures in the stratum, admitting every run."""
+    _refuse_repeated_runs(records)
+    gathering = _Gathering(stratum, [])
+    runs = gathering.compared_runs(records, qualifying_only=False)
+    if stratum.os is OperatingSystem.MACOS:
+        _refuse_mixed_critical_paths(runs)
+    figures = _gather(gathering, runs, _FiguresSeen.across(stratum, runs))
+    return SetFigures(
+        stratum=stratum,
+        runs=tuple(_reference(record) for record in records),
+        spreads=tuple(
+            sorted(
+                (
+                    (figure, exact_spread(values))
+                    for figure, values in figures.values.items()
+                ),
+                key=lambda entry: str(entry[0]),
+            )
+        ),
+        left_out=tuple(gathering.left_out),
+    )
+
+
+def _attached_to_arms(
+    left_out: Iterable[SetLeftOut],
+    baseline: Iterable[CiRunRecord],
+    candidate: Iterable[CiRunRecord],
+) -> tuple[LeftOut, ...]:
+    arms = {_reference(record): Arm.BASELINE for record in baseline} | {
+        _reference(record): Arm.CANDIDATE for record in candidate
+    }
+    return tuple(
+        LeftOut(arm=arms[entry.run], **entry.model_dump()) for entry in left_out
+    )
+
+
 def compare_arms(
     baseline: Sequence[CiRunRecord],
     candidate: Sequence[CiRunRecord],
@@ -741,19 +787,19 @@ def compare_arms(
     _refuse_repeated_runs([*baseline, *candidate])
     _refuse_misplaced_repetitions(Arm.BASELINE, baseline)
     _refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    comparing = _Comparing(stratum, [])
-    baseline_runs = comparing.compared_runs(
-        Arm.BASELINE, baseline, qualifying_only=qualifying_only
+    gathering = _Gathering(stratum, [])
+    baseline_runs = gathering.compared_runs(
+        baseline, qualifying_only=qualifying_only
     )
-    candidate_runs = comparing.compared_runs(
-        Arm.CANDIDATE, candidate, qualifying_only=qualifying_only
+    candidate_runs = gathering.compared_runs(
+        candidate, qualifying_only=qualifying_only
     )
     every_run = [*baseline_runs, *candidate_runs]
     if stratum.os is OperatingSystem.MACOS:
         _refuse_mixed_critical_paths(every_run)
     seen = _FiguresSeen.across(stratum, every_run)
-    before = _gather(comparing, baseline_runs, seen)
-    after = _gather(comparing, candidate_runs, seen)
+    before = _gather(gathering, baseline_runs, seen)
+    after = _gather(gathering, candidate_runs, seen)
     figures = sorted(before.values.keys() | after.values.keys(), key=str)
     _check_present(
         figure_under_test,
@@ -774,7 +820,7 @@ def compare_arms(
         baseline_runs=tuple(_reference(record) for record in baseline),
         candidate_runs=tuple(_reference(record) for record in candidate),
         spreads=tuple(_figure_spread(f, before, after) for f in figures),
-        left_out=tuple(comparing.left_out),
+        left_out=_attached_to_arms(gathering.left_out, baseline, candidate),
         failing_candidate_tasks=failing,
         regressions=judgement.regressions,
         not_judged=judgement.not_judged,
