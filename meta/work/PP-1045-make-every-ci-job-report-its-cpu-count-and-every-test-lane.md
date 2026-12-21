@@ -129,8 +129,8 @@ Playwright lanes are `test:e2e:visualiser` and
       `deploy-docs`) are covered by the invariant, so closing this task
       does not wait on a release.
       Evidence: all 16 started jobs of PR run `50676436259` print exactly
-      one matching line; the `main` run is verified post-merge by the
-      coordinator on the first `main` run.
+      one matching line, as do all 24 completed jobs of the first post-merge
+      `main` run `50686327383`.
 - [x] Given a CI run after the reporter changes merge, then the log of
       every `test:*` leaf it ran names each test it executed under a name
       unique within the leaf, every attempt of a retried test under the
@@ -139,8 +139,8 @@ Playwright lanes are `test:e2e:visualiser` and
       (passed, flaky, failed, timed out or interrupted), with skipped,
       ignored, todo and did-not-run tests left out of both.
       Evidence: named = distinct = summary run count on all 44 lane
-      instances of PR run `50676436259` (see Findings); verified
-      post-merge by the coordinator on the first `main` run.
+      instances of PR run `50676436259` (see Findings) and of the first
+      post-merge `main` run `50686327383`.
 - [x] Given the Playwright and Vitest lanes run locally through `default`,
       then they name each test by the same rule as on CI.
       Evidence: in the `mise run` log, `test:unit:frontend` and
@@ -165,8 +165,16 @@ Playwright lanes are `test:e2e:visualiser` and
 ## Findings
 
 Verified on PR #314's `Main` run `50676436259` (head `5198aa80`, 16 jobs
-started, all green) against baseline run `50650976209` (`387bbee8`). The
-first post-merge `main` run is checked by the coordinator.
+started, all green) against baseline run `50650976209` (`387bbee8`), then
+on the first post-merge `main` run.
+
+- **Post-merge.** On `main` run `50686327383` (merge commit `2022045a`),
+  all 24 completed jobs, the push-only `check-measure-harness`,
+  `assemble-runtime`, `smoke-runtime` and `prerelease` jobs included,
+  print exactly one `logical CPUs (psutil): <n>` line, and named =
+  distinct = summary run count on all 44 lane instances, with every
+  lane's counts equal to PR run `50676436259`'s; this confirms the two
+  criteria verified post-merge.
 
 - **CPU counts.** Every started job prints exactly one
   `logical CPUs (psutil): <n>` line: 15 through `mise run host:cpu-counts`

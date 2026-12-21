@@ -5,14 +5,14 @@ title: "CI CPU-Count Reporting and Test-Lane Identities Implementation Plan"
 date: "2026-12-20T17:41:32+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1045"
 parent: "work-item:PP-1045"
 derived_from: ["codebase-research:2026-12-20-PP-1045-ci-cpu-count-and-test-identities"]
 tags: ["build-system", "ci", "measurement"]
 revision: "11514179a664e91be324ae0a5f083603e03b5f79"
 repository: "accelerator"
-last_updated: "2026-12-20T18:06:30+00:00"
+last_updated: "2026-12-21T00:57:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1106,10 +1106,22 @@ such steps at the parent, 21 at the head).
 
 - [x] Steps 2–4 hold for the pull request's run; findings recorded on the work item.
   Steps 2–4 hold; the findings are recorded in this phase's Findings above.
-  Copying them onto the work item is still pending: it happens when the
-  work item is closed (step 6).
-- [ ] Post-merge check: step 5 holds on the first `main` run after merge.
-  Owned by the coordinator after merge; not yet possible.
+  They were copied onto the work item's Findings when it was closed
+  (step 6).
+- [x] Post-merge check: step 5 holds on the first `main` run after merge.
+  Run `50686327383` (push of merge commit `2022045a`): all 24 completed
+  jobs green, `Approve release` waiting. Each completed job prints exactly
+  one `logical CPUs (psutil): <n>` line, the push-only jobs included:
+  `check-measure-harness` (ubuntu `4`, macOS `3`), `assemble-runtime`
+  (`4`), the four `smoke-runtime` legs (linux-x64 `4`, linux-arm64 `4`,
+  darwin-x64 `4`, darwin-arm64 `3`) and `Create prerelease` (macOS `3`),
+  all by the host form; `ci-passed` by the shell form (`4`). With the
+  same extraction rules, named = distinct = summary run count on all 44
+  lane instances, and every lane's run and skipped counts equal those of
+  PR run `50676436259` in the table above. The two
+  `test:integration:measure` legs are a guard that names no tests.
+  `approve-release`, `release`, `build-docs` and `deploy-docs` had not
+  started and are covered by the invariant.
 
 ---
 
