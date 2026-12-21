@@ -1197,14 +1197,14 @@ The rule, per reference:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+- [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] The rule above reads the same as the work item's "What the
+- [x] The rule above reads the same as the work item's "What the
       coverage check decides" for references; any divergence is a test
       gap to fix before merging.
 
@@ -2248,3 +2248,138 @@ append-only; a changed decision is a new entry that supersedes the old.
   concerns a lane that run does not supply.
 - **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `_what_run_shows(source.run, source.lanes or None)`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_a_source_run_reports_no_reading_of_lanes_it_does_not_supply`
+
+### D19: A named commit is a CI change when its first-parent diff touches `.github/`, `tasks/` or the root `mise.toml`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: diff a merge against every parent
+- **Why**: the first-parent diff is what the commit brought to the line
+  the runs were built from, and `changed_paths` already reads it, merges
+  included.
+- **Cost**: a merge that brings a CI change from its second parent is
+  judged by what it brought, so the same CI change can be accepted
+  through a merge whose first parent already held it.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/named_commits.py` — `_CI_DIRECTORIES: Final = frozenset({".github", "tasks"})`
+  - `tasks/shared/baseline_coverage/named_commits.py` — `return path in _CI_FILES or PurePosixPath(path).parts[0] in _CI_DIRECTORIES`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_commit_changing_ci_is_rejected_naming_the_paths`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_commit_changing_paths_only_named_like_ci_is_accepted`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_merge_is_judged_by_its_first_parent_diff`
+
+### D20: A named commit must be reached from a counted pipeline run; a scheduled run does not reach it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: accept a commit reached from any counted run,
+  scheduled runs included
+- **Why**: the work item asks for a counted pipeline run's commit, and a
+  reference is only ever found in pipeline runs, so a scheduled run
+  shows nothing about whether the test it removed is gone.
+- **Cost**: a counted scheduled run is named among the "runs that do not
+  count" in the rejection, though it counts for checks.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `attempt_id_of(run.record) for run in standings.counted_pipeline_runs`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_commit_reached_only_by_a_scheduled_run_is_rejected`
+
+### D21: A CI change's rejection names only the CI paths, read by a private helper in place of `is_ci_change`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a public `is_ci_change(paths) -> bool`, as the plan
+  drew it, with the reason naming every changed path
+- **Why**: the reason must name the paths that make it a CI change, which
+  a boolean cannot give; nothing outside the judgement asks the question.
+- **Cost**: none beyond the plan's signature changing.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `if ci_paths := _ci_paths_among(self.history.changed_paths(commit)):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py::test_a_commit_changing_ci_is_rejected_naming_the_paths`
+
+### D22: A gate change's scope is read within the pipelines the reference ran in at the baseline
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: require a replacement in every pipeline its item
+  names, as rule 2 reads literally
+- **Why**: `everywhere` means both pipelines, so a reference of a
+  pull-request-only lane replaced everywhere would otherwise need its
+  replacement in a `main` run that never ran the reference.
+- **Cost**: an item naming a pipeline the reference never ran in is
+  silently narrowed rather than reported.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/references.py` — `if removal.pipelines & pipelines`
+  - `tasks/shared/baseline_coverage/references.py` — `if replacement.pipelines & pipelines`
+  - `tasks/shared/baseline_coverage/references.py` — `residual = pipelines.difference(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_pull_request_only_reference_replaced_everywhere_needs_no_main_run`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_removal_from_a_pipeline_the_reference_never_ran_in_is_not_named`
+
+### D23: A reference still needed in both pipelines still runs when sighted in either
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: require a sighting in each pipeline the reference
+  ran in at the baseline
+- **Why**: the work item asks only that a counted run ran it; a test
+  that a pull request ran on ubuntu and `main` ran on macOS is found on
+  both OSes, as each pipeline's matrix allows.
+- **Cost**: a reference that stopped running in one pipeline, with no
+  entry saying so, is not reported while the other still runs it.
+- **Enforced at**: `tasks/shared/baseline_coverage/references.py` — `if residual and not sightings:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_each_os_of_a_test_is_found_in_whichever_pipeline_ran_it`
+
+### D24: A replacement must be found in a counted run; the residual reference may be sighted in a source run
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept a replacement sighted in a source run too
+- **Why**: a replacement is new since the baseline, so only a run after
+  it can show it; a source run counts only for what the inventory took
+  from it.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/references.py` — `counted = {shows.run for shows in self.shown.counted.get(pipeline, ())}`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_reference_replaced_in_pull_requests_must_still_run_on_main`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_lane_source_run_before_the_baseline_answers_only_for_its_lanes`
+
+### D25: A missing reference names each reading not reported that could hide it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name only that the reference was not found
+- **Why**: a job whose OS or lanes, or a lane whose identities, are not
+  reported on the reference's OS could have run it unseen; naming the
+  run, job and reason tells the operator which copy to look at.
+- **Cost**: a reference can carry several reasons, one per reading.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/references.py` — `subjects = {"os", "lanes", f"lane {lane.leaf} identities"}`
+  - `tasks/shared/baseline_coverage/references.py` — `if reading.subject in subjects and reading.os in (lane.os, None)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_lane_whose_tests_are_not_reported_leaves_its_references_missing`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_job_whose_lanes_are_not_reported_leaves_its_references_missing`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_job_whose_os_is_not_reported_leaves_its_references_missing`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_missing_reference_names_no_reading_that_could_not_hide_it`
+  - `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_a_lane_source_run_not_reporting_its_lane_names_that_reading`
+
+### D26: An accepted named commit outweighs a rejected one naming the same reference
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let the first or last argument naming a reference win
+- **Why**: an operator may name several commits for one reference while
+  finding the right one; any accepted commit accounts for it, whatever
+  the order of the arguments.
+- **Cost**: the rejected commit's reason is not shown on that reference.
+- **Enforced at**: `tasks/shared/baseline_coverage/references.py` — `if judgement.accepted or reference not in by_reference:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_an_accepted_named_commit_outweighs_a_rejected_one`
+
+### D27: `Accounting` gains a member only when a judgement's test demands it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: define every accounting the plan lists in this phase,
+  `moved by a gate change` and `not run at the baseline` included
+- **Why**: only checks are moved or not run at the baseline, so no
+  reference judgement can give either, and no test here demands them.
+- **Cost**: the check judgement adds the two members it gives.
+- **Enforced at**: `tasks/shared/baseline_coverage/accounting.py` — `class Accounting(StrEnum):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_every_inventory_reference_is_judged_exactly_once`
