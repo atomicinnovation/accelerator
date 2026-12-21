@@ -449,6 +449,24 @@ jobs:
     runs-on: ubuntu-latest
     needs: a
 """)
+    NEEDED_ONLY_BY_THE_GATE = Workflow.parse("""\
+on: push
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+  lint-workflows:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: check
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    needs: [check, lint-workflows]
+""")
     CHECK = "Check"
     INTEGRATION_UBUNTU = "Run integration tests (ubuntu-latest)"
     INTEGRATION_MACOS = "Run integration tests (macos-latest)"
@@ -636,6 +654,18 @@ jobs:
 
         assert _reasons(
             self._qualify(jobs, workflow=self.NEEDED_THROUGH_ANOTHER)
+        ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
+
+    def test_a_failed_job_only_the_gate_needs_gives_a_red_result(self):
+        jobs = [
+            _job(self.CHECK),
+            _job("Lint workflows", conclusion=JobConclusion.FAILURE),
+            _macos(self.PRERELEASE),
+            _job(self.GATE, conclusion=JobConclusion.FAILURE),
+        ]
+
+        assert _reasons(
+            self._qualify(jobs, workflow=self.NEEDED_ONLY_BY_THE_GATE)
         ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
     @pytest.mark.parametrize(

@@ -723,6 +723,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   `test_qualification.py::TestAMainRun::test_a_judged_job_missing_from_the_listing_is_judged_by_instance_name`,
   `test_qualification.py::TestRequiredJobs`
 
+### D5: A `main` run also judges every job the `CI passed` gate needs
+
+- **Decided in**: PR #321 review (the coordinator's decision)
+- **Status**: active; refines D1
+- **Alternatives**:
+  - judge only the prerelease's needs closure and leave the gate's needs
+    checked for completion alone (a job only the gate needs could fail and
+    the run still qualify)
+  - limit the required-job check to the merge target on `main` runs
+    (drops D83's rule for `main` runs)
+- **Why**: the required jobs and the merge target are two needs lists that
+  decide a `main` run. Judging their union means every required job must
+  be green on `main`, so a check added to `ci-passed` alone cannot let a
+  failed `main` run qualify. Today the gate's needs sit inside the
+  prerelease's closure, so the judged jobs, and every evidence run's
+  qualification, are unchanged.
+- **Cost**: a judged job the gate alone needs is held to 3 CPUs on macOS;
+  a check that stays in `ci-passed` but becomes pull-request-only would
+  stop `main` runs qualifying, which D6's contract test turns into a
+  failing unit test first.
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
+  `judged_keys = workflow.needs_closure(prerelease).union(`
+- **Pinned by**:
+  `test_qualification.py::TestAMainRun::test_a_failed_job_only_the_gate_needs_gives_a_red_result`
+
 ## References
 
 - Work item: `meta/work/PP-1050-qualify-a-main-run-on-its-prerelease-not-on-its-release.md`

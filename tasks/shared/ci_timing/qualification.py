@@ -66,9 +66,11 @@ def merge_target_of(
         return None
     if (prerelease := workflow.prerelease()) is None:
         return None
-    return MergeTarget(
-        _reported_names(workflow, workflow.needs_closure(prerelease), api_names)
+    gate = workflow.required_checks_gate()
+    judged_keys = workflow.needs_closure(prerelease).union(
+        gate.needs if gate is not None else ()
     )
+    return MergeTarget(_reported_names(workflow, judged_keys, api_names))
 
 
 def _cpu_reason(job: JobRecord) -> NonQualifyingReason | None:

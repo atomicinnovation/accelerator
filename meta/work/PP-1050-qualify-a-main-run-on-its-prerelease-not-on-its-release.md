@@ -91,7 +91,10 @@ Terms:
 - A **`main` run** is a `push` run whose workflow defines a `prerelease`
   job, whether or not that job appears in the run's job listing.
 - Its **judged jobs** are the `prerelease` job and every job it needs,
-  directly or transitively, by the workflow's `needs`.
+  directly or transitively, by the workflow's `needs`, together with every
+  job the required-checks gate (`CI passed`) needs. In `main.yml` today
+  the gate's needs all sit inside the prerelease's closure, so they add
+  no job.
 - Every other job of a `main` run is **unjudged**. In `main.yml` today
   these are the approval-gated jobs (`approve-release`, `release`, and
   `build-docs` and `deploy-docs`, which need `release`) and the two jobs
@@ -119,9 +122,9 @@ The fix, for a `main` run:
 - The required-job reason ("a required job did not complete", including
   D83's required job missing from the listing) and the "no required-checks
   gate" reason are unchanged: they still range over the jobs the
-  required-checks gate (`CI passed`) needs, judged or not. Each of those
-  is a judged job in `main.yml` today, so a required job that did not
-  complete is also not green, and the run gets both reasons.
+  required-checks gate (`CI passed`) needs. Each of those is a judged
+  job, so a required job that did not complete is also not green, and
+  the run gets both reasons.
 - The evidence runs' provisional copies are saved and preserved, as in
   the reproduction, before GitHub fails their approvals, and before any
   other work on this item, so the first criterion stays checkable.
