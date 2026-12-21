@@ -1126,14 +1126,17 @@ the decimals the logs print.
 
 An experiment run names each repetition of its job under test
 `<slug> / <arm> / <os> / rep <n>` and its gate job
-`<slug> / <arm> / gate / attempt <n>`. Every repetition is one value of the
-figures of `<slug> / <os>`, whichever arm and run it landed in:
+`<slug> / <arm> / gate / attempt <n>`. Every repetition is one value, in
+its arm, of the figures of `<slug> / <os>`, whichever run it landed in:
 `job:<slug> / <os>`, `task:<slug> / <os>/<task>[#<step>]`,
 `crates:<slug> / <os>/<task>[#<step>]` and `lane:<slug> / <os>/<leaf>`, the
-lane counted per repetition rather than summed over the run. So five repetitions in one run are five values, and a
-top-up attempt's repetitions add to its arm. Two slugs or two OS labels are
-never one figure. Gate jobs give no figure, are never left out and fail no
-candidate.
+lane counted per repetition rather than summed over the run. So five
+repetitions in one run are five values, and a top-up attempt's repetitions
+add to its arm. A run given as one arm that holds a repetition of the other
+is refused, naming the run and the job. Two slugs or two OS labels are never
+pooled: runs that mix them are compared, not refused, with each slug and OS
+giving separate figures of its own. Gate jobs give no figure, are never left
+out and fail no candidate.
 
 The decision rule. A run, or in an experiment a repetition, counts towards an
 arm when it gives a value of the figure under test; an arm of fewer than 5

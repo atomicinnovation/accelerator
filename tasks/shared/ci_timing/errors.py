@@ -82,3 +82,7 @@ class UnreadableSignaturesError(CiTimingRefusedError):
 
 class UnreadableReferenceFiguresError(CiTimingRefusedError):
     pass
+
+
+class MisplacedRepetitionError(CiTimingRefusedError):
+    pass

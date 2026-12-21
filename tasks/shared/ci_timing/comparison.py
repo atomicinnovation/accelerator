@@ -11,12 +11,14 @@ from tasks.shared.ci_timing.errors import (
     CriticalPathStratumError,
     IncomparableCriticalPathsError,
     InvalidStratumError,
+    MisplacedRepetitionError,
     RepeatedRunError,
     UnknownFigureError,
 )
 from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.experiment_jobs import (
     is_experiment_gate,
+    repetition_arm,
     repetition_figure,
 )
 from tasks.shared.ci_timing.figures import (
@@ -539,6 +541,19 @@ def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
         )
 
 
+def _refuse_misplaced_repetitions(
+    arm: Arm, records: Iterable[CiRunRecord]
+) -> None:
+    for record in records:
+        for job in record.jobs:
+            if repetition_arm(job.name) not in {None, arm}:
+                raise MisplacedRepetitionError(
+                    f"run {_reference(record)}, given as the {arm} arm, "
+                    f"holds the repetition {job.name!r} of the other arm; "
+                    f"give each experiment run as the arm it ran"
+                )
+
+
 def _refuse_mixed_critical_paths(runs: Iterable[_ComparedRun]) -> None:
     kinds = sorted({run.record.critical_path.kind for run in runs})
     if len(kinds) > 1:
@@ -724,6 +739,8 @@ def compare_arms(
             f"macos stratum, not {stratum.os}"
         )
     _refuse_repeated_runs([*baseline, *candidate])
+    _refuse_misplaced_repetitions(Arm.BASELINE, baseline)
+    _refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
     comparing = _Comparing(stratum, [])
     baseline_runs = comparing.compared_runs(
         Arm.BASELINE, baseline, qualifying_only=qualifying_only

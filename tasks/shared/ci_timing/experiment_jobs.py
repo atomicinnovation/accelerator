@@ -11,7 +11,7 @@ import re
 _SLUG = "[a-z0-9]+(?:-[a-z0-9]+)*"
 _ARM = "baseline|candidate"
 _REPETITION = re.compile(
-    rf"(?P<slug>{_SLUG}) / (?:{_ARM}) / (?P<os>[^ /]+) / rep [0-9]+"
+    rf"(?P<slug>{_SLUG}) / (?P<arm>{_ARM}) / (?P<os>[^ /]+) / rep [0-9]+"
 )
 _GATE = re.compile(rf"{_SLUG} / (?:{_ARM}) / gate / attempt [0-9]+")
 
@@ -21,6 +21,11 @@ def repetition_figure(job: str) -> str | None:
     if repetition is None:
         return None
     return f"{repetition['slug']} / {repetition['os']}"
+
+
+def repetition_arm(job: str) -> str | None:
+    repetition = _REPETITION.fullmatch(job)
+    return None if repetition is None else repetition["arm"]
 
 
 def is_experiment_gate(job: str) -> bool:

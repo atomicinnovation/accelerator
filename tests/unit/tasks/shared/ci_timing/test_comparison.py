@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Sequence
 from fractions import Fraction
 
@@ -29,6 +30,7 @@ from tasks.shared.ci_timing.errors import (
     CriticalPathStratumError,
     IncomparableCriticalPathsError,
     InvalidStratumError,
+    MisplacedRepetitionError,
     RepeatedRunError,
     UnknownFigureError,
 )
@@ -1697,6 +1699,33 @@ class TestExperimentRuns:
                 [_experiment_run(100, Arm.BASELINE, [60] * 5)],
                 [_experiment_run(200, Arm.CANDIDATE, [60] * 5)],
                 f"job:{_gate_name(Arm.BASELINE, 1)}",
+                stratum=UBUNTU,
+            )
+
+    @pytest.mark.parametrize(
+        ("given_as", "repetitions_of"),
+        [(Arm.BASELINE, Arm.CANDIDATE), (Arm.CANDIDATE, Arm.BASELINE)],
+    )
+    def test_a_run_holding_the_other_arms_repetitions_is_refused_naming_it(
+        self, given_as, repetitions_of
+    ):
+        arms = {
+            Arm.BASELINE: [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+            Arm.CANDIDATE: [_experiment_run(200, Arm.CANDIDATE, [60] * 5)],
+        }
+        arms[given_as].append(_experiment_run(300, repetitions_of, [60]))
+        misplaced = _repetition_name(repetitions_of, UBUNTU_LABEL, 1)
+
+        with pytest.raises(
+            MisplacedRepetitionError,
+            match=re.escape(f"run 300/1, given as the {given_as} arm,")
+            + ".*"
+            + re.escape(f"{misplaced!r}"),
+        ):
+            _compare(
+                arms[Arm.BASELINE],
+                arms[Arm.CANDIDATE],
+                f"job:{SLUG} / {UBUNTU_LABEL}",
                 stratum=UBUNTU,
             )
 

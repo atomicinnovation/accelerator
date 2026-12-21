@@ -3847,3 +3847,69 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_experiment_jobs.py::TestRepetitionFigure::test_a_generated_repetition_is_a_value_of_its_slug_on_its_os`,
   `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExperimentRuns`
+
+### D98: A run given as one arm that holds the other arm's repetitions is refused
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: count each repetition in the arm its name says,
+  whichever arm its run was given as; leave the repetition out of its
+  figure with a reason
+- **Why**: an experiment repetition's job name says its arm. A repetition
+  counted in the other arm would quietly mix the arms and could move a
+  verdict, and a run given as the wrong arm is a mistake in the command,
+  not a property of the run. `measure:compare-ci` refuses the comparison
+  before reading any figure, naming the run, the arm it was given as and the
+  job, in both directions. Pull-request and `main` runs, whose job names say
+  no arm, are unaffected.
+- **Cost**: a run holding repetitions of both arms can never be compared;
+  the harness never produces one.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/experiment_jobs.py` — `def repetition_arm(job: str) -> str | None:`
+  - `tasks/shared/ci_timing/comparison.py` — `def _refuse_misplaced_repetitions(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExperimentRuns::test_a_run_holding_the_other_arms_repetitions_is_refused_naming_it`,
+  `tests/unit/tasks/shared/ci_timing/test_experiment_jobs.py::TestRepetitionArm`
+
+### D99: The mirrored name patterns are pinned against the harness's own generator
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: import the harness's templates into
+  `tasks/shared/ci_timing/`; keep pinning against hand-written names
+- **Why**: D97 mirrors the harness's name templates rather than sharing
+  them, so that `tasks/shared/ci_timing/` keeps importing nothing from
+  outside `tasks/shared/`. With the harness now on the branch, a test
+  generates real experiment workflows from `main.yml` with
+  `experiment_workflow` for every supported job, each of its OSes and both
+  arms, renders each repetition's name as GitHub would for several
+  repetitions, and checks it parses to the expected slug, OS and arm; it also
+  checks every generated gate job's name, for several attempts, is
+  recognised as a gate. Altering the harness's repetition or gate name
+  template fails it, so the mirror cannot drift unnoticed.
+- **Cost**: the test depends on both packages and on `main.yml`, so a job
+  added to `main.yml` widens it.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/experiment_jobs.py` — `_REPETITION = re.compile(`
+  - `tasks/shared/ci_timing/experiment_jobs.py` — `_GATE = re.compile(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_experiment_jobs.py::TestTheHarnessesJobNames`,
+  `tests/unit/tasks/shared/ci_timing/test_imports.py::test_nothing_is_imported_from_tasks_outside_the_shared_package`
+
+### D100: Runs mixing slugs or OS labels are compared as separate figures, not refused
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: refuse a comparison whose experiment runs hold more
+  than one slug or OS label
+- **Why**: each slug and OS label already gives figures of its own and is
+  never pooled with another, so mixing them cannot move a figure's values;
+  the figure under test names the one that matters. Refusing would add a
+  rule without protecting any figure. The README states it.
+- **Cost**: a comparison given unrelated experiments reports their figures
+  alongside; the reader must look at the figure under test.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/experiment_jobs.py` — `def repetition_figure(job: str) -> str | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExperimentRuns::test_two_slugs_are_never_one_figure`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestExperimentRuns::test_two_oses_are_never_one_figure`
