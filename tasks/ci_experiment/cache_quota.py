@@ -20,6 +20,7 @@ from .refusals import (
 )
 
 QUOTA_BYTES = 20 * 10**9
+BYTES_IN_A_GB = 10**9
 
 _SAVED_BY_A_SLUG = re.compile(
     rf"{EXPERIMENT_CACHE_PREFIX}(?P<slug>.+?)-(?:{'|'.join(Arm)})-"
@@ -80,10 +81,29 @@ def _least_recently_used_first(
     return entry.last_accessed_at, entry.created_at
 
 
+@dataclasses.dataclass(frozen=True)
+class RepositoryCacheUsage:
+    used_bytes: int
+    limit_bytes: int
+
+    @property
+    def over_the_limit(self) -> bool:
+        return self.used_bytes > self.limit_bytes
+
+    @property
+    def described(self) -> str:
+        return (
+            f"the repository's Actions caches total {self.used_bytes} bytes "
+            f"of GitHub's {self.limit_bytes}-byte limit"
+        )
+
+
 class ExperimentCaches(Protocol):
     def entries(self) -> list[ExperimentCacheEntry]: ...
 
     def delete(self, entry: ExperimentCacheEntry) -> None: ...
+
+    def repository_usage(self) -> RepositoryCacheUsage: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -186,7 +206,19 @@ def quota_report(trim: QuotaTrim, *, dry_run: bool) -> list[str]:
 class GhExperimentCaches:
     def __init__(self, repository: str, run: GhRunner) -> None:
         self._caches = f"repos/{repository}/actions/caches"
+        self._cache_settings = f"repos/{repository}/actions/cache"
         self._run = run
+
+    def repository_usage(self) -> RepositoryCacheUsage:
+        usage = f"{self._cache_settings}/usage"
+        limit = f"{self._cache_settings}/storage-limit"
+        return RepositoryCacheUsage(
+            used_bytes=_counted(
+                self._read(usage), "active_caches_size_in_bytes", usage
+            ),
+            limit_bytes=_counted(self._read(limit), "max_cache_size_gb", limit)
+            * BYTES_IN_A_GB,
+        )
 
     def entries(self) -> list[ExperimentCacheEntry]:
         return list(self._pages())
@@ -235,6 +267,13 @@ class GhExperimentCaches:
         if not isinstance(parsed, dict):
             raise GhRequestFailedError(endpoint, "its answer is not an object")
         return parsed
+
+
+def _counted(answer: Mapping[str, Any], key: str, endpoint: str) -> int:
+    value = answer.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise GhRequestFailedError(endpoint, f"its {key} is not a number")
+    return value
 
 
 def _text(raw: Mapping[str, Any], key: str) -> str:

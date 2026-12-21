@@ -19,6 +19,7 @@ from .budget import BudgetReading
 from .cache_quota import (
     ExperimentCaches,
     QuotaTrim,
+    RepositoryCacheUsage,
     quota_report,
     trim_to_quota,
 )
@@ -181,6 +182,19 @@ class WouldPush:
     requests_this_hour: int
     awaiting: tuple[ExperimentBranch, ...] = ()
     quota_trim: QuotaTrim | None = None
+    cache_usage: RepositoryCacheUsage | None = None
+
+
+class RepositoryCachesOverTheLimitError(TransientRefusalError):
+    def __init__(
+        self, usage: RepositoryCacheUsage, request: ExperimentRequest
+    ) -> None:
+        super().__init__(
+            f"{usage.described}, so saving an experiment's entries would "
+            "make GitHub evict main's; a saving experiment waits until the "
+            "total is back within the limit, and restore-only experiments "
+            f"are unaffected; re-run then: {request.short_form}"
+        )
 
 
 class AlternationPausedError(TransientRefusalError):
@@ -257,6 +271,7 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     )
     readings = budget_readings(state, attempts, pending, moment)
     if request.dry_run:
+        cache_usage = _cache_usage_for(settings, ports)
         quota_trim = _trimmed_for(settings, ports, dry_run=True)
         return WouldPush(
             attempts,
@@ -265,8 +280,10 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
             ports.request_record.count(),
             tuple(attempt.branch for attempt in awaited),
             quota_trim,
+            cache_usage,
         )
     require_within_budget(readings)
+    _require_room_to_save(settings, request, ports)
     ports.progress.report(f"schedule: {schedule}")
     quota_trim = _trimmed_for(settings, ports, dry_run=False)
     if quota_trim is not None:
@@ -275,6 +292,24 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     if schedule is Schedule.PAIRED:
         return _pushed_paired(request, attempts, ports)
     return _pushed_alternating(request, attempts[0], histories, ports)
+
+
+def _cache_usage_for(
+    settings: ExperimentSettings, ports: ExperimentPorts
+) -> RepositoryCacheUsage | None:
+    if settings.cache_policy is not CachePolicy.SAVE_UNDER_PREFIX:
+        return None
+    return ports.experiment_caches.repository_usage()
+
+
+def _require_room_to_save(
+    settings: ExperimentSettings,
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+) -> None:
+    usage = _cache_usage_for(settings, ports)
+    if usage is not None and usage.over_the_limit:
+        raise RepositoryCachesOverTheLimitError(usage, request)
 
 
 def _trimmed_for(

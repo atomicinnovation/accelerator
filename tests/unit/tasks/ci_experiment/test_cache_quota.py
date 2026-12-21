@@ -7,6 +7,7 @@ from tasks.ci_experiment.cache_quota import (
     QUOTA_BYTES,
     ExperimentCacheEntry,
     GhExperimentCaches,
+    RepositoryCacheUsage,
     entries_to_evict,
     trim_to_quota,
 )
@@ -17,7 +18,12 @@ from tasks.ci_experiment.refusals import (
     GhRequestRejectedError,
 )
 from tests.unit.tasks.ci_experiment.actions_api import REPOSITORY
-from tests.unit.tasks.ci_experiment.cache_api import FakeCaches, cache_record
+from tests.unit.tasks.ci_experiment.cache_api import (
+    STORAGE_LIMIT,
+    USAGE,
+    FakeCaches,
+    cache_record,
+)
 
 MOMENT = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 GB = 10**9
@@ -150,6 +156,44 @@ def test_an_entry_is_deleted_by_its_id():
         "DELETE",
     ]
     assert fake.caches == []
+
+
+def test_the_repositorys_cache_usage_is_read_against_its_limit():
+    fake = FakeCaches()
+    fake.repository_bytes = 236 * GB
+    fake.limit_gb = 250
+
+    usage = GhExperimentCaches(REPOSITORY, fake).repository_usage()
+
+    assert usage == RepositoryCacheUsage(236 * GB, 250 * GB)
+    assert not usage.over_the_limit
+    assert fake.calls == [["api", USAGE], ["api", STORAGE_LIMIT]]
+
+
+@pytest.mark.parametrize(
+    ("used", "over"), [(250 * GB, False), (250 * GB + 1, True)]
+)
+def test_usage_is_over_the_limit_only_past_it(used, over):
+    assert RepositoryCacheUsage(used, 250 * GB).over_the_limit is over
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "answer"),
+    [
+        (USAGE, "{}"),
+        (USAGE, '{"active_caches_size_in_bytes": "many"}'),
+        (STORAGE_LIMIT, "{}"),
+        (STORAGE_LIMIT, '{"max_cache_size_gb": true}'),
+    ],
+)
+def test_a_malformed_usage_answer_is_a_failed_read(endpoint, answer):
+    fake = FakeCaches()
+
+    def answering(argv):
+        return answer if argv[-1] == endpoint else fake(argv)
+
+    with pytest.raises(GhRequestFailedError, match=endpoint):
+        GhExperimentCaches(REPOSITORY, answering).repository_usage()
 
 
 def test_a_malformed_listing_is_a_failed_read():

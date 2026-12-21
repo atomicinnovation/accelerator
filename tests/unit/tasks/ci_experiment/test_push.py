@@ -1568,7 +1568,7 @@ def _cache_calls(world: World) -> list[int]:
     return [
         index
         for index, call in enumerate(world.github.calls)
-        if "/actions/caches" in call[1]
+        if "/actions/cache" in call[1]
     ]
 
 
@@ -1641,8 +1641,51 @@ def test_a_saving_dry_run_reports_what_it_would_trim_and_deletes_nothing(
     assert world.repository.pushes == []
 
 
+def test_a_saving_push_waits_while_the_repositorys_caches_are_over_the_limit(
+    world,
+):
+    _over_the_quota(world)
+    world.github.caches.repository_bytes = 250 * GB + 1
+
+    refusal = _refusal(SAVING_PUSH, world)
+
+    message = str(refusal.message)
+    assert refusal.code == 75
+    assert f"{250 * GB + 1} bytes" in message
+    assert f"{250 * GB}-byte limit" in message
+    assert "evict" in message
+    assert "restore-only" in message
+    assert f"--slug {SLUG}" in message
+    assert _deletions(world) == []
+    assert world.repository.pushes == []
+
+
+def test_a_saving_push_at_the_repositorys_cache_limit_is_admitted(world):
+    world.github.caches.repository_bytes = 250 * GB
+
+    push_with(SAVING_PUSH, world.ports())
+
+    assert len(world.repository.pushes) == 1
+
+
+def test_a_saving_dry_run_reports_the_repositorys_cache_usage(world):
+    world.github.caches.repository_bytes = 250 * GB + 1
+
+    report = push_with(
+        dataclasses.replace(SAVING_PUSH, dry_run=True), world.ports()
+    )
+
+    (usage,) = [
+        line for line in report.splitlines() if "Actions caches" in line
+    ]
+    assert f"{250 * GB + 1} bytes" in usage
+    assert usage.endswith("(breached)")
+    assert world.repository.pushes == []
+
+
 def test_a_restore_only_push_makes_no_quota_request(world):
     _over_the_quota(world)
+    world.github.caches.repository_bytes = 250 * GB + 1
 
     push_with(FIRST_PUSH, world.ports())
     push_with(dataclasses.replace(FIRST_PUSH, dry_run=True), world.ports())

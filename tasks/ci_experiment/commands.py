@@ -206,6 +206,7 @@ def report_of(outcome: PushOutcome) -> str:
             requests_this_hour=requests,
             awaiting=awaiting,
             quota_trim=quota_trim,
+            cache_usage=cache_usage,
         ):
             lines = [
                 f"would wait for {branch.name}'s run to complete first"
@@ -222,6 +223,11 @@ def report_of(outcome: PushOutcome) -> str:
                 + (" (breached)" if reading.breached else "")
                 for reading in readings
             ]
+            if cache_usage is not None:
+                lines.append(
+                    cache_usage.described
+                    + (" (breached)" if cache_usage.over_the_limit else "")
+                )
             if quota_trim is not None:
                 lines += quota_report(quota_trim, dry_run=True)
             lines.append(f"{requests} GitHub API requests in the last hour")

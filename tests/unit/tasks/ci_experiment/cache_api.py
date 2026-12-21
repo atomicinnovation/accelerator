@@ -14,6 +14,8 @@ _LISTING = re.compile(
     rf"api repos/{REPOSITORY}/actions/caches"
     rf"\?key=(?P<key>[^&]*)&per_page={PAGE_SIZE}&page=(?P<page>[0-9]+)"
 )
+USAGE = f"repos/{REPOSITORY}/actions/cache/usage"
+STORAGE_LIMIT = f"repos/{REPOSITORY}/actions/cache/storage-limit"
 _DELETION = re.compile(
     rf"api repos/{REPOSITORY}/actions/caches/(?P<id>[0-9]+) -X DELETE"
 )
@@ -49,6 +51,8 @@ class FakeCaches:
         self.honours_the_key_filter = honours_the_key_filter
         self.vanished: set[int] = set()
         self.refused_deletions: dict[int, str] = {}
+        self.repository_bytes = 100 * 10**9
+        self.limit_gb = 250
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
@@ -76,10 +80,20 @@ class FakeCaches:
             return self._page(listing["key"], int(listing["page"]))
         if deletion := _DELETION.fullmatch(request):
             return self._delete(int(deletion["id"]))
+        if request == f"api {USAGE}":
+            return json.dumps(
+                {
+                    "full_name": REPOSITORY,
+                    "active_caches_size_in_bytes": self.repository_bytes,
+                    "active_caches_count": len(self.caches),
+                }
+            )
+        if request == f"api {STORAGE_LIMIT}":
+            return json.dumps({"max_cache_size_gb": self.limit_gb})
         return None
 
     def is_cache_request(self, argv: Sequence[str]) -> bool:
-        return "/actions/caches" in urlsplit(argv[1]).path
+        return "/actions/cache" in urlsplit(argv[1]).path
 
     @property
     def deletions(self) -> list[int]:

@@ -235,6 +235,9 @@ def _refusals() -> dict[type, object]:
         push.ConflictingSettingError("job", "check-cli", request),
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
+        push.RepositoryCachesOverTheLimitError(
+            cache_quota.RepositoryCacheUsage(251, 250), request
+        ),
         cache_quota.QuotaTrimInterruptedError(
             [], refusals.GhRequestRejectedError("gh api x", "HTTP 403", 403)
         ),
