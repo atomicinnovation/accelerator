@@ -1,17 +1,21 @@
 import json
 from collections.abc import Mapping
+from http import HTTPStatus
 from typing import Any, Protocol
 from urllib.parse import urlencode
 
 from .actions_state import PAGE_SIZE
 from .gh import GhRunner
 from .publishing import PUBLISH_ENVIRONMENT
-from .refusals import ChangeRequiredError, GhRequestFailedError
+from .refusals import (
+    ChangeRequiredError,
+    GhRequestFailedError,
+    GhRequestRejectedError,
+)
 
 ADMITTED_BRANCH = "main"
 BRANCH = "branch"
 MAIN_ONLY = (ADMITTED_BRANCH, BRANCH)
-NOT_FOUND = "HTTP 404"
 
 
 class PublishPolicyLoosenedError(ChangeRequiredError):
@@ -38,11 +42,11 @@ class GhPublishPolicy:
         )
         try:
             described = self._read(environment)
-        except GhRequestFailedError as failure:
-            if NOT_FOUND in str(failure):
+        except GhRequestRejectedError as rejected:
+            if rejected.status == HTTPStatus.NOT_FOUND:
                 raise PublishPolicyLoosenedError(
                     "the environment does not exist"
-                ) from failure
+                ) from rejected
             raise
         _require_custom_policies(described)
         listed = self._read(

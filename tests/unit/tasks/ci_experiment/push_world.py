@@ -15,6 +15,7 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
 from tasks.ci_experiment.gate_job import gate_job_name
 from tasks.ci_experiment.generator import cache_policy_of
+from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
 from tasks.ci_experiment.history import (
@@ -24,7 +25,6 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
-from tasks.ci_experiment.refusals import GhRequestFailedError
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
@@ -280,7 +280,9 @@ class FakeGitHub(FakeActionsApi):
     def __call__(self, argv: Sequence[str]) -> str:
         if urlsplit(argv[-1]).path in self.server_errors:
             self.calls.append(list(argv))
-            raise GhRequestFailedError(" ".join(["gh", *argv]), "HTTP 502")
+            raise gh_failure(
+                " ".join(["gh", *argv]), 1, "gh: Bad Gateway (HTTP 502)"
+            )
         return super().__call__(argv)
 
     def answer(self, argv: Sequence[str]) -> str | None:

@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import threading
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
@@ -190,36 +191,57 @@ def test_an_experiment_workflow_in_an_arms_tree_is_refused(world):
     assert world.repository.pushes == []
 
 
+def _job_setting(key: str, value) -> Callable[[dict, dict], None]:
+    def breaks(_: dict, job: dict) -> None:
+        job[key] = value
+
+    return breaks
+
+
+def _job_step(step: dict) -> Callable[[dict, dict], None]:
+    return lambda _, job: job["steps"].append(step)
+
+
+def _dispatchable(document: dict, _: dict) -> None:
+    document["on"]["workflow_dispatch"] = None
+
+
+def _ungated(_: dict, job: dict) -> None:
+    del job["needs"]
+
+
+BREAKING_EDITS: dict[GuardRule, Callable[[dict, dict], None]] = {
+    GuardRule.RELEASES: _job_setting("permissions", {"contents": "write"}),
+    GuardRule.DECLARES_AN_ENVIRONMENT: _job_setting("environment", "publish"),
+    GuardRule.REFERENCES_A_SECRET: _job_setting(
+        "env", {"TOKEN": "${{ secrets.OTHER }}"}
+    ),
+    GuardRule.CAN_WRITE_OTHER_CACHES: _job_setting(
+        "permissions", {"contents": "read", "actions": "write"}
+    ),
+    GuardRule.GRANTS_UNNEEDED_WRITE: _job_setting(
+        "permissions", {"contents": "read", "pages": "write"}
+    ),
+    GuardRule.SAVES_OUTSIDE_THE_PREFIX: _job_step(
+        {
+            "uses": "actions/cache/save@" + "0" * 40,
+            "with": {"path": "x", "key": "outside"},
+        }
+    ),
+    GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES: _dispatchable,
+    GuardRule.BYPASSES_THE_GATE: _ungated,
+    GuardRule.RUNS_CODE_IT_CANNOT_SEE: _job_step(
+        {"uses": "./.github/actions/build"}
+    ),
+}
+
+
 def _breaking(rule: GuardRule) -> str:
-    branch = _branch(Arm.CANDIDATE)
     if rule is GuardRule.CANNOT_BE_READ:
         return "jobs: [unclosed\n"
-    workflow = Workflow.load(_generated(branch, 1, 5))
+    workflow = Workflow.load(_generated(_branch(Arm.CANDIDATE), 1, 5))
     document = copy.deepcopy(workflow.document)
-    job = document["jobs"]["check-cli"]
-    if rule is GuardRule.RELEASES:
-        job["permissions"] = {"contents": "write"}
-    elif rule is GuardRule.DECLARES_AN_ENVIRONMENT:
-        job["environment"] = "publish"
-    elif rule is GuardRule.REFERENCES_A_SECRET:
-        job["env"] = {"TOKEN": "${{ secrets.OTHER }}"}
-    elif rule is GuardRule.CAN_WRITE_OTHER_CACHES:
-        job["permissions"] = {"contents": "read", "actions": "write"}
-    elif rule is GuardRule.GRANTS_UNNEEDED_WRITE:
-        job["permissions"] = {"contents": "read", "pages": "write"}
-    elif rule is GuardRule.SAVES_OUTSIDE_THE_PREFIX:
-        job["steps"].append(
-            {
-                "uses": "actions/cache/save@" + "0" * 40,
-                "with": {"path": "x", "key": "outside"},
-            }
-        )
-    elif rule is GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES:
-        document["on"]["workflow_dispatch"] = None
-    elif rule is GuardRule.BYPASSES_THE_GATE:
-        del job["needs"]
-    elif rule is GuardRule.RUNS_CODE_IT_CANNOT_SEE:
-        job["steps"].append({"uses": "./.github/actions/build"})
+    BREAKING_EDITS[rule](document, document["jobs"]["check-cli"])
     return Workflow(document).dump()
 
 
@@ -804,6 +826,15 @@ def test_a_loosened_publish_policy_refuses_the_push(
     assert refusal.code == 1
     assert "publish" in str(refusal.message)
     assert world.repository.pushes == []
+
+
+def test_a_missing_publish_environment_is_named_as_missing(world):
+    del world.github.answers[PUBLISH]
+
+    refusal = _refusal(FIRST_PUSH, world)
+
+    assert refusal.code == 1
+    assert "the environment does not exist" in str(refusal.message)
 
 
 def test_a_failed_read_of_the_publish_policy_is_transient(world):

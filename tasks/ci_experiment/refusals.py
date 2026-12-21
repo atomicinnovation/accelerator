@@ -15,7 +15,18 @@ class RunPlanUnreadableError(ChangeRequiredError):
         super().__init__(f"the experiment's run plan cannot be read: {reason}")
 
 
-class GhRequestFailedError(TransientRefusalError):
-    def __init__(self, request: str, reason: str) -> None:
+class GhRequestError(ExperimentRefusedError):
+    def __init__(
+        self, request: str, reason: str, status: int | None = None
+    ) -> None:
         self.request = request
+        self.status = status
         super().__init__(f"GitHub did not answer {request}: {reason}")
+
+
+class GhRequestFailedError(GhRequestError, TransientRefusalError):
+    pass
+
+
+class GhRequestRejectedError(GhRequestError, ChangeRequiredError):
+    pass

@@ -94,6 +94,7 @@ def _all_refusal_classes() -> set[type]:
     from tasks.ci_experiment.refusals import (
         ChangeRequiredError,
         ExperimentRefusedError,
+        GhRequestError,
         TransientRefusalError,
     )
 
@@ -105,7 +106,7 @@ def _all_refusal_classes() -> set[type]:
         for subclass in pending.pop().__subclasses__():
             found.add(subclass)
             pending.append(subclass)
-    return found - {ChangeRequiredError, TransientRefusalError}
+    return found - {ChangeRequiredError, TransientRefusalError, GhRequestError}
 
 
 def _refusals() -> dict[type, object]:
@@ -189,7 +190,8 @@ def _refusals() -> dict[type, object]:
         ),
         publish_policy.PublishPolicyLoosenedError("it is gone"),
         refusals.RunPlanUnreadableError("bad"),
-        refusals.GhRequestFailedError("gh api x", "HTTP 502"),
+        refusals.GhRequestFailedError("gh api x", "HTTP 502", 502),
+        refusals.GhRequestRejectedError("gh api x", "HTTP 404", 404),
         vcs.RevisionUnresolvableError("x", "missing"),
         vcs.JjFailedError(["log"], "broken"),
         vcs.RemoteUnreachableError(["git", "push"], "offline"),

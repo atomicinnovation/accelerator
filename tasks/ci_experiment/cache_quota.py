@@ -3,6 +3,7 @@ import json
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import datetime
+from http import HTTPStatus
 from typing import Any, Protocol, Self
 from urllib.parse import urlencode
 
@@ -10,8 +11,7 @@ from .actions_state import PAGE_SIZE
 from .branches import Arm
 from .cache_actions import EXPERIMENT_CACHE_PREFIX
 from .gh import GhRunner
-from .publish_policy import NOT_FOUND
-from .refusals import GhRequestFailedError
+from .refusals import GhRequestFailedError, GhRequestRejectedError
 
 QUOTA_BYTES = 20 * 10**9
 
@@ -140,8 +140,8 @@ class GhExperimentCaches:
     def delete(self, entry: ExperimentCacheEntry) -> None:
         try:
             self._run(["api", f"{self._caches}/{entry.id}", "-X", "DELETE"])
-        except GhRequestFailedError as failure:
-            if NOT_FOUND not in str(failure):
+        except GhRequestRejectedError as rejected:
+            if rejected.status != HTTPStatus.NOT_FOUND:
                 raise
 
     def _pages(self) -> Iterator[ExperimentCacheEntry]:

@@ -51,11 +51,13 @@ class FakeCaches:
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
-        from tasks.ci_experiment.refusals import GhRequestFailedError
+        from tasks.ci_experiment.gh import gh_failure
 
         answer = self.answer(argv)
         if answer is None:
-            raise GhRequestFailedError(" ".join(["gh", *argv]), "HTTP 404")
+            raise gh_failure(
+                " ".join(["gh", *argv]), 1, "gh: Not Found (HTTP 404)"
+            )
         return answer
 
     def answer(self, argv: Sequence[str]) -> str | None:

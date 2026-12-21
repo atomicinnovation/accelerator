@@ -310,9 +310,9 @@ def test_a_known_runs_status_is_read_from_the_run_itself(
 
 
 def test_a_failed_read_of_a_runs_status_names_the_endpoint():
-    from tasks.ci_experiment.refusals import GhRequestFailedError
+    from tasks.ci_experiment.refusals import GhRequestError
 
-    with pytest.raises(GhRequestFailedError) as failed:
+    with pytest.raises(GhRequestError) as failed:
         _tracker(FakeActionsApi()).run_status(BRANCH, 77)
 
     assert "actions/runs/77" in str(failed.value)

@@ -11,7 +11,7 @@ from .budget import BudgetBreachedError, BudgetGate
 from .gate_reasons import GateFault, GateReason, reason_annotations
 from .gh import GhRunner, run_gh
 from .guard import GuardRule, GuardViolatedError, guard_workflows
-from .refusals import ChangeRequiredError, GhRequestFailedError
+from .refusals import ChangeRequiredError, GhRequestError
 from .run_plan import EXPERIMENT_WORKFLOW_FILE, ExperimentRunPlan
 from .wall_clock import utc_now
 from .workflow import UnreadableWorkflowError, Workflow
@@ -95,7 +95,7 @@ def _admit_within_budget(
     repository, own_run_id = _own_run(environ)
     try:
         records = GhActions(repository, run).records(now, own_run_id)
-    except GhRequestFailedError as failure:
+    except GhRequestError as failure:
         raise GateRejectedError(
             [(GateReason(GateFault.COULD_NOT_READ_GITHUB), str(failure))]
         ) from failure
