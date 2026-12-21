@@ -7,48 +7,58 @@ title: "Run the release-guard timing experiment (E1)"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "ready"
 kind: "spike"
 priority: "medium"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1015", "work-item:PP-1045"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
-last_updated: "2026-12-21T01:47:19+00:00"
+last_updated: "2026-12-21T09:02:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1043: Run the release-guard timing experiment (E1)
 
 **Kind**: Spike
-**Status**: Draft
+**Status**: Ready
 **Priority**: Medium
 **Author**: Toby Clemson
 
 ## Summary
 
-`test:integration:release-guard` sets the length of both integration jobs,
-and so the critical path of every pull request, but pytest captures its
-cargo output, so no log shows where its time goes. This spike runs the
-research's experiment E1 through the CI experiment harness. It finds which
-units rebuild, whether `target/release-guard` restores warm and how much
-of the time is LTO, so that PP-1022 can choose its design from evidence.
-It first carries out PP-1015's post-merge live verification (Phase 9),
-including the A/A run that is the ledger's first iteration.
+`test:integration:release-guard` sets the length of both
+`test-integration` jobs (ubuntu and macOS), and so the critical path of
+every pull request, but pytest captures its cargo output, so no log
+shows where its time goes. The spike's question
+is where that time goes. It finds which units rebuild, whether
+`target/release-guard` restores warm, how much of the time is LTO and how
+the lane's whole time adds up, and estimates what each of PP-1022's
+options would save, so that PP-1022 can choose its design from evidence.
+
+It has two deliverables, in order. First, PP-1015's post-merge live
+verification (Phase 9), which PP-1015's plan hands to this item: it
+proves the CI experiment harness before any experiment relies on it, and
+its A/A run is the ledger's first iteration. Second, E1: of the three
+experiments the research groups as its "E1 group", only the release-guard
+timing experiment, which this item calls E1, run through the harness.
 
 ## Context
 
 Child of PP-1014, group "Stage 1: tuning what exists". Research
-ranked-list reference: E1, which gates [3] (PP-1022). See the epic for the
+ranked-list reference: the research's E1 group, which gates [3]
+(PP-1022); `[n]` is an entry in the research's ranked list. See the epic for the
 targets, decision rule, guardrails and budget this item works within.
 
 What the research found:
 
 - release-guard runs, in its own `CARGO_TARGET_DIR=cli/target/release-guard`,
   two `cargo build --release` passes (thin LTO, strip, debug assertions on)
-  of the five loopback-seamed binaries, one without features and one with
+  of the five loopback-seamed binaries (the launcher and sub-binaries
+  with a loopback test seam, as `tasks/shared/dev_builds.py` marks them),
+  one without features and one with
   `test-loopback`, then a `cargo check --release --keep-going` with debug
   assertions off, then the byte scan and the release launcher's stamp
   checks (`tests/integration/release_guard/test_release_guard.py`).
@@ -70,17 +80,23 @@ What the research found:
   job, in parallel. Which one pays depends on what E1 finds.
 
 Since the research, PP-1039 (the cargo cache fix, [1]) and PP-1045 (CPU
-counts and named tests in every job) have merged. This spike is blocked by
-PP-1015 (the experiment harness and ledger, PR #316) and PP-1020 (the CI
-timing tool, PR #319).
+counts and named tests in every job) have merged, and so have this
+spike's blockers, PP-1015 (the experiment harness and ledger, PR #316)
+and PP-1020 (the CI timing tool, PR #319). PP-1015's Phase 9 live checks
+have not run yet: the first attempt was held back by the in-run budget
+(the harness gate's limits on concurrent jobs and on macOS use while real
+CI runs), as real CI was busy (a macOS pause and real runs in progress),
+which is the gate working as designed. Phase 9 restarts when CI is quiet.
 
 ## Requirements
 
 ### 1. PP-1015's live verification (Phase 9)
 
 PP-1015's plan hands its live checks to this item's agent, to run after
-PP-1015 merges and the confirming prerelease after PR #301 has completed,
-and before E1. The steps are those of the plan's Phase 9:
+PP-1015 merges and the confirming prerelease after PR #301 has completed
+(the first prerelease after the repository-level release secrets were
+deleted, which shows nothing still reads them; the epic tracks it), and
+before E1. The steps are those of the plan's Phase 9:
 
 1. the A/A run on `check-cli`, ubuntu, with one `main` commit as both arms
 2. the runs' shape and the arms' overlap
@@ -94,26 +110,61 @@ and before E1. The steps are those of the plan's Phase 9:
 9. the ledger's first iteration, with the run IDs and observations
 10. opt-in saving, or its recorded deferral
 
-Then, once `measure:compare-ci` is available, the A/A comparison and
-decision are recorded in that iteration.
+Then the A/A comparison and decision from `measure:compare-ci`, which
+shipped with PP-1020, are recorded in that iteration. For E1's first push,
+step 9 is done once the iteration holds the A/A run IDs and steps 2–7's
+observations; the comparison may follow, with the decision marked
+pending until it does.
+
+A step observed otherwise than the plan describes is recorded in the A/A
+iteration with its run ID and observation, and reported to PP-1015, or to
+a new item, for the fix. If the step gates E1, E1 does not push until a
+repeat of the step passes. Fixing the harness is not this spike's work.
 
 Which of these gate E1:
 
 | Step | Gates E1? | Why |
 |---|---|---|
 | 1–7 and 9 | Yes | They show the harness measures and guards correctly. |
-| A/A comparison and decision | Yes, for judging E1 | If the decision rule accepts the A/A candidate, the harness is biased: E1 may run, but no comparison of its arms is recorded as a finding until the bias is fixed. |
-| 8 | No | It needs a real pull-request macOS job to coincide; this item's own pull request qualifies. It is added to the A/A iteration when it runs. |
-| 10 | No | A saving push is refused while the repository's caches leave less than 20 GB of headroom, which waits on PP-1017. If no room has been freed by the time E1 ends, the deferral to the first of PP-1017, PP-1016 and PP-1028 to opt in to saving is recorded instead. |
+| A/A comparison and decision | Yes, for judging E1 | See "The A/A verdict" below. |
+| 8 | No | It needs a real pull-request macOS job to coincide. `main.yml` runs macOS jobs on every pull request, so this item's own pull request, which carries its ledger entries and findings, qualifies. It is added to the A/A iteration when it runs; as PP-1015's plan requires, PP-1015 stays open until it does. |
+| 10 | No | It runs only if the user has raised the Actions budget and the repository's caches leave at least 20 GB of headroom, which waits on PP-1017. If it has not been able to run by the time E1 ends, the ledger records that step 10 moves to whichever of PP-1017, PP-1016 and PP-1028 first opts in to saving, and each of those items is given a note saying so. |
 
-Once step 8 is recorded and step 10 is done or its deferral recorded, this
+Once step 8 is recorded and step 10 is done or its move recorded, this
 item's agent moves PP-1015 to done.
+
+**The A/A verdict.** The figure under test is `job:aa-check-cli /
+ubuntu-latest` (the `<os>` in a figure is the runner label the job ran
+on), compared with `--os ubuntu`. The two arms are identical, so the
+expected verdict is **within noise**. **Too few runs** means the arms are
+topped up until it is something else. With 5 values per arm, identical
+arms can still give **accepted** or **rejected** by chance, on the job's
+time as on any task's, so either verdict is recorded with its causes and
+given the repeat below. A verdict other than within noise that the repeat
+gives again means the harness is biased or noisier than the decision rule
+allows. Then this item's
+agent records it in the A/A iteration and raises a new item to fix the
+harness. E1 still runs and records its figures, and its perturbation
+comparison is still recorded in the ledger, but marked unjudged, and no
+comparison of E1's arms is used in the findings. Once the fix merges, a
+repeat A/A run within noise lets E1's arms be compared from the runs
+already made. If no fix has merged by the time E1's findings are
+recorded, the findings give each arm's figures and say that the arms
+were not compared and why.
+
+**The repeat.** A cause that may be chance is recorded with its run IDs,
+both arms are topped up by 5 repetitions each, and the arms are compared
+once more. `measure:compare-ci` rejects for a task failure in any
+candidate run it is given, so a run holding a failed task is left out of
+the repeat's run references and named in the record; the failure is read
+as repeated only if the same task fails again in a top-up run. Any other
+cause is repeated if the second comparison names it again.
 
 ### 2. E1's questions
 
 For `test:integration:release-guard` in `test-integration`, on ubuntu and
-on 3-CPU macOS, after a restore of `main`'s cache entries as a pull
-request's first push sees it:
+on 3-CPU macOS, after restoring `main`'s cache entries, the same restore
+a pull request's first push gets:
 
 1. **Which units rebuild.** In each of the three cargo invocations, which
    units compile and which are fresh: third-party crates, workspace crates,
@@ -127,9 +178,21 @@ request's first push sees it:
 3. **The LTO share.** What share of each build's time goes to the seamed
    binaries' final codegen, thin LTO and link, against compiling the units
    beneath them, and so how much a smaller or LTO-free canary could save.
+   Cargo compiles units in parallel, so the share is of the invocation's
+   elapsed time, split where the last unit other than the five binaries
+   finishes: the part after it is the binary phase. Stable `--timings`
+   reports a binary unit as one span, so the binary phase stands for
+   codegen, LTO and link together; if a finer split cannot be read
+   without changing the build, the findings say so and give the binary
+   phase alone.
 4. **The lane's whole time.** How the three invocations, the byte scan and
-   the stamp checks add up to the task's `Finished in` time, and how much
-   sharing the runner with the other integration tasks slows the lane.
+   the stamp checks add up to the task's `Finished in` time, and an
+   estimate of how much sharing the runner with the other integration
+   tasks slows the lane. Neither arm runs the lane alone, so this is
+   estimated, not measured: from the `--timings` reports' unit timeline
+   and concurrency, comparing the lane's progress while the other
+   integration tasks run with its progress after the last of them ends,
+   read from the job log's timestamps.
 
 ### 3. How E1 runs through the harness
 
@@ -146,21 +209,64 @@ request's first push sees it:
     the crates the task compiled and the log shows which units were fresh
   - each invocation runs with `--timings`, and its report can be read
     after the run, either kept as a run artefact or with the needed
-    figures written to the log
+    figures written to the log: for each of the three invocations, every
+    unit's start and wall time, from which question 3's binary phase is
+    read
+  - its diff from the base touches only how release-guard's cargo
+    invocations are run and their output handled, plus, if needed, one
+    step in `main.yml` that keeps the reports
   - the candidate's tree leaves `tasks/ci_experiment/`, `pyproject.toml`
     and `uv.lock` as the base has them, which the push requires
-- **Repetitions**: the harness default of 5 landed repetitions per arm and
-  OS. macOS runs alternate single-repetition attempts under the macOS
-  budget, so they may span more than one day.
+- **Figure under test**: `task:<slug> /
+  <os>/test:integration:release-guard`, the task's `Finished in` time.
+  The job's time, `job:<slug> / <os>`, is judged with it but is not the
+  figure under test.
+- **Repetitions**: enough landed repetitions (those whose job ran to
+  completion) that, in each OS stratum,
+  `measure:compare-ci` counts at least 5 values of the figure under test
+  per arm among the compared runs (see Records); macOS repetitions on
+  5-CPU runners do not count, so the macOS arms are topped up with
+  `--repetitions` until 5 have landed on 3-CPU runners. Unless a pair
+  fits the macOS budget, macOS runs alternate single-repetition
+  attempts, so they may span more than one day.
 - **Perturbation check**: `measure:compare-ci --figure
-  task:test:integration:release-guard`, per OS stratum (`--os ubuntu`, and
-  `--os macos --cpus 3`), compares the two arms. If the candidate's
-  diagnostics regress the task by the decision rule, the findings say so
-  and give the candidate's figures as an upper bound.
+  'task:<slug> / <os>/test:integration:release-guard'`, per OS stratum
+  (`--os ubuntu`, and `--os macos --cpus 3`), compares the two arms. The
+  verdict is read through the causes the comparison names, because the
+  decision rule judges every figure:
+  - **Within noise** means the diagnostics cost nothing measurable.
+  - A regression of the task's time may be chance, as the lane's time
+    varies widely, and is given the repeat (Requirement 1). A regression
+    of the job's time, or of the task's time that the repeat gives
+    again, means the diagnostics cost time: the findings say so, and
+    treat the candidate's per-unit times as upper bounds on the times
+    the same units take in the baseline.
+  - A regression of `crates:<slug> /
+    <os>/test:integration:release-guard` is expected, since only the
+    candidate's log shows release-guard's cargo output; it is recorded
+    and is not a cost.
+  - A regression of another integration task's time or crates may be
+    chance, as a dozen tasks share the runner, or contention from the
+    diagnostics. It is given the repeat, and a regression that the repeat
+    gives again is stated as a cost of the diagnostics, through
+    contention, alongside question 4's estimate.
+  - A task failure in a candidate run is given the repeat before it is
+    read as caused by the diagnostics. A failure of release-guard itself,
+    if its output shows the diagnostics broke it, is instead the early
+    stop the Time-box describes.
+  - **Accepted** is unexpected for added diagnostics; the findings note
+    it and use the candidate's figures as measured.
 - **Strata**: macOS findings are judged on 3-CPU runners. Any 5-CPU
-  repetitions are recorded separately, as bonus data, as the epic requires.
+  repetitions are recorded separately, as bonus data, as the epic
+  requires, under Findings' "macOS (5-CPU, bonus)".
 - **Records**: every run is read with `measure:ci-run`, and each
   repetition's rust-cache key and hit state are taken from its record.
+  Both arms of a slug are compared on one `main` entry, the one most of
+  the slug's repetitions restored. `measure:compare-ci` compares whole
+  runs, so a run holding any repetition that restored another entry is
+  left out of the compared runs, and its repetitions are named in the
+  findings and described; an arm left with fewer than 5 values is topped
+  up.
 
 ### 4. Ledger entries
 
@@ -173,12 +279,19 @@ template:
   observation and step 10's outcome or deferral.
 - **One E1 iteration per OS slug**: the hypothesis (the two LTO release
   builds themselves, not a cold cache, set the lane's time), the predicted
-  figures from the research, the falsifier (most of the time going to
-  third-party or workspace units that a warm restore should have kept),
-  the base commit, the run IDs per arm, the perturbation comparison, and a
-  decision recorded as diagnostic, not for merge, with no pull request and
-  no post-merge comparison. Each is complete once its findings are
-  recorded.
+  figures from the research, the falsifier (more than half of either
+  build's elapsed time, on question 3's basis, going to third-party
+  units, which a warm restore should have kept; workspace crates do not
+  count, since rust-cache prunes them before saving),
+  the base commit, the run IDs per arm and the perturbation comparison,
+  marked unjudged if the A/A verdict did not stand.
+  Diagnostic iterations fill these fields as follows: Decision is
+  "diagnostic, not for merge", followed by the perturbation verdict and
+  the reading of each cause it names, as the Perturbation check gives
+  it, so an expected `crates:` rise is not read as a cost; Measured
+  saving is "none (diagnostic)"; Pull request is "none" and Post-merge
+  comparison "not merged". Each is
+  complete once its findings are recorded.
 
 ### 5. Output for PP-1022
 
@@ -187,8 +300,16 @@ and are enough for PP-1022 to choose among options (a)–(d) without
 running another experiment. For each OS they give:
 
 - the answer to each question above, with its figures and run IDs
-- the time each option would remove from the lane, estimated from the
-  timings, with the evidence behind each estimate
+- for option (a), which makes the lane visible rather than faster, its
+  cost: the perturbation check's measured overhead, and whether E1's
+  diagnostics are fit to keep
+- for options (b)–(d), the time each would remove from the lane,
+  estimated from the timings, with the evidence and assumptions behind
+  each estimate. Option
+  (c) is estimated from release-guard's units against those
+  `test:integration:fixture-size` compiles in the same runs, read from
+  the log, where fixture-size's cargo output already appears, and option
+  (d) from question 4's contention estimate; both are labelled estimates
 - any finding that changes PP-1022's premise, such as a restore that is
   not warm, which would make cache work (PP-1017) part of the design
 
@@ -196,52 +317,103 @@ running another experiment. For each OS they give:
 
 - Changing release-guard, its cache or `main.yml` on `main`; that is
   PP-1022's work, as a gate change for the user's decision.
-- E1's other experiments (the cache key bump and the prerelease
-  `cargo zigbuild` timings).
-- A saving experiment, or seeding a cache for E1.
+- The other experiments of the research's E1 group (the cache key bump
+  and the prerelease `cargo zigbuild` timings).
+- A saving experiment, or seeding a cache, for E1. Phase 9 step 10 is in
+  scope, as Requirement 1 describes.
+- Fixing a harness or tool defect that Phase 9 or the A/A run finds; it
+  is reported to PP-1015 or to a new item.
 
 ### Time-box
 
 Three working days of agent effort after both blockers merge and the
 confirming prerelease has completed, not counting time spent waiting on
-the budget, on runner queues or for step 8's macOS coincidence. If the
-diagnostics cannot reach the log without changing what the lane builds,
-the spike stops and reports the options.
+the budget, on runner queues, for step 8's macOS coincidence or for a
+harness fix that a gating Phase 9 step needs. Phase 9
+may take at most one of the three days. If the diagnostics cannot reach
+the log without changing what the lane builds, the spike stops and
+records in Findings the ways it found to get them out and what each
+would change. If the time-box runs out first, Findings record what each
+OS has so far and what is missing, and the user decides whether to
+extend it. The same record and decision follow if E1 stays paused on
+the Actions budget, or waits on a harness fix, for more than five
+working days. The ubuntu findings may go to PP-1022 before macOS's, so the
+macOS budget does not hold PP-1022's ubuntu evidence back.
 
 ## Acceptance Criteria
 
 - [ ] Given PP-1015 has merged and the confirming prerelease after PR #301
-      has completed, when Phase 9 steps 1–7 and 9 run, then each is
-      observed as the plan describes and recorded, with run IDs, in the
-      ledger's first iteration before E1's first push.
-- [ ] Given `measure:compare-ci` is available, when the A/A arms are
-      compared on `check-cli`, ubuntu, then the comparison and decision
-      are recorded in that iteration; and if the decision rule accepts the
-      A/A candidate, no E1 comparison is recorded as a finding until the
-      harness's bias is fixed.
+      has completed, when Phase 9 steps 1–7 and 9 run, then each one's
+      observation is recorded, with run IDs, in the ledger's first
+      iteration before E1's first push, and every step that gates E1 has
+      been observed as the plan describes.
+- [ ] When the A/A arms are compared with `measure:compare-ci --figure
+      'job:aa-check-cli / ubuntu-latest' --os ubuntu`, then the comparison
+      and verdict are recorded in that iteration; and if the repeat gives
+      accepted or rejected again, no comparison of E1's arms is used in
+      the findings unless an A/A run after the harness fix is within
+      noise.
 - [ ] Phase 9 step 8 is recorded in the A/A iteration when a pull-request
-      macOS job first coincides with a direct push, and step 10 is
-      recorded as done or as deferred to the first of PP-1017, PP-1016 and
-      PP-1028 to opt in to saving; PP-1015 is then moved to done.
+      macOS job first coincides with a direct push; step 10 is recorded
+      as done or as moved to whichever of PP-1017, PP-1016 and PP-1028
+      first opts in to saving; PP-1015 is then moved to done.
 - [ ] Given a baseline arm at an unchanged `main` commit and a candidate
       arm that differs from it only by diagnostics, when E1 runs
       `test-integration` through `ci-experiment:push` on ubuntu and macOS,
-      then each arm lands at least 5 repetitions per OS stratum (macOS on
-      3-CPU runners) and every push is restore-only.
+      then in each OS stratum (macOS on 3-CPU runners) `measure:compare-ci`
+      counts at least 5 values of the figure under test in each arm, all
+      from repetitions that restored the slug's one compared `main`
+      entry, any other repetition is named in the findings, and every
+      push is restore-only.
 - [ ] Given the candidate's runs, when they are read with
       `measure:ci-run`, then for every candidate repetition the record for
       `test:integration:release-guard` reports the third-party crates the
       task compiled, the log shows the units rebuilt and fresh in each of
-      its three cargo invocations, and the `--timings` figures can be read.
-- [ ] The perturbation comparison for each OS stratum is recorded, and any
-      candidate regression is stated with its effect on the findings.
+      its three cargo invocations, and, for each invocation, every unit's
+      start and wall time can be read from the `--timings` reports or the
+      log, from which question 3's binary phase is read.
+- [ ] The perturbation comparison for each OS stratum is recorded, marked
+      unjudged if the A/A verdict did not stand, with each cause it names
+      read as the Perturbation check describes, and any regression of the
+      task's or the job's time stated with its effect on the findings.
 - [ ] For each OS, the findings answer questions 1–4 with figures and run
-      IDs, including the rust-cache hit state and key of every repetition.
+      IDs, including the rust-cache hit state and key of every repetition,
+      and state whether `target/release-guard` restored warm and, if not,
+      what that changes in PP-1022's design.
 - [ ] One E1 iteration per OS is recorded in the ledger with every
-      template field filled and the decision "diagnostic, not for merge".
-- [ ] The findings give, for each of PP-1022's options (a)–(d), the
-      estimated time it would remove from the lane on each OS and the
-      evidence for it, and PP-1022 links to them.
+      template field filled, the diagnostic fields as Requirement 4 gives
+      them.
+- [ ] The findings give, on each OS, option (a)'s cost and, for each of
+      options (b)–(d), the estimated time it would remove from the lane,
+      with the evidence for each, and PP-1022 links to them.
+- [ ] If the spike stops early, because the diagnostics cannot reach the
+      log unchanged or the time-box runs out, Findings record why, what
+      was found and what is missing, PP-1022 links to them, and the
+      Phase 9 criteria still hold.
+
+## Findings
+
+Recorded here as E1 runs, and linked from the ledger and from PP-1022.
+
+### ubuntu
+
+*Pending.*
+
+### macOS (3-CPU)
+
+*Pending.*
+
+### macOS (5-CPU, bonus)
+
+*Pending.*
+
+### PP-1022's options (a)–(d)
+
+*Pending.*
+
+### Changes to PP-1022's premise, and any early stop
+
+*Pending.*
 
 ## Open Questions
 
@@ -250,10 +422,29 @@ the spike stops and reports the options.
 ## Dependencies
 
 - Blocked by: PP-1020 (the CI timing tool, PR #319) and PP-1015 (the
-  experiment harness and ledger, PR #316). Phase 9 also waits on the
-  confirming prerelease after PR #301.
-- Blocks: PP-1022.
-- Related: PP-1039 (the cargo cache fix, merged), whose keys decide what a
+  experiment harness and ledger, PR #316), both merged. Phase 9 also
+  waits on CI being quiet enough for the in-run budget to admit it, and
+  on the confirming prerelease after PR #301, which the `prerelease` job
+  of any `main` push produces. Prereleases have published since PR #301
+  merged (v1.24.0-pre.135 on 21 December); before step 1 the agent
+  confirms in the epic that one followed the secrets' deletion, and
+  records it there if the epic still shows it outstanding.
+- Blocks: PP-1022, and PP-1015's move to done, which waits on Phase 9
+  steps 8 and 10 here.
+- Builds on: PP-1045 (merged), whose CPU-count report Phase 9 step 3
+  checks and the `--cpus 3` stratum relies on.
+- Preconditions outside the tracker:
+  - the user's decision to raise the organisation's Actions budget, needed
+    before about 22 December, when the epic expects it to run out and the
+    cache to become read-only. If that happens, E1 pauses, as the epic's
+    stopping rules require, because `main`'s entries could then no longer
+    follow the base commit. Repetitions that landed before the pause keep
+    counting if later ones restore the same `main` entry; otherwise the
+    Records rule above applies
+  - the GitHub token the epic names, with which the agent pushes
+    experiment branches and reads runs
+- Related: PP-1016 and PP-1028, either of which may inherit Phase 9
+  step 10; PP-1039 (the cargo cache fix, merged), whose keys decide what a
   restore brings back; PP-1017 (cache tidy-up), which Phase 9 step 10
   waits on, and which a cold restore would make part of PP-1022's design.
 
@@ -266,9 +457,14 @@ the spike stops and reports the options.
 - Making cargo's output visible and adding `--timings` does not change
   which units cargo builds. The perturbation check tests their effect on
   time.
-- `measure:ci-run` and `measure:compare-ci` read experiment runs, with
-  several repetitions of the job in one run, as they read pull-request
-  runs. The A/A comparison is the first to rely on it.
+- `measure:compare-ci` groups experiment repetitions, as `tasks/README.md`
+  describes: every `<slug> / <arm> / <os> / rep <n>` job is one value, in
+  its arm, of the figures of `<slug> / <os>`, whichever run it landed in,
+  so 5 repetitions in one run are 5 values and a top-up's repetitions add
+  to its arm, and landed repetitions count toward the rule's 5 per arm.
+  Gate jobs give no figure. A run given as one arm that holds the other
+  arm's repetitions is refused, and two slugs or two OSes are never
+  pooled. The A/A comparison is the first live use of this grouping.
 
 ## Technical Notes
 
@@ -282,12 +478,18 @@ the spike stops and reports the options.
   `target/release-guard/cargo-timings/`; each invocation overwrites
   `cargo-timing.html` but also keeps a timestamped copy.
 - `test-integration` holds `actions: write` on `main` so that the cargo
-  cache guard can delete a stale entry; the guard refuses that permission
-  in an experiment workflow, so the generated workflow's handling of it is
-  what E1 runs under.
+  cache guard can delete a stale entry. The harness's generator strips it
+  (`narrow_permissions` gives the job under test `contents: read` and the
+  workflow `permissions: {}`), and the push guard would refuse a workflow
+  that kept it. Off `main` the cargo cache guard only warns, never
+  deletes, and the experiment's caches are restore-only, so E1 loses
+  nothing by running without it.
 - Expected cost per OS slug: 10 `test-integration` repetitions. On 3-CPU
   macOS at about 30 minutes each that is about 5 macOS job-hours, so the
   macOS runs span at least two UTC days under the 4-hour daily limit.
+  Each repeat adds 10 more, about 5 macOS job-hours and at least one more
+  UTC day; with a dozen tasks judged at a 5% rise, at least one repeat
+  per slug is likely, so plan on about 20 repetitions per slug.
 
 ## Drafting Notes
 
@@ -306,9 +508,12 @@ the spike stops and reports the options.
   none.
 - Added PP-1039 and PP-1017 as related, for the reasons under
   Dependencies.
-- PR #316 adds a handover line to this item recording the A/A duty; this
-  version carries that duty under Requirements, so the line is superseded
-  when the two meet.
+- PR #316 proposed a handover line on this item recording the A/A duty;
+  Requirement 1 carries that duty in full instead.
+- Phase 9 stays in this item, not a separate one, because PP-1015's plan
+  hands it to the agent running E1 and E1 cannot start without it; it
+  has its own exit, PP-1015's move to done, and at most a day of the
+  time-box.
 
 ## References
 
