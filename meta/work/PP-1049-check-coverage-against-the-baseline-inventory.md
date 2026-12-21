@@ -69,7 +69,11 @@ Terms, as PP-1014 ("Confidence principles") and PP-1027 define them:
   `runtime-pin-guard.yml`, and a gate change may move checks to another.
 - A **qualifying run** of a pipeline is one the CI timing tool's record
   marks as qualifying. The coverage check relies on that recorded
-  qualification alone, not on PP-1027's wording of it.
+  qualification alone, not on PP-1027's wording of it. PP-1050, which
+  blocks PP-1027, makes the tool qualify a `main` run on its prerelease
+  and the jobs that prerelease needs rather than on its release
+  approval, matching PP-1027's "a `main` run with its prerelease", so
+  relying on the recorded qualification loosens nothing.
 - The **baseline commit** is the commit of the latest `main` run in
   PP-1027's set.
 - An **evidence case** is the case PP-1018 and PP-1031 put to the user for
