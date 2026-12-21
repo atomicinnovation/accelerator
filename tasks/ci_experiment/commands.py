@@ -242,9 +242,11 @@ def report_of(outcome: PushOutcome) -> str:
                 for reading in readings
             ]
             if cache_usage is not None:
+                verdict = (
+                    "admitted" if cache_usage.has_room_to_save else "refused"
+                )
                 lines.append(
-                    cache_usage.described
-                    + (" (breached)" if cache_usage.over_the_limit else "")
+                    f"{cache_usage.described}; a saving push would be {verdict}"
                 )
             if quota_trim is not None:
                 lines += quota_report(quota_trim, dry_run=True)

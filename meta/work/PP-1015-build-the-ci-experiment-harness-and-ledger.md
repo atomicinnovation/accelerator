@@ -277,7 +277,7 @@ Two hazards shape the harness:
       *Pending*: Live: Phase 9 steps 1 and 4; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given an experiment that opts in to saving, then every entry its
       runs saved has a key under the experiments' prefix.
-      *Pending*: Live: Phase 9 step 10; PP-1043's agent if the Actions budget has been raised, otherwise the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at that item's first saving experiment.
+      *Pending*: Live: Phase 9 step 10; PP-1043's agent if the Actions budget has been raised, otherwise the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at that item's first saving experiment. With the repository's Actions caches at about 236 GB of the 250 GB limit, a saving push is refused until PP-1017, or another tidy-up, frees at least 20 GB, so this check cannot run before then.
 - [x] Given a faked listing of experiment cache entries totalling more
       than 20 GB, when the quota command runs, then the least recently
       used experiment entries are deleted until the total is within 20 GB,

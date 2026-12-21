@@ -1204,8 +1204,12 @@ The repository's Actions caches share one storage limit, and GitHub evicts
 the least recently used entries, `main`'s included, once the total passes
 it. So a saving push, and only a saving push, first reads the repository's
 cache usage and storage limit (two counted requests, the limit read in
-units of 10^9 bytes) and waits, exiting 75, while the usage is over the
-limit; its dry run reports the reading. A restore-only push reads neither.
+units of 10^9 bytes) and waits, exiting 75, until the usage plus the
+experiments' 20 × 10^9-byte quota fits within the limit, so that a saving
+experiment can never push the repository over it. The refusal names the
+usage, the limit and the headroom needed; tidying the repository's caches
+(PP-1017) frees room. Its dry run reports the reading and whether a saving
+push would be admitted. A restore-only push reads neither.
 
 **API requests.** The harness makes at most 1,000 GitHub API requests an
 hour, counted in a record every workspace on the machine shares, at
@@ -1216,12 +1220,12 @@ listing reaches the limit still exits 0: its attempts were pushed and count
 as pending.
 
 **Exit codes.** A refusal that clears by waiting exits 75: a budget limit,
-the request limit, the repository's caches over their limit for a saving
-push, a GitHub read that timed out, met a network failure, a rate limit or a
-5xx answer, an origin jj could not reach or that gave no answer within 5
-minutes, a run not listed or not complete in time, or a partial push. Re-run
-the same command later; a refusal that can name a narrower command that
-resumes prints it. A refusal that needs a change exits 1: a guard rule, an
+the request limit, too little room under the repository's cache limit for
+a saving push, a GitHub read that timed out, met a network failure, a rate
+limit or a 5xx answer, an origin jj could not reach or that gave no answer
+within 5 minutes, a run not listed or not complete in time, or a partial
+push. Re-run the same command later; a refusal that can name a narrower
+command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
 unsupported job, OS or timeout, the trust boundary, a loosened `publish`
 policy, conflicting flags, an unknown slug, a cancelled run, a missing `gh`
 or `jj`, a `gh` login that is missing or refused, any other 4xx answer, or

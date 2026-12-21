@@ -1641,35 +1641,50 @@ def test_a_saving_dry_run_reports_what_it_would_trim_and_deletes_nothing(
     assert world.repository.pushes == []
 
 
-def test_a_saving_push_waits_while_the_repositorys_caches_are_over_the_limit(
+def test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota(
     world,
 ):
     _over_the_quota(world)
-    world.github.caches.repository_bytes = 250 * GB + 1
+    world.github.caches.repository_bytes = 230 * GB + 1
 
     refusal = _refusal(SAVING_PUSH, world)
 
     message = str(refusal.message)
     assert refusal.code == 75
-    assert f"{250 * GB + 1} bytes" in message
+    assert f"{230 * GB + 1} bytes" in message
     assert f"{250 * GB}-byte limit" in message
+    assert f"{20 * GB} bytes of headroom" in message
     assert "evict" in message
+    assert "PP-1017" in message
     assert "restore-only" in message
     assert f"--slug {SLUG}" in message
     assert _deletions(world) == []
     assert world.repository.pushes == []
 
 
-def test_a_saving_push_at_the_repositorys_cache_limit_is_admitted(world):
-    world.github.caches.repository_bytes = 250 * GB
+@pytest.mark.parametrize(
+    "used", [230 * GB - 1, 230 * GB], ids=["just under", "at"]
+)
+def test_a_saving_push_whose_quota_fits_the_limit_is_admitted(world, used):
+    world.github.caches.repository_bytes = used
 
     push_with(SAVING_PUSH, world.ports())
 
     assert len(world.repository.pushes) == 1
 
 
-def test_a_saving_dry_run_reports_the_repositorys_cache_usage(world):
-    world.github.caches.repository_bytes = 250 * GB + 1
+@pytest.mark.parametrize(
+    ("used", "verdict"),
+    [
+        (230 * GB, "a saving push would be admitted"),
+        (230 * GB + 1, "a saving push would be refused"),
+    ],
+    ids=["at", "just over"],
+)
+def test_a_saving_dry_run_reports_whether_it_would_be_admitted(
+    world, used, verdict
+):
+    world.github.caches.repository_bytes = used
 
     report = push_with(
         dataclasses.replace(SAVING_PUSH, dry_run=True), world.ports()
@@ -1678,8 +1693,10 @@ def test_a_saving_dry_run_reports_the_repositorys_cache_usage(world):
     (usage,) = [
         line for line in report.splitlines() if "Actions caches" in line
     ]
-    assert f"{250 * GB + 1} bytes" in usage
-    assert usage.endswith("(breached)")
+    assert f"{used} bytes" in usage
+    assert f"{250 * GB}-byte limit" in usage
+    assert f"{20 * GB} bytes of headroom" in usage
+    assert usage.endswith(verdict)
     assert world.repository.pushes == []
 
 

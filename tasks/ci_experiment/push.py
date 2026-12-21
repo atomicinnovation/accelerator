@@ -185,15 +185,16 @@ class WouldPush:
     cache_usage: RepositoryCacheUsage | None = None
 
 
-class RepositoryCachesOverTheLimitError(TransientRefusalError):
+class NoRoomToSaveError(TransientRefusalError):
     def __init__(
         self, usage: RepositoryCacheUsage, request: ExperimentRequest
     ) -> None:
         super().__init__(
-            f"{usage.described}, so saving an experiment's entries would "
-            "make GitHub evict main's; a saving experiment waits until the "
-            "total is back within the limit, and restore-only experiments "
-            f"are unaffected; re-run then: {request.short_form}"
+            f"{usage.described}, so saving its entries could make GitHub "
+            "evict main's; a saving experiment waits until the headroom is "
+            "there, which tidying the repository's caches (PP-1017) frees, "
+            "and restore-only experiments are unaffected; re-run then: "
+            f"{request.short_form}"
         )
 
 
@@ -308,8 +309,8 @@ def _require_room_to_save(
     ports: ExperimentPorts,
 ) -> None:
     usage = _cache_usage_for(settings, ports)
-    if usage is not None and usage.over_the_limit:
-        raise RepositoryCachesOverTheLimitError(usage, request)
+    if usage is not None and not usage.has_room_to_save:
+        raise NoRoomToSaveError(usage, request)
 
 
 def _trimmed_for(

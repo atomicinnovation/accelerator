@@ -166,15 +166,20 @@ def test_the_repositorys_cache_usage_is_read_against_its_limit():
     usage = GhExperimentCaches(REPOSITORY, fake).repository_usage()
 
     assert usage == RepositoryCacheUsage(236 * GB, 250 * GB)
-    assert not usage.over_the_limit
     assert fake.calls == [["api", USAGE], ["api", STORAGE_LIMIT]]
 
 
 @pytest.mark.parametrize(
-    ("used", "over"), [(250 * GB, False), (250 * GB + 1, True)]
+    ("used", "room"),
+    [(230 * GB - 1, True), (230 * GB, True), (230 * GB + 1, False)],
+    ids=["just under", "at", "just over"],
 )
-def test_usage_is_over_the_limit_only_past_it(used, over):
-    assert RepositoryCacheUsage(used, 250 * GB).over_the_limit is over
+def test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit(
+    used, room
+):
+    usage = RepositoryCacheUsage(used, 250 * GB)
+
+    assert usage.has_room_to_save is room
 
 
 @pytest.mark.parametrize(

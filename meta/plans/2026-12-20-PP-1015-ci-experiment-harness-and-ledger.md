@@ -147,8 +147,9 @@ After this item's pull request merges:
   `ci-experiment:generate` prints an attempt's workflow offline.
 - Guardrail on saving: a push that opts in to saving reads the repository's
   Actions cache usage and storage limit first and waits, exiting 75, while
-  the usage is over the limit, because GitHub then evicts the least recently
-  used entries repository-wide, `main`'s included (D87).
+  the usage plus the experiments' 20 GB quota would pass the limit, because
+  GitHub then evicts the least recently used entries repository-wide,
+  `main`'s included (D89).
 - `meta/measurements/PP-1014-experiment-ledger.md` holds the four entry
   templates.
 - `mise run` exits 0, with the guard, generator, gate, request record, push,
@@ -1816,7 +1817,9 @@ pushes to `main`, approves an environment or runs a release job.
     budget: a saving experiment's entries all carry `ci-experiment-` keys,
     then `ci-experiment:quota` leaves the prefix within 20 GB. Otherwise
     record in the ledger that this live check moves to the first of PP-1017,
-    PP-1016 and PP-1028 to opt in to saving.
+    PP-1016 and PP-1028 to opt in to saving. With the repository's caches
+    at about 236 GB of the 250 GB limit, a saving push is refused (D89)
+    until PP-1017, or another tidy-up, frees at least 20 GB.
 
 ### Success Criteria
 
@@ -3154,7 +3157,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 - **Decided in**: response to PR #316's review, a coordinator decision; a
   guardrail
-- **Status**: active
+- **Status**: superseded by D89
 - **Alternatives**: refuse when the usage plus the experiments' 20 GB quota
   would pass the limit; document the eviction pressure only
 - **Why**: GitHub evicts least recently used entries across the whole
@@ -3183,3 +3186,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a careless hand push is not stopped by anything in its run.
 - **Enforced at**: `tasks/README.md` — `a safety net against mistakes made through the push command`
 - **Pinned by**: none; a statement of the trust model.
+
+### D89: A saving push waits until the repository has room for the experiments' quota
+
+- **Decided in**: response to PR #316's review, a coordinator decision; a
+  guardrail
+- **Status**: active
+- **Alternatives**: wait only while the usage is over the limit (D87);
+  document the eviction pressure only
+- **Why**: GitHub evicts least recently used entries across the whole
+  repository once its storage limit is passed. Waiting only while the usage
+  is already over the limit let one saving experiment push it over and
+  evict `main`'s entries. Before a saving push, after the budget, the
+  harness reads `actions/cache/usage` and `actions/cache/storage-limit`
+  (two counted requests) and refuses with exit 75 unless the usage plus the
+  experiments' 20 × 10^9-byte quota is within the limit, reading the
+  limit's gigabytes as 10^9 bytes, the smaller reading. The refusal names
+  the usage, the limit and the headroom needed, and that tidying the caches
+  (PP-1017) frees room. A restore-only push reads neither; a dry run
+  reports the reading and whether a saving push would be admitted.
+- **Cost**: at decision time the repository held 236.1 × 10^9 bytes of a
+  250 GB limit, so no saving experiment is admitted until PP-1017, or
+  another tidy-up, frees at least 20 GB; Phase 9 step 10 waits with it.
+- **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`

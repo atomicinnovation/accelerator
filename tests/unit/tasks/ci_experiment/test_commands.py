@@ -267,7 +267,7 @@ def _refusals() -> dict[type, object]:
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
         commands.WorkingCopyPipelineUnreadableError("missing"),
-        push.RepositoryCachesOverTheLimitError(
+        push.NoRoomToSaveError(
             cache_quota.RepositoryCacheUsage(251, 250), request
         ),
         cache_quota.QuotaTrimInterruptedError(

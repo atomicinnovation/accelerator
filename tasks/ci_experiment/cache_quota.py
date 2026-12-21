@@ -87,14 +87,16 @@ class RepositoryCacheUsage:
     limit_bytes: int
 
     @property
-    def over_the_limit(self) -> bool:
-        return self.used_bytes > self.limit_bytes
+    def has_room_to_save(self) -> bool:
+        return self.used_bytes + QUOTA_BYTES <= self.limit_bytes
 
     @property
     def described(self) -> str:
         return (
             f"the repository's Actions caches total {self.used_bytes} bytes "
-            f"of GitHub's {self.limit_bytes}-byte limit"
+            f"of GitHub's {self.limit_bytes}-byte limit, and a saving "
+            f"experiment needs {QUOTA_BYTES} bytes of headroom, the "
+            "experiments' quota"
         )
 
 
