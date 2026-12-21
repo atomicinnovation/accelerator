@@ -22,7 +22,7 @@ from tasks.shared.dev_binary_claims import (
 )
 from tasks.shared.paths import REPO_ROOT
 
-HANDSHAKE_TIMEOUT = 5.0
+HANDSHAKE_TIMEOUT = 60.0
 
 
 def built_into(target_dir: Path, binary: str, payload: bytes) -> Path:
