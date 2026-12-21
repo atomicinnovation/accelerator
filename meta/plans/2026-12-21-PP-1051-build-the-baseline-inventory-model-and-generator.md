@@ -2020,12 +2020,12 @@ encoding, so every row stays on one line.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "test_assembly"` passes.
+- [x] `mise run test:unit:tasks --filter "test_assembly"` passes.
 - [ ] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] A rendered index from the test inputs reads well in a Markdown
+- [x] A rendered index from the test inputs reads well in a Markdown
       preview. Its headings match the work item's terms: baseline
       `main` run, check source run, lane source run, stratum, release-lock
       wait.
@@ -3155,3 +3155,87 @@ append-only; a changed decision is a new entry that supersedes the old.
   `if is_experiment_gate(job.name) or not stratum.holds(job):`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheQueue::test_an_experiment_gate_has_no_queue`
+
+### D51: Read a stratum's left-out figure as text, with no case for an entry without one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - keep a `figure is None` case and reach it from a test
+  - keep only entries whose figure is not lane or critical-path
+- **Why**: `set_figures` admits every run, so each entry it leaves out
+  names a figure; only `RUN_DOES_NOT_QUALIFY` entries lack one, and
+  assembly cannot produce them. One predicate over text serves spreads
+  and left-out entries alike.
+- **Cost**: an entry with no figure would be dropped from a stratum's
+  section, were `set_figures` ever to give one.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `def _is_stratum_figure(figure: str) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_a_stratum_leaves_out_no_lane_or_critical_path_entry`
+
+### D52: Carry in the index what its sections show beyond the plan's fields
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's `InventoryIndex` fields alone, recomputing
+  the rest while rendering
+- **Why**: the index shows each run's attempt time, the scheduled
+  workflow's jobs, the lanes only one pipeline runs and the identities
+  found in only some legs; assembly holds the records, so it derives them
+  and rendering only formats.
+- **Cost**: `InventoryIndex` has four more fields: `attempt_times`,
+  `scheduled_workflow`, `pipeline_only_lanes` and
+  `identities_in_some_legs`.
+- **Enforced at**: `tasks/shared/baseline_inventory/assembly.py` —
+  `class InventoryIndex:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheAssembledInventory::test_identities_found_in_only_some_legs_name_those_legs`
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexShowsTheInventory::test_a_lane_one_pipeline_alone_runs_is_named`
+
+### D53: Order every recorded list in the index by its own key, never as recorded
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the order of the recorded choices file
+- **Why**: rendering permuted choices must give the same bytes; runs sort
+  by run id then attempt as numbers, so `41/1` precedes `105/1`, and ties
+  break on the next field each list has (commit, lane in `lane_order`, bug,
+  request, marker).
+- **Cost**: the index may list choices in another order than the file.
+- **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` —
+  `def _attempt_order(run: AttemptId) -> tuple[int, int]:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexIsByteStable::test_permuted_choices_and_records_give_the_same_bytes`
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexShowsTheRecordedChoices::test_the_contract_bugs_are_shown`
+
+### D54: Fence code with a backtick run longer than any inside it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: single backticks always; escape backticks in the text
+- **Why**: commands and API requests are shown as given, and a backtick
+  inside them would end a single-backtick span early.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/index_document.py` —
+  `` fence = "`" * (longest + 1) ``
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexShowsTheRecordedChoices::test_code_holding_backticks_is_fenced_by_a_longer_run`
+
+### D55: Show what saved runs cannot hold by replacing fields of an assembled index
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: extend `saved_runs.py` to write rust-cache logs, pass
+  labels and unreported paths
+- **Why**: `index_document` renders any `AssembledInventory`; the saved-run
+  builders cannot produce a rust-cache state, a pass label, an unreported
+  path or leg count, a workflow run off 3 CPUs or a left-out entry naming
+  no job, and only their rendering is in question.
+- **Cost**: those tests assemble the scenario, then replace the facts they
+  show.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/test_assembly.py` —
+  `def _with_index(assembled: AssembledInventory, **changes) -> str:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexShowsTheJobs::test_a_jobs_rust_cache_shows_each_restore_and_the_save`

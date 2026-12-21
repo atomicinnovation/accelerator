@@ -107,8 +107,8 @@ def _spread_or_none(values: Sequence[Fraction]) -> ExactSpread | None:
     return exact_spread(values) if values else None
 
 
-def _is_stratum_figure(figure: str | None) -> bool:
-    return figure is None or figure.split(":")[0] in _STRATUM_FIGURE_KINDS
+def _is_stratum_figure(figure: str) -> bool:
+    return figure.split(":", maxsplit=1)[0] in _STRATUM_FIGURE_KINDS
 
 
 def _stratum_section(figures: SetFigures) -> SetFigures:
@@ -122,7 +122,7 @@ def _stratum_section(figures: SetFigures) -> SetFigures:
         left_out=tuple(
             entry
             for entry in figures.left_out
-            if _is_stratum_figure(entry.figure)
+            if _is_stratum_figure(str(entry.figure))
         ),
     )
 
