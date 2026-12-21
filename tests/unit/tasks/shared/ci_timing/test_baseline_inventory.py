@@ -1,0 +1,1252 @@
+import subprocess
+import sys
+from collections.abc import Sequence
+from typing import get_args
+
+import pytest
+
+from tasks.shared.ci_timing.baseline_inventory import (
+    INVENTORY_FORMAT_VERSION,
+    BaselineCheck,
+    BaselineInventory,
+    BaselineLane,
+    BaselineTest,
+    CheckKey,
+    InventoryRun,
+    LaneKey,
+    LaneSource,
+    MiseTaskCheck,
+    NotRun,
+    NotRunReason,
+    Pipeline,
+    PipelineInventory,
+    PipelineLane,
+    SourcedReference,
+    StepCommandCheck,
+    TestReference,
+    attempt_id,
+    attempt_id_of,
+    check_keys_of,
+    inventory_text,
+    lane_references_of,
+    parse_inventory,
+    read_inventory,
+    step_attributions,
+    workflow_step_checks,
+    write_inventory,
+)
+from tasks.shared.ci_timing.errors import (
+    DuplicateReferenceError,
+    JobLanesNotReportedError,
+    JobTasksNotReportedError,
+    ReferencesDoNotSumError,
+    UnreadableBaselineInventoryError,
+    UnreadableCheckKeyError,
+    UnreadableRunnerOsError,
+    UnreadableTestReferenceError,
+)
+from tasks.shared.ci_timing.record import (
+    ExecutedTest,
+    JobConclusion,
+    JobRecord,
+    LaneRecord,
+    NotReported,
+    NotReportedReason,
+    OperatingSystem,
+    Reported,
+    RunEvent,
+    StepRecord,
+)
+from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    job_record,
+    run_record,
+    task_record,
+)
+
+EXAMPLE = (
+    REPO_ROOT
+    / "tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json"
+)
+
+UBUNTU = OperatingSystem.UBUNTU
+MACOS = OperatingSystem.MACOS
+
+ADVERSARIAL_NAMES = (
+    "tests/x.py::test_a[b c]",
+    "a.test.ts > renders \u203a twice / again",
+    'it\'s "quoted"',
+    "C:\\path\\to\\test",
+    "a\ttab",
+    "a\nnewline and an interior \r return",
+    "a | pipe and a % percent and a literal %7C",
+    "  leading and trailing  ",
+    "",
+    "zero\u200bwidth",
+    "no\u00a0break, line\u2028separator and next\u0085line",
+    "mongolian\u180evowel separator",
+)
+
+
+def _references() -> list[TestReference]:
+    return [
+        TestReference(
+            leaf="test:unit:tasks",
+            os=os,
+            test=ExecutedTest(pass_label=pass_label, name=name),
+        )
+        for name in ADVERSARIAL_NAMES
+        for os in OperatingSystem
+        for pass_label in (None, "embed-dist", name)
+    ]
+
+
+class TestTheReferenceTextForm:
+    @pytest.mark.parametrize("reference", _references(), ids=repr)
+    def test_a_reference_reads_back_from_its_text(self, reference):
+        assert TestReference.parse(reference.text) == reference
+
+    @pytest.mark.parametrize("reference", _references(), ids=repr)
+    def test_the_text_is_one_line_with_no_whitespace(self, reference):
+        assert not any(character.isspace() for character in reference.text)
+        assert len(reference.text.splitlines()) == 1
+
+    def test_a_space_in_a_name_is_percent_encoded(self):
+        assert (
+            TestReference(
+                leaf="test:unit:tasks",
+                os=UBUNTU,
+                test=ExecutedTest(
+                    pass_label=None, name="tests/x.py::test_a[b c]"
+                ),
+            ).text
+            == "test:unit:tasks|ubuntu|tests/x.py::test_a[b%20c]"
+        )
+
+    def test_a_pass_label_is_a_field_of_its_own(self):
+        assert (
+            TestReference(
+                leaf="test:unit:visualiser",
+                os=MACOS,
+                test=ExecutedTest(
+                    pass_label="embed-dist", name="src/a.rs tests::b"
+                ),
+            ).text
+            == "test:unit:visualiser|macos|embed-dist|src/a.rs%20tests::b"
+        )
+
+    def test_a_line_break_is_percent_encoded_and_other_punctuation_kept(self):
+        assert (
+            TestReference(
+                leaf="test:unit:frontend",
+                os=UBUNTU,
+                test=ExecutedTest(
+                    pass_label=None, name="a.test.ts > renders\n    twice"
+                ),
+            ).text
+            == "test:unit:frontend|ubuntu|"
+            "a.test.ts%20>%20renders%0A%20%20%20%20twice"
+        )
+
+    def test_a_character_unassigned_in_unicode_3_2_is_escaped(self):
+        assert (
+            TestReference(
+                leaf="test:unit:frontend",
+                os=UBUNTU,
+                test=ExecutedTest(pass_label=None, name="a \U0001f600"),
+            ).text
+            == "test:unit:frontend|ubuntu|a%20%F0%9F%98%80"
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param("test:unit:tasks|ubuntu", id="too few fields"),
+            pytest.param("a|ubuntu|b|c|d", id="too many fields"),
+            pytest.param("a|windows|b", id="an unknown OS"),
+            pytest.param("a|ubuntu|b%0a", id="lowercase hex"),
+            pytest.param("a|ubuntu|%41", id="an unnecessary escape"),
+            pytest.param("a|ubuntu|%FF", id="invalid UTF-8"),
+            pytest.param("a|ubuntu|b%", id="a bare percent"),
+            pytest.param("a|ubuntu|b%4", id="a truncated escape"),
+            pytest.param("a|ubuntu|b%G1", id="a non-hex escape"),
+            pytest.param("a|ubuntu|b c", id="a raw space"),
+        ],
+    )
+    def test_text_out_of_the_canonical_form_is_refused(self, text):
+        with pytest.raises(UnreadableTestReferenceError, match="; "):
+            TestReference.parse(text)
+
+    def test_a_reference_reads_back_from_a_command_line_argument(self):
+        reference = TestReference(
+            leaf="test:unit:frontend",
+            os=MACOS,
+            test=ExecutedTest(
+                pass_label=None,
+                name="it's a \\ path \u203a with\ta tab and a\nnewline",
+            ),
+        )
+
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import sys; "
+                "from tasks.shared.ci_timing.baseline_inventory "
+                "import TestReference; "
+                "sys.stdout.write("
+                "TestReference.parse(sys.argv[1]).model_dump_json())",
+                reference.text,
+            ],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        assert TestReference.model_validate_json(completed.stdout) == reference
+
+
+class TestTheCheckKeyTextForm:
+    @pytest.mark.parametrize(
+        "key",
+        [
+            CheckKey(os=UBUNTU, subject=MiseTaskCheck(task="lint:check")),
+            CheckKey(
+                os=MACOS, subject=MiseTaskCheck(task="deps:install:python")
+            ),
+            CheckKey(
+                os=UBUNTU,
+                subject=StepCommandCheck(
+                    command='echo "a \\"b\\""\n\tcargo deny check \\\n  x'
+                ),
+            ),
+            CheckKey(
+                os=OperatingSystem.MACOS_INTEL,
+                subject=StepCommandCheck(
+                    command="actions/checkout@9c091bb21b7c1c1d1991bb908d89e4"
+                ),
+            ),
+        ],
+        ids=repr,
+    )
+    def test_a_key_reads_back_from_its_text(self, key):
+        assert CheckKey.parse(key.text) == key
+
+    def test_a_task_key_names_the_os_and_the_task(self):
+        assert (
+            CheckKey(os=UBUNTU, subject=MiseTaskCheck(task="lint:check")).text
+            == "ubuntu|task|lint:check"
+        )
+
+    def test_a_step_key_encodes_its_command(self):
+        assert (
+            CheckKey(
+                os=UBUNTU, subject=StepCommandCheck(command="cargo deny\ncheck")
+            ).text
+            == "ubuntu|step|cargo%20deny%0Acheck"
+        )
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "ubuntu|task",
+            "ubuntu|task|a|b",
+            "ubuntu|job|lint:check",
+            "windows|task|lint:check",
+            "ubuntu|step|cargo deny",
+            "ubuntu|step|%41",
+        ],
+    )
+    def test_malformed_key_text_is_refused(self, text):
+        with pytest.raises(UnreadableCheckKeyError, match="; "):
+            CheckKey.parse(text)
+
+
+def _step(
+    name: str,
+    command: str | NotReportedReason,
+    *,
+    ran: bool = True,
+) -> StepRecord:
+    return StepRecord(
+        name=name,
+        command=NotReported(reason=command)
+        if isinstance(command, NotReportedReason)
+        else Reported(value=command),
+        execution_seconds=Reported(value=1.0)
+        if ran
+        else NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN),
+    )
+
+
+CHECKOUT = "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+ATTRIBUTED_STEPS = (
+    (CHECKOUT, (), (), (), True),
+    (
+        "mise run lint:check",
+        ("lint:check",),
+        ("lint:check",),
+        ("lint:check",),
+        False,
+    ),
+    (
+        "mise run test:unit",
+        ("test:unit:tasks", "test:unit:cli"),
+        ("test:unit:tasks", "test:unit:cli"),
+        ("test:unit",),
+        False,
+    ),
+    (
+        "mise run cli:check",
+        ("format:cli:check", "lint:cli:check"),
+        ("format:cli:check", "lint:cli:check"),
+        ("cli:check",),
+        False,
+    ),
+    (
+        "mise run build && cargo deny check",
+        ("build",),
+        ("build",),
+        ("build",),
+        True,
+    ),
+    ("mise run a ::: b", ("a", "b"), ("a", "b"), ("a", "b"), False),
+    ('mise run x -- --flag "${Y}"', ("x",), ("x",), ("x",), False),
+    ("mise run x", (), (), ("x",), True),
+    ("mise run x > out.txt", ("x",), ("x",), ("x",), True),
+    ("mise run x &", ("x",), ("x",), ("x",), True),
+    ("mise run x\ncargo deny check", ("x",), ("x",), ("x",), True),
+    ("mise run a &&\nmise run b", ("a", "b"), ("a", "b"), ("a", "b"), False),
+    ("mise run \\\n  --quiet \\\n  x", ("x",), ("x",), ("x",), False),
+    ('echo "unclosed', (), (), (), True),
+)
+
+
+def _attributed_job(command: str, logged: Sequence[str]) -> JobRecord:
+    return job_record(
+        "Check",
+        os=UBUNTU,
+        steps=[_step("Run the step", command)],
+        tasks=[task_record(task, step="Run the step") for task in logged],
+    )
+
+
+class TestStepAttributions:
+    @pytest.mark.parametrize(
+        ("command", "logged", "tasks", "named", "keyed"),
+        ATTRIBUTED_STEPS,
+        ids=[row[0] for row in ATTRIBUTED_STEPS],
+    )
+    def test_a_step_is_attributed_to_the_tasks_its_log_holds(
+        self, command, logged, tasks, named, keyed
+    ):
+        job = _attributed_job(command, logged)
+
+        (attribution,) = step_attributions(job)
+
+        assert attribution.step == job.steps[0]
+        assert attribution.tasks == tasks
+        assert attribution.named_tasks == named
+        assert attribution.command_check == (
+            StepCommandCheck(command=command) if keyed else None
+        )
+
+    def test_names_separated_by_three_colons_are_each_named(self):
+        (attribution,) = step_attributions(
+            _attributed_job("mise run a:b ::: c:d", ("a:b", "c:d"))
+        )
+
+        assert attribution.named_tasks == ("a:b", "c:d")
+
+    def test_a_task_logged_in_another_step_is_not_attributed(self):
+        job = job_record(
+            "Check",
+            os=UBUNTU,
+            steps=[
+                _step("First", "mise run a"),
+                _step("Second", "mise run b"),
+            ],
+            tasks=[
+                task_record("a", step="First"),
+                task_record("b", step="Second"),
+            ],
+        )
+
+        first, second = step_attributions(job)
+
+        assert (first.tasks, second.tasks) == (("a",), ("b",))
+
+    @pytest.mark.parametrize(
+        "step",
+        [
+            _step("Set up job", NotReportedReason.GITHUB_SUPPLIED_STEP),
+            _step("Extra", NotReportedReason.NO_WORKFLOW_STEP),
+            _step("Run the step", "mise run x", ran=False),
+        ],
+        ids=["GitHub-supplied", "unmatched", "not run"],
+    )
+    def test_a_step_with_no_command_or_no_run_is_attributed_nothing(self, step):
+        job = job_record(
+            "Check",
+            os=UBUNTU,
+            steps=[step],
+            tasks=[task_record("x", step=step.name)],
+        )
+
+        (attribution,) = step_attributions(job)
+
+        assert (
+            attribution.tasks,
+            attribution.named_tasks,
+            attribution.command_check,
+        ) == ((), (), None)
+
+    def test_a_job_that_did_not_run_has_no_attributions(self):
+        job = job_record(
+            "Check",
+            conclusion=JobConclusion.SKIPPED,
+            steps=[_step("Run the step", "mise run x", ran=False)],
+        )
+
+        assert step_attributions(job) == ()
+
+    def test_a_job_whose_tasks_are_not_reported_is_refused(self):
+        job = job_record(
+            "Check lint",
+            steps=[_step("Run the step", "mise run x")],
+            unread_log=NotReportedReason.NO_JOB_LOG,
+        )
+
+        with pytest.raises(JobTasksNotReportedError) as refused:
+            step_attributions(job)
+
+        assert "Check lint" in str(refused.value)
+        assert NotReportedReason.NO_JOB_LOG.value in str(refused.value)
+
+
+class TestCheckKeysOfAJob:
+    def test_each_task_and_command_check_is_keyed_once_in_text_order(self):
+        job = job_record(
+            "Check cli",
+            os=UBUNTU,
+            steps=[
+                _step("Checkout", CHECKOUT),
+                _step("Check", "mise run cli:check"),
+                _step("Test", "mise run test:unit"),
+                _step("Deny", "mise run deny:check && cargo tree"),
+            ],
+            tasks=[
+                task_record("deps:install:python", step="Check"),
+                task_record("format:cli:check", step="Check"),
+                task_record("lint:cli:check", step="Check"),
+                task_record("deps:install:python", step="Test"),
+                task_record("test:unit:tasks", step="Test"),
+                task_record("deny:check", step="Deny"),
+            ],
+        )
+
+        assert [key.text for key in check_keys_of(job)] == [
+            f"ubuntu|step|{CHECKOUT}",
+            "ubuntu|step|mise%20run%20deny:check%20&&%20cargo%20tree",
+            "ubuntu|task|deny:check",
+            "ubuntu|task|deps:install:python",
+            "ubuntu|task|format:cli:check",
+            "ubuntu|task|lint:cli:check",
+        ]
+
+    def test_the_key_takes_the_jobs_os(self):
+        job = job_record(
+            "Check lint",
+            os=MACOS,
+            steps=[_step("Lint", "mise run lint:check")],
+            tasks=[task_record("lint:check", step="Lint")],
+        )
+
+        assert check_keys_of(job) == (
+            CheckKey(os=MACOS, subject=MiseTaskCheck(task="lint:check")),
+        )
+
+    @pytest.mark.parametrize(
+        ("task", "keyed"),
+        [
+            ("test", False),
+            ("test:unit", False),
+            ("test:unit:tasks", False),
+            ("test:e2e", False),
+            ("testing:x", True),
+            ("tests", True),
+            ("lint:test", True),
+        ],
+    )
+    def test_only_test_tasks_are_never_keyed(self, task, keyed):
+        job = job_record(
+            "Check",
+            os=UBUNTU,
+            steps=[_step("Run", f"mise run {task}")],
+            tasks=[task_record(task, step="Run")],
+        )
+
+        assert check_keys_of(job) == (
+            (CheckKey(os=UBUNTU, subject=MiseTaskCheck(task=task)),)
+            if keyed
+            else ()
+        )
+
+    def test_a_skipped_job_with_no_os_has_no_keys(self):
+        job = job_record(
+            "Release", conclusion=JobConclusion.SKIPPED
+        ).model_copy(
+            update={"os": NotReported(reason=NotReportedReason.NO_OS_LABEL)}
+        )
+
+        assert check_keys_of(job) == ()
+
+    def test_a_job_that_ran_with_no_os_is_refused(self):
+        job = job_record("Check lint").model_copy(
+            update={"os": NotReported(reason=NotReportedReason.NO_OS_LABEL)}
+        )
+
+        with pytest.raises(UnreadableRunnerOsError, match="Check lint"):
+            check_keys_of(job)
+
+    def test_a_job_whose_tasks_are_not_reported_is_refused(self):
+        job = job_record("Check lint", unread_log=NotReportedReason.NO_JOB_LOG)
+
+        with pytest.raises(JobTasksNotReportedError) as refused:
+            check_keys_of(job)
+
+        assert NotReportedReason.NO_JOB_LOG.value in str(refused.value)
+
+
+class TestWorkflowStepChecks:
+    def test_a_named_task_is_a_check(self):
+        assert workflow_step_checks("mise run lint:check") == (
+            MiseTaskCheck(task="lint:check"),
+        )
+
+    def test_a_named_test_task_is_no_check(self):
+        assert workflow_step_checks("mise run test:unit") == ()
+
+    def test_a_command_doing_anything_else_is_a_check(self):
+        command = "mise run x && cargo tree"
+
+        assert workflow_step_checks(command) == (
+            MiseTaskCheck(task="x"),
+            StepCommandCheck(command=command),
+        )
+
+
+def _identities(*names: str) -> Reported[tuple[ExecutedTest, ...]]:
+    return Reported(
+        value=tuple(ExecutedTest(pass_label=None, name=n) for n in names)
+    )
+
+
+def _lane(leaf: str, *names: str) -> LaneRecord:
+    return LaneRecord(
+        leaf=leaf,
+        identities=_identities(*names),
+        count=Reported(value=len(names)),
+        runner_reported_run=Reported(value=len(names)),
+    )
+
+
+def _reference(leaf: str, os: OperatingSystem, name: str) -> TestReference:
+    return TestReference(
+        leaf=leaf, os=os, test=ExecutedTest(pass_label=None, name=name)
+    )
+
+
+class TestLaneReferencesOfARun:
+    def test_legs_of_one_leaf_on_one_os_are_one_lane_of_their_union(self):
+        record = run_record(
+            1,
+            job_record(
+                "Unit (x64)",
+                os=UBUNTU,
+                job_id=1,
+                lanes=[_lane("test:unit:frontend", "a", "b")],
+            ),
+            job_record(
+                "Unit (arm)",
+                os=UBUNTU,
+                job_id=2,
+                lanes=[_lane("test:unit:frontend", "b", "c")],
+            ),
+        )
+
+        assert lane_references_of(record) == {
+            LaneKey(leaf="test:unit:frontend", os=UBUNTU): Reported(
+                value=frozenset(
+                    _reference("test:unit:frontend", UBUNTU, name)
+                    for name in ("a", "b", "c")
+                )
+            )
+        }
+
+    def test_one_identity_on_two_oses_is_two_lanes(self):
+        record = run_record(
+            1,
+            job_record("U", os=UBUNTU, job_id=1, lanes=[_lane("t", "a")]),
+            job_record("M", os=MACOS, job_id=2, lanes=[_lane("t", "a")]),
+        )
+
+        assert lane_references_of(record) == {
+            LaneKey(leaf="t", os=UBUNTU): Reported(
+                value=frozenset({_reference("t", UBUNTU, "a")})
+            ),
+            LaneKey(leaf="t", os=MACOS): Reported(
+                value=frozenset({_reference("t", MACOS, "a")})
+            ),
+        }
+
+    def test_lanes_are_ordered_by_leaf_then_os_declaration(self):
+        record = run_record(
+            1,
+            job_record("M", os=MACOS, job_id=1, lanes=[_lane("t", "a")]),
+            job_record("U", os=UBUNTU, job_id=2, lanes=[_lane("t", "a")]),
+            job_record("S", os=UBUNTU, job_id=3, lanes=[_lane("s", "a")]),
+        )
+
+        assert list(lane_references_of(record)) == [
+            LaneKey(leaf="s", os=UBUNTU),
+            LaneKey(leaf="t", os=UBUNTU),
+            LaneKey(leaf="t", os=MACOS),
+        ]
+
+    def test_a_skipped_jobs_lanes_are_passed_over(self):
+        record = run_record(
+            1, job_record("U", conclusion=JobConclusion.SKIPPED)
+        )
+
+        assert lane_references_of(record) == {}
+
+    def test_a_lane_with_a_leg_naming_no_identities_is_not_reported(self):
+        unrecognised = NotReported(
+            reason=NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED
+        )
+        record = run_record(
+            1,
+            job_record("A", os=UBUNTU, job_id=1, lanes=[_lane("t", "a")]),
+            job_record(
+                "B",
+                os=UBUNTU,
+                job_id=2,
+                lanes=[
+                    _lane("t", "b").model_copy(
+                        update={"identities": unrecognised}
+                    )
+                ],
+            ),
+        )
+
+        assert lane_references_of(record) == {
+            LaneKey(leaf="t", os=UBUNTU): unrecognised
+        }
+
+    def test_a_lane_keeps_the_reason_of_its_first_unreported_leg(self):
+        def leg(job_id: int, reason: NotReportedReason | None) -> JobRecord:
+            lane = _lane("t", f"test {job_id}")
+            if reason is not None:
+                lane = lane.model_copy(
+                    update={"identities": NotReported(reason=reason)}
+                )
+            return job_record(
+                f"Leg {job_id}", os=UBUNTU, job_id=job_id, lanes=[lane]
+            )
+
+        record = run_record(
+            1,
+            leg(1, NotReportedReason.REPORTER_NAMES_NO_PASSING_TESTS),
+            leg(2, None),
+            leg(3, NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED),
+        )
+
+        assert lane_references_of(record) == {
+            LaneKey(leaf="t", os=UBUNTU): NotReported(
+                reason=NotReportedReason.REPORTER_NAMES_NO_PASSING_TESTS
+            )
+        }
+
+    def test_a_job_with_lanes_that_ran_with_no_os_is_refused(self):
+        job = job_record("Unit tests", lanes=[_lane("t", "a")]).model_copy(
+            update={"os": NotReported(reason=NotReportedReason.NO_OS_LABEL)}
+        )
+
+        with pytest.raises(UnreadableRunnerOsError, match="Unit tests"):
+            lane_references_of(run_record(1, job))
+
+    def test_a_job_that_ran_with_no_lanes_reading_is_refused(self):
+        record = run_record(
+            1,
+            job_record("Unit tests", unread_log=NotReportedReason.NO_JOB_LOG),
+        )
+
+        with pytest.raises(JobLanesNotReportedError, match="Unit tests"):
+            lane_references_of(record)
+
+
+BASELINE_RUN = "48501144593/2"
+OLDER_MAIN_RUN = "48390022417/1"
+PULL_REQUEST_RUN = "48612077190/1"
+RUNTIME_PIN_GUARD_RUN = "48650113022/1"
+
+TASKS = "test:unit:tasks"
+VISUALISER = "test:unit:visualiser"
+DOCKER = "test:e2e:visualiser:docker"
+
+
+def _sourced(
+    leaf: str, test: ExecutedTest, os: OperatingSystem, run: str
+) -> SourcedReference:
+    return SourcedReference(
+        reference=TestReference(leaf=leaf, os=os, test=test), run=run
+    )
+
+
+def _test_on_both_oses(leaf: str, test: ExecutedTest) -> BaselineTest:
+    return BaselineTest(
+        leaf=leaf,
+        test=test,
+        oses=(UBUNTU, MACOS),
+        references=(
+            _sourced(leaf, test, UBUNTU, BASELINE_RUN),
+            _sourced(leaf, test, MACOS, BASELINE_RUN),
+        ),
+    )
+
+
+def _lane_key(leaf: str, os: OperatingSystem) -> LaneKey:
+    return LaneKey(leaf=leaf, os=os)
+
+
+def example_inventory() -> BaselineInventory:
+    docker_test = ExecutedTest(
+        pass_label=None, name="library.spec.ts \u203a lists the documents"
+    )
+    return BaselineInventory(
+        baseline_commit="3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
+        baseline_main_run=BASELINE_RUN,
+        runs=(
+            InventoryRun(
+                run=OLDER_MAIN_RUN,
+                event=RunEvent.PUSH,
+                commit="1b2c3d4e5f60718293a4b5c6d7e8f90123456789",
+            ),
+            InventoryRun(
+                run=BASELINE_RUN,
+                event=RunEvent.PUSH,
+                commit="3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
+            ),
+            InventoryRun(
+                run=PULL_REQUEST_RUN,
+                event=RunEvent.PULL_REQUEST,
+                commit="9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d",
+            ),
+        ),
+        runtime_pin_guard_run=InventoryRun(
+            run=RUNTIME_PIN_GUARD_RUN,
+            event=RunEvent.SCHEDULE,
+            commit="3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
+        ),
+        tests=(
+            BaselineTest(
+                leaf=DOCKER,
+                test=docker_test,
+                oses=(UBUNTU,),
+                references=(
+                    _sourced(DOCKER, docker_test, UBUNTU, PULL_REQUEST_RUN),
+                ),
+            ),
+            _test_on_both_oses(
+                TASKS,
+                ExecutedTest(pass_label=None, name="tests/x.py::test_a[b c]"),
+            ),
+            _test_on_both_oses(
+                TASKS,
+                ExecutedTest(pass_label=None, name="tests/x.py::test_b"),
+            ),
+            _test_on_both_oses(
+                VISUALISER,
+                ExecutedTest(pass_label="embed-dist", name="src/a.rs tests::b"),
+            ),
+        ),
+        lanes=(
+            BaselineLane(
+                lane=_lane_key(DOCKER, UBUNTU),
+                baseline_count=1,
+                source=PULL_REQUEST_RUN,
+            ),
+            BaselineLane(
+                lane=_lane_key(TASKS, UBUNTU),
+                baseline_count=2,
+                source=BASELINE_RUN,
+            ),
+            BaselineLane(
+                lane=_lane_key(TASKS, MACOS),
+                baseline_count=2,
+                source=BASELINE_RUN,
+            ),
+            BaselineLane(
+                lane=_lane_key(VISUALISER, UBUNTU),
+                baseline_count=1,
+                source=BASELINE_RUN,
+            ),
+            BaselineLane(
+                lane=_lane_key(VISUALISER, MACOS),
+                baseline_count=1,
+                source=BASELINE_RUN,
+            ),
+        ),
+        pipelines=(
+            PipelineInventory(
+                pipeline=Pipeline.PULL_REQUEST,
+                check_source=PULL_REQUEST_RUN,
+                lanes=tuple(
+                    PipelineLane(lane=_lane_key(leaf, os), ran_only_in=())
+                    for leaf, os in (
+                        (DOCKER, UBUNTU),
+                        (TASKS, UBUNTU),
+                        (TASKS, MACOS),
+                        (VISUALISER, UBUNTU),
+                        (VISUALISER, MACOS),
+                    )
+                ),
+            ),
+            PipelineInventory(
+                pipeline=Pipeline.MAIN,
+                check_source=BASELINE_RUN,
+                lanes=(
+                    PipelineLane(lane=_lane_key(TASKS, UBUNTU), ran_only_in=()),
+                    PipelineLane(lane=_lane_key(TASKS, MACOS), ran_only_in=()),
+                    PipelineLane(
+                        lane=_lane_key(VISUALISER, UBUNTU),
+                        ran_only_in=(BASELINE_RUN,),
+                    ),
+                    PipelineLane(
+                        lane=_lane_key(VISUALISER, MACOS),
+                        ran_only_in=(BASELINE_RUN,),
+                    ),
+                ),
+            ),
+        ),
+        checks=(
+            BaselineCheck(
+                key=CheckKey(
+                    os=MACOS, subject=MiseTaskCheck(task="lint:check")
+                ),
+                pipelines=(Pipeline.PULL_REQUEST, Pipeline.MAIN),
+                scheduled_workflows=(),
+                jobs=("Check lint (macos-latest)",),
+                not_run=(),
+            ),
+            BaselineCheck(
+                key=CheckKey(
+                    os=UBUNTU,
+                    subject=StepCommandCheck(
+                        command="mise run deny:check && cargo tree"
+                    ),
+                ),
+                pipelines=(Pipeline.PULL_REQUEST, Pipeline.MAIN),
+                scheduled_workflows=(),
+                jobs=("Check cli",),
+                not_run=(),
+            ),
+            BaselineCheck(
+                key=CheckKey(
+                    os=UBUNTU,
+                    subject=MiseTaskCheck(task="deps:check-runtime-pins"),
+                ),
+                pipelines=(),
+                scheduled_workflows=("runtime-pin-guard.yml",),
+                jobs=("Check runtime pins",),
+                not_run=(),
+            ),
+            BaselineCheck(
+                key=CheckKey(
+                    os=UBUNTU, subject=MiseTaskCheck(task="release:publish")
+                ),
+                pipelines=(Pipeline.MAIN,),
+                scheduled_workflows=(),
+                jobs=("Release",),
+                not_run=(
+                    NotRun(
+                        pipeline=Pipeline.MAIN,
+                        scheduled_workflow=None,
+                        job="Release",
+                        step=None,
+                        reason=NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
+                        condition=None,
+                        needs=("approve-release",),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+def _replaced[T](items: tuple[T, ...], index: int, item: T) -> tuple[T, ...]:
+    return (*items[:index], item, *items[index + 1 :])
+
+
+def _refused(broken: BaselineInventory, error: type[Exception]) -> None:
+    with pytest.raises(error, match="; "):
+        BaselineInventory(**dict(broken))
+    with pytest.raises(error, match="; "):
+        parse_inventory(inventory_text(broken), source=EXAMPLE)
+
+
+def _with_test(index: int, **update: object) -> BaselineInventory:
+    example = example_inventory()
+    return example.model_copy(
+        update={
+            "tests": _replaced(
+                example.tests,
+                index,
+                example.tests[index].model_copy(update=update),
+            )
+        }
+    )
+
+
+def _with_reference(
+    test: int, position: int, /, **update: object
+) -> BaselineInventory:
+    example = example_inventory()
+    references = example.tests[test].references
+    return _with_test(
+        test,
+        references=_replaced(
+            references,
+            position,
+            references[position].model_copy(update=update),
+        ),
+    )
+
+
+def _with_lane(index: int, **update: object) -> BaselineInventory:
+    example = example_inventory()
+    return example.model_copy(
+        update={
+            "lanes": _replaced(
+                example.lanes,
+                index,
+                example.lanes[index].model_copy(update=update),
+            )
+        }
+    )
+
+
+def _with_pipeline(index: int, **update: object) -> BaselineInventory:
+    example = example_inventory()
+    return example.model_copy(
+        update={
+            "pipelines": _replaced(
+                example.pipelines,
+                index,
+                example.pipelines[index].model_copy(update=update),
+            )
+        }
+    )
+
+
+def _with_not_run(**update: object) -> BaselineInventory:
+    example = example_inventory()
+    release = example.checks[3]
+    return example.model_copy(
+        update={
+            "checks": _replaced(
+                example.checks,
+                3,
+                release.model_copy(
+                    update={
+                        "not_run": (
+                            release.not_run[0].model_copy(update=update),
+                        )
+                    }
+                ),
+            )
+        }
+    )
+
+
+UNKNOWN_RUN = "48999999999/1"
+
+
+class TestTheInventoryDocument:
+    def test_the_text_reads_back_to_the_same_inventory(self):
+        example = example_inventory()
+
+        assert parse_inventory(inventory_text(example), source=EXAMPLE) == (
+            example
+        )
+
+    def test_a_written_inventory_reads_back(self, tmp_path):
+        path = tmp_path / "measurements" / "inventory.json"
+
+        write_inventory(example_inventory(), path)
+
+        assert read_inventory(path) == example_inventory()
+
+    def test_the_text_matches_the_committed_example(self):
+        assert inventory_text(example_inventory()) == EXAMPLE.read_text()
+
+    def test_the_format_version_admits_only_the_current_version(self):
+        annotation = BaselineInventory.model_fields["format_version"].annotation
+
+        assert get_args(annotation) == (INVENTORY_FORMAT_VERSION,)
+
+    @pytest.mark.parametrize(
+        ("old", "new", "field"),
+        [
+            ('"format_version": 1', '"format_version": 2', "format_version"),
+            (
+                '"format_version": 1',
+                '"format_version": 1,\n  "colour": "blue"',
+                "colour",
+            ),
+            (
+                f'"baseline_main_run": "{BASELINE_RUN}"',
+                '"baseline_main_run": "48501144593"',
+                "baseline_main_run",
+            ),
+        ],
+        ids=["a later version", "an unknown field", "a malformed attempt"],
+    )
+    def test_an_unreadable_document_is_refused_naming_path_and_field(
+        self, old, new, field
+    ):
+        text = inventory_text(example_inventory())
+        assert old in text
+
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            parse_inventory(text.replace(old, new, 1), source=EXAMPLE)
+
+        assert str(EXAMPLE) in str(refused.value)
+        assert field in str(refused.value)
+        assert "; " in str(refused.value)
+
+    def test_a_missing_file_is_refused_naming_its_path(self, tmp_path):
+        path = tmp_path / "PP-1014-baseline-inventory.json"
+
+        with pytest.raises(
+            UnreadableBaselineInventoryError, match="; "
+        ) as refused:
+            read_inventory(path)
+
+        assert str(path) in str(refused.value)
+
+
+class TestTheInventorysInvariants:
+    def test_a_duplicated_reference_is_refused(self):
+        references = example_inventory().tests[1].references
+
+        _refused(
+            _with_test(1, references=(*references, references[0])),
+            DuplicateReferenceError,
+        )
+
+    def test_a_lane_count_beyond_its_references_is_refused(self):
+        _refused(_with_lane(1, baseline_count=3), ReferencesDoNotSumError)
+
+    def test_a_reference_from_a_run_other_than_its_lanes_source_is_refused(
+        self,
+    ):
+        _refused(
+            _with_reference(1, 0, run=OLDER_MAIN_RUN), ReferencesDoNotSumError
+        )
+
+    def test_a_test_whose_oses_disagree_with_its_references_is_refused(self):
+        _refused(_with_test(1, oses=(UBUNTU,)), ReferencesDoNotSumError)
+
+    def test_a_reference_to_another_leaf_than_its_tests_is_refused(self):
+        reference = example_inventory().tests[1].references[0].reference
+
+        _refused(
+            _with_reference(
+                1,
+                0,
+                reference=reference.model_copy(update={"leaf": VISUALISER}),
+            ),
+            ReferencesDoNotSumError,
+        )
+
+    def test_a_reference_to_another_identity_than_its_tests_is_refused(self):
+        reference = example_inventory().tests[1].references[0].reference
+        other = ExecutedTest(pass_label=None, name="tests/x.py::test_c")
+
+        _refused(
+            _with_reference(
+                1, 0, reference=reference.model_copy(update={"test": other})
+            ),
+            ReferencesDoNotSumError,
+        )
+
+    def test_a_reference_whose_lane_is_not_listed_is_refused(self):
+        reference = example_inventory().tests[0].references[0].reference
+
+        _refused(
+            _with_reference(
+                0, 0, reference=reference.model_copy(update={"os": MACOS})
+            ),
+            ReferencesDoNotSumError,
+        )
+
+    def test_a_lane_listed_twice_is_refused(self):
+        example = example_inventory()
+
+        _refused(
+            example.model_copy(
+                update={"lanes": (*example.lanes, example.lanes[0])}
+            ),
+            ReferencesDoNotSumError,
+        )
+
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            pytest.param(
+                lambda: _with_reference(0, 0, run=UNKNOWN_RUN),
+                id="a reference's run",
+            ),
+            pytest.param(
+                lambda: _with_lane(0, source=UNKNOWN_RUN), id="a lane's source"
+            ),
+            pytest.param(
+                lambda: _with_pipeline(0, check_source=UNKNOWN_RUN),
+                id="a check source",
+            ),
+            pytest.param(
+                lambda: _with_pipeline(
+                    1,
+                    lanes=_replaced(
+                        example_inventory().pipelines[1].lanes,
+                        2,
+                        PipelineLane(
+                            lane=_lane_key(VISUALISER, UBUNTU),
+                            ran_only_in=(UNKNOWN_RUN,),
+                        ),
+                    ),
+                ),
+                id="a ran-only-in entry",
+            ),
+            pytest.param(
+                lambda: example_inventory().model_copy(
+                    update={"baseline_main_run": UNKNOWN_RUN}
+                ),
+                id="the baseline main run",
+            ),
+        ],
+    )
+    def test_a_run_missing_from_the_runs_is_refused(self, broken):
+        _refused(broken(), UnreadableBaselineInventoryError)
+
+    def test_a_pipeline_lane_naming_no_lane_is_refused(self):
+        _refused(
+            _with_pipeline(
+                1,
+                lanes=(
+                    *example_inventory().pipelines[1].lanes,
+                    PipelineLane(lane=_lane_key(DOCKER, MACOS), ran_only_in=()),
+                ),
+            ),
+            UnreadableBaselineInventoryError,
+        )
+
+    def test_a_check_key_given_twice_is_refused(self):
+        example = example_inventory()
+
+        _refused(
+            example.model_copy(
+                update={"checks": (*example.checks, example.checks[0])}
+            ),
+            UnreadableBaselineInventoryError,
+        )
+
+    @pytest.mark.parametrize(
+        ("pipeline", "scheduled_workflow"),
+        [
+            (Pipeline.MAIN, "runtime-pin-guard.yml"),
+            (None, None),
+        ],
+        ids=["both", "neither"],
+    )
+    def test_a_not_run_naming_both_or_neither_place_is_refused(
+        self, pipeline, scheduled_workflow
+    ):
+        _refused(
+            _with_not_run(
+                pipeline=pipeline, scheduled_workflow=scheduled_workflow
+            ),
+            UnreadableBaselineInventoryError,
+        )
+
+    def test_a_missing_pipeline_is_refused(self):
+        example = example_inventory()
+
+        _refused(
+            example.model_copy(update={"pipelines": example.pipelines[:1]}),
+            UnreadableBaselineInventoryError,
+        )
+
+    def test_a_pipeline_given_twice_is_refused(self):
+        example = example_inventory()
+
+        _refused(
+            example.model_copy(
+                update={"pipelines": (*example.pipelines, example.pipelines[0])}
+            ),
+            UnreadableBaselineInventoryError,
+        )
+
+
+class TestReadingTheInventory:
+    def test_the_references_are_every_tests_in_test_order(self):
+        example = example_inventory()
+
+        assert example.references() == tuple(
+            reference for test in example.tests for reference in test.references
+        )
+
+    def test_a_lanes_tests_are_those_with_its_leaf_on_its_os(self):
+        example = example_inventory()
+
+        assert example.tests_of(_lane_key(TASKS, MACOS)) == example.tests[1:3]
+        assert example.tests_of(_lane_key(DOCKER, MACOS)) == ()
+
+    def test_a_pipeline_is_found_by_name(self):
+        example = example_inventory()
+
+        assert example.pipeline(Pipeline.MAIN) == example.pipelines[1]
+
+    def test_the_lane_sources_beyond_the_baseline_name_their_lanes(self):
+        assert example_inventory().lane_sources_beyond_baseline() == (
+            LaneSource(
+                run=PULL_REQUEST_RUN, lanes=(_lane_key(DOCKER, UBUNTU),)
+            ),
+        )
+
+
+class TestAttemptsAndPipelines:
+    def test_an_attempt_is_its_run_and_attempt_number(self):
+        assert attempt_id(12, 2) == "12/2"
+
+    def test_a_records_attempt_is_its_run_and_attempt_number(self):
+        assert attempt_id_of(run_record(48501144593, attempt=3)) == (
+            "48501144593/3"
+        )
+
+    @pytest.mark.parametrize(
+        ("event", "pipeline"),
+        [
+            (RunEvent.PUSH, Pipeline.MAIN),
+            (RunEvent.PULL_REQUEST, Pipeline.PULL_REQUEST),
+        ],
+    )
+    def test_a_pipeline_is_its_runs_event(self, event, pipeline):
+        assert Pipeline.of(event) is pipeline
+
+    def test_a_scheduled_run_is_of_no_pipeline(self):
+        with pytest.raises(ValueError, match="schedule"):
+            Pipeline.of(RunEvent.SCHEDULE)

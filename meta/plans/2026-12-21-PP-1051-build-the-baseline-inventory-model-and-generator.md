@@ -1026,17 +1026,17 @@ example holds:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "test_baseline_inventory"` passes,
+- [x] `mise run test:unit:tasks --filter "test_baseline_inventory"` passes,
       having failed before the module existed.
-- [ ] `mise run build-system:check` exits 0. That covers ruff, pyrefly
+- [x] `mise run build-system:check` exits 0. That covers ruff, pyrefly
       and `test_imports.py`'s import rules for the new module.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] Running `uv run python -c "from tasks.shared.ci_timing.baseline_inventory import TestReference as T; print(T.parse('test:unit:tasks|ubuntu|tests/x.py::a%20b').test)"`
+- [x] Running `uv run python -c "from tasks.shared.ci_timing.baseline_inventory import TestReference as T; print(T.parse('test:unit:tasks|ubuntu|tests/x.py::a%20b').test)"`
       prints the name with its space.
-- [ ] `baseline-inventory-example.json` reads clearly as a sample for
+- [x] `baseline-inventory-example.json` reads clearly as a sample for
       PP-1049.
 
 ---
@@ -2390,3 +2390,174 @@ OS and task in favour of `CheckKey` (OS plus task or command).
   - `tasks/shared/build_measurement/history.py` (git adapter);
   - `tests/unit/tasks/shared/ci_timing/doubles.py:280-408` (copies
     through `fetch_run_copy`).
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Percent-encode reference and check key fields against Unicode 3.2
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - JSON-quote each field
+  - escape against the interpreter's own Unicode database
+- **Why**: one line with no whitespace survives a shell argument and a
+  Markdown cell, and a frozen database keeps the form stable across
+  Python upgrades.
+- **Cost**: names read as `%20` and `%0A` in the text form.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `_FROZEN_UNICODE = unicodedata.ucd_3_2_0`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheReferenceTextForm::test_a_character_unassigned_in_unicode_3_2_is_escaped`
+
+### D2: Accept only the canonical encoding when parsing a text form
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: decode any well-formed escape, as URL decoders do
+- **Why**: exactly one text form per reference or key, so text forms can
+  be compared as strings.
+- **Cost**: hand-written text with a lowercase or needless escape is
+  refused.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `if escaped_field(text) != field:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheReferenceTextForm::test_text_out_of_the_canonical_form_is_refused`
+
+### D3: Key a check by OS and either its mise task or its step command
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: key by job, OS and task
+- **Why**: a check moved to another job is still the same check.
+- **Cost**: two jobs on one OS running one task share a key.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `_TASK_KEY = "task"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheCheckKeyTextForm::test_a_task_key_names_the_os_and_the_task`
+
+### D4: A test task is `test` or a task under `test:`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: any task whose name starts with `test`
+- **Why**: test tasks are covered through lanes, and `testing:x` or
+  `tests` are not test tasks.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `return task == "test" or task.startswith("test:")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestCheckKeysOfAJob::test_only_test_tasks_are_never_keyed`
+
+### D5: Attribute a step to the tasks its log holds, and key its command when it does anything else
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: attribute a step to the tasks its `mise run` names
+- **Why**: aggregates print no task lines, so only the log says which
+  leaves ran; a command doing more than run tasks would otherwise go
+  unchecked.
+- **Cost**: a `mise run` step whose log recorded no task is keyed by
+  its command.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py`:
+  - `lexer = shlex.shlex(line, posix=True, punctuation_chars=True)`
+  - `keyed = reading.does_more_than_run_tasks or not ran`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestStepAttributions::test_a_step_is_attributed_to_the_tasks_its_log_holds`
+
+### D6: A lane's references are the union of its legs' identities
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: one lane per job
+- **Why**: several jobs on one OS running one leaf are one lane, and
+  counting each leg would double-count.
+- **Cost**: per-leg differences need separate reporting.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `lanes[lane] = _joined(lane, lanes.get(lane), leg)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestLaneReferencesOfARun::test_legs_of_one_leaf_on_one_os_are_one_lane_of_their_union`
+
+### D7: Enforce the inventory's invariants in its model
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check them in the generator only
+- **Why**: a document that breaks an invariant can be neither built nor
+  read, by the generator or by PP-1049.
+- **Cost**: invariant errors escape pydantic unwrapped, beside the
+  `UnreadableBaselineInventoryError` parse errors.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def holds_its_invariants(self) -> Self:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants`
+
+### D8: Check the runs an inventory names before its sums
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: check the sums first
+- **Why**: a reference or lane naming an unlisted run also breaks its
+  lane's source; naming the unlisted run is the clearer refusal.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `_refuse_unknown_runs(self)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants::test_a_run_missing_from_the_runs_is_refused`
+
+### D9: Refuse a lane whose job's OS is not reported
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pass the lane over
+- **Why**: a lane is keyed by its job's OS; the plan names
+  `UnreadableRunnerOsError` only for `check_keys_of`, but
+  `lane_references_of` meets the same gap.
+- **Cost**: one more refusal from `lane_references_of`.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `lane = LaneKey(leaf=leg.leaf, os=_runner_os(job))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestLaneReferencesOfARun::test_a_job_with_lanes_that_ran_with_no_os_is_refused`
+
+### D10: Read `mise run` names as the first word of each `:::` group
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read every word before `--` as a task name
+- **Why**: mise passes the words after a task's name to that task, so
+  only the first word of each group names a task; leading flags are
+  mise's own.
+- **Cost**: a mise flag that takes a separate value would be read as a
+  task name.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `elif expecting_a_name and not argument.startswith("-"):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestStepAttributions::test_names_separated_by_three_colons_are_each_named`
+
+### D11: A step ran unless the record says it did not run
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a step ran when its execution time is reported
+- **Why**: `STEP_DID_NOT_RUN` is the record's own statement.
+- **Cost**: none today; both readings agree.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `or step.execution_seconds == _STEP_DID_NOT_RUN`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestStepAttributions::test_a_step_with_no_command_or_no_run_is_attributed_nothing`
+
+### D12: Order OSes by their declaration in `OperatingSystem`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: order by OS name
+- **Why**: the plan orders `oses` and `references` by declaration; using
+  the same order for lanes keeps one rule.
+- **Cost**: ubuntu sorts before macos.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `return (lane.leaf, _OS_ORDER[lane.os])`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestLaneReferencesOfARun::test_lanes_are_ordered_by_leaf_then_os_declaration`
