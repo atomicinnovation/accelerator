@@ -181,7 +181,7 @@ Unchanged:
       judged macOS job ran off 3 CPUs, or reported no CPU count, when the
       tool reads it, then it does not qualify, with the same reason and
       job it gives today.
-      Evidence: `test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today`.
+      Evidence: `test_a_judged_macos_job_off_three_cpus_gives_its_cpu_reason`.
 - [x] Given a `main` run whose judged jobs are green except one required
       Linux job that was cancelled or is missing from the listing, and
       whose judged macOS jobs that ran all reported 3 CPUs, when the

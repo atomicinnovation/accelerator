@@ -524,18 +524,7 @@ jobs:
             RunEvent.PUSH,
             AWAITING_APPROVAL,
             [job.name for job in self._awaiting_its_approval()],
-        ) == MergeTarget(
-            frozenset(
-                {
-                    "Check",
-                    "Run integration tests (ubuntu-latest)",
-                    "Run integration tests (macos-latest)",
-                    "Assemble vendored runtime",
-                    "Smoke vendored runtime",
-                    "Create prerelease",
-                }
-            )
-        )
+        ) == MergeTarget(self.JUDGED)
 
     def test_the_main_workflow_judges_its_prerelease_but_not_its_release(
         self,
@@ -756,7 +745,7 @@ jobs:
         ],
         ids=["five cpus", "no count"],
     )
-    def test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today(
+    def test_a_judged_macos_job_off_three_cpus_gives_its_cpu_reason(
         self, cpus, kind
     ):
         jobs = self._replacing(self.PRERELEASE, _macos(self.PRERELEASE, cpus))

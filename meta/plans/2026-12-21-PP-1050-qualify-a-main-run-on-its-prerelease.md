@@ -434,7 +434,7 @@ new `TestAMainRun` class over an inline main-shaped workflow mirroring
     failed, `build-docs` timed out, `deploy-docs` cancelled, `ci-passed`
     failed, the macOS `check-measure-harness` on 5 CPUs and with no CPU
     count)
-  - `test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today`
+  - `test_a_judged_macos_job_off_three_cpus_gives_its_cpu_reason`
     (parametrised: 5 CPUs, no count)
   - `test_a_required_linux_job_that_did_not_complete_gives_the_red_result_then_the_required_reason`
     (the Ubuntu `test-integration` leg, judged and required;
@@ -810,6 +810,22 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
   `type Judgement = WholeRun | MergeTarget`
 - **Pinned by**: `test_qualification.py`
+
+### D9: The workflow conventions' constants say how each job is identified
+
+- **Decided in**: PR #321 review
+- **Status**: active
+- **Alternatives**:
+  - identify both jobs the same way (the gate by key, or the prerelease
+    by display name), which would change which workflows are read as
+    having a gate or a prerelease
+- **Why**: the prerelease is found by its YAML key and the gate by its
+  display name, so `PRERELEASE_JOB_KEY` and `REQUIRED_CHECKS_GATE_NAME`
+  tell a maintainer which rename in `main.yml` would break the tool.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/workflow.py` —
+  `PRERELEASE_JOB_KEY = "prerelease"`
+- **Pinned by**: `test_workflow.py`, `test_qualification.py`
 
 ## References
 

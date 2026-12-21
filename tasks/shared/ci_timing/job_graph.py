@@ -20,7 +20,7 @@ from tasks.shared.ci_timing.record import (
     api_value,
 )
 from tasks.shared.ci_timing.workflow import (
-    REQUIRED_CHECKS_GATE,
+    REQUIRED_CHECKS_GATE_NAME,
     Workflow,
 )
 
@@ -124,7 +124,7 @@ class JobGraph:
 
     def gate(self) -> ApiJob | None:
         return self._find(
-            lambda graph_job: graph_job.job.name == REQUIRED_CHECKS_GATE
+            lambda graph_job: graph_job.job.name == REQUIRED_CHECKS_GATE_NAME
         )
 
     def main_run_prerelease(self, event: RunEvent) -> ApiJob | None:

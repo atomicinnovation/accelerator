@@ -16,8 +16,8 @@ from tasks.shared.ci_timing.record import (
     RunEvent,
 )
 
-REQUIRED_CHECKS_GATE = "CI passed"
-PRERELEASE_JOB = "prerelease"
+REQUIRED_CHECKS_GATE_NAME = "CI passed"
+PRERELEASE_JOB_KEY = "prerelease"
 _GITHUB_SUPPLIED_STEPS = frozenset({"Set up job", "Complete job"})
 _POST_STEP_PREFIX = "Post "
 _MATRIX_EXPRESSION = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
@@ -218,13 +218,13 @@ class Workflow:
             (
                 job
                 for job in self.jobs
-                if REQUIRED_CHECKS_GATE in job.listed_names
+                if REQUIRED_CHECKS_GATE_NAME in job.listed_names
             ),
             None,
         )
 
     def prerelease(self) -> WorkflowJob | None:
-        return self._job_keyed(PRERELEASE_JOB)
+        return self._job_keyed(PRERELEASE_JOB_KEY)
 
     def main_run_prerelease(self, event: RunEvent) -> WorkflowJob | None:
         if event is not RunEvent.PUSH:

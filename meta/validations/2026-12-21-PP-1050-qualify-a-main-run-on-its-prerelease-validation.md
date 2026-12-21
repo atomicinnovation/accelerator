@@ -41,7 +41,7 @@ schema_version: 1
 | Red, skipped or missing prerelease gives only the red result | `TestAMainRun::test_a_red_skipped_or_missing_prerelease_gives_only_the_red_result` |
 | Judged need not green, including transitively | `test_a_judged_need_that_is_not_green_gives_the_red_result`, `test_a_failed_job_judged_only_through_another_need_gives_a_red_result` |
 | Unjudged jobs give no reason | `test_an_unjudged_job_gives_no_reason_whatever_its_outcome` (8 cases, every listed job, harness macOS CPU outcomes) |
-| Judged macOS job off 3 CPUs gives today's reason | `test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today` |
+| Judged macOS job off 3 CPUs gives today's reason | `test_a_judged_macos_job_off_three_cpus_gives_its_cpu_reason` |
 | Required Linux job incomplete gives red, then the required reason | `test_an_incomplete_required_linux_job_gives_red_then_required_reason` |
 | No gate gives only the gate reason | `test_a_main_run_with_no_gate_gives_only_the_gate_reason` |
 | Push run without a prerelease keeps whole-run judgement | `test_a_push_run_with_no_prerelease_that_is_not_green_gives_red_result` |
