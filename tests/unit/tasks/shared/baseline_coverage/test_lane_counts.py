@@ -517,6 +517,21 @@ def test_a_lane_whose_count_is_not_reported_hides_no_absent_lane():
     ) in _fallen(run)
 
 
+def test_a_lane_whose_identities_are_not_reported_hides_no_absent_lane():
+    run = _run(
+        20,
+        PR,
+        _tests_job(
+            UBUNTU,
+            lane(TASKS, *TASKS_TESTS, identities_not_reported=NO_LOG),
+        ),
+    )
+
+    assert FallenLane(
+        VISUALISER_UBUNTU, "20/1", PR, Reported(value=0), 2
+    ) in _fallen(run)
+
+
 def test_a_lane_hidden_by_a_reading_falls_even_when_removed_from_some_runs():
     run = _run(20, PR, _lanes_not_reported(), _macos_tasks())
     ledger = _visualiser_removed(LaneRemovalExtent.SOME_RUNS)

@@ -1,8 +1,14 @@
 import pytest
 
 from tasks.shared.baseline_coverage.observations import (
+    JobLanes,
+    JobOs,
+    JobTasks,
+    LaneCount,
+    LaneIdentities,
     LaneShown,
     ReadingNotReported,
+    StepCommand,
     sole_leg_count,
     what_run_shows,
 )
@@ -158,10 +164,10 @@ def test_each_leg_reading_not_reported_names_its_lane():
 
     assert shows.not_reported == (
         ReadingNotReported(
-            RUN, "Tests", UBUNTU, f"lane {TASKS} identities", UNRECOGNISED
+            RUN, "Tests", UBUNTU, LaneIdentities(TASKS), UNRECOGNISED
         ),
         ReadingNotReported(
-            RUN, "Tests", UBUNTU, f"lane {VISUALISER} count", not_finished
+            RUN, "Tests", UBUNTU, LaneCount(VISUALISER), not_finished
         ),
     )
 
@@ -175,7 +181,7 @@ def test_a_job_whose_lanes_are_not_reported_shows_none_of_them():
 
     assert list(shows.lanes) == [lane_key(TASKS, MACOS)]
     assert shows.not_reported == (
-        ReadingNotReported(RUN, "Tests 1", UBUNTU, "lanes", no_log),
+        ReadingNotReported(RUN, "Tests 1", UBUNTU, JobLanes(), no_log),
     )
 
 
@@ -194,7 +200,7 @@ def test_a_job_whose_os_is_not_reported_shows_nothing():
     assert shows.lanes == {}
     assert shows.checks == {}
     assert shows.not_reported == (
-        ReadingNotReported(RUN, "Tests", None, "os", no_label),
+        ReadingNotReported(RUN, "Tests", None, JobOs(), no_label),
     )
 
 
@@ -212,7 +218,7 @@ def test_a_job_whose_tasks_are_not_reported_shows_its_lanes_but_no_checks():
     assert list(shows.lanes) == [lane_key(TASKS, UBUNTU)]
     assert shows.checks == {}
     assert shows.not_reported == (
-        ReadingNotReported(RUN, "Tests", UBUNTU, "tasks", no_log),
+        ReadingNotReported(RUN, "Tests", UBUNTU, JobTasks(), no_log),
     )
 
 
@@ -259,7 +265,7 @@ def test_a_step_command_not_reported_is_a_reading_unless_github_supplies_it():
 
     assert shows.not_reported == (
         ReadingNotReported(
-            RUN, "Check", MACOS, "step Mystery command", no_step
+            RUN, "Check", MACOS, StepCommand("Mystery"), no_step
         ),
     )
 
@@ -314,3 +320,22 @@ def test_any_reading_not_reported_is_shown_without_refusing(field, reason):
     )
 
     assert [reading.reason for reading in shows.not_reported] == [reason]
+
+
+@pytest.mark.parametrize(
+    ("subject", "text"),
+    [
+        (JobOs(), "os"),
+        (JobLanes(), "lanes"),
+        (JobTasks(), "tasks"),
+        (LaneIdentities(TASKS), f"lane {TASKS} identities"),
+        (LaneCount(TASKS), f"lane {TASKS} count"),
+        (StepCommand("Mystery"), "step Mystery command"),
+    ],
+)
+def test_each_reading_subject_is_described_in_the_report_s_words(subject, text):
+    reading = ReadingNotReported(RUN, "Tests", UBUNTU, subject, UNRECOGNISED)
+
+    assert reading.described == (
+        f"in {RUN}, job Tests, {text} not reported: {UNRECOGNISED}"
+    )

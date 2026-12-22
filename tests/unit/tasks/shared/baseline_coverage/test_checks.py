@@ -447,6 +447,49 @@ def test_a_missing_check_names_each_reading_that_could_hide_it():
     )
 
 
+def test_a_missing_check_names_no_reading_of_lanes():
+    no_log = NotReportedReason.NO_JOB_LOG
+    not_finished = NotReportedReason.LANE_DID_NOT_FINISH
+    judgements = _judge(
+        _run(
+            20,
+            PR,
+            _checking(name="Lanes unread", lanes_not_reported=no_log),
+            _checking(
+                name="Lane unread",
+                lanes=[
+                    lane(
+                        TASKS,
+                        count=not_finished,
+                        identities_not_reported=no_log,
+                    )
+                ],
+            ),
+        )
+    )
+
+    for check in (LINT, SHELL):
+        assert judgements[check].reasons[0] == (
+            "not found on ubuntu in a counted run of pull request"
+        )
+        assert not any(
+            "not reported" in reason for reason in judgements[check].reasons
+        )
+
+
+def test_a_step_command_not_reported_hides_no_task_check():
+    no_step = NotReportedReason.NO_WORKFLOW_STEP
+    judgement = _judge(
+        _run(
+            20,
+            PR,
+            _checking(name="Step unread", steps=[step("Mystery", no_step)]),
+        )
+    )[LINT]
+
+    assert not any("not reported" in reason for reason in judgement.reasons)
+
+
 def test_every_inventory_check_is_judged_exactly_once():
     judgements = judge_checks(
         INVENTORY,

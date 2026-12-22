@@ -1,6 +1,7 @@
 from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
+from typing import override
 
 from tasks.shared.baseline_coverage.places import Place, ScheduledWorkflow
 from tasks.shared.baseline_coverage.runs import (
@@ -15,6 +16,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     CheckKey,
     LaneKey,
     Pipeline,
+    StepCommandCheck,
     TestReference,
     attempt_id_of,
     check_keys_of,
@@ -41,11 +43,64 @@ class LaneShown:
 
 
 @dataclass(frozen=True, slots=True)
+class JobOs:
+    @override
+    def __str__(self) -> str:
+        return "os"
+
+
+@dataclass(frozen=True, slots=True)
+class JobLanes:
+    @override
+    def __str__(self) -> str:
+        return "lanes"
+
+
+@dataclass(frozen=True, slots=True)
+class JobTasks:
+    @override
+    def __str__(self) -> str:
+        return "tasks"
+
+
+@dataclass(frozen=True, slots=True)
+class LaneIdentities:
+    leaf: str
+
+    @override
+    def __str__(self) -> str:
+        return f"lane {self.leaf} identities"
+
+
+@dataclass(frozen=True, slots=True)
+class LaneCount:
+    leaf: str
+
+    @override
+    def __str__(self) -> str:
+        return f"lane {self.leaf} count"
+
+
+@dataclass(frozen=True, slots=True)
+class StepCommand:
+    step: str
+
+    @override
+    def __str__(self) -> str:
+        return f"step {self.step} command"
+
+
+type ReadingSubject = (
+    JobOs | JobLanes | JobTasks | LaneIdentities | LaneCount | StepCommand
+)
+
+
+@dataclass(frozen=True, slots=True)
 class ReadingNotReported:
     run: AttemptId
     job: str
     os: OperatingSystem | None
-    subject: str
+    subject: ReadingSubject
     reason: NotReportedReason
 
     @property
@@ -53,6 +108,26 @@ class ReadingNotReported:
         return (
             f"in {self.run}, job {self.job}, {self.subject} not reported: "
             f"{self.reason}"
+        )
+
+    def _on(self, os: OperatingSystem) -> bool:
+        return self.os in (os, None)
+
+    def could_hide_lane(self, lane: LaneKey) -> bool:
+        return self._on(lane.os) and isinstance(self.subject, JobOs | JobLanes)
+
+    def could_hide_reference_in(self, lane: LaneKey) -> bool:
+        return self.could_hide_lane(lane) or (
+            self._on(lane.os) and self.subject == LaneIdentities(lane.leaf)
+        )
+
+    def could_hide_check(self, check: CheckKey) -> bool:
+        return self._on(check.os) and (
+            isinstance(self.subject, JobOs | JobTasks)
+            or (
+                isinstance(self.subject, StepCommand)
+                and isinstance(check.subject, StepCommandCheck)
+            )
         )
 
 
@@ -119,7 +194,7 @@ class _RunReading:
         self,
         job: JobRecord,
         os: OperatingSystem | None,
-        subject: str,
+        subject: ReadingSubject,
         reason: NotReportedReason,
     ) -> ReadingNotReported:
         return ReadingNotReported(self.attempt, job.name, os, subject, reason)
@@ -141,7 +216,7 @@ class _RunReading:
 
     def os_not_reported(self) -> list[ReadingNotReported]:
         return [
-            self._not_reported(job, None, "os", job.os.reason)
+            self._not_reported(job, None, JobOs(), job.os.reason)
             for job in self._jobs_read()
             if isinstance(job.os, NotReported)
         ]
@@ -156,7 +231,9 @@ class _RunReading:
             job = on_os.job
             if isinstance(job.lanes, NotReported):
                 not_reported.append(
-                    self._not_reported(job, on_os.os, "lanes", job.lanes.reason)
+                    self._not_reported(
+                        job, on_os.os, JobLanes(), job.lanes.reason
+                    )
                 )
                 continue
             readable.append(job)
@@ -182,12 +259,13 @@ class _RunReading:
     def _leg_not_reported(
         self, on_os: _JobOnOs, leg: LaneRecord
     ) -> list[ReadingNotReported]:
-        readings = {"identities": leg.identities, "count": leg.count}
+        readings: dict[ReadingSubject, Reading[object]] = {
+            LaneIdentities(leg.leaf): leg.identities,
+            LaneCount(leg.leaf): leg.count,
+        }
         return [
-            self._not_reported(
-                on_os.job, on_os.os, f"lane {leg.leaf} {name}", reading.reason
-            )
-            for name, reading in readings.items()
+            self._not_reported(on_os.job, on_os.os, subject, reading.reason)
+            for subject, reading in readings.items()
             if isinstance(reading, NotReported)
         ]
 
@@ -198,7 +276,9 @@ class _RunReading:
             job = on_os.job
             if isinstance(job.tasks, NotReported):
                 not_reported.append(
-                    self._not_reported(job, on_os.os, "tasks", job.tasks.reason)
+                    self._not_reported(
+                        job, on_os.os, JobTasks(), job.tasks.reason
+                    )
                 )
             else:
                 for check in check_keys_of(job):
@@ -211,7 +291,7 @@ class _RunReading:
             self._not_reported(
                 on_os.job,
                 on_os.os,
-                f"step {step.name} command",
+                StepCommand(step.name),
                 step.command.reason,
             )
             for step in on_os.job.steps

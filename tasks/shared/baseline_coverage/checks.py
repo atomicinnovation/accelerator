@@ -1,6 +1,5 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Final
 
 from tasks.shared.baseline_coverage.accounting import Accounting
 from tasks.shared.baseline_coverage.gate_changes import (
@@ -8,7 +7,6 @@ from tasks.shared.baseline_coverage.gate_changes import (
     GateChangeLedger,
 )
 from tasks.shared.baseline_coverage.observations import (
-    ReadingNotReported,
     RunsShown,
     Sighting,
     no_counted_run_of,
@@ -24,11 +22,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     CheckKey,
     NotRun,
     Pipeline,
-    StepCommandCheck,
 )
-
-_TASKS_READING: Final = "tasks"
-_STEP_COMMAND_READING: Final = "step "
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,17 +79,6 @@ def expected_scheduled_checks(
         for workflow, key in _expected_in_scheduled_workflows(check, ledger):
             expected.setdefault(workflow, set()).add(key)
     return {workflow: frozenset(keys) for workflow, keys in expected.items()}
-
-
-def _could_hide(reading: ReadingNotReported, check: CheckKey) -> bool:
-    if reading.os is None:
-        return True
-    if reading.os != check.os:
-        return False
-    return reading.subject == _TASKS_READING or (
-        isinstance(check.subject, StepCommandCheck)
-        and reading.subject.startswith(_STEP_COMMAND_READING)
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +192,7 @@ class _CheckJudge:
                 reading.described
                 for shows in shown_in
                 for reading in shows.not_reported
-                if _could_hide(reading, check)
+                if reading.could_hide_check(check)
             ),
         ]
 

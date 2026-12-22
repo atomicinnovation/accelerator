@@ -315,7 +315,7 @@ def _reading(reading: ReadingNotReported) -> ReadingEntry:
         run=reading.run,
         job=reading.job,
         os=reading.os,
-        subject=reading.subject,
+        subject=str(reading.subject),
         reason=str(reading.reason),
     )
 

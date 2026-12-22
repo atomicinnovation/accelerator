@@ -15,7 +15,10 @@ from tasks.shared.baseline_coverage.named_commits import (
     NamedCommit,
     OrdinaryChange,
 )
-from tasks.shared.baseline_coverage.observations import ReadingNotReported
+from tasks.shared.baseline_coverage.observations import (
+    JobTasks,
+    ReadingNotReported,
+)
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.record import (
     JobConclusion,
@@ -194,7 +197,9 @@ def test_a_reading_not_reported_in_a_source_run_is_listed():
     )
 
     assert (
-        ReadingNotReported(PULL_REQUEST_RUN, "Check", UBUNTU, "tasks", no_log)
+        ReadingNotReported(
+            PULL_REQUEST_RUN, "Check", UBUNTU, JobTasks(), no_log
+        )
         in coverage.not_reported
     )
 

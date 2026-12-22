@@ -24,8 +24,6 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.record import NotReported, Reading, Reported
 
-_READINGS_HIDING_A_LANE = frozenset({"os", "lanes"})
-
 
 @dataclass(frozen=True, slots=True)
 class FallenLane:
@@ -89,8 +87,7 @@ def _hiding_reading(compared: ComparedRun, lane: LaneKey) -> NotReported | None:
         (
             NotReported(reason=reading.reason)
             for reading in compared.shows.not_reported
-            if reading.subject in _READINGS_HIDING_A_LANE
-            and reading.os in (lane.os, None)
+            if reading.could_hide_lane(lane)
         ),
         None,
     )

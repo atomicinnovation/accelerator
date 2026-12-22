@@ -186,7 +186,6 @@ class _ReferenceJudge:
         )
 
     def _readings_hiding(self, lane: LaneKey, pipeline: Pipeline) -> list[str]:
-        subjects = {"os", "lanes", f"lane {lane.leaf} identities"}
         return [
             reading.described
             for shows in (
@@ -194,7 +193,7 @@ class _ReferenceJudge:
                 *self.shown.sources.get(pipeline, ()),
             )
             for reading in shows.not_reported
-            if reading.subject in subjects and reading.os in (lane.os, None)
+            if reading.could_hide_reference_in(lane)
         ]
 
     def _found_on(
