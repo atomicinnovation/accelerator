@@ -543,6 +543,22 @@ def test_each_query_gives_every_entrys_items_naming_their_entries():
     assert [r.entry for r in result.moves_of(check_key(LINT_EXAMPLE))] == both
 
 
+def test_the_lane_queries_give_every_entrys_items_in_a_shared_pipeline():
+    result = parsed(
+        _scoped_entry(_PULL_REQUESTS, "everywhere", UBUNTU_NEW),
+        _scoped_entry(_MAIN, "in pull request", _OTHER_NEW),
+    )
+
+    assert [r.entry for r in result.lane_removals_of(_SHARED_LANE, PR)] == [
+        _PULL_REQUESTS,
+        _MAIN,
+    ]
+    assert result.replacements_into(_INTO_LANE, PR) == {
+        reference(UBUNTU_NEW),
+        reference(_OTHER_NEW),
+    }
+
+
 def test_the_queries_find_nothing_for_what_no_entry_touches():
     result = _two_scoped_entries()
 

@@ -1375,8 +1375,10 @@ and check is accounted for, and `--json` prints the versioned document
 (`schema_version` 1) instead. It exits 1 when it lists a missing reference,
 a missing check, a fallen lane count, a malformed entry or a run not read;
 runs listed apart and checks not run at the baseline alone leave it at 0.
-A refusal (no `--run`, an unreadable inventory, ledger or `--removed`, or a
-baseline commit the checkout does not hold) exits 1 naming its remedy.
+A refusal (no `--run`, an unreadable inventory, ledger, `--removed` or
+`--renamed`, a baseline commit the checkout does not hold, or a checkout
+whose history cannot be read) exits 1 naming its remedy. A `--run` that does
+not parse is listed under the runs not read.
 Every invocation writes `API requests: <n>` to stderr.
 
 **Fetching pull-request heads.** A pull-request run's commit is often not in

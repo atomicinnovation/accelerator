@@ -1851,8 +1851,10 @@ run = "invoke measure.check-coverage"
 - [x] `mise run check` exits 0.
 - [ ] `mise run` exits 0.
       (Every other dependency of `default` passes, run together in one
-      `mise run`; `docs:audit:check` fails only on the parse5 advisory
-      GHSA-wp8c-jm64-5g84, which PP-1053 resolves.)
+      `mise run` on 2026-12-22 and exiting 0; `docs:audit:check` fails
+      only on the parse5 advisory GHSA-wp8c-jm64-5g84, which PP-1053's
+      PR #323 resolves. Re-verify the bare `mise run` once PR #323 has
+      merged and this stack is rebased onto it.)
 - [x] `uv run invoke --help measure.check-coverage` lists every flag.
 
 #### Manual Verification
@@ -1863,11 +1865,18 @@ run = "invoke measure.check-coverage"
       (Run through `mise run measure:check-coverage` over a set written by
       `saved_sets.saved_set`; the host's network was not switched off, and
       `API requests: 0` shows no request was made.)
-- [ ] In this jj workspace, run the README's jj fetch commands, then
+- [x] In this jj workspace, run the README's jj fetch commands, then
       `jj log -r 'present(<a pull-request head sha>)'` shows the commit.
-      (Not run: the implementing session was barred from running raw
-      `git`, and the first command is one. `jj git root` was checked to
-      resolve to the backing repository's `.git`.)
+      (Run, verbatim, in a throwaway non-colocated `jj git clone` of the
+      GitHub repository rather than this workspace, so nothing real
+      changed: PR #280's head `8fc9e4b9…`, held by no branch, was absent
+      before, still absent after the `git --git-dir="$(jj git root)"
+      fetch` alone, and shown after `jj git import`. The git-checkout
+      command was run in a throwaway full `git clone`: the head was
+      absent before and held after. Here, `jj git root` resolves to the
+      backing repository's `.git`, and a read-only
+      `jj --ignore-working-copy log -r 'present(…)'` answers. Both clones
+      were deleted.)
 - [ ] Once PP-1027 has committed the real inventory, and within about
       90 days of its earliest baseline run (or from PP-1029's preserved
       copies with `--copies`), run
@@ -1875,7 +1884,9 @@ run = "invoke measure.check-coverage"
       with no path arguments: no missing reference, no missing check,
       no fallen lane, each not-run check listed as not run at the
       baseline, exit 0. This is the work item's first acceptance
-      criterion, and waits on PP-1027.
+      criterion, and waits on PP-1027 recording the real inventory. It
+      is shown today only against the synthetic baseline set, by
+      `TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`.
 
 ---
 
@@ -2774,3 +2785,47 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/baseline_coverage/saved_sets.py` — `assembled = assemble(`
   - `tests/unit/tasks/shared/baseline_inventory/saved_runs.py` — `def fixture_run(run: SavedRun) -> FixtureRun:`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`
+
+### D52: `sole_leg_count` refuses several legs that all report their identities
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: give a count not reported for several legs whatever
+  their identities, as the plan's D5 reads
+- **Why**: a lane whose legs all report their identities is counted by
+  its reference set's size, so the only caller never asks; raising marks
+  a call that would be a defect rather than inventing a reason for it.
+- **Cost**: the public function's contract is narrower than the plan
+  drew it.
+- **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `raise ValueError("a lane of several legs is counted by its references")`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_several_legs_give_no_count_whatever_their_counts`
+
+### D53: A lane source run also counts for its pipeline's checks
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count a lane source for its lanes only, as Phase 3's
+  test list words it
+- **Why**: PP-1051 lists every lane source among the inventory's `runs`,
+  and D4 counts each run in `runs` for its pipeline's checks; the plan's
+  two statements conflict, and D4 is the rule.
+- **Cost**: a lane source before the baseline can vouch for a check of
+  its pipeline as well as for its lanes.
+- **Enforced at**: `tasks/shared/baseline_coverage/runs.py` — `run for attempt, run in by_attempt.items() if attempt in inventory_runs`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_the_inventorys_source_runs_before_the_baseline_keep_their_roles`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_each_source_run_not_counted_shows_only_what_it_counts_for`
+
+### D54: A `--run` that does not parse is a run not read, not a refusal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse the whole check, as D11's "unreadable
+  argument" could be read to ask
+- **Why**: each run is read in its own `try`, and an unparseable
+  reference is a `CiTimingRefusedError` like any other unreadable run, so
+  the rest of the set is still judged and the check still exits 1.
+- **Cost**: a typo in one `--run` shows as a finding rather than a
+  refusal before any run is read.
+- **Enforced at**: `tasks/measure.py` — `RunReference.parse(run),`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_a_run_that_does_not_parse_is_not_read`

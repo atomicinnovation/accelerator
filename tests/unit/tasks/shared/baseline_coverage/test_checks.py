@@ -32,6 +32,7 @@ from tests.unit.tasks.shared.baseline_coverage.inventories import (
     MACOS,
     PULL_REQUEST_RUN,
     RUNTIME_PIN_GUARD,
+    TASKS,
     UBUNTU,
     baseline_check,
     check_key,
@@ -40,6 +41,7 @@ from tests.unit.tasks.shared.baseline_coverage.inventories import (
 )
 from tests.unit.tasks.shared.baseline_coverage.records import (
     job,
+    lane,
     pipeline_run,
     scheduled_run,
     step,
@@ -387,12 +389,19 @@ def test_a_scheduled_run_counts_for_the_checks_its_completed_jobs_ran():
 
 
 def test_a_check_source_run_before_the_baseline_answers_for_its_checks():
-    judgement = _judge(
-        _run(2000, PR, _checking("lint:check"), commit=BEFORE_BASELINE)
-    )[LINT]
+    check_source = _run(
+        2000,
+        PR,
+        _checking("lint:check", lanes=[lane(TASKS, "tests/test_a.py::test_a")]),
+        commit=BEFORE_BASELINE,
+    )
+
+    judgement = _judge(check_source)[LINT]
 
     assert judgement.accounting is Accounting.STILL_RUNS
     assert _runs(judgement) == [PULL_REQUEST_RUN]
+    (shows,) = _shown([check_source], NO_GATE_CHANGES).sources[PR]
+    assert shows.lanes == {}
 
 
 def test_another_inventory_run_before_the_baseline_answers_for_its_checks():

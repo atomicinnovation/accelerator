@@ -339,6 +339,14 @@ class TestCheckCoverageTask:
         assert unread.startswith(f"{LATER_MAIN_RUN}: ")
         assert outcome.err == "API requests: 0\n"
 
+    def test_a_run_that_does_not_parse_is_not_read(self, saved, capsys):
+        outcome = _check(saved, capsys, *BASELINE_SET, "not-a-run")
+
+        assert outcome.code == 1
+        [unread] = outcome.section("Runs not read")
+        assert unread.startswith("not-a-run: ")
+        assert outcome.err == "API requests: 0\n"
+
     def test_a_run_whose_job_log_is_missing_reports_its_readings(
         self, saved, capsys
     ):
