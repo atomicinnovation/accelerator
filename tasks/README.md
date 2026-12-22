@@ -1312,12 +1312,15 @@ and check of the PP-1014 baseline inventory, or that something accounts for
 each one that no longer runs:
 
 ```bash
-mise run measure:check-coverage -- --run <run-id>[/<attempt>] \
+mise run measure:check-coverage -- --run <run-ref> \
   [--run <run-ref> ...] [--removed '<leaf>|<os>|<identity>=<commit>' ...] \
   [--renamed '<leaf>|<os>|<identity>=<commit>' ...] [--mapping] [--json] \
   [--offline] [--copies <root>] [--inventory <path>] [--ledger <path>] \
   [--checkout <path>] [--signatures <path>] [--repository <owner>/<name>]
 ```
+
+A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>` for one attempt;
+the run id alone names its latest attempt. Name each attempt once.
 
 It reads four things. Each run is read the way `measure:ci-run` reads it,
 fetching what its copy under `.accelerator-measure/ci/` lacks unless
@@ -1352,7 +1355,9 @@ apply.
 **Ordinary removals and renames.** A test removed or renamed by an ordinary
 commit, rather than a gate change, is named with `--removed` or `--renamed`
 as its reference and the full 40-character SHA of the commit, split at the
-last `=`. Quote it, since reference text holds `|`:
+last `=`. Quote it, since reference text holds `|`. A removal also lowers
+its lane's expected count; a rename does not, since the renamed test still
+runs in the lane, and nothing checks that the new name runs:
 
 ```bash
 mise run measure:check-coverage -- --run 123/1 \
@@ -1375,9 +1380,10 @@ and check is accounted for, and `--json` prints the versioned document
 (`schema_version` 1) instead. It exits 1 when it lists a missing reference,
 a missing check, a fallen lane count, a malformed entry or a run not read;
 runs listed apart and checks not run at the baseline alone leave it at 0.
-A refusal (no `--run`, an unreadable inventory, ledger, `--removed` or
-`--renamed`, a baseline commit the checkout does not hold, or a checkout
-whose history cannot be read) exits 1 naming its remedy. A `--run` that does
+A refusal (no `--run`, a run attempt named more than once, an unreadable
+inventory, ledger, `--removed` or `--renamed`, a baseline commit the
+checkout does not hold, or a checkout whose history cannot be read) exits 1
+naming its remedy. A `--run` that does
 not parse is listed under the runs not read.
 Every invocation writes `API requests: <n>` to stderr.
 

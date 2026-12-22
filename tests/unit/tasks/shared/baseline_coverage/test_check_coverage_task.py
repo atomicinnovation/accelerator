@@ -520,6 +520,26 @@ class TestCheckCoverageTaskRefusals:
             "--checkout"
         )
 
+    @pytest.mark.parametrize("flag", ["removed", "renamed"])
+    def test_a_named_commit_flags_help_gives_its_quoted_form(self, flag):
+        help_text = check_coverage_task.help[flag]
+
+        assert "'<leaf>|<os>|<identity>=<full commit SHA>'" in help_text
+        assert "quote it" in help_text
+        assert "Repeat for several." in help_text
+
+    def test_the_named_commit_flags_help_says_only_a_removal_lowers_a_count(
+        self,
+    ):
+        assert (
+            "lowers its lane's expected count"
+            in (check_coverage_task.help["removed"])
+        )
+        assert (
+            "its new name is not checked"
+            in (check_coverage_task.help["renamed"])
+        )
+
     def test_each_argument_has_help(self):
         assert set(check_coverage_task.help) == {
             "run",

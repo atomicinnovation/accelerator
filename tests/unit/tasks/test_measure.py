@@ -1429,6 +1429,11 @@ class TestMeasureNamespaceDocs:
         for required in (
             "mise run measure:check-coverage",
             "--removed '<leaf>|<os>|<identity>=<commit>'",
+            "A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>`",
+            "A removal also lowers its lane's expected count; a rename "
+            "does not",
+            "nothing checks that the new name runs",
+            "Fetching pull-request heads",
             "--mapping",
             "jj git import",
             "refs/pull/*/head",

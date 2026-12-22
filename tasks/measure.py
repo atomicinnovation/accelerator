@@ -4340,11 +4340,15 @@ def _records_and_unread(
         ),
         "removed": (
             "A baseline reference an ordinary commit removed: "
-            "<reference>=<commit>. Repeatable."
+            "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
+            "it holds |). The removal also lowers its lane's expected "
+            "count. Repeat for several."
         ),
         "renamed": (
             "A baseline reference an ordinary commit renamed: "
-            "<reference>=<commit>. Repeatable."
+            "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
+            "it holds |). The lane's expected count stays, and its new "
+            "name is not checked. Repeat for several."
         ),
         "inventory": (
             "The baseline inventory (default "
