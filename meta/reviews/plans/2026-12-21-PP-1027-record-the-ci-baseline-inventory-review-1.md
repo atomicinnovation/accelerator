@@ -9,11 +9,11 @@ status: "complete"
 target: "plan:2026-12-21-PP-1027-record-the-ci-baseline-inventory"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
-lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "usability", "standards"]
+lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "usability", "standards", "compatibility"]
 review_number: 1
-review_pass: 7
+review_pass: 9
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T00:39:58+00:00"
+last_updated: "2026-12-22T20:21:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -945,3 +945,297 @@ intended SC2015 notes).
 No critical or major finding remains, so the verdict is COMMENT. The
 plan is ready to implement. The minors accepted in pass 6 are left to
 the implementer.
+
+## Re-Review (Pass 8) — 2026-12-22: Phase 8, store each test once
+
+**Verdict:** REVISE
+
+**Scope**: the new Phase 8 ("Store each test once, one file per lane"),
+Decision Log D62–D68, and the lines elsewhere in the plan that Phase 8
+touches. Phases 1–7 are implemented and were not re-reviewed. The user's
+decisions D62 (store each test once and derive references) and D63 (a
+small inventory file plus one test file per leaf, each with its digest)
+were taken as settled. **Lenses**: architecture, code quality, test
+coverage, correctness, compatibility, safety, standards (all fresh,
+over Phase 8).
+
+The design holds up. The domain model stays separate from its stored
+form. PP-1049 reads only `read_inventory`, `references()`, `lanes`,
+`pipeline` and `checks`, so its production code needs no change. Format
+1's validator already forced each reference's run to be its lane's
+source, and `baseline_tests` already sorts tests and OSes, so the
+derived references reproduce format 1's exactly. The order-sensitive
+pins and the `cmp` of PP-1049's outputs check that. Three specified
+tests could not pass as written, though, which with three majors meets
+the REVISE threshold.
+
+### Cross-Cutting Themes
+
+- **Tests that cannot go green as written** (flagged by: architecture,
+  code quality, correctness, standards, test coverage). These were the
+  Hypothesis property, which has no dependency; its `[a-z0-9%-]`
+  assertion against upper-case hex escapes; and `inventory_texts(example)`
+  under the default name against a fixture with another stem.
+- **PP-1049's builder seam** (flagged by: all seven). `baseline_test(...,
+  source=...)` is called in four more PP-1049 test files than the plan
+  named, and the plan did not say how a lane's source reaches
+  `inventory()`.
+- **Existing tests built on retired functions or stored references**
+  (flagged by: code quality, correctness, standards, test coverage).
+  `_refused`'s second leg, the text-mutation cases, and several invariant
+  tests were not accounted for. Test-file corruptions would also be
+  caught by the digest before they reach their own check.
+- **Validator order once references are derived** (flagged by:
+  architecture, code quality, correctness). `_refuse_unknown_runs` calls
+  `references()` first, so a test off its lanes would raise `KeyError`.
+- **Who owns the stored layout** (flagged by: architecture, code
+  quality, test coverage, safety). The writing order was stated twice.
+  Stray removal lived only in the generator, with its order and scope
+  unstated.
+- **The 255-byte limit against the `.tmp` sibling** (flagged by:
+  compatibility, correctness).
+
+### Tradeoff Analysis
+
+- **Name-independent bytes vs a self-describing `file` path**:
+  architecture suggested storing `file` relative to the test directory,
+  so that the inventory's bytes do not depend on its name. D63 has each
+  entry name its file relative to the inventory, so that a reader with
+  no Python can find it. The fix keeps the stem. It makes `name` a
+  required argument, and documents that a copy keeps its name and its
+  test directory.
+
+### Findings
+
+#### Major
+
+- 🟡 **Standards, Correctness**: The property test uses Hypothesis, which
+  is not a project dependency.
+  **Location**: Phase 8, step 3
+  The step-3 red test would fail at import, so the step could not go
+  green.
+- 🟡 **Architecture, Code Quality, Correctness**: `inventory_texts(example)`
+  cannot match the committed example under the default name.
+  **Location**: Phase 8, step 4, `TestTheStoredInventory`
+  Each `file` embeds the inventory's stem. The default gives
+  `PP-1014-baseline-inventory/tests/…`, while the fixture is
+  `baseline-inventory-example/tests/…`.
+- 🟡 **Test Coverage**: The property "name holds only `[a-z0-9%-]`"
+  contradicts the upper-case hex escapes.
+  **Location**: Phase 8, step 3
+  `test%3Aunit%3Atasks.json` itself holds `A`.
+
+#### Minor
+
+- 🔵 **All lenses**: PP-1049 `source=` call sites unlisted, and the builder
+  seam unspecified.
+- 🔵 **Standards, Correctness**: Earlier plan lines contradicted Phase 8
+  (the `ci_timing` rename-only bullet, "three files", the index-bump
+  rule).
+- 🔵 **Standards, Test Coverage**: `--check` cases belonged in `TestCheck`,
+  not `TestRegeneration`.
+- 🔵 **Code Quality, Correctness, Standards, Test Coverage**: Rewrites of
+  existing tests on retired functions or stored references were
+  unaccounted for.
+- 🔵 **Standards**: D65's pin and D67's enforcement point did not cover
+  their decisions.
+- 🔵 **Architecture, Code Quality, Correctness**: The validator order was
+  implicit once `references()` looks up lanes.
+- 🔵 **Architecture**: `references()` became a full derivation on every
+  call, which PP-1049 makes in loops.
+- 🔵 **Architecture, Code Quality, Test Coverage**: The writing order was
+  stated twice, stray removal sat only in the generator, and the
+  generator's order was unpinned.
+- 🔵 **Test Coverage**: Test-file refusals needed the digest re-stamped,
+  or they test only the digest check.
+- 🔵 **Test Coverage**: A random-pair case-collision property was too
+  weak.
+- 🔵 **Test Coverage**: A stray committed test file was caught only by a
+  `--check` that CI cannot run, and the fixture tree was not compared
+  whole.
+- 🔵 **Safety**: The order and scope of stray removal were unstated.
+- 🔵 **Safety, Code Quality**: `--check` and the size measurement counted
+  ignored files such as `.DS_Store`.
+- 🔵 **Safety**: Nothing checked that the merge committed no conflict.
+- 🔵 **Safety**: Nothing checked that the over-2 MiB test file landed in
+  the commit.
+- 🔵 **Compatibility, Architecture**: The format digest ignored the file
+  layout and naming rule.
+- 🔵 **Compatibility, Correctness**: The 255-byte name limit ignored the
+  `.tmp` sibling.
+- 🔵 **Compatibility**: `--inventory` now needs the recorded name and a
+  sibling test directory, which went unstated.
+- 🔵 **Compatibility**: The digest of the UTF-8 text and the
+  locale-encoded written bytes could diverge.
+- 🔵 **Code Quality, Correctness**: A write then a read was not the
+  identity for tests not grouped by leaf.
+- 🔵 **Correctness, Code Quality**: `InventoryDocument` validator
+  refusals could not name the file, and the path checks were split.
+
+#### Suggestions
+
+- 🔵 **Standards**: Put the references helper beside its user in
+  `baseline_inventory/`.
+- 🔵 **Test Coverage**: Accept a name exactly at the limit.
+- 🔵 **Code Quality**: Reuse `_unescaped` through a predicate, and name a
+  write-side error.
+- 🔵 **Code Quality**: One `sha256_digest` helper; import the model's OS
+  order.
+- 🔵 **Code Quality**: `_refuse_unordered_oses` also refuses no OS;
+  rename it.
+- 🔵 **Compatibility**: The real-inventory pin's failure should say how
+  to re-pin after a re-recording.
+- 🔵 **Compatibility**: `stat -f %z` is BSD-only.
+- 🔵 **Architecture**: Put the leaves-equal-lanes check in the document
+  validator.
+
+Counts: 0 critical, 3 major, 21 minor, 8 suggestions.
+
+### Changes after this pass
+
+Every finding was applied to the plan:
+
+- Step 3 replaces Hypothesis with a deterministic sweep (no new
+  dependency, as D53 did) over U+0000–U+07FF and two-character leaves
+  over a mixed alphabet. It asserts
+  `^([a-z0-9-]|%[0-9A-F]{2})+\.json$`, distinct lower-cased names, an
+  `A`/`a` example, and refusal of every case variant.
+- `escaped_field` and `_unescaped` take the must-escape rule.
+- The limit is 251 bytes, with a write test at the boundary. Refusals
+  on the write side are `UnwritableBaselineInventoryError`.
+- `inventory_texts` takes `name` as a required argument. The example
+  test passes `EXAMPLE.name` and compares each test file under
+  `EXAMPLE.parent`.
+- The texts are UTF-8 bytes, digested and written with
+  `atomic_write_bytes`.
+- `inventory_texts` refuses tests that are not grouped by leaf in leaf
+  order.
+- The validator runs in two stages: the checks that make the
+  derivation total, then the references derived once into a private
+  attribute, then the checks over them. `_refuse_unknown_runs` drops
+  its per-reference roles. `_refuse_unordered_oses` becomes
+  `_refuse_malformed_oses`.
+- `InventoryDocument`'s validator checks sorted, unique leaves equal to
+  the lanes' leaves, and `read_inventory` prefixes the path.
+  `read_inventory` checks each `file` with one equality, and names the
+  expected path and how to copy an inventory.
+- `write_inventory` owns the writing order (`in_writing_order`) and
+  stray removal, after the inventory file. Removal covers regular
+  files only, with no recursion, no following links, and dotfiles
+  ignored.
+- The generator delegates to `write_inventory`. `--check` refuses
+  strays by name, and the recording fake pins both writers.
+- A CI test refuses a stray committed test file. The fixture
+  regeneration compares the whole tree.
+- The `--check` cases extend `TestCheck`.
+- The plan lists the removed, re-expressed and moved tests, and adds a
+  `written_inventory` helper that re-stamps digests.
+- PP-1049's `baseline_test` keeps `source=` and returns a builder-local
+  `SourcedTest`, so no call site changes.
+- The format digest also covers a layout probe.
+- Step 1 checks `conflicts()`. Step 4 checks that 24 test files are
+  tracked. Step 5 measures the tracked files with `wc -c`.
+- The real pin's failure message says how to re-pin.
+- `sha256_digest` is shared with `saved_evidence.py`, and
+  `tests_and_lanes.py` imports the model's OS order.
+- The Overview, What We're NOT Doing and Key Discoveries now match
+  Phase 8.
+- D64, D65 and D67 are updated, as are the Testing Strategy and the
+  Performance Considerations.
+
+Nothing here changes PP-1049's production code or reverses D62 or
+D63. The reference pins and the byte-identical check of PP-1049's
+outputs are unchanged.
+
+## Re-Review (Pass 9) — 2026-12-22
+
+**Verdict:** COMMENT
+
+All seven lenses re-ran over the revised Phase 8.
+
+### Previously Identified Issues
+
+- 🟡 **Standards, Correctness**: Hypothesis is not a dependency — Resolved
+  (a deterministic sweep, with no new dependency)
+- 🟡 **Architecture, Code Quality, Correctness**: `inventory_texts(example)`
+  under the default name — Resolved (`name` is required)
+- 🟡 **Test Coverage**: the `[a-z0-9%-]` property against upper-case hex —
+  Resolved
+- 🔵 **All lenses**: PP-1049 builder seam — Partly resolved;
+  `inventory(tests=TWO_LANES.tests)` remained (see below)
+- 🔵 **Standards, Correctness**: earlier plan lines contradicted Phase 8 —
+  Partly resolved; the `ci_timing` bullet still left out `errors.py`
+- 🔵 **Code Quality, Correctness, Standards, Test Coverage**: rewrites of
+  existing tests — Partly resolved; three tests were still unlisted
+- 🔵 All other pass-8 minors and suggestions — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Architecture, Test Coverage**: `test_lane_counts.py` passes
+  `TWO_LANES.tests`, which are plain `BaselineTest`s, to an `inventory()`
+  that took only `SourcedTest`s, so two PP-1049 tests would fail.
+- 🔵 **Architecture, Code Quality**: The references cached in a private
+  attribute go stale under `model_copy(update=...)`.
+- 🔵 **Code Quality**: `stray_test_files(path)` hid where the listed files
+  came from.
+- 🔵 **Standards**: A production function named `test_files_directory`
+  would be collected by pytest.
+- 🔵 **Standards**: `tests_and_lanes.py` was told to import the private
+  `_OS_ORDER`.
+- 🔵 **Safety**: Stray removal's scope in the tests (`.json` only) was
+  narrower than in the code.
+- 🔵 **Test Coverage, Correctness**: `_refused`'s file leg could stop at
+  the leaf-grouping refusal, and a lane listed twice depended on whether
+  leaves were deduplicated.
+- 🔵 **Test Coverage, Correctness**:
+  `test_each_lanes_count_is_its_references_and_names_its_source`,
+  `test_a_not_run_in_a_scheduled_workflow_reads_back` and
+  `test_a_not_run_names_its_venue_by_kind` were unlisted.
+- 🔵 **Compatibility**: `escaped_field`'s new parameter must default to
+  the reference rule, because PP-1049's `gate_changes.py` calls it with
+  one argument.
+- 🔵 **Compatibility**: The layout probe pinned the directory name but
+  not its placement under the stem.
+- 🔵 **Compatibility**: A digest checked on every read makes the
+  committed test files sensitive to line-ending conversion.
+- 🔵 **Code Quality** (suggestion): The generator derived the texts twice
+  and mixed bytes with the `str` index.
+- 🔵 **Correctness** (suggestion): `read_inventory` could raise the
+  write-side naming error.
+
+Counts: 0 critical, 1 major, 11 minor, 2 suggestions.
+
+### Changes after this pass
+
+Every finding was applied:
+
+- `inventory(tests=...)` also takes a plain `BaselineTest`, with
+  `baseline_test`'s default source `BASELINE_MAIN_RUN`. Every
+  `TWO_LANES` test was built with that default, so no PP-1049 call site
+  or assertion changes.
+- An inventory that varies `tests` or `lanes` is built through the
+  constructor. The `_with_*` helpers feed only refusal cases, which
+  re-validate.
+- `stray_test_files(texts, inventory_path)` judges against the texts
+  just written or regenerated. `write_inventory` returns them.
+  `InventoryFiles` holds them once, with the index as bytes.
+- `test_files_directory` is renamed `leaf_tests_directory`. The model
+  exposes `os_order(os)`. The scope bullet names `errors.py`.
+- A stray is any non-dot regular file. The tests add an `x.json.tmp`.
+- The leaf-off-the-lanes case keeps leaf order. `inventory_texts` takes
+  the leaves as a sorted set without repeats.
+- The three tests are listed and re-expressed.
+- `escaped_field` and `_unescaped` default to `_must_escape`.
+- The layout probe digests the full `<stem>/tests/<name>` paths.
+- A `.gitattributes` `-text` entry keeps the inventory files' bytes, as
+  the notices precedent does.
+- `read_inventory` re-raises a naming refusal as
+  `UnreadableBaselineInventoryError` with the path.
+
+### Assessment
+
+No critical finding remains. One major was found and fixed, so the
+verdict is COMMENT and the iteration stops here. Phase 8 is ready to
+implement. Nothing applied changes PP-1049's production code, reverses
+D62 or D63, or lowers a check. The format 1 reference pins and the
+byte-for-byte comparison of PP-1049's outputs stand.
