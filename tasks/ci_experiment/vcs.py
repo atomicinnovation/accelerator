@@ -35,6 +35,14 @@ _UNREACHABLE = re.compile(
 )
 _FIELD_SEPARATOR = "\t"
 _PUSHED_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
+_ATTEMPT_NAMES_ON_ORIGIN = (
+    f'remote_bookmarks.filter(|b| b.remote() == "{ORIGIN}")'
+    '.map(|b| b.name()).join(" ")'
+)
+
+
+def _bookmarked_on_origin(matcher: str) -> str:
+    return f'remote_bookmarks({matcher}, remote=exact:"{ORIGIN}")'
 
 
 class RevisionUnresolvableError(ChangeRequiredError):
@@ -192,26 +200,23 @@ class JjExperimentRepository:
 
     def history(self, slug: str, arm: Arm) -> PushedAttempts:
         self._fetch(f"{EXPERIMENT_BRANCH_ROOT}{slug}/*")
-        pattern = f"{EXPERIMENT_BRANCH_ROOT}{slug}/{arm}/*"
+        arm_root = PurePosixPath(EXPERIMENT_BRANCH_ROOT, slug, arm)
         listed = self._jj(
             "log",
             "--no-graph",
             "-r",
-            f'remote_bookmarks(glob:"{pattern}", remote=exact:"{ORIGIN}")',
+            _bookmarked_on_origin(f'glob:"{arm_root}/*"'),
             "-T",
             "commit_id ++ "
-            f'"{_FIELD_SEPARATOR}" ++ remote_bookmarks.map(|b| b.name())'
-            f'.join(" ") ++ "{_FIELD_SEPARATOR}" ++ '
+            f'"{_FIELD_SEPARATOR}" ++ {_ATTEMPT_NAMES_ON_ORIGIN} ++ '
+            f'"{_FIELD_SEPARATOR}" ++ '
             f'committer.timestamp().utc().format("{_PUSHED_AT_FORMAT}") '
             '++ "\\n"',
         )
         attempts = [
-            self._pushed_attempt(name, commit, datetime.fromisoformat(moment))
-            for commit, names, moment in (
-                line.split(_FIELD_SEPARATOR) for line in listed.splitlines()
-            )
-            for name in names.split()
-            if PurePosixPath(name).parent == PurePosixPath(pattern).parent
+            attempt
+            for listing in listed.splitlines()
+            for attempt in self._attempts_listed(listing, arm_root)
         ]
         return PushedAttempts(
             tuple(sorted(attempts, key=lambda pushed: pushed.branch.attempt))
@@ -255,7 +260,7 @@ class JjExperimentRepository:
 
     def _is_on_origin(self, branch: ExperimentBranch) -> bool:
         return self._is_non_empty(
-            f'remote_bookmarks(exact:"{branch.name}", remote=exact:"{ORIGIN}")'
+            _bookmarked_on_origin(f'exact:"{branch.name}"')
         )
 
     def _leave_attempt_bookmarks_to_origin(
@@ -309,6 +314,15 @@ class JjExperimentRepository:
 
     def _workspace_names(self) -> list[str]:
         return self._jj("workspace", "list", "-T", 'name ++ "\\n"').split()
+
+    def _attempts_listed(
+        self, listing: str, arm_root: PurePosixPath
+    ) -> Iterator[PushedAttempt]:
+        commit, names_on_origin, moment = listing.split(_FIELD_SEPARATOR)
+        pushed_at = datetime.fromisoformat(moment)
+        for name in names_on_origin.split():
+            if PurePosixPath(name).parent == arm_root:
+                yield self._pushed_attempt(name, commit, pushed_at)
 
     def _pushed_attempt(
         self, name: str, commit: str, pushed_at: datetime
