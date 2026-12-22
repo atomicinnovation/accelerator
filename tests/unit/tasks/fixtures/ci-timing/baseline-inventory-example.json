@@ -1,0 +1,366 @@
+{
+  "format_version": 1,
+  "baseline_commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
+  "baseline_main_run": "48501144593/2",
+  "runs": [
+    {
+      "run": "48390022417/1",
+      "event": "push",
+      "commit": "1b2c3d4e5f60718293a4b5c6d7e8f90123456789"
+    },
+    {
+      "run": "48501144593/2",
+      "event": "push",
+      "commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b"
+    },
+    {
+      "run": "48612077190/1",
+      "event": "pull_request",
+      "commit": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
+    }
+  ],
+  "runtime_pin_guard_run": {
+    "run": "48650113022/1",
+    "event": "schedule",
+    "commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b"
+  },
+  "tests": [
+    {
+      "leaf": "test:e2e:visualiser:docker",
+      "test": {
+        "pass_label": null,
+        "name": "library.spec.ts › lists the documents"
+      },
+      "oses": [
+        "ubuntu"
+      ],
+      "references": [
+        {
+          "reference": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu",
+            "test": {
+              "pass_label": null,
+              "name": "library.spec.ts › lists the documents"
+            }
+          },
+          "run": "48612077190/1"
+        }
+      ]
+    },
+    {
+      "leaf": "test:unit:tasks",
+      "test": {
+        "pass_label": null,
+        "name": "tests/x.py::test_a[b c]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ],
+      "references": [
+        {
+          "reference": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu",
+            "test": {
+              "pass_label": null,
+              "name": "tests/x.py::test_a[b c]"
+            }
+          },
+          "run": "48501144593/2"
+        },
+        {
+          "reference": {
+            "leaf": "test:unit:tasks",
+            "os": "macos",
+            "test": {
+              "pass_label": null,
+              "name": "tests/x.py::test_a[b c]"
+            }
+          },
+          "run": "48501144593/2"
+        }
+      ]
+    },
+    {
+      "leaf": "test:unit:tasks",
+      "test": {
+        "pass_label": null,
+        "name": "tests/x.py::test_b"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ],
+      "references": [
+        {
+          "reference": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu",
+            "test": {
+              "pass_label": null,
+              "name": "tests/x.py::test_b"
+            }
+          },
+          "run": "48501144593/2"
+        },
+        {
+          "reference": {
+            "leaf": "test:unit:tasks",
+            "os": "macos",
+            "test": {
+              "pass_label": null,
+              "name": "tests/x.py::test_b"
+            }
+          },
+          "run": "48501144593/2"
+        }
+      ]
+    },
+    {
+      "leaf": "test:unit:visualiser",
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/a.rs tests::b"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ],
+      "references": [
+        {
+          "reference": {
+            "leaf": "test:unit:visualiser",
+            "os": "ubuntu",
+            "test": {
+              "pass_label": "embed-dist",
+              "name": "src/a.rs tests::b"
+            }
+          },
+          "run": "48501144593/2"
+        },
+        {
+          "reference": {
+            "leaf": "test:unit:visualiser",
+            "os": "macos",
+            "test": {
+              "pass_label": "embed-dist",
+              "name": "src/a.rs tests::b"
+            }
+          },
+          "run": "48501144593/2"
+        }
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "lane": {
+        "leaf": "test:e2e:visualiser:docker",
+        "os": "ubuntu"
+      },
+      "baseline_count": 1,
+      "source": "48612077190/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "ubuntu"
+      },
+      "baseline_count": 2,
+      "source": "48501144593/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "macos"
+      },
+      "baseline_count": 2,
+      "source": "48501144593/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:visualiser",
+        "os": "ubuntu"
+      },
+      "baseline_count": 1,
+      "source": "48501144593/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:visualiser",
+        "os": "macos"
+      },
+      "baseline_count": 1,
+      "source": "48501144593/2"
+    }
+  ],
+  "pipelines": [
+    {
+      "pipeline": "pull request",
+      "check_source": "48612077190/1",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        }
+      ]
+    },
+    {
+      "pipeline": "push to main",
+      "check_source": "48501144593/2",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": [
+            "48501144593/2"
+          ]
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": [
+            "48501144593/2"
+          ]
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check lint (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "mise run deny:check && cargo tree"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:check-runtime-pins"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [
+        "runtime-pin-guard.yml"
+      ],
+      "jobs": [
+        "Check runtime pins"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "release:publish"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release"
+          ]
+        }
+      ]
+    }
+  ]
+}

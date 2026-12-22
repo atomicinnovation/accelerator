@@ -34,6 +34,16 @@ from typing import Protocol, Self
 
 from invoke import Context, Exit, task
 
+from tasks.shared.baseline_inventory import (
+    wiring as baseline_inventory_wiring,
+)
+from tasks.shared.baseline_inventory.choices import CHOICES_FILE_NAME
+from tasks.shared.baseline_inventory.regeneration import (
+    InventorySources,
+    check_inventory_files,
+    inventory_files,
+    write_inventory_files,
+)
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.comparison import compare_records
 from tasks.shared.build_measurement.comparison_report import comparison_report
@@ -3941,11 +3951,34 @@ _SIGNATURES_HELP = (
 )
 
 
-def _copy_source(copies: str | None) -> CopySource:
+def _preserved_copies_root(copies: str | None) -> Path | None:
+    if copies is None:
+        return None
+    root = Path(copies)
     default = REPO_ROOT / CI_COPIES_ROOT
-    if copies is None or Path(copies).resolve() == default.resolve():
-        return CopySource(default, writable=True)
-    return CopySource(Path(copies), writable=False)
+    return None if root.resolve() == default.resolve() else root
+
+
+def _copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(REPO_ROOT / CI_COPIES_ROOT, writable=True)
+    return CopySource(preserved, writable=False)
+
+
+def _read_only_copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(
+            REPO_ROOT / CI_COPIES_ROOT, writable=False, filled_by_ci_run=True
+        )
+    return CopySource(preserved, writable=False)
+
+
+_COPIES_HELP = (
+    "Read a preserved copies root instead of "
+    ".accelerator-measure/ci/; it is never written to."
+)
 
 
 def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
@@ -3960,10 +3993,7 @@ def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
     help={
         "run": "The run to read: <run-id>, or <run-id>/<attempt>.",
         "offline": "Read the saved copy only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "record": (
             "Where to write the record (default "
             ".accelerator-measure/ci/<run-id>/attempt-<n>/record.json, "
@@ -4043,10 +4073,7 @@ def ci_run(
             "Compare only qualifying runs, listing the rest as left out."
         ),
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "signatures": _SIGNATURES_HELP,
         "repository": (
             f"The repository the runs belong to (default "
@@ -4122,10 +4149,7 @@ def compare_ci(
     name="check-ci-accuracy",
     help={
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "repository": (
             f"The repository the reference runs belong to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -4167,3 +4191,67 @@ def check_ci_accuracy(
         print(accuracy_report(report), end="")
         if not report.passed:
             raise Exit(code=1)
+
+
+def _inventory_sources(
+    copies: str | None, choices: str | None
+) -> InventorySources:
+    return InventorySources(
+        copies=_read_only_copy_source(copies),
+        choices=REPO_ROOT / MEASUREMENTS_RELATIVE / CHOICES_FILE_NAME
+        if choices is None
+        else Path(choices),
+        signatures=_signatures(None),
+    )
+
+
+@task(
+    name="baseline-inventory",
+    help={
+        "copies": _COPIES_HELP,
+        "choices": (
+            "The operator's recorded choices (default "
+            "meta/measurements/PP-1014-baseline-inventory-choices.json)."
+        ),
+        "output": (
+            "The directory holding both inventory files "
+            "(default meta/measurements/)."
+        ),
+        "check": (
+            "Write nothing; fail if the files in --output differ from "
+            "what would be written."
+        ),
+    },
+)
+def baseline_inventory(
+    context: Context,
+    copies: str | None = None,
+    choices: str | None = None,
+    output: str | None = None,
+    check: bool = False,
+) -> None:
+    """Regenerate the baseline inventory of CI checks, tests and timings.
+
+    Reads every run the recorded choices name from its saved copy, offline,
+    confirms their recorded ancestry against the checkout's history, and
+    writes PP-1014-baseline-inventory.json and PP-1014-baseline-inventory.md.
+    With --check it writes nothing and exits 1 when either file differs.
+    Writes `API requests: 0` to stderr.
+    """
+    del context
+    with counted_refusals() as transport:
+        sources = _inventory_sources(copies, choices)
+        files = inventory_files(
+            sources,
+            transport,
+            baseline_inventory_wiring.live_ancestry(REPO_ROOT),
+        )
+        directory = (
+            REPO_ROOT / MEASUREMENTS_RELATIVE
+            if output is None
+            else Path(output)
+        )
+        if check:
+            check_inventory_files(files, sources, directory)
+        else:
+            write_inventory_files(files, directory)

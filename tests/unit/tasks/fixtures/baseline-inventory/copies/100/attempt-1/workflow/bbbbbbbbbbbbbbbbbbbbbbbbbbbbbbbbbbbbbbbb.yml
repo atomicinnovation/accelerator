@@ -1,0 +1,21 @@
+name: Runtime pin guard
+on:
+  schedule:
+    - cron: '17 6 * * *'
+jobs:
+  guard-pins:
+    name: Guard vendored runtime pins
+    runs-on: ubuntu-latest
+    steps:
+      - name: Guard pins
+        run: mise run vendor:guard-pins
+      - name: Open finding issues
+        if: steps.guard.outputs.findings != '0'
+        run: mise run vendor:open-issues
+  report:
+    name: Report
+    needs: guard-pins
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: mise run vendor:report

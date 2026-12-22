@@ -82,5 +82,6 @@ def _latest_saved_attempt(run_id: int, source: CopySource) -> int:
     if saved := source.saved_attempts(run_id):
         return saved[-1]
     raise NoSavedCopyError(
-        f"no saved copy of run {run_id} under {source.root}; {source.remedy}"
+        f"no saved copy of run {run_id} under {source.root}; "
+        f"{source.remedy(str(run_id))}"
     )

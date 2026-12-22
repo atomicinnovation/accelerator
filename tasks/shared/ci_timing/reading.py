@@ -51,7 +51,7 @@ _JOB_DID_NOT_RUN = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
 _STEP_DID_NOT_RUN = NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN)
 
 
-def _operating_system(labels: Sequence[str]) -> Reading[OperatingSystem]:
+def operating_system_of(labels: Sequence[str]) -> Reading[OperatingSystem]:
     for label in labels:
         if label.startswith("ubuntu-"):
             return Reported(value=OperatingSystem.UBUNTU)
@@ -199,7 +199,7 @@ def job_record(
     return JobRecord(
         job_id=job.job_id,
         name=job.name,
-        os=_operating_system(job.labels),
+        os=operating_system_of(job.labels),
         runner_labels=job.labels,
         cpu_count=readings.cpu_count,
         queue_seconds=queue,

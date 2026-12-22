@@ -11,11 +11,11 @@ status: "draft"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:PP-1022", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
+blocked_by: ["work-item:PP-1022", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1049"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "macos", "gate-change"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-21T08:58:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -74,7 +74,9 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: PP-1022, PP-1020, PP-1027, PP-1015
+- Blocked by: PP-1022, PP-1020, PP-1027, PP-1015, PP-1049, whose
+  coverage check gives the evidence case its mapping from every baseline
+  test to where it still runs
 - Blocks: none
 
 ## Drafting Notes

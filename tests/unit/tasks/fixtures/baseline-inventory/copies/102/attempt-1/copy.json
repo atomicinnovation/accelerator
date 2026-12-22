@@ -1,0 +1,31 @@
+{
+  "layout_version": 1,
+  "repository": "atomicinnovation/accelerator",
+  "run_id": 102,
+  "attempt": 1,
+  "workflow_commit": "8888888888888888888888888888888888888888",
+  "workflow_commit_source": "merge commit",
+  "taken_awaiting_approval": false,
+  "files": [
+    {
+      "path": "attempt.json",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/102/attempts/1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "jobs/page-1.json",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/102/attempts/1/jobs?per_page=100&page=1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "logs/attempt-1.zip",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/102/attempts/1/logs",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "workflow/8888888888888888888888888888888888888888.yml",
+      "endpoint": "repos/atomicinnovation/accelerator/contents/.github/workflows/main.yml?ref=8888888888888888888888888888888888888888",
+      "accept": "application/vnd.github.raw"
+    }
+  ]
+}
