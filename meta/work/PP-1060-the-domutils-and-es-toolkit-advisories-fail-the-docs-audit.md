@@ -7,7 +7,7 @@ title: "The domutils and es-toolkit advisories fail the docs audit"
 date: "2026-12-22T21:17:04+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1060: The domutils and es-toolkit advisories fail the docs audit
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -188,34 +188,34 @@ The fix must:
 
 ## Acceptance Criteria
 
-- [ ] Given the fix is applied, when `mise run docs:audit:check` runs, then
+- [x] Given the fix is applied, when `mise run docs:audit:check` runs, then
   it exits 0 and its output names none of GHSA-42h4-gpjh-8xhf,
   GHSA-67qx-9g9r-35qr and GHSA-mc5p-3gj7-h877.
-- [ ] Given the fix is applied, when `npm ls es-toolkit` runs inside
+- [x] Given the fix is applied, when `npm ls es-toolkit` runs inside
   `docs-site/`, then it exits 0, marks no entry `invalid` or `missing`, and
   every listed `es-toolkit` is 1.53.1 or later.
-- [ ] Given the fix is applied, when `npm ls domutils` runs inside
+- [x] Given the fix is applied, when `npm ls domutils` runs inside
   `docs-site/`, then it exits 0, marks no entry `invalid` or `missing`
   (entries marked `overridden` are expected), and every listed `domutils`
   is 4.1.0 or later and none is 3.x.
-- [ ] Given the fix is applied, when the `docs-site/audit-ignores.toml`
+- [x] Given the fix is applied, when the `docs-site/audit-ignores.toml`
   diff against `main` is read, then it is empty.
-- [ ] Given the fix is applied, when the `docs-site/package.json` diff
+- [x] Given the fix is applied, when the `docs-site/package.json` diff
   against `main` is read, then its only change is the `svgo` entry of
   `overrides` rewritten to exactly
   `{ ".": "^4.1.0", "css-select": "^7.0.0" }`.
-- [ ] Given the fix is applied, when the `docs-site/package-lock.json` diff
+- [x] Given the fix is applied, when the `docs-site/package-lock.json` diff
   against `main` is read, then the only entries added, removed or changed
   are `node_modules/es-toolkit`, the `css-select` entry that `svgo`
   resolves to, and packages that `npm ls <package>` shows are reached only
   through that `css-select` (run in the fix's tree for added or changed
   entries, in `main`'s for removed ones). Every other entry, including the
   `svgo` entry, every top-level key and every `libc` field, is unchanged.
-- [ ] Given the new lock is committed, when `npm ci` runs inside
+- [x] Given the new lock is committed, when `npm ci` runs inside
   `docs-site/` with the mise-pinned Node 22.23.4 and its bundled npm
   10.9.9 (or the Node and npm PP-1055 pins, if it has landed), then it
   succeeds and leaves `docs-site/package-lock.json` byte-identical.
-- [ ] Given the fix is applied, when `mise run docs:check` runs, then it
+- [x] Given the fix is applied, when `mise run docs:check` runs, then it
   exits 0.
 - [ ] Given an SVG containing a `<style>` element with class, id,
   attribute and descendant selectors, each matching exactly one element
@@ -228,6 +228,8 @@ The fix must:
   are byte-identical. The SVG and both outputs are recorded in
   the pull request description, together with whether the docs build
   passes any SVG through svgo.
+  Open: the check is met (plan Phase 2 record); recording it in the pull
+  request description is owned by the PR step.
 - [ ] Given the site is built twice from the `main` revision the fix
   descends from (recorded in the pull request description, and rebuilt
   after any rebase) and once from the fix, when `diff -rq` compares the
@@ -240,9 +242,12 @@ The fix must:
   and Expressive Code blocks are still identical and the difference is
   traced to a named entry in the release notes of a moved package; each
   excused difference is listed in the pull request description.
-- [ ] Given the fix is applied, when the bare `mise run` default task runs,
+  Open: `diff -rq` printed nothing (plan Phase 1–3 records); recording the
+  baseline revision in the pull request description is owned by the PR
+  step.
+- [x] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
-- [ ] For the `docs:audit:check`, `docs:check` and bare `mise run`
+- [x] For the `docs:audit:check`, `docs:check` and bare `mise run`
   criteria: a failure caused only by an advisory not involving `domutils`
   or `es-toolkit`, or by a lane outside `docs-site/` that also fails on
   `main`, is recorded in the pull request description and does not count
