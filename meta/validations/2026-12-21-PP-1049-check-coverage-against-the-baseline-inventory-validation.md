@@ -9,7 +9,7 @@ status: "complete"
 result: "partial"
 target: "plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-inventory"
 tags: ["build-system", "ci", "measurement", "baseline-inventory", "coverage"]
-last_updated: "2026-12-22T02:07:18+00:00"
+last_updated: "2026-12-22T09:59:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,10 +26,11 @@ schema_version: 1
 ✓ Phase 6: Baseline checks - Fully implemented
 ✓ Phase 7: The report, the mapping and the JSON document - Fully implemented
 ⚠️ Phase 8: The task, saved-copy tests, fences and the README - Implemented.
-Two criteria wait on others: the bare `mise run` waits on PR #323, and the
-acceptance run against the real inventory waits on PP-1027.
+One criterion waits on another item: the acceptance run against the real
+inventory waits on PP-1027. The bare `mise run`, which waited on PR #323,
+now exits 0.
 
-The result is `partial` only because of those two criteria. No code is
+The result is `partial` only because of that criterion. No code is
 missing and no check fails within this item.
 
 ### Automated Verification Results
@@ -53,10 +54,12 @@ mise run build:frontend ::: build:server:dev ::: format:fix ::: lint:check ::: t
 - No known flaky test failed.
 - `format:fix` changed nothing.
 
-✗ `mise run docs:audit:check` fails, and only on the parse5 advisory
-GHSA-wp8c-jm64-5g84 (high). PP-1053's PR #323 resolves it. Re-verify the
-bare `mise run` once that PR has merged and the stack has been rebased
-onto it.
+✓ The bare `mise run` exits 0, in 700.6 s on 2026-12-22. The stack was
+rebased onto PP-1051's branch, which holds the `main` with PP-1053's
+parse5 fix, so `docs:audit:check` now passes.
+
+- No test failed, known flaky ones included.
+- No file changed, the visualiser fixtures included.
 
 ### Code Review Findings
 
@@ -167,13 +170,12 @@ onto it.
      still served by GitHub (about 90 days) or PP-1029's preserved copies.
      Every other criterion is shown over fixtures. The synthetic stand-in
      is `test_the_baseline_set_still_covers_itself`.
-3. Full run, owned by PP-1053 (PR #323):
-   - [ ] After PR #323 merges, re-run the bare `mise run` and expect exit 0.
+3. Full run, which waited on PP-1053 (PR #323):
+   - [x] After PR #323 merged, the bare `mise run` exited 0 on the
+     rebased stack.
 
 ### Recommendations:
 
-- Rebase this stack onto main after PR #323 merges, then re-run the bare
-  `mise run` to close the last automated criterion.
 - Run the real-inventory acceptance as soon as PP-1027 records the
   inventory, while the baseline runs' logs are still served.
 - Optionally note in the README that `has_commit` is unreliable in a

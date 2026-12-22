@@ -7,7 +7,7 @@ title: "Check coverage against the baseline inventory"
 date: "2026-12-21T08:57:40+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1051", "work-item:PP-1027", "work-item:PP-1020"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1021", "work-item:PP-1030", "work-item:PP-1040", "work-item:PP-1035", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-21T10:12:47+00:00"
+last_updated: "2026-12-22T09:59:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1049: Check coverage against the baseline inventory
 
 **Kind**: Story
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -391,15 +391,18 @@ documentation and registration.
       shows the wiring to real data; the fixture criteria show the
       judgement. Run with no path arguments, the coverage check reads the
       committed inventory and ledger.
-- [ ] Given a fixture run set in which every baseline reference, check
+      Open: PP-1027 owns this, by recording the real baseline inventory;
+      `TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`
+      shows it today over a synthetic baseline set.
+- [x] Given a fixture run set in which every baseline reference, check
       and lane either still runs or is accounted for, by every kind of
       accounting, then the coverage check reports nothing missing or fallen and
       exits 0.
-- [ ] Given a record set in which one baseline reference's identity is absent
+- [x] Given a record set in which one baseline reference's identity is absent
       from its lane, with no gate change and no named commit, then the coverage
       check lists that reference, with the reason not found and the OSes
       its test was found on.
-- [ ] Given a counted pipeline run whose lane identities are recorded as not
+- [x] Given a counted pipeline run whose lane identities are recorded as not
       reported, then each reference of that lane not found in another counted
       pipeline run is reported missing, naming the lane and the tool's reason.
       Given a counted pipeline run whose lane count is recorded as not reported,
@@ -409,12 +412,12 @@ documentation and registration.
       not reported, then no reference in them is found in that run; given
       a step whose command is recorded as not reported, then no baseline
       check identified by that command is found in that run.
-- [ ] Given a scheduled run whose commit does not contain the baseline
+- [x] Given a scheduled run whose commit does not contain the baseline
       commit and that is not the inventory's `runtime-pin-guard.yml`
       run, then it is listed apart and accounts for no baseline check;
       given that run, a `workflow_dispatch` run, then it counts for the
       checks whose job completed in it.
-- [ ] Given a pipeline run whose commit does not contain the baseline
+- [x] Given a pipeline run whose commit does not contain the baseline
       commit and that is not one of the inventory's source runs, then it
       is listed apart and nothing in it is found. Given a lane source run
       whose commit does not contain the baseline commit, then its lanes'
@@ -423,23 +426,23 @@ documentation and registration.
       commit does not contain the baseline commit, then the checks the
       inventory takes from it are found in it, and no reference or lane
       count is.
-- [ ] Given a baseline test that ran on macOS and is found only on ubuntu
+- [x] Given a baseline test that ran on macOS and is found only on ubuntu
       in the set, then its macOS reference is reported missing, unless a
       gate-change entry removes or replaces it in every pipeline, or a
       named commit accounts for it; an entry removing or replacing it in
       pull requests only does not account for it without a counted `main`
       run on macOS.
-- [ ] Given a baseline reference found on its OS only in a run that does
+- [x] Given a baseline reference found on its OS only in a run that does
       not qualify, then it is reported missing, and the run is listed
       apart with its reasons; given a test found on ubuntu only in a
       pull-request run and on macOS only in a `main` run, then both its
       references are reported as still running, each naming its run.
-- [ ] Given a gate-change entry removing a macOS reference from pull
+- [x] Given a gate-change entry removing a macOS reference from pull
       requests only, then it is accounted for when a counted `main` run
       ran it on macOS, and otherwise reported missing; and the expected
       count of its lane falls by one for pull-request runs but not for
       `main` runs.
-- [ ] Given a gate-change entry replacing a baseline reference with a
+- [x] Given a gate-change entry replacing a baseline reference with a
       replacement leaf, OS and identity, when a counted record names that
       replacement, then the reference is accounted for by that entry; when
       none does, then the reference is reported missing, naming the
@@ -451,7 +454,7 @@ documentation and registration.
       accounted for only if a counted `main` run also ran it, and the
       replacement raises its own lane's expected count for pull-request
       runs only.
-- [ ] Given `--removed` or `--renamed` naming a commit that is reachable
+- [x] Given `--removed` or `--renamed` naming a commit that is reachable
       from a counted pipeline run's commit and not from the baseline
       commit, and changes no path under the root `.github/` or `tasks/`
       and not the root `mise.toml`, then the reference is reported
@@ -463,7 +466,7 @@ documentation and registration.
       baseline commit, then the reference is reported missing with that
       reason, and a `--removed` reference so rejected does not lower its
       lane's expected count.
-- [ ] Given a lane with baseline count 10 and three separate gate-change
+- [x] Given a lane with baseline count 10 and three separate gate-change
       entries, each applying to every pipeline (one removing one of the
       lane's references, one replacing another with a replacement in
       another lane, and one replacing a reference of another lane with a
@@ -478,7 +481,7 @@ documentation and registration.
       Given a lane the inventory lists for pull requests only, with
       baseline count N from its lane source run, a counted pull-request
       run counting N-1 is listed as fallen.
-- [ ] Given a pull-request run that did not run a lane the pull-request
+- [x] Given a pull-request run that did not run a lane the pull-request
       pipeline ran at the baseline, then the lane is reported at count
       zero, unless a gate-change entry lists the lane under "Lanes removed
       from a pipeline" for pull requests. Given the lane listed `some
@@ -488,7 +491,7 @@ documentation and registration.
       count is not listed. Given a lane the inventory marks as run by only
       some pull-request runs, a pull-request run that did not run it is
       not listed.
-- [ ] Given a baseline check that no counted run of its pipelines or
+- [x] Given a baseline check that no counted run of its pipelines or
       workflow ran on its OS, with no gate change, then it is reported
       missing. Given an entry removing it from everywhere it ran, then it
       is accounted for by that entry; given an entry removing it from pull
@@ -504,12 +507,12 @@ documentation and registration.
       same OS, then it still runs, naming the new job; given a check with
       no mise task, then it is matched by its step command, and is
       missing when that command differs in every counted run.
-- [ ] Given a scheduled run whose job running a check completed with a
+- [x] Given a scheduled run whose job running a check completed with a
       failure, then that baseline check still runs; given one whose job did not
       complete, then the run is listed apart and does not account for the
       check; given a set with no counted scheduled run, then each
       scheduled-workflow check is reported missing with that reason.
-- [ ] Given a gate-change entry with a field missing, an item the coverage check
+- [x] Given a gate-change entry with a field missing, an item the coverage check
       cannot parse, a reference or check the inventory does not hold, or a
       replacement without its leaf, OS or identity, then the coverage check
       names the entry and the field. Given a ledger whose only gate-change
@@ -518,34 +521,34 @@ documentation and registration.
       references and checks, then every field parses. The fixture
       inventories are written and read, and the entries' references and
       check keys parsed, through PP-1051's shared inventory module.
-- [ ] The coverage check exits non-zero for each missing reference or check,
+- [x] The coverage check exits non-zero for each missing reference or check,
       fallen lane count, malformed gate-change entry, and run missing its
       saved copy under `--offline`; a run set whose only other outcomes
       are runs listed apart or checks not run at the baseline exits 0.
-- [ ] Given an entry moving a check from ubuntu to macOS, then it is
+- [x] Given an entry moving a check from ubuntu to macOS, then it is
       accounted for when a counted run ran it on macOS, and otherwise
       reported missing, naming macOS; given an entry moving a check to a
       scheduled workflow plus `main`, then it is missing unless counted
       runs of both ran it; given a baseline check found only on an OS
       other than its own, with no entry, then it is reported missing.
-- [ ] Given a scheduled run in which the job running check A completed
+- [x] Given a scheduled run in which the job running check A completed
       and the job running check B did not, then A still runs in that run,
       and the run is listed apart for B with the job.
-- [ ] Given `--removed` naming a commit the repository does not hold, then
+- [x] Given `--removed` naming a commit the repository does not hold, then
       the reference is reported missing as not reachable; given a run
       whose commit the repository does not hold, then the run is listed
       apart with that reason.
-- [ ] Given complete saved copies of every run, none taken while a run
+- [x] Given complete saved copies of every run, none taken while a run
       awaited an approval (such a copy is incomplete and the tool fetches
       it again), and no `--offline`, then the coverage check
       reports `API requests: 0`; given a run with no saved copy, then it
       reads the run through the CI timing tool and reports the tool's
       request count.
-- [ ] The ledger's "Gate change" template names Gate, Replaced by,
+- [x] The ledger's "Gate change" template names Gate, Replaced by,
       Baseline references removed, Baseline references replaced, Lanes
       removed from a pipeline, Baseline checks removed and Baseline checks
       moved, and `tests/unit/tasks/test_experiment_ledger.py` asserts them.
-- [ ] Given `--mapping`, then every baseline reference and check is
+- [x] Given `--mapping`, then every baseline reference and check is
       printed once with its accounting, and a fixture exercising every
       kind of accounting shows each. With `--mapping --json`, the document
       carries `schema_version: 1`, lists exactly the inventory's
@@ -557,11 +560,11 @@ documentation and registration.
       with a missing reference, a fallen lane, a run listed apart and a
       malformed entry, the document holds each, as the text report does,
       and no mapping.
-- [ ] Given the saved copies of every run in the set and `--offline`,
+- [x] Given the saved copies of every run in the set and `--offline`,
       then the coverage check completes and reports `API requests: 0`; given one
       run with no saved copy and `--offline`, then it exits non-zero
       naming that run and reports `API requests: 0`.
-- [ ] The task is documented in `tasks/README.md`, is reachable from
+- [x] The task is documented in `tasks/README.md`, is reachable from
       neither `check`, `default` nor any workflow, and `mise run` exits 0.
 
 ## Open Questions

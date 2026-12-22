@@ -1307,9 +1307,8 @@ itself, so it is compared with the baseline count.
 - [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
 - [x] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
-      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
-      as it does on trunk, and `npm audit fix` breaks the docs build.
+- [x] `mise run` exits 0. (Exited 0 on 2026-12-22, in 700.6 s, once
+      the stack was rebased onto the `main` holding the parse5 fix.)
 
 #### Manual Verification
 
@@ -1475,9 +1474,8 @@ fallen, any entry is malformed or any run was not read (D11).
 - [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
 - [x] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
-      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
-      as it does on trunk, and `npm audit fix` breaks the docs build.
+- [x] `mise run` exits 0. (Exited 0 on 2026-12-22, in 700.6 s, once
+      the stack was rebased onto the `main` holding the parse5 fix.)
 
 #### Manual Verification
 
@@ -1571,9 +1569,8 @@ None`. `coverage_document_text(document) -> str` is
 - [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
 - [x] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
-      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
-      as it does on trunk.
+- [x] `mise run` exits 0. (Exited 0 on 2026-12-22, in 700.6 s, once
+      the stack was rebased onto the `main` holding the parse5 fix.)
 
 #### Manual Verification
 
@@ -1849,12 +1846,10 @@ run = "invoke measure.check-coverage"
 - [x] `mise run test:unit:tasks --filter "baseline_coverage or test_mise or test_workflows or MeasureNamespaceDocs or CheckCoverageTask or test_experiment_ledger"`
       passes, having failed first.
 - [x] `mise run check` exits 0.
-- [ ] `mise run` exits 0.
-      (Every other dependency of `default` passes, run together in one
-      `mise run` on 2026-12-22 and exiting 0; `docs:audit:check` fails
-      only on the parse5 advisory GHSA-wp8c-jm64-5g84, which PP-1053's
-      PR #323 resolves. Re-verify the bare `mise run` once PR #323 has
-      merged and this stack is rebased onto it.)
+- [x] `mise run` exits 0.
+      (The bare `mise run` exited 0 on 2026-12-22, in 700.6 s, with the
+      stack rebased onto PP-1051's branch, which holds the `main` with
+      PP-1053's parse5 fix. No test failed and no file changed.)
 - [x] `uv run invoke --help measure.check-coverage` lists every flag.
 
 #### Manual Verification
