@@ -405,6 +405,18 @@ class TestLanesARecordCannotVouchFor:
         ):
             _refusal_of(repeated)
 
+    def test_a_source_leg_whose_count_differs_from_its_runners_is_refused(
+        self,
+    ):
+        miscounted = lane(UNIT, "a", "b").model_copy(
+            update={"runner_reported_run": Reported(value=3)}
+        )
+
+        with pytest.raises(
+            LaneCountMismatchError, match=r"counts 2 tests, its runner 3"
+        ):
+            _refusal_of(miscounted)
+
     def test_a_job_that_ran_with_no_lanes_reported_is_refused_naming_it(
         self,
     ):
