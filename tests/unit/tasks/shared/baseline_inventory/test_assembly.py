@@ -772,6 +772,29 @@ class TestTheIndexShowsTheRecordedChoices:
             ),
         ]
 
+    def test_a_summary_with_a_line_break_is_shown_on_one_line(self, tmp_path):
+        choices = scenario_choices(
+            contract_fixes=[
+                {
+                    "commit": "c" * 40,
+                    "caused_by": LEFT_OUT_RUN,
+                    "summary": "print the labels\nbefore the first task",
+                }
+            ]
+        )
+
+        document = index_document(
+            assemble(inventory_inputs(tmp_path, choices, scenario_runs()))
+        )
+
+        assert _table(document, "### Contract fixes") == [
+            (
+                _code("c" * 40),
+                LEFT_OUT_RUN,
+                "print%20the%20labels%0Abefore%20the%20first%20task",
+            ),
+        ]
+
     def test_the_contract_bugs_are_shown(self, document):
         summary = "the runner summary counts a rerun twice"
 
