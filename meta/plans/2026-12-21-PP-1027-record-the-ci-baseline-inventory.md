@@ -3576,7 +3576,7 @@ alike. Commit: "Record the baseline inventory's size in format 2".
 
 - [x] After step 1, `mise run` exits 0 on the merge with `main`, and
       `jj log -r 'conflicts() & ::@'` prints nothing.
-- [ ] After step 2, `mise run test:unit:tasks --filter format_1_references`
+- [x] After step 2, `mise run test:unit:tasks --filter format_1_references`
       passes on format 1, and both tests ran (neither skipped).
 - [ ] `mise run test:unit:tasks --filter "baseline_inventory or baseline_coverage or MeasureNamespaceDocs"`
       passes after steps 3 and 4. The two format 1 reference pins pass,
@@ -4867,7 +4867,7 @@ one.
   guarded the stored copies, go.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
   `def references(self) -> tuple[SourcedReference, ...]:` (planned)
-- **Pinned by** (planned):
+- **Pinned by**:
   - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_fixtures_references_are_its_format_1_references`
   - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_committed_inventorys_references_are_its_format_1_references`
 
@@ -5006,3 +5006,22 @@ one.
 - **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
   `[index]` `2` (planned)
 - **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
+
+### D69: Capture PP-1049's format 1 answers in the session's scratch directory
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: write them to `$SCRATCH`, beside the sealed copies
+  root, as the plan's commands do.
+- **Why**: the implementation was limited to the workspace and
+  read-only use of the copies root. The captures,
+  `coverage-format-1.txt`, `coverage-format-1.json` and
+  `index-format-1.md`, and their format 2 counterparts, went to a
+  temporary directory of the implementing session instead. Each run
+  printed `API requests: 0`, with every HTTP proxy pointed at a closed
+  port and a dummy `GH_TOKEN`.
+- **Cost**: the captures do not outlive the session; the comparison's
+  result is recorded in this plan and in the commit that changed the
+  format.
+- **Enforced at**: nothing in the repository; the capture commands
+- **Pinned by**: nothing
