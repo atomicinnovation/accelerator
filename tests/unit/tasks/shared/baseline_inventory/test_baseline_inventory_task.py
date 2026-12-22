@@ -307,6 +307,28 @@ class TestRegeneration:
             refusal.message
         )
 
+    def test_it_writes_to_the_measurements_directory_by_default(
+        self, transport, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        roots: list[Path] = []
+
+        def ancestry_of(root):
+            roots.append(root)
+            return _NoCommits()
+
+        monkeypatch.setattr(
+            baseline_inventory_wiring, "live_ancestry", ancestry_of
+        )
+
+        baseline_inventory_task(
+            Context(), copies=str(COPIES), choices=str(CHOICES)
+        )
+
+        assert roots == [tmp_path]
+        assert (tmp_path / MEASUREMENTS_RELATIVE / INVENTORY_FILE_NAME).exists()
+        assert (tmp_path / MEASUREMENTS_RELATIVE / INDEX_FILE_NAME).exists()
+
     def test_its_flags_are_parsed(self):
         context = ParserContext(
             name="measure.baseline-inventory",
