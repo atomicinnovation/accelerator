@@ -38,6 +38,7 @@ LANES_REMOVED: Final = "Lanes removed from a pipeline"
 CHECKS_REMOVED: Final = "Baseline checks removed"
 CHECKS_MOVED: Final = "Baseline checks moved"
 FIELD_MISSING: Final = "field missing"
+OUTSIDE_THE_FIELDS: Final = "text outside its fields"
 
 _GATE_CHANGES: Final = "\n## Gate changes\n"
 _NEXT_SECTION: Final = "\n## "
@@ -381,43 +382,56 @@ class _FieldLines:
     items: list[_ItemLines]
 
 
-def _fields_of(body: str) -> dict[str, _FieldLines]:
-    fields: dict[str, _FieldLines] = {}
+@dataclass(slots=True)
+class _EntryLines:
+    fields: dict[str, _FieldLines]
+    outside: list[str]
+
+
+def _is_unindented(line: str) -> bool:
+    return not line[:1].isspace()
+
+
+def _lines_of(body: str) -> _EntryLines:
+    entry = _EntryLines({}, [])
     current: _FieldLines | None = None
+    after_blank = False
     for line in body.splitlines():
         if starts := _FIELD_LINE.match(line):
-            current = fields.setdefault(
+            current = entry.fields.setdefault(
                 starts["name"], _FieldLines(starts["text"].strip(), [])
             )
+            after_blank = False
         elif line.startswith(_TOP_LEVEL_BULLET):
             current = None
-        elif current is None or not line.strip():
+        elif not line.strip():
+            after_blank = True
+        elif entry.fields and after_blank and _is_unindented(line):
+            entry.outside.append(line.strip())
+            current = None
+        elif current is None:
             continue
         elif item := _ITEM_LINE.match(line):
-            current.items.append(_ItemLines(item["item"]))
+            current.items.append(_ItemLines(item["item"].strip()))
         elif current.items:
             current.items[-1].continued = True
         else:
             current.text = f"{current.text} {line.strip()}".strip()
-    return fields
+    return entry
 
 
 def _shape_problem(lines: _FieldLines) -> str | None:
+    if lines.text == _NONE and lines.items:
+        return "it holds both none and items; remove none, or the items"
     if lines.text == _NONE:
+        return None
+    if lines.items and lines.text:
         return (
-            "it holds both none and items; remove none, or the items"
-            if lines.items
-            else None
+            f"it holds {lines.text!r} after its colon as well as items; "
+            f"leave nothing after the colon when the field has items"
         )
     if lines.items:
-        return (
-            None
-            if not lines.text
-            else (
-                f"it holds {lines.text!r} after its colon as well as items; "
-                f"leave nothing after the colon when the field has items"
-            )
-        )
+        return None
     held = f"{lines.text!r}" if lines.text else "nothing"
     return (
         f"it holds {held}, which is neither items nor none; give one item a "
@@ -470,6 +484,13 @@ class _EntryReading:
             self._malformed(name, f"`{lines.text}`: {error}")
             return None
 
+    def report_outside(self, text: str) -> None:
+        self._malformed(
+            OUTSIDE_THE_FIELDS,
+            f"`{text}` follows the entry's fields; move it above the first "
+            f"field, or remove it",
+        )
+
     def _malformed(self, name: str, problem: str) -> None:
         self.malformed.append(MalformedEntry(self.entry, name, problem))
 
@@ -477,9 +498,12 @@ class _EntryReading:
 def _gate_change(
     entry: str, body: str, baseline: _Baseline, malformed: list[MalformedEntry]
 ) -> GateChange:
-    reading = _EntryReading(entry, _fields_of(body), baseline, malformed)
+    lines = _lines_of(body)
+    reading = _EntryReading(entry, lines.fields, baseline, malformed)
     reading.require(GATE)
     reading.require(REPLACED_BY)
+    for text in lines.outside:
+        reading.report_outside(text)
     return GateChange(
         entry=entry,
         reference_removals=reading.items(

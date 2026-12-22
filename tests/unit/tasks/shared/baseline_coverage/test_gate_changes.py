@@ -326,7 +326,13 @@ MALFORMED = {
     "a lane with no operating system": (
         LANES_REMOVED,
         [f"{TASKS} on every run everywhere"],
-        "<leaf>|<os>",
+        f"'{TASKS}' is no lane; write it as <leaf>|<os>",
+        True,
+    ),
+    "a lane removal with no on": (
+        LANES_REMOVED,
+        [f"{TASKS}|macos every run everywhere"],
+        "write it as <leaf>|<os> on every run or on some runs",
         True,
     ),
     "a lane whose leaf is not as escaped_field writes it": (
@@ -477,6 +483,55 @@ def test_an_item_continued_onto_a_second_line_is_not_applied():
     assert f"`{UBUNTU_ONE} in`" in malformed.problem
     (change,) = result.gate_changes
     assert change.reference_removals == ()
+
+
+def test_an_item_with_trailing_spaces_applies_as_written_without_them():
+    result = parsed(
+        entry(
+            "gate-a: trailing spaces",
+            {
+                REFERENCES_REMOVED: [
+                    f"{UBUNTU_ONE} in pull request ",
+                    f"{MACOS_ONE} everywhere  ",
+                ]
+            },
+        )
+    )
+
+    assert result.malformed == ()
+    (change,) = result.gate_changes
+    assert change.reference_removals == (
+        ReferenceRemoval(
+            reference(UBUNTU_ONE), frozenset({PR}), "gate-a: trailing spaces"
+        ),
+        ReferenceRemoval(reference(MACOS_ONE), BOTH, "gate-a: trailing spaces"),
+    )
+
+
+_MOVE = f"{LINT_EXAMPLE} to {RUNTIME_PIN_GUARD} on ubuntu"
+
+
+@pytest.mark.parametrize("last_field", [[_MOVE], "none"], ids=["items", "none"])
+@pytest.mark.parametrize(
+    "text", ["Moved because the schedule is enough.", "### Notes"]
+)
+def test_text_after_an_entrys_fields_is_reported_as_outside_them(
+    last_field, text
+):
+    heading = "gate-a: with a note"
+    result = parsed(entry(heading, {CHECKS_MOVED: last_field}) + f"\n{text}\n")
+
+    assert result.malformed == (
+        MalformedEntry(
+            heading,
+            "text outside its fields",
+            f"`{text}` follows the entry's fields; move it above the first "
+            f"field, or remove it",
+        ),
+    )
+    (change,) = result.gate_changes
+    moves = [] if last_field == "none" else [check_key(LINT_EXAMPLE)]
+    assert [move.check for move in change.check_moves] == moves
 
 
 def test_everywhere_for_a_check_is_every_place_it_ran_at_the_baseline():
