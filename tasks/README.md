@@ -1245,22 +1245,53 @@ reports `API requests: 0`. Both files are written to `--output` (default
 `meta/measurements/`). With `--check` it writes nothing, and exits 1
 naming the first file that is missing or differs from what it would write.
 
+The recorded choices are written by hand, and
+`tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
+example. `the_set` lists the runs the inventory is built from, each as
+`<run-id>/<attempt>`; `runs_left_out` lists each run left out with the
+`window_rule` that left it out; `runtime_pin_guard_run` names the
+`runtime-pin-guard.yml` run. The rest records what the operator checked:
+the `cut_off` and `first_improvement_merge`, the `children_checked`, every
+`api_reads` request made while choosing the runs, the
+`pull_request_evidence` that each pull-request run's pull request merged,
+the `contract_fixes` and `contract_bugs` found, the `overlaps` with other
+runs, and the `ancestry` of each run against the named `ancestry_markers`.
+
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
 copies, their recorded choices, the expected files and
 `format-digests.toml`. A unit test regenerates the expected files from it
-byte for byte. To refresh them, rerun the task with `--copies` and
-`--choices` pointing at the fixture and `--output` at its `expected/`. The
-copies are written by `inventory_fixture.py` beside the test, which
-names the command that rewrites them. A change to the JSON's shape bumps
-`INVENTORY_FORMAT_VERSION`, and so also changes the index, whose header
-prints it; a change to the index alone bumps `INDEX_FORMAT_VERSION`. Each
-bump adds its entry to `format-digests.toml`.
+byte for byte. The copies are written by `inventory_fixture.py` beside the
+test. To refresh the fixture, rewrite the copies, then regenerate the
+expected files from them, in that order:
+
+```bash
+uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
+mise run measure:baseline-inventory -- \
+  --copies tests/unit/tasks/fixtures/baseline-inventory/copies \
+  --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json \
+  --output tests/unit/tasks/fixtures/baseline-inventory/expected
+```
+
+`format-digests.toml` pins each released format by a digest that depends
+on the format alone, never on the fixture's data. The inventory's digest is
+the SHA-256 of `BaselineInventory.model_json_schema()`, serialised with
+sorted keys. The index's digest is the SHA-256 of the index
+`index_format_probe.py` renders from the synthetic runs of the assembly
+tests. A refresh of the fixture's copies or choices therefore changes
+neither. When a digest test fails, the format changed: bump
+`INVENTORY_FORMAT_VERSION` for a change to the JSON's shape, which also
+changes the index, whose header prints it, or `INDEX_FORMAT_VERSION` for a
+change to the index alone, and add the new version's digest, which the
+failure prints, to `format-digests.toml`. Never edit the digest of a
+version that has been merged. A change to the assembly tests' synthetic
+runs that changes the probe's index, with no change to how the index
+renders, re-pins the current index digest instead.
 
 The record-building code in `tasks/shared/ci_timing/` can change what a
 copy reads as. So after a change to `tasks/shared/ci_timing/`, whoever holds
-the baseline copies (the operator, or PP-1029) reruns the task with
-`--check` to confirm the committed inventory still regenerates.
+the baseline copies reruns the task with `--check` to confirm the committed
+inventory still regenerates.
 
 ### The eval namespace
 

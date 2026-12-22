@@ -10,6 +10,7 @@ from invoke import Context, Exit
 from invoke.parser import Parser, ParserContext
 
 import tasks.measure as measure_module
+import tasks.shared.baseline_inventory.index_document as index_document_module
 from tasks.measure import baseline_inventory as baseline_inventory_task
 from tasks.shared.baseline_inventory import wiring as baseline_inventory_wiring
 from tasks.shared.baseline_inventory.choices import (
@@ -56,6 +57,9 @@ from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
 from tests.unit.tasks.shared.baseline_inventory.check_runs import (
     GUARD_FILE,
     OPEN_ISSUES_CONDITION,
+)
+from tests.unit.tasks.shared.baseline_inventory.index_format_probe import (
+    index_format_probe,
 )
 from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     BASELINE_MAIN_RUN,
@@ -331,6 +335,10 @@ def _digest(content: bytes) -> str:
     return f"sha256:{hashlib.sha256(content).hexdigest()}"
 
 
+def _index_format_digest(root: Path) -> str:
+    return _digest(index_format_probe(root).encode())
+
+
 class TestTheFormatDigests:
     @pytest.fixture(scope="class")
     def digests(self) -> dict:
@@ -348,10 +356,50 @@ class TestTheFormatDigests:
             schema.encode()
         )
 
-    def test_the_index_format_is_the_expected_indexs_digest(self, digests):
-        index = (EXPECTED / INDEX_FILE_NAME).read_bytes()
+    def test_the_index_format_is_its_probes_digest(self, digests, tmp_path):
+        pinned = digests["index"][str(INDEX_FORMAT_VERSION)]
+        probed = _index_format_digest(tmp_path)
 
-        assert digests["index"][str(INDEX_FORMAT_VERSION)] == _digest(index)
+        assert pinned == probed, (
+            f"the index renders differently, as {probed}: bump "
+            f"INDEX_FORMAT_VERSION and add its digest to {FORMAT_DIGESTS}, "
+            f"as tasks/README.md's Baseline inventory section says"
+        )
+
+    def test_a_fixture_data_change_leaves_the_index_format_as_it_was(
+        self, transport, absent_commits, digests, tmp_path
+    ):
+        copies = _copies_with(
+            tmp_path / "copies",
+            replace(_older_main_run(), head_sha="f" * 40),
+        )
+
+        _regenerate(tmp_path / "output", copies=copies)
+
+        assert (tmp_path / "output" / INDEX_FILE_NAME).read_bytes() != (
+            EXPECTED / INDEX_FILE_NAME
+        ).read_bytes()
+        assert (
+            _index_format_digest(tmp_path / "probe")
+            == (digests["index"][str(INDEX_FORMAT_VERSION)])
+        )
+
+    def test_a_change_to_how_the_index_renders_changes_its_format(
+        self, digests, monkeypatch, tmp_path
+    ):
+        heading = index_document_module._Document.heading
+        monkeypatch.setattr(
+            index_document_module._Document,
+            "heading",
+            lambda document, level, text: heading(
+                document, level, text.upper()
+            ),
+        )
+
+        assert (
+            _index_format_digest(tmp_path)
+            != (digests["index"][str(INDEX_FORMAT_VERSION)])
+        )
 
 
 class TestCheck:
