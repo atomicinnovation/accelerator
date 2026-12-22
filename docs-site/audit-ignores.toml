@@ -1,4 +1,6 @@
 # Advisories `mise run docs:audit:check` tolerates. Each reason carries a
 # `review-by: YYYY-MM-DD`; past that date the ignore stops suppressing and the
 # check fails until the entry is re-checked upstream, then removed or re-dated.
+# An entry looks like:
+#   { id = "GHSA-xxxx-xxxx-xxxx", reason = "Why. review-by: YYYY-MM-DD" }
 ignore = []
