@@ -204,7 +204,6 @@ def _lines(document: CoverageDocument) -> Iterator[str]:
         document.checks_not_run_at_baseline,
         _not_run,
     )
-    yield _verdict(document.holds, document.losses)
     if (mapping := document.mapping) is not None:
         yield "Mapping:"
         yield "  References:"
@@ -213,6 +212,7 @@ def _lines(document: CoverageDocument) -> Iterator[str]:
         yield "  Checks:"
         for check in mapping.checks:
             yield from _check_mapping(check)
+    yield _verdict(document.holds, document.losses)
 
 
 def coverage_report(

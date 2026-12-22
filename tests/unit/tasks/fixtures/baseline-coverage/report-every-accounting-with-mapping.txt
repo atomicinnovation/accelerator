@@ -24,7 +24,6 @@ Fallen lane counts: none
 Checks not run at the baseline:
   ubuntu|task|deploy:check
     in push to main, job Check: its if: condition was not met (if: false)
-Coverage: lost (missing references 1, missing checks 1, fallen lane counts 0, malformed entries 0, runs not read 0)
 Mapping:
   References:
     test:unit:tasks|macos|tests/test_a.py::test_a: replaced by a gate change
@@ -57,3 +56,4 @@ Mapping:
     ubuntu|task|package:check: missing
       not found on ubuntu in a counted run of pull request
       not found on ubuntu in a counted run of push to main
+Coverage: lost (missing references 1, missing checks 1, fallen lane counts 0, malformed entries 0, runs not read 0)

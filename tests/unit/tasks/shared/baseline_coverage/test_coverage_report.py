@@ -23,7 +23,7 @@ def test_the_report_lists_every_finding_by_section():
     assert report == _golden("report-every-finding.txt")
 
 
-def test_the_mapping_follows_the_report_and_shows_every_accounting():
+def test_the_mapping_comes_before_the_verdict_and_shows_every_accounting():
     report = coverage_report(
         coverage_with_every_accounting(), SOURCES, mapping=True
     )
