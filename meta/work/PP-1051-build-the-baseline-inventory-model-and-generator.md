@@ -7,7 +7,7 @@ title: "Build the baseline inventory model and generator"
 date: "2026-12-21T10:09:21+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -23,7 +23,7 @@ schema_version: 1
 # PP-1051: Build the baseline inventory model and generator
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -369,7 +369,7 @@ of every inventory the task writes; PP-1027 checks the real one.
       running in `runtime-pin-guard.yml`; and every job or step of the
       workflow that run did not execute is listed as not run with the
       reason.
-- [ ] Given the inventory's runs, then for each pipeline it reports, per
+- [x] Given the inventory's runs, then for each pipeline it reports, per
       stratum, the median, minimum and maximum of every job's queue and
       execution time and every task's `Finished in` time and third-party
       crate count, and under the macOS 3-CPU heading the critical path, with
@@ -479,7 +479,7 @@ of every inventory the task writes; PP-1027 checks the real one.
       timing", with its inputs, that it runs offline, and that after a
       change to `tasks/shared/ci_timing/` whoever holds the copies reruns
       it to confirm the committed inventory still regenerates.
-- [ ] Against `main`, the change touches only: the new task and its
+- [x] Against `main`, the change touches only: the new task and its
       registration, `tasks/measure.py` and `mise.toml`; the inventory
       generator under `tasks/shared/baseline_inventory/`; the shared
       inventory module `tasks/shared/ci_timing/baseline_inventory.py`;
