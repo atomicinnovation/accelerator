@@ -452,8 +452,12 @@ def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
     from tests.unit.tasks.ci_experiment.jj_experiment import (
         a_top_up_also_named_on_git,
     )
+    from tests.unit.tasks.shared.build_measurement.repositories import (
+        isolate,
+    )
 
-    topped_up = a_top_up_also_named_on_git(tmp_path, monkeypatch)
+    isolate(monkeypatch, tmp_path)
+    topped_up = a_top_up_also_named_on_git(tmp_path)
     ports = topped_up.ports()
 
     lines = runs_with(

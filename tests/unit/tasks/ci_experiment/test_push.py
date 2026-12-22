@@ -52,6 +52,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     candidate_pipeline,
     generated_workflow,
 )
+from tests.unit.tasks.shared.build_measurement.repositories import isolate
 
 SLUG = "aa-check-cli"
 FIRST_PUSH = ExperimentRequest(
@@ -1004,7 +1005,8 @@ def test_landed_repetitions_follow_each_attempts_run(world):
 def test_a_top_up_also_named_on_git_is_counted_once_in_planning(
     tmp_path, monkeypatch
 ):
-    topped_up = a_top_up_also_named_on_git(tmp_path, monkeypatch)
+    isolate(monkeypatch, tmp_path)
+    topped_up = a_top_up_also_named_on_git(tmp_path)
 
     outcome = push_experiment(
         ExperimentRequest(

@@ -2,9 +2,7 @@ import dataclasses
 import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import override
-
-import pytest
+from typing import Self, override
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.github_repository import GitHubRepository
@@ -13,6 +11,7 @@ from tasks.ci_experiment.push import ExperimentPorts
 from tasks.ci_experiment.vcs import AttemptCommit, JjExperimentRepository
 from tests.unit.tasks.ci_experiment.push_world import (
     GITHUB_REPOSITORY,
+    PIPELINE_PATH,
     World,
     candidate_pipeline,
     experiment_base_files,
@@ -21,10 +20,8 @@ from tests.unit.tasks.ci_experiment.push_world import (
 )
 from tests.unit.tasks.shared.build_measurement.repositories import (
     JjRepository,
-    isolate,
 )
 
-PIPELINE = ".github/workflows/main.yml"
 GATE = "tasks/ci_experiment/gate.py"
 SLUG = "aa-check"
 
@@ -73,7 +70,7 @@ def run(argv: list[str], cwd: Path) -> str:
 
 
 TOY_BASE_FILES = {
-    PIPELINE: "jobs: {}\n",
+    PIPELINE_PATH: "jobs: {}\n",
     GATE: "gate = 1\n",
     "src/code.txt": "original\n",
 }
@@ -84,6 +81,18 @@ TOY_CANDIDATE_FILES = {"src/code.txt": "changed\n"}
 class BookmarksOn:
     local: frozenset[str]
     remote: frozenset[str]
+
+    @classmethod
+    def only_remote(cls, branch: ExperimentBranch, *remotes: str) -> Self:
+        return cls(
+            local=frozenset(),
+            remote=frozenset(f"{branch.name}@{remote}" for remote in remotes),
+        )
+
+    def __or__(self, other: Self) -> Self:
+        return type(self)(
+            local=self.local | other.local, remote=self.remote | other.remote
+        )
 
 
 _BOOKMARKS_ON_A_COMMIT = (
@@ -148,6 +157,14 @@ class Experiment:
 
     def branch(self, arm: Arm, attempt: int) -> ExperimentBranch:
         return ExperimentBranch(self.slug, arm, attempt)
+
+    def push_top_up(self, reps: tuple[int, int]) -> tuple[str, str]:
+        self.repository.push_attempts([self.attempt(Arm.CANDIDATE)])
+        first = self.remote_commit(self.branch(Arm.CANDIDATE, 1))
+        self.repository.push_attempts(
+            [self.attempt(Arm.CANDIDATE, attempt=2, reps=reps, tree_from=first)]
+        )
+        return first, self.remote_commit(self.branch(Arm.CANDIDATE, 2))
 
     def remote_commit(self, branch: ExperimentBranch) -> str:
         return run(
@@ -226,17 +243,10 @@ class ToppedUpArm:
         return self.experiment.bookmarks_on(self.top_up)
 
     def top_up_named_on_origin_and_git(self) -> BookmarksOn:
-        name = self.branch(2).name
-        return BookmarksOn(
-            local=frozenset(),
-            remote=frozenset({f"{name}@git", f"{name}@origin"}),
-        )
+        return BookmarksOn.only_remote(self.branch(2), "git", "origin")
 
 
-def a_top_up_also_named_on_git(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> ToppedUpArm:
-    isolate(monkeypatch, tmp_path)
+def a_top_up_also_named_on_git(tmp_path: Path) -> ToppedUpArm:
     experiment = Experiment(
         tmp_path,
         base_files=experiment_base_files(),
@@ -246,16 +256,7 @@ def a_top_up_also_named_on_git(
             branch, first, last, pipeline=candidate_pipeline()
         ),
     )
-    experiment.repository.push_attempts([experiment.attempt(Arm.CANDIDATE)])
-    first = experiment.remote_commit(experiment.branch(Arm.CANDIDATE, 1))
-    experiment.repository.push_attempts(
-        [
-            experiment.attempt(
-                Arm.CANDIDATE, attempt=2, reps=(6, 6), tree_from=first
-            )
-        ]
-    )
-    top_up = experiment.remote_commit(experiment.branch(Arm.CANDIDATE, 2))
+    first, top_up = experiment.push_top_up(reps=(6, 6))
     world = World(tmp_path)
     topped_up = ToppedUpArm(experiment, world, top_up)
     experiment.leave_on_git(top_up, topped_up.branch(2))
