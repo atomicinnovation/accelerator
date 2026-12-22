@@ -6,6 +6,7 @@ from typing import Self
 
 from .branches import Arm, ExperimentBranch
 from .design import CachePolicy, ExperimentSettings
+from .refusals import ChangeRequiredError
 from .run_plan import ExperimentRunPlan, RepetitionRange
 from .runs import AttemptRun, AttemptRunState
 
@@ -16,6 +17,11 @@ _TRAILERS = {
     "Experiment-Baseline": "baseline",
     "Experiment-Candidate": "candidate",
 }
+
+
+class RepeatedAttemptError(ChangeRequiredError):
+    def __init__(self, branch: ExperimentBranch) -> None:
+        super().__init__(f"the attempt {branch.name} was read more than once")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,6 +73,13 @@ class PushedAttempt:
 @dataclasses.dataclass(frozen=True)
 class PushedAttempts:
     attempts: tuple[PushedAttempt, ...]
+
+    def __post_init__(self) -> None:
+        read: set[ExperimentBranch] = set()
+        for attempt in self.attempts:
+            if attempt.branch in read:
+                raise RepeatedAttemptError(attempt.branch)
+            read.add(attempt.branch)
 
 
 @unique
