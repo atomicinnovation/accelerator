@@ -74,6 +74,11 @@ EXAMPLE = (
 )
 
 UBUNTU = OperatingSystem.UBUNTU
+_ESCAPING_RULE = (
+    "each field with every %, |, whitespace character and character of "
+    "Unicode 3.2's C categories, and no other, percent-encoded as its "
+    "UTF-8 bytes in uppercase hex"
+)
 MACOS = OperatingSystem.MACOS
 
 ADVERSARIAL_NAMES = (
@@ -178,8 +183,10 @@ class TestTheReferenceTextForm:
         ],
     )
     def test_text_out_of_the_canonical_form_is_refused(self, text):
-        with pytest.raises(UnreadableTestReferenceError, match="; "):
+        with pytest.raises(UnreadableTestReferenceError, match="; ") as refused:
             TestReference.parse(text)
+
+        assert _ESCAPING_RULE in str(refused.value)
 
     def test_a_reference_reads_back_from_a_command_line_argument(self):
         reference = TestReference(
@@ -263,8 +270,10 @@ class TestTheCheckKeyTextForm:
         ],
     )
     def test_malformed_key_text_is_refused(self, text):
-        with pytest.raises(UnreadableCheckKeyError, match="; "):
+        with pytest.raises(UnreadableCheckKeyError, match="; ") as refused:
             CheckKey.parse(text)
+
+        assert _ESCAPING_RULE in str(refused.value)
 
 
 def _step(

@@ -134,9 +134,13 @@ def _fields(text: str) -> list[str]:
     return text.split(_SEPARATOR)
 
 
+_ESCAPING_RULE = (
+    "each field with every %, |, whitespace character and character of "
+    "Unicode 3.2's C categories, and no other, percent-encoded as its "
+    "UTF-8 bytes in uppercase hex"
+)
 _REFERENCE_FORM = (
-    "write it as leaf|os|name or leaf|os|pass label|name, each field "
-    "percent-encoded as escaped_field encodes it"
+    f"write it as leaf|os|name or leaf|os|pass label|name, {_ESCAPING_RULE}"
 )
 
 
@@ -257,8 +261,7 @@ type CheckSubject = Annotated[
 _TASK_KEY = "task"
 _STEP_KEY = "step"
 _CHECK_KEY_FORM = (
-    "write it as os|task|<task> or os|step|<command>, each field "
-    "percent-encoded as escaped_field encodes it"
+    f"write it as os|task|<task> or os|step|<command>, {_ESCAPING_RULE}"
 )
 
 
