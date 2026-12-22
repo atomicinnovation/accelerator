@@ -303,6 +303,30 @@ def test_a_scheduled_run_shows_only_its_completed_jobs_checks():
     }
 
 
+def test_a_pipeline_run_shows_what_its_jobs_that_did_not_complete_ran():
+    shows = _shown(
+        job(
+            "Tests",
+            UBUNTU,
+            lanes=[lane(TASKS, TEST_A)],
+            tasks=["lint:check"],
+            conclusion=JobConclusion.CANCELLED,
+        ),
+        job(
+            "Check",
+            MACOS,
+            tasks=["types:check"],
+            conclusion=NotReportedReason.NO_JOB_LOG,
+        ),
+    )
+
+    assert list(shows.lanes) == [lane_key(TASKS, UBUNTU)]
+    assert shows.checks == {
+        check_key("ubuntu|task|lint:check"): ("Tests",),
+        check_key("macos|task|types:check"): ("Check",),
+    }
+
+
 _FIELDS = ["os_not_reported", "tasks_not_reported", "lanes_not_reported"]
 
 

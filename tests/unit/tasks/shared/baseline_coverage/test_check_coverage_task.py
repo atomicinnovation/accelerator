@@ -212,6 +212,20 @@ class TestCheckCoverageTask:
         assert "Coverage: holds" in outcome.out.splitlines()
         assert outcome.err == "API requests: 0\n"
 
+    def test_with_no_checkout_named_the_working_repositorys_history_is_read(
+        self, saved, capsys, monkeypatch
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", saved.history.checkout)
+        arguments = _arguments(saved)
+        del arguments["checkout"]
+
+        try:
+            check_coverage_task(Context(), run=list(BASELINE_SET), **arguments)
+        except Exit as failure:
+            pytest.fail(f"exited {failure.code}: {capsys.readouterr().out}")
+
+        assert "Coverage: holds" in capsys.readouterr().out.splitlines()
+
     def test_coverage_holds_through_every_kind_of_accounting(
         self, saved, capsys
     ):
