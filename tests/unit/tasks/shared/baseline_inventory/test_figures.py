@@ -613,6 +613,32 @@ class TestTheCriticalPathSection:
         assert section.wall is None
         assert section.walls_not_reported == ()
 
+    def test_a_path_crossing_a_macos_job_off_3_cpus_is_in_its_own_section(
+        self,
+    ):
+        on_3_cpus, *others = _pull_request_runs()
+        off_3_cpus = on_3_cpus.model_copy(
+            update={
+                "jobs": tuple(
+                    job.model_copy(update={"cpu_count": Reported(value=5)})
+                    if job.name == UNIT_MACOS
+                    else job
+                    for job in on_3_cpus.jobs
+                )
+            }
+        )
+
+        section = pipeline_figures(
+            Pipeline.PULL_REQUEST, [off_3_cpus, *others]
+        ).critical_path
+
+        assert [path.run for path in section.paths] == ["2/1", "3/1", "4/1"]
+        assert section.execution == _spread(500, 400, 600, 3)
+        assert section.wall == _spread(700, 600, 800, 2)
+        assert [
+            entry.run for entry in off_three_cpu_sections([off_3_cpus])[5]
+        ] == ["1/1"]
+
     def test_ubuntu_path_jobs_still_count_in_the_ubuntu_stratum(
         self, pull_request_figures
     ):

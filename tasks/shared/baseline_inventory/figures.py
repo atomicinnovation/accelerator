@@ -189,7 +189,25 @@ def _wall(critical_path: RunCriticalPath) -> Reading[float] | None:
             return None
 
 
-def _critical_path_section(runs: Sequence[CiRunRecord]) -> CriticalPathSection:
+def _crosses_a_macos_job_off_3_cpus(run: CiRunRecord) -> bool:
+    if not isinstance(run.critical_path.path, Reported):
+        return False
+    on_the_path = set(run.critical_path.path.value.jobs)
+    return any(
+        job.name in on_the_path
+        and _MACOS_ON_3_CPUS.holds(job)
+        and isinstance(job.cpu_count, Reported)
+        and job.cpu_count.value != _THREE_CPUS
+        for job in run.jobs
+    )
+
+
+def _critical_path_section(
+    pipeline_runs: Sequence[CiRunRecord],
+) -> CriticalPathSection:
+    runs = [
+        run for run in pipeline_runs if not _crosses_a_macos_job_off_3_cpus(run)
+    ]
     paths = [
         run.critical_path.path.value
         for run in runs
