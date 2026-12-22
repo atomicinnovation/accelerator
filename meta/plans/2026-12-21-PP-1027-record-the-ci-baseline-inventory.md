@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T01:58:00+00:00"
+last_updated: "2026-12-22T02:01:13+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -109,9 +109,9 @@ this plan does two kinds of work:
 - The generator refuses, with a named error, any recorded choices
   document or copies root that breaks a rule this plan lists under
   "Checks the generator makes".
-- The copies root is read-only on disk and has a `SHA256SUMS`. A dated
-  archive of it is kept in a second location. PP-1029's work item names
-  the root in its scope.
+- The copies root is read-only on disk and has a `SHA256SUMS`. The
+  operator's Time Machine backups hold a second copy of it. PP-1029's
+  work item names the root in its scope.
 - `mise run` exits 0.
 
 ### Key Discoveries
@@ -183,7 +183,7 @@ this plan does two kinds of work:
   output the generator checks (Decision Log D6).
 - PP-1049's check, or editing PP-1049's work item here. Its updates are
   in its own branch.
-- Preserving copies beyond the operator's machine and its archive.
+- Preserving copies beyond the operator's machine and its backups.
   PP-1029 does that.
 - Fixing the `--record` help text of `measure:ci-run`
   (`tasks/measure.py:3966-3970`). It is a follow-up (Decision Log D12).
@@ -245,7 +245,6 @@ $BASELINE/evidence-SHA256SUMS                 # PP-1050's SHA256SUMS, copied
 $BASELINE/scratch/                            # records and last outputs; never read by the generator
 $BASELINE/scratch/rehearsal/                  # the Phase 2 rehearsal: stub gh and mise, answers, rehearse.sh
 $BASELINE/pp-1014-baseline.sh                 # the operator script below
-$ARCHIVE/pp-1014-baseline-<UTC stamp>.tar     # a second copy, on another disk
 ```
 
 The evidence layout's relative paths, and the `request` text each read
@@ -529,7 +528,6 @@ export COPIES=$BASELINE/copies
 export READ_LOG=$COPIES/reads/api-reads.jsonl
 export SCRATCH=$BASELINE/scratch
 export WORKSPACE=${WORKSPACE:?set WORKSPACE to the PP-1027 workspace}
-export ARCHIVE=${ARCHIVE:?set ARCHIVE to a directory on another disk}
 readonly EVIDENCE=${EVIDENCE:-$HOME/.local/share/accelerator/ci-copies}
 readonly EVIDENCE_RUNS="50686327383 50708091811 50710528049 50716900970"
 readonly EVIDENCE_SUMS_DIGEST=ddf30127ccb0fec93a89487ff2e2381ac4313ec2c47a8c1f0b7258c62c300a45
@@ -727,12 +725,11 @@ writable, so a read is never spent on a file that cannot be saved.
 ```bash
 export BASELINE=$HOME/.local/share/accelerator/pp-1014-baseline
 export WORKSPACE=<absolute path of the PP-1027 workspace>
-export ARCHIVE=<directory on another disk>
 bash "$BASELINE/pp-1014-baseline.sh" gather_evidence
 ```
 
 Before `gather_evidence`, rehearse the script once against a scratch
-`BASELINE`, `WORKSPACE` and `ARCHIVE`, with stub `gh` and `mise`
+`BASELINE` and `WORKSPACE`, with stub `gh` and `mise`
 executables first on `PATH` and a scratch copy of the evidence
 directory. The rehearsal makes no request to GitHub. It walks this
 checklist, one line per `refuse` and per count fallback. For each
@@ -771,8 +768,6 @@ target is absent:
   are saved: refused, nothing read;
 - a read interrupted by `INT` or `TERM`: logged, then refused before
   its save, and `copy_saved_answer` saves its answer;
-- `seal` with an `$ARCHIVE` that cannot be made: refused before
-  anything is sealed;
 - `reopen_run` on an id with nothing saved, and `claim` on a target
   that exists: refused;
 - `seal` with a leftover `attempt-<n>.staging`: refused;
@@ -842,9 +837,8 @@ changes its digest, and the inventory must keep the digests fixed here.
       still read-only.
 
 `gather_evidence` ran on 2026-12-22 with a placeholder `ARCHIVE`, which
-this step never reads. No second disk was mounted. Phase 3 must set
-`ARCHIVE` to a directory on another disk before `seal`, which now
-refuses an `$ARCHIVE` it cannot make or write.
+this step never reads. The script has since stopped asking for
+`ARCHIVE`, and `seal` no longer archives (Decision Log D37).
 
 ---
 
@@ -1050,8 +1044,6 @@ reopen_run() {
 
 seal() {
   local directory leftover
-  mkdir -p "$ARCHIVE" || refuse "$ARCHIVE cannot be made; nothing was sealed"
-  [[ -w $ARCHIVE ]] || refuse "$ARCHIVE is not writable; nothing was sealed"
   shopt -s nullglob
   for directory in "$COPIES"/pull-requests/*/; do
     [[ -e $directory/pull.json && -e $directory/commits.json ]] ||
@@ -1064,8 +1056,6 @@ seal() {
   chmod -R a-w "$COPIES"
   chmod a-w "$BASELINE/SHA256SUMS"
   [[ -z $(find "$COPIES" -perm -u+w -print) ]] || refuse "$COPIES is not read-only"
-  tar -cpf "$ARCHIVE/pp-1014-baseline-$(date -u +%Y%m%dT%H%M%SZ).tar" \
-    -C "$(dirname "$BASELINE")" "$(basename "$BASELINE")"
 }
 
 case ${1:-} in
@@ -1173,8 +1163,7 @@ mistyped id spends no read on a run the choices could never place.
    wait for PP-1051").
 9. **Seal the root.** Run `seal`. It refuses a pull request saved only
    in part. It then writes `$BASELINE/SHA256SUMS`, makes all of
-   `$COPIES` read-only, checks that nothing in it is writable, and
-   archives the whole baseline directory to `$ARCHIVE`.
+   `$COPIES` read-only, and checks that nothing in it is writable.
 
 ### Reopening the root
 
@@ -1192,8 +1181,8 @@ operator works through these steps:
    before its read, that its target can be written.
 4. A refreshed listing slice takes a new name, such as `main-runs-3`.
    The choices' `listing.files` names the slices the generator reads.
-5. Run `seal` again. It rewrites `SHA256SUMS`, makes every directory
-   read-only again, and takes a new archive.
+5. Run `seal` again. It rewrites `SHA256SUMS` and makes every
+   directory read-only again.
 
 ### Success Criteria
 
@@ -1212,7 +1201,6 @@ operator works through these steps:
       prints `true`.
 - [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`.
 - [ ] `find "$COPIES" -perm -u+w` prints nothing.
-- [ ] The latest archive in `$ARCHIVE` lists the same files as `$BASELINE`.
 
 #### Manual Verification
 
@@ -1240,8 +1228,7 @@ fetches it and any other new attempt, saves fresh `main-runs`,
 `all-runs` and `runtime-pin-guard-runs` slices under new names, and
 saves the jobs pages of the contending runs that then meet the horizon.
 After that it fetches the scheduled run. The seal-related boxes stay
-open: no `ARCHIVE` has been chosen, so `seal` has not run and the root
-is unsealed.
+open: `seal` has not run, so the root is unsealed.
 
 ---
 
@@ -2678,8 +2665,8 @@ script's output rather than the rehearsal's.
 #### 4. Preservation
 
 - The copies root stays read-only on the operator's machine, with
-  `$BASELINE/SHA256SUMS` and the archive in `$ARCHIVE`, until PP-1029's
-  baseline part is done.
+  `$BASELINE/SHA256SUMS`, and in the operator's Time Machine backups,
+  until PP-1029's baseline part is done.
 - PP-1029's work item already names the root (Phase 1). Add to it the
   oldest run's date, and so the deadline, and update its `last_updated`
   and `last_updated_by`.
@@ -2709,7 +2696,6 @@ script's output rather than the rehearsal's.
       merge.
 - [ ] A fresh clone of the commit, given `$COPIES` and no network,
       regenerates both files byte for byte.
-- [ ] The latest archive in `$ARCHIVE` matches `$BASELINE/SHA256SUMS`.
 
 ---
 
@@ -3239,17 +3225,15 @@ one.
 ### D30: `seal` checks the archive directory before it seals anything
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D37
 - **Alternatives**: make the archive directory after sealing, as the
   plan's script did.
 - **Why**: once the root and `SHA256SUMS` are read-only, a `seal` that
   then fails on its archive cannot be re-run without `reopen`. Accepted
   from review pass 6.
 - **Cost**: none.
-- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
-  `mkdir -p "$ARCHIVE" || refuse`
-- **Pinned by**: the Phase 2 rehearsal's "seal with an archive that
-  cannot be made is refused before sealing"
+- **Enforced at**: nothing; D37 removed the archive from `seal`
+- **Pinned by**: nothing; D37 removed the rehearsal's archive checks
 
 ### D31: Rehearse the script under macOS's bash 3.2, with stubs that cannot reach GitHub, and keep the rehearsal
 
@@ -3267,7 +3251,7 @@ one.
   with the baseline directory.
 - **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/scratch/rehearsal/rehearse.sh` (outside the repository) —
   `[[ $(command -v gh) == "$HERE/bin/gh" ]]`
-- **Pinned by**: its own 120 checks
+- **Pinned by**: its own 118 checks
 
 ### D32: The script avoids `A && B || C`, so ShellCheck passes with no notes
 
@@ -3339,3 +3323,23 @@ one.
 - **Cost**: a later read whose count falls back to the rate limit, while
   another reader shares the token, may count that reader's requests too.
 
+### D37: `seal` takes no archive; Time Machine holds the second copy
+
+- **Decided in**: implementation (user decision, 2026-12-22)
+- **Status**: active
+- **Supersedes**: D30
+- **Alternatives**: keep `seal`'s archive to a directory on another
+  disk, as the plan chose.
+- **Why**: the operator has no second disk. Time Machine already backs
+  up the copies root: `tmutil isexcluded` shows both
+  `~/.local/share/accelerator/pp-1014-baseline` and
+  `~/.local/share/accelerator/ci-copies` as `[Included]`, and the
+  latest backup, `2026-12-22-004356`, is on the external Time Machine
+  disk; the operator also backs up to a UNAS share. Long-term
+  preservation is PP-1029's. No check of the inventory changes.
+- **Cost**: the second copy is only as recent as the latest backup, and
+  no dated snapshot is taken at the moment of each `seal`.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `[[ -z $(find "$COPIES" -perm -u+w -print) ]] || refuse "$COPIES is not read-only"`
+- **Pinned by**: the Phase 2 rehearsal's "seal succeeds" and "a second
+  seal succeeds"
