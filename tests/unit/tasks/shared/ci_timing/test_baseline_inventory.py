@@ -1012,7 +1012,7 @@ class TestTheInventoryDocument:
     @pytest.mark.parametrize(
         ("old", "new", "field"),
         [
-            ('"format_version": 1', '"format_version": 2', "format_version"),
+            ('"format_version": 1', '"format_version": 0', "format_version"),
             (
                 '"format_version": 1',
                 '"format_version": 1,\n  "colour": "blue"',
@@ -1035,7 +1035,7 @@ class TestTheInventoryDocument:
             ),
         ],
         ids=[
-            "a later version",
+            "an earlier version",
             "an unknown field",
             "a malformed attempt",
             "a symbolic baseline commit",
@@ -1054,6 +1054,20 @@ class TestTheInventoryDocument:
         assert str(EXAMPLE) in str(refused.value)
         assert field in str(refused.value)
         assert "; regenerate the inventory with mise run " in str(refused.value)
+
+    def test_a_later_version_is_refused_as_newer_than_this_checkout(self):
+        text = inventory_text(example_inventory()).replace(
+            '"format_version": 1', '"format_version": 2', 1
+        )
+
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            parse_inventory(text, source=EXAMPLE)
+
+        assert str(refused.value) == (
+            f"{EXAMPLE} is in inventory format 2, newer than format 1, the "
+            f"latest this checkout reads; read it with a checkout that "
+            f"reads format 2"
+        )
 
     def test_a_missing_file_is_refused_naming_its_path(self, tmp_path):
         path = tmp_path / "PP-1014-baseline-inventory.json"

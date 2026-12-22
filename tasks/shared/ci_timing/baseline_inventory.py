@@ -14,6 +14,7 @@ from pydantic import (
     ValidationError,
     model_validator,
 )
+from pydantic_core import ErrorDetails
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
@@ -784,11 +785,28 @@ def inventory_text(inventory: BaselineInventory) -> str:
     return inventory.model_dump_json(indent=2) + "\n"
 
 
+def _is_a_later_format(error: ErrorDetails) -> bool:
+    version = error["input"]
+    return (
+        error["loc"] == ("format_version",)
+        and isinstance(version, int)
+        and not isinstance(version, bool)
+        and version > INVENTORY_FORMAT_VERSION
+    )
+
+
 def parse_inventory(text: str, *, source: Path) -> BaselineInventory:
     try:
         return BaselineInventory.model_validate_json(text)
     except ValidationError as error:
         first = error.errors()[0]
+        if _is_a_later_format(first):
+            raise UnreadableBaselineInventoryError(
+                f"{source} is in inventory format {first['input']}, newer "
+                f"than format {INVENTORY_FORMAT_VERSION}, the latest this "
+                f"checkout reads; read it with a checkout that reads format "
+                f"{first['input']}"
+            ) from error
         location = ".".join(str(part) for part in first["loc"]) or "inventory"
         raise UnreadableBaselineInventoryError(
             f"{source} is not a readable baseline inventory: {location}: "
