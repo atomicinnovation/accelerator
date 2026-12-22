@@ -215,6 +215,11 @@ def parse_choices(text: str, *, source: Path) -> RecordedChoices:
 def read_choices(path: Path) -> RecordedChoices:
     try:
         text = path.read_text()
+    except FileNotFoundError as error:
+        raise UnreadableRecordedChoicesError(
+            f"{path} could not be read: {error.strerror}; record the "
+            f"choices at that path or name their file with --choices"
+        ) from error
     except OSError as error:
         raise UnreadableRecordedChoicesError(
             f"{path} could not be read: {error.strerror}; {_REMEDY}"

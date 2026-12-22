@@ -98,8 +98,14 @@ class TestAnUnreadableDocument:
     def test_a_missing_file_is_refused_naming_it(self, tmp_path):
         path = tmp_path / CHOICES_FILE_NAME
 
-        with pytest.raises(UnreadableRecordedChoicesError, match=str(path)):
+        with pytest.raises(UnreadableRecordedChoicesError) as refused:
             read_choices(path)
+
+        assert str(path) in str(refused.value)
+        assert (
+            "; record the choices at that path or name their file with "
+            "--choices" in str(refused.value)
+        )
 
     def test_the_refusal_names_the_source_and_a_remedy(self):
         with pytest.raises(UnreadableRecordedChoicesError) as refused:
