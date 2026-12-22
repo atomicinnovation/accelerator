@@ -592,6 +592,50 @@ def test_a_replacement_two_entries_expect_is_reported_missing_once():
     )
 
 
+def test_a_replacement_seen_only_in_a_source_run_does_not_replace():
+    other_visualiser_test = "src/b.rs tests::b"
+    sourced = inventory(
+        tests=[
+            baseline_test(
+                VISUALISER, VISUALISER_TEST, UBUNTU, source=LANE_SOURCE
+            ),
+            baseline_test(
+                VISUALISER, other_visualiser_test, UBUNTU, source=LANE_SOURCE
+            ),
+        ],
+        pipelines={MAIN: [lane_key(VISUALISER, UBUNTU)]},
+    )
+    replacement = reference(f"{VISUALISER}|ubuntu|src/b.rs%20tests::b")
+    source_run = _run(
+        4000,
+        MAIN,
+        job(
+            "Tests",
+            UBUNTU,
+            lanes=[lane(VISUALISER, VISUALISER_TEST, other_visualiser_test)],
+        ),
+        commit=BEFORE_BASELINE,
+    )
+    counted_run = _run(21, MAIN, job("Tests", UBUNTU, lanes=[lane(VISUALISER)]))
+
+    judgement = _judge(
+        source_run,
+        counted_run,
+        inventory=sourced,
+        ledger=_ledger(
+            _change(replacements=[_replacement(VISUALISER_UBUNTU, replacement)])
+        ),
+    )[VISUALISER_UBUNTU]
+
+    assert judgement.accounting is Accounting.MISSING
+    assert judgement.reasons == (
+        f"replacement {replacement.text} not found in a counted run of "
+        "push to main",
+    )
+    (replaced,) = judgement.replacements
+    assert replaced.sightings == ()
+
+
 def test_a_lane_source_run_not_reporting_its_lane_names_that_reading():
     unrecognised = NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED
     sourced = inventory(
