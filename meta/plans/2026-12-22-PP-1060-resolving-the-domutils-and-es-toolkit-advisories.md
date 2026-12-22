@@ -5,7 +5,7 @@ title: "Resolving the domutils and es-toolkit Advisories Implementation Plan"
 date: "2026-12-22T21:45:29+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1060"
 parent: "work-item:PP-1060"
 derived_from: ["codebase-research:2026-12-22-PP-1060-resolving-the-domutils-and-es-toolkit-advisories"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "domutils", "es-toolkit", "css-select"]
 revision: "d4b6d8d109b7a5e17af9a1340673e8466438246c"
 repository: "accelerator"
-last_updated: "2026-12-22T21:54:54+00:00"
+last_updated: "2026-12-22T22:17:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
