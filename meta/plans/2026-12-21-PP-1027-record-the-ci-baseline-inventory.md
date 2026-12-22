@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T19:50:00+00:00"
+last_updated: "2026-12-22T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -47,6 +47,12 @@ this plan does two kinds of work:
 2. **Code that waits for PP-1051 to merge.** A format version 2 of the
    recorded choices, and generator checks that refuse anything the
    inventory cannot vouch for. Then the real recording and the commit.
+3. **Storing each test once.** The recorded inventory came to 23.5 MB,
+   93% of it per-OS references that repeat each test's leaf, name and
+   source run. The user decided on 2026-12-22 that, before the PR,
+   PP-1027 stores each test once and derives its references, in an
+   inventory format version 2 split into one test file per leaf
+   (Phase 8, Decision Log D62–D68).
 
 ## Current State Analysis
 
@@ -101,9 +107,14 @@ this plan does two kinds of work:
 ## Desired End State
 
 - `meta/measurements/` holds `PP-1014-baseline-inventory.md`,
-  `PP-1014-baseline-inventory.json` and
-  `PP-1014-baseline-inventory-choices.json` (format version 2), exactly
-  as `measure:baseline-inventory` wrote them.
+  `PP-1014-baseline-inventory.json` (inventory format version 2), one
+  test file per leaf under `PP-1014-baseline-inventory/tests/`, and
+  `PP-1014-baseline-inventory-choices.json` (choices format version 2),
+  exactly as `measure:baseline-inventory` wrote them. Each baseline test
+  is stored once; its per-OS references are derived from the lane
+  sources (Phase 8).
+- PP-1049's `measure:check-coverage` gives the same report and JSON
+  document over the format 2 inventory as over format 1.
 - `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
   exits 0 offline and prints `API requests: 0`.
 - The generator refuses, with a named error, any recorded choices
@@ -187,6 +198,11 @@ this plan does two kinds of work:
   PP-1029 does that.
 - Fixing the `--record` help text of `measure:ci-run`
   (`tasks/measure.py:3966-3970`). It is a follow-up (Decision Log D12).
+- Reading inventory format 1 once format 2 lands, compressing the
+  inventory, or changing the shape of its runs, lanes, pipelines or
+  checks (Decision Log D65).
+- Changing PP-1049's production code, its report or its JSON document.
+  Phase 8 adapts only its test builders.
 
 ## Implementation Approach
 
@@ -201,6 +217,7 @@ this plan does two kinds of work:
 | 5. Baseline qualification, window, workflow and runner-label checks | yes |
 | 6. Listing, pull-request, window-rule, read-log and budget checks | yes |
 | 7. Record and commit the inventory | yes (and Phases 1–6) |
+| 8. Store each test once, one file per lane | yes (and Phase 7, and PP-1049) |
 
 Phases 4–6 change `tasks/shared/baseline_inventory/` and PP-1051's
 fixture. Both exist only once PP-1051 merges. Each phase is a
@@ -2760,6 +2777,656 @@ holds` and `API requests: 0` (Decision Log D61).
 
 ---
 
+## Phase 8: Store each test once, one file per lane
+
+**Waits for Phase 7 and for PP-1049 to merge (it has, in PR #327).**
+
+### Overview
+
+The recorded inventory is 23,498,606 bytes. 93% of it is the `tests`
+section, because every `BaselineTest` repeats its leaf and its whole
+`ExecutedTest` inside each per-OS `SourcedReference`, and each
+reference repeats its source run. But that run is always the lane's
+`source`, which `lanes` already records. This phase stores each
+baseline test's leaf, name, pass label and OSes once, derives its
+per-OS references from the lane sources, and splits the inventory into
+a small inventory file and one test file per leaf. That is inventory
+format version 2 (Decision Log D62–D68).
+
+The answers do not change. `BaselineInventory.references()`,
+`tests_of`, `lanes`, `pipeline`, `checks` and
+`lane_sources_beyond_baseline` give what they gave under format 1, in
+the same order. PP-1049's report and JSON document are byte for byte
+what they were. Before the format changes, a characterisation step pins
+the format 1 references of the fixture and of the real inventory. The
+format change must keep those pins green.
+
+The phase lands in five commits, each leaving `mise run` green:
+
+1. Take in `main`, which holds PP-1049's coverage check.
+2. Pin the format 1 references, and capture PP-1049's outputs.
+3. Name a leaf's test file.
+4. Inventory format version 2, the generator, the fixtures, PP-1049's
+   test builders, the README, the work item, and the real inventory
+   regenerated. These are one commit, because the committed inventory
+   must be readable at every commit, and the format 1 shape cannot be
+   read once a `BaselineTest` holds no references.
+5. Record the sizes in this plan.
+
+### Size
+
+Measured over the committed format 1 inventory by re-serialising its
+`tests` per leaf as format 2 does (`indent=2`, one trailing newline):
+
+| | Bytes |
+|---|---|
+| Format 1, `PP-1014-baseline-inventory.json` | 23,498,606 |
+| Format 2, the inventory file (estimate) | about 91,000 |
+| Format 2, the 24 test files together (estimate) | about 5,673,000 |
+| Format 2, in all (estimate) | about 5,764,000, 24.5% of format 1 |
+| Largest test file, `test:unit:tasks` (estimate) | about 2,295,000 |
+| Next, `test:unit:cli` (estimate) | about 1,989,000 |
+
+The test names alone are 2,432,100 bytes of JSON strings, so no layout
+of these facts goes far below 2.5 MB. Implementation replaces each
+estimate with the measured size.
+
+### The format and the file layout
+
+```
+meta/measurements/PP-1014-baseline-inventory.json              the inventory file
+meta/measurements/PP-1014-baseline-inventory/tests/<name>.json one per leaf the lanes list
+meta/measurements/PP-1014-baseline-inventory.md                the index, as before
+meta/measurements/PP-1014-baseline-inventory-choices.json      unchanged
+```
+
+The test directory is `<inventory file's stem>/tests/`, beside the
+inventory file. So an inventory written as `inventory.json` keeps its
+tests under `inventory/tests/`, as PP-1049's test builders write it.
+`read_inventory` expects the test directory named for the stem of the
+file it reads.
+
+The inventory file (`InventoryDocument`):
+
+```json
+{
+  "format_version": 2,
+  "baseline_commit": "…",
+  "baseline_main_run": "50716900970/1",
+  "runs": […],
+  "runtime_pin_guard_run": {…},
+  "test_files": [
+    {
+      "leaf": "test:unit:tasks",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Atasks.json",
+      "digest": "sha256:…"
+    }
+  ],
+  "lanes": […],
+  "pipelines": […],
+  "checks": […]
+}
+```
+
+`runs`, `runtime_pin_guard_run`, `lanes`, `pipelines` and `checks` keep
+their format 1 shapes. `test_files` lists one entry for every leaf that
+`lanes` lists, sorted by leaf. A leaf whose lanes hold no test still has
+a file, with no tests in it. `file` is relative to the inventory file's
+directory. `digest` is the SHA-256 of the file's bytes, in the
+`sha256:<hex>` form that copy digests and `format-digests.toml` use.
+
+A test file (`LeafTestsDocument`):
+
+```json
+{
+  "leaf": "test:unit:tasks",
+  "tests": [
+    {
+      "test": {"pass_label": null, "name": "tests/unit/tasks/…::test_a"},
+      "oses": ["ubuntu", "macos"]
+    }
+  ]
+}
+```
+
+Tests keep format 1's order, which is leaf, then pass label, then name
+(`tests_and_lanes._test_order`). A test's `oses` are in `OperatingSystem`
+order, with no repeats, and there is at least one. Every file is
+`model_dump_json(indent=2)` plus one newline, so it is byte-stable.
+
+A leaf's file name keeps each lower-case ASCII letter, digit and hyphen.
+It writes every other byte of the leaf's UTF-8 as `%XX`, in upper-case
+hex, then adds `.json`. So `test:unit:tasks` is stored as
+`test%3Aunit%3Atasks.json`. The name is reversible, and reading a name
+back refuses any form the writer would not produce. The name is ASCII,
+so no filesystem normalises it. It holds no `/`, `.` or `..` of its
+own. Two leaves never share a name, even on a case-insensitive
+filesystem, because letters outside an escape are lower case and a
+`%` always opens an escape. A name over 255 bytes is refused
+(Decision Log D64).
+
+What becomes derived:
+
+- `SourcedReference` is no longer stored. `BaselineInventory.references()`
+  builds each one from a test's leaf, each OS in its `oses`, its
+  `ExecutedTest`, and the `source` of lane `(leaf, os)`. The order is
+  tests in order, then OSes in order, which is format 1's stored order.
+- `BaselineTest.oses` stays stored. It is the one fact that says which
+  OS lanes ran the test.
+
+### Changes Required
+
+#### 1. Take in `main`
+
+`jj git fetch`, then a merge of the stack's tip with `main@origin`,
+described as "Merge main into PP-1027 after PP-1049 merged". `main`
+adds `tasks/shared/baseline_coverage/`, `measure:check-coverage`, its
+README section and its tests, which import PP-1051's test builders
+(`assembly_runs.inventory_inputs`, `scenario_choices`,
+`check_runs.guard_run`, `saved_runs`) that Phases 4–6 changed. Resolve
+any conflict in `tasks/measure.py`, `tasks/README.md` or
+`tests/unit/tasks/test_measure.py` by keeping both sides. If a PP-1049
+test fails against Phases 4–6's builders, adapt only the PP-1049 test
+builder that breaks (`tests/unit/tasks/shared/baseline_coverage/saved_sets.py`
+and its neighbours). Change no production code under
+`tasks/shared/baseline_coverage/`.
+
+#### 2. Pin the format 1 references and capture PP-1049's outputs
+
+This step is green from the start. It is the safety net the format
+change must keep green.
+
+**File**: `tests/unit/tasks/shared/ci_timing/inventory_references.py` (new
+test helper)
+
+`references_listing(references) -> str` writes one line per
+`SourcedReference`: `f"{sourced.reference.text}\t{sourced.run}\n"`, in
+order. A reference's text escapes every whitespace character, so the
+tab and the newline are unambiguous. `references_digest(references)` is
+the `sha256:<hex>` of that listing.
+
+**File**: `tests/unit/tasks/fixtures/baseline-inventory/format-1-references.txt`
+(new)
+
+The fixture's format 1 references, written once by `references_listing`
+from `read_inventory(expected/PP-1014-baseline-inventory.json)` at
+format 1.
+
+**File**: `tests/unit/tasks/fixtures/baseline-inventory/format-1-references.toml`
+(new)
+
+```toml
+[real]
+count = 45555
+digest = "sha256:…"
+```
+
+The count and digest of the real inventory's 45,555 format 1 references
+(22,580 tests on two OSes and 395 on one), written once from the
+committed `meta/measurements/PP-1014-baseline-inventory.json` at
+format 1. A listing of the real references would be about 5 MB, so only
+the digest is kept.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py`
+(new)
+
+- `test_the_fixtures_references_are_its_format_1_references`:
+  `references_listing(read_inventory(EXPECTED / INVENTORY_FILE_NAME).references())`
+  equals `format-1-references.txt`.
+- `test_the_committed_inventorys_references_are_its_format_1_references`:
+  the count and `references_digest` of the committed inventory's
+  `references()` equal `[real]`. It is skipped when no inventory is
+  committed, as `test_the_committed_inventory_is_readable` is.
+
+Both pass on format 1 when written. After the format change they read
+format 2 through the same `read_inventory`, and must still pass. That
+is the user's pin that the derived references equal the old stored
+ones.
+
+Outside the repository, capture what PP-1049 answers over the format 1
+inventory. Run from this workspace, offline, against the sealed root,
+with `COPIES=~/.local/share/accelerator/pp-1014-baseline/copies` and
+`SCRATCH=~/.local/share/accelerator/pp-1014-baseline/scratch`:
+
+```bash
+mise run measure:check-coverage -- --run 50716900970/1 \
+  --run 51046993132/7 --run 50624496037/1 --offline \
+  --copies "$COPIES" --mapping > "$SCRATCH/coverage-format-1.txt"
+mise run measure:check-coverage -- --run 50716900970/1 \
+  --run 51046993132/7 --run 50624496037/1 --offline \
+  --copies "$COPIES" --mapping --json > "$SCRATCH/coverage-format-1.json"
+cp meta/measurements/PP-1014-baseline-inventory.md "$SCRATCH/index-format-1.md"
+```
+
+The report ends `Coverage: holds`, the JSON document says that
+coverage holds, and each run prints `API requests: 0`.
+
+Commit: "Pin the baseline inventory's references before storing each
+test once".
+
+#### 3. Name a leaf's test file
+
+**Tests (red)**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py`,
+`TestALeafsTestFileName`:
+
+- `test:unit:tasks` is named `test%3Aunit%3Atasks.json`.
+- Lower-case letters, digits and hyphens are kept. Upper-case letters,
+  `.`, `/`, `%`, `_`, whitespace and a non-ASCII character are each
+  escaped as their UTF-8 bytes, with upper-case hex.
+- Parametrised over those leaves and every leaf of the fixture: the
+  leaf read back from its name is the leaf.
+- Reading a name back refuses each of these with
+  `UnreadableBaselineInventoryError`, naming the file and the canonical
+  form:
+  - no `.json` suffix;
+  - an escape in lower-case hex;
+  - an escape of a kept character, such as `%61`;
+  - an unescaped character the writer escapes;
+  - a broken escape;
+  - escapes that are not UTF-8.
+- An empty leaf, and a leaf whose name would pass 255 bytes, are
+  refused.
+- Hypothesis, over `st.text()` leaves of at least one character whose
+  names fit 255 bytes: the name reads back to the leaf. The name holds
+  only `[a-z0-9%-]` before `.json`. Distinct leaves have names that
+  differ when case is ignored.
+
+**Code (green)**: `tasks/shared/ci_timing/baseline_inventory.py` gains
+`leaf_file_name(leaf: str) -> str` and `leaf_of_file_name(name: str) -> str`.
+They take their decode-then-re-encode check from `_unescaped`'s
+canonical-form check, over the stricter kept set.
+
+Commit: "Name each leaf's test file reversibly".
+
+#### 4. Inventory format version 2
+
+##### Tests (red)
+
+**File**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py`
+
+`TestTheInventorysInvariants` and `TestReadingTheInventory`:
+
+- `references()` derives each test's reference on each of its OSes,
+  with the run from its lane's `source`. It is in test order, then OS
+  order. A test on both OSes, with lanes sourced from different runs,
+  gives two references with different runs.
+- `tests_of(lane)` is unchanged.
+- A test on an OS whose lane `lanes` does not list is refused with
+  `ReferencesDoNotSumError`, "belongs to no listed lane", as before.
+- A test whose `oses` repeat an OS is refused with
+  `DuplicateReferenceError`, naming the reference.
+- A test with no OS, and a test whose `oses` are out of
+  `OperatingSystem` order, are refused with
+  `UnreadableBaselineInventoryError`.
+- Split tests and miscounted lanes are refused as before.
+- Removed: `test_a_reference_from_a_run_other_than_its_lanes_source_is_refused`,
+  `test_a_test_whose_oses_disagree_with_its_references_is_refused`,
+  `test_a_reference_to_another_leaf_than_its_tests_is_refused` and
+  `test_a_reference_to_another_identity_than_its_tests_is_refused`. The
+  model can no longer hold the facts they refused.
+
+`TestTheInventoryDocument` becomes `TestTheStoredInventory`:
+
+- `write_inventory(example, tmp_path / "inventory.json")` writes the
+  inventory file and one test file for each leaf the lanes list, under
+  `inventory/tests/`. `read_inventory` of the path gives back `example`.
+- `inventory_texts(example)` matches the committed example byte for
+  byte. That is `tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json`
+  and its `baseline-inventory-example/tests/` files, rewritten as
+  format 2.
+- `test_files` is sorted by leaf. Each entry's `file` is
+  `<stem>/tests/<leaf_file_name(leaf)>`, and its `digest` is the
+  SHA-256 of that file's text. A leaf whose lanes hold no test has a
+  file with an empty `tests`.
+- Writing twice gives the same bytes. The inventory file is written
+  after every test file. A recording fake of `atomic_write_text` shows
+  the order.
+- `format_version` admits only `2`: `get_args` of `InventoryDocument`'s
+  annotation is `(2,)`.
+- The parametrised refusal "an earlier version" changes from 0 to 1. A
+  format 1 document is refused with `UnreadableBaselineInventoryError`,
+  naming `format_version` and ending with the regenerate remedy. The
+  later-version refusal changes from 2 to 3 and keeps its message.
+- `read_inventory` refuses each of the following with
+  `UnreadableBaselineInventoryError`. Each message names the file and
+  ends `; regenerate the inventory …`:
+  - a listed test file that is missing;
+  - a listed test file whose bytes do not match its digest;
+  - a test file that is not JSON, or not a `LeafTestsDocument`;
+  - a test file whose `leaf` is not its entry's leaf;
+  - an entry whose `file` is absolute, holds `..`, or is not under the
+    stem's `tests/` directory;
+  - an entry whose `file` name does not read back to its `leaf`;
+  - a leaf listed twice;
+  - a leaf the lanes list with no entry;
+  - an entry for a leaf no lane lists.
+- An unlisted file in the test directory is not read. The generator's
+  `--check` is what refuses it (below).
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py`
+
+- `TestTheFormatDigests`:
+  - `test_the_format_versions_are_pinned` asserts `(2, 2)`.
+  - `test_every_merged_format_keeps_its_digest` also pins `[inventory]`
+    version 1's merged digest,
+    `sha256:08af988d79d68156e13e2d0347a943572f08eae9e8fe706ff621d9c888c95491`,
+    as a literal, and asserts `set(digests["inventory"]) == {"1", "2"}`.
+  - `test_the_inventory_format_is_its_schemas_digest` digests
+    `json.dumps({"inventory": InventoryDocument.model_json_schema(), "leaf tests": LeafTestsDocument.model_json_schema()}, sort_keys=True)`.
+- `TestRegeneration`:
+  - The fixture regenerates byte for byte: the inventory file, every
+    test file and the index.
+  - The printed `Wrote` and `Checked` lines name every file, test files
+    first, then the inventory file, then the index.
+  - A test file left in the output's test directory that the inventory
+    does not list is removed by a write. Under `--check` it is refused
+    with `StaleBaselineInventoryError` (regenerate), naming it.
+  - A missing or changed test file under `--check` is refused with
+    `StaleBaselineInventoryError`, naming it. The parametrised
+    stale-file case runs over the inventory file, a test file and the
+    index.
+  - The stale-file remedy says "commit every file it writes", not
+    "both files".
+  - `test_the_committed_inventory_is_readable` reads format 2.
+- `test_the_index_format_is_its_probes_digest`: the index header now
+  prints inventory format version 2, so the probe's digest changes.
+  Index format 2 has not merged, so its digest is re-pinned in place, as
+  D46 did (Decision Log D68).
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py`
+
+`test_a_test_on_both_oses_is_one_entry_with_two_references` and
+`test_every_reference_records_the_run_its_lane_comes_from` assert, over
+an inventory assembled from the lane sources, that `references()`
+gives the same `SourcedReference`s they asserted of
+`entry.references`. Each entry's `oses` are asserted as before.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/inventories.py`
+(PP-1049's builder)
+
+`baseline_test` builds a `BaselineTest` from its leaf, test and OSes
+alone, and `source` moves to the lanes. `_lanes_of` takes the source
+per lane, not from `test.references`. Every PP-1049 test passes
+unchanged in its assertions.
+
+**File**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py`
+
+`test_by_default_it_reads_the_committed_inventory_and_ledger` writes the
+saved set's inventory into the measurements directory with
+`write_inventory`, not `shutil.copy`, so its test files go with it.
+Its expected output is unchanged.
+
+**File**: `tests/unit/tasks/test_measure.py` (`TestMeasureNamespaceDocs`)
+
+The `##### Baseline inventory` subsection names inventory format
+version 2, the test directory and the per-leaf test file.
+
+##### Code (green)
+
+**File**: `tasks/shared/ci_timing/baseline_inventory.py`
+
+```python
+INVENTORY_FORMAT_VERSION: Final = 2
+TEST_FILES_DIRECTORY: Final = "tests"
+
+type Sha256Digest = Annotated[
+    str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")
+]
+
+
+class BaselineTest(RecordModel):
+    leaf: str
+    test: ExecutedTest
+    oses: tuple[OperatingSystem, ...]
+
+    def references_on_each_os(self) -> tuple[TestReference, ...]: ...
+
+
+class BaselineInventory(RecordModel):
+    baseline_commit: CommitSha
+    baseline_main_run: AttemptId
+    runs: tuple[InventoryRun, ...]
+    runtime_pin_guard_run: InventoryRun
+    tests: tuple[BaselineTest, ...]
+    lanes: tuple[BaselineLane, ...]
+    pipelines: tuple[PipelineInventory, ...]
+    checks: tuple[BaselineCheck, ...]
+
+    def references(self) -> tuple[SourcedReference, ...]: ...
+
+
+class LeafTest(RecordModel):
+    test: ExecutedTest
+    oses: tuple[OperatingSystem, ...]
+
+
+class LeafTestsDocument(RecordModel):
+    leaf: str
+    tests: tuple[LeafTest, ...]
+
+
+class LeafTestFile(RecordModel):
+    leaf: str
+    file: str
+    digest: Sha256Digest
+
+
+class InventoryDocument(RecordModel):
+    format_version: Literal[2] = INVENTORY_FORMAT_VERSION
+    baseline_commit: CommitSha
+    baseline_main_run: AttemptId
+    runs: tuple[InventoryRun, ...]
+    runtime_pin_guard_run: InventoryRun
+    test_files: tuple[LeafTestFile, ...]
+    lanes: tuple[BaselineLane, ...]
+    pipelines: tuple[PipelineInventory, ...]
+    checks: tuple[BaselineCheck, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class InventoryTexts:
+    inventory: str
+    test_files: Mapping[PurePosixPath, str]
+
+    def in_writing_order(
+        self, inventory_path: Path
+    ) -> Iterator[tuple[Path, str]]: ...
+
+
+def test_files_directory(inventory_name: str) -> PurePosixPath: ...
+def inventory_texts(
+    inventory: BaselineInventory, *, name: str = INVENTORY_FILE_NAME
+) -> InventoryTexts: ...
+def write_inventory(inventory: BaselineInventory, path: Path) -> None: ...
+def read_inventory(path: Path) -> BaselineInventory: ...
+```
+
+- The in-memory `BaselineInventory` is the domain model. It holds no
+  `format_version` and no file names. `InventoryDocument` and
+  `LeafTestsDocument` are its stored form, and only `inventory_texts`
+  and `read_inventory` convert between the two.
+- `BaselineInventory`'s validator keeps `_refuse_unknown_runs`,
+  `_refuse_repeated_lanes`, `_refuse_split_tests`,
+  `_refuse_miscounted_lanes`, `_refuse_malformed_pipelines` and
+  `_refuse_malformed_checks`, all counted over the derived references.
+  `_refuse_references_outside_their_test` and the run half of
+  `_refuse_references_outside_their_lane` go, because they guarded
+  stored copies of facts that are now derived. In their place:
+  - `_refuse_tests_off_their_lanes`: a test on an OS whose lane is not
+    listed;
+  - `_refuse_repeated_oses`: a repeated OS, raised as
+    `DuplicateReferenceError`;
+  - `_refuse_unordered_oses`: no OS, or OSes out of order.
+- `InventoryDocument`'s validator checks the shape of `test_files`:
+  sorted, unique leaves, and each `file`'s name reads back to its leaf.
+  `read_inventory` checks that each `file` is
+  `<stem of the path read>/tests/<name>`. It then reads each listed file once, checks
+  its digest before parsing it, checks its `leaf`, and builds the
+  `BaselineInventory`, whose validator runs the invariants above. It
+  also checks that the entries' leaves are exactly the lanes' leaves.
+- `parse_inventory(text, source=...)` and `inventory_text(inventory)`
+  are retired. An inventory is now several files, so `read_inventory`
+  and `inventory_texts` replace them. Their only callers are the
+  model's own tests and `regeneration.py`.
+  `_is_a_later_format` reads `InventoryDocument`'s version.
+- `write_inventory` writes every test file through `atomic_write_text`,
+  then the inventory file, so a write cut short leaves an inventory
+  whose digests refuse the half-written files.
+- Format 1 is not read (Decision Log D65).
+
+**File**: `tasks/shared/baseline_inventory/tests_and_lanes.py`
+
+`baseline_tests` builds `BaselineTest(leaf, test, oses)`. The OSes are
+in `_OS_ORDER`, and the order of the tests is unchanged.
+`_vouched_lane_references` keeps its checks.
+
+**File**: `tasks/shared/baseline_inventory/regeneration.py`
+
+- `InventoryFiles.texts()` yields `(relative path, text)` for every
+  test file, then the inventory file, then the index, from
+  `inventory_texts(self.inventory)`.
+- `write_inventory_files` writes them in that order, removes any file
+  in the output's test directory that `test_files` does not list, and
+  prints `Wrote <path>` for each file written.
+- `check_inventory_files` compares each file. It then refuses, as
+  `StaleBaselineInventoryError`, a file in the test directory that the
+  inventory does not list. Its message ends "and commit every file it
+  writes".
+
+**File**: `tasks/shared/baseline_inventory/index_document.py`
+
+Unchanged, apart from what the header prints: inventory format
+version 2.
+
+**File**: `tasks/measure.py`
+
+The `baseline-inventory` task's docstring and `--output` help name the
+inventory file, its per-leaf test files under
+`PP-1014-baseline-inventory/tests/` and the index.
+
+**Fixtures**
+
+- `tests/unit/tasks/fixtures/baseline-inventory/expected/` is
+  regenerated by the task with `--output`. It gains
+  `PP-1014-baseline-inventory/tests/<name>.json`. Its index differs from
+  the format 1 index in the header line alone.
+- `tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json`
+  and its new `baseline-inventory-example/tests/` are rewritten by
+  `write_inventory(example_inventory(), …)`, then inspected.
+- `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml`
+  gains `[inventory]` `2 = "sha256:…"`, which the failing digest test
+  prints. `[index]` `2` is re-pinned in place. `[inventory]` `1` and
+  `[index]` `1` are never edited.
+
+**File**: `tasks/README.md`
+
+- `##### Baseline inventory`: the task writes the inventory file, one
+  test file per leaf under `PP-1014-baseline-inventory/tests/`, and the
+  index. It covers what each file holds, how a leaf's file is named, the
+  digest in the inventory file, and that the references are derived
+  from the lane sources. It also says that `--check` refuses an
+  unlisted test file, and that the inventory's format digest is taken
+  over both documents' schemas. The format-digest paragraph's
+  `BaselineInventory.model_json_schema()` becomes the two documents'
+  schemas.
+- PP-1049's `measure:check-coverage` section: the inventory's default,
+  `meta/measurements/PP-1014-baseline-inventory.json`, is read with the
+  test files beside it.
+
+##### The real inventory
+
+From this workspace, offline, with every HTTP proxy pointed at a closed
+port and a dummy `GH_TOKEN`, as Phase 7 ran it:
+
+```bash
+mise run measure:baseline-inventory -- --copies "$COPIES"
+mise run measure:baseline-inventory -- --copies "$COPIES" --check
+```
+
+The first replaces the format 1 inventory file with the format 2 one
+and writes the test files. The second exits 0 with `API requests: 0`.
+Then the two `measure:check-coverage` commands of step 2 run again into
+`coverage-format-2.txt` and `coverage-format-2.json`.
+
+**File**: `meta/work/PP-1027-record-the-ci-baseline-inventory.md`
+
+- **Recording**: the operator commits the index document, the inventory
+  file `PP-1014-baseline-inventory.json` with its per-leaf test files
+  under `PP-1014-baseline-inventory/tests/`, and the recorded choices.
+  Add the sentence: "The inventory is stored in format version 2, which
+  holds each baseline test once, in a file per leaf; format version 1
+  held 23,498,606 bytes, format version 2 holds <measured> bytes."
+- "adds no code beyond …" gains "and the inventory's format version 2".
+- Out of scope's first bullet: "The inventory model, its text forms and
+  the generator, which PP-1051 builds, apart from the inventory's
+  stored form, which this item changes to format version 2."
+- The offline-regeneration criterion: "it reproduces both committed
+  files byte for byte" becomes "it reproduces every committed inventory
+  file, the index and each per-leaf test file, byte for byte".
+- The criterion listing what the change touches adds:
+  - the per-leaf test files under `meta/measurements/`;
+  - `tasks/shared/ci_timing/baseline_inventory.py` and its tests and
+    example fixture under `tests/unit/tasks/shared/ci_timing/` and
+    `tests/unit/tasks/fixtures/ci-timing/`;
+  - the `baseline-inventory` task's help in `tasks/measure.py` and
+    `tests/unit/tasks/test_measure.py`;
+  - PP-1049's test builders under `tests/unit/tasks/shared/baseline_coverage/`;
+  - the merge of `main`.
+- The Open Questions record the user's decision of 2026-12-22.
+- Update `last_updated` and `last_updated_by`.
+
+Commit with jj's snapshot limit raised, as D60 did, because
+`test%3Aunit%3Atasks.json` is over 2 MiB:
+`jj --config snapshot.max-new-file-size=32MiB commit -m "Store each baseline test once, in a file per leaf"`.
+
+#### 5. Record the sizes
+
+The Size table above, and D63, get the measured bytes of the inventory
+file, of the test files together, of the largest, and of all of them.
+The measurement is `find meta/measurements/PP-1014-baseline-inventory.json meta/measurements/PP-1014-baseline-inventory -type f -exec stat -f %z {} +`,
+summed. Commit: "Record the baseline inventory's size in format 2".
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] After step 1, `mise run` exits 0 on the merge with `main`.
+- [ ] After step 2, `mise run test:unit:tasks --filter format_1_references`
+      passes on format 1, and both tests ran (neither skipped).
+- [ ] `mise run test:unit:tasks --filter "baseline_inventory or baseline_coverage or MeasureNamespaceDocs"`
+      passes after steps 3 and 4. The two format 1 reference pins pass,
+      unchanged, over format 2.
+- [ ] The fixture `--check` command exits 0 with `API requests: 0`.
+- [ ] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
+      exits 0 offline and prints `API requests: 0`.
+- [ ] `cmp "$SCRATCH/coverage-format-1.txt" "$SCRATCH/coverage-format-2.txt"`
+      and `cmp "$SCRATCH/coverage-format-1.json" "$SCRATCH/coverage-format-2.json"`
+      both exit 0, and the report says `Coverage: holds`.
+- [ ] `diff "$SCRATCH/index-format-1.md" meta/measurements/PP-1014-baseline-inventory.md`
+      shows the header's inventory format version alone.
+- [ ] `jq -r .format_version meta/measurements/PP-1014-baseline-inventory.json`
+      prints `2`, and `ls meta/measurements/PP-1014-baseline-inventory/tests | wc -l`
+      prints the number of leaves `lanes` lists (24).
+- [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` still passes from
+      `$COPIES`, and `find "$COPIES" -perm -u+w` prints nothing.
+- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
+      exits 0.
+- [ ] `mise run build-system:check` and `mise run` exit 0.
+
+#### Manual Verification
+
+- [ ] Open a test file and the inventory file. Each reads on its own.
+      A test's leaf, name and OSes appear once, and nothing names a run
+      per test.
+- [ ] The measured total is within a few percent of the estimate. If it
+      is not, find why before committing.
+- [ ] The work item names the files and format as committed, and its
+      size sentence holds the measured bytes.
+- [ ] `jj diff --stat -r @-` for step 4 shows no change under
+      `tasks/shared/baseline_coverage/` and none to the choices file.
+
+---
+
 ## Testing Strategy
 
 ### Unit tests
@@ -2785,6 +3452,15 @@ holds` and `API requests: 0` (Decision Log D61).
   including the error paths.
 - The budget over hand-placed reads at hour boundaries, the long-span
   case, and a brute-force property test.
+- A leaf's test file name: canonical encoding, its refusals, and a
+  property test that it reads back and never collides when case is
+  ignored.
+- Format 2's stored inventory: the round trip through the files, byte
+  stability, the digest and leaf checks, version refusals, and the
+  derived references' order and runs.
+- The format 1 references of the fixture and of the real inventory,
+  pinned before Phase 8's format change and read through format 2
+  after it.
 
 ### Task tests
 
@@ -2804,7 +3480,9 @@ holds` and `API requests: 0` (Decision Log D61).
 1. Point the task at the real copies root with a deliberately incomplete
    choices file, and read each refusal.
 2. Turn the network off and run `--check` against the committed files.
-3. Change one byte of a saved listing in a scratch copy of the root.
+3. After Phase 8, compare PP-1049's report and JSON document over the
+   real set before and after the format change, byte for byte.
+4. Change one byte of a saved listing in a scratch copy of the root.
    Use `cp -R "$COPIES" "$SCRATCH/tamper" && chmod -R u+w "$SCRATCH/tamper"`,
    then edit, then run the task with `--copies "$SCRATCH/tamper"`. The
    index's evidence digest changes, and `--check` fails. The real
@@ -2818,12 +3496,23 @@ linear in runs and reads. The budget check is quadratic in reads, a few
 hundred at most. Record building still dominates, and the cheap checks
 run before it.
 
+Phase 8 cuts the stored inventory from 23,498,606 bytes to about 5.8 MB.
+Reading it hashes every test file once and builds 45,555 derived
+references, linear in tests. That is no slower than parsing format 1's
+stored references was.
+
 ## Migration Notes
 
 - Choices v1 documents are refused. None is committed outside PP-1051's
   fixture, which Phase 4 migrates.
-- The `[inventory]` format digest is unchanged throughout, so PP-1049's
-  reading of the JSON is unaffected.
+- The `[inventory]` format digest is unchanged through Phase 7, so
+  PP-1049's reading of the JSON is unaffected until then.
+- Phase 8 adds inventory format version 2 and its digest, keeping
+  version 1's. The loader reads only version 2, and refuses version 1
+  with the regenerate remedy. The only format 1 inventories, the real
+  one, the fixture's and the model's example, are regenerated in the
+  same commit. PP-1049 reads the inventory only through `read_inventory`,
+  whose signature is unchanged.
 
 ## References
 
@@ -2835,6 +3524,15 @@ run before it.
 - PP-1050 plan: `meta/plans/2026-12-21-PP-1050-qualify-a-main-run-on-its-prerelease.md`
 - PP-1049 work item (in `workspaces/pp-1049`):
   `meta/work/PP-1049-check-coverage-against-the-baseline-inventory.md`
+- PP-1049's coverage check, on `main` since PR #327:
+  `tasks/shared/baseline_coverage/` (`references.py`, `lane_counts.py`,
+  `gate_changes.py`, `named_commits.py` read `inventory.references()`
+  and `inventory.lanes`), and its test builder
+  `tests/unit/tasks/shared/baseline_coverage/inventories.py`
+- The inventory model: `tasks/shared/ci_timing/baseline_inventory.py`
+  (`BaselineTest`, `SourcedReference`, `BaselineInventory.references`,
+  `read_inventory`, `write_inventory`), and the tests' construction in
+  `tasks/shared/baseline_inventory/tests_and_lanes.py` (`baseline_tests`)
 - Code: `tasks/measure.py:3929`, `tasks/measure.py:3957-4024`,
   `tasks/shared/ci_timing/qualification.py:100-128`,
   `tasks/shared/ci_timing/reading.py:53-64`,
@@ -3959,3 +4657,152 @@ one.
   this stack's.
 - **Enforced at**: nothing in the repository; the check's command
 - **Pinned by**: nothing
+
+### D62: Store each baseline test once and derive its per-OS references
+
+- **Decided in**: plan (user, 2026-12-22)
+- **Status**: active
+- **Alternatives**: keep format 1, whose `tests` section is 93% of a
+  23,498,606-byte file; compress the file; drop `references` but keep
+  each reference's run.
+- **Why**: every `SourcedReference` repeated its test's leaf and
+  `ExecutedTest`, and its `run` was always the `source` of its lane,
+  which `lanes` records (format 1's validator refused any other run). A
+  test's leaf, name, pass label and OSes are therefore stored once, and
+  `BaselineInventory.references()` derives each reference from the test,
+  each of its OSes and its lane's source, in format 1's order. No fact is
+  lost: everything format 1 held is recoverable. The format 1 references
+  of the fixture and of the real inventory are pinned before the change
+  and must still match after it. PP-1049's report and JSON document must
+  stay byte for byte the same.
+- **Cost**: `BaselineTest` loses its `references` field. Its builders in
+  PP-1051's and PP-1049's tests change, and four invariant tests, which
+  guarded the stored copies, go.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def references(self) -> tuple[SourcedReference, ...]:` (planned)
+- **Pinned by** (planned):
+  - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_fixtures_references_are_its_format_1_references`
+  - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_committed_inventorys_references_are_its_format_1_references`
+
+### D63: A small inventory file, and one test file per leaf with its digest recorded
+
+- **Decided in**: plan (user, 2026-12-22)
+- **Status**: active
+- **Alternatives**: one normalised file; one file per `(leaf, os)` lane,
+  which would store a test on two OSes twice; files without digests.
+- **Why**: the user asked for a small inventory file holding the format
+  metadata, the baseline commit and run, the runs, the
+  `runtime-pin-guard.yml` run, the lanes, the pipelines, the checks and
+  the list of test files with each one's digest, plus one test file per
+  leaf. The phase is named "one file per lane". Its files are per leaf,
+  as the user's example `tests/<leaf>.json` shows, because a test on
+  both OSes is stored once. There is a file for every leaf `lanes`
+  lists, so the set of files follows from the lanes. Each file lives
+  under `<inventory stem>/tests/`. Each entry records its `leaf`, its
+  `file` and its `digest`, so a reader with no Python can find and
+  check it, and the inventory file's bytes pin every test file's
+  content.
+- **Cost**: the inventory is now 26 files, counting the index. Estimated
+  at about 5,764,000 bytes in all against format 1's 23,498,606, it
+  still has one file, `test%3Aunit%3Atasks.json` at about 2,295,000
+  bytes, over jj's 2 MiB `snapshot.max-new-file-size`. So D60's
+  per-command flag is still needed when it is snapshotted anew.
+  Implementation records the measured sizes here.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `class LeafTestFile(RecordModel):` (planned)
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheStoredInventory`
+  (planned)
+
+### D64: A leaf's file name keeps `[a-z0-9-]` and percent-encodes every other byte
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `escaped_field`, which keeps `:`, `/` and `.`; replace
+  `:` with `.` or `__`, which is not reversible for every leaf; a digest
+  of the leaf, which a reader cannot read.
+- **Why**: the user asked for a name derived from the leaf safely and
+  reversibly. Keeping only lower-case letters, digits and hyphens gives
+  a pure ASCII name with no `/`, `.` or `..` of its own. No filesystem
+  normalises it. It cannot collide on a case-insensitive filesystem,
+  because upper-case letters are always escaped and escapes are always
+  upper-case hex after a `%`. Reading a name back refuses any
+  non-canonical form, as `_unescaped` does for reference fields. A name
+  over 255 bytes is refused.
+- **Cost**: names read as `test%3Aunit%3Atasks.json`; the inventory
+  file's `leaf` beside each name keeps them readable.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def leaf_file_name(leaf: str) -> str:` (planned)
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestALeafsTestFileName`
+  (planned)
+
+### D65: Inventory format version 2; the loader reads only version 2
+
+- **Decided in**: plan (user, 2026-12-22, on the format version; the
+  loader's reach decided in planning, as the user preferred)
+- **Status**: active
+- **Alternatives**: read version 1 as well, converting it on load.
+- **Why**: version 1 has merged, so version 2 is added with its own
+  digest in `format-digests.toml`, and version 1's digest is never
+  edited. That digest is taken over both documents' schemas. No reader
+  needs version 1. The only version 1 inventories are the real one, the
+  fixture's and the model's example, and all three are regenerated in
+  the same commit. PP-1049 reads the committed inventory only. The pins
+  of D62 hold format 1's references as a listing and a digest, so no
+  test needs a version 1 reader. The loader refuses version 1 with
+  `UnreadableBaselineInventoryError`, naming `format_version` and the
+  regenerate remedy. It refuses a later version as newer than the
+  checkout, as before.
+- **Cost**: an inventory written by an older checkout must be
+  regenerated, not read.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `format_version: Literal[2] = INVENTORY_FORMAT_VERSION` (planned)
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_every_merged_format_keeps_its_digest`
+  (planned)
+
+### D66: Take in `main` before the format change
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: change the format on this stack alone, and leave
+  PP-1049 to adapt after PP-1027 merges.
+- **Why**: PP-1049's coverage check merged in PR #327 after this stack
+  last took in `main` (D61). A shared-model change has to adapt its
+  tests, and has to be shown to leave its answers unchanged. That needs
+  the check in the stack, run once before the change and once after.
+- **Cost**: a merge commit. PP-1049's test builders may need adapting to
+  Phases 4–6's builders, while its production code stays unchanged.
+- **Enforced at**: the merge commit "Merge main into PP-1027 after
+  PP-1049 merged" (planned)
+- **Pinned by**: `mise run` on the merge
+
+### D67: The writer removes, and `--check` refuses, a test file the inventory does not list; the inventory file is written last
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave stray files; have the loader refuse them.
+- **Why**: a leaf that leaves the lanes would otherwise leave a stale
+  file that nothing reads, and that the byte-for-byte check would never
+  see. The loader reads only listed files, so a stray cannot change an
+  answer. The generator, which owns the directory, is what removes it
+  and refuses it. The inventory file is written after the test files,
+  so a write cut short leaves digests that refuse the half-written
+  files.
+- **Cost**: the generator deletes files in the output's test directory.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `def check_inventory_files(` (planned)
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration`
+  (planned)
+
+### D68: Index format 2 is re-pinned in place again for the inventory version its header prints
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: bump `INDEX_FORMAT_VERSION` to 3.
+- **Why**: the index's header prints the inventory format version, so
+  the probe's digest changes. Index format 2 has still not merged, so
+  D46's reasoning holds. Nothing else in the index changes: the real
+  index differs from its format 1 rendering in that one line.
+- **Cost**: as D46.
+- **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
+  `[index]` `2` (planned)
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
