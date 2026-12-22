@@ -391,9 +391,9 @@ pull request description must list.
 
 #### Automated Verification:
 
-- [ ] `mise run docs:check` exits 0 (audit, build, generate check).
-- [ ] The bare `mise run` exits 0 end-to-end.
-- [ ] The fix still descends from the baseline revision. If not, it is
+- [x] `mise run docs:check` exits 0 (audit, build, generate check).
+- [x] The bare `mise run` exits 0 end-to-end.
+- [x] The fix still descends from the baseline revision. If not, it is
   rebased and the baseline rebuilt. A final `compare_sites.py` run then
   gives the Phase 2 result, including `BLOCKS-ORDER ok`.
 
@@ -412,7 +412,7 @@ pull request description must list.
   differences, the two removed empty blocks, and any failure that the work
   item says does not count against it (an unrelated advisory, or a lane
   outside `docs-site/` that also fails on `main`).
-- [ ] The temporary `parse5-baseline` jj workspace is forgotten and its
+- [x] The temporary `parse5-baseline` jj workspace is forgotten and its
   directory deleted.
 
 ---
