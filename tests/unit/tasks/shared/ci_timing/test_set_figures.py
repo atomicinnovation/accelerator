@@ -74,10 +74,25 @@ class TestTheSameFiguresAsABaselineArm:
     ):
         comparison, figures = comparison_and_figures
 
-        assert figures.left_out == tuple(
-            SetLeftOut(**entry.model_dump(exclude={"arm"}))
+        assert [
+            (
+                entry.run,
+                None if entry.figure is None else str(entry.figure),
+                entry.job,
+                entry.reason,
+                entry.not_reported,
+            )
+            for entry in figures.left_out
+        ] == [
+            (
+                entry.run,
+                entry.figure,
+                entry.job,
+                entry.reason,
+                entry.not_reported,
+            )
             for entry in comparison.left_out
-        )
+        ]
 
     def test_the_golden_records_hold_every_kind_of_figure(
         self, comparison_and_figures
@@ -134,7 +149,7 @@ def test_a_value_not_reported_is_left_out_of_the_spread_with_its_reason():
     assert figures.left_out == (
         SetLeftOut(
             run="102/1",
-            figure=str(task),
+            figure=task,
             job=INTEGRATION,
             reason=LeftOutReason.VALUE_NOT_REPORTED,
             not_reported=NotReportedReason.NO_FINISHED_IN_LINE,
@@ -160,7 +175,7 @@ def test_a_job_on_five_cpus_is_left_out_of_a_macos_set_on_three():
     assert figures.left_out == (
         SetLeftOut(
             run="102/1",
-            figure=f"job:{INTEGRATION}",
+            figure=JobFigure(INTEGRATION),
             job=INTEGRATION,
             reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
         ),
@@ -295,7 +310,7 @@ def test_a_critical_path_not_reported_is_left_out_with_its_reason():
     assert figures.left_out == (
         SetLeftOut(
             run="101/1",
-            figure="critical-path",
+            figure=CriticalPathFigure(),
             job=None,
             reason=LeftOutReason.PATH_NOT_REPORTED,
             not_reported=NotReportedReason.TARGET_DID_NOT_RUN,

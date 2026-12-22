@@ -727,7 +727,7 @@ def _stratum(
         (
             (
                 entry.run,
-                "queue" if entry.figure is None else _code(entry.figure),
+                "queue" if entry.figure is None else _code(str(entry.figure)),
                 "" if entry.job is None else _cell(entry.job),
                 _left_out_reason(entry),
             )

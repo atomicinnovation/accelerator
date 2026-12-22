@@ -27,6 +27,12 @@ from tasks.shared.ci_timing.experiment_jobs import (
     is_experiment_gate,
     repetition_figure,
 )
+from tasks.shared.ci_timing.figures import (
+    CratesFigure,
+    Figure,
+    JobFigure,
+    TaskFigure,
+)
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
@@ -49,7 +55,6 @@ INVENTORY_STRATA: Final = (
     _MACOS_ON_3_CPUS,
     Stratum(os=OperatingSystem.MACOS_INTEL, cpus=None),
 )
-_STRATUM_FIGURE_KINDS: Final = frozenset({"job", "task", "crates"})
 _FIGURE_DECIMAL_PLACES: Final = 3
 
 
@@ -107,8 +112,8 @@ def _spread_or_none(values: Sequence[Fraction]) -> ExactSpread | None:
     return exact_spread(values) if values else None
 
 
-def _is_stratum_figure(figure: str) -> bool:
-    return figure.split(":", maxsplit=1)[0] in _STRATUM_FIGURE_KINDS
+def _is_stratum_figure(figure: Figure | None) -> bool:
+    return isinstance(figure, JobFigure | TaskFigure | CratesFigure)
 
 
 def _stratum_section(figures: SetFigures) -> SetFigures:
@@ -117,12 +122,12 @@ def _stratum_section(figures: SetFigures) -> SetFigures:
         spreads=tuple(
             (figure, spread)
             for figure, spread in figures.spreads
-            if _is_stratum_figure(str(figure))
+            if _is_stratum_figure(figure)
         ),
         left_out=tuple(
             entry
             for entry in figures.left_out
-            if _is_stratum_figure(str(entry.figure))
+            if _is_stratum_figure(entry.figure)
         ),
     )
 

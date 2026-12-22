@@ -422,7 +422,7 @@ class TestTheAssembledInventory:
         assert (
             SetLeftOut(
                 run=MAIN_RUN,
-                figure=str(JobFigure(HARNESS)),
+                figure=JobFigure(HARNESS),
                 job=HARNESS,
                 reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
             )
@@ -1211,9 +1211,7 @@ class TestTheIndexShowsTheFigures:
         [pull_request, *figures] = assembled.index.figures
         [ubuntu, *strata] = pull_request.strata
         [left_out, *_] = ubuntu.queue_left_out
-        no_job = SetLeftOut.model_validate(
-            left_out.model_dump() | {"job": None}
-        )
+        no_job = replace(left_out, job=None)
         document = _with_index(
             assembled,
             figures=(

@@ -307,7 +307,7 @@ class TestStratumSpreads:
         assert macos.figures.left_out == (
             SetLeftOut(
                 run="4/1",
-                figure=str(task),
+                figure=task,
                 job=UNIT_MACOS,
                 reason=LeftOutReason.VALUE_NOT_REPORTED,
                 not_reported=NotReportedReason.NO_FINISHED_IN_LINE,
@@ -345,6 +345,21 @@ class TestStratumSpreads:
                 if isinstance(figure, JobFigure)
             }
 
+    def test_a_stratum_keeps_its_figures_by_kind_however_they_are_spelled(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            JobFigure, "__str__", lambda figure: f"execution:{figure.job}"
+        )
+
+        macos = _stratum(
+            pipeline_figures(Pipeline.PULL_REQUEST, _the_set()), MACOS_ON_3
+        )
+
+        assert macos.figures.spread_of(JobFigure(UNIT_MACOS)) == _spread(
+            250, 100, 400, 4
+        )
+
     def test_a_stratum_leaves_out_no_lane_or_critical_path_entry(self):
         off_three_without_a_path = run(
             1,
@@ -373,7 +388,7 @@ class TestStratumSpreads:
         assert macos.figures.left_out == (
             SetLeftOut(
                 run="1/1",
-                figure=str(JobFigure(UNIT_MACOS)),
+                figure=JobFigure(UNIT_MACOS),
                 job=UNIT_MACOS,
                 reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
             ),

@@ -147,9 +147,10 @@ class FigureSpread(RecordModel):
     candidate: Spread | None
 
 
-class SetLeftOut(RecordModel):
+@dataclass(frozen=True, slots=True)
+class SetLeftOut:
     run: str
-    figure: str | None
+    figure: Figure | None
     job: str | None
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
@@ -369,7 +370,7 @@ class _Gathering:
         self.left_out.append(
             SetLeftOut(
                 run=_reference(record),
-                figure=None if figure is None else str(figure),
+                figure=figure,
                 job=job,
                 reason=reason,
                 not_reported=None
@@ -762,7 +763,15 @@ def _attached_to_arms(
         _reference(record): Arm.CANDIDATE for record in candidate
     }
     return tuple(
-        LeftOut(arm=arms[entry.run], **entry.model_dump()) for entry in left_out
+        LeftOut(
+            arm=arms[entry.run],
+            run=entry.run,
+            figure=None if entry.figure is None else str(entry.figure),
+            job=entry.job,
+            reason=entry.reason,
+            not_reported=entry.not_reported,
+        )
+        for entry in left_out
     )
 
 
