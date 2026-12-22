@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T15:09:41+00:00"
+last_updated: "2026-12-22T19:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -485,11 +485,12 @@ changes documents only.
 
 - [x] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
       exits 0, and so does the same command for PP-1029's file.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
       On 2026-12-22 every dependency of the default task but
       `docs:audit:check` passed. That one failed only on the npm advisory
       GHSA-wp8c-jm64-5g84 (parse5) in `docs-site`, unrelated to this
-      phase and fixed separately in PP-1053.
+      phase and fixed separately in PP-1053. With PP-1053 merged, the
+      bare `mise run` exited 0 on 2026-12-22 at Phase 7.
 
 #### Manual Verification
 
@@ -1201,15 +1202,15 @@ operator works through these steps:
 - [x] Every saved listing slice's pages hold at most 1,000 runs:
       `jq -s 'all(.[][]; .total_count <= 1000)' "$COPIES"/listings/*.json`
       prints `true`.
-- [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`.
-- [ ] `find "$COPIES" -perm -u+w` prints nothing.
+- [x] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`.
+- [x] `find "$COPIES" -perm -u+w` prints nothing.
 
 #### Manual Verification
 
 - [x] `requests_in_the_last_hour` never refused a read. If it did, the
       read was retried later and the log shows both attempts.
-- [ ] Every attempt that step 6 requires has a copy in `$COPIES`.
-- [ ] For each scope, the slices' date ranges, read from their log
+- [x] Every attempt that step 6 requires has a copy in `$COPIES`.
+- [x] For each scope, the slices' date ranges, read from their log
       lines, cover the dates step 3 gives with no gap.
 
 The first pass ran on 2026-12-22, from 01:40 to 01:53 UTC, with `gh`
@@ -1231,6 +1232,19 @@ fetches it and any other new attempt, saves fresh `main-runs`,
 saves the jobs pages of the contending runs that then meet the horizon.
 After that it fetches the scheduled run. The seal-related boxes stay
 open: `seal` has not run, so the root is unsealed.
+
+The second pass ran on 2026-12-22, from 19:10 to 19:26 UTC, after `main`
+run `51096919930` attempt 4 published its prerelease and settled at
+`Approve release`. It made 81 reads for 323 requests, 3 of them failed
+on GitHub's HTTP 502 and were retried. It saved 9 fresh listing slices
+under new names (`main-runs-5` to `-8`, `all-runs-5` to `-8` and
+`runtime-pin-guard-runs-2`) over the same dates, 15 contending jobs
+pages, 5 pull requests (#323 to #327) and 43 new `Main` attempts, every
+attempt of every run created from 2026-12-21T13:59:49Z to the cut-off,
+then fetched the scheduled run `50624496037/1`. The lane contract (step
+8) holds on all 5 `main` attempts of the set: every lane's identities
+and count are reported. `seal` then sealed the root (Decision Log
+D55 to D60).
 
 ---
 
@@ -2696,27 +2710,53 @@ script's output rather than the rehearsal's.
 
 #### Automated Verification
 
-- [ ] `mise run measure:baseline-inventory -- --copies "$COPIES" --check`
+- [x] `mise run measure:baseline-inventory -- --copies "$COPIES" --check`
       exits 0 with the network off, and prints `API requests: 0`.
-- [ ] `read_inventory` of the committed JSON succeeds. PP-1051's task
+      Run with every HTTP proxy pointed at a closed port and a dummy
+      `GH_TOKEN`, so no request could reach GitHub.
+- [x] `read_inventory` of the committed JSON succeeds. PP-1051's task
       tests read it when it exists.
-- [ ] `jj diff --name-only -r @-` shows only the three files under
+- [x] `jj diff --name-only -r @-` shows only the three files under
       `meta/measurements/`, PP-1027's and PP-1029's work items, this
       plan, and `read-log-sample.jsonl`.
-- [ ] Every line of `read-log-sample.jsonl` appears, unchanged, in
+- [x] Every line of `read-log-sample.jsonl` appears, unchanged, in
       `$READ_LOG`, and the file holds a line of every request form.
-- [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`,
+- [x] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`,
       and `find "$COPIES" -perm -u+w` prints nothing.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
 - [ ] Walk every PP-1027 acceptance criterion against the committed
-      index, ticking each one.
-- [ ] Each `main` run in the set states whether it contains PP-1033's
+      index, ticking each one. Every criterion but the last holds and
+      is ticked. The last is not: the stack also touches
+      `tests/unit/tasks/test_measure.py`,
+      `tests/unit/tasks/shared/ci_timing/test_qualification.py`, the
+      research document and
+      `.accelerator/state/integrations/linear/last-sync.json`, which its
+      list does not name.
+- [x] Each `main` run in the set states whether it contains PP-1033's
       merge.
 - [ ] A fresh clone of the commit, given `$COPIES` and no network,
       regenerates both files byte for byte.
+
+The recording ran on 2026-12-22. The set is 16 attempts: the 5 `main`
+attempts `50686327383/1`, `50708091811/1`, `50710528049/1`,
+`50716900970/1` and `51096919930/4`, and 11 pull-request attempts. The
+cut-off is `51096919930/4`'s attempt time, 2026-12-22T16:50:51Z. The
+baseline `main` run is `50716900970/1`, the latest in the set whose
+`check-measure-harness` instances all succeeded: `51096919930/4`'s macOS
+instance was cancelled without a runner. The scheduled run is
+`50624496037/1`, the latest `runtime-pin-guard.yml` run created before
+it. 64 attempts are left out: 54 that do not qualify, 6 whose pull
+requests name an improvement, and PR #319's four unverifiable heads. No
+improvement other than [1] has merged, and PP-1033 has not. The task
+wrote both files with no refusal on its first run.
+
+PP-1049's acceptance against this inventory, `measure:check-coverage`
+over the source runs `50716900970/1`, `51046993132/7` and
+`50624496037/1`, offline from the sealed root, reports `Coverage:
+holds` and `API requests: 0` (Decision Log D61).
 
 ---
 
@@ -3805,3 +3845,117 @@ one.
   `def _evidence_without_copies(root: Path) -> Path:`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_a_run_missing_from_the_default_root_is_fetched_with_ci_run`
+
+### D55: The merges of PP-1051, PP-1049, PP-1052 and PP-1053 move nothing
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat any merge to `main` in the window as an
+  improvement merge or a contract fix, and close or reset the window.
+- **Why**: none carries an improvement number in the epic. PP-1051 and
+  PP-1049 are tooling children the work item names as not improvements.
+  PP-1052 fixes the experiment harness's attempt count and PP-1053 a
+  docs dependency advisory; neither has a number, and neither changes
+  how a job prints its CPU count or a lane names its tests, so neither
+  fixes PP-1045's contract. The window still opens with
+  `50686327383/1`, and `first_improvement_merge` is null.
+- **Cost**: none.
+- **Enforced at**: `meta/measurements/PP-1014-baseline-inventory.md` —
+  `The window opens with run 50686327383/1, the first to contain PP-1045, at 2026-12-20T22:06:51Z.`
+- **Pinned by**: `refuse_misrecorded_improvement_merges` and
+  `refuse_superseded_opening_marker` over the committed choices
+
+### D56: A run that does not qualify is left out as `does-not-qualify`, whatever else it breaks
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave a failed run of a pull request that names an
+  improvement out as `pull-request-names-an-improvement`.
+- **Why**: the work item accepts the tool's reasons or the window rule.
+  The tool's reasons are the plainer fact and need no pull-request
+  evidence. Only qualifying runs take `pull-request-names-an-improvement`.
+  PR #319's four early heads are the exception the coordinator set: all
+  four, qualifying or not, are left out as `unverifiable-pull-request-head`.
+- **Cost**: the failed runs of #315, #316 and #317 do not show that their
+  pull requests name an improvement.
+- **Enforced at**:
+  - `meta/measurements/PP-1014-baseline-inventory.md` —
+    `| 50689280246/1 | does-not-qualify |`
+  - `meta/measurements/PP-1014-baseline-inventory.md` —
+    `| 50710060563/1 | unverifiable-pull-request-head |`
+- **Pinned by**: `refuse_qualifying_runs_left_out` and
+  `refuse_unverifiable_pull_request_heads` over the committed choices
+
+### D57: Save every listing slice again under a new name, over the same dates
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: save fresh slices only for the dates that gained
+  runs, and keep naming the first pass's older slices.
+- **Why**: every slice `listing.files` names must be read after the
+  set's latest job completion, 2026-12-22T19:04:50Z, so the first pass's
+  slices were all stale. Repeating the first pass's date ranges kept each
+  slice under GitHub's 1,000-run cap.
+- **Cost**: 23 requests; the first pass's 9 slices stay in the root,
+  logged and named by no choice.
+- **Enforced at**: `meta/measurements/PP-1014-baseline-inventory.md` —
+  `Listings read: all-runs-5, all-runs-6, all-runs-7, all-runs-8, main-runs-5`
+- **Pinned by**: `refuse_stale_listings` and
+  `refuse_uncovered_listing_ranges` over the committed choices
+
+### D58: An A/A run is a harness run; an E1 run is an experiment run
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: call every `ci-experiment/` run an experiment.
+- **Why**: the `aa*` branches check PP-1015's harness against itself,
+  while the `e1-*` branches are PP-1043's release-guard experiment.
+- **Cost**: none; the kind is shown, not checked.
+- **Enforced at**:
+  - `meta/measurements/PP-1014-baseline-inventory.md` —
+    `| 50765005041/1 | harness | 2026-12-21T08:58:10Z | 2026-12-21T08:58:27Z |`
+  - `meta/measurements/PP-1014-baseline-inventory.md` —
+    `| 50932548156/1 | experiment | 2026-12-22T00:11:39Z | 2026-12-22T00:59:56Z |`
+- **Pinned by**: nothing; a reviewer's reading of the branches
+
+### D59: PP-1033 is judged unmerged from `main`'s history after the cut-off
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read its pull request, which does not exist.
+- **Why**: `main`, fetched at 19:27 UTC, holds no commit naming PP-1033,
+  and its work item there is `draft` with no pull request. No improvement
+  child is `done`. The check came after the cut-off, so `checked_at` is
+  2026-12-22T19:28:00Z for both the marker and the children.
+- **Cost**: the standing rests on the history and the work items, not a
+  saved pull request.
+- **Enforced at**: `meta/measurements/PP-1014-baseline-inventory.md` —
+  `| PP-1033 | not merged by the cut-off, checked 2026-12-22T19:28:00Z |  |  |`
+- **Pinned by**: `refuse_stale_checks` over the committed choices
+
+### D60: Commit the 22 MiB inventory with jj's snapshot limit raised for the command
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: commit with the plan's command as written, which jj
+  refuses to snapshot; change the repository's jj configuration.
+- **Why**: `PP-1014-baseline-inventory.json` is 23,498,606 bytes, over
+  jj's 2 MiB `snapshot.max-new-file-size`. Raising it for the one command
+  changes no configuration.
+- **Cost**: anyone who snapshots the file anew needs the same flag.
+- **Enforced at**: nothing in the repository; the commit command
+- **Pinned by**: nothing
+
+### D61: Run PP-1049's check from a temporary workspace at `main`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: merge `main` into this stack first.
+- **Why**: `measure:check-coverage` merged in PR #327 after this stack
+  last took in `main`. A throwaway jj workspace at `main@origin`, pointed
+  at this stack's inventory and the sealed root, ran it offline without
+  changing the stack. The workspace was forgotten and removed after.
+- **Cost**: the result is shown against `main`'s code of 2026-12-22, not
+  this stack's.
+- **Enforced at**: nothing in the repository; the check's command
+- **Pinned by**: nothing

@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-22T00:41:10+00:00"
+last_updated: "2026-12-22T20:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -243,7 +243,7 @@ What makes the inventory possible now:
 
 ## Acceptance Criteria
 
-- [ ] Given the committed inventory, then it names at least 5 qualifying
+- [x] Given the committed inventory, then it names at least 5 qualifying
       pull-request run attempts and at least 5 qualifying `main` run attempts,
       each `main` run with its published prerelease; each run is named with its
       event, commit, pull request where it has one, date and qualification, and
@@ -257,33 +257,33 @@ What makes the inventory possible now:
       each `main` run says whether its commit contains PP-1033's merge; each
       re-run attempt appears as its own `<run-id>/<attempt>`; and each
       pull-request run has its no-improvement evidence recorded.
-- [ ] Given the index, then it records the cut-off, the first
+- [x] Given the index, then it records the cut-off, the first
       improvement merge or that none had merged, with the PP-1014
       children checked and when; for each run in the set, the
       experiment, probe or harness runs, by `<run-id>/<attempt>`, that
       overlapped it, or that none did; and for each pull-request run, the
       patterns its no-improvement evidence searched.
-- [ ] Given every attempt of every `Main` workflow run whose time falls
+- [x] Given every attempt of every `Main` workflow run whose time falls
       from the first run on a commit containing `2022045a` up to the
       cut-off the index records, as the listing taken at the recorded
       time showed them, then each is either in the set or listed as left out
       with the tool's reasons or the window rule it breaks; and a run with
       a `macos-latest` job on other than 3 CPUs is listed as left out.
-- [ ] Given the baseline `main` run, then the inventory lists every lane
+- [x] Given the baseline `main` run, then the inventory lists every lane
       with every test identity it ran; each lane's
       count equals both its number of references and its runner's reported
       count; no lane's identities are recorded as not reported; and the
       baseline `main` run is a run in the set whose `check-measure-harness`
       job succeeded.
-- [ ] Given `runtime-pin-guard.yml`, then the run the inventory names is
+- [x] Given `runtime-pin-guard.yml`, then the run the inventory names is
       its latest run before the baseline `main` run, scheduled or
       `workflow_dispatch` alike, read with the tool.
-- [ ] Given `main.yml` at the baseline commit, then no runner label in it
+- [x] Given `main.yml` at the baseline commit, then no runner label in it
       differs from the labels the runs in the set ran on.
-- [ ] Given the index, then it records a copy digest for every run the
+- [x] Given the index, then it records a copy digest for every run the
       inventory names, in the set, left out or the `runtime-pin-guard.yml`
       run, and the operator's recorded choices are committed beside it.
-- [ ] Given a clean checkout, with its git history and the committed
+- [x] Given a clean checkout, with its git history and the committed
       operator's choices, whether or not every pull-request commit is in
       that history, and copies of every run the inventory names
       whose digests equal those the index records, from the operator, from
@@ -295,7 +295,7 @@ What makes the inventory possible now:
       digest differs, as when a release approval has since resolved, is
       inconclusive, not a failure; so for `main` runs this criterion is
       verified with the operator's or PP-1029's copies.
-- [ ] Given the API reads the index lists, failed ones included, each
+- [x] Given the API reads the index lists, failed ones included, each
       with its start and end times and request count, then there is a
       `measure:ci-run` fetch naming every run whose copy digest the index
       records; the reads include each saved listing page, pull request and
