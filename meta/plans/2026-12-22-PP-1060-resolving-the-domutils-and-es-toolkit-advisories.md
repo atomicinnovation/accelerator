@@ -377,25 +377,25 @@ re-scope trigger: stop and report.
 
 #### Automated Verification:
 
-- [ ] `compare_manifests.py` has been shown red on every bad input, and
+- [x] `compare_manifests.py` has been shown red on every bad input, and
   passes for `<scratch>/base-package.json` against
   `docs-site/package.json`.
-- [ ] `compare_locks.py` passes for `<scratch>/base-lock.json` against
+- [x] `compare_locks.py` passes for `<scratch>/base-lock.json` against
   `docs-site/package-lock.json` with the allowed entries above, and its
   record shows `node_modules/svgo` absent from the changes and
   `node_modules/es-toolkit` still at Phase 1's version.
-- [ ] Reachability: in this tree, `npm ls <name> --all` for every added or
+- [x] Reachability: in this tree, `npm ls <name> --all` for every added or
   changed package other than `es-toolkit` shows each changed or added
   version only beneath `svgo@4.1.0 → css-select@7.0.0`; in the baseline
   workspace's tree, `npm ls entities --all` shows `entities@4.5.0` only
   beneath `css-select@6.0.0 → domutils@3.2.2 → dom-serializer@2.0.0`.
   The top-level `boolbase@1.0.0`, `css-what@7.0.0` and `nth-check@2.1.1`
   are unchanged.
-- [ ] `jj diff docs-site/audit-ignores.toml` against the baseline
+- [x] `jj diff docs-site/audit-ignores.toml` against the baseline
   revision is empty.
-- [ ] `shasum docs-site/package-lock.json` is the same before and after
+- [x] `shasum docs-site/package-lock.json` is the same before and after
   `mise exec -- npm --prefix docs-site ci`, which exits 0.
-- [ ] Inside `docs-site/`, `npm ls domutils` exits 0, marks nothing
+- [x] Inside `docs-site/`, `npm ls domutils` exits 0, marks nothing
   `invalid` or `missing`, and lists only `domutils@4.1.2` (or the recorded
   newer 4.1.x+), unmarked, beneath `svgo@4.1.0 overridden →
   css-select@7.0.0 overridden`;
@@ -403,20 +403,20 @@ re-scope trigger: stop and report.
   exit code as in the baseline workspace's tree, with no `extraneous`,
   `UNMET OPTIONAL`, `invalid` or `missing` line the baseline does not
   also show.
-- [ ] `mise run docs:audit:check` exits 0 and its output names none of
+- [x] `mise run docs:audit:check` exits 0 and its output names none of
   GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and GHSA-mc5p-3gj7-h877.
-- [ ] `npm --prefix docs-site audit --json` has no `high` or `critical`
+- [x] `npm --prefix docs-site audit --json` has no `high` or `critical`
   `vulnerabilities` entry for `domutils`, `css-select` or `es-toolkit`.
-- [ ] `svgo_check.mjs` output in the baseline tree meets its control, and
+- [x] `svgo_check.mjs` output in the baseline tree meets its control, and
   the fix tree's output is byte-identical to it (`cmp`).
-- [ ] `mise run docs:check` exits 0.
-- [ ] `diff -rq <scratch>/main-build-1 docs-site/dist` prints nothing
+- [x] `mise run docs:check` exits 0.
+- [x] `diff -rq <scratch>/main-build-1 docs-site/dist` prints nothing
   beyond the control's differences.
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 
 #### Manual Verification:
 
-- [ ] Whether the docs build passes any SVG through svgo is re-measured:
+- [x] Whether the docs build passes any SVG through svgo is re-measured:
   add a temporary line appending `OPTIMIZE-CALL` to
   `<scratch>/optimize-calls.log` at the top of `optimize()` in this tree's
   installed `docs-site/node_modules/svgo/lib/svgo-node.js`. Run
@@ -426,12 +426,45 @@ re-scope trigger: stop and report.
   count the lines (the research found 0). Restore the module with
   `mise exec -- npm --prefix docs-site ci` and confirm the lock's
   `shasum` is unchanged.
-- [ ] The SVG input, both svgo outputs, the `optimize()` count and the
+- [x] The SVG input, both svgo outputs, the `optimize()` count and the
   research's finding that the build loads none of `svgo`, `css-select`,
   `domutils` or `es-toolkit` (Mermaid bundles its own `es-toolkit`) are
   recorded for the pull request description, as the reason the site is
   byte-identical, together with the research's finding that svgo's
   CommonJS entry loads the ESM-only chain under Node 22.23.4.
+
+#### Phase 2 record
+
+- npm 11.21.3 resolved exactly the research's versions, each the
+  package's `latest`: `css-select` 6.0.0 -> 7.0.0 (published
+  2026-03-22), `domutils` 3.2.2 -> 4.1.2 (2026-12-04), `dom-serializer`
+  2.0.0 -> 3.2.0 (2026-12-03), `domhandler` 5.0.3 -> 6.0.1 (2026-03-17),
+  `domelementtype` 2.3.0 -> 3.0.0 (2026-03-17); added
+  `css-select/node_modules/{boolbase@2.0.0,css-what@8.1.0,nth-check@3.0.1}`
+  (2026-03-17, 2026-12-02, 2026-03-17); removed
+  `dom-serializer/node_modules/entities@4.5.0`. No entry outside the
+  allowed set changed; `svgo` stays 4.1.0 and `es-toolkit` 1.54.0.
+- `npm ls --all` exits 0 in both trees, with the same 134 `extraneous`/
+  `UNMET OPTIONAL` lines and no `invalid` or `missing` line.
+- `npm audit --json`: 0 high, 0 critical (3 low, 8 moderate); no
+  `domutils`, `css-select` or `es-toolkit` entry at all.
+- svgo check: `input.svg` is the research's; `main`'s output and the
+  fix's are byte-identical (sha1
+  `c363d59c8953bab0fe2175012103123195318f07`, the research's), and in
+  `main`'s the four declarations are inlined as `style` with no `<style>`
+  element left.
+- `optimize()` count: the instrumented `svgo_check.mjs` run logged 1 call
+  (positive control); the instrumented `docs:build` (120 pages) logged 0.
+  The module was restored by `npm ci`, leaving the lock's `shasum`
+  (`00653f0c05987b9d27a440ce6680601169a888e4`) unchanged.
+- Why the site is byte-identical (from the research): the build loads
+  none of `svgo`, `css-select`, `domutils` or `es-toolkit`, since Astro
+  calls svgo only with an `svgOptimizer` and Mermaid renders from a
+  bundle carrying its own `es-toolkit`; and svgo's CommonJS entry loads
+  the ESM-only `css-select@7` chain through Node 22.23.4's
+  `require(esm)`.
+- `docs:check` built 120 pages and
+  `diff -rq <scratch>/main-build-1 docs-site/dist` printed nothing.
 
 ---
 
@@ -551,7 +584,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a larger lock change (`css-select`, `domutils`,
   `dom-serializer`, `domhandler` and `domelementtype` each move a major,
   with three nested additions) and a restructured `svgo` override.
-- **Enforced at**: `docs-site/package.json` (`overrides.svgo`)
+- **Enforced at**: `docs-site/package.json` — `"css-select": "^7.0.0"`
 - **Pinned by**: `compare_manifests.py`, `compare_locks.py`, the
   reachability check and `docs:audit:check`
 
