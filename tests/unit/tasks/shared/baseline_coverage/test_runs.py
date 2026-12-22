@@ -48,7 +48,7 @@ NOT_A_RUN_OF_A_PLACE = "not a run of a pipeline or a scheduled workflow"
 def _not_held(commit: str) -> str:
     return (
         f"the repository does not hold its commit {commit}; fetch it as "
-        f"tasks/README.md describes"
+        '"Fetching pull-request heads" in tasks/README.md describes'
     )
 
 
@@ -298,8 +298,11 @@ def test_the_baseline_commit_not_held_is_refused_naming_the_remedy():
     with pytest.raises(BaselineCommitNotHeldError) as refused:
         _standings(pipeline_run(10, PR, LATER), history=history)
 
-    assert BASELINE_COMMIT in str(refused.value)
-    assert "tasks/README.md" in str(refused.value)
+    assert str(refused.value) == (
+        f"the repository does not hold the baseline commit {BASELINE_COMMIT}; "
+        "fetch it from origin, or name a checkout that holds it with "
+        "--checkout"
+    )
 
 
 def test_the_standings_name_the_lanes_each_pipeline_ran_at_the_baseline():

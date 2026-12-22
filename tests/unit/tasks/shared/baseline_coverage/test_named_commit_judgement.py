@@ -98,9 +98,10 @@ def test_a_commit_changing_ci_is_rejected_naming_the_paths(repository, path):
     )
 
     assert not judgement.accepted
-    assert "a CI change" in judgement.reason
-    assert path in judgement.reason
-    assert "src/x.py" not in judgement.reason
+    assert judgement.reason == (
+        f"the named commit is a CI change: it changes {path}; record a "
+        "gate change instead"
+    )
 
 
 @pytest.mark.parametrize("path", ["cli/mise.toml", "cli/tasks/a.rs"])
@@ -165,7 +166,8 @@ def test_a_commit_reached_only_by_runs_that_do_not_count_is_rejected(
 
     assert not judgement.accepted
     assert judgement.reason == (
-        "reachable only from runs that do not count: 21/1"
+        "only runs that do not count contain the named commit: 21/1; name "
+        "a later run that counts with --run"
     )
 
 
@@ -183,7 +185,8 @@ def test_a_commit_reached_only_by_a_scheduled_run_is_rejected(repository):
 
     assert not judgement.accepted
     assert judgement.reason == (
-        "reachable only from runs that do not count: 21/1"
+        "only runs that do not count contain the named commit: 21/1; name "
+        "a later run that counts with --run"
     )
 
 
@@ -198,7 +201,10 @@ def test_a_commit_reached_by_no_run_in_the_set_is_rejected(repository):
     )
 
     assert not judgement.accepted
-    assert judgement.reason == "reachable from no run in the set"
+    assert judgement.reason == (
+        "no run in the set contains the named commit; name a later run "
+        "with --run"
+    )
 
 
 def test_the_baseline_and_its_ancestors_are_rejected(repository):
@@ -212,7 +218,10 @@ def test_the_baseline_and_its_ancestors_are_rejected(repository):
         )
 
         assert not judgement.accepted
-        assert judgement.reason == "reachable from the baseline commit"
+        assert judgement.reason == (
+            "the baseline commit already contains the named commit; name "
+            "the commit after the baseline that changed the test"
+        )
 
 
 def test_a_commit_the_repository_does_not_hold_is_rejected(repository):
@@ -225,7 +234,8 @@ def test_a_commit_the_repository_does_not_hold_is_rejected(repository):
 
     assert not judgement.accepted
     assert judgement.reason == (
-        "not reachable: the repository does not hold it"
+        "the checkout does not hold the named commit; fetch it, or name a "
+        "checkout that holds it with --checkout"
     )
 
 
@@ -265,7 +275,10 @@ def test_a_run_not_held_is_never_asked_about_when_no_counted_run_reaches(
         history=history,
     )
 
-    assert judgement.reason == "reachable from no run in the set"
+    assert judgement.reason == (
+        "no run in the set contains the named commit; name a later run "
+        "with --run"
+    )
     assert NOT_HELD not in {
         commit for pair in history.ancestry_asked for commit in pair
     }

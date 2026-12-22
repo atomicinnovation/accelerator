@@ -302,10 +302,11 @@ class TestCheckCoverageTask:
         apart = outcome.out[outcome.out.index(f"  {LEFT_OUT_RUN}\n") :]
         assert (
             f"    the repository does not hold its commit {LEFT_OUT_HEAD}; "
-            "fetch it as tasks/README.md describes\n"
+            'fetch it as "Fetching pull-request heads" in tasks/README.md '
+            "describes\n"
         ) in apart
 
-    def test_a_removal_at_a_commit_not_held_is_missing_as_not_reachable(
+    def test_a_removal_at_a_commit_not_held_is_missing_as_not_held(
         self, saved, capsys
     ):
         outcome = _check(
@@ -315,7 +316,8 @@ class TestCheckCoverageTask:
         assert outcome.code == 1
         assert outcome.section("Named commits") == [
             f"removed {reference(FIRST_PASSING, MACOS)} at {NOT_HELD}: "
-            "rejected, not reachable: the repository does not hold it"
+            "rejected, the checkout does not hold the named commit; fetch "
+            "it, or name a checkout that holds it with --checkout"
         ]
         assert reference(FIRST_PASSING, MACOS) in outcome.section(
             "Missing references"
@@ -513,7 +515,10 @@ class TestCheckCoverageTaskRefusals:
             checkout=str(elsewhere.root),
         )
 
-        assert "fetch it as tasks/README.md describes" in refusal.message
+        assert refusal.message.endswith(
+            "fetch it from origin, or name a checkout that holds it with "
+            "--checkout"
+        )
 
     def test_each_argument_has_help(self):
         assert set(check_coverage_task.help) == {

@@ -28,7 +28,7 @@ Malformed gate-change entries:
   Gate change: drop the docs lane: Lanes removed from a pipeline: 'test:unit:docs|windows on every run everywhere': 'windows' is no operating system
 Named commits:
   renamed test:unit:tasks|macos|tests/test_a.py::test_b at cccccccccccccccccccccccccccccccccccccccc: accepted
-  removed test:unit:tasks|ubuntu|tests/test_a.py::test_b at dddddddddddddddddddddddddddddddddddddddd: rejected, not reachable: the repository does not hold it
+  removed test:unit:tasks|ubuntu|tests/test_a.py::test_b at dddddddddddddddddddddddddddddddddddddddd: rejected, the checkout does not hold the named commit; fetch it, or name a checkout that holds it with --checkout
 Readings not reported:
   in 20/1, job Tests macos, lane test:unit:visualiser identities not reported: the attempt's logs archive holds no log for the job
   in 20/1, job Tests macos, lane test:unit:visualiser count not reported: the attempt's logs archive holds no log for the job
@@ -38,7 +38,7 @@ Readings not reported:
 Missing references:
   test:unit:tasks|ubuntu|tests/test_a.py::test_b
     found on macos
-    not reachable: the repository does not hold it
+    the checkout does not hold the named commit; fetch it, or name a checkout that holds it with --checkout
   test:unit:visualiser|macos|tests/visualiser.rs::renders
     found on ubuntu
     not found in a counted run of pull request

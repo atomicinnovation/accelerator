@@ -29,7 +29,9 @@ _PIPELINE_EVENTS: Final = frozenset({RunEvent.PULL_REQUEST, RunEvent.PUSH})
 _SCHEDULED_EVENTS: Final = frozenset(
     {RunEvent.SCHEDULE, RunEvent.WORKFLOW_DISPATCH}
 )
-_FETCH_REMEDY: Final = "fetch it as tasks/README.md describes"
+_FETCH_REMEDY: Final = (
+    'fetch it as "Fetching pull-request heads" in tasks/README.md describes'
+)
 _NOT_A_RUN_OF_A_PLACE: Final = "not a run of a pipeline or a scheduled workflow"
 _DOES_NOT_CONTAIN_THE_BASELINE: Final = (
     "its commit does not contain the baseline commit"
@@ -131,7 +133,7 @@ def _held_baseline(
     if not history.has_commit(inventory.baseline_commit):
         raise BaselineCommitNotHeldError(
             f"the repository does not hold the baseline commit "
-            f"{inventory.baseline_commit}; {_FETCH_REMEDY}, or name a "
+            f"{inventory.baseline_commit}; fetch it from origin, or name a "
             f"checkout that holds it with --checkout"
         )
     return _Baseline(inventory.baseline_commit, history)

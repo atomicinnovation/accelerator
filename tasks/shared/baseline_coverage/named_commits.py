@@ -91,17 +91,32 @@ class _NamedCommitJudge:
 
     def _why_rejected(self, commit: str) -> str | None:
         if not self.history.has_commit(commit):
-            return "not reachable: the repository does not hold it"
+            return (
+                "the checkout does not hold the named commit; fetch it, or "
+                "name a checkout that holds it with --checkout"
+            )
         if self.history.is_ancestor(commit, self.baseline_commit):
-            return "reachable from the baseline commit"
+            return (
+                "the baseline commit already contains the named commit; name "
+                "the commit after the baseline that changed the test"
+            )
         if not self._reaching(commit, self.counted):
             reaching = self._reaching(commit, self.not_counted)
             if not reaching:
-                return "reachable from no run in the set"
+                return (
+                    "no run in the set contains the named commit; name a "
+                    "later run with --run"
+                )
             runs = ", ".join(attempt_id_of(run) for run in reaching)
-            return f"reachable only from runs that do not count: {runs}"
+            return (
+                f"only runs that do not count contain the named commit: "
+                f"{runs}; name a later run that counts with --run"
+            )
         if ci_paths := _ci_paths_among(self.history.changed_paths(commit)):
-            return f"a CI change: it changes {', '.join(ci_paths)}"
+            return (
+                f"the named commit is a CI change: it changes "
+                f"{', '.join(ci_paths)}; record a gate change instead"
+            )
         return None
 
     def _reaching(
