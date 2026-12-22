@@ -4230,7 +4230,7 @@ def baseline_inventory(
     output: str | None = None,
     check: bool = False,
 ) -> None:
-    """Regenerate the PP-1014 baseline inventory from saved copies.
+    """Regenerate the baseline inventory of CI checks, tests and timings.
 
     Reads every run the recorded choices name from its saved copy, offline,
     confirms their recorded ancestry against the checkout's history, and
