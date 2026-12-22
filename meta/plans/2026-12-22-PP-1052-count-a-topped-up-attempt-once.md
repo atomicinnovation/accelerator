@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1015", "work-item:PP-1043"]
 tags: ["build-system", "ci", "experiments", "jj"]
 revision: "b2a4242cc44bf6ccd319db92e080862f0edcb55f"
 repository: "accelerator"
-last_updated: "2026-12-22T00:21:35+00:00"
+last_updated: "2026-12-22T00:36:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -114,6 +114,9 @@ finally `mise run`.
   `_history_of`.
 - Changing `JjExperimentRepository.origin()` or any production seam for
   testability.
+- Making `PushedAttempts` refuse a repeated branch. A fail-loud invariant
+  there would guard every adapter, but it is a separate change to the
+  domain model.
 
 ## Implementation Approach
 
@@ -121,16 +124,19 @@ First move the real-jj experiment repository out of `test_vcs.py` into a
 shared test module, with no change in behaviour, so the history tests and
 the cross-boundary `runs` and push tests build their state the same way.
 Then, test first, write every failing acceptance test (each asserting the
-bookmark state it built before reading the history), watch each fail for
-the expected reason, and make them pass with the one template change in
-`vcs.py`.
+bookmark state it built before and after reading the history), watch each
+fail for the expected reason, and make them pass with the one template
+change in `vcs.py`.
 
 ## Phase 1: Share the Real-jj Experiment Repository
 
 ### Overview
 
-A pure test refactor: the suite is green before and after, and no test
-body in `test_vcs.py` changes.
+A pure test refactor: the suite is green before and after. In
+`test_vcs.py` no test name, set-up step or assertion changes; the only
+edits inside test bodies are the new names of the moved helpers they call.
+That is what the work item's "still passes unchanged" holds this phase
+to.
 
 ### Changes Required:
 
@@ -191,7 +197,7 @@ it calls.
 #### Automated Verification:
 
 - [ ] The moved and touched suites pass:
-      `mise run test:unit:tasks -- --filter "test_vcs or test_push or test_commands"`
+      `mise run test:unit:tasks --filter "test_vcs or test_push or test_commands"`
 - [ ] All task unit tests pass: `mise run test:unit:tasks`
 - [ ] Format, lint and types pass: `mise run build-system:check`
 
@@ -199,9 +205,11 @@ it calls.
 
 - [ ] `jj diff --git tests/unit/tasks/ci_experiment/test_vcs.py` shows
       only imports, the removed definitions and renamed helper calls; no
-      assertion or test name changed
-- [ ] No copy of `Experiment`, `_workflow` or `_generated` remains
-      anywhere under `tests/`
+      assertion, set-up step or test name changed
+- [ ] `test_vcs.py` no longer defines `Experiment`, `_workflow` or `_run`,
+      `test_push.py` no longer defines `_generated`, and `test_commands.py`
+      no longer imports from `test_push` (the unrelated `_generated`
+      helpers in `test_generator.py` and `test_run_plan.py` stay)
 
 ---
 
@@ -235,7 +243,7 @@ each later test asks for them:
         self.jj("git", "remote", "add", name, str(remote))
 
     def push_to(
-        self, remote: str, branch: ExperimentBranch, commit: str
+        self, commit: str, branch: ExperimentBranch, *, remote: str
     ) -> None:
         self.jj(
             "git", "push", "--remote", remote,
@@ -248,11 +256,17 @@ each later test asks for them:
 ```
 
 `BookmarksOn` is a small frozen dataclass of `local: frozenset[str]` and
-`remote: frozenset[str]` (each remote one spelt `<name>@<remote>`), read
-with the template in Key Discoveries. `leave_on_git` takes every name in
-one call because a second export would erase the first's `@git`
-bookmarks. `push_to` mirrors the harness: it pushes, then forgets the
-local bookmark.
+`remote: frozenset[str]` (each remote one spelt `<name>@<remote>`, as jj
+itself spells it, so an expected state reads like `jj bookmark list
+--all-remotes`), read with the template in Key Discoveries. Every helper
+takes the commit first, then what is placed on it. `bookmarks_on`
+partitions the line on `|` and splits each side on whitespace with
+`str.split()`, so the empty local side the recipe leaves reads as `frozenset()`, not `{""}`.
+`leave_on_git` takes every name in one call because a second export would
+erase the first's `@git` bookmarks. `push_to` mirrors the harness: it
+pushes, then forgets the local bookmark. Since `forget` also removes a
+name's `@git` bookmark, a test leaves a name on `git` last, after every
+push of that name.
 
 #### 2. History tests (red)
 
@@ -262,8 +276,11 @@ attempt 1 (reps 1-5) and attempt 2 (reps 6-7, `tree_from` attempt 1's
 commit) with `experiment.repository.push_attempts`, as
 `test_history_reads_pushed_attempts_with_their_plans_and_records` does,
 then building its state, asserting `experiment.bookmarks_on(...)` equals
-exactly the state built, and reading
-`experiment.repository.history(SLUG, Arm.CANDIDATE)`:
+exactly the state built, reading
+`experiment.repository.history(SLUG, Arm.CANDIDATE)`, and asserting the
+same `bookmarks_on(...)` state again after the read. The second assertion
+catches a jj whose fetch inside `history()` erased the state, which would
+otherwise leave the test green without testing anything:
 
 - `test_an_attempt_also_named_on_git_is_read_once`: leave attempt 2 on
   `git`; expect attempt numbers `[1, 2]` (fails today with `[1, 2, 2]`).
@@ -273,11 +290,13 @@ exactly the state built, and reading
 - `test_another_attempts_name_on_git_adds_no_attempt`: leave
   `candidate/3` on `git` on attempt 2's commit, with no push of it;
   expect `[1, 2]` and no `candidate/3` (fails today with `[1, 2, 3]`).
-- `test_attempts_off_origin_are_not_in_the_history`: on two fresh commits
-  (e.g. `experiment.local.commit(...)` on the candidate), leave
-  `candidate/3` on `git` on one and push `candidate/4` to `third` only on
-  the other; expect `[1, 2]`. This guards behaviour the current code has,
-  and passes before and after the fix.
+- `test_attempts_off_origin_are_not_in_the_history`: make two more
+  commits with `experiment.local.commit(...)` (each on top of the working
+  copy, so the second is a child of the first), leave `candidate/3` on
+  `git` on the first, and push `candidate/4` to `third` only on the
+  second; assert each commit's state separately and expect `[1, 2]`. This
+  guards behaviour the current code has, and passes before and after the
+  fix.
 
 Run them and confirm the first three fail with exactly the repeated or
 added attempt numbers above, not an error in building the state.
@@ -285,8 +304,39 @@ added attempt numbers above, not an error in building the state.
 #### 3. The live run's state over a real repository
 
 **File**: `tests/unit/tasks/ci_experiment/jj_experiment.py`
-**Changes**: Add the stand-in repository and a builder of the live run's
-state that the `runs` and push tests share:
+**Changes**: Let `Experiment` build its repository from a given type and
+its attempts' workflows from a given maker, both defaulting to what the
+history tests use, so the builder below goes through `experiment.repository`
+and `experiment.attempt(...)` rather than a second repository or
+hand-built `AttemptCommit`s:
+
+```python
+WorkflowMaker = Callable[[ExperimentBranch, int, int], str]
+
+
+class Experiment:
+    def __init__(
+        self,
+        tmp_path: Path,
+        *,
+        base_files: Mapping[str, str] = TOY_BASE_FILES,
+        candidate_files: Mapping[str, str] = TOY_CANDIDATE_FILES,
+        repository_type: type[JjExperimentRepository] = (
+            JjExperimentRepository
+        ),
+        workflow_of: WorkflowMaker = toy_workflow_of,
+    ) -> None:
+        ...
+```
+
+`toy_workflow_of(branch, first, last)` returns
+`toy_workflow(first, last, arm=branch.arm)`, so `Experiment.attempt` and
+every existing history test behave as before. `Experiment` also exposes
+the slug its attempts are pushed under as `slug` and builds their branches
+with `branch(arm, attempt)`, which `attempt(...)` uses, so nothing else
+holds a second copy of the slug. Then add the stand-in
+repository and a builder of the live run's state that the `runs` and push
+tests share:
 
 ```python
 class LocalOriginStandingInForGitHub(JjExperimentRepository):
@@ -297,8 +347,22 @@ class LocalOriginStandingInForGitHub(JjExperimentRepository):
 
 @dataclasses.dataclass(frozen=True)
 class ToppedUpArm:
+    experiment: Experiment
     world: World
-    repository: LocalOriginStandingInForGitHub
+
+    @property
+    def slug(self) -> str:
+        return self.experiment.slug
+
+    def ports(self) -> ExperimentPorts:
+        return dataclasses.replace(
+            self.world.ports(),
+            revisions=self.experiment.repository,
+            attempt_branches=self.experiment.repository,
+        )
+
+    def branch(self, attempt: int) -> ExperimentBranch:
+        return self.experiment.branch(Arm.CANDIDATE, attempt)
 
 
 def a_top_up_also_named_on_git(
@@ -308,23 +372,33 @@ def a_top_up_also_named_on_git(
 ```
 
 The builder isolates the environment, builds an `Experiment` from
-`experiment_base_files()` and `experiment_candidate_files()`, pushes
-candidate attempt 1 (reps 1-5) and attempt 2 (reps 6-6, `tree_from`
-attempt 1's commit) through the stand-in with workflows from
-`generated_workflow(..., pipeline=candidate_pipeline())`, leaves attempt 2
-on `git`, asserts that state with `bookmarks_on`, and records a completed,
-successful run for each attempt on a `World`'s `FakeGitHub`
+`experiment_base_files()` and `experiment_candidate_files()` with
+`repository_type=LocalOriginStandingInForGitHub` and a `workflow_of` that
+calls `generated_workflow(branch, first, last,
+pipeline=candidate_pipeline())`, pushes candidate attempt 1 (reps 1-5)
+and attempt 2 (reps 6-6, `tree_from` attempt 1's commit) with
+`experiment.repository.push_attempts`, leaves attempt 2 on `git`, asserts
+that state with `bookmarks_on`, and records a completed, successful run
+for each attempt on a `World`'s `FakeGitHub`
 (`world.github.start_run(branch.name, commit, status="completed",
-conclusion="success")`). Every attempt has a run, so its standing never
-depends on the real committer time.
+conclusion="success")`). A completed, successful run is classed as gate
+passed without its jobs being read, so no gate job is recorded. The
+builder records a run for every attempt it pushes, so no standing ever
+depends on the real committer time against the `World`'s fixed clock.
+Both tests take their ports from `topped_up.ports()` and their slug and
+branches from `topped_up`, never from a module-level `SLUG`:
+`test_push.py`'s own `SLUG` is `"aa-check-cli"`, the shared experiment's
+is `"aa-check"`.
 
 #### 4. `runs` and dry-run top-up tests (red)
 
 **File**: `tests/unit/tasks/ci_experiment/test_commands.py`
-**Changes**: `test_runs_lists_a_top_up_also_named_on_git_once` calls
-`runs_with(SLUG, attempt_branches=topped_up.repository,
-run_tracker=topped_up.world.ports().run_tracker,
-now=topped_up.world.time.now)` and asserts the whole output:
+**Changes**: `test_runs_lists_a_top_up_also_named_on_git_once`, with its
+imports inside the test as elsewhere in the module, calls
+`runs_with(topped_up.slug, attempt_branches=ports.attempt_branches,
+run_tracker=ports.run_tracker, now=ports.now)` with
+`ports = topped_up.ports()`, asserts the whole output, then re-asserts the
+built bookmark state:
 
 ```python
 assert lines == [
@@ -339,13 +413,20 @@ It fails today with `candidate/2` on two lines and 7 landed repetitions.
 
 **File**: `tests/unit/tasks/ci_experiment/test_push.py`
 **Changes**: `test_a_top_up_also_named_on_git_is_counted_once_in_planning`
-calls `push_experiment(ExperimentRequest(slug=SLUG, arms=(Arm.CANDIDATE,),
-repetitions=7, dry_run=True), dataclasses.replace(topped_up.world.ports(),
-revisions=topped_up.repository, attempt_branches=topped_up.repository))`
-and asserts a `WouldPush` whose one attempt is
-`ExperimentBranch(SLUG, Arm.CANDIDATE, 3)` with repetitions
-`RepetitionRange(7, 7)`. It fails today with `NothingToPush`. The test goes
-through `push_experiment`, never the private `_push_step`.
+calls `push_experiment(ExperimentRequest(slug=topped_up.slug,
+arms=(Arm.CANDIDATE,), repetitions=7, dry_run=True), topped_up.ports())`
+and asserts the plan exactly:
+
+```python
+assert isinstance(outcome, WouldPush)
+(attempt,) = outcome.attempts
+assert attempt.branch == topped_up.branch(3)
+assert plan_of(attempt).repetitions == RepetitionRange(7, 7)
+```
+
+then re-asserts the built bookmark state. It fails today with
+`NothingToPush`. The test goes through `push_experiment`, never the
+private `_push_step`.
 
 Confirm both fail for those reasons, and not on admission, the guard or
 the settings read.
@@ -366,7 +447,10 @@ _ATTEMPT_NAMES_ON_ORIGIN = (
 and use it in the template in place of
 `remote_bookmarks.map(|b| b.name())`. Then refactor with the tests green:
 name the comprehension's variables for what they now hold (the names on
-origin), and keep the revset and template both built from `ORIGIN`.
+origin), and give the selecting revset a name beside the naming fragment
+(e.g. `_bookmarked_on_origin(matcher)`, taking `glob:"<pattern>"` or
+`exact:"<name>"`), used by both `history()` and `_is_on_origin`, so every
+spelling of "on origin" in the adapter is one rule built from `ORIGIN`.
 
 ### Success Criteria:
 
@@ -374,10 +458,10 @@ origin), and keep the revset and template both built from `ORIGIN`.
 
 - [ ] Before the fix, the five new failing tests fail as stated and the
       guard test passes:
-      `mise run test:unit:tasks -- --filter "named_on or name_on_git or off_origin"`
+      `mise run test:unit:tasks --filter "named_on_git or named_on_every_remote or name_on_git or off_origin"`
 - [ ] After the fix, they all pass with the same command
 - [ ] Every existing `test_vcs.py` test still passes:
-      `mise run test:unit:tasks -- --filter test_vcs`
+      `mise run test:unit:tasks --filter test_vcs`
 - [ ] All task unit tests pass: `mise run test:unit:tasks`
 - [ ] Format, lint and types pass: `mise run build-system:check`
 - [ ] The full local CI mirror exits 0: `mise run`
@@ -404,9 +488,9 @@ origin), and keep the revset and template both built from `ORIGIN`.
 - History read over real jj: an attempt named on `origin` and `git`, on
   `origin`, `git` and a third remote, a different attempt's name on `git`
   on a pushed commit, and names off `origin` entirely.
-- Each test asserts the bookmark state it built before reading the
-  history, so a change in jj's behaviour fails the test rather than
-  emptying it.
+- Each test asserts the bookmark state it built before and after reading
+  the history, so a change in jj's behaviour, including in the read's own
+  fetch, fails the test rather than emptying it.
 
 ### Integration Tests:
 
@@ -433,21 +517,22 @@ None. The fix changes only how history is read; existing branches on
 
 ## Decision Log
 
-Kept by implement-plan as this plan is implemented. Entries are
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
 
 ### D1: The dry-run test reaches planning through a stand-in for `origin()` only
 
-- **Decided in**: plan (the coordinator's decision, settled by a scratch
-  check)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: redirect a GitHub `origin` URL to the bare repository
   with `url.<path>.insteadOf` passed through
   `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` (preferred,
   as it runs the most real code); call the private `_push_step` directly
   (ruled out)
-- **Why**: checked in a scratch non-colocated repository with jj 0.43 and
-  the tests' hermetic environment. The redirect works for transport:
+- **Why**: the coordinator's decision, settled by a scratch check.
+  Checked in a scratch non-colocated repository with jj 0.43 and the
+  tests' hermetic environment. The redirect works for transport:
   `jj git push` and `jj git fetch` both reached the bare repository while
   `.jj/repo/store/git/config` kept
   `url = https://github.com/atomicinnovation/accelerator.git`. But jj
@@ -463,75 +548,92 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/unit/tasks/ci_experiment/jj_experiment.py` —
   `class LocalOriginStandingInForGitHub(`
 - **Pinned by**:
-  `test_push.py::test_a_top_up_also_named_on_git_is_counted_once_in_planning`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_also_named_on_git_is_counted_once_in_planning`
 
 ### D2: One shared real-jj experiment module for the history, `runs` and push tests
 
-- **Decided in**: plan (the coordinator's decision)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: copy the fixture into the `runs` and push tests; keep
-  the cross-boundary tests inside `test_vcs.py`
-- **Why**: the `runs` and dry-run criteria need the same real repository
-  as the history tests, paired with push_world's `FakeGitHub`. A shared
-  module (no `__init__.py`, importlib mode) avoids copies. Moving
+  the cross-boundary tests inside `test_vcs.py`; put the stand-in and the
+  topped-up builder in a separate module beside `push_world`
+- **Why**: the coordinator's decision. The `runs` and dry-run criteria
+  need the same real repository as the history tests, paired with
+  push_world's `FakeGitHub`. A shared module (no `__init__.py`, importlib
+  mode) avoids copies. Moving
   `_generated` into `push_world` as `generated_workflow` and extracting
   the experiment's base files there lets the shared module build a base
   admission accepts without importing a test module, and removes
   `test_commands.py`'s import of a private helper from `test_push.py`.
 - **Cost**: `test_vcs.py` gains imports from the shared module; the shared
-  module depends on `push_world`.
+  module depends on `push_world`, so collecting the VCS adapter tests also
+  imports the push simulation, and the module changes both with the jj
+  recipe and with the push world's wiring.
 - **Enforced at**: `tests/unit/tasks/ci_experiment/jj_experiment.py` —
   `class Experiment:`
-- **Pinned by**: every test using the `experiment` fixture or
-  `a_top_up_also_named_on_git`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_history_reads_pushed_attempts_with_their_plans_and_records`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_also_named_on_git_is_counted_once_in_planning`
 
 ### D3: An attempt is identified by its branch on origin, in the history read
 
-- **Decided in**: plan (the coordinator's decision, following the work
-  item's technical notes)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: deduplicate the parsed names (removes the repeat but
   still lets a differently named `@git` bookmark on a selected commit add
   an attempt); deduplicate downstream in `ArmHistory` or the commands
   (leaves the adapter wrong for every other reader)
-- **Why**: `JjExperimentRepository` is the only adapter that turns
+- **Why**: the coordinator's decision, following the work item's
+  technical notes. `JjExperimentRepository` is the only adapter that turns
   bookmarks into attempts, and the revset already selects by `origin`;
   filtering the template on `b.remote()` with the same `ORIGIN` constant
   makes the names agree with the selection.
 - **Cost**: relies on jj's template `b.remote()`, as in the pinned jj
   0.43; a pin bump should recheck the recipe the tests use.
 - **Enforced at**: `tasks/ci_experiment/vcs.py` —
-  `_ATTEMPT_NAMES_ON_ORIGIN`
-- **Pinned by**: the four new history tests in `test_vcs.py`,
-  `test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
+  `_ATTEMPT_NAMES_ON_ORIGIN = (`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_an_attempt_also_named_on_git_is_read_once`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_an_attempt_named_on_every_remote_is_read_once`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_another_attempts_name_on_git_adds_no_attempt`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_attempts_off_origin_are_not_in_the_history`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
 
 ### D4: Strict test-first, each test proving the state it built
 
-- **Decided in**: plan (the coordinator's decision)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: assert only the history read
-- **Why**: every acceptance test that fails on the current code is written
-  and seen to fail before the fix, and each asserts its bookmark state
-  before reading, so a change in jj's behaviour fails the test rather than
-  emptying it.
+- **Why**: the coordinator's decision. Every acceptance test that fails
+  on the current code is written and seen to fail before the fix, and
+  each asserts its bookmark state before and after reading, so a change
+  in jj's behaviour, including in the read's own fetch, fails the test
+  rather than emptying it.
 - **Cost**: a red run of every new test before the fix.
 - **Enforced at**: `tests/unit/tasks/ci_experiment/jj_experiment.py` —
   `def bookmarks_on(`
-- **Pinned by**: the new tests in `test_vcs.py`, `test_commands.py` and
-  `test_push.py`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_an_attempt_also_named_on_git_is_read_once`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_an_attempt_named_on_every_remote_is_read_once`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_another_attempts_name_on_git_adds_no_attempt`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_attempts_off_origin_are_not_in_the_history`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_also_named_on_git_is_counted_once_in_planning`
 
 ### D5: The live check is re-confirmed first and otherwise not applicable
 
-- **Decided in**: plan (the coordinator's decision)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: rebuild the live state by hand (out of scope; the
   stray bookmark is left alone)
-- **Why**: how long the live `candidate/2@git` bookmark survives is not
-  established; a check run against a state that has gone would pass
-  vacuously.
+- **Why**: the coordinator's decision. How long the live
+  `candidate/2@git` bookmark survives is not established; a check run
+  against a state that has gone would pass vacuously.
 - **Cost**: the manual check may end as not applicable.
-- **Enforced at**: Phase 2 manual verification
-- **Pinned by**: none (manual)
+- **Enforced at**:
+  - `meta/plans/2026-12-22-PP-1052-count-a-topped-up-attempt-once.md` — `rather than passed, and stop here`
+- **Pinned by**: none
 
 ## References
 
