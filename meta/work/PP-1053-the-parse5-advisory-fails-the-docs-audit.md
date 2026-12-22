@@ -7,19 +7,19 @@ title: "The parse5 advisory fails the docs audit"
 date: "2026-12-22T00:26:41+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-699", "work-item:PP-755"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "bug"]
-last_updated: "2026-12-22T00:47:21+00:00"
+last_updated: "2026-12-22T01:45:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1053: The parse5 advisory fails the docs audit
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -142,26 +142,26 @@ The fix must:
 
 ## Acceptance Criteria
 
-- [ ] Given the fix is applied, when `mise run docs:audit:check` runs, then
+- [x] Given the fix is applied, when `mise run docs:audit:check` runs, then
   it exits 0 and its output names neither GHSA-wp8c-jm64-5g84 nor `parse5`,
   `hast-util-from-html` or `hast-util-raw`.
-- [ ] Given the fix is applied, when `npm ls parse5` runs inside
+- [x] Given the fix is applied, when `npm ls parse5` runs inside
   `docs-site/`, then every listed `parse5` is version 8.1.1 or later and
   none is 7.x.
-- [ ] Given the fix is applied, when the `docs-site/audit-ignores.toml`
+- [x] Given the fix is applied, when the `docs-site/audit-ignores.toml`
   diff against `main` is read, then its only change is the removal of the
   GHSA-fc5q-39xc-vjpf entry, and it adds no entry.
-- [ ] Given the picomatch ignore is removed, when `mise run
+- [x] Given the picomatch ignore is removed, when `mise run
   docs:audit:check` runs, then it exits 0 and reports no lapsed ignore.
-- [ ] Given the fix is applied, when the
+- [x] Given the fix is applied, when the
   `skills/github/respond-to-pr/SKILL.md` diff against `main` is read, then
   it removes exactly the two empty fence pairs and nothing else, and no
   fenced code block anywhere under `docs-site/src/content/docs/` (after
   `mise run docs:generate`) is empty.
-- [ ] Given the new lock is committed, when `npm ci` runs inside
+- [x] Given the new lock is committed, when `npm ci` runs inside
   `docs-site/` with the repository's pinned Node and npm, then it succeeds
   and leaves `docs-site/package-lock.json` byte-identical.
-- [ ] Given the fix is applied, when the `docs-site/package-lock.json` diff
+- [x] Given the fix is applied, when the `docs-site/package-lock.json` diff
   against `main` is read, then every package entry whose version changes,
   or that is added or removed, is `node_modules/parse5`,
   `node_modules/hast-util-from-html`, `node_modules/hast-util-raw`,
@@ -170,13 +170,13 @@ The fix must:
   or changed entries, and in `main`'s for removed ones); every other entry,
   including `node_modules/dom-serializer/node_modules/entities@4.5.0`,
   keeps its locked version.
-- [ ] Given the fix is applied, when the `docs-site/package.json` diff
+- [x] Given the fix is applied, when the `docs-site/package.json` diff
   against `main` is read, then it is empty, or adds only a single
   `"parse5"` entry to `overrides`; if it adds the override, the pull
   request description records the `npm update hast-util-from-html
   hast-util-raw` output that shows why the preferred shape could not
   resolve.
-- [ ] Given the fix is applied, when `mise run docs:check` runs, then it
+- [x] Given the fix is applied, when `mise run docs:check` runs, then it
   exits 0.
 - [ ] Given the site is built from `main` and from the fix, when the two
   `docs-site/dist/` trees are compared, then both contain the same set of
@@ -188,19 +188,24 @@ The fix must:
   and each block's visible text, measured the same way, is identical; and
   every other difference between the two files, after content-hashed
   asset names are normalised, is listed in the pull request description.
-- [ ] Given the fix is applied and the site built, when
+  Met except the listing: the comparison passes and the differences (table
+  whitespace on the 33 pages holding tables) are recorded for the pull
+  request description, which the PR step owns.
+- [x] Given the fix is applied and the site built, when
   `docs-site/dist/reference/skills/github/respond-to-pr/index.html` is
   read, then it exists and holds exactly two fewer Expressive Code blocks
   than the same page built from `main`, the two missing ones being the
   empty blocks, and every other block's visible text matches `main`'s in
   order.
-- [ ] Given the fix is applied, when the bare `mise run` default task runs,
+- [x] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
 - [ ] For the `docs:audit:check`, `docs:check` and bare `mise run`
   criteria: a failure caused only by an advisory not involving `parse5`,
   `hast-util-from-html` or `hast-util-raw`, or by a lane outside
   `docs-site/` that also fails on `main`, is recorded in the pull request
-  description and does not count against this item.
+  description and does not count against this item. No such failure
+  occurred (only a known-flaky test, green on re-run); recording that in
+  the pull request description is owned by the PR step.
 
 ## Open Questions
 
