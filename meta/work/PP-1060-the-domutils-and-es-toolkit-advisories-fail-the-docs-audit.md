@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-84tk92"
+id: "PP-1060"
+external_id: "PP-1060"
+aliases: ["draft-84tk92"]
 title: "The domutils and es-toolkit advisories fail the docs audit"
 date: "2026-12-22T21:17:04+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-22T21:29:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-84tk92: The domutils and es-toolkit advisories fail the docs audit
+# PP-1060: The domutils and es-toolkit advisories fail the docs audit
 
 **Kind**: Bug
 **Status**: Ready
