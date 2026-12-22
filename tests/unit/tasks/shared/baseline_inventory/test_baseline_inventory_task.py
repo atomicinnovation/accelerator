@@ -24,16 +24,24 @@ from tasks.shared.baseline_inventory.copy_digest import copy_digest
 from tasks.shared.baseline_inventory.errors import (
     AncestryContradictionError,
     BaselineInventoryRefusedError,
+    ForeignWorkflowRunError,
     IncompleteRecordedChoicesError,
     LaneCountMismatchError,
     LaneIdentitiesNotReportedError,
+    MisrecordedCutOffError,
+    QualifyingRunLeftOutError,
     RemedyKind,
+    RunnerLabelsChangedError,
+    RunOutsideWindowError,
     StaleBaselineInventoryError,
+    StaleCheckError,
+    SupersededOpeningMarkerError,
     UnqualifiedRunInSetError,
     UnreadableJobOsError,
     UnreadableNamedRunError,
     UnreadableRecordedChoicesError,
     UnreadableSavedEvidenceError,
+    UnresolvableRunnerLabelsError,
 )
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
@@ -86,6 +94,8 @@ from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     baseline_main_run,
     inventory_fixture_runs,
     later_pull_request_run,
+    latest_main_run,
+    left_out_on_5_cpus,
     runtime_pin_guard_run,
     save_inventory_fixture_runs,
     unit_tests_output,
@@ -782,9 +792,9 @@ class TestTheFixturesDerivedFacts:
             "not saved |",
             f"{arm} | 106/1 | 2 | `v0-rust-frontend-Linux-arm64-106` "
             "not restored; saved |",
-            f"{arm} | 103/1 | 2 | `v0-rust-frontend-Linux-arm64-103` "
+            f"{arm} | 101/1 | 2 | `v0-rust-frontend-Linux-arm64-101` "
             "restored from `v0-rust-frontend` (partial match); saved |",
-            f"{arm} | 101/2 | 2 | `v0-rust-frontend-Linux-arm64-101` "
+            f"{arm} | 103/2 | 2 | `v0-rust-frontend-Linux-arm64-103` "
             "not restored; saved |",
             f"{arm} | 107/1 | 4 | `v0-rust-frontend-Linux-arm64-107` "
             "restored from `v0-rust-frontend-Linux-arm64-107` (full match); "
@@ -793,7 +803,7 @@ class TestTheFixturesDerivedFacts:
 
     def test_a_check_only_an_older_main_run_ran_is_listed_with_it(self, index):
         assert (
-            "| ubuntu | task `build:visualiser:docker` | 103/1 "
+            "| ubuntu | task `build:visualiser:docker` | 101/1 "
             "| Test visualiser in Docker |"
         ) in _section(index, "#### Checks from other runs of push to main")
 
@@ -1009,4 +1019,241 @@ class TestRefusalsBeforeAnyRecordIsBuilt:
 
         _refusal_of(
             UnreadableSavedEvidenceError, tmp_path / "out", copies=copies
+        )
+
+
+MACOS_HARNESS = "Check measurement harness (macos-latest)"
+ARM_FRONTEND = "Test frontend (ubuntu-24.04-arm)"
+ONE_SECOND_EARLY = "2026-12-14T13:59:59Z"
+
+
+def _document_with(path: Path, change) -> Path:
+    document = json.loads(CHOICES.read_text())
+    change(document)
+    path.write_text(json.dumps(document))
+    return path
+
+
+def _children_checked_before_the_cut_off(document: dict) -> None:
+    document["children_checked"]["checked_at"] = ONE_SECOND_EARLY
+
+
+def _cut_off_a_second_early(document: dict) -> None:
+    document["cut_off"] = ONE_SECOND_EARLY
+
+
+def _without_the_opening_marker_in(run: str):
+    def change(document: dict) -> None:
+        for ancestry in document["ancestry"]:
+            if ancestry["run"] == run:
+                for containment in ancestry["contains"]:
+                    if containment["marker"] == "PP-1045":
+                        containment["contained"] = False
+
+    return change
+
+
+def _with_a_later_contract_fix(document: dict) -> None:
+    later = "e" * 40
+    document["ancestry_markers"].append(
+        {
+            "name": "PP-1060",
+            "merge": {
+                "standing": "merged",
+                "commit": later,
+                "merged_at": "2026-12-14T08:58:00Z",
+            },
+        }
+    )
+    document["contract_fixes"].append(
+        {"commit": later, "caused_by": "105/1", "summary": "name the runner"}
+    )
+    for ancestry in document["ancestry"]:
+        ancestry["contains"].append({"marker": "PP-1060", "contained": True})
+
+
+def _workflow_with(run: SavedRun, was: str, now: str) -> SavedRun:
+    assert was in run.workflow
+    return replace(run, workflow=run.workflow.replace(was, now))
+
+
+def _with_the_arm_leg_on(run: SavedRun, label: str) -> SavedRun:
+    return replace(
+        _workflow_with(run, "ubuntu-24.04-arm]", f"{label}]"),
+        jobs=tuple(
+            replace(job, name=f"Test frontend ({label})", labels=(label,))
+            if job.name == ARM_FRONTEND
+            else job
+            for job in run.jobs
+        ),
+    )
+
+
+def _stale_children(tmp_path: Path) -> dict:
+    return {
+        "choices": _document_with(
+            tmp_path / "choices.json", _children_checked_before_the_cut_off
+        )
+    }
+
+
+def _baseline_on_5_cpus_unjudged(tmp_path: Path) -> dict:
+    run = _with_job(baseline_main_run(), MACOS_HARNESS, cpus=5)
+    return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+def _qualifying_run_left_out(tmp_path: Path) -> dict:
+    run = _with_job(left_out_on_5_cpus(), MACOS_UNIT_TESTS, cpus=3)
+    return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+def _guard_run_in_the_set(tmp_path: Path) -> dict:
+    run = replace(
+        later_pull_request_run(),
+        workflow_path=".github/workflows/runtime-pin-guard.yml",
+    )
+    return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+def _set_run_without_the_opening_marker(tmp_path: Path) -> dict:
+    return {
+        "choices": _document_with(
+            tmp_path / "choices.json",
+            _without_the_opening_marker_in(LATER_PULL_REQUEST_RUN),
+        )
+    }
+
+
+def _opened_after_a_set_run(document: dict) -> None:
+    document["window_opening"]["opening_run"] = BASELINE_MAIN_RUN
+
+
+def _window_opened_after_a_set_run(tmp_path: Path) -> dict:
+    return {
+        "choices": _document_with(
+            tmp_path / "choices.json", _opened_after_a_set_run
+        )
+    }
+
+
+def _early_cut_off(tmp_path: Path) -> dict:
+    return {
+        "choices": _document_with(
+            tmp_path / "choices.json", _cut_off_a_second_early
+        )
+    }
+
+
+def _unresolvable_runs_on(tmp_path: Path) -> dict:
+    run = _workflow_with(
+        latest_main_run(),
+        "  ci-passed:\n    name: CI passed\n"
+        "    needs: [check-cli, test-unit, test-frontend, smoke-runtime]\n"
+        "    runs-on: ubuntu-latest",
+        "  ci-passed:\n    name: CI passed\n"
+        "    needs: [check-cli, test-unit, test-frontend, smoke-runtime]\n"
+        "    runs-on: ${{ vars.GATE_RUNNER }}",
+    )
+    return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+def _superseded_opening_marker(tmp_path: Path) -> dict:
+    return {
+        "choices": _document_with(
+            tmp_path / "choices.json", _with_a_later_contract_fix
+        )
+    }
+
+
+def _changed_matrix_label(tmp_path: Path) -> dict:
+    run = _with_the_arm_leg_on(latest_main_run(), "ubuntu-22.04-arm")
+    return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+class TestTheWindowAndQualificationRefusals:
+    @pytest.mark.parametrize(
+        ("broken", "error", "remedy"),
+        [
+            (_stale_children, StaleCheckError, RemedyKind.EVIDENCE),
+            (
+                _baseline_on_5_cpus_unjudged,
+                UnqualifiedRunInSetError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _qualifying_run_left_out,
+                QualifyingRunLeftOutError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _guard_run_in_the_set,
+                ForeignWorkflowRunError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _set_run_without_the_opening_marker,
+                RunOutsideWindowError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _window_opened_after_a_set_run,
+                RunOutsideWindowError,
+                RemedyKind.CHOICES,
+            ),
+            (_early_cut_off, MisrecordedCutOffError, RemedyKind.CHOICES),
+            (
+                _unresolvable_runs_on,
+                UnresolvableRunnerLabelsError,
+                RemedyKind.STOP,
+            ),
+            (
+                _superseded_opening_marker,
+                SupersededOpeningMarkerError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _changed_matrix_label,
+                RunnerLabelsChangedError,
+                RemedyKind.STOP,
+            ),
+        ],
+        ids=lambda value: getattr(value, "__name__", str(value)),
+    )
+    def test_each_broken_fact_is_refused_with_its_remedy_kind(
+        self, transport, absent_commits, tmp_path, broken, error, remedy
+    ):
+        refusal = _refusal_of(error, tmp_path / "out", **broken(tmp_path))
+
+        assert _remedy_kind_of(refusal) is remedy
+
+    def test_checks_of_the_choices_run_before_any_record_is_built(
+        self, transport, absent_commits, tmp_path
+    ):
+        copies = Path(shutil.copytree(COPIES, tmp_path / "copies"))
+        (copies / "106" / "attempt-1" / "jobs" / "page-1.json").write_text(
+            "not json"
+        )
+
+        _refusal_of(
+            StaleCheckError,
+            tmp_path / "out",
+            copies=copies,
+            **_stale_children(tmp_path),
+        )
+
+    def test_a_run_left_out_on_5_cpus_only_where_unjudged_is_accepted(
+        self, transport, absent_commits, tmp_path
+    ):
+        run = _with_job(
+            _with_job(left_out_on_5_cpus(), MACOS_UNIT_TESTS, cpus=3),
+            MACOS_HARNESS,
+            cpus=5,
+        )
+        copies = _copies_with(tmp_path / "copies", run)
+
+        _regenerate(tmp_path / "out", copies=copies)
+
+        assert (
+            f"| 105/1 | {MACOS_HARNESS} | 5 |"
+            in (tmp_path / "out" / INDEX_FILE_NAME).read_text()
         )

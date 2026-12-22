@@ -1,8 +1,8 @@
 {
   "format_version": 2,
   "repository": "atomicinnovation/accelerator",
-  "window_opening": {"opening_run": "101/2", "opening_marker": "PP-1045"},
-  "the_set": ["101/2", "102/1", "103/1", "106/1", "107/1"],
+  "window_opening": {"opening_run": "101/1", "opening_marker": "PP-1045"},
+  "the_set": ["101/1", "102/1", "103/2", "106/1", "107/1"],
   "runs_left_out": [
     {"run": "104/1", "reason": "before-opening-marker"},
     {"run": "105/1", "reason": "does-not-qualify"}
@@ -32,11 +32,11 @@
     },
     {
       "span": {"started_at": "2026-12-15T09:21:00Z", "ended_at": "2026-12-15T09:21:40Z"},
-      "request": "measure:ci-run 101/2",
+      "request": "measure:ci-run 103/2",
       "outcome": "succeeded",
       "requests_made": 31,
       "counted_by": "tool",
-      "fetched": "101/2",
+      "fetched": "103/2",
       "detail": null
     },
     {
@@ -50,11 +50,11 @@
     },
     {
       "span": {"started_at": "2026-12-15T09:10:00Z", "ended_at": "2026-12-15T09:12:00Z"},
-      "request": "measure:ci-run 103/1",
+      "request": "measure:ci-run 101/1",
       "outcome": "succeeded",
       "requests_made": 7,
       "counted_by": "copy-manifest",
-      "fetched": "103/1",
+      "fetched": "101/1",
       "detail": "a bound: its copy's 5 saved responses and 2 lookups, between the copy times"
     },
     {
@@ -128,7 +128,7 @@
   ],
   "ancestry": [
     {
-      "run": "101/2",
+      "run": "101/1",
       "recorded_at": "2026-12-15T09:40:00Z",
       "contains": [
         {"marker": "PP-1045", "contained": true},
@@ -144,7 +144,7 @@
       ]
     },
     {
-      "run": "103/1",
+      "run": "103/2",
       "recorded_at": "2026-12-15T09:41:00Z",
       "contains": [
         {"marker": "PP-1045", "contained": true},

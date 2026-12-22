@@ -1,1 +1,0 @@
-{"id": 103, "run_attempt": 1, "event": "push", "status": "completed", "head_sha": "3333333333333333333333333333333333333333", "head_branch": "main", "workflow_id": 11, "path": ".github/workflows/main.yml", "conclusion": "success", "created_at": "2026-12-14T10:00:00Z", "run_started_at": "2026-12-14T10:00:00Z"}

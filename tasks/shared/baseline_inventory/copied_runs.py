@@ -19,6 +19,9 @@ from tasks.shared.baseline_inventory.errors import (
     IncompleteRecordedChoicesError,
     UnreadableNamedRunError,
 )
+from tasks.shared.baseline_inventory.workflow_identity import (
+    refuse_foreign_workflow_runs,
+)
 from tasks.shared.ci_timing.api_resources import ApiJob
 from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
@@ -91,6 +94,7 @@ class CopiedRuns:
                     signatures=signatures,
                 )
                 copies_read[run] = RunCopy.open(address, copies)
+        refuse_foreign_workflow_runs(choices, records)
         the_set = [records[run] for run in choices.the_set]
         _refuse_runs_of_no_pipeline(the_set)
         derived = derive_runs(the_set)

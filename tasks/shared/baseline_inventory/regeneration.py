@@ -24,6 +24,10 @@ from tasks.shared.baseline_inventory.index_document import (
     index_document,
 )
 from tasks.shared.baseline_inventory.saved_evidence import read_saved_evidence
+from tasks.shared.baseline_inventory.verification import (
+    refuse_unvouched_inputs,
+    refuse_unvouched_runs,
+)
 from tasks.shared.baseline_inventory.window import BaselineWindow
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
@@ -80,15 +84,18 @@ def inventory_files(
 ) -> InventoryFiles:
     choices = read_choices(sources.choices)
     evidence = read_saved_evidence(sources.copies.root, choices)
+    refuse_unvouched_inputs(choices, evidence)
     copied_runs = CopiedRuns.read(
         choices, sources.copies, sources.signatures, transport, ancestry
     )
+    window = BaselineWindow.of(choices, copied_runs)
+    refuse_unvouched_runs(choices, evidence, copied_runs, window)
     assembled = _assembled(
         InventoryInputs(
             choices=choices,
             copied_runs=copied_runs,
             evidence=evidence,
-            window=BaselineWindow.of(choices, copied_runs),
+            window=window,
             copy_digests=_copy_digests(choices, sources.copies),
         )
     )

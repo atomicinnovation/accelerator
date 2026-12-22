@@ -2007,17 +2007,17 @@ expected index and `INDEX_FORMAT_VERSION` stay where Phase 4 put them.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
       passes.
-- [ ] `mise run test:unit:tasks --filter ci_timing` passes, showing that
+- [x] `mise run test:unit:tasks --filter ci_timing` passes, showing that
       the tool's qualification is unchanged.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] Each new refusal's message names the run, the job or the time,
+- [x] Each new refusal's message names the run, the job or the time,
       and ends with its remedy kind.
-- [ ] `jj diff --name-only --from 'trunk()' --to @` shows, under
+- [x] `jj diff --name-only --from 'trunk()' --to @` shows, under
       `tasks/shared/ci_timing/`, only `qualification.py`, and its diff
       is the rename.
 
@@ -2815,6 +2815,10 @@ one.
   rule cannot apply to it.
 - **Cost**: a run the tool qualifies can be refused from the set and
   must be left out. The work item's definition is reworded.
+- **Enforced at**: `tasks/shared/baseline_inventory/baseline_qualification.py` —
+  `def baseline_qualification(record: CiRunRecord) -> BaselineQualification:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_qualification.py::TestBaselineQualification::test_an_unjudged_macos_job_off_three_cpus_stops_it_qualifying`
 
 ### D3: Use PP-1050's four evidence copies as provisional copies, digests fixed now
 
@@ -3002,6 +3006,10 @@ one.
   rename. PP-1051's off-3-CPU sections in `figures.py` keep their own
   grouping by OS and CPU count: they show the counts, and
   `BaselineQualification` alone decides whether a run qualifies.
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
+  `def macos_cpu_reason(job: JobRecord) -> NonQualifyingReason | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestTheMacosCpuReason::test_it_judges_any_job_it_is_given`
 
 ### D15: Every operator step runs through one fail-closed bash script
 
@@ -3183,6 +3191,10 @@ one.
   `_labels`, unchanged, and `labels_of` through its own resolver. Both
   find the instance through `_combination_of`. `_labels` is never
   changed for `labels_of`'s sake.
+- **Enforced at**: `tasks/shared/baseline_inventory/workflow_jobs.py` —
+  `def labels_of(self, instance: str) -> tuple[str, ...]:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py::test_an_os_is_read_as_before_from_a_runs_on_with_no_labels`
 
 ### D26: Records-only checks run before PP-1051's run derivation
 
@@ -3196,6 +3208,10 @@ one.
   first turns that into a refusal with a kind.
 - **Cost**: the records stage holds two checks, and PP-1051's guard
   moves out of `assembly.py`.
+- **Enforced at**: `tasks/shared/baseline_inventory/copied_runs.py` —
+  `refuse_foreign_workflow_runs(choices, records)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheWindowAndQualificationRefusals::test_each_broken_fact_is_refused_with_its_remedy_kind`
 
 ### D27: Carry the `macos-latest` rule into every PP-1027 passage that restated the old one
 
@@ -3439,10 +3455,14 @@ one.
   named by a run id is a run copy) arrives with Phase 6's listings, the
   first evidence that needs it.
 - **Cost**: Phase 5 touches `regeneration.py` to wire the stages.
-- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
-  `evidence = read_saved_evidence(sources.copies.root, choices)`
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/regeneration.py` —
+    `evidence = read_saved_evidence(sources.copies.root, choices)`
+  - `tasks/shared/baseline_inventory/verification.py` —
+    `def refuse_unvouched_runs(`
 - **Pinned by**:
-  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRefusalsBeforeAnyRecordIsBuilt::test_saved_evidence_is_read_before_any_run_copy`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRefusalsBeforeAnyRecordIsBuilt::test_saved_evidence_is_read_before_any_run_copy`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheWindowAndQualificationRefusals::test_checks_of_the_choices_run_before_any_record_is_built`
 
 ### D40: Attribute a pull-request run by its listing's number only when the listing gives one
 
@@ -3499,7 +3519,7 @@ one.
 ### D43: The fixture's window opens with its re-run baseline, 101/2
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D44
 - **Alternatives**: open with 103/1, the earliest attempt 1 of a `main`
   run in the set; change the fixture's runs.
 - **Why**: the window opens with the earliest push run on `main` that
@@ -3519,3 +3539,51 @@ one.
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_fixture_regenerates_byte_for_byte`
 
+### D44: A set run that started before the opening attempt is outside the window
+
+- **Decided in**: implementation (coordinator, 2026-12-22, on D43's open
+  question)
+- **Status**: active
+- **Supersedes**: D43
+- **Alternatives**:
+  - accept set runs that started before the opening attempt, as D43
+    left the fixture;
+  - start the window at the opening run's creation;
+  - keep 101 as the re-run baseline and open with it, which cannot work:
+    the baseline is the set's latest passing `main` attempt, so no
+    earlier passing `main` run could stay in the set.
+- **Why**: the window opens at the opening attempt's time, and nothing in
+  the set may precede it. `refuse_runs_outside_the_window` refuses such a
+  run with `RunOutsideWindowError`. The fixture's `main` runs 101 and 103
+  swap roles: older `main` run 101/1, created 09:00, is the earliest
+  attempt of the set and opens the window, and is still the earliest
+  push run on `main` containing PP-1045, so Phase 6's earlier-opening-run
+  check holds. Run 103 was retried, and 103/2, at 12:00, is the baseline.
+  The copies and expected files were regenerated. The index's format is
+  unchanged, because its digest is taken over the assembly tests' probe,
+  not the fixture: no version or digest changed.
+- **Cost**: the fixture's run ids and the index rows that name them
+  changed.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/window.py` —
+    `if started < window.start:`
+  - `tests/unit/tasks/fixtures/baseline-inventory/choices.json` —
+    `"window_opening": {"opening_run": "101/1", "opening_marker": "PP-1045"},`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_window.py::TestRunsOutsideTheWindow::test_a_set_run_started_before_the_opening_run_is_refused`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_fixture_regenerates_byte_for_byte`
+
+### D45: The opening marker is judged against the latest contract fix by its commit
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: compare the opening marker's name with the name of
+  the latest fix's marker.
+- **Why**: a contract fix names a commit, not a marker. The latest fix
+  is the one whose merged marker merged last. Two markers can name the
+  same merge commit, and either then opens the window.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/window.py` —
+  `if merged[opening].commit != fix_merge.commit:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_window.py::TestASupersededOpeningMarker::test_a_marker_older_than_the_latest_contract_fix_is_refused`

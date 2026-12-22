@@ -8,15 +8,15 @@ Repository: atomicinnovation/accelerator.
 
 Baseline commit: `1111111111111111111111111111111111111111`.
 
-Baseline `main` run: 101/2.
+Baseline `main` run: 103/2.
 
 ### Runs in the set
 
 | Run | Pipeline | Commit | Attempt time |
 |---|---|---|---|
+| 101/1 | push to main | `3333333333333333333333333333333333333333` | 2026-12-14T09:00:00Z |
 | 102/1 | pull request | `2222222222222222222222222222222222222222` | 2026-12-14T09:30:00Z |
-| 103/1 | push to main | `3333333333333333333333333333333333333333` | 2026-12-14T10:00:00Z |
-| 101/2 | push to main | `1111111111111111111111111111111111111111` | 2026-12-14T12:00:00Z |
+| 103/2 | push to main | `1111111111111111111111111111111111111111` | 2026-12-14T12:00:00Z |
 | 106/1 | pull request | `6666666666666666666666666666666666666666` | 2026-12-14T13:00:00Z |
 | 107/1 | push to main | `7777777777777777777777777777777777777777` | 2026-12-14T14:00:00Z |
 
@@ -35,7 +35,7 @@ Baseline `main` run: 101/2.
 
 ### Window
 
-The window opens with run 101/2, the first to contain PP-1045, at 2026-12-14T12:00:00Z.
+The window opens with run 101/1, the first to contain PP-1045, at 2026-12-14T09:00:00Z.
 
 ### Cut-off
 
@@ -65,9 +65,9 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 | Run | Overlapped by |
 |---|---|
+| 101/1 | none |
 | 102/1 | none |
-| 103/1 | none |
-| 101/2 | none |
+| 103/2 | none |
 | 106/1 | 900/1 (probe) |
 | 107/1 | none |
 
@@ -90,12 +90,12 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 | Run | Recorded at | Marker | Contains it |
 |---|---|---|---|
-| 101/2 | 2026-12-15T09:40:00Z | PP-1033 | no |
-| 101/2 | 2026-12-15T09:40:00Z | PP-1045 | yes |
+| 101/1 | 2026-12-15T09:40:00Z | PP-1033 | no |
+| 101/1 | 2026-12-15T09:40:00Z | PP-1045 | yes |
 | 102/1 | 2026-12-15T09:40:00Z | PP-1033 | no |
 | 102/1 | 2026-12-15T09:40:00Z | PP-1045 | yes |
-| 103/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
-| 103/1 | 2026-12-15T09:41:00Z | PP-1045 | yes |
+| 103/2 | 2026-12-15T09:41:00Z | PP-1033 | no |
+| 103/2 | 2026-12-15T09:41:00Z | PP-1045 | yes |
 | 104/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
 | 104/1 | 2026-12-15T09:41:00Z | PP-1045 | no |
 | 106/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
@@ -120,9 +120,9 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 | Started | Ended | Request | Outcome | Requests | Counted by | Fetched | Detail |
 |---|---|---|---|---|---|---|---|
-| 2026-12-15T09:10:00Z | 2026-12-15T09:12:00Z | `measure:ci-run 103/1` | succeeded | 7 | copy-manifest | 103/1 | a bound: its copy's 5 saved responses and 2 lookups, between the copy times |
+| 2026-12-15T09:10:00Z | 2026-12-15T09:12:00Z | `measure:ci-run 101/1` | succeeded | 7 | copy-manifest | 101/1 | a bound: its copy's 5 saved responses and 2 lookups, between the copy times |
 | 2026-12-15T09:20:00Z | 2026-12-15T09:20:04Z | `listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-14..2026-12-15&per_page=100` | succeeded | 1 | pages |  |  |
-| 2026-12-15T09:21:00Z | 2026-12-15T09:21:40Z | `measure:ci-run 101/2` | succeeded | 31 | tool | 101/2 |  |
+| 2026-12-15T09:21:00Z | 2026-12-15T09:21:40Z | `measure:ci-run 103/2` | succeeded | 31 | tool | 103/2 |  |
 | 2026-12-15T09:22:00Z | 2026-12-15T09:22:30Z | `measure:ci-run 106/1` | succeeded | 29 | rate-limit | 106/1 | the tool printed no count; rate limit used 40 before and 69 after |
 | 2026-12-15T09:23:00Z | 2026-12-15T09:23:01Z | `pull request 253` | succeeded | 1 | single-request |  |  |
 | 2026-12-15T09:24:00Z | 2026-12-15T09:24:02Z | `jobs of 900/1` | succeeded | 1 | pages |  |  |
@@ -132,9 +132,9 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 | Run | Copy digest |
 |---|---|
+| 101/1 | `sha256:f44c8984cb67a3bb83099984934ba8363b2d25775803eec9e2600c04516317b6` |
 | 102/1 | `sha256:16e7d11770559907bad290b528c1114c59d6e389d07b7bfe8e2e1ae47048215d` |
-| 103/1 | `sha256:3c61c5fcb6516b679436e82ca4992f6731af82c5e8293bc6770e40ca02626a97` |
-| 101/2 | `sha256:6d57570fed08dc6d859087d5d971396732be5f3dae56c68ecd024f20afc522dd` |
+| 103/2 | `sha256:4b5516ce1c6ea7d8b31e09eece2702d987b56d93e978febaf31a9d867503caf5` |
 | 106/1 | `sha256:66a58eaa68b2d26c3eb5fea1cc06d9febe1e98d0dbb8f1820307813a4ced84c3` |
 | 107/1 | `sha256:296ff98ead2e4fd3c6fb2ccc85fa8ade2aa5f13196f434d809dfe96a1333e8a3` |
 | 104/1 | `sha256:c4cffebd6eae5d17c3eda088334dfaf15627eaa11c873b80372077c37e5202aa` |
@@ -147,22 +147,22 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 | Leaf | OS | Baseline count | Lane source run | Ran only in |
 |---|---|---|---|---|
-| `test:e2e:visualiser:docker` | ubuntu | 3 | 103/1 | every run |
+| `test:e2e:visualiser:docker` | ubuntu | 3 | 101/1 | every run |
 | `test:unit:cli` | ubuntu | 3 | 106/1 | every run |
-| `test:unit:frontend` | ubuntu | 2 | 101/2 | every run |
-| `test:unit:tasks` | ubuntu | 3 | 101/2 | every run |
-| `test:unit:tasks` | macos | 4 | 101/2 | every run |
+| `test:unit:frontend` | ubuntu | 2 | 103/2 | every run |
+| `test:unit:tasks` | ubuntu | 3 | 103/2 | every run |
+| `test:unit:tasks` | macos | 4 | 103/2 | every run |
 
 ### Lanes run by push to main
 
 | Leaf | OS | Baseline count | Lane source run | Ran only in |
 |---|---|---|---|---|
-| `test:e2e:visualiser:docker` | ubuntu | 3 | 103/1 | 103/1 |
-| `test:integration:measure` | ubuntu | 1 | 101/2 | every run |
-| `test:integration:measure` | macos | 1 | 101/2 | 103/1, 101/2 |
-| `test:unit:frontend` | ubuntu | 2 | 101/2 | every run |
-| `test:unit:tasks` | ubuntu | 3 | 101/2 | every run |
-| `test:unit:tasks` | macos | 4 | 101/2 | every run |
+| `test:e2e:visualiser:docker` | ubuntu | 3 | 101/1 | 101/1 |
+| `test:integration:measure` | ubuntu | 1 | 103/2 | every run |
+| `test:integration:measure` | macos | 1 | 103/2 | 101/1, 103/2 |
+| `test:unit:frontend` | ubuntu | 2 | 103/2 | every run |
+| `test:unit:tasks` | ubuntu | 3 | 103/2 | every run |
+| `test:unit:tasks` | macos | 4 | 103/2 | every run |
 
 ### Lanes only one pipeline runs
 
@@ -174,11 +174,11 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 ### Lane source runs
 
-The baseline `main` run, 101/2, is the lane source run of every other lane.
+The baseline `main` run, 103/2, is the lane source run of every other lane.
 
 | Lane source run | Leaf | OS |
 |---|---|---|
-| 103/1 | `test:e2e:visualiser:docker` | ubuntu |
+| 101/1 | `test:e2e:visualiser:docker` | ubuntu |
 | 106/1 | `test:unit:cli` | ubuntu |
 
 ### Tests per lane
@@ -197,25 +197,25 @@ The baseline `main` run, 101/2, is the lane source run of every other lane.
 
 | Run | Commit | Leaf | OS | Leg | Count | Runner count | Identity count | Contract bugs |
 |---|---|---|---|---|---|---|---|---|
+| 101/1 | `3333333333333333333333333333333333333333` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 101/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:unit:cli` | ubuntu | Check cli | 3 | 3 | 3 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
 | 102/1 | `2222222222222222222222222222222222222222` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | not reported (the lane's runner printed no summary of the tests run) | 4 | PP-1062 |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
-| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
-| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 103/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
 | 106/1 | `6666666666666666666666666666666666666666` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
 | 106/1 | `6666666666666666666666666666666666666666` | `test:unit:cli` | ubuntu | Check cli | 3 | 3 | 3 |  |
 | 106/1 | `6666666666666666666666666666666666666666` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
@@ -303,44 +303,44 @@ None.
 
 ### Jobs and checks of push to main
 
-Check source run of push to main: 101/2.
+Check source run of push to main: 103/2.
 
 #### Jobs of push to main
 
 | Job | OS | Run | CPU count | Rust cache |
 |---|---|---|---|---|
-| Check cli | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Check cli | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check cli | ubuntu | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check cli | ubuntu | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | Check cli | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Run unit tests (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Run unit tests (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | Run unit tests (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Run unit tests (macos-latest) | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
-| Run unit tests (macos-latest) | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 101/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 103/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
 | Run unit tests (macos-latest) | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
-| Test frontend (ubuntu-latest) | ubuntu | 103/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
-| Test frontend (ubuntu-latest) | ubuntu | 101/2 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-latest) | ubuntu | 101/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-latest) | ubuntu | 103/2 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
 | Test frontend (ubuntu-latest) | ubuntu | 107/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
-| Test frontend (ubuntu-24.04-arm) | ubuntu | 103/1 | 2 | `v0-rust-frontend-Linux-arm64-103` restored from `v0-rust-frontend` (partial match); saved |
-| Test frontend (ubuntu-24.04-arm) | ubuntu | 101/2 | 2 | `v0-rust-frontend-Linux-arm64-101` not restored; saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 101/1 | 2 | `v0-rust-frontend-Linux-arm64-101` restored from `v0-rust-frontend` (partial match); saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 103/2 | 2 | `v0-rust-frontend-Linux-arm64-103` not restored; saved |
 | Test frontend (ubuntu-24.04-arm) | ubuntu | 107/1 | 4 | `v0-rust-frontend-Linux-arm64-107` restored from `v0-rust-frontend-Linux-arm64-107` (full match); not saved |
-| Smoke runtime (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Smoke runtime (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | Smoke runtime (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Smoke runtime (macos-15-intel) | macos-intel | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Smoke runtime (macos-15-intel) | macos-intel | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | Smoke runtime (macos-15-intel) | macos-intel | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Check measurement harness (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Check measurement harness (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (ubuntu-latest) | ubuntu | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (ubuntu-latest) | ubuntu | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | Check measurement harness (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Check measurement harness (macos-latest) | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
-| Check measurement harness (macos-latest) | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (macos-latest) | macos | 101/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (macos-latest) | macos | 103/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
 | Check measurement harness (macos-latest) | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
-| CI passed | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| CI passed | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 101/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 103/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
 | CI passed | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
-| Create prerelease | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
-| Create prerelease | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Create prerelease | macos | 101/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Create prerelease | macos | 103/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
 | Create prerelease | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
 
 #### Steps of push to main
@@ -377,7 +377,7 @@ Check source run of push to main: 101/2.
 
 | OS | Check | Runs | Jobs |
 |---|---|---|---|
-| ubuntu | task `build:visualiser:docker` | 103/1 | Test visualiser in Docker |
+| ubuntu | task `build:visualiser:docker` | 101/1 | Test visualiser in Docker |
 
 ### Baseline checks
 
@@ -612,19 +612,19 @@ Jobs on `ubuntu-24.04-arm` runners are read as ubuntu and join this stratum.
 
 | Run | Figure | Job | Reason |
 |---|---|---|---|
-| 103/1 | `job:Approve release` | Approve release | the job did not complete |
-| 103/1 | `job:Create release` | Create release | the job did not complete |
-| 101/2 | `job:Test visualiser in Docker` | Test visualiser in Docker | the job did not complete |
-| 101/2 | `job:Approve release` | Approve release | the job did not complete |
-| 101/2 | `job:Create release` | Create release | the job did not complete |
+| 101/1 | `job:Approve release` | Approve release | the job did not complete |
+| 101/1 | `job:Create release` | Create release | the job did not complete |
+| 103/2 | `job:Test visualiser in Docker` | Test visualiser in Docker | the job did not complete |
+| 103/2 | `job:Approve release` | Approve release | the job did not complete |
+| 103/2 | `job:Create release` | Create release | the job did not complete |
 | 107/1 | `job:Test visualiser in Docker` | Test visualiser in Docker | the job did not complete |
 | 107/1 | `job:Approve release` | Approve release | the job did not complete |
 | 107/1 | `job:Create release` | Create release | the job did not complete |
-| 103/1 | queue | Approve release | the job did not complete |
-| 103/1 | queue | Create release | the job did not complete |
-| 101/2 | queue | Test visualiser in Docker | the job did not complete |
-| 101/2 | queue | Approve release | the job did not complete |
-| 101/2 | queue | Create release | the job did not complete |
+| 101/1 | queue | Approve release | the job did not complete |
+| 101/1 | queue | Create release | the job did not complete |
+| 103/2 | queue | Test visualiser in Docker | the job did not complete |
+| 103/2 | queue | Approve release | the job did not complete |
+| 103/2 | queue | Create release | the job did not complete |
 | 107/1 | queue | Test visualiser in Docker | the job did not complete |
 | 107/1 | queue | Approve release | the job did not complete |
 | 107/1 | queue | Create release | the job did not complete |
@@ -663,8 +663,8 @@ Jobs on `ubuntu-24.04-arm` runners are read as ubuntu and join this stratum.
 
 | Run | Path | Execution | Runner queue | Release-lock wait |
 |---|---|---|---|---|
-| 103/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 100 | 605 | 0 |
-| 101/2 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 160 | 305 | 300 |
+| 101/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 100 | 605 | 0 |
+| 103/2 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 160 | 305 | 300 |
 | 107/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 130 | 605 | 0 |
 
 #### Critical-path spreads of push to main

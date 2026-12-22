@@ -1,20 +1,20 @@
 {
   "format_version": 1,
   "baseline_commit": "1111111111111111111111111111111111111111",
-  "baseline_main_run": "101/2",
+  "baseline_main_run": "103/2",
   "runs": [
+    {
+      "run": "101/1",
+      "event": "push",
+      "commit": "3333333333333333333333333333333333333333"
+    },
     {
       "run": "102/1",
       "event": "pull_request",
       "commit": "2222222222222222222222222222222222222222"
     },
     {
-      "run": "103/1",
-      "event": "push",
-      "commit": "3333333333333333333333333333333333333333"
-    },
-    {
-      "run": "101/2",
+      "run": "103/2",
       "event": "push",
       "commit": "1111111111111111111111111111111111111111"
     },
@@ -54,7 +54,7 @@
               "name": "[chromium] › e2e/lane.spec.js › a lane › a failing test"
             }
           },
-          "run": "103/1"
+          "run": "101/1"
         }
       ]
     },
@@ -77,7 +77,7 @@
               "name": "[chromium] › e2e/lane.spec.js › a lane › a flaky test"
             }
           },
-          "run": "103/1"
+          "run": "101/1"
         }
       ]
     },
@@ -100,7 +100,7 @@
               "name": "[chromium] › e2e/lane.spec.js › a lane › a passing test"
             }
           },
-          "run": "103/1"
+          "run": "101/1"
         }
       ]
     },
@@ -124,7 +124,7 @@
               "name": "test:integration:measure"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         },
         {
           "reference": {
@@ -135,7 +135,7 @@
               "name": "test:integration:measure"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -227,7 +227,7 @@
               "name": "src/lane.test.ts > a lane > fails"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -250,7 +250,7 @@
               "name": "src/lane.test.ts > a lane > passes"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -274,7 +274,7 @@
               "name": "test_lane.py::test_a_failing_test"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         },
         {
           "reference": {
@@ -285,7 +285,7 @@
               "name": "test_lane.py::test_a_failing_test"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -308,7 +308,7 @@
               "name": "test_lane.py::test_a_macos_only_test"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -332,7 +332,7 @@
               "name": "test_lane.py::test_a_passing_test[1]"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         },
         {
           "reference": {
@@ -343,7 +343,7 @@
               "name": "test_lane.py::test_a_passing_test[1]"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     },
@@ -367,7 +367,7 @@
               "name": "test_lane.py::test_a_passing_test[2]"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         },
         {
           "reference": {
@@ -378,7 +378,7 @@
               "name": "test_lane.py::test_a_passing_test[2]"
             }
           },
-          "run": "101/2"
+          "run": "103/2"
         }
       ]
     }
@@ -390,7 +390,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 3,
-      "source": "103/1"
+      "source": "101/1"
     },
     {
       "lane": {
@@ -398,7 +398,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 1,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -406,7 +406,7 @@
         "os": "macos"
       },
       "baseline_count": 1,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -422,7 +422,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 2,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -430,7 +430,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 3,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -438,7 +438,7 @@
         "os": "macos"
       },
       "baseline_count": 4,
-      "source": "101/2"
+      "source": "103/2"
     }
   ],
   "pipelines": [
@@ -485,7 +485,7 @@
     },
     {
       "pipeline": "push to main",
-      "check_source": "101/2",
+      "check_source": "103/2",
       "lanes": [
         {
           "lane": {
@@ -493,7 +493,7 @@
             "os": "ubuntu"
           },
           "ran_only_in": [
-            "103/1"
+            "101/1"
           ]
         },
         {
@@ -509,8 +509,8 @@
             "os": "macos"
           },
           "ran_only_in": [
-            "103/1",
-            "101/2"
+            "101/1",
+            "103/2"
           ]
         },
         {

@@ -1,13 +1,13 @@
 """The saved runs of the committed baseline inventory fixture.
 
-`main` run 101 was retried, and its second attempt is the baseline. `main`
-run 103 ran the Docker end-to-end lane, and its image build, that 101/2 did
-not, and `main` run
-107, the latest, failed its macOS measurement harness. Pull-request runs
-102 and 106 also run the cli unit tests, which no `main` run does. Run 105,
-left out, ran its macOS unit tests on 5 CPUs, and run 104, left out, ran
-before PP-1045 merged. Run 100 is the `runtime-pin-guard.yml` run. Probe
-run 900 contends with run 106.
+`main` run 101, the earliest attempt in the set, opens the window and ran
+the Docker end-to-end lane, and its image build, that the baseline did
+not. `main` run 103 was retried, and its second attempt is the baseline.
+`main` run 107, the latest, failed its macOS measurement harness.
+Pull-request runs 102 and 106 also run the cli unit tests, which no `main`
+run does. Run 105, left out, ran its macOS unit tests on 5 CPUs, and run
+104, left out, ran before PP-1045 merged. Run 100 is the
+`runtime-pin-guard.yml` run. Probe run 900 contends with run 106.
 
 The committed copies are these runs as `saved_run` writes them. Refresh
 them with
@@ -45,8 +45,8 @@ EXPECTED: Final = FIXTURE / "expected"
 FORMAT_DIGESTS: Final = FIXTURE / "format-digests.toml"
 
 REPOSITORY: Final = "atomicinnovation/accelerator"
-BASELINE_MAIN_RUN: Final = "101/2"
-OLDER_MAIN_RUN: Final = "103/1"
+BASELINE_MAIN_RUN: Final = "103/2"
+OLDER_MAIN_RUN: Final = "101/1"
 LATEST_MAIN_RUN: Final = "107/1"
 EARLIER_PULL_REQUEST_RUN: Final = "102/1"
 LATER_PULL_REQUEST_RUN: Final = "106/1"
@@ -609,13 +609,13 @@ LATEST_MAIN_COMMIT: Final = _commit("7")
 
 def baseline_main_run() -> SavedRun:
     return _MainRun(
-        101,
+        103,
         head_sha=BASELINE_COMMIT,
-        created_at="2026-12-14T09:00:00Z",
+        created_at="2026-12-14T10:00:00Z",
         attempt=2,
         run_started_at="2026-12-14T12:00:00Z",
         arm=_FrontendLeg(
-            2, 45, _arm_cache(101, restored_from=None, saved=True)
+            2, 45, _arm_cache(103, restored_from=None, saved=True)
         ),
         latest_step_seconds=25,
         prerelease_step_seconds=60,
@@ -625,13 +625,13 @@ def baseline_main_run() -> SavedRun:
 
 def older_main_run() -> SavedRun:
     return _MainRun(
-        103,
+        101,
         head_sha=OLDER_MAIN_COMMIT,
-        created_at="2026-12-14T10:00:00Z",
+        created_at="2026-12-14T09:00:00Z",
         arm=_FrontendLeg(
             2,
             30,
-            _arm_cache(103, restored_from="v0-rust-frontend", saved=True),
+            _arm_cache(101, restored_from="v0-rust-frontend", saved=True),
         ),
         latest_step_seconds=20,
         prerelease_step_seconds=30,

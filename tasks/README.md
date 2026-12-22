@@ -1294,6 +1294,36 @@ repository's history; `regenerate`, run the task without `--check` and
 commit its output; `stop`, a gap no edit closes, to raise as a bug or
 report to the coordinator before recording goes on.
 
+Before it builds any record, the task refuses choices whose checks are
+stale: the `children_checked`, and every `not merged` marker, must have
+been checked at or after the cut-off. It refuses an opening marker other
+than the latest contract fix's, when any contract fix is recorded. Once
+the records are built, it refuses:
+
+- a run of the wrong workflow: every run in the set, and every run left
+  out but as `superseded-scheduled-run`, must be a
+  `.github/workflows/main.yml` run, and the scheduled run and every
+  `superseded-scheduled-run` a `.github/workflows/runtime-pin-guard.yml`
+  run;
+- a run in the set that does not qualify for the baseline. It must
+  qualify as `measure:ci-run` judges it, and every `macos-latest` job
+  that ran, judged or not, ran on 3 CPUs, with its CPU count reported;
+  the Intel class is outside the rule. `measure:ci-run`'s own
+  qualification is unchanged. A run may be left out as
+  `does-not-qualify` only when it does not qualify for the baseline;
+- a run in the set outside the window. The window opens at the opening
+  run's attempt time, and nothing in the set may start before it. Every
+  run in the set must contain the opening marker, and must have started
+  before the first improvement merged;
+- a `cut_off` other than the latest attempt time in the set, printing
+  the one to record;
+- a change of runners: each job instance's labels, resolved from its
+  `runs-on` (a literal, `${{ matrix.os }}`, or
+  `${{ matrix.os == '<a>' && '<b>' || matrix.os }}`), must be the same
+  in every set run's workflow as in the baseline `main` run's workflow,
+  and every job that ran must have run on them. A `runs-on` that
+  resolves to no labels stops the inventory.
+
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
 copies, their recorded choices, the expected files and

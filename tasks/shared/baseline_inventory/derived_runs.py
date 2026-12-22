@@ -6,12 +6,10 @@ from typing import Final
 from tasks.shared.baseline_inventory.errors import (
     NoBaselineMainRunError,
     NoPullRequestRunError,
-    UnqualifiedRunInSetError,
 )
 from tasks.shared.ci_timing.baseline_inventory import (
     LaneKey,
     Pipeline,
-    attempt_id_of,
     lane_order,
     lane_references_of,
 )
@@ -50,22 +48,6 @@ class DerivedRuns:
     baseline_main: CiRunRecord
     check_sources: Mapping[Pipeline, CiRunRecord]
     lane_sources: Mapping[LaneKey, CiRunRecord]
-
-
-def _refuse_unqualified_runs(the_set: Sequence[CiRunRecord]) -> None:
-    for run in the_set:
-        if not run.qualification.qualifying:
-            reasons = "; ".join(
-                reason.kind
-                if reason.job is None
-                else f"{reason.kind} ({reason.job})"
-                for reason in run.qualification.reasons
-            )
-            raise UnqualifiedRunInSetError(
-                f"run {attempt_id_of(run)} in the_set does not qualify: "
-                f"{reasons}; move it to runs_left_out with the window rule "
-                f"it breaks"
-            )
 
 
 def _harness_succeeded(run: CiRunRecord) -> bool:
@@ -110,7 +92,6 @@ def _lane_sources(
 
 
 def derive_runs(the_set: Sequence[CiRunRecord]) -> DerivedRuns:
-    _refuse_unqualified_runs(the_set)
     main_runs = runs_of(Pipeline.MAIN, the_set)
     pull_requests = runs_of(Pipeline.PULL_REQUEST, the_set)
     baseline_main = _baseline_main(main_runs)

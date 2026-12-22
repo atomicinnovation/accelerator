@@ -77,3 +77,35 @@ class UnreadableNamedRunError(BaselineInventoryRefusedError):
 
 class UnreadableJobOsError(BaselineInventoryRefusedError):
     remedy = RemedyKind.STOP
+
+
+class ForeignWorkflowRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class RunOutsideWindowError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class MisrecordedCutOffError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class SupersededOpeningMarkerError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class QualifyingRunLeftOutError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class StaleCheckError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class RunnerLabelsChangedError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.STOP
+
+
+class UnresolvableRunnerLabelsError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.STOP

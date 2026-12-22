@@ -1442,6 +1442,27 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_baseline_inventory_window_and_runner_checks_are_documented(
+        self,
+    ):
+        section = _measure_prose()
+        for required in (
+            "every `macos-latest` job that ran, judged or not, ran on 3 CPUs",
+            "the Intel class is outside the rule",
+            "`measure:ci-run`'s own qualification is unchanged",
+            "`does-not-qualify` only when it does not qualify",
+            "`.github/workflows/main.yml`",
+            "`.github/workflows/runtime-pin-guard.yml`",
+            "nothing in the set may start before it",
+            "before the first improvement merged",
+            "the latest attempt time in the set",
+            "the latest contract fix",
+            "at or after the cut-off",
+            "the baseline `main` run's workflow",
+            "`${{ matrix.os }}`",
+        ):
+            assert required in section, required
+
     def test_comparing_ci_runs_is_documented(self):
         section = _measure_prose()
         for required in (
