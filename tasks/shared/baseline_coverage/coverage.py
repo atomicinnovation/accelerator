@@ -33,7 +33,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     BaselineInventory,
     CheckKey,
+    attempt_id_of,
 )
+from tasks.shared.ci_timing.errors import RepeatedRunError
 from tasks.shared.ci_timing.record import CiRunRecord
 
 
@@ -90,6 +92,17 @@ def _readings_not_reported(
     )
 
 
+def _refuse_repeated_attempts(records: Sequence[CiRunRecord]) -> None:
+    attempts = [attempt_id_of(record) for record in records]
+    if repeated := sorted(
+        {attempt for attempt in attempts if attempts.count(attempt) > 1}
+    ):
+        raise RepeatedRunError(
+            f"run attempts given more than once: {', '.join(repeated)}; "
+            f"name each run attempt once with --run"
+        )
+
+
 def judge_coverage(
     inventory: BaselineInventory,
     ledger: GateChangeLedger,
@@ -98,6 +111,7 @@ def judge_coverage(
     unread: Sequence[UnreadRun],
     history: CommitHistory,
 ) -> Coverage:
+    _refuse_repeated_attempts(records)
     standings = run_standings(records, inventory, history)
     named_commits = judge_named_commits(
         named, standings, records, inventory.baseline_commit, history

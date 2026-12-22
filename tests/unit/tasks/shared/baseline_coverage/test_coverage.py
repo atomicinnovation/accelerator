@@ -20,6 +20,7 @@ from tasks.shared.baseline_coverage.observations import (
     ReadingNotReported,
 )
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
+from tasks.shared.ci_timing.errors import RepeatedRunError
 from tasks.shared.ci_timing.record import (
     JobConclusion,
     NonQualifyingKind,
@@ -268,3 +269,15 @@ def test_a_malformed_entry_and_a_run_not_read_are_carried_and_lose_coverage():
     assert coverage.malformed == (malformed,)
     assert coverage.unread == (unread,)
     assert not coverage.holds
+
+
+def test_a_run_attempt_given_twice_is_refused_naming_it():
+    pull_request, main = _passing_runs()
+
+    with pytest.raises(RepeatedRunError) as refused:
+        _coverage(pull_request, main, pull_request)
+
+    assert str(refused.value) == (
+        "run attempts given more than once: 20/1; name each run attempt "
+        "once with --run"
+    )
