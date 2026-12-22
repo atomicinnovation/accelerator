@@ -383,9 +383,10 @@ That covers leaves and aggregates. No `test` task is ever a check key.
   job level once, under its bare display name.
 - The reason is the first of these that holds, in this order:
   - `AWAITED_APPROVAL`: the record shows the job `AWAITING_APPROVAL`.
-    Such a run does not qualify today (`qualification.py`), so this
-    arises in the set only once PP-1050 lets such runs qualify. Phase 4
-    shows it on records.
+    Since PP-1050, a `main` run whose release approval is still waiting
+    qualifies, because the release job lies outside the prerelease's
+    `needs:` closure, so this arises in the set. Phase 4 shows it on
+    records.
   - `CANCELLED`: GitHub listed it cancelled;
   - `NOT_LISTED`: GitHub listed no such job;
   - `NEEDED_JOB_DID_NOT_SUCCEED`: GitHub listed it skipped, a job in its
@@ -1197,9 +1198,14 @@ def set_figures(
 
 #### Manual Verification
 
-- [ ] Reviewers confirm that the golden expected files were committed
+- [x] Reviewers confirm that the golden expected files were committed
       ahead of the refactor. Either they are in an earlier commit, or
       the PR description shows them generated from unchanged code.
+      Confirmed at validation: "Capture a compare-ci golden before
+      refactoring the comparison" adds only the golden test and its six
+      expected files; the next commit, "Expose single-set figures from
+      the comparison code", changes `comparison.py` and touches none of
+      them, and none has changed since.
 
 ---
 
@@ -2332,14 +2338,16 @@ It gives:
 - [x] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
       exits 0, and prints `API requests: 0`.
 - [x] `mise run check` exits 0.
-- [ ] `mise run` exits 0. Every other dependency of `default` passes;
+- [ ] `mise run` exits 0. Met except for one advisory: every other
+      dependency of `default` passes, run together in one `mise run`
+      invocation after the merge of `main` that brought PP-1050, and
       `docs:audit:check` fails only on the parse5 advisory
-      GHSA-wp8c-jm64-5g84 in `docs-site`, which is being fixed
-      separately.
-- [ ] `jj diff --name-only` against the base shows only (it also shows
-      `tasks/shared/build_measurement/history.py`, changed under D17, and
-      the related work items, reviews, research and sync state committed
-      while planning, before Phase 1):
+      GHSA-wp8c-jm64-5g84 in `docs-site`, which PP-1053 fixes in a
+      separate pull request. Re-verify the bare `mise run` once PP-1053
+      has merged, then tick this.
+- [x] `jj diff --name-only` against `main` shows only these, and
+      nothing is under `meta/measurements/` (restated under D65 to the
+      decided scope):
   - `tasks/measure.py`;
   - `tasks/shared/baseline_inventory/`;
   - `tasks/shared/ci_timing/baseline_inventory.py`;
@@ -2349,10 +2357,14 @@ It gives:
     public rules);
   - `mise.toml`;
   - `tasks/README.md`;
+  - `tasks/shared/build_measurement/history.py`, changed under D17;
   - tests and fixtures under `tests/unit/tasks/`;
-  - this plan, the work item and its reviews.
-
-  Nothing is under `meta/measurements/`.
+  - this plan, its research and review, the work item and its review;
+  - the related work items edited while planning and validating
+    (PP-1014, PP-1018, PP-1020, PP-1022, PP-1024, PP-1027, PP-1031,
+    PP-1034 and PP-1049) and PP-1027's review;
+  - `.accelerator/state/integrations/linear/last-sync.json`, from
+    syncing those work items.
 
 #### Manual Verification
 
@@ -3356,3 +3368,53 @@ append-only; a changed decision is a new entry that supersedes the old.
   `state = "is missing" if written is None else "is stale"`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestCheck::test_a_missing_index_is_stale`
+
+### D63: Save a fixture run with a failed job as a failed run
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: keep saving every fixture run with a `success`
+  conclusion
+- **Why**: before PP-1050, a run with a failed job could qualify only if
+  its copy claimed success. Since PP-1050, a `main` run that fails only
+  outside its prerelease's `needs:` closure qualifies, so run 107, whose
+  macOS measurement harness failed, is saved as GitHub would give it and
+  still enters the set. The fixture now exercises the tool's merged
+  qualification rather than working around it.
+- **Cost**: run 107's copy digest, and so the expected index, changed.
+- **Enforced at**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
+  — `if any(job.conclusion == "failure" for job in self.jobs):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py::test_a_run_with_a_failed_job_is_read_as_failed`
+
+### D64: Re-pin index format 1 in place while it is unreleased
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: bump `INDEX_FORMAT_VERSION` to 2, as D61 asks of any
+  change to the index
+- **Why**: D63 changed only the fixture's data, not the index's format,
+  and format 1 has never left this branch, so no committed inventory is
+  written in it. A version bump would mark a format change that did not
+  happen.
+- **Cost**: the version-1 digest is edited in place once, before merge;
+  after merge, D61 holds without exception.
+- **Enforced at**:
+  `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_the_expected_indexs_digest`
+
+### D65: State Phase 8's change-set criterion as the decided scope
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: leave the criterion as written, unticked, with its
+  exceptions in a parenthesis
+- **Why**: the criterion listed the code the plan changes, but the branch
+  also carries `history.py`, changed under D17, and the planning
+  documents and sync state committed before Phase 1. Those are decided
+  scope, not drift, so the criterion names them and is judged against
+  `main`.
+- **Cost**: none.
+- **Enforced at**: Phase 8's Success Criteria
+- **Pinned by**: `jj diff --name-only --from main@origin --to @`
