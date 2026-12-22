@@ -20,6 +20,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     BaselineInventory,
     inventory_text,
+    run_and_attempt,
     write_inventory,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
@@ -49,8 +50,7 @@ class InventoryFiles:
 
 
 def _address(repository: str, run: AttemptId) -> RunAddress:
-    run_id, attempt = run.split("/")
-    return RunAddress(repository, int(run_id), int(attempt))
+    return RunAddress(repository, *run_and_attempt(run))
 
 
 def inventory_files(

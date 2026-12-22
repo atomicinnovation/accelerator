@@ -34,6 +34,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     lane_references_of,
     parse_inventory,
     read_inventory,
+    run_and_attempt,
     step_attributions,
     workflow_step_checks,
     write_inventory,
@@ -1288,6 +1289,16 @@ class TestReadingTheInventory:
 class TestAttemptsAndPipelines:
     def test_an_attempt_is_its_run_and_attempt_number(self):
         assert attempt_id(12, 2) == "12/2"
+
+    def test_an_attempt_reads_back_as_its_run_and_attempt_number(self):
+        assert run_and_attempt(attempt_id(48501144593, 3)) == (48501144593, 3)
+
+    def test_attempts_order_by_run_number_rather_than_by_text(self):
+        assert sorted(["100/1", "99/2", "99/1"], key=run_and_attempt) == [
+            "99/1",
+            "99/2",
+            "100/1",
+        ]
 
     def test_a_records_attempt_is_its_run_and_attempt_number(self):
         assert attempt_id_of(run_record(48501144593, attempt=3)) == (

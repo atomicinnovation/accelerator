@@ -33,6 +33,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     StepCommandCheck,
     escaped_field,
     lane_order,
+    run_and_attempt,
 )
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
@@ -84,11 +85,6 @@ def _instant(at: datetime) -> str:
     if at.utcoffset() == _UTC:
         return f"{text.removesuffix('+00:00')}Z"
     return text
-
-
-def _attempt_order(run: AttemptId) -> tuple[int, int]:
-    run_id, attempt = run.split("/")
-    return (int(run_id), int(attempt))
 
 
 def _reading[T](reading: Reading[T], shown: Callable[[T], str]) -> str:
@@ -190,7 +186,7 @@ def _runs_left_out(document: _Document, choices: RecordedChoices) -> None:
             (entry.run, _cell(entry.window_rule))
             for entry in sorted(
                 choices.runs_left_out,
-                key=lambda entry: _attempt_order(entry.run),
+                key=lambda entry: run_and_attempt(entry.run),
             )
         ),
     )
@@ -243,7 +239,7 @@ def _overlaps_and_evidence(
             (overlap.run, str(by.run_id), str(by.kind))
             for overlap in sorted(
                 choices.overlaps,
-                key=lambda overlap: _attempt_order(overlap.run),
+                key=lambda overlap: run_and_attempt(overlap.run),
             )
             for by in sorted(overlap.overlapped_by, key=lambda by: by.run_id)
         ),
@@ -255,7 +251,7 @@ def _overlaps_and_evidence(
             (evidence.run, _cell(evidence.evidence))
             for evidence in sorted(
                 choices.pull_request_evidence,
-                key=lambda evidence: _attempt_order(evidence.run),
+                key=lambda evidence: run_and_attempt(evidence.run),
             )
         ),
     )
@@ -284,7 +280,7 @@ def _ancestry(document: _Document, choices: RecordedChoices) -> None:
             )
             for ancestry in sorted(
                 choices.ancestry,
-                key=lambda ancestry: _attempt_order(ancestry.run),
+                key=lambda ancestry: run_and_attempt(ancestry.run),
             )
             for containment in sorted(
                 ancestry.contains, key=lambda containment: containment.marker
@@ -301,7 +297,7 @@ def _contract_problems(document: _Document, choices: RecordedChoices) -> None:
             (_code(fix.commit), fix.caused_by, _cell(fix.summary))
             for fix in sorted(
                 choices.contract_fixes,
-                key=lambda fix: (_attempt_order(fix.caused_by), fix.commit),
+                key=lambda fix: (run_and_attempt(fix.caused_by), fix.commit),
             )
         ),
     )
@@ -313,7 +309,7 @@ def _contract_problems(document: _Document, choices: RecordedChoices) -> None:
             for bug in sorted(
                 choices.contract_bugs,
                 key=lambda bug: (
-                    _attempt_order(bug.run),
+                    run_and_attempt(bug.run),
                     lane_order(bug.lane),
                     bug.bug,
                 ),

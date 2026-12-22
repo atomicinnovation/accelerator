@@ -58,6 +58,11 @@ def attempt_id_of(record: CiRunRecord) -> AttemptId:
     return attempt_id(record.run_id, record.attempt)
 
 
+def run_and_attempt(attempt: AttemptId) -> tuple[int, int]:
+    run_id, number = attempt.split("/")
+    return (int(run_id), int(number))
+
+
 @unique
 class Pipeline(StrEnum):
     PULL_REQUEST = "pull request"
