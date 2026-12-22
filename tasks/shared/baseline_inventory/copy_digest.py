@@ -1,7 +1,7 @@
 import hashlib
 from pathlib import Path
 
-_RECORD_READ_FROM_THE_COPY = "record.json"
+from tasks.shared.ci_timing.record import RECORD_NAME
 
 
 def _copied_files(attempt_directory: Path) -> list[tuple[str, Path]]:
@@ -10,7 +10,7 @@ def _copied_files(attempt_directory: Path) -> list[tuple[str, Path]]:
         for path in attempt_directory.rglob("*")
         if path.is_file()
         and (relative := path.relative_to(attempt_directory).as_posix())
-        != _RECORD_READ_FROM_THE_COPY
+        != RECORD_NAME
     )
 
 
