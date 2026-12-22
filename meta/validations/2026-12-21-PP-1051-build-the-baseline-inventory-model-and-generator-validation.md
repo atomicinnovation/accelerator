@@ -10,7 +10,7 @@ result: "pass"
 parent: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 target: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T09:32:22+00:00"
+last_updated: "2026-12-22T10:28:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -101,6 +101,46 @@ CPUs (D66) and the change-set scope.
   by D66: PP-1051 lists that job in the section for its CPU count.
   PP-1027 still adds the generator check that refuses such a run from
   its set, by decision recorded there.
+
+### Review Response (PR #326)
+
+The review of PR #326 (`meta/reviews/prs/326-review-1.md`) was answered
+on this branch before merge. Its behaviour changes are recorded as D67 to
+D76:
+
+- D67: a run missing from the default copies root is refused with
+  `fetch it first with mise run measure:ci-run <run>`, while the root is
+  still read read-only and offline (D59).
+- D68: `NotRun` records where a check did not run as one `venue`,
+  `PipelineVenue | ScheduledWorkflowVenue`, replacing the nullable
+  `pipeline` and `scheduled_workflow`. The fixture's JSON was regenerated
+  and inventory format 1's digest re-pinned in place.
+- D69: the index format digest hashes the index rendered from the
+  assembly tests' synthetic runs, not the expected fixture index, so a
+  refresh of the fixture's data no longer trips it. Index format 1's
+  digest was re-pinned in place, and the README states the bump rule.
+- D70: the inventory's commits are full SHAs (`CommitSha`); inventory
+  format 1's digest was re-pinned in place again.
+- D71 and D72: an inventory listing one test in more than one entry, and
+  recorded choices naming a run more than once, are refused.
+- D73: a stratum's figures are chosen by type; `SetLeftOut` holds a typed
+  `Figure`.
+- D74: a run whose critical path crosses a macOS job off 3 CPUs is left
+  out of the 3-CPU critical-path section and shown in its CPU count's
+  section.
+- D75: the inventory reads a workflow's jobs from one parse.
+- D76: remedies name the command and paths to rerun; a later-format
+  inventory is refused as newer than the checkout, and a missing choices
+  file is told to be recorded.
+
+The committed fixture's index and the compare-ci goldens are unchanged.
+The structural findings left are captured in PP-1057.
+
+After these changes, `mise run test:unit:tasks --filter "baseline_inventory
+or ci_timing or test_measure or test_mise or test_workflows"` passes,
+`mise run build-system:check` exits 0, the fixture regeneration `--check`
+passes with `API requests: 0`, and the bare `mise run` exited 0 on its
+first run with no file reformatted and no fixture drifted.
 
 ### Manual Testing Required:
 

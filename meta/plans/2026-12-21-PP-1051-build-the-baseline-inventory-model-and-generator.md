@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1027", "work-item:PP-1049", "work-item:PP-1020"]
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "622faf08e70cba80d98d0c53def1177d16d21bf3"
 repository: "accelerator"
-last_updated: "2026-12-22T09:32:22+00:00"
+last_updated: "2026-12-22T10:28:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -3443,3 +3443,193 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheAssembledInventory::test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_its_section`
   - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheAssembledInventory::test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_no_3_cpu_spread`
+
+### D67: Remedy a missing copy by its root, not by whether the root is written
+
+- **Decided in**: review
+- **Status**: active; keeps D59's read-only read
+- **Alternatives**:
+  - make the default root writable, as `_copy_source` does, and rely on
+    `offline=True` to stop a fetch
+  - keep the "preserve the copy again" remedy for every read-only root
+- **Why**: a run missing from the default root has most likely never been
+  fetched, so telling the operator to preserve it again gives no next
+  step. `CopySource` now records whether `measure:ci-run` fills its root,
+  separately from whether this read may write it, and a read-only source
+  over that root says `fetch it first with mise run measure:ci-run <run>`.
+  `--copies` naming the default root is treated as the default, as
+  `_copy_source` treats it.
+- **Cost**: `CopySource.remedy` takes the run it names.
+- **Enforced at**: `tasks/measure.py` — `def _read_only_copy_source(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_a_run_missing_from_the_default_root_is_fetched_with_ci_run`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_default_root_named_explicitly_is_fetched_with_ci_run`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_a_run_missing_from_a_preserved_root_is_preserved_again`
+
+### D68: Record where a check did not run as one venue of a single kind
+
+- **Decided in**: review
+- **Status**: active; supersedes the Shared Module API's
+  `pipeline: Pipeline | None` and `scheduled_workflow: str | None` on
+  `NotRun`
+- **Alternatives**: keep the two nullable fields and the run-time check
+  that exactly one is set
+- **Why**: PP-1049 reads `NotRun`, and every reader had to know the
+  either/or rule. `NotRun.venue` is now
+  `PipelineVenue | ScheduledWorkflowVenue`, discriminated by `kind` as
+  `CheckSubject` is, and prints as its pipeline or workflow; the model
+  rejects any other shape when it is read, and the generator's own
+  `Venue` dataclass is gone. Format 1 has never left this branch, so its
+  inventory digest is re-pinned in place, as D64 did for the index.
+- **Cost**: the committed fixture's JSON and the model tests' example
+  inventory were regenerated; the index is unchanged.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `PipelineVenue | ScheduledWorkflowVenue, Field(discriminator="kind")`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants::test_a_not_run_names_its_venue_by_kind`
+  - `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants::test_a_not_run_venue_of_no_single_kind_is_unreadable`
+
+### D69: Digest the index format over a probe the fixture's data cannot reach
+
+- **Decided in**: review
+- **Status**: active; supersedes D61's index digest and ends D64's need
+- **Alternatives**:
+  - keep digesting the expected index and document re-pinning on a data
+    refresh
+  - digest the rendering code's source
+- **Why**: the expected index changes with every refresh of the fixture's
+  copies or choices, so its digest tripped on data, as D63 and D64 showed,
+  and left the next maintainer to choose between a needless bump and a
+  quiet re-pin. The digest is now the SHA-256 of the index
+  `index_format_probe.py` renders from the assembly tests' synthetic runs,
+  which change only with the rendering. Format 1 is unreleased, so its
+  index digest is re-pinned in place. The README states each digest's
+  input and the rule: a digest test failing means a format change, so
+  bump the version and add the new digest; a merged version's digest is
+  never edited.
+- **Cost**: a change to the assembly tests' synthetic runs that changes
+  the probe's index re-pins the current digest; a change to the index
+  that the probe does not reach goes unseen, as D61's cost said of the
+  fixture.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/index_format_probe.py` —
+  `def index_format_probe(root: Path) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_a_fixture_data_change_leaves_the_index_format_as_it_was`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_a_change_to_how_the_index_renders_changes_its_format`
+
+### D70: Hold the inventory's commits to full SHAs
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: keep `baseline_commit` and `InventoryRun.commit` as
+  plain strings
+- **Why**: the recorded choices already refuse anything but a full SHA
+  (D20); the inventory now does too, with `CommitSha` moved beside
+  `AttemptId` in the shared model. Format 1 is unreleased, so its
+  inventory digest is re-pinned in place again.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `baseline_commit: CommitSha`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventoryDocument::test_an_unreadable_document_is_refused_naming_path_and_field`
+
+### D71: Refuse an inventory that lists one test in more than one entry
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: rely on the generator never splitting a test
+- **Why**: a reader answering which platforms a test runs on from
+  `BaselineTest.oses` would get part of the answer from a split test, and
+  `read_inventory` exists to refuse such a file.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def _refuse_split_tests(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants::test_a_test_split_across_entries_is_refused`
+
+### D72: Refuse recorded choices that name a run more than once
+
+- **Decided in**: review
+- **Status**: active; widens D19's check of a run both in and out of the
+  set
+- **Alternatives**: leave a repeat in `the_set` to `set_figures`, whose
+  message speaks of arms
+- **Why**: a run repeated in `the_set` was refused late with the wrong
+  words, and one repeated in `runs_left_out`, or a `runtime_pin_guard_run`
+  also in another list, was never refused.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `def _refuse_runs_named_twice(self) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnIncompleteDocument::test_a_run_named_twice_is_refused_naming_it`
+
+### D73: Choose a stratum's figures by their kind, and keep a left-out figure typed
+
+- **Decided in**: review
+- **Status**: active; supersedes D51 and moves D44's enforcement
+- **Alternatives**: keep reading each figure's kind from its display text
+- **Why**: the index depended on `__str__` spellings in
+  `ci_timing/figures.py`, a display concern. `SetLeftOut` now holds its
+  `Figure` rather than its text, and is a dataclass; compare-ci's
+  `LeftOut` still spells the figure, now built field by field.
+- **Cost**: none; compare-ci's goldens and the fixture are unchanged.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `return isinstance(figure, JobFigure | TaskFigure | CratesFigure)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestStratumSpreads::test_a_stratum_keeps_its_figures_by_kind_however_they_are_spelled`
+
+### D74: Leave a run whose critical path crosses a macOS job off 3 CPUs out of the 3-CPU critical path
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: build the critical-path section from every run of the
+  pipeline
+- **Why**: the section sits under the macOS 3-CPU stratum, and compare-ci
+  admits a path only when every macOS job on it ran on the stratum's CPU
+  count. Such a run is still shown, with its path, in its CPU count's
+  section (D66).
+- **Cost**: a path crossing a macOS job whose CPU count is not reported
+  stays in the section; qualification already refuses such a judged job.
+- **Enforced at**: `tasks/shared/baseline_inventory/figures.py` —
+  `def _crosses_a_macos_job_off_3_cpus(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_figures.py::TestTheCriticalPathSection::test_a_path_crossing_a_macos_job_off_3_cpus_is_in_its_own_section`
+
+### D75: Read a workflow's jobs for the inventory from its one parse
+
+- **Decided in**: review
+- **Status**: active; extends D32
+- **Alternatives**: keep parsing the YAML a second time and pairing the
+  two parses by position
+- **Why**: pairing by position relied on an unstated invariant of
+  `Workflow.parse`. `WorkflowJob` now carries its instances, `runs-on`,
+  `if:` condition and environment, and `WorkflowStep` its condition, so
+  `workflow_jobs` builds each spec from one parse.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/workflow_jobs.py` —
+  `return tuple(_job_spec(job) for job in Workflow.parse(text).jobs)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_a_job_keeps_its_condition_runner_environment_and_instances`
+  - `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_a_step_keeps_its_condition`
+
+### D76: Name the command and paths to rerun in a regeneration remedy
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: one fixed remedy naming the task alone
+- **Why**: a `--check` run against the fixture, followed literally, would
+  have rerun against the default paths. The stale-file remedy now names
+  `--copies`, `--choices` and `--output` as the check used them, and an
+  unreadable inventory's remedy names `mise run measure:baseline-inventory`.
+  A later-format inventory is refused as newer than the checkout rather
+  than told to regenerate, and a missing choices file is told to be
+  recorded rather than corrected.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `def _regeneration_command(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestCheck::test_the_stale_remedy_reruns_with_the_paths_it_checked`
+  - `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventoryDocument::test_a_later_version_is_refused_as_newer_than_this_checkout`
+  - `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnUnreadableDocument::test_a_missing_file_is_refused_naming_it`
