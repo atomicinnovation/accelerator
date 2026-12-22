@@ -7,19 +7,19 @@ title: "The parse5 advisory fails the docs audit"
 date: "2026-12-22T00:26:41+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-699", "work-item:PP-755"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "bug"]
-last_updated: "2026-12-22T00:26:41+00:00"
+last_updated: "2026-12-22T00:33:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1053: The parse5 advisory fails the docs audit
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -60,9 +60,13 @@ only patched release is `parse5@8.1.1` (the current `latest`); no fixed 7.x
 release exists, so the fix is a major-version move of a transitive
 dependency. Upstream has already made that move: `hast-util-from-html@2.1.0`
 depends on `parse5 ^8.0.0` and `hast-util-raw@9.2.2` on `parse5 ^8.1.0`.
-Both lie within the ranges their dependents already declare
-(`hast-util-from-html ^2.1.0` in the latest `@astrojs/markdown-remark`,
-`hast-util-raw ^9.0.0` in `rehype-raw@7.0.0`).
+Both lie within the ranges their dependents already declare in the locked
+tree: the locked `@astrojs/markdown-remark@7.3.1` declares
+`hast-util-from-html ^2.0.3`, and `rehype-raw@7.0.0` declares
+`hast-util-raw ^9.0.0`. No direct dependency has to move. `parse5@8.1.1`
+itself depends on `entities ^9.0.0`; parse5 is the only consumer of the
+top-level `entities@6.0.1` (the other copy, `entities@4.5.0` under
+`dom-serializer`, is unaffected).
 
 The obvious remedy has already been tried and rejected: `mise run
 docs:audit:fix` (`npm audit fix`) rewrote about 1,500 lines of
@@ -70,7 +74,8 @@ docs:audit:fix` (`npm audit fix`) rewrote about 1,500 lines of
 `rehype-expressive-code` throwing "Cannot read properties of undefined
 (reading 'type')" while rendering `reference/skills/github/respond-to-pr.md`.
 A blanket audit fix moves far more of the tree than the advisory needs and
-breaks the build.
+breaks the build. That attempt's lock diff was not kept, so which of the
+packages it moved caused the failure is not known.
 
 ## Requirements
 
@@ -88,76 +93,143 @@ is a patched version, not because the advisory is ignored.
 
 The fix must:
 
-- Resolve the advisory by moving every installed `parse5` to `>=8.1.1`, with
-  the smallest change to `docs-site/package.json` and
-  `docs-site/package-lock.json` that achieves it — preferably moving only
-  `hast-util-from-html` and `hast-util-raw` to their parse5-8 releases within
-  their existing ranges, or failing that a targeted `overrides` entry.
+- Resolve the advisory by moving every installed `parse5` to `>=8.1.1`,
+  with the smallest change to `docs-site/package.json` and
+  `docs-site/package-lock.json` that achieves it. The preferred shape moves
+  only `hast-util-from-html` (to 2.1.0+) and `hast-util-raw` (to 9.2.2+)
+  within the ranges their dependents declare in the locked tree,
+  which brings `parse5` 8.1.1+ and the
+  `entities` 9 it requires, and leaves `docs-site/package.json` unchanged.
+- Fall back to a single `"parse5": "^8.1.1"` entry in the `overrides` of
+  `docs-site/package.json` only if npm cannot move `hast-util-from-html`
+  to 2.1.0+ and `hast-util-raw` to 9.2.2+ within the ranges their
+  dependents declare in the locked tree, and
+  only if `docs:audit:check` then passes; if npm audit still flags
+  `hast-util-from-html` or `hast-util-raw` by range, the override is not
+  a fix. A build or rendering failure under parse5 8 is not a reason to
+  fall back; it is a re-scope trigger (see Assumptions).
 - Not suppress the advisory: `docs-site/audit-ignores.toml` gains no entry.
-- Not run a blanket `npm audit fix` or `npm update`.
-- Keep the docs site rendering as it does today, in particular the pages that
-  go through `rehype-expressive-code`.
+- Not run `npm audit fix` or `npm update` across the whole tree; an
+  `npm update` naming only `hast-util-from-html` and `hast-util-raw` is
+  allowed.
+- Keep the built site unchanged from `main`: the same pages, the same
+  visible text on each page and the same Expressive Code blocks. Markup
+  differences that leave all three alone (for example entity encoding or
+  attribute order from the newer parser) are allowed but must be listed in
+  the pull request description.
 
 ## Acceptance Criteria
 
-- [ ] Given the fix is applied, when `mise run docs:audit:check` runs, then it
-  exits 0 and reports no high or critical advisory.
-- [ ] Given the fix is applied, when `npm ls parse5` runs inside `docs-site/`,
-  then every listed `parse5` is version 8.1.1 or later and none is 7.x.
-- [ ] Given the fix is applied, when the change is compared with `main`, then
-  `docs-site/audit-ignores.toml` is unchanged.
-- [ ] Given the fix is applied, when the `docs-site/package-lock.json` diff is
-  read, then it changes only `parse5` and the packages it strictly requires
-  (its own dependencies, and the `hast-util-from-html` / `hast-util-raw`
-  entries that must move for it), and every other package keeps its locked
-  version.
-- [ ] Given the fix is applied, when `mise run docs:build` and
-  `mise run docs:generate:check` run, then both exit 0.
-- [ ] Given the fix is applied, when the site is built, then the
-  `reference/skills/github/respond-to-pr` page is present in
-  `docs-site/dist/` with its code blocks rendered by Expressive Code.
+- [ ] Given the fix is applied, when `mise run docs:audit:check` runs, then
+  it exits 0 and its output names neither GHSA-wp8c-jm64-5g84 nor `parse5`,
+  `hast-util-from-html` or `hast-util-raw`.
+- [ ] Given the fix is applied, when `npm ls parse5` runs inside
+  `docs-site/`, then every listed `parse5` is version 8.1.1 or later and
+  none is 7.x.
+- [ ] Given the fix is applied, when the change is compared with `main`,
+  then `docs-site/audit-ignores.toml` is unchanged.
+- [ ] Given the fix is applied, when the `docs-site/package-lock.json` diff
+  against `main` is read, then every package entry whose version changes,
+  or that is added or removed, is `node_modules/parse5`,
+  `node_modules/hast-util-from-html`, `node_modules/hast-util-raw`,
+  `node_modules/entities`, or a package that `npm ls <package>` shows is
+  reached only through those four (run in the fix's `docs-site/` for added
+  or changed entries, and in `main`'s for removed ones); every other entry,
+  including `node_modules/dom-serializer/node_modules/entities@4.5.0`,
+  keeps its locked version.
+- [ ] Given the fix is applied, when the `docs-site/package.json` diff
+  against `main` is read, then it is empty, or adds only a single
+  `"parse5"` entry to `overrides`; if it adds the override, the pull
+  request description records the `npm update hast-util-from-html
+  hast-util-raw` output that shows why the preferred shape could not
+  resolve.
+- [ ] Given the fix is applied, when `mise run docs:check` runs, then it
+  exits 0.
+- [ ] Given the site is built from `main` and from the fix, when the two
+  `docs-site/dist/` trees are compared, then both contain the same set of
+  `*.html` files; each file's visible text (`<script>` and `<style>`
+  contents dropped, HTML tags stripped, entities decoded, whitespace
+  collapsed) is identical in both builds; each file holds the same number
+  of Expressive Code blocks (elements with the `expressive-code` class),
+  and each block's visible text, measured the same way, is identical; and
+  every other difference between the two files, after content-hashed
+  asset names are normalised, is listed in the pull request description.
+- [ ] Given the fix is applied and the site built, when
+  `docs-site/dist/reference/skills/github/respond-to-pr/index.html` is
+  read, then it exists and holds as many Expressive Code blocks as the
+  same page built from `main`.
 - [ ] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
+- [ ] For the `docs:audit:check`, `docs:check` and bare `mise run`
+  criteria: a failure caused only by an advisory not involving `parse5`,
+  `hast-util-from-html` or `hast-util-raw`, or by a lane outside
+  `docs-site/` that also fails on `main`, is recorded in the pull request
+  description and does not count against this item.
 
 ## Open Questions
 
-- Do `hast-util-from-html@2.1.0` and `hast-util-raw@9.2.2` work unchanged
-  with `@astrojs/markdown-remark@7.3.1`, or does the fix also need
-  `@astrojs/markdown-remark@7.4.0` (which requires
-  `hast-util-from-html ^2.1.0`)? Only a build answers this.
+- None. The locked `@astrojs/markdown-remark@7.3.1` already admits
+  `hast-util-from-html@2.1.0`, so no direct dependency needs to move;
+  whether the parse5-8 releases build cleanly is answered by the
+  Acceptance Criteria, and the Assumptions say what happens if they do not.
 
 ## Dependencies
 
-- Blocked by: none.
+- Blocked by: none. The upstream releases the fix needs
+  (`parse5@8.1.1`, `hast-util-from-html@2.1.0`, `hast-util-raw@9.2.2`) are
+  published.
 - Blocks: every open pull request's `docs:check` CI lane, and any change
   that must reach a green bare `mise run`.
+- External: the gate reads the live npm advisory feed, so a newly published
+  advisory can fail `docs:audit:check` independently of this fix; re-run
+  the audit just before merging.
+- Blocked by, only if this has not merged by 2027-01-03: a re-check of the
+  existing `picomatch` ignore (GHSA-fc5q-39xc-vjpf) in
+  `docs-site/audit-ignores.toml`, whose `review-by` is 2027-01-03. After
+  that date `docs:audit:check` fails on picomatch until the entry is
+  re-checked; that re-check is separate work, not part of this item, and
+  no work item tracks it yet.
+- The bare `mise run` criterion also needs every other default-task lane
+  green on `main`; a failure there unrelated to `docs-site/` is fixed
+  elsewhere, not in this item.
+- Merge order: merge this before any other change to
+  `docs-site/package.json` or `docs-site/package-lock.json`, so the
+  lock-file diff stays minimal; blocked pull requests rebase onto it to go
+  green.
 
 ## Assumptions
 
 - parse5 8 is a drop-in replacement for parse5 7 for the HTML parsing
   `hast-util-from-html` and `hast-util-raw` do in the docs build; the hast
-  maintainers' releases moving to parse5 8 within the same major suggest so,
-  but the build is the test.
+  maintainers released the move to parse5 8 within their own existing
+  majors (`hast-util-from-html` 2.x, `hast-util-raw` 9.x), which suggests
+  so, but the build is the test.
 - The `rehype-expressive-code` failure after `npm audit fix` came from the
-  unrelated packages it also moved, not from parse5 itself. If parse5 8
-  alone reproduces it, the fix grows to whatever that failure needs and this
-  item should be re-scoped.
+  unrelated packages it also moved, not from parse5 itself.
+- Re-scope triggers: if parse5 8 alone breaks the build or fails the page
+  comparison in the Acceptance Criteria, if neither the preferred shape nor
+  the `parse5` override clears `docs:audit:check`, or if any package
+  outside the allowed set in the lock-file criterion (for example
+  `@astrojs/markdown-remark`) has to move, stop and re-scope this item
+  rather than widen the fix.
 
 ## Technical Notes
 
-- Candidate minimal fix: `npm update hast-util-from-html hast-util-raw`
-  inside `docs-site/`, which moves only those two transitive packages (and
-  so parse5) within their declared ranges, or an `overrides` entry
-  `"parse5": "^8.1.1"` alongside the existing overrides in
-  `docs-site/package.json`. The first keeps every package on a release its
-  maintainers paired with parse5 8; the second is a one-line change but
-  forces parse5 8 under `hast-util-from-html@2.0.3` and
-  `hast-util-raw@9.1.0`, which declare `parse5 ^7.0.0`, so npm audit may
-  still flag those two by range.
-- `docs-site/package.json` already carries targeted `overrides` (`devalue`,
-  `svgo`, `js-yaml`), so either shape has precedent.
+- Candidate minimal fix: inside `docs-site/`, run
+  `npm update hast-util-from-html hast-util-raw`, which moves only those two
+  transitive packages (and so `parse5` and `entities`) within the ranges
+  their dependents declare in the locked tree. Expected lock moves:
+  `hast-util-from-html` 2.0.3 → 2.1.0, `hast-util-raw` 9.1.0 → 9.2.2,
+  `parse5` 7.3.0 → 8.1.1, `entities` 6.0.1 → 9.x.
+- Fallback: an `overrides` entry `"parse5": "^8.1.1"` alongside the
+  existing targeted overrides (`devalue`, `svgo`, `js-yaml`) in
+  `docs-site/package.json`. It is a one-line change but forces parse5 8
+  under `hast-util-from-html@2.0.3` and `hast-util-raw@9.1.0`, which
+  declare `parse5 ^7.0.0`, so npm audit may still flag those two by range.
 - `docs:audit:check` depends on `deps:install:docs`, so it runs `npm ci`
   against the committed lock first; the lock file is what must change.
+- Expressive Code wraps each rendered code block in an element with the
+  `expressive-code` class, which the page comparison counts.
 
 ## Drafting Notes
 
@@ -170,8 +242,8 @@ The fix must:
   umbrellas (PP-722 covers documentation content and the site) and PP-1014
   is about CI speed; none is a dependency-maintenance epic.
 - Treated suppression via `audit-ignores.toml` as out of scope because a
-  patched release exists; the file's own rule reserves ignores for advisories
-  with no upstream fix.
+  patched release exists; the file's only current ignore is justified by
+  the absence of a patched release, and the same standard is applied here.
 
 ## References
 
