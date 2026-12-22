@@ -271,29 +271,43 @@ and report if it is less than a week old.
 
 #### Automated Verification:
 
-- [ ] `compare_locks.py` has been shown red on its bad input, and passes
+- [x] `compare_locks.py` has been shown red on its bad input, and passes
   for `<scratch>/base-lock.json` against `docs-site/package-lock.json`
   with only `node_modules/es-toolkit` allowed, printing
   `CHANGED 1.49.0 -> 1.54.0` (or the recorded newer version).
-- [ ] `jj diff docs-site/package.json docs-site/audit-ignores.toml` is
+- [x] `jj diff docs-site/package.json docs-site/audit-ignores.toml` is
   empty.
-- [ ] `shasum docs-site/package-lock.json` is the same before and after
+- [x] `shasum docs-site/package-lock.json` is the same before and after
   `mise exec -- npm --prefix docs-site ci`, which exits 0.
-- [ ] Inside `docs-site/`, `npm ls es-toolkit` exits 0, marks nothing
+- [x] Inside `docs-site/`, `npm ls es-toolkit` exits 0, marks nothing
   `invalid` or `missing`, and lists only `es-toolkit@1.54.0` (or the
   recorded newer version) under `mermaid@11.17.2`.
-- [ ] `mise run docs:audit:check` still fails, now naming exactly
+- [x] `mise run docs:audit:check` still fails, now naming exactly
   GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr, and not
   GHSA-mc5p-3gj7-h877.
-- [ ] `mise run docs:build` exits 0, and
+- [x] `mise run docs:build` exits 0, and
   `diff -rq <scratch>/main-build-1 docs-site/dist` prints nothing beyond
   the control's differences.
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 
 #### Manual Verification:
 
-- [ ] The baseline revision and the control result are recorded in this
+- [x] The baseline revision and the control result are recorded in this
   plan for the pull request description.
+
+#### Phase 1 record
+
+- Baseline revision: `ab1bde243c2010f0df032aa54b1d49dd4195cee2`
+  (`main@origin`, unchanged by `jj git fetch`).
+- Control: both `main` builds made 120 pages and
+  `diff -rq <scratch>/main-build-1 ../docs-advisories-baseline/docs-site/dist`
+  printed nothing, so the fix's build may show no difference at all.
+- `es-toolkit` 1.49.0 -> 1.54.0, the in-range `latest`, published
+  2026-12-11T06:26:14Z (11 days before the update) by the
+  `toss-build-bot`, `raon0211` and `toss-public` maintainers; no newer
+  in-range release exists.
+- Phase 1's `diff -rq <scratch>/main-build-1 docs-site/dist` printed
+  nothing.
 
 ---
 
@@ -600,6 +614,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   `npm view svgo dependencies` check.
 - **Enforced at**: the follow-up work item (Phase 3)
 - **Pinned by**: n/a
+
+### D6: Let the scope check pass the branch's Linear sync state
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: stop and report the scope check as failed; drop the
+  sync-state change from the branch
+- **Why**: `jj diff --from <baseline revision> --to @ --stat` also lists
+  `.accelerator/state/integrations/linear/last-sync.json`, changed by the
+  branch's earlier work-item commits ("Promote the docs advisories work
+  item to PP-1060", "Record the PP-1060 push to Linear"), not by any
+  phase. It is work-item bookkeeping like `meta/`, and nothing under
+  `docs-site/` reads it, so the check's purpose (no change outside the
+  two dependency files and the documents) still holds.
+- **Cost**: the scope check carries one more allowed path than the plan
+  names.
+- **Enforced at**: n/a (verification only)
+- **Pinned by**: the scope check before each phase commit
 
 ## References
 
