@@ -117,6 +117,46 @@ class TestAnIncompleteDocument:
         with pytest.raises(IncompleteRecordedChoicesError, match=MAIN_RUN):
             _parsed(choices_document(runs_left_out=left_out))
 
+    @pytest.mark.parametrize(
+        ("repeated", "named"),
+        [
+            (MAIN_RUN, {"the_set": [MAIN_RUN, PULL_REQUEST_RUN, MAIN_RUN]}),
+            (
+                LEFT_OUT_RED,
+                {
+                    "runs_left_out": [
+                        {"run": LEFT_OUT_RED, "window_rule": "it was red"},
+                        {"run": LEFT_OUT_RED, "window_rule": "it was red"},
+                    ]
+                },
+            ),
+            (
+                RUNTIME_PIN_GUARD_RUN,
+                {
+                    "runs_left_out": [
+                        {
+                            "run": RUNTIME_PIN_GUARD_RUN,
+                            "window_rule": "it is no pipeline run",
+                        }
+                    ]
+                },
+            ),
+            (MAIN_RUN, {"runtime_pin_guard_run": MAIN_RUN}),
+        ],
+        ids=[
+            "twice in the set",
+            "left out twice",
+            "the guard run left out",
+            "the guard run in the set",
+        ],
+    )
+    def test_a_run_named_twice_is_refused_naming_it(self, repeated, named):
+        with pytest.raises(IncompleteRecordedChoicesError) as refused:
+            _parsed(choices_document(**named))
+
+        assert f"run {repeated} is named more than once" in str(refused.value)
+        assert "; record it once" in str(refused.value)
+
     def test_evidence_for_a_run_in_no_list_is_refused(self):
         evidence = [{"run": "999/1", "evidence": "PR #1 merged"}]
 

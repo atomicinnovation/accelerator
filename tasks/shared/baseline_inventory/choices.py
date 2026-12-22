@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime
 from enum import StrEnum, unique
@@ -121,7 +122,7 @@ class RecordedChoices(RecordModel):
 
     @model_validator(mode="after")
     def accounts_for_every_run(self) -> Self:
-        self._refuse_runs_both_in_and_out_of_the_set()
+        self._refuse_runs_named_twice()
         self._refuse_runs_in_no_list()
         self._refuse_runs_in_the_set_with_no_ancestry()
         self._refuse_unknown_markers()
@@ -149,12 +150,20 @@ class RecordedChoices(RecordModel):
         for ancestry in self.ancestry:
             yield "ancestry", ancestry.run
 
-    def _refuse_runs_both_in_and_out_of_the_set(self) -> None:
-        for left_out in self.runs_left_out:
-            if left_out.run in self.the_set:
+    def _refuse_runs_named_twice(self) -> None:
+        named = Counter(
+            (
+                *self.the_set,
+                *(left_out.run for left_out in self.runs_left_out),
+                self.runtime_pin_guard_run,
+            )
+        )
+        for run, times in named.items():
+            if times > 1:
                 raise IncompleteRecordedChoicesError(
-                    f"run {left_out.run} is both in the_set and in "
-                    f"runs_left_out; record it in only one of them"
+                    f"run {run} is named more than once in the_set, "
+                    f"runs_left_out and runtime_pin_guard_run; record it "
+                    f"once, in one of them"
                 )
 
     def _refuse_runs_in_no_list(self) -> None:

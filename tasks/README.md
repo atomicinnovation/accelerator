@@ -1256,6 +1256,8 @@ the `cut_off` and `first_improvement_merge`, the `children_checked`, every
 `pull_request_evidence` that each pull-request run's pull request merged,
 the `contract_fixes` and `contract_bugs` found, the `overlaps` with other
 runs, and the `ancestry` of each run against the named `ancestry_markers`.
+Each run is named once, in exactly one of `the_set`, `runs_left_out` and
+`runtime_pin_guard_run`.
 
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
