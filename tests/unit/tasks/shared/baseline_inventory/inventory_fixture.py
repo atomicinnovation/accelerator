@@ -2,12 +2,17 @@
 
 `main` run 101, the earliest attempt in the set, opens the window and ran
 the Docker end-to-end lane, and its image build, that the baseline did
-not. `main` run 103 was retried, and its second attempt is the baseline.
+not. `main` run 103 was retried, and its second attempt is the baseline;
+its first, on 5 CPUs, is left out.
 `main` run 107, the latest, failed its macOS measurement harness.
 Pull-request runs 102 and 106 also run the cli unit tests, which no `main`
 run does. Run 105, left out, ran its macOS unit tests on 5 CPUs, and run
 104, left out, ran before PP-1045 merged. Run 100 is the
 `runtime-pin-guard.yml` run. Probe run 900 contends with run 106.
+PP-1015's pull request merged after the cut-off.
+
+Beside the copies sit the listing slices, the saved pull requests and
+the read log, as the operator script saves them.
 
 The committed copies are these runs as `saved_run` writes them. Refresh
 them with
@@ -28,12 +33,18 @@ from tests.unit.tasks.shared.baseline_inventory.check_runs import (
     guard_run,
 )
 from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
+    SavedCommit,
     SavedHolder,
     SavedJob,
+    SavedPullRequest,
     SavedRun,
     SavedStep,
     SavedTask,
+    listed_run,
     saved_contending_jobs,
+    saved_listing,
+    saved_pull_request,
+    saved_read_log,
     saved_run,
 )
 from tests.unit.tasks.shared.ci_timing.doubles import api_job, runner_output
@@ -46,6 +57,7 @@ FORMAT_DIGESTS: Final = FIXTURE / "format-digests.toml"
 
 REPOSITORY: Final = "atomicinnovation/accelerator"
 BASELINE_MAIN_RUN: Final = "103/2"
+FIRST_BASELINE_ATTEMPT: Final = "103/1"
 OLDER_MAIN_RUN: Final = "101/1"
 LATEST_MAIN_RUN: Final = "107/1"
 EARLIER_PULL_REQUEST_RUN: Final = "102/1"
@@ -700,6 +712,20 @@ def later_pull_request_run() -> SavedRun:
     ).saved()
 
 
+def first_baseline_attempt() -> SavedRun:
+    return _MainRun(
+        103,
+        head_sha=BASELINE_COMMIT,
+        created_at="2026-12-14T10:00:00Z",
+        arm=_FrontendLeg(
+            2, 45, _arm_cache(103, restored_from=None, saved=True)
+        ),
+        latest_step_seconds=25,
+        prerelease_step_seconds=60,
+        macos_cpus=5,
+    ).saved()
+
+
 def left_out_on_5_cpus() -> SavedRun:
     return _MainRun(
         105,
@@ -741,6 +767,7 @@ def runtime_pin_guard_run() -> SavedRun:
 def inventory_fixture_runs() -> tuple[SavedRun, ...]:
     return (
         runtime_pin_guard_run(),
+        first_baseline_attempt(),
         baseline_main_run(),
         earlier_pull_request_run(),
         older_main_run(),
@@ -751,10 +778,212 @@ def inventory_fixture_runs() -> tuple[SavedRun, ...]:
     )
 
 
+_PROBE_WORKFLOW: Final = ".github/workflows/ci-experiment.yml"
+_HEAD_BRANCHES: Final = {
+    102: "pp-1061-count-the-lanes",
+    104: "pp-1059-print-the-cpus",
+    106: "pp-1062-name-the-summary",
+}
+_LISTED_PULL_REQUESTS: Final = {106: (253,)}
+_GUARD_PATH: Final = ".github/workflows/runtime-pin-guard.yml"
+
+
+def _listed(run: SavedRun) -> dict:
+    started = datetime.fromisoformat(run.run_started_at or run.created_at)
+    return listed_run(
+        run.run_id,
+        attempt=run.attempt,
+        path=run.workflow_path,
+        head_branch=_HEAD_BRANCHES.get(run.run_id, "main"),
+        head_sha=run.head_sha,
+        event=run.event,
+        pull_requests=_LISTED_PULL_REQUESTS.get(run.run_id, ()),
+        created_at=run.created_at,
+        run_started_at=run.run_started_at,
+        updated_at=f"{started + timedelta(hours=1):%Y-%m-%dT%H:%M:%SZ}",
+    )
+
+
+def _latest_attempts(runs: Sequence[SavedRun]) -> list[SavedRun]:
+    latest: dict[int, SavedRun] = {}
+    for run in runs:
+        if run.attempt >= latest.get(run.run_id, run).attempt:
+            latest[run.run_id] = run
+    return [latest[run_id] for run_id in sorted(latest)]
+
+
+PROBE_LISTED: Final = listed_run(
+    900,
+    path=_PROBE_WORKFLOW,
+    head_branch="main",
+    event="workflow_dispatch",
+    created_at="2026-12-14T13:00:30Z",
+    updated_at="2026-12-14T13:05:00Z",
+)
+
+
+def _save_listings(root: Path, runs: Sequence[SavedRun]) -> None:
+    listed = [_listed(run) for run in _latest_attempts(runs)]
+    saved_listing(
+        root,
+        "main-runs-1",
+        [run for run in listed if run["path"] == ".github/workflows/main.yml"],
+    )
+    saved_listing(root, "all-runs-1", [*listed, PROBE_LISTED])
+    saved_listing(
+        root,
+        "runtime-pin-guard-runs-1",
+        [run for run in listed if run["path"] == _GUARD_PATH],
+    )
+
+
+IMPROVEMENT_MERGE: Final = _commit("c")
+PULL_REQUESTS: Final = (
+    SavedPullRequest(
+        number=248,
+        head_branch=_HEAD_BRANCHES[104],
+        title="Print the CPU count before the first task",
+        merged_at="2026-12-14T08:50:00Z",
+        merge_commit=_commit("e"),
+        commits=[[SavedCommit(_commit("4"), "Print the CPU count")]],
+    ),
+    SavedPullRequest(
+        number=250,
+        head_branch=_HEAD_BRANCHES[102],
+        title="Count the lanes",
+        body="Counts each lane's tests.",
+        merged_at="2026-12-14T10:00:00Z",
+        merge_commit=_commit("8"),
+        commits=[
+            [SavedCommit("0" * 39 + "1", "Count the lanes")],
+            [SavedCommit(_commit("2"), "Answer the review")],
+        ],
+    ),
+    SavedPullRequest(
+        number=253,
+        head_branch=_HEAD_BRANCHES[106],
+        title="Name the summary line",
+        body=None,
+        commits=[[SavedCommit(_commit("6"), "Name the summary line")]],
+    ),
+    SavedPullRequest(
+        number=260,
+        head_branch="pp-1015-cache-the-rust-build",
+        title="[PP-1015] Cache the Rust build",
+        merged_at="2026-12-15T08:00:00Z",
+        merge_commit=IMPROVEMENT_MERGE,
+        commits=[[SavedCommit(_commit("f"), "Cache the Rust build")]],
+    ),
+)
+
+
+def _read(
+    request: str,
+    started_at: str,
+    ended_at: str,
+    requests_made: int,
+    counted_by: str,
+    *,
+    fetched: str | None = None,
+    outcome: str = "succeeded",
+    detail: str | None = None,
+) -> dict:
+    return {
+        "span": {
+            "started_at": f"2026-12-15T{started_at}Z",
+            "ended_at": f"2026-12-15T{ended_at}Z",
+        },
+        "request": request,
+        "outcome": outcome,
+        "requests_made": requests_made,
+        "counted_by": counted_by,
+        "fetched": fetched,
+        "detail": detail,
+    }
+
+
+def _fetch(run: str, started_at: str, ended_at: str, requests: int) -> dict:
+    return _read(
+        f"measure:ci-run {run}",
+        started_at,
+        ended_at,
+        requests,
+        "tool",
+        fetched=run,
+    )
+
+
+_REPOSITORY_PATH: Final = f"repos/{REPOSITORY}/actions"
+READ_LOG_LINES: Final = (
+    _read(
+        f"listing all-runs-1 {_REPOSITORY_PATH}/runs"
+        "?created=2026-11-14..2026-12-15&per_page=100",
+        "09:19:00",
+        "09:19:03",
+        1,
+        "pages",
+    ),
+    _read(
+        f"listing runtime-pin-guard-runs-1 {_REPOSITORY_PATH}/workflows/"
+        "runtime-pin-guard.yml/runs?created=2026-12-12..2026-12-14"
+        "&per_page=100",
+        "09:19:30",
+        "09:19:31",
+        1,
+        "pages",
+    ),
+    _read(
+        f"listing main-runs-1 {_REPOSITORY_PATH}/workflows/main.yml/runs"
+        "?created=2026-11-14..2026-12-14&per_page=100",
+        "09:20:00",
+        "09:20:04",
+        1,
+        "pages",
+    ),
+    _fetch(RUNTIME_PIN_GUARD_RUN, "09:20:30", "09:20:40", 4),
+    _fetch(BASELINE_MAIN_RUN, "09:21:00", "09:21:40", 31),
+    _read(
+        f"measure:ci-run {LATER_PULL_REQUEST_RUN}",
+        "09:22:00",
+        "09:22:30",
+        29,
+        "rate-limit",
+        fetched=LATER_PULL_REQUEST_RUN,
+        detail="the tool printed no count; rate limit used 40 before and 69 "
+        "after",
+    ),
+    _fetch(EARLIER_PULL_REQUEST_RUN, "09:22:40", "09:22:50", 5),
+    _read("pull request 253", "09:23:00", "09:23:01", 1, "single-request"),
+    _read("pull request 253 commits", "09:23:02", "09:23:03", 1, "pages"),
+    _read("pull request 250", "09:23:10", "09:23:11", 1, "single-request"),
+    _read("pull request 250 commits", "09:23:12", "09:23:13", 2, "pages"),
+    _read("pull request 248", "09:23:20", "09:23:21", 1, "single-request"),
+    _read("pull request 248 commits", "09:23:22", "09:23:23", 1, "pages"),
+    _read("pull request 260", "09:23:30", "09:23:31", 1, "single-request"),
+    _read("pull request 260 commits", "09:23:32", "09:23:33", 1, "pages"),
+    _read(f"jobs of {CONTENDING_RUN}", "09:24:00", "09:24:02", 1, "pages"),
+    _read(
+        "measure:ci-run 99/1",
+        "09:25:00",
+        "09:25:03",
+        3,
+        "tool",
+        fetched="99/1",
+        outcome="failed",
+        detail="HTTP 410: the logs have expired",
+    ),
+    _fetch(FIRST_BASELINE_ATTEMPT, "09:26:00", "09:26:30", 30),
+    _fetch(LEFT_OUT_BEFORE_THE_WINDOW, "09:27:00", "09:27:10", 5),
+    _fetch(LEFT_OUT_ON_5_CPUS, "09:28:00", "09:28:30", 30),
+    _fetch(LATEST_MAIN_RUN, "09:29:00", "09:29:30", 30),
+)
+
+
 def save_inventory_fixture_runs(
     root: Path, runs: Sequence[SavedRun] | None = None
 ) -> Path:
-    for run in inventory_fixture_runs() if runs is None else runs:
+    runs = inventory_fixture_runs() if runs is None else runs
+    for run in runs:
         saved_run(run, root)
     saved_contending_jobs(
         root,
@@ -770,6 +999,10 @@ def save_inventory_fixture_runs(
             ]
         ],
     )
+    _save_listings(root, runs)
+    for pull_request in PULL_REQUESTS:
+        saved_pull_request(root, pull_request)
+    saved_read_log(root, READ_LOG_LINES)
     return root
 
 

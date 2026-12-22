@@ -6,9 +6,6 @@ from tasks.shared.baseline_inventory.assembly import (
     AssembledInventory,
     assemble,
 )
-from tasks.shared.baseline_inventory.errors import (
-    IncompleteRecordedChoicesError,
-)
 from tasks.shared.baseline_inventory.figures import (
     NotReportedWall,
     OffThreeCpuRun,
@@ -436,18 +433,6 @@ class TestTheAssembledInventory:
         )
 
 
-class TestRunsTheRecordedChoicesCannotAccountFor:
-    def test_a_pull_request_run_with_no_evidence_is_refused(self, inputs):
-        bare = replace(
-            inputs, choices=scenario_choices(pull_request_evidence=[])
-        )
-
-        with pytest.raises(
-            IncompleteRecordedChoicesError, match=f"run {PULL_REQUEST_RUN} "
-        ):
-            assemble(bare)
-
-
 class TestTheIndexLayout:
     def test_it_opens_with_both_format_versions_and_the_repository(
         self, document
@@ -482,17 +467,21 @@ class TestTheIndexLayout:
             "The `runtime-pin-guard.yml` run",
             "Window",
             "Cut-off",
+            "Listing slices",
             "First improvement merge",
             "Improvements checked",
             "Experiment, probe and harness runs",
             "Overlaps",
             "Pull-request evidence",
+            "Improvement patterns",
             "Ancestry markers",
             "Ancestry",
             "Contract fixes",
             "Contract bugs",
             "API reads",
+            "Busiest hour",
             "Copy digests",
+            "Saved evidence digests",
         ]
 
 
@@ -923,6 +912,19 @@ class TestTheIndexShowsTheRecordedChoices:
     ):
         assert _table(document, "### API reads") == [
             (
+                "2026-12-21T09:30:00Z",
+                "2026-12-21T09:30:20Z",
+                _code(
+                    "listing all-runs-1 repos/atomic/accelerator/actions/runs"
+                    "?created=2026-11-18..2026-12-21&per_page=100"
+                ),
+                "succeeded",
+                "3",
+                "pages",
+                "",
+                "",
+            ),
+            (
                 "2026-12-21T09:31:00Z",
                 "2026-12-21T09:31:30Z",
                 _code(
@@ -972,6 +974,57 @@ class TestTheIndexShowsTheRecordedChoices:
         assert [row[2] for row in _table(document, "### API reads")] == [
             f"`` {request} ``"
         ]
+
+    def test_each_listing_slice_is_shown_with_its_scope_dates_and_read(
+        self, document
+    ):
+        assert _table(document, "### Listing slices") == [
+            (
+                "all-runs-1",
+                "every workflow",
+                "2026-11-18..2026-12-21",
+                "2026-12-21T09:30:20Z",
+            ),
+            (
+                "main-runs-1",
+                _code("main.yml"),
+                "2026-12-01..2026-12-21",
+                "2026-12-21T09:31:30Z",
+            ),
+        ]
+
+    def test_each_pull_request_run_is_shown_with_the_patterns_checked(
+        self, document
+    ):
+        assert _table(document, "### Improvement patterns") == [
+            (PULL_REQUEST_RUN, "#250", "`PP-1015`, `[3]`, `PP-1029`, `[4]`"),
+        ]
+
+    def test_the_busiest_hour_is_shown_with_its_requests(self, document):
+        assert (
+            "The busiest hour, from 2026-12-21T09:30:20Z, holds 37 requests "
+            "of the 1,000 allowed." in document
+        )
+
+    def test_no_reads_have_no_busiest_hour(self, inputs):
+        document = index_document(
+            assemble(replace(inputs, choices=scenario_choices(api_reads=[])))
+        )
+
+        assert "No API reads were made." in document
+
+    def test_each_saved_evidence_file_is_shown_with_its_digest(
+        self, document, inputs
+    ):
+        rows = _table(document, "### Saved evidence digests")
+
+        assert [row[0] for row in rows] == sorted(
+            file.path.as_posix() for file in inputs.evidence.files
+        )
+        assert set(rows) == {
+            (file.path.as_posix(), _code(file.digest))
+            for file in inputs.evidence.files
+        }
 
     def test_every_run_named_has_its_copy_digest(self, document):
         assert _table(document, "### Copy digests") == [

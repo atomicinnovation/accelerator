@@ -3,9 +3,14 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import datetime, timedelta
 from typing import Final
 
+from tasks.shared.baseline_inventory.api_budget import (
+    HOURLY_REQUEST_LIMIT,
+    BusiestHour,
+)
 from tasks.shared.baseline_inventory.assembly import (
     AssembledInventory,
     InventoryIndex,
+    ListingSlice,
 )
 from tasks.shared.baseline_inventory.choices import (
     AncestryMarker,
@@ -27,6 +32,10 @@ from tasks.shared.baseline_inventory.job_listings import (
     ScheduledWorkflowJobs,
 )
 from tasks.shared.baseline_inventory.overlaps import ContendingSpan
+from tasks.shared.baseline_inventory.saved_evidence import (
+    ListingScope,
+    SavedFile,
+)
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FORMAT_VERSION,
     AttemptId,
@@ -243,7 +252,30 @@ def _improvements(
     )
 
 
-def _improvement(document: _Document, choices: RecordedChoices) -> None:
+def _scope(scope: ListingScope) -> str:
+    return str(scope) if scope.workflow_file is None else _code(str(scope))
+
+
+def _listing_slices(
+    document: _Document, slices: Sequence[ListingSlice]
+) -> None:
+    document.heading(3, "Listing slices")
+    document.table(
+        ("Slice", "Scope", "Created", "Read at"),
+        (
+            (
+                _cell(each.name),
+                _scope(each.scope),
+                str(each.created),
+                _instant(each.read_at),
+            )
+            for each in slices
+        ),
+    )
+
+
+def _improvement(document: _Document, index: InventoryIndex) -> None:
+    choices = index.choices
     listing = choices.listing
     document.heading(3, "Cut-off")
     document.paragraph(
@@ -257,6 +289,7 @@ def _improvement(document: _Document, choices: RecordedChoices) -> None:
     document.paragraph(
         f"Listings read: {files}. Contending workflows: {workflows or 'none'}."
     )
+    _listing_slices(document, index.listing_slices)
     document.heading(3, "First improvement merge")
     merge = choices.first_improvement_merge
     if merge is None:
@@ -332,6 +365,28 @@ def _overlaps_and_evidence(document: _Document, index: InventoryIndex) -> None:
                 index.choices.pull_request_evidence,
                 key=lambda evidence: run_and_attempt(evidence.run),
             )
+        ),
+    )
+
+
+def _improvement_patterns(document: _Document, index: InventoryIndex) -> None:
+    patterns = ", ".join(
+        _code(pattern.text) for pattern in index.improvement_patterns
+    )
+    document.heading(3, "Improvement patterns")
+    document.paragraph(
+        "Each pull-request run's saved pull request, head branch and commit "
+        "messages were checked for these patterns, case-insensitively."
+    )
+    document.table(
+        ("Run", "Pull request", "Checked for"),
+        (
+            (
+                checked.run,
+                _pull_request(checked.pull_request),
+                patterns or "no pattern",
+            )
+            for checked in index.pull_request_runs
         ),
     )
 
@@ -450,6 +505,25 @@ def _api_reads(document: _Document, choices: RecordedChoices) -> None:
     )
 
 
+def _busiest_hour(document: _Document, hour: BusiestHour | None) -> None:
+    document.heading(3, "Busiest hour")
+    if hour is None:
+        document.paragraph("No API reads were made.")
+        return
+    document.paragraph(
+        f"The busiest hour, from {_instant(hour.start)}, holds "
+        f"{hour.requests} requests of the {HOURLY_REQUEST_LIMIT:,} allowed."
+    )
+
+
+def _evidence_digests(document: _Document, files: Sequence[SavedFile]) -> None:
+    document.heading(3, "Saved evidence digests")
+    document.table(
+        ("File", "Digest"),
+        ((file.path.as_posix(), _code(file.digest)) for file in files),
+    )
+
+
 def _copy_digests(document: _Document, index: InventoryIndex) -> None:
     document.heading(3, "Copy digests")
     document.table(
@@ -471,12 +545,15 @@ def _runs(
         document, inventory, index.scheduled_workflow.workflow
     )
     _window(document, index)
-    _improvement(document, choices)
+    _improvement(document, index)
     _overlaps_and_evidence(document, index)
+    _improvement_patterns(document, index)
     _ancestry(document, choices)
     _contract_problems(document, choices)
     _api_reads(document, choices)
+    _busiest_hour(document, index.busiest_hour)
     _copy_digests(document, index)
+    _evidence_digests(document, index.evidence_files)
 
 
 def _pipeline_lanes(

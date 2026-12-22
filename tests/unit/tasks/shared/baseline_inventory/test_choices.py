@@ -242,6 +242,14 @@ class TestTheReasonsARunIsLeftOut:
             LeftOutReason.PULL_REQUEST_NAMES_AN_IMPROVEMENT,
         }
 
+    def test_a_run_whose_head_its_pull_request_lost_has_a_reason_of_its_own(
+        self,
+    ):
+        reason = LeftOutReason("unverifiable-pull-request-head")
+
+        assert reason is LeftOutReason.UNVERIFIABLE_PULL_REQUEST_HEAD
+        assert not reason.is_window_rule
+
 
 class TestAnIncompleteDocument:
     def test_a_run_both_in_the_set_and_left_out_is_refused(self):

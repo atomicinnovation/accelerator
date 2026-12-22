@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T02:01:13+00:00"
+last_updated: "2026-12-22T15:09:41+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -392,6 +392,8 @@ path of the file the message names.
 | The latest `runtime-pin-guard.yml` run created before the baseline `main` run has a copy | `refuse_superseded_runtime_pin_guard_run` | `UnfetchedRuntimePinGuardRunError` | evidence | runs | 6 |
 | Every run left out as `superseded-scheduled-run` is a listed `runtime-pin-guard.yml` run other than the scheduled run | `refuse_unconfirmed_superseded_scheduled_runs` | `UnconfirmedSupersededScheduledRunError` | choices | runs | 6 |
 | Every pull-request run in the set, or left out for `pull-request-names-an-improvement`, has `pull_request_evidence`, whose number its listing gives when the listing gives any, and whose saved head branch is the run's | `refuse_unattributed_pull_request_runs` | `UnattributedPullRequestRunError` | choices | runs | 6 |
+| Every pull-request run in the set has a head commit its saved pull request's commits hold | `refuse_unverifiable_pull_request_heads` | `UnverifiablePullRequestHeadError` | choices | runs | 6 |
+| A run left out as `unverifiable-pull-request-head` has a head commit its saved pull request's commits do not hold | `refuse_unverifiable_pull_request_heads` | `UnconfirmedUnverifiableHeadError` | choices | runs | 6 |
 | No saved pull request, branch or commit message of a run in the set names an improvement | `refuse_improvements_named_in_pull_requests` | `ImprovementNamedInPullRequestError` | choices | runs | 6 |
 | Every attempt, from 1 to the listed latest, of every listed experiment, probe or harness run meeting the overlap horizon has a saved jobs page | `refuse_unsaved_contending_runs` | `UnsavedContendingRunError` | evidence | runs | 6 |
 | Every such attempt with a saved jobs page is recorded in `contending_runs` | `refuse_unrecorded_contending_runs` | `UnrecordedContendingRunError` | choices | runs | 6 |
@@ -2571,17 +2573,36 @@ read log and the request budget. `TestMeasureNamespaceDocs` asserts the phrases 
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
       passes.
-- [ ] The fixture `--check` command exits 0 with `API requests: 0`.
-- [ ] `mise run check` and `mise run` exit 0.
+- [x] The fixture `--check` command exits 0 with `API requests: 0`.
+- [x] `mise run check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] Against the real copies root from Phase 3, run a draft choices
+- [x] Against the real copies root from Phase 3, run a draft choices
       file through the task. It produces the refusals expected of its
       gaps, and each message says exactly what to record and which kind
       of remedy applies.
+
+The draft, run offline on 2026-12-22 against the read-only real root,
+named all 37 copied attempts, the 9 listing slices, the read log's 62
+lines and the four copy-manifest reads. The task passed its inputs
+stage: every copy and saved file had one read, `api_reads` matched the
+log, the four counts were founded, the slices were whole and the busiest
+hour was under 1,000 requests. It then refused the scheduled run, which
+Phase 3 has not fetched, as `UnreadableNamedRunError` (evidence). The
+runs-stage checks, run directly over the same records offline, passed
+the listing ranges, the unfetched and unaccounted attempts, the earlier
+opening runs against the checkout, the pull-request attribution of all
+29 pull-request attempts by head branch, the improvement patterns, the
+contending runs and the window rules. They refused the scheduled run as
+`UnfetchedRuntimePinGuardRunError`, naming `50624496037/1`, and the four
+attempts whose heads PR #319 lost (`50704839025/1`, `50705009289/1`,
+`50710060563/1`, `50711749767/1`) as `UnverifiablePullRequestHeadError`
+(choices). Left out as `unverifiable-pull-request-head`, they passed.
+The draft's other facts (the cut-off, the window's marker time, the
+set) are placeholders until Phase 7.
 
 ---
 
@@ -2911,6 +2932,10 @@ one.
   The generator accepts a `copy-manifest` read only for a copy with no
   logged fetch, at most once per copy, and only when its count is the
   copy's listed files plus 2.
+- **Enforced at**: `tasks/shared/baseline_inventory/read_log_audit.py` —
+  `_LOOKUPS_BEYOND_THE_COPY = 2`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_read_log_audit.py::TestTheCopyManifestReads::test_a_count_other_than_the_saved_responses_and_two_is_refused`
 
 ### D9: Every left-out run records why, and a run left out as `does-not-qualify` must not qualify
 
@@ -2991,6 +3016,12 @@ one.
   Staleness is checked for each file, and `listing.taken_at` must equal
   the latest of those times.
 - **Cost**: two cross-checks remain.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/pull_requests.py` — `def improvement_patterns(`
+  - `tasks/shared/baseline_inventory/listing_completeness.py` —
+    `def refuse_misrecorded_listing_time(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_listing_completeness.py::TestTheListingTime::test_a_listing_time_a_second_early_is_refused_printing_the_derived`
 
 ### D14: Expose the tool's macOS CPU predicate rather than copy it
 
@@ -3060,6 +3091,12 @@ one.
   is split and saved again under new names. The script refuses a name
   that already has a succeeded read, so each file has exactly one read
   that gives its dates.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/saved_evidence.py` — `class ListingRequest:`
+  - `tasks/shared/baseline_inventory/listing_completeness.py` —
+    `def refuse_uncovered_listing_ranges(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_listing_completeness.py::TestUncoveredListingRanges::test_a_scope_with_a_days_gap_is_refused_naming_the_day`
 
 ### D18: Each refusal carries its remedy kind as a class attribute
 
@@ -3091,6 +3128,10 @@ one.
   never passed.
 - **Cost**: until Phase 6 merges, a recorded window rule is not
   confirmed. No inventory is recorded before Phase 7.
+- **Enforced at**: `tasks/shared/baseline_inventory/window_rules.py` —
+  `def refuse_unconfirmed_window_rules(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_window_rules.py::test_each_rule_its_evidence_contradicts_is_refused`
 
 ### D20: Experiment, probe and harness runs are named contending runs
 
@@ -3123,6 +3164,10 @@ one.
   commits may be absent from any checkout (PP-1051's "Trust a recorded
   ancestry when either commit is absent").
 - **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/window.py` —
+  `def refuse_earlier_opening_runs(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_window.py::TestEarlierOpeningRuns::test_a_pull_request_run_is_never_asked_about`
 
 ### D22: A rate-limit count is not capped; the token is the script's alone while it reads
 
@@ -3176,6 +3221,10 @@ one.
   A pull request saved before the cut-off is refused as stale. Its
   request can never be read again in the same root, so the remedy is a
   new baseline directory; Phase 3's step order makes that rare.
+- **Enforced at**: `tasks/shared/baseline_inventory/improvement_merges.py` —
+  `def refuse_misrecorded_improvement_merges(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_improvement_merges.py::TestTheFirstImprovementMerge::test_a_misrecorded_merge_is_refused_printing_the_derived_one`
 
 ### D25: `labels_of` resolves runner labels beside `os_of`, which is unchanged
 
@@ -3433,7 +3482,7 @@ one.
   - `tasks/shared/baseline_inventory/index_document.py` —
     `INDEX_FORMAT_VERSION: Final = 2`
   - `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
-    `2 = "sha256:75b8b1439af29d84bc059fd6f80901ff01e96d5cd526e09830b4d1779d153a8e"`
+    `2 = "sha256:25009711dace9d2d753f336f29034260dc7768ef22115f6300e9bb6345b204fd"`
   - `tasks/shared/baseline_inventory/copied_runs.py` —
     `def _read_as_named_run(run: AttemptId) -> Iterator[None]:`
 - **Pinned by**:
@@ -3477,9 +3526,10 @@ one.
   the checks table now says the same.
 - **Cost**: for those runs the number rests on the saved pull request's
   `head.ref`, not on a second source.
-- **Enforced at**: nothing yet; Phase 6's
-  `refuse_unattributed_pull_request_runs`
-- **Pinned by**: nothing yet; Phase 6's `test_pull_requests.py`
+- **Enforced at**: `tasks/shared/baseline_inventory/pull_requests.py` —
+  `and recorded.pull_request not in listed.pull_requests`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_pull_requests.py::TestUnattributedPullRequestRuns::test_a_run_listed_with_no_numbers_is_tied_by_its_branch`
 
 ### D41: Every pydantic error in the choices is listed on its own line
 
@@ -3587,3 +3637,171 @@ one.
   `if merged[opening].commit != fix_merge.commit:`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_window.py::TestASupersededOpeningMarker::test_a_marker_older_than_the_latest_contract_fix_is_refused`
+
+### D46: Index format 2 is re-pinned in place, not bumped to 3
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `INDEX_FORMAT_VERSION` 3 with its own digest, as
+  Phase 6 planned.
+- **Why**: index format 2 has not merged; it exists only on this
+  branch. A version is pinned so that a merged index keeps its meaning,
+  and no merged index was ever rendered as version 2, so a third version
+  would name a format no one could hold. Version 1's digest, which has
+  merged, is unchanged (D38).
+- **Cost**: anyone who rendered an index from an unmerged commit of this
+  branch holds a version 2 that no longer matches the pinned digest.
+- **Enforced at**:
+  - `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
+    `2 = "sha256:25009711dace9d2d753f336f29034260dc7768ef22115f6300e9bb6345b204fd"`
+  - `tasks/shared/baseline_inventory/index_document.py` —
+    `INDEX_FORMAT_VERSION: Final = 2`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
+
+### D47: A pull-request run whose head its saved pull request lost is refused from the set
+
+- **Decided in**: implementation (coordinator, 2026-12-22)
+- **Status**: active
+- **Alternatives**:
+  - check the run's no-improvement evidence on its pull request's
+    title, body and branch alone;
+  - leave such a run out with a window rule, which none fits: run
+    `50705009289/1` started in the window and qualifies;
+  - make the new reason a sixth window rule.
+- **Why**: PR #319's four early heads (`0d06a4d3`, `45bd9d4e`,
+  `a171c694`, `b227b0aa`) were force-pushed away, so its saved commits
+  do not hold them. Whether those commits' messages named an
+  improvement cannot be checked, and the no-improvement check is not
+  weakened. The coordinator decided that such a run is refused from the
+  set unless left out, and may be left out as such a run. It is left out
+  as `unverifiable-pull-request-head`, a `LeftOutReason` that, like
+  `superseded-scheduled-run` (D23), is not a window rule and is
+  confirmed by its own check: a run left out so is refused when its
+  saved pull request does hold its head. The real root's runs-stage
+  check, run on a draft, found exactly those four heads. This extends D9
+  and D23.
+- **Cost**: four qualifying pull-request attempts leave the set.
+  `LeftOutReason` holds eight members.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/pull_requests.py` —
+    `def refuse_unverifiable_pull_request_heads(`
+  - `tasks/shared/baseline_inventory/choices.py` —
+    `UNVERIFIABLE_PULL_REQUEST_HEAD = "unverifiable-pull-request-head"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_pull_requests.py::TestUnverifiablePullRequestHeads::test_a_set_run_whose_head_its_pull_request_lost_is_refused`
+  - `tests/unit/tasks/shared/baseline_inventory/test_pull_requests.py::TestUnverifiablePullRequestHeads::test_a_run_left_out_whose_head_is_held_is_refused`
+  - `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestTheReasonsARunIsLeftOut::test_a_run_whose_head_its_pull_request_lost_has_a_reason_of_its_own`
+
+### D48: A pull-request run that no named listing holds is unattributed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: tie such a run by its saved pull request alone.
+- **Why**: the run's head branch comes only from the listing (D19), and
+  without it nothing ties the run to the pull request recorded for it.
+- **Cost**: none; every pull-request run in the window is listed.
+- **Enforced at**: `tasks/shared/baseline_inventory/pull_requests.py` —
+  `f"run {run}, {place}, is in no listing that listing.files names, "`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_pull_requests.py::test_a_run_no_named_listing_holds_is_unattributed`
+
+### D49: An earlier opening run is a push run on the `main` branch
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ask about every listed push run of `main.yml`,
+  whatever its branch.
+- **Why**: D21 confines the question to push runs on `main`, whose
+  commits fetching `main` supplies. A push run on another branch is not
+  a `main` run, cannot open the window, and its commit may be absent.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/window.py` —
+  `and run.head_branch == MAIN_BRANCH`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_window.py::TestEarlierOpeningRuns::test_a_push_run_on_another_branch_is_never_asked_about`
+
+### D50: Every required attempt that is copied must be in a list, whatever its record's time
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read each copied attempt between the first and the
+  latest, as the plan described, and require a list only when its
+  record's time falls in the window.
+- **Why**: the model already refuses a succeeded fetch of a run in no
+  list, so every copied attempt is in some list; one placed after the
+  cut-off is left out as `after-the-cut-off`, which the window rules
+  confirm from its record. Reading no record of an attempt no list names
+  keeps `CopiedRuns` to the named runs.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/run_accounting.py` —
+  `if attempt in evidence.copies and attempt not in choices.accounted_runs:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_run_accounting.py::TestUnaccountedListedRuns::test_a_middle_attempt_left_out_after_the_cut_off_is_accounted`
+
+### D51: The saved evidence scans `contending-runs/` for pages no choice records
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read only the recorded contending runs' pages, as
+  Phase 5 did (D39).
+- **Why**: `UnrecordedContendingRunError` and `UnloggedEvidenceError`
+  need the pages that are saved but not recorded. D39 foresaw that the
+  root's naming rule arrives with Phase 6.
+- **Cost**: a stray page under `contending-runs/` must be logged and,
+  if it meets the horizon, recorded.
+- **Enforced at**: `tasks/shared/baseline_inventory/saved_evidence.py` —
+  `{*recorded, *_saved_jobs_pages(root)}, key=run_and_attempt`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_saved_evidence.py::TestTheSavedEvidence::test_a_saved_jobs_page_no_choice_records_is_loaded`
+
+### D52: The fixture copies the retried baseline's first attempt and merges PP-1015 after the cut-off
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the fixture's runs as Phase 5 left them.
+- **Why**: run 103's first attempt was created in the window, so the
+  listing requires it; it is copied, on 5 CPUs, and left out as
+  `does-not-qualify`. PP-1015's pull request #260, merged on
+  2026-12-15 after the cut-off, gives the first-improvement-merge check
+  a saved merge to agree with, and PP-1024 `[16]` gives the pattern
+  check a second improvement.
+- **Cost**: the index lists one more run off 3 CPUs, and the expected
+  files were regenerated.
+- **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/choices.json` —
+  `{"run": "103/1", "reason": "does-not-qualify"},`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_fixture_regenerates_byte_for_byte`
+
+### D53: The budget's brute force sweeps whole minutes over reads on whole minutes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: sweep every second, as the plan said.
+- **Why**: over 200 cases of up to 20 reads across 9 hours, a sweep of
+  every second takes minutes. When every read starts and ends on a whole
+  minute, an hour that meets a set of reads can slide to a whole minute
+  and still meet them, so the minute sweep finds the same busiest hour.
+- **Cost**: the property is shown for minute-aligned reads; the
+  second-level case of the plan is a test of its own.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/test_api_budget.py` —
+  `start += timedelta(minutes=1)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_api_budget.py::test_the_busiest_hour_is_the_busiest_of_every_hour`
+
+### D54: A default-root refusal is tested over an evidence-only root
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the empty root those tests used.
+- **Why**: the saved evidence is read before any copy, so an empty root
+  is refused for its listings, never for its first run. The tests copy
+  the fixture's evidence without its run copies, and drop the
+  copy-manifest read, which names a copy the root no longer holds.
+- **Cost**: none.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py` —
+  `def _evidence_without_copies(root: Path) -> Path:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_a_run_missing_from_the_default_root_is_fetched_with_ci_run`

@@ -18,30 +18,53 @@ from tasks.shared.baseline_inventory.choices import (
     CHOICES_FILE_NAME,
     Merged,
     RecordedChoices,
+    RequestCountSource,
     read_choices,
 )
 from tasks.shared.baseline_inventory.copy_digest import copy_digest
 from tasks.shared.baseline_inventory.errors import (
     AncestryContradictionError,
+    ApiRequestLimitBreachedError,
     BaselineInventoryRefusedError,
+    EarlierOpeningRunError,
     ForeignWorkflowRunError,
+    ImprovementNamedInPullRequestError,
+    IncompleteListingError,
     IncompleteRecordedChoicesError,
     LaneCountMismatchError,
     LaneIdentitiesNotReportedError,
     MisrecordedCutOffError,
+    MisrecordedImprovementMergeError,
+    MisrecordedListingTimeError,
     QualifyingRunLeftOutError,
     RemedyKind,
     RunnerLabelsChangedError,
     RunOutsideWindowError,
     StaleBaselineInventoryError,
     StaleCheckError,
+    StaleImprovementPullRequestError,
+    StaleListingError,
     SupersededOpeningMarkerError,
+    SupersededRuntimePinGuardRunError,
+    UnattributedPullRequestRunError,
+    UnconfirmedSupersededScheduledRunError,
+    UnconfirmedUnverifiableHeadError,
+    UnconfirmedWindowRuleError,
+    UncoveredListingRangeError,
+    UnfetchedListedRunError,
+    UnfetchedRuntimePinGuardRunError,
+    UnfoundedCopyManifestReadError,
+    UnloggedEvidenceError,
     UnqualifiedRunInSetError,
     UnreadableJobOsError,
     UnreadableNamedRunError,
     UnreadableRecordedChoicesError,
     UnreadableSavedEvidenceError,
+    UnrecordedApiReadError,
+    UnrecordedContendingRunError,
     UnresolvableRunnerLabelsError,
+    UnsavedContendingRunError,
+    UnverifiablePullRequestHeadError,
 )
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
@@ -52,7 +75,9 @@ from tasks.shared.baseline_inventory.regeneration import (
     inventory_files,
 )
 from tasks.shared.baseline_inventory.saved_evidence import (
+    READ_LOG,
     contending_jobs_path,
+    listing_path,
 )
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.baseline_inventory import (
@@ -89,6 +114,9 @@ from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     EXPECTED,
     FORMAT_DIGESTS,
     LATER_PULL_REQUEST_RUN,
+    LATEST_MAIN_RUN,
+    LEFT_OUT_BEFORE_THE_WINDOW,
+    LEFT_OUT_ON_5_CPUS,
     OLDER_MAIN_RUN,
     RELEASE_CONDITION,
     baseline_main_run,
@@ -102,7 +130,11 @@ from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     unit_tests_output_missing_a_test_line,
     unit_tests_output_with_no_summary,
 )
-from tests.unit.tasks.shared.baseline_inventory.saved_runs import SavedRun
+from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
+    SavedRun,
+    listed_run,
+    saved_run,
+)
 from tests.unit.tasks.shared.build_measurement.repositories import (
     GitRepository,
     isolate,
@@ -175,8 +207,30 @@ def _choices_with(path: Path, **changes) -> Path:
     return path
 
 
-def _uncontended_choices(path: Path) -> Path:
-    return _choices_with(path, contending_runs=())
+def _choices_counting_no_copy(path: Path) -> Path:
+    recorded = read_choices(CHOICES)
+    return _choices_with(
+        path,
+        api_reads=tuple(
+            read
+            for read in recorded.api_reads
+            if read.counted_by is not RequestCountSource.COPY_MANIFEST
+        ),
+    )
+
+
+def _evidence_without_copies(root: Path) -> Path:
+    return Path(
+        shutil.copytree(
+            COPIES,
+            root,
+            ignore=lambda directory, names: [
+                name
+                for name in names
+                if Path(directory) == COPIES and name.isdigit()
+            ],
+        )
+    )
 
 
 def _with_job(run: SavedRun, name: str, **changes) -> SavedRun:
@@ -300,7 +354,8 @@ class TestRegeneration:
     ):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
         first = min(read_choices(CHOICES).accounted_runs)
-        choices = _uncontended_choices(tmp_path / "choices.json")
+        choices = _choices_counting_no_copy(tmp_path / "choices.json")
+        _evidence_without_copies(tmp_path / CI_COPIES_ROOT)
 
         with pytest.raises(Exit) as refusal:
             baseline_inventory_task(
@@ -321,8 +376,8 @@ class TestRegeneration:
         refusal = _refusal_of(
             UnreadableNamedRunError,
             tmp_path / "out",
-            copies=tmp_path / CI_COPIES_ROOT,
-            choices=_uncontended_choices(tmp_path / "choices.json"),
+            copies=_evidence_without_copies(tmp_path / CI_COPIES_ROOT),
+            choices=_choices_counting_no_copy(tmp_path / "choices.json"),
         )
 
         assert "mise run measure:ci-run" in str(refusal.message)
@@ -333,8 +388,8 @@ class TestRegeneration:
         refusal = _refusal_of(
             UnreadableNamedRunError,
             tmp_path / "out",
-            copies=tmp_path / "preserved",
-            choices=_uncontended_choices(tmp_path / "choices.json"),
+            copies=_evidence_without_copies(tmp_path / "preserved"),
+            choices=_choices_counting_no_copy(tmp_path / "choices.json"),
         )
 
         assert f"preserve the copy under {tmp_path / 'preserved'} again" in str(
@@ -638,25 +693,6 @@ class TestRefusalsACopyCanProduce:
 
         refusal = _refusal_of(
             UnqualifiedRunInSetError, tmp_path / "out", copies=copies
-        )
-
-        assert LATER_PULL_REQUEST_RUN in str(refusal.message)
-
-    def test_a_pull_request_run_in_the_set_with_no_evidence(
-        self, transport, absent_commits, tmp_path
-    ):
-        recorded = read_choices(CHOICES)
-        choices = _choices_with(
-            tmp_path / "choices.json",
-            pull_request_evidence=tuple(
-                evidence
-                for evidence in recorded.pull_request_evidence
-                if evidence.run != LATER_PULL_REQUEST_RUN
-            ),
-        )
-
-        refusal = _refusal_of(
-            IncompleteRecordedChoicesError, tmp_path / "out", choices=choices
         )
 
         assert LATER_PULL_REQUEST_RUN in str(refusal.message)
@@ -1042,6 +1078,17 @@ def _cut_off_a_second_early(document: dict) -> None:
     document["cut_off"] = ONE_SECOND_EARLY
 
 
+def _with_the_opening_marker_in(run: str):
+    def change(document: dict) -> None:
+        for ancestry in document["ancestry"]:
+            if ancestry["run"] == run:
+                for containment in ancestry["contains"]:
+                    if containment["marker"] == "PP-1045":
+                        containment["contained"] = True
+
+    return change
+
+
 def _without_the_opening_marker_in(run: str):
     def change(document: dict) -> None:
         for ancestry in document["ancestry"]:
@@ -1257,3 +1304,588 @@ class TestTheWindowAndQualificationRefusals:
             f"| 105/1 | {MACOS_HARNESS} | 5 |"
             in (tmp_path / "out" / INDEX_FILE_NAME).read_text()
         )
+
+
+def _saved_root(tmp_path: Path) -> Path:
+    root = tmp_path / "copies"
+    if not root.exists():
+        shutil.copytree(COPIES, root)
+    return root
+
+
+def _choices_document(tmp_path: Path) -> tuple[Path, dict]:
+    path = tmp_path / "choices.json"
+    if not path.exists():
+        path.write_text(CHOICES.read_text())
+    return path, json.loads(path.read_text())
+
+
+def _changed_choices(tmp_path: Path, change) -> Path:
+    path, document = _choices_document(tmp_path)
+    change(document)
+    path.write_text(json.dumps(document))
+    return path
+
+
+def _broken(tmp_path: Path) -> dict:
+    return {
+        "copies": _saved_root(tmp_path),
+        "choices": _choices_document(tmp_path)[0],
+    }
+
+
+def _log_path(root: Path) -> Path:
+    return root / READ_LOG
+
+
+def _with_read(tmp_path: Path, request: str, change) -> dict:
+    log = _log_path(_saved_root(tmp_path))
+    lines = [json.loads(line) for line in log.read_text().splitlines()]
+    changed = [
+        change(line) if line["request"] == request else line for line in lines
+    ]
+    log.write_text("".join(f"{json.dumps(line)}\n" for line in changed))
+
+    def recorded(document: dict) -> None:
+        document["api_reads"] = [
+            change(read) if read["request"] == request else read
+            for read in document["api_reads"]
+        ]
+
+    _changed_choices(tmp_path, recorded)
+    return _broken(tmp_path)
+
+
+def _without_read(tmp_path: Path, request: str) -> dict:
+    log = _log_path(_saved_root(tmp_path))
+    log.write_text(
+        "".join(
+            f"{line}\n"
+            for line in log.read_text().splitlines()
+            if json.loads(line)["request"] != request
+        )
+    )
+    _changed_choices(
+        tmp_path,
+        lambda document: document.update(
+            api_reads=[
+                read
+                for read in document["api_reads"]
+                if read["request"] != request
+            ]
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _listed_in(tmp_path: Path, name: str, *runs: dict) -> None:
+    path = _saved_root(tmp_path) / listing_path(name)
+    pages = json.loads(path.read_text())
+    pages[0]["workflow_runs"].extend(runs)
+    for page in pages:
+        page["total_count"] += len(runs)
+    path.write_text(json.dumps(pages))
+
+
+def _fetched_run(tmp_path: Path, run: SavedRun, *slices: str) -> None:
+    root = _saved_root(tmp_path)
+    saved_run(run, root)
+    attempt = f"{run.run_id}/{run.attempt}"
+    fetch = {
+        "span": {
+            "started_at": "2026-12-15T09:29:40Z",
+            "ended_at": "2026-12-15T09:29:50Z",
+        },
+        "request": f"measure:ci-run {attempt}",
+        "outcome": "succeeded",
+        "requests_made": 5,
+        "counted_by": "tool",
+        "fetched": attempt,
+        "detail": None,
+    }
+    log = _log_path(root)
+    log.write_text(log.read_text() + f"{json.dumps(fetch)}\n")
+    _changed_choices(
+        tmp_path, lambda document: document["api_reads"].append(fetch)
+    )
+    for name in slices:
+        _listed_in(tmp_path, name, _listed_run_of(run))
+
+
+def _listed_run_of(run: SavedRun, **changes) -> dict:
+    return listed_run(
+        run.run_id,
+        **{
+            "attempt": run.attempt,
+            "path": run.workflow_path,
+            "head_sha": run.head_sha,
+            "event": run.event,
+            "created_at": run.created_at,
+            "run_started_at": run.run_started_at,
+        }
+        | changes,
+    )
+
+
+def _left_out(tmp_path: Path, run: str, reason: str) -> None:
+    def change(document: dict) -> None:
+        document["runs_left_out"] = [
+            entry for entry in document["runs_left_out"] if entry["run"] != run
+        ] + [{"run": run, "reason": reason}]
+
+    _changed_choices(tmp_path, change)
+
+
+def _malformed_listing(tmp_path: Path) -> dict:
+    (_saved_root(tmp_path) / listing_path("main-runs-1")).write_text("[{}]")
+    return _broken(tmp_path)
+
+
+def _missing_pull_request(tmp_path: Path) -> dict:
+    shutil.rmtree(_saved_root(tmp_path) / "pull-requests" / "250")
+    return _broken(tmp_path)
+
+
+def _malformed_read_log_line(tmp_path: Path) -> dict:
+    log = _log_path(_saved_root(tmp_path))
+    log.write_text(log.read_text() + '{"request": "half a read"}\n')
+    return _broken(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("broken", "named"),
+    [
+        (_malformed_listing, "listings/main-runs-1.json"),
+        (_missing_pull_request, "pull-requests/250"),
+        (_malformed_read_log_line, "reads/api-reads.jsonl, line 22"),
+    ],
+    ids=lambda value: getattr(value, "__name__", str(value)),
+)
+def test_unreadable_saved_evidence_is_refused_naming_its_file(
+    transport, absent_commits, tmp_path, broken, named
+):
+    refusal = _refusal_of(
+        UnreadableSavedEvidenceError, tmp_path / "out", **broken(tmp_path)
+    )
+
+    assert str(tmp_path / "copies" / named) in str(refusal.message)
+    assert _remedy_kind_of(refusal) is RemedyKind.EVIDENCE
+
+
+MAIN_LISTING = (
+    "listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/"
+    "main.yml/runs?created=2026-11-14..2026-12-14&per_page=100"
+)
+ALL_LISTING = (
+    "listing all-runs-1 repos/atomicinnovation/accelerator/actions/runs"
+    "?created=2026-11-14..2026-12-15&per_page=100"
+)
+IN_THE_WINDOW = "2026-12-14T13:30:00Z"
+
+
+def _short_listing(tmp_path: Path) -> dict:
+    path = _saved_root(tmp_path) / listing_path("main-runs-1")
+    pages = json.loads(path.read_text())
+    pages[0]["total_count"] += 1
+    path.write_text(json.dumps(pages))
+    return _broken(tmp_path)
+
+
+def _main_listing_a_day_late(tmp_path: Path) -> dict:
+    later = MAIN_LISTING.replace("2026-11-14..", "2026-11-15..")
+    return _with_read(
+        tmp_path, MAIN_LISTING, lambda read: read | {"request": later}
+    )
+
+
+def _stale_listing(tmp_path: Path) -> dict:
+    stale = {
+        "started_at": "2026-12-14T13:59:00Z",
+        "ended_at": "2026-12-14T14:00:00Z",
+    }
+    return _with_read(
+        tmp_path, ALL_LISTING, lambda read: read | {"span": stale}
+    )
+
+
+def _early_listing_time(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path,
+        lambda document: document["listing"].update(
+            taken_at="2026-12-15T09:20:03Z"
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _unfetched_listed_run(tmp_path: Path) -> dict:
+    _listed_in(
+        tmp_path,
+        "main-runs-1",
+        listed_run(108, head_sha="8" * 40, created_at=IN_THE_WINDOW),
+    )
+    return _broken(tmp_path)
+
+
+def _copied_run_in_no_list(tmp_path: Path) -> dict:
+    _fetched_run(
+        tmp_path,
+        replace(latest_main_run(), run_id=108, created_at=IN_THE_WINDOW),
+        "main-runs-1",
+        "all-runs-1",
+    )
+    return _broken(tmp_path)
+
+
+def _guard_run(run_id: int, created_at: str) -> SavedRun:
+    return replace(
+        runtime_pin_guard_run(), run_id=run_id, created_at=created_at
+    )
+
+
+def _later_scheduled_run_copied(tmp_path: Path) -> dict:
+    _fetched_run(
+        tmp_path,
+        _guard_run(98, "2026-12-14T07:00:00Z"),
+        "runtime-pin-guard-runs-1",
+        "all-runs-1",
+    )
+    _left_out(tmp_path, "98/1", "superseded-scheduled-run")
+    return _broken(tmp_path)
+
+
+def _later_scheduled_run_unfetched(tmp_path: Path) -> dict:
+    later = _listed_run_of(_guard_run(98, "2026-12-14T07:00:00Z"))
+    _listed_in(tmp_path, "runtime-pin-guard-runs-1", later)
+    _listed_in(tmp_path, "all-runs-1", later)
+    return _broken(tmp_path)
+
+
+def _superseded_run_no_slice_lists(tmp_path: Path) -> dict:
+    _fetched_run(tmp_path, _guard_run(97, "2026-12-14T05:00:00Z"), "all-runs-1")
+    _left_out(tmp_path, "97/1", "superseded-scheduled-run")
+    return _broken(tmp_path)
+
+
+def _late_first_improvement_merge(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path,
+        lambda document: document["first_improvement_merge"].update(
+            merged_at="2026-12-15T08:00:01Z"
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _improvement_read_before_the_cut_off(tmp_path: Path) -> dict:
+    early = {
+        "started_at": "2026-12-14T13:59:58Z",
+        "ended_at": "2026-12-14T13:59:59Z",
+    }
+    return _with_read(
+        tmp_path, "pull request 260", lambda read: read | {"span": early}
+    )
+
+
+def _pull_request_run_without_evidence(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path,
+        lambda document: document.update(
+            pull_request_evidence=[
+                evidence
+                for evidence in document["pull_request_evidence"]
+                if evidence["run"] != LATER_PULL_REQUEST_RUN
+            ]
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _pull_request_naming_an_improvement(tmp_path: Path) -> dict:
+    path = _saved_root(tmp_path) / "pull-requests" / "253" / "pull.json"
+    pull = json.loads(path.read_text())
+    pull["body"] = "Builds on PP-1024."
+    path.write_text(json.dumps(pull))
+    return _broken(tmp_path)
+
+
+def _head_its_pull_request_lost(tmp_path: Path) -> dict:
+    path = _saved_root(tmp_path) / "pull-requests" / "250" / "commits.json"
+    pages = json.loads(path.read_text())
+    path.write_text(
+        json.dumps(
+            [[c for c in page if c["sha"] != "2" * 40] for page in pages]
+        )
+    )
+    return _broken(tmp_path)
+
+
+def _held_head_left_out_as_unverifiable(tmp_path: Path) -> dict:
+    _left_out(tmp_path, "104/1", "unverifiable-pull-request-head")
+    return _broken(tmp_path)
+
+
+def _unsaved_contending_run(tmp_path: Path) -> dict:
+    _listed_in(
+        tmp_path,
+        "all-runs-1",
+        listed_run(
+            901,
+            path=".github/workflows/ci-experiment.yml",
+            head_branch="ci-experiment/e2",
+            created_at=IN_THE_WINDOW,
+            updated_at="2026-12-14T13:40:00Z",
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _unrecorded_contending_run(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path, lambda document: document.update(contending_runs=[])
+    )
+    return _broken(tmp_path)
+
+
+def _left_out_for(run: str, reason: str):
+    def broken(tmp_path: Path) -> dict:
+        _left_out(tmp_path, run, reason)
+        return _broken(tmp_path)
+
+    broken.__name__ = f"{run.replace('/', '_')}_left_out_as_{reason}"
+    return broken
+
+
+def _left_out_before_the_marker_containing_it(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path, _with_the_opening_marker_in(LEFT_OUT_BEFORE_THE_WINDOW)
+    )
+    return _broken(tmp_path)
+
+
+def _unlogged_jobs_page(tmp_path: Path) -> dict:
+    return _without_read(tmp_path, f"jobs of {CONTENDING_RUN}")
+
+
+def _log_line_missing_from_the_choices(tmp_path: Path) -> dict:
+    _changed_choices(
+        tmp_path,
+        lambda document: document.update(
+            api_reads=[
+                read
+                for read in document["api_reads"]
+                if read["request"] != "pull request 250"
+            ]
+        ),
+    )
+    return _broken(tmp_path)
+
+
+def _copy_manifest_read_one_short(tmp_path: Path) -> dict:
+    def change(document: dict) -> None:
+        for read in document["api_reads"]:
+            if read["counted_by"] == "copy-manifest":
+                read["requests_made"] -= 1
+
+    _changed_choices(tmp_path, change)
+    return _broken(tmp_path)
+
+
+def _a_thousand_and_one_requests_in_an_hour(tmp_path: Path) -> dict:
+    return _with_read(
+        tmp_path,
+        f"measure:ci-run {LATEST_MAIN_RUN}",
+        lambda read: read | {"requests_made": read["requests_made"] + 814},
+    )
+
+
+class TestTheListingPullRequestAndReadLogRefusals:
+    @pytest.mark.parametrize(
+        ("broken", "error", "remedy"),
+        [
+            (_short_listing, IncompleteListingError, RemedyKind.EVIDENCE),
+            (
+                _main_listing_a_day_late,
+                UncoveredListingRangeError,
+                RemedyKind.EVIDENCE,
+            ),
+            (_stale_listing, StaleListingError, RemedyKind.EVIDENCE),
+            (
+                _early_listing_time,
+                MisrecordedListingTimeError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _unfetched_listed_run,
+                UnfetchedListedRunError,
+                RemedyKind.EVIDENCE,
+            ),
+            (
+                _copied_run_in_no_list,
+                IncompleteRecordedChoicesError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _later_scheduled_run_copied,
+                SupersededRuntimePinGuardRunError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _later_scheduled_run_unfetched,
+                UnfetchedRuntimePinGuardRunError,
+                RemedyKind.EVIDENCE,
+            ),
+            (
+                _superseded_run_no_slice_lists,
+                UnconfirmedSupersededScheduledRunError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _late_first_improvement_merge,
+                MisrecordedImprovementMergeError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _improvement_read_before_the_cut_off,
+                StaleImprovementPullRequestError,
+                RemedyKind.EVIDENCE,
+            ),
+            (
+                _pull_request_run_without_evidence,
+                UnattributedPullRequestRunError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _head_its_pull_request_lost,
+                UnverifiablePullRequestHeadError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _held_head_left_out_as_unverifiable,
+                UnconfirmedUnverifiableHeadError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _pull_request_naming_an_improvement,
+                ImprovementNamedInPullRequestError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _unsaved_contending_run,
+                UnsavedContendingRunError,
+                RemedyKind.EVIDENCE,
+            ),
+            (
+                _unrecorded_contending_run,
+                UnrecordedContendingRunError,
+                RemedyKind.CHOICES,
+            ),
+            (_unlogged_jobs_page, UnloggedEvidenceError, RemedyKind.STOP),
+            (
+                _log_line_missing_from_the_choices,
+                UnrecordedApiReadError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _copy_manifest_read_one_short,
+                UnfoundedCopyManifestReadError,
+                RemedyKind.CHOICES,
+            ),
+            (
+                _a_thousand_and_one_requests_in_an_hour,
+                ApiRequestLimitBreachedError,
+                RemedyKind.STOP,
+            ),
+        ],
+        ids=lambda value: getattr(value, "__name__", str(value)),
+    )
+    def test_each_broken_fact_is_refused_with_its_remedy_kind(
+        self, transport, absent_commits, tmp_path, broken, error, remedy
+    ):
+        refusal = _refusal_of(error, tmp_path / "out", **broken(tmp_path))
+
+        assert _remedy_kind_of(refusal) is remedy
+
+    @pytest.mark.parametrize(
+        ("broken", "run", "rule"),
+        [
+            (
+                _left_out_before_the_marker_containing_it,
+                LEFT_OUT_BEFORE_THE_WINDOW,
+                "before-opening-marker",
+            ),
+            *(
+                (
+                    _left_out_for(LEFT_OUT_ON_5_CPUS, rule),
+                    LEFT_OUT_ON_5_CPUS,
+                    rule,
+                )
+                for rule in (
+                    "after-first-improvement-merge",
+                    "after-the-cut-off",
+                    "experiment-branch",
+                )
+            ),
+            (
+                _left_out_for(
+                    LEFT_OUT_BEFORE_THE_WINDOW,
+                    "pull-request-names-an-improvement",
+                ),
+                LEFT_OUT_BEFORE_THE_WINDOW,
+                "pull-request-names-an-improvement",
+            ),
+        ],
+        ids=lambda value: getattr(value, "__name__", str(value)),
+    )
+    def test_each_unconfirmed_window_rule_is_refused_naming_run_and_rule(
+        self, transport, absent_commits, tmp_path, broken, run, rule
+    ):
+        refusal = _refusal_of(
+            UnconfirmedWindowRuleError, tmp_path / "out", **broken(tmp_path)
+        )
+
+        assert f"run {run} is left out as {rule}" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.CHOICES
+
+    def test_an_earlier_push_run_containing_the_opening_marker_is_refused(
+        self, transport, monkeypatch, tmp_path
+    ):
+        earlier_head = "5a" * 20
+        marker = read_choices(CHOICES).ancestry_markers[0].merge.commit
+
+        class _OnlyTheEarlierRun:
+            def has_commit(self, commit: str) -> bool:
+                return commit in {earlier_head, marker}
+
+            def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+                return descendant == earlier_head
+
+        monkeypatch.setattr(
+            baseline_inventory_wiring,
+            "live_ancestry",
+            lambda root: _OnlyTheEarlierRun(),
+        )
+        _listed_in(
+            tmp_path,
+            "main-runs-1",
+            listed_run(
+                95, head_sha=earlier_head, created_at="2026-12-14T08:00:00Z"
+            ),
+        )
+
+        refusal = _refusal_of(
+            EarlierOpeningRunError, tmp_path / "out", **_broken(tmp_path)
+        )
+
+        assert "push run 95" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.CHOICES
+
+    def test_the_read_log_is_audited_before_any_record_is_built(
+        self, transport, absent_commits, tmp_path
+    ):
+        broken = _unlogged_jobs_page(tmp_path)
+        (
+            broken["copies"] / "106" / "attempt-1" / "jobs" / "page-1.json"
+        ).write_text("not json")
+
+        _refusal_of(UnloggedEvidenceError, tmp_path / "out", **broken)

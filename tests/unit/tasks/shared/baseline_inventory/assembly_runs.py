@@ -20,6 +20,7 @@ from typing import Any
 from tasks.shared.baseline_inventory.assembly import InventoryInputs
 from tasks.shared.baseline_inventory.choices import (
     RecordedChoices,
+    RequestCountSource,
     RunAncestry,
 )
 from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
@@ -42,10 +43,13 @@ from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
 )
 from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
     SavedJob,
+    SavedPullRequest,
     SavedRun,
     SavedStep,
     SavedTask,
     saved_contending_jobs,
+    saved_listing,
+    saved_pull_request,
     saved_run,
 )
 from tests.unit.tasks.shared.ci_timing.doubles import (
@@ -427,6 +431,14 @@ def scenario_choices(**overrides: Any) -> RecordedChoices:
                 requests_made=2,
                 counted_by="pages",
             ),
+            api_read(
+                "listing all-runs-1 repos/atomic/accelerator/actions/runs"
+                "?created=2026-11-18..2026-12-21&per_page=100",
+                started_at="2026-12-21T09:30:00Z",
+                ended_at="2026-12-21T09:30:20Z",
+                requests_made=3,
+                counted_by="pages",
+            ),
             ci_run_read(
                 MAIN_RUN,
                 started_at="2026-12-21T09:32:00Z",
@@ -559,6 +571,33 @@ def read_copied_runs(root: Path, choices: RecordedChoices) -> CopiedRuns:
     )
 
 
+def save_evidence_of(root: Path, choices: RecordedChoices) -> None:
+    for name in choices.listing.files:
+        saved_listing(root, name, [])
+    numbers = {
+        *(evidence.pull_request for evidence in choices.pull_request_evidence),
+        *(
+            improvement.pull_request
+            for improvement in choices.children_checked.improvements
+            if improvement.pull_request is not None
+        ),
+    }
+    for number in numbers:
+        saved_pull_request(
+            root,
+            SavedPullRequest(number=number, head_branch="feature", commits=()),
+        )
+    log = root / "reads" / "api-reads.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        "".join(
+            f"{read.model_dump_json()}\n"
+            for read in choices.api_reads
+            if read.counted_by is not RequestCountSource.COPY_MANIFEST
+        )
+    )
+
+
 def inventory_inputs(
     root: Path,
     choices: RecordedChoices,
@@ -566,6 +605,7 @@ def inventory_inputs(
 ) -> InventoryInputs:
     copied = copied_runs(root, choices, runs)
     save_contending_runs(root)
+    save_evidence_of(root, choices)
     return InventoryInputs(
         choices=choices,
         copied_runs=copied,

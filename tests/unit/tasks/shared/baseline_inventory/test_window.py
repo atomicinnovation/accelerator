@@ -6,18 +6,21 @@ import pytest
 
 from tasks.shared.baseline_inventory.choices import RecordedChoices
 from tasks.shared.baseline_inventory.errors import (
+    EarlierOpeningRunError,
     MisrecordedCutOffError,
     RunOutsideWindowError,
     SupersededOpeningMarkerError,
+    UnreadableAncestryError,
 )
-from tasks.shared.baseline_inventory.saved_evidence import SavedEvidence
 from tasks.shared.baseline_inventory.window import (
     BaselineWindow,
+    refuse_earlier_opening_runs,
     refuse_misrecorded_cut_off,
     refuse_runs_outside_the_window,
     refuse_superseded_opening_marker,
 )
 from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
+    MAIN_HEAD,
     MAIN_RUN,
     PULL_REQUEST_RUN,
     copied_runs,
@@ -32,7 +35,12 @@ from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     merged_marker,
     unmerged_marker,
 )
-from tests.unit.tasks.shared.baseline_inventory.saved_runs import SavedJob
+from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
+    SavedJob,
+    listed_run,
+    loaded_listing,
+    saved_evidence,
+)
 
 ONE_SECOND = timedelta(seconds=1)
 RERUN = "11/2"
@@ -152,7 +160,7 @@ def test_it_holds_its_start_and_cut_off_and_no_more(
     assert window.contains(window.start + offset) is contained
 
 
-NO_EVIDENCE = SavedEvidence(contending_jobs={})
+NO_EVIDENCE = saved_evidence()
 PULL_REQUEST_ATTEMPT = datetime(2026, 12, 18, 11, tzinfo=UTC)
 
 
@@ -359,3 +367,131 @@ class TestASupersededOpeningMarker:
         )
 
         refuse_superseded_opening_marker(choices, NO_EVIDENCE)
+
+
+class _RecordingAncestry:
+    def __init__(self, containing=(), absent=()) -> None:
+        self.containing = set(containing)
+        self.absent = set(absent)
+        self.asked: list[str] = []
+
+    def has_commit(self, commit: str) -> bool:
+        return commit not in self.absent
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        self.asked.append(descendant)
+        return descendant in self.containing
+
+
+BEFORE_THE_OPENING_RUN = "2026-12-18T09:00:00Z"
+EARLIER_HEAD = "5" * 40
+
+
+def _earlier_runs(root, ancestry, *listed) -> None:
+    choices = scenario_choices()
+    copied = replace(
+        copied_runs(root / "copies", choices, scenario_runs()),
+        ancestry=ancestry,
+    )
+    listing = loaded_listing(
+        root,
+        "main-runs-1",
+        [
+            listed_run(
+                11, head_sha=MAIN_HEAD, created_at="2026-12-18T10:00:00Z"
+            ),
+            *listed,
+        ],
+    )
+    refuse_earlier_opening_runs(
+        choices,
+        saved_evidence(listings={listing.name: listing}),
+        copied,
+        BaselineWindow.of(choices, copied),
+    )
+
+
+class TestEarlierOpeningRuns:
+    def test_an_earlier_push_run_containing_the_marker_is_refused(
+        self, tmp_path
+    ):
+        ancestry = _RecordingAncestry(containing={EARLIER_HEAD})
+
+        with pytest.raises(EarlierOpeningRunError) as refused:
+            _earlier_runs(
+                tmp_path,
+                ancestry,
+                listed_run(
+                    5, head_sha=EARLIER_HEAD, created_at=BEFORE_THE_OPENING_RUN
+                ),
+            )
+
+        assert "run 5" in str(refused.value)
+
+    def test_the_opening_run_itself_is_never_asked_about(self, tmp_path):
+        ancestry = _RecordingAncestry(containing={MAIN_HEAD})
+
+        _earlier_runs(tmp_path, ancestry)
+
+        assert ancestry.asked == []
+
+    def test_an_earlier_run_not_containing_the_marker_passes(self, tmp_path):
+        ancestry = _RecordingAncestry()
+
+        _earlier_runs(
+            tmp_path,
+            ancestry,
+            listed_run(
+                5, head_sha=EARLIER_HEAD, created_at=BEFORE_THE_OPENING_RUN
+            ),
+            listed_run(4, head_sha="4" * 40, created_at="2026-12-01T00:00:00Z"),
+        )
+
+        assert sorted(ancestry.asked) == ["4" * 40, EARLIER_HEAD]
+
+    def test_a_pull_request_run_is_never_asked_about(self, tmp_path):
+        ancestry = _RecordingAncestry(containing={EARLIER_HEAD})
+
+        _earlier_runs(
+            tmp_path,
+            ancestry,
+            listed_run(
+                5,
+                head_sha=EARLIER_HEAD,
+                event="pull_request",
+                head_branch="feature",
+                created_at=BEFORE_THE_OPENING_RUN,
+            ),
+        )
+
+        assert ancestry.asked == []
+
+    def test_a_push_run_on_another_branch_is_never_asked_about(self, tmp_path):
+        ancestry = _RecordingAncestry(containing={EARLIER_HEAD})
+
+        _earlier_runs(
+            tmp_path,
+            ancestry,
+            listed_run(
+                5,
+                head_sha=EARLIER_HEAD,
+                head_branch="feature",
+                created_at=BEFORE_THE_OPENING_RUN,
+            ),
+        )
+
+        assert ancestry.asked == []
+
+    def test_a_head_commit_the_repository_lacks_is_unreadable(self, tmp_path):
+        ancestry = _RecordingAncestry(absent={EARLIER_HEAD})
+
+        with pytest.raises(UnreadableAncestryError) as refused:
+            _earlier_runs(
+                tmp_path,
+                ancestry,
+                listed_run(
+                    5, head_sha=EARLIER_HEAD, created_at=BEFORE_THE_OPENING_RUN
+                ),
+            )
+
+        assert "fetch main" in str(refused.value)

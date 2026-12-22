@@ -4,6 +4,7 @@
   "window_opening": {"opening_run": "101/1", "opening_marker": "PP-1045"},
   "the_set": ["101/1", "102/1", "103/2", "106/1", "107/1"],
   "runs_left_out": [
+    {"run": "103/1", "reason": "does-not-qualify"},
     {"run": "104/1", "reason": "before-opening-marker"},
     {"run": "105/1", "reason": "does-not-qualify"}
   ],
@@ -11,23 +12,66 @@
   "cut_off": "2026-12-14T14:00:00Z",
   "listing": {
     "taken_at": "2026-12-15T09:20:04Z",
-    "files": ["main-runs-1", "all-runs-1"],
+    "files": ["main-runs-1", "all-runs-1", "runtime-pin-guard-runs-1"],
     "contending_workflows": ["ci-experiment.yml"]
   },
-  "first_improvement_merge": null,
+  "first_improvement_merge": {
+    "item": "PP-1015",
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "merged_at": "2026-12-15T08:00:00Z"
+  },
   "children_checked": {
-    "items": ["PP-1015", "PP-1029"],
-    "improvements": [{"item": "PP-1015", "number": 3, "pull_request": null}],
+    "items": ["PP-1015", "PP-1024", "PP-1029"],
+    "improvements": [
+      {"item": "PP-1015", "number": 3, "pull_request": 260},
+      {"item": "PP-1024", "number": 16, "pull_request": null}
+    ],
     "checked_at": "2026-12-15T09:30:00Z"
   },
   "api_reads": [
     {
-      "span": {"started_at": "2026-12-15T09:20:00Z", "ended_at": "2026-12-15T09:20:04Z"},
-      "request": "listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-14..2026-12-15&per_page=100",
+      "span": {"started_at": "2026-12-15T09:19:00Z", "ended_at": "2026-12-15T09:19:03Z"},
+      "request": "listing all-runs-1 repos/atomicinnovation/accelerator/actions/runs?created=2026-11-14..2026-12-15&per_page=100",
       "outcome": "succeeded",
       "requests_made": 1,
       "counted_by": "pages",
       "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:19:30Z", "ended_at": "2026-12-15T09:19:31Z"},
+      "request": "listing runtime-pin-guard-runs-1 repos/atomicinnovation/accelerator/actions/workflows/runtime-pin-guard.yml/runs?created=2026-12-12..2026-12-14&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:20:00Z", "ended_at": "2026-12-15T09:20:04Z"},
+      "request": "listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-11-14..2026-12-14&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:10:00Z", "ended_at": "2026-12-15T09:12:00Z"},
+      "request": "measure:ci-run 101/1",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "copy-manifest",
+      "fetched": "101/1",
+      "detail": "a bound: its copy's 5 saved responses and 2 lookups, between the copy times"
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:20:30Z", "ended_at": "2026-12-15T09:20:40Z"},
+      "request": "measure:ci-run 100/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "100/1",
       "detail": null
     },
     {
@@ -49,13 +93,13 @@
       "detail": "the tool printed no count; rate limit used 40 before and 69 after"
     },
     {
-      "span": {"started_at": "2026-12-15T09:10:00Z", "ended_at": "2026-12-15T09:12:00Z"},
-      "request": "measure:ci-run 101/1",
+      "span": {"started_at": "2026-12-15T09:22:40Z", "ended_at": "2026-12-15T09:22:50Z"},
+      "request": "measure:ci-run 102/1",
       "outcome": "succeeded",
-      "requests_made": 7,
-      "counted_by": "copy-manifest",
-      "fetched": "101/1",
-      "detail": "a bound: its copy's 5 saved responses and 2 lookups, between the copy times"
+      "requests_made": 5,
+      "counted_by": "tool",
+      "fetched": "102/1",
+      "detail": null
     },
     {
       "span": {"started_at": "2026-12-15T09:23:00Z", "ended_at": "2026-12-15T09:23:01Z"},
@@ -63,6 +107,69 @@
       "outcome": "succeeded",
       "requests_made": 1,
       "counted_by": "single-request",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:02Z", "ended_at": "2026-12-15T09:23:03Z"},
+      "request": "pull request 253 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:10Z", "ended_at": "2026-12-15T09:23:11Z"},
+      "request": "pull request 250",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:12Z", "ended_at": "2026-12-15T09:23:13Z"},
+      "request": "pull request 250 commits",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:20Z", "ended_at": "2026-12-15T09:23:21Z"},
+      "request": "pull request 248",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:22Z", "ended_at": "2026-12-15T09:23:23Z"},
+      "request": "pull request 248 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:30Z", "ended_at": "2026-12-15T09:23:31Z"},
+      "request": "pull request 260",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:23:32Z", "ended_at": "2026-12-15T09:23:33Z"},
+      "request": "pull request 260 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
       "fetched": null,
       "detail": null
     },
@@ -83,6 +190,42 @@
       "counted_by": "tool",
       "fetched": "99/1",
       "detail": "HTTP 410: the logs have expired"
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:26:00Z", "ended_at": "2026-12-15T09:26:30Z"},
+      "request": "measure:ci-run 103/1",
+      "outcome": "succeeded",
+      "requests_made": 30,
+      "counted_by": "tool",
+      "fetched": "103/1",
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:27:00Z", "ended_at": "2026-12-15T09:27:10Z"},
+      "request": "measure:ci-run 104/1",
+      "outcome": "succeeded",
+      "requests_made": 5,
+      "counted_by": "tool",
+      "fetched": "104/1",
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:28:00Z", "ended_at": "2026-12-15T09:28:30Z"},
+      "request": "measure:ci-run 105/1",
+      "outcome": "succeeded",
+      "requests_made": 30,
+      "counted_by": "tool",
+      "fetched": "105/1",
+      "detail": null
+    },
+    {
+      "span": {"started_at": "2026-12-15T09:29:00Z", "ended_at": "2026-12-15T09:29:30Z"},
+      "request": "measure:ci-run 107/1",
+      "outcome": "succeeded",
+      "requests_made": 30,
+      "counted_by": "tool",
+      "fetched": "107/1",
+      "detail": null
     }
   ],
   "pull_request_evidence": [

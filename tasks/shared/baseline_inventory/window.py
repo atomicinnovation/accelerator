@@ -1,20 +1,36 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import Self
+from datetime import datetime, timedelta
+from typing import Final, Self
 
 from tasks.shared.baseline_inventory.choices import (
     ContractFix,
     Merged,
     RecordedChoices,
+    recorded_instant,
 )
 from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.derived_runs import attempt_time
 from tasks.shared.baseline_inventory.errors import (
+    EarlierOpeningRunError,
     MisrecordedCutOffError,
     RunOutsideWindowError,
     SupersededOpeningMarkerError,
+    UnreadableAncestryError,
 )
-from tasks.shared.baseline_inventory.saved_evidence import SavedEvidence
+from tasks.shared.baseline_inventory.saved_evidence import (
+    EVERY_WORKFLOW,
+    MAIN_RUNS,
+    RUNTIME_PIN_GUARD_RUNS,
+    DateRange,
+    ListedRun,
+    ListingScope,
+    SavedEvidence,
+    utc_day,
+)
+
+MAIN_BRANCH: Final = "main"
+RERUN_DAYS: Final = timedelta(days=30)
+SCHEDULED_RUN_DAYS: Final = timedelta(days=2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +39,7 @@ class BaselineWindow:
     cut_off: datetime
     first_improvement_merge: datetime | None
     horizon_end: datetime
+    baseline_main_attempt: datetime
 
     @classmethod
     def of(cls, choices: RecordedChoices, copied_runs: CopiedRuns) -> Self:
@@ -33,10 +50,26 @@ class BaselineWindow:
             cut_off=choices.cut_off,
             first_improvement_merge=None if merge is None else merge.merged_at,
             horizon_end=copied_runs.latest_set_job_completion(),
+            baseline_main_attempt=attempt_time(
+                copied_runs.derived.baseline_main
+            ),
         )
 
     def contains(self, attempt_time: datetime) -> bool:
         return self.start <= attempt_time <= self.cut_off
+
+    def required_listing_dates(self, scope: ListingScope) -> DateRange | None:
+        reruns_from = utc_day(self.start - RERUN_DAYS)
+        if scope == MAIN_RUNS:
+            return DateRange(reruns_from, utc_day(self.cut_off))
+        if scope == EVERY_WORKFLOW:
+            return DateRange(reruns_from, utc_day(self.horizon_end))
+        if scope == RUNTIME_PIN_GUARD_RUNS:
+            return DateRange(
+                utc_day(self.start - SCHEDULED_RUN_DAYS),
+                utc_day(self.baseline_main_attempt),
+            )
+        return None
 
 
 def _refuse_set_runs_without_the_opening_marker(
@@ -86,10 +119,6 @@ def refuse_runs_outside_the_window(
             )
 
 
-def _instant(at: datetime) -> str:
-    return f"{at.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
-
-
 def refuse_misrecorded_cut_off(
     choices: RecordedChoices,
     evidence: SavedEvidence,
@@ -103,7 +132,7 @@ def refuse_misrecorded_cut_off(
         raise MisrecordedCutOffError(
             f"the cut_off {choices.cut_off.isoformat()} is not the latest "
             f"attempt time in the_set, {latest.isoformat()}; record "
-            f'"cut_off": "{_instant(latest)}"'
+            f'"cut_off": "{recorded_instant(latest)}"'
         )
 
 
@@ -141,3 +170,52 @@ def refuse_superseded_opening_marker(
             f"{fix_marker!r} at {fix_merge.merged_at.isoformat()}; open the "
             f"window with marker {fix_marker!r} and its opening run"
         )
+
+
+def _earlier_push_runs_on_main(
+    evidence: SavedEvidence, opening_run_id: int, opened: datetime
+) -> list[ListedRun]:
+    return [
+        run
+        for run in evidence.listed_runs().values()
+        if MAIN_RUNS.holds(run.workflow_path)
+        and run.event == "push"
+        and run.head_branch == MAIN_BRANCH
+        and run.run_id != opening_run_id
+        and run.created_at < opened
+    ]
+
+
+def refuse_earlier_opening_runs(
+    choices: RecordedChoices,
+    evidence: SavedEvidence,
+    copied_runs: CopiedRuns,
+    window: BaselineWindow,
+) -> None:
+    opening = copied_runs.records[choices.window_opening.opening_run]
+    name = choices.window_opening.opening_marker
+    marker = next(
+        each.merge
+        for each in choices.ancestry_markers
+        if each.name == name and isinstance(each.merge, Merged)
+    )
+    port = copied_runs.ancestry
+    for run in _earlier_push_runs_on_main(
+        evidence, opening.run_id, opening.created_at
+    ):
+        for commit in (run.head_commit, marker.commit):
+            if not port.has_commit(commit):
+                raise UnreadableAncestryError(
+                    f"commit {commit}, of listed push run {run.run_id} or of "
+                    f"the opening marker {name!r}, is not in the checkout, so "
+                    f"whether that earlier run contains the marker cannot be "
+                    f"asked; fetch main and run the task again"
+                )
+        if port.is_ancestor(marker.commit, run.head_commit):
+            raise EarlierOpeningRunError(
+                f"listed push run {run.run_id}, created "
+                f"{run.created_at.isoformat()}, before the opening run "
+                f"{choices.window_opening.opening_run}, contains the opening "
+                f"marker {name!r}; open the window with the earliest push run "
+                f"on main that contains it"
+            )

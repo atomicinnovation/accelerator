@@ -1463,6 +1463,26 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_baseline_inventory_evidence_checks_are_documented(self):
+        section = _measure_prose()
+        for required in (
+            "listings/<name>.json",
+            "pull-requests/<n>/pull.json",
+            "pull-requests/<n>/commits.json",
+            "reads/api-reads.jsonl",
+            "`listing <name> <API path>`",
+            "`pull request <n> commits`",
+            "`measure:ci-run <run-id>/<attempt>`",
+            "exactly one succeeded read",
+            "1,000 requests",
+            "`unverifiable-pull-request-head`",
+            "the head branch",
+            "the improvement merges",
+            "the scheduled run",
+            "every listed attempt",
+        ):
+            assert required in section, required
+
     def test_comparing_ci_runs_is_documented(self):
         section = _measure_prose()
         for required in (

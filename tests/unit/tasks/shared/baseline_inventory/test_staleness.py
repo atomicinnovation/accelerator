@@ -5,7 +5,6 @@ import pytest
 
 from tasks.shared.baseline_inventory.choices import RecordedChoices
 from tasks.shared.baseline_inventory.errors import StaleCheckError
-from tasks.shared.baseline_inventory.saved_evidence import SavedEvidence
 from tasks.shared.baseline_inventory.staleness import refuse_stale_checks
 from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     MARKER_COMMIT,
@@ -15,9 +14,12 @@ from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     merged_marker,
     unmerged_marker,
 )
+from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
+    saved_evidence,
+)
 
 CUT_OFF = datetime(2026, 12, 20, tzinfo=UTC)
-NO_EVIDENCE = SavedEvidence(contending_jobs={})
+NO_EVIDENCE = saved_evidence()
 
 
 def _stamp(at: datetime) -> str:

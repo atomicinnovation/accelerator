@@ -24,6 +24,7 @@ Baseline `main` run: 103/2.
 
 | Run | Reason |
 |---|---|
+| 103/1 | does-not-qualify |
 | 104/1 | before-opening-marker |
 | 105/1 | does-not-qualify |
 
@@ -41,19 +42,30 @@ The window opens with run 101/1, the first to contain PP-1045, at 2026-12-14T09:
 
 The cut-off is 2026-12-14T14:00:00Z. The runs were listed at 2026-12-15T09:20:04Z.
 
-Listings read: all-runs-1, main-runs-1. Contending workflows: `ci-experiment.yml`.
+Listings read: all-runs-1, main-runs-1, runtime-pin-guard-runs-1. Contending workflows: `ci-experiment.yml`.
+
+### Listing slices
+
+| Slice | Scope | Created | Read at |
+|---|---|---|---|
+| all-runs-1 | every workflow | 2026-11-14..2026-12-15 | 2026-12-15T09:19:03Z |
+| main-runs-1 | `main.yml` | 2026-11-14..2026-12-14 | 2026-12-15T09:20:04Z |
+| runtime-pin-guard-runs-1 | `runtime-pin-guard.yml` | 2026-12-12..2026-12-14 | 2026-12-15T09:19:31Z |
 
 ### First improvement merge
 
-No improvement merged.
+| Item | Commit | Merged at |
+|---|---|---|
+| PP-1015 | `cccccccccccccccccccccccccccccccccccccccc` | 2026-12-15T08:00:00Z |
 
-Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
+Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1024, PP-1029.
 
 ### Improvements checked
 
 | Number | Item | Pull request |
 |---|---|---|
-| 3 | PP-1015 | none |
+| 3 | PP-1015 | #260 |
+| 16 | PP-1024 | none |
 
 ### Experiment, probe and harness runs
 
@@ -78,6 +90,15 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 | 102/1 | #250 | PR #250 merged after this run passed |
 | 104/1 | #248 | PR #248 merged before PP-1045 |
 | 106/1 | #253 | PR #253 merged after this run passed |
+
+### Improvement patterns
+
+Each pull-request run's saved pull request, head branch and commit messages were checked for these patterns, case-insensitively.
+
+| Run | Pull request | Checked for |
+|---|---|---|
+| 102/1 | #250 | `PP-1015`, `[3]`, `PP-1024`, `[16]` |
+| 106/1 | #253 | `PP-1015`, `[3]`, `PP-1024`, `[16]` |
 
 ### Ancestry markers
 
@@ -121,12 +142,31 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 | Started | Ended | Request | Outcome | Requests | Counted by | Fetched | Detail |
 |---|---|---|---|---|---|---|---|
 | 2026-12-15T09:10:00Z | 2026-12-15T09:12:00Z | `measure:ci-run 101/1` | succeeded | 7 | copy-manifest | 101/1 | a bound: its copy's 5 saved responses and 2 lookups, between the copy times |
-| 2026-12-15T09:20:00Z | 2026-12-15T09:20:04Z | `listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-14..2026-12-15&per_page=100` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:19:00Z | 2026-12-15T09:19:03Z | `listing all-runs-1 repos/atomicinnovation/accelerator/actions/runs?created=2026-11-14..2026-12-15&per_page=100` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:19:30Z | 2026-12-15T09:19:31Z | `listing runtime-pin-guard-runs-1 repos/atomicinnovation/accelerator/actions/workflows/runtime-pin-guard.yml/runs?created=2026-12-12..2026-12-14&per_page=100` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:20:00Z | 2026-12-15T09:20:04Z | `listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-11-14..2026-12-14&per_page=100` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:20:30Z | 2026-12-15T09:20:40Z | `measure:ci-run 100/1` | succeeded | 4 | tool | 100/1 |  |
 | 2026-12-15T09:21:00Z | 2026-12-15T09:21:40Z | `measure:ci-run 103/2` | succeeded | 31 | tool | 103/2 |  |
 | 2026-12-15T09:22:00Z | 2026-12-15T09:22:30Z | `measure:ci-run 106/1` | succeeded | 29 | rate-limit | 106/1 | the tool printed no count; rate limit used 40 before and 69 after |
+| 2026-12-15T09:22:40Z | 2026-12-15T09:22:50Z | `measure:ci-run 102/1` | succeeded | 5 | tool | 102/1 |  |
 | 2026-12-15T09:23:00Z | 2026-12-15T09:23:01Z | `pull request 253` | succeeded | 1 | single-request |  |  |
+| 2026-12-15T09:23:02Z | 2026-12-15T09:23:03Z | `pull request 253 commits` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:23:10Z | 2026-12-15T09:23:11Z | `pull request 250` | succeeded | 1 | single-request |  |  |
+| 2026-12-15T09:23:12Z | 2026-12-15T09:23:13Z | `pull request 250 commits` | succeeded | 2 | pages |  |  |
+| 2026-12-15T09:23:20Z | 2026-12-15T09:23:21Z | `pull request 248` | succeeded | 1 | single-request |  |  |
+| 2026-12-15T09:23:22Z | 2026-12-15T09:23:23Z | `pull request 248 commits` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:23:30Z | 2026-12-15T09:23:31Z | `pull request 260` | succeeded | 1 | single-request |  |  |
+| 2026-12-15T09:23:32Z | 2026-12-15T09:23:33Z | `pull request 260 commits` | succeeded | 1 | pages |  |  |
 | 2026-12-15T09:24:00Z | 2026-12-15T09:24:02Z | `jobs of 900/1` | succeeded | 1 | pages |  |  |
 | 2026-12-15T09:25:00Z | 2026-12-15T09:25:03Z | `measure:ci-run 99/1` | failed | 3 | tool | 99/1 | HTTP 410: the logs have expired |
+| 2026-12-15T09:26:00Z | 2026-12-15T09:26:30Z | `measure:ci-run 103/1` | succeeded | 30 | tool | 103/1 |  |
+| 2026-12-15T09:27:00Z | 2026-12-15T09:27:10Z | `measure:ci-run 104/1` | succeeded | 5 | tool | 104/1 |  |
+| 2026-12-15T09:28:00Z | 2026-12-15T09:28:30Z | `measure:ci-run 105/1` | succeeded | 30 | tool | 105/1 |  |
+| 2026-12-15T09:29:00Z | 2026-12-15T09:29:30Z | `measure:ci-run 107/1` | succeeded | 30 | tool | 107/1 |  |
+
+### Busiest hour
+
+The busiest hour, from 2026-12-15T09:12:00Z, holds 187 requests of the 1,000 allowed.
 
 ### Copy digests
 
@@ -137,9 +177,28 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 | 103/2 | `sha256:4b5516ce1c6ea7d8b31e09eece2702d987b56d93e978febaf31a9d867503caf5` |
 | 106/1 | `sha256:66a58eaa68b2d26c3eb5fea1cc06d9febe1e98d0dbb8f1820307813a4ced84c3` |
 | 107/1 | `sha256:296ff98ead2e4fd3c6fb2ccc85fa8ade2aa5f13196f434d809dfe96a1333e8a3` |
+| 103/1 | `sha256:d2af917c8d8b99fedf5ddfaf415ad21283d70fd918bab645264fea2e7ecb7251` |
 | 104/1 | `sha256:c4cffebd6eae5d17c3eda088334dfaf15627eaa11c873b80372077c37e5202aa` |
 | 105/1 | `sha256:515d682837451748f439a2188524024b1b7fe07051782e9e4de80c77f7bc3a9b` |
 | 100/1 | `sha256:0a592277af1663bdf55019b653a3573bf542e2441c5a9fa1d5c39a22db7e8c24` |
+
+### Saved evidence digests
+
+| File | Digest |
+|---|---|
+| contending-runs/900/attempt-1/jobs.json | `sha256:c2da8b96743b6f15529914b358704387982c5969021f1be15c2d7578962e8962` |
+| listings/all-runs-1.json | `sha256:6b1228b8060ed421c1bde4b8c6ef1dee0b4de0cdd62e51e509074bcb12966138` |
+| listings/main-runs-1.json | `sha256:e3ae698f0f01e0d17f175422c622e24ebf4358805f84906201014ef7524a16e9` |
+| listings/runtime-pin-guard-runs-1.json | `sha256:f819c9728fb394efb27f98d850b57b82f043dab514074b9df0671d957601189c` |
+| pull-requests/248/commits.json | `sha256:1b892f004c563ddcc2c7fd82c80ef2404ef5aa6ad93b01230d6aee14b7fda8d3` |
+| pull-requests/248/pull.json | `sha256:a218609e024530a10049033feebf4e2067473d9ce3773296a21ddae764df910f` |
+| pull-requests/250/commits.json | `sha256:80b23528921b8964925eead50d0efff45e50ec7170186eef61e9b909b4ab8708` |
+| pull-requests/250/pull.json | `sha256:24dede5c6c7ae0067b34b91551cee090fcd1b04e7f059d6ec5c708c295269f42` |
+| pull-requests/253/commits.json | `sha256:c008ea7ced95fe82daae4b097a17f36370cbbc2276c1130feaa455e8ce0a5e02` |
+| pull-requests/253/pull.json | `sha256:68b1148727818dcdc9c899a91cde797b37019553936e3216b1cd6940eb404e9b` |
+| pull-requests/260/commits.json | `sha256:515083823288b58703ad8fa8be1666fb28c26e195d8d965e6f947e5d2b202f8f` |
+| pull-requests/260/pull.json | `sha256:40743e720067d8d587672eb9432b7a132cb07ed00fb17aeee8719521a44faa3c` |
+| reads/api-reads.jsonl | `sha256:08321a31e883e1866ef4939b3de620268536475ffd9b44807b2ea1dc8f254131` |
 
 ## Lanes
 
@@ -702,6 +761,9 @@ None.
 
 | Run | Job | CPU count | Queue | Execution |
 |---|---|---|---|---|
+| 103/1 | Run unit tests (macos-latest) | 5 | 0 | 10 |
+| 103/1 | Check measurement harness (macos-latest) | 3 | 0 | 10 |
+| 103/1 | Create prerelease | 3 | 600 | 60 |
 | 105/1 | Run unit tests (macos-latest) | 5 | 0 | 10 |
 | 105/1 | Check measurement harness (macos-latest) | 3 | 0 | 10 |
 | 105/1 | Create prerelease | 3 | 600 | 30 |
@@ -710,4 +772,5 @@ None.
 
 | Run | Path | Execution | Runner queue | Release-lock wait | Wall |
 |---|---|---|---|---|---|
+| 103/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 160 | 605 | 0 | 960 |
 | 105/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 100 | 605 | 0 | 930 |

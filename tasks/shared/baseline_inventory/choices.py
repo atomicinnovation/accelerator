@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum, unique
 from pathlib import Path
 from typing import Annotated, Final, Literal, Self
@@ -24,6 +24,10 @@ CHOICES_FILE_NAME: Final = "PP-1014-baseline-inventory-choices.json"
 
 type NonNegativeCount = Annotated[int, Field(ge=0)]
 type PositiveNumber = Annotated[int, Field(gt=0)]
+
+
+def recorded_instant(at: datetime) -> str:
+    return f"{at.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
 
 
 class TimeSpan(RecordModel):
@@ -56,12 +60,14 @@ class LeftOutReason(StrEnum):
     PULL_REQUEST_NAMES_AN_IMPROVEMENT = "pull-request-names-an-improvement"
     DOES_NOT_QUALIFY = "does-not-qualify"
     SUPERSEDED_SCHEDULED_RUN = "superseded-scheduled-run"
+    UNVERIFIABLE_PULL_REQUEST_HEAD = "unverifiable-pull-request-head"
 
     @property
     def is_window_rule(self) -> bool:
         return self not in {
             LeftOutReason.DOES_NOT_QUALIFY,
             LeftOutReason.SUPERSEDED_SCHEDULED_RUN,
+            LeftOutReason.UNVERIFIABLE_PULL_REQUEST_HEAD,
         }
 
 

@@ -1243,9 +1243,22 @@ mise run measure:baseline-inventory [-- [--copies <root>] \
 It reads three things. The copies root (default `.accelerator-measure/ci/`)
 is always read read-only and offline, so a run absent from it, or an
 incomplete copy, is refused rather than fetched. Beside the run copies the
-root holds the saved evidence: each contending run's jobs pages, as
-`gh api --paginate --slurp` saved them, at
-`contending-runs/<run-id>/attempt-<n>/jobs.json`. The recorded choices
+root holds the saved evidence, each answer as GitHub gave it and
+`gh api --paginate --slurp` saved it, and the read log:
+
+| Saved file | The `request` of its read |
+|---|---|
+| `listings/<name>.json` | `listing <name> <API path>` |
+| `pull-requests/<n>/pull.json` | `pull request <n>` |
+| `pull-requests/<n>/commits.json` | `pull request <n> commits` |
+| `contending-runs/<run-id>/attempt-<n>/jobs.json` | `jobs of <run-id>/<n>` |
+| `<run-id>/attempt-<n>/` | `measure:ci-run <run-id>/<attempt>` |
+| `reads/api-reads.jsonl` | none: one API read a line |
+
+A listing slice's API path carries its scope, every workflow
+(`actions/runs`) or one (`actions/workflows/<file>/runs`), and its
+`created=<from>..<to>` dates, which the task reads from the slice's read.
+The recorded choices
 (default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
 `format_version` 2) name the runs in the set, the runs left out, the
 `runtime-pin-guard.yml` run and every fact the operator recorded about
@@ -1263,8 +1276,9 @@ example. `the_set` lists the runs the inventory is built from, each as
 `reason` that left it out: one of the five window rules
 (`before-opening-marker`, `after-first-improvement-merge`,
 `after-the-cut-off`, `experiment-branch`,
-`pull-request-names-an-improvement`), `does-not-qualify` or
-`superseded-scheduled-run`; `runtime_pin_guard_run` names the
+`pull-request-names-an-improvement`), `does-not-qualify`,
+`superseded-scheduled-run` or `unverifiable-pull-request-head`;
+`runtime_pin_guard_run` names the
 `runtime-pin-guard.yml` run. `window_opening` names the run and the merged
 marker that open the window, and the window starts at that run's attempt
 time. The rest records what the operator checked: the `cut_off`; the
@@ -1323,6 +1337,54 @@ the records are built, it refuses:
   in every set run's workflow as in the baseline `main` run's workflow,
   and every job that ran must have run on them. A `runs-on` that
   resolves to no labels stops the inventory.
+
+It also checks the saved evidence. Before any record is built, every copy
+and saved file must have exactly one succeeded read naming it in the read
+log, and `api_reads` must hold every line of the read log, unchanged. The
+one exception is a `copy-manifest` read, which counts a copy whose fetch
+the log does not hold: at most one for each such copy, counting its saved
+responses plus 2. No hour, of any 60 minutes, may hold more than 1,000
+requests among `api_reads`. Each listing slice must hold every run its
+`total_count` says, and at most 1,000, and `listing.taken_at` must be the
+latest end among the reads of the slices `listing.files` names. The
+`first_improvement_merge`, and the standing of each marker named for an
+improvement, must agree with the improvement merges the saved pull
+requests show, each read at or after the cut-off. Once the records are
+built, it refuses:
+
+- a listing slice whose runs lie outside its scope or dates, a scope
+  whose slices leave a required day uncovered (`main.yml` from 30 days
+  before the window to the cut-off, every workflow to the set's last job
+  completion, `runtime-pin-guard.yml` from 2 days before the window to
+  the baseline `main` run), and a slice read before the set's last job
+  completed;
+- every listed attempt of `main.yml` the window requires but has no copy,
+  and every such attempt copied but in no list;
+- an earlier push run on `main` that already contains the opening marker;
+- a scheduled run other than the latest `runtime-pin-guard.yml` run
+  created before the baseline `main` run, and a `superseded-scheduled-run`
+  that no `runtime-pin-guard.yml` slice lists;
+- a pull-request run in the set, or one left out as
+  `pull-request-names-an-improvement` or `unverifiable-pull-request-head`,
+  whose pull request is not its own: its listed number, when the listing
+  gives one, and the head branch of the saved pull request must be the
+  run's;
+- a pull-request run in the set whose head commit its saved pull request's
+  commits no longer hold, since whether that commit names an improvement
+  cannot be checked; it is left out as `unverifiable-pull-request-head`,
+  which is refused when the commits do hold the head;
+- a pull-request run in the set whose saved pull request's title, body,
+  head branch or any commit message names an improvement other than [1]
+  and [2], as `PP-NNNN` or `[n]`;
+- a contending run listed between the window's start and the set's last
+  job completion, on a `ci-experiment/` branch or of a
+  `contending_workflows` workflow, with an attempt whose jobs page is not
+  saved, or saved but not in `contending_runs`;
+- a run left out for a window rule its evidence does not confirm.
+
+The index lists the listing slices, the improvement patterns each
+pull-request run was checked for, the busiest hour, and each saved
+evidence file's digest.
 
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved

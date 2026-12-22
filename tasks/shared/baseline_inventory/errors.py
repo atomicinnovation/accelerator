@@ -109,3 +109,95 @@ class RunnerLabelsChangedError(BaselineInventoryRefusedError):
 
 class UnresolvableRunnerLabelsError(BaselineInventoryRefusedError):
     remedy = RemedyKind.STOP
+
+
+class IncompleteListingError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class UncoveredListingRangeError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class StaleListingError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class UnfetchedListedRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class UnsavedContendingRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class UnfetchedRuntimePinGuardRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class StaleImprovementPullRequestError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.EVIDENCE
+
+
+class MisrecordedListingTimeError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class MisrecordedImprovementMergeError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class SupersededRuntimePinGuardRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnaccountedListedRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class EarlierOpeningRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnattributedPullRequestRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnconfirmedSupersededScheduledRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class ImprovementNamedInPullRequestError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnverifiablePullRequestHeadError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnconfirmedUnverifiableHeadError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnrecordedContendingRunError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnconfirmedWindowRuleError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnrecordedApiReadError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnfoundedCopyManifestReadError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.CHOICES
+
+
+class UnloggedEvidenceError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.STOP
+
+
+class ApiRequestLimitBreachedError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.STOP
