@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T00:26:14+00:00"
+last_updated: "2026-12-22T00:39:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -309,7 +309,11 @@ message prints it in JSON, ready to paste.
 3. **inputs**: `verification.refuse_unvouched_inputs(choices, evidence)`,
    the checks that need only the choices and the saved evidence. Every
    inputs-stage check takes those two values, so this stage too is
-   wired as one list.
+   wired as one list. `refuse_unfounded_copy_manifest_reads` and
+   `refuse_unlogged_evidence` come before every check that uses a
+   file's read, so those checks may assume each saved file has exactly
+   one succeeded read. Until then `SavedEvidence` holds a file's read as
+   optional, unset when no read or two reads name it.
 4. **records**: `CopiedRuns.read(root, choices, repository)` builds a
    record for every named run: the set, the runs left out and the
    scheduled run. Beside each set run's record it reads that run's jobs
@@ -324,7 +328,10 @@ message prints it in JSON, ready to paste.
    reading a copy or building its record (`NoSavedCopyError`,
    `UnreadableRunCopyError`, `IncompleteRunCopyError`,
    `UnknownApiValueError`, `UnmappedJobError` among them) is re-raised
-   as `UnreadableNamedRunError`, naming the run. The value holds the
+   as `UnreadableNamedRunError`, naming the run. Only each run's copy
+   read and record build are wrapped, so a
+   `BaselineInventoryRefusedError` raised later in `CopiedRuns.read`
+   keeps its own kind. The value holds the
    records, the set runs' `ApiJob`s, the workflow texts, the derived
    runs and the ancestry port.
 5. `BaselineWindow.of(choices, copied_runs)` derives the window once:
@@ -362,19 +369,19 @@ path of the file the message names.
 | The opening marker is the latest contract fix, if any | `refuse_superseded_opening_marker` | `SupersededOpeningMarkerError` | choices | inputs | 5 |
 | Every run in the set qualifies, and ran every `macos` job that ran on 3 CPUs | `refuse_unqualified_runs_in_the_set` | `UnqualifiedRunInSetError` | choices | runs | 5 |
 | A run left out as `does-not-qualify` does not qualify for the baseline | `refuse_qualifying_runs_left_out` | `QualifyingRunLeftOutError` | choices | runs | 5 |
-| Every `Main` run named is a `main.yml` run, and the scheduled run and every run left out as `superseded-scheduled-run` are `runtime-pin-guard.yml` runs | `refuse_foreign_workflow_runs` | `ForeignWorkflowRunError` | choices | records | 5 |
+| Every run in the set, and every run left out other than as `superseded-scheduled-run`, is a `main.yml` run, and the scheduled run and every run left out as `superseded-scheduled-run` are `runtime-pin-guard.yml` runs | `refuse_foreign_workflow_runs` | `ForeignWorkflowRunError` | choices | records | 5 |
 | Every run in the set contains the opening marker and started before the first improvement merge | `refuse_runs_outside_the_window` | `RunOutsideWindowError` | choices | runs | 5 |
 | The cut-off is the latest attempt time in the set | `refuse_misrecorded_cut_off` | `MisrecordedCutOffError` | choices | runs | 5 |
 | Every job instance's `runs-on` resolves to labels | `refuse_changed_runner_labels`, through `labels_of` | `UnresolvableRunnerLabelsError` | stop | runs | 5 |
 | The baseline workflow's resolved runner labels equal each set run's workflow's labels, and each set run's recorded job labels | `refuse_changed_runner_labels` | `RunnerLabelsChangedError` | stop | runs | 5 |
 | Every listing named, the read log, every saved pull request, and the pull request of every pull-request run and every improvement named are present and readable | `read_saved_evidence` | `UnreadableSavedEvidenceError` | evidence | load | 6 |
+| A `copy-manifest` read names a copy with no logged fetch, at most once, and counts its saved responses plus 2 | `refuse_unfounded_copy_manifest_reads` | `UnfoundedCopyManifestReadError` | choices | inputs | 6 |
+| Every copy and saved file has exactly one succeeded read naming it | `refuse_unlogged_evidence` | `UnloggedEvidenceError` | stop | inputs | 6 |
 | The saved pull request of every improvement that records one was read at or after the cut-off | `refuse_stale_improvement_pull_requests` | `StaleImprovementPullRequestError` | evidence | inputs | 6 |
 | `first_improvement_merge` is the earliest merge among the saved pull requests of the improvements other than [1] and [2], and each marker named for an improvement has the standing, commit and `merged_at` of its saved pull request | `refuse_misrecorded_improvement_merges` | `MisrecordedImprovementMergeError` | choices | inputs | 6 |
 | Every listing holds every run its `total_count` says, and at most 1,000 | `refuse_incomplete_listings` | `IncompleteListingError` | evidence | inputs | 6 |
 | `listing.taken_at` is the latest end among the listing files' reads | `refuse_misrecorded_listing_time` | `MisrecordedListingTimeError` | choices | inputs | 6 |
-| Every copy and saved file has exactly one succeeded read naming it | `refuse_unlogged_evidence` | `UnloggedEvidenceError` | stop | inputs | 6 |
 | `api_reads` holds every line of the read log, unchanged, plus the D8 reads | `refuse_unrecorded_api_reads` | `UnrecordedApiReadError` | choices | inputs | 6 |
-| A `copy-manifest` read names a copy with no logged fetch, at most once, and counts its saved responses plus 2 | `refuse_unfounded_copy_manifest_reads` | `UnfoundedCopyManifestReadError` | choices | inputs | 6 |
 | No hour, of any 60 minutes, holds more than 1,000 requests | `refuse_api_request_limit_breach` | `ApiRequestLimitBreachedError` | stop | inputs | 6 |
 | Each listing's runs lie in its read's scope and `created` range, and each scope's ranges cover its required dates with no gap | `refuse_uncovered_listing_ranges` | `UncoveredListingRangeError` | evidence | runs | 6 |
 | Every listing file was read after the set's latest job completion | `refuse_stale_listings` | `StaleListingError` | evidence | runs | 6 |
@@ -382,13 +389,19 @@ path of the file the message names.
 | Every listed `Main` attempt in the window that has a copy is in some list | `refuse_unaccounted_listed_runs` | `UnaccountedListedRunError` | choices | runs | 6 |
 | No listed push run of `main.yml` created before the opening run contains the marker | `refuse_earlier_opening_runs` | `EarlierOpeningRunError` | choices | runs | 6 |
 | The scheduled run is the latest listed `runtime-pin-guard.yml` run created before the baseline `main` run (the latest has a copy) | `refuse_superseded_runtime_pin_guard_run` | `SupersededRuntimePinGuardRunError` | choices | runs | 6 |
-| The latest such run has a copy (it has none) | `refuse_superseded_runtime_pin_guard_run` | `UnfetchedRuntimePinGuardRunError` | evidence | runs | 6 |
+| The latest `runtime-pin-guard.yml` run created before the baseline `main` run has a copy | `refuse_superseded_runtime_pin_guard_run` | `UnfetchedRuntimePinGuardRunError` | evidence | runs | 6 |
 | Every run left out as `superseded-scheduled-run` is a listed `runtime-pin-guard.yml` run other than the scheduled run | `refuse_unconfirmed_superseded_scheduled_runs` | `UnconfirmedSupersededScheduledRunError` | choices | runs | 6 |
 | Every pull-request run in the set, or left out for `pull-request-names-an-improvement`, has `pull_request_evidence`, whose number its listing gives and whose saved head branch is the run's | `refuse_unattributed_pull_request_runs` | `UnattributedPullRequestRunError` | choices | runs | 6 |
 | No saved pull request, branch or commit message of a run in the set names an improvement | `refuse_improvements_named_in_pull_requests` | `ImprovementNamedInPullRequestError` | choices | runs | 6 |
 | Every attempt, from 1 to the listed latest, of every listed experiment, probe or harness run meeting the overlap horizon has a saved jobs page | `refuse_unsaved_contending_runs` | `UnsavedContendingRunError` | evidence | runs | 6 |
 | Every such attempt with a saved jobs page is recorded in `contending_runs` | `refuse_unrecorded_contending_runs` | `UnrecordedContendingRunError` | choices | runs | 6 |
 | A run left out for a window rule breaks that rule, for each of the five rules | `refuse_unconfirmed_window_rules` | `UnconfirmedWindowRuleError` | choices | runs | 6 |
+
+`refuse_unaccounted_listed_runs` is the one row whose task case
+cannot reach its own check. A copy needs a logged read in `api_reads`,
+and the `RecordedChoices` validator refuses a succeeded read of a run in
+no list, so its case asserts that `IncompleteRecordedChoicesError`
+refuses the same input first. Its unit tests drive the check.
 
 A **stop** refusal is a gap no edit can close. A set run whose pull
 request names an improvement is not one: the work item leaves it out,
@@ -546,7 +559,7 @@ refuse_already_read() {
   ! jq -e --arg request "$1" \
     'select(.outcome == "succeeded" and .request == $request)' \
     "$READ_LOG" > /dev/null ||
-    refuse "$1 already has a succeeded read; each saved file has one"
+    refuse "$1 already has a succeeded read; if its file is missing, run copy_saved_answer or copy_fetched_run"
 }
 
 rate_limit() {
@@ -640,7 +653,8 @@ copy_saved_answer() {
   [[ -f $answer ]] || refuse "no checked answer for $1 in $SCRATCH/answers; read it again"
   claim "$target"
   mkdir -p "$(dirname "$target")"
-  cp "$answer" "$target"
+  cp "$answer" "$target.staging"
+  mv "$target.staging" "$target"
 }
 
 gather_evidence() {
@@ -733,6 +747,8 @@ target is absent:
 - `copy_fetched_run` after a failed fetch: refused;
 - a save whose copy into `$COPIES` fails after a succeeded read, then
   `copy_saved_answer`: one read logged, the file saved;
+- `copy_saved_answer` for a path with no checked answer: refused,
+  nothing saved;
 - `save_listing` with a malformed date or an unknown scope, and
   `save_pull_request` when both files are saved: refused, nothing read;
 - `reopen_run` on an id with nothing saved, and `claim` on a target
@@ -918,7 +934,7 @@ save_listing() {
   ! jq -e --arg prefix "listing $name " \
     'select(.outcome == "succeeded" and (.request | startswith($prefix)))' \
     "$READ_LOG" > /dev/null ||
-    refuse "a listing named $name was already read; give the slice a new name"
+    refuse "a listing named $name was already read; if its file is missing, run copy_saved_answer listings/$name.json, else give the slice a new name"
   case $scope in
     all) path=$REPOSITORY/actions/runs ;;
     main.yml | runtime-pin-guard.yml) path=$REPOSITORY/actions/workflows/$scope/runs ;;
@@ -991,7 +1007,7 @@ seal() {
       refuse "$directory lacks pull.json or commits.json; run save_pull_request again"
   done
   leftover=$(find "$COPIES" -name '*.staging' -print | sed -n 1p)
-  [[ -z $leftover ]] || refuse "$leftover is left from an interrupted copy; run copy_fetched_run"
+  [[ -z $leftover ]] || refuse "$leftover is left from an interrupted copy; run copy_fetched_run or copy_saved_answer"
   (cd "$COPIES" && find . -type f ! -name record.json -print0 | sort -z |
     xargs -0 shasum -a 256) >| "$BASELINE/SHA256SUMS"
   chmod -R a-w "$COPIES"
@@ -1263,7 +1279,9 @@ choices builds its document through it.
   `UnreadableNamedRunError`, naming the run.
 - A `workflow_dispatch` run in the set raises PP-1051's
   `IncompleteRecordedChoicesError` from the pipeline guard, never a
-  `ValueError` from `derive_runs`.
+  `ValueError` from `derive_runs`. PP-1051's assembly test of the guard,
+  `test_a_run_of_no_pipeline_in_the_set_is_refused`, is rebuilt here
+  over a saved `schedule` copy whose `workflow_path` is `main.yml`.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_window.py`
 
@@ -1321,8 +1339,10 @@ The index shows:
     (`read_saved_evidence`), asserting the page's path;
   - a run in the set with no saved copy (`CopiedRuns.read`), asserting
     the run;
-  - a baseline workflow whose unrun job's `runs-on` gives no OS
-    (`UnreadableJobOsError`), asserting the job.
+  - a scheduled run's `runtime-pin-guard.yml` whose unrun job has a
+    literal `runs-on` label that names no OS (`UnreadableJobOsError`),
+    asserting the job. The scheduled workflow is used because no
+    runner-label check reads it, so Phase 5 cannot pre-empt the case.
 - Stage order: a missing contending jobs page together with an
   unreadable run copy (its `copy.json` valid, a saved response broken)
   refuses with `UnreadableSavedEvidenceError`, not
@@ -1751,8 +1771,11 @@ the new remedy text.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_workflow_identity.py`
 
-- A `Main` run whose `workflow_path` is not `.github/workflows/main.yml`
-  raises `ForeignWorkflowRunError`. So does a scheduled run, or a run
+- A run in the set, or left out other than as
+  `superseded-scheduled-run`, whose `workflow_path` is not
+  `.github/workflows/main.yml` raises `ForeignWorkflowRunError`. The
+  check picks runs by their place in the choices and never asks a run's
+  pipeline. So does a scheduled run, or a run
   left out as `superseded-scheduled-run`, whose path is not
   `.github/workflows/runtime-pin-guard.yml`. A `runtime-pin-guard.yml`
   run left out as `superseded-scheduled-run` passes.
@@ -1990,7 +2013,9 @@ through the log.
   `listing.files` names, every `pull-requests/<n>/` directory, the read
   log, and each run copy's attempts with the number of files its
   `copy.json` lists. A file's read is the one succeeded read whose
-  `request` names it.
+  `request` names it. A file with no such read, or two, loads without
+  refusal and holds no read; `refuse_unlogged_evidence` counts reads
+  from the loaded log.
 - Parametrised over the two sources, a `pull_request_evidence` entry
   and an improvement whose `pull_request` has no saved directory each
   raise `UnreadableSavedEvidenceError`, naming the expected path.
@@ -2269,13 +2294,15 @@ rule. Each changes one saved file or one fact in the choices, and exits
   (`refuse_incomplete_listings`);
 - a `main.yml` scope with a one-day gap
   (`refuse_uncovered_listing_ranges`);
-- a listing read before the horizon end (`refuse_stale_listings`);
+- a listing read before the horizon end, not the latest-read one
+  (`refuse_stale_listings`);
 - a `listing.taken_at` one second early
   (`refuse_misrecorded_listing_time`);
 - a listed in-window attempt with no copy
   (`refuse_unfetched_listed_runs`);
-- a copied in-window attempt in no list
-  (`refuse_unaccounted_listed_runs`);
+- a copied in-window attempt in no list, refused first by the
+  `RecordedChoices` validator with `IncompleteRecordedChoicesError`
+  (the `refuse_unaccounted_listed_runs` row);
 - an earlier listed push run containing the opening marker
   (`refuse_earlier_opening_runs`);
 - a scheduled run older than the latest, which has a copy
@@ -2297,17 +2324,24 @@ rule. Each changes one saved file or one fact in the choices, and exits
   (`refuse_unrecorded_contending_runs`);
 - each of the five window rules, unconfirmed
   (`refuse_unconfirmed_window_rules`), each also asserting the run and
-  the rule its message names;
-- a saved listing with no logged read (`refuse_unlogged_evidence`);
+  the rule its message names. The `before-opening-marker` case uses a
+  run created after the opening run, so `refuse_earlier_opening_runs`
+  does not refuse it first;
+- a recorded contending run's jobs page with no logged read
+  (`refuse_unlogged_evidence`);
 - a log line missing from `api_reads` (`refuse_unrecorded_api_reads`);
 - a `copy-manifest` read counting one too few
   (`refuse_unfounded_copy_manifest_reads`);
 - reads totalling 1,001 in an hour
   (`refuse_api_request_limit_breach`).
 
-Stage order: a saved listing with no logged read together with an
-unreadable run copy (its `copy.json` valid) refuses with `UnloggedEvidenceError`, not
-`UnreadableNamedRunError`.
+Stage order: a recorded contending run's jobs page with no logged read,
+together with an unreadable run copy (its `copy.json` valid), refuses
+with `UnloggedEvidenceError`, not `UnreadableNamedRunError`.
+
+A case that changes a read changes its log line and its `api_reads`
+entry together, so `refuse_unrecorded_api_reads` does not refuse it
+first.
 
 #### 2. Code (green)
 
@@ -2637,13 +2671,14 @@ script's output rather than the rehearsal's.
 
 - The committed fixture regenerates byte for byte, offline, through the
   real read path, after each phase.
-- One case per row of the checks table, so one per separately wired
-  check function, plus one per saved-evidence reader and one per window
-  rule. Each is built in `tmp_path` with `saved_runs.py` and asserts
+- One case per row of the checks table, plus one per saved-evidence
+  reader and one per window rule. A check that raises two errors has a
+  row for each. Each is built in `tmp_path` with `saved_runs.py` and asserts
   the row's error and remedy kind. The cases are parametrised over the
   table's rows, so a check missing from `verification.py` or
   `regeneration.py` fails a test, even where several checks share an
-  error.
+  error. The exception is `refuse_unaccounted_listed_runs`, whose case
+  asserts the validator's refusal and whose check its unit tests drive.
 
 ### Manual testing steps
 
@@ -3027,19 +3062,6 @@ one.
   request can never be read again in the same root, so the remedy is a
   new baseline directory; Phase 3's step order makes that rare.
 
-### D26: Records-only checks run before PP-1051's run derivation
-
-- **Decided in**: plan (review 5)
-- **Status**: active
-- **Alternatives**: leave the workflow check in the runs stage and the
-  pipeline guard in assembly.
-- **Why**: `derive_runs` asks each set run's pipeline, which raises a
-  bare `ValueError` for a scheduled or dispatched run. Running
-  `refuse_foreign_workflow_runs` and the pipeline guard over the records
-  first turns that into a refusal with a kind.
-- **Cost**: the records stage holds two checks, and PP-1051's guard
-  moves out of `assembly.py`.
-
 ### D25: `labels_of` resolves runner labels beside `os_of`, which is unchanged
 
 - **Decided in**: plan (review 4)
@@ -3054,3 +3076,16 @@ one.
   `_labels`, unchanged, and `labels_of` through its own resolver. Both
   find the instance through `_combination_of`. `_labels` is never
   changed for `labels_of`'s sake.
+
+### D26: Records-only checks run before PP-1051's run derivation
+
+- **Decided in**: plan (review 5)
+- **Status**: active
+- **Alternatives**: leave the workflow check in the runs stage and the
+  pipeline guard in assembly.
+- **Why**: `derive_runs` asks each set run's pipeline, which raises a
+  bare `ValueError` for a scheduled or dispatched run. Running
+  `refuse_foreign_workflow_runs` and the pipeline guard over the records
+  first turns that into a refusal with a kind.
+- **Cost**: the records stage holds two checks, and PP-1051's guard
+  moves out of `assembly.py`.

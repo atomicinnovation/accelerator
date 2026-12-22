@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-21-PP-1027-record-the-ci-baseline-inventory"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "usability", "standards"]
 review_number: 1
-review_pass: 5
+review_pass: 7
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T00:26:55+00:00"
+last_updated: "2026-12-22T00:39:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -761,3 +761,187 @@ in `CopiedRuns`, so every runs-stage check keeps one signature;
 The extracted script passes `bash -n` under bash 3.2 and ShellCheck
 (three SC2015 notes, intended). These fixes have not been re-reviewed,
 because the coordinator capped the review at five passes.
+
+## Re-Review (Pass 6) — 2026-12-22
+
+**Verdict:** REVISE
+
+Lenses: architecture, code quality, test coverage, standards and
+correctness. The reviewers were held to a strict severity rule: a major
+must make the implementation fail, refuse valid runs, accept invalid
+ones, or break a test-first phase.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture, Correctness**: `derive_runs` raises a bare
+  `ValueError` before `ForeignWorkflowRunError` — Resolved (D26; every
+  lens confirmed it against `Pipeline.of`)
+- 🟡 **Correctness**: An improvement's saved pull request is never
+  checked to have been read after the cut-off — Resolved
+- Every pass-5 minor and suggestion — Resolved, apart from those
+  carried below
+
+### New Issues Introduced
+
+- 🟡 **Architecture, Correctness, Test Coverage**: Two inputs checks use
+  a file's one logged read before `refuse_unlogged_evidence` guarantees
+  it. `refuse_stale_improvement_pull_requests` and
+  `refuse_misrecorded_listing_time` came before it in the table, so a
+  listing with no read could refuse as **choices**, or crash, and the
+  Phase 6 unlogged and stage-order task cases could not assert their own
+  error.
+- 🟡 **Correctness, Test Coverage**: Phase 5's runner-label checks
+  pre-empt Phase 4's `UnreadableJobOsError` task case, which edited the
+  baseline workflow.
+- 🟡 **Test Coverage**: No input reaches `refuse_unaccounted_listed_runs`.
+  A copy needs a logged read in `api_reads`, and the parse-stage
+  validator already refuses a succeeded read of a run in no list.
+- 🔵 **Code Quality** (raised as major, classed minor here: it misleads
+  the operator but loses no evidence): re-running a step whose copy
+  failed hits refusals that do not name `copy_saved_answer` or
+  `copy_fetched_run`, and `save_listing` says to read again under a new
+  name.
+- 🔵 **Architecture, Correctness**: Some `ci_timing` refusals still reach
+  the task without a kind (`JobLanesNotReportedError` from
+  `derive_runs`, `JobTasksNotReportedError` and the inventory validators
+  in assembly), and a ran job's `UnreadableRunnerOsError` is relabelled
+  as `UnreadableJobOsError`.
+- 🔵 **Architecture**: Phase 5 runs `refuse_unqualified_runs_in_the_set`
+  in the runs stage, after `derive_runs`, so a red run in the set can be
+  refused as `NoBaselineMainRunError` first.
+- 🔵 **Correctness, Code Quality**: The `UnreadableNamedRunError`
+  translation must not wrap the inventory's own refusals.
+- 🔵 **Code Quality**: "Main run" could be read as picking runs by
+  event, which breaks either the dispatch test or the foreign-workflow
+  test.
+- 🔵 **Correctness**: A slice's name is not tied to its scope, which
+  `is_listed_run`'s globs rely on.
+- 🔵 **Code Quality**: An interrupt during a read leaves it unlogged.
+- 🔵 **Code Quality**: `seal` cannot be re-run after a failed archive
+  without `reopen`.
+- 🔵 **Test Coverage**: The loader's tests never ask it to list
+  unrecorded jobs pages or unnamed listings.
+- 🔵 **Test Coverage**: Task cases that change a read need its
+  `api_reads` entry changed too; the no-copy case must not delete the
+  `copy-manifest` copy.
+- 🔵 **Test Coverage**: PP-1051's assembly test of the pipeline guard is
+  not moved.
+- 🔵 **Standards**: D26 sits before D25.
+- 🔵 **Standards**: The scheduled-run errors say "runtime pin guard
+  run" where siblings say "scheduled run".
+- 🔵 **Standards**: The unfetched scheduled-run row's rule states its
+  violation, and the testing strategy still says one row per function.
+- 🔵 **Standards**: `MisrecordedImprovementMergeError` prints
+  `not merged`, not paste-ready JSON.
+- 🔵 **Standards**: The moved pipeline guard has no row in the checks
+  table.
+- 🔵 **Test Coverage**: Suggestion: rehearse `copy_saved_answer` with no
+  checked answer.
+- 🔵 **Architecture**: Suggestion: name `read_saved_evidence` as the
+  owner of the evidence files' digests.
+
+Counts: 0 critical, 3 major, 17 minor, 2 suggestions.
+
+### Changes after this pass
+
+- `refuse_unfounded_copy_manifest_reads` and `refuse_unlogged_evidence`
+  now head Phase 6's inputs rows. Every later check may assume one read
+  per file, and `SavedEvidence` holds a read as optional until then. The
+  unlogged and stage-order task cases use a recorded contending run's
+  jobs page, and a case that changes a read changes its `api_reads`
+  entry too.
+- Phase 4's `UnreadableJobOsError` case is built on the scheduled
+  workflow, which no runner-label check reads.
+- `refuse_unaccounted_listed_runs` and its unit tests are kept. Its task
+  case asserts that the validator's `IncompleteRecordedChoicesError`
+  refuses the same input first. Removing the check would be a further
+  simplification; it was left for the user to decide, since the brief
+  forbids lowering a check.
+- Small, local minors were applied: the translation's scope, the
+  foreign-workflow rule worded by place in the choices, the moved
+  pipeline-guard test, the scheduled-run row's wording, the testing
+  strategy's wording, the script's recovery messages, the
+  `copy_saved_answer` rehearsal line, and D26 moved below D25.
+
+### Accepted minors, for the implementer
+
+- Wrap the remaining `ci_timing` refusals from `derive_runs` and
+  `assemble` with a kind, and give a ran job's unreadable OS its own
+  message rather than `UnreadableJobOsError`'s.
+- Run `refuse_unqualified_runs_in_the_set` before `derive_runs`, or
+  accept that a red run in the set can refuse as
+  `NoBaselineMainRunError`, also a **choices** refusal.
+- Tie each slice name's prefix to its scope in `save_listing`.
+- Trap `INT` and `TERM` around a read in `log_read`; check `$ARCHIVE` at
+  the top of `seal`.
+- Have the loader list every saved jobs page and listing file.
+- Use one term for the scheduled run in error names; print the derived
+  `NotMerged` as JSON; give the pipeline guard a row; name the owner of
+  the evidence digests.
+- The Phase 4 no-copy case names a new run id with no read.
+
+### Assessment
+
+The pass-5 fixes hold. The three majors are ordering defects, each in
+which an earlier check pre-empts a later one's task case. Each was fixed
+by reordering or by choosing the case's input, with no new check. The
+extracted script still passes `bash -n` and ShellCheck (the three
+intended SC2015 notes). A seventh pass follows.
+
+## Re-Review (Pass 7) — 2026-12-22
+
+**Verdict:** COMMENT
+
+Lenses: architecture, code quality, test coverage, standards and
+correctness, under the same severity rule as pass 6.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture, Correctness, Test Coverage**: Inputs checks used a
+  file's read before `refuse_unlogged_evidence` — Resolved (every lens
+  confirmed that the two read-log audits now precede every check that
+  uses a read, and that Phase 5's inputs checks use none)
+- 🟡 **Correctness, Test Coverage**: Phase 5 pre-empts Phase 4's
+  `UnreadableJobOsError` case — Resolved (checked against PP-1051's
+  `checks.py`: `_unrun_jobs` calls `os_of` over the scheduled workflow,
+  which no runner-label check reads)
+- 🟡 **Test Coverage**: No input reaches `refuse_unaccounted_listed_runs`
+  — Resolved (its task case asserts the validator's refusal, which
+  comes first)
+- 🔵 Pass-6 minors applied after that pass — Resolved; the accepted
+  minors listed under pass 6 stand
+
+### New Issues Introduced
+
+- 🔵 **Standards, Correctness**: The Testing Strategy still claimed that
+  every row's task case catches a missing check.
+- 🔵 **Architecture, Code Quality, Test Coverage, Correctness**: The
+  loader's "one succeeded read" was undefined for a file with two reads.
+- 🔵 **Code Quality**: `copy_saved_answer` copied straight onto its
+  target, so a partial copy would block its own recovery.
+- 🔵 **Test Coverage**: The stale-listing task case could be pre-empted
+  by the listing-time check.
+- 🔵 **Correctness**: The obvious unconfirmed `before-opening-marker`
+  case is refused first by `refuse_earlier_opening_runs`.
+- 🔵 **Test Coverage**: Suggestion: PP-1051's pipeline-guard test must be
+  rebuilt over a saved copy, not moved as is.
+
+Counts: 0 critical, 0 major, 5 minor, 1 suggestion.
+
+### Changes after this pass
+
+All six are small and local, and all were applied. The Testing
+Strategy names the exception. The loader holds a read only when exactly
+one names the file and never refuses over the count. `copy_saved_answer`
+stages and renames, as `copy_fetched_run` does. The stale-listing case
+uses a listing other than the latest-read one. The
+`before-opening-marker` case uses a run created after the opening run.
+The pipeline-guard test is rebuilt over a saved `schedule` copy. The
+extracted script still passes `bash -n` and ShellCheck (the three
+intended SC2015 notes).
+
+### Assessment
+
+No critical or major finding remains, so the verdict is COMMENT. The
+plan is ready to implement. The minors accepted in pass 6 are left to
+the implementer.
