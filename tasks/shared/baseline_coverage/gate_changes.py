@@ -235,7 +235,7 @@ def _pipelines(words: Sequence[str]) -> frozenset[Pipeline]:
     return pipelines
 
 
-def _replacement(text: str) -> TestReference:
+def _test_reference(text: str) -> TestReference:
     try:
         return TestReference.parse(text)
     except UnreadableTestReferenceError as error:
@@ -243,13 +243,13 @@ def _replacement(text: str) -> TestReference:
 
 
 @dataclass(frozen=True, slots=True)
-class _Baseline:
+class _InventoryHoldings:
     references: frozenset[TestReference]
     lanes: frozenset[LaneKey]
     checks: Mapping[str, BaselineCheck]
 
     @classmethod
-    def of(cls, inventory: BaselineInventory) -> _Baseline:
+    def of(cls, inventory: BaselineInventory) -> _InventoryHoldings:
         return cls(
             references=frozenset(s.reference for s in inventory.references()),
             lanes=frozenset(lane.lane for lane in inventory.lanes),
@@ -257,7 +257,7 @@ class _Baseline:
         )
 
     def reference(self, text: str) -> TestReference:
-        reference = _replacement(text)
+        reference = _test_reference(text)
         if reference not in self.references:
             raise _UnreadableItemError(
                 f"the baseline inventory holds no reference {text}; name one "
@@ -299,7 +299,7 @@ class _Baseline:
 
 
 def _reference_removal(
-    item: str, baseline: _Baseline, entry: str
+    item: str, baseline: _InventoryHoldings, entry: str
 ) -> ReferenceRemoval:
     reference, *scope = item.split(" ")
     return ReferenceRemoval(
@@ -308,7 +308,7 @@ def _reference_removal(
 
 
 def _reference_replacement(
-    item: str, baseline: _Baseline, entry: str
+    item: str, baseline: _InventoryHoldings, entry: str
 ) -> ReferenceReplacement:
     words = item.split(" ")
     if len(words) < 3 or words[1] != "by":
@@ -318,13 +318,15 @@ def _reference_replacement(
     reference, _, replacement, *scope = words
     return ReferenceReplacement(
         baseline.reference(reference),
-        _replacement(replacement),
+        _test_reference(replacement),
         _pipelines(scope),
         entry,
     )
 
 
-def _lane_removal(item: str, baseline: _Baseline, entry: str) -> LaneRemoval:
+def _lane_removal(
+    item: str, baseline: _InventoryHoldings, entry: str
+) -> LaneRemoval:
     words = item.split(" ")
     if len(words) < 2 or words[1] != "on":
         raise _UnreadableItemError(
@@ -345,7 +347,9 @@ def _lane_removal(item: str, baseline: _Baseline, entry: str) -> LaneRemoval:
     )
 
 
-def _check_removal(item: str, baseline: _Baseline, entry: str) -> CheckRemoval:
+def _check_removal(
+    item: str, baseline: _InventoryHoldings, entry: str
+) -> CheckRemoval:
     key, *scope = item.split(" ")
     check = baseline.check(key)
     return CheckRemoval(
@@ -353,7 +357,9 @@ def _check_removal(item: str, baseline: _Baseline, entry: str) -> CheckRemoval:
     )
 
 
-def _check_move(item: str, baseline: _Baseline, entry: str) -> CheckMove:
+def _check_move(
+    item: str, baseline: _InventoryHoldings, entry: str
+) -> CheckMove:
     words = item.split(" ")
     if len(words) < 2 or words[1] != "to":
         raise _UnreadableItemError("write it as <check key> to <place> on <os>")
@@ -443,7 +449,7 @@ def _shape_problem(lines: _FieldLines) -> str | None:
 class _EntryReading:
     entry: str
     fields: dict[str, _FieldLines]
-    baseline: _Baseline
+    baseline: _InventoryHoldings
     malformed: list[MalformedEntry]
 
     def require(self, name: str) -> None:
@@ -451,7 +457,7 @@ class _EntryReading:
             self._malformed(name, FIELD_MISSING)
 
     def items[T](
-        self, name: str, read: Callable[[str, _Baseline, str], T]
+        self, name: str, read: Callable[[str, _InventoryHoldings, str], T]
     ) -> tuple[T, ...]:
         lines = self.fields.get(name)
         if lines is None:
@@ -469,7 +475,7 @@ class _EntryReading:
         self,
         name: str,
         lines: _ItemLines,
-        read: Callable[[str, _Baseline, str], T],
+        read: Callable[[str, _InventoryHoldings, str], T],
     ) -> T | None:
         if lines.continued:
             self._malformed(
@@ -496,7 +502,10 @@ class _EntryReading:
 
 
 def _gate_change(
-    entry: str, body: str, baseline: _Baseline, malformed: list[MalformedEntry]
+    entry: str,
+    body: str,
+    baseline: _InventoryHoldings,
+    malformed: list[MalformedEntry],
 ) -> GateChange:
     lines = _lines_of(body)
     reading = _EntryReading(entry, lines.fields, baseline, malformed)
@@ -536,7 +545,7 @@ def parse_gate_changes(
     text: str, inventory: BaselineInventory, *, source: Path
 ) -> GateChangeLedger:
     parts = _ENTRY_HEADING.split(_gate_changes_section(text, source))
-    baseline = _Baseline.of(inventory)
+    baseline = _InventoryHoldings.of(inventory)
     malformed: list[MalformedEntry] = []
     changes = tuple(
         _gate_change(entry, body, baseline, malformed)

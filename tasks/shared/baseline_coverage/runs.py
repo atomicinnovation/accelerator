@@ -112,7 +112,7 @@ def _qualification_reason(reason: NonQualifyingReason) -> str:
 
 
 @dataclass(frozen=True, slots=True)
-class _Baseline:
+class _HeldBaselineCommit:
     commit: str
     history: CommitHistory
 
@@ -129,17 +129,19 @@ class _Baseline:
 
 def _held_baseline(
     inventory: BaselineInventory, history: CommitHistory
-) -> _Baseline:
+) -> _HeldBaselineCommit:
     if not history.has_commit(inventory.baseline_commit):
         raise BaselineCommitNotHeldError(
             f"the repository does not hold the baseline commit "
             f"{inventory.baseline_commit}; fetch it from origin, or name a "
             f"checkout that holds it with --checkout"
         )
-    return _Baseline(inventory.baseline_commit, history)
+    return _HeldBaselineCommit(inventory.baseline_commit, history)
 
 
-def _why_apart(run: ClassifiedRun | None, baseline: _Baseline) -> list[str]:
+def _why_apart(
+    run: ClassifiedRun | None, baseline: _HeldBaselineCommit
+) -> list[str]:
     if run is None:
         return [_NOT_A_RUN_OF_A_PLACE]
     reasons = (

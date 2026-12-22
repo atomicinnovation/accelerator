@@ -4221,7 +4221,7 @@ def check_ci_accuracy(
             raise Exit(code=1)
 
 
-def _measurement(path: str | None, name: str) -> Path:
+def _measurement_path(path: str | None, name: str) -> Path:
     return Path(path) if path else REPO_ROOT / MEASUREMENTS_RELATIVE / name
 
 
@@ -4230,7 +4230,7 @@ def _inventory_sources(
 ) -> InventorySources:
     return InventorySources(
         copies=_read_only_copy_source(copies),
-        choices=_measurement(choices, CHOICES_FILE_NAME),
+        choices=_measurement_path(choices, CHOICES_FILE_NAME),
         signatures=_signatures(None),
     )
 
@@ -4403,8 +4403,8 @@ def check_coverage(
         if not run:
             raise NoRunsNamedError
         sources = CoverageSources(
-            inventory=_measurement(inventory, INVENTORY_FILE_NAME),
-            ledger=_measurement(ledger, LEDGER_FILE_NAME),
+            inventory=_measurement_path(inventory, INVENTORY_FILE_NAME),
+            ledger=_measurement_path(ledger, LEDGER_FILE_NAME),
         )
         baseline = read_inventory(sources.inventory)
         gate_changes = read_gate_changes(sources.ledger, baseline)
