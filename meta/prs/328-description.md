@@ -14,7 +14,7 @@ pr_number: 328
 tags: []
 revision: "57b6e0992acd043081658d912e05cf5197011443"
 repository: "accelerator"
-last_updated: "2026-12-22T22:22:30+00:00"
+last_updated: "2026-12-22T22:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,7 +28,7 @@ reports three high-severity advisories against packages already locked
 on `main`: two in `domutils` and one in `es-toolkit`. This PR moves
 `es-toolkit` to 1.54.0 with a lock-only update, and moves the
 `css-select` under `svgo` to 7.0.0 (and with it `domutils` to 4.1.2)
-through a nested `svgo` override. No advisory is ignored, and the built
+through a `css-select` override scoped to `svgo@4.1.0`. No advisory is ignored, and the built
 docs site is byte-identical to `main`'s.
 
 ## The advisories
@@ -63,23 +63,26 @@ Each package now has one installed copy (`npm ls domutils es-toolkit`):
 
 ### Manifest (`docs-site/package.json`)
 
-The only change is the existing `svgo` override, rewritten into its
-nested form:
+The only change replaces the existing flat `svgo` override with a
+`css-select` override scoped to `svgo@4.1.0`:
 
 ```diff
      "devalue": "^5.9.3",
 -    "svgo": "^4.1.0",
-+    "svgo": {
-+      ".": "^4.1.0",
++    "svgo@4.1.0": {
 +      "css-select": "^7.0.0"
 +    },
      "js-yaml": "^4.3.2",
 ```
 
-`svgo` itself still resolves to 4.1.0. There is no `domutils` override
-and no entry for any other package.
+`svgo` itself still resolves to 4.1.0: its only dependent,
+`astro@7.4.13`, declares `svgo ^4.1.0`, so the flat override's floor is
+kept by `astro`'s own range. npm does not honour a scoped `svgo@4.1.0` key
+alongside a flat `svgo` key (the flat one wins and `domutils` falls back
+to 3.2.2), so the flat key goes. There is no `domutils` override and no
+entry for any other package.
 
-**Why the nested override (D1).** No patched 3.x `domutils` exists, and
+**Why the `css-select` override (D1).** No patched 3.x `domutils` exists, and
 upstream has not moved within the locked ranges: `svgo@4.1.0` (the
 newest) declares `css-select ^6.0.0`, and `css-select@6.0.0` (the newest
 6.x) declares `domutils ^3.2.2`. Only `css-select@7.0.0` is built for
@@ -88,9 +91,18 @@ newest) declares `css-select ^6.0.0`, and `css-select@6.0.0` (the newest
 cannot keep the lock change to `domutils` alone. `dom-serializer@2.0.0`'s
 only dependent is `domutils@3.2.2`, so npm prunes it and moves the
 top-level `dom-serializer` to 3.2.0 too. It would also force `domutils@4` under a `css-select@6` that
-declares `^3.2.2`. The nested override keeps the tree coherent, and it
-is the tree a future `svgo` declaring `css-select ^7` resolves to, so
-removing the override later is a pure deletion (PP-1061).
+declares `^3.2.2`. Overriding `css-select` beneath `svgo` keeps the tree
+coherent.
+
+**Why scoped to `svgo@4.1.0`.** The override applies only to the version
+it was written for. Once the locked `svgo` moves, it stops applying and
+`css-select` resolves to whatever that `svgo` declares. If that is still
+`^6`, `domutils` falls back to 3.2.2 and the docs audit fails, forcing
+the revisit PP-1061 tracks instead of silently forcing `css-select ^7`
+under a release that never asked for it. Once a released `svgo` declares
+a `css-select` range other than `^6`, removing the override is a pure
+deletion only if that release is a 4.x; a new `svgo` major makes it an
+`svgo` upgrade instead (PP-1061).
 
 ### Lock (`docs-site/package-lock.json`)
 
@@ -116,8 +128,9 @@ removing the override later is a pure deletion (PP-1061).
   `require(esm)`.
 - Nothing else in the lock changes: `svgo` stays 4.1.0, the top-level
   `boolbase@1.0.0`, `css-what@7.0.0` and `nth-check@2.1.1` are unchanged,
-  and so are every `libc` field and every top-level key. Each changed or
-  added version is reached only beneath `svgo@4.1.0 → css-select@7.0.0`.
+  and so are every `libc` field and every top-level key. Apart from
+  `es-toolkit`, each changed or added version is reached only beneath
+  `svgo@4.1.0 → css-select@7.0.0`.
 - The lock was written with npm 11.21.3, as the committed lock was. `npm
   ci` with the pinned Node 22.23.4 / npm 10.9.9 accepts it and leaves it
   byte-identical.
@@ -214,9 +227,19 @@ Output from this PR's tree (`css-select@7.0.0`, `domutils@4.1.2`):
   throwaway scripts, each first shown failing on a bad input.
 - [x] `npm ci` with the pinned Node 22.23.4 / npm 10.9.9 leaves the lock
   byte-identical.
+- [x] The scoped override writes a lock byte-identical to the nested
+  `"svgo": { ".": "^4.1.0", "css-select": "^7.0.0" }` form it replaced,
+  and `npm ls --all` prints the same lines for both.
+- [x] The scoped override lapses: with its key pointed at an `svgo`
+  version that is not installed, npm resolves `css-select@6.0.0` and
+  `domutils@3.2.2` beneath `svgo`, and `npm audit` reports both
+  `domutils` highs.
 - [x] `mise run docs:check` and `mise run check` exit 0.
 - [x] The bare `mise run`, after deleting `docs-site/dist`, exited 0 end
-  to end on the first attempt in 678 s, with no flaky test re-run.
+  to end on the first attempt in 678 s, with no flaky test re-run, on the
+  nested-override revision. After the override was scoped,
+  `mise run docs:audit:check`, `mise run check` and the built-site
+  comparison were re-run.
 
 **Failures that do not count against this PR**: none.
 
@@ -234,9 +257,9 @@ Output from this PR's tree (`css-select@7.0.0`, `domutils@4.1.2`):
 ### Follow-ups
 
 - [PP-1061](https://github.com/atomicinnovation/accelerator/blob/main/meta/work/PP-1061-remove-the-svgo-css-select-override-once-svgo-moves-to-css.md):
-  remove the `css-select` override, restoring the flat
-  `"svgo": "^4.1.0"`, once a released `svgo` declares a `css-select`
-  range other than `^6`.
+  remove or revisit the `svgo@4.1.0` `css-select` override once a
+  released `svgo` declares a `css-select` range other than `^6`, or once
+  the locked `svgo` moves and the override lapses.
 - [PP-1055](https://github.com/atomicinnovation/accelerator/blob/main/meta/work/PP-1055-align-the-npm-that-writes-the-docs-lock-with-the-pinned.md):
   align the npm that writes `docs-site/package-lock.json` with the pinned
   toolchain, so the lock no longer has to be written with npm 11.21.3 by
@@ -244,7 +267,7 @@ Output from this PR's tree (`css-select@7.0.0`, `domutils@4.1.2`):
 
 ## Notes for Reviewers
 
-- The product change is the 5-line `package.json` diff and the lock
+- The product change is the 4-line `package.json` diff and the lock
   entries above. The rest of the diff is the work item, research, plan,
   reviews, validation, the PP-1061 follow-up and the Linear sync state.
 - **Before merging**: re-run `mise run docs:audit:check` and
