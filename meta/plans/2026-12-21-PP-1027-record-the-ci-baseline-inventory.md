@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T00:41:10+00:00"
+last_updated: "2026-12-22T01:28:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -243,6 +243,7 @@ $COPIES/reads/api-reads.jsonl                 # the read log, one ApiRead per li
 $BASELINE/SHA256SUMS                          # every file in $COPIES but record.json
 $BASELINE/evidence-SHA256SUMS                 # PP-1050's SHA256SUMS, copied
 $BASELINE/scratch/                            # records and last outputs; never read by the generator
+$BASELINE/scratch/rehearsal/                  # the Phase 2 rehearsal: stub gh and mise, answers, rehearse.sh
 $BASELINE/pp-1014-baseline.sh                 # the operator script below
 $ARCHIVE/pp-1014-baseline-<UTC stamp>.tar     # a second copy, on another disk
 ```
@@ -534,13 +535,18 @@ readonly EVIDENCE_RUNS="50686327383 50708091811 50710528049 50716900970"
 readonly EVIDENCE_SUMS_DIGEST=ddf30127ccb0fec93a89487ff2e2381ac4313ec2c47a8c1f0b7258c62c300a45
 readonly HOURLY_CEILING=800
 
-refuse() { echo "refused: $*" >&2; exit 1; }
+refuse() {
+  echo "refused: $*" >&2
+  exit 1
+}
 
 is_evidence_run() { [[ " $EVIDENCE_RUNS " == *" $1 "* ]]; }
 
 is_count() { [[ $1 =~ ^[0-9]+$ ]]; }
 
 is_id() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
+
+is_attempt() { is_id "$1" && is_id "$2"; }
 
 claim() {
   local target=$1 nearest=$1
@@ -618,12 +624,13 @@ log_read() {
   shift 4
   local used_before reset_before used_after reset_after
   local started ended count outcome detail
-  local exit_status=0
+  local exit_status=0 interrupted=""
   [[ -w $READ_LOG ]] || refuse "$READ_LOG is read-only; run reopen"
   refuse_already_read "$request"
   refuse_over_budget "$expected"
   read -r used_before reset_before <<< "$(rate_limit)"
   is_count "$used_before" || refuse "the rate limit could not be read; nothing was read"
+  trap 'interrupted=yes' INT TERM
   started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   "$@" 2>| "$SCRATCH/last-stderr" || exit_status=$?
   ended=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -635,9 +642,13 @@ log_read() {
     counted_by=rate-limit
     count=$(rate_limit_count "$used_before" "$reset_before" "$used_after" "$reset_after" "$expected")
   fi
-  outcome=$( (( exit_status == 0 )) && echo succeeded || echo failed)
+  outcome=failed
+  if ((exit_status == 0)); then outcome=succeeded; fi
   append_read "$started" "$ended" "$request" "$outcome" "$count" "$counted_by" "$fetched" "$detail"
-  (( exit_status == 0 )) || refuse "$request failed; see $READ_LOG"
+  trap - INT TERM
+  [[ -z $interrupted ]] ||
+    refuse "$request was interrupted and is logged $outcome in $READ_LOG; if it succeeded, run copy_saved_answer or copy_fetched_run"
+  ((exit_status == 0)) || refuse "$request failed; see $READ_LOG"
 }
 
 answer_of() { echo "$SCRATCH/answers/${1#"$COPIES"/}"; }
@@ -673,7 +684,8 @@ gather_evidence() {
   mkdir -p "$staging/reads" "$SCRATCH"
   touch "$staging/reads/api-reads.jsonl"
   for run in $EVIDENCE_RUNS; do cp -Rp "$EVIDENCE/$run" "$staging/$run"; done
-  (cd "$staging" && shasum -a 256 -c --quiet "$EVIDENCE/SHA256SUMS")
+  (cd "$staging" && shasum -a 256 -c --quiet "$EVIDENCE/SHA256SUMS") ||
+    refuse "an evidence copy does not match PP-1050's SHA256SUMS; report to the coordinator"
   for run in $EVIDENCE_RUNS; do chmod -R a-w "$staging/$run"; done
   rm -f "$BASELINE/evidence-SHA256SUMS"
   cp "$EVIDENCE/SHA256SUMS" "$BASELINE/evidence-SHA256SUMS"
@@ -753,8 +765,14 @@ target is absent:
   `copy_saved_answer`: one read logged, the file saved;
 - `copy_saved_answer` for a path with no checked answer: refused,
   nothing saved;
-- `save_listing` with a malformed date or an unknown scope, and
-  `save_pull_request` when both files are saved: refused, nothing read;
+- `save_listing` with a malformed date, an unknown scope, or a slice
+  name whose prefix is not its scope's (`main-runs-`, `all-runs-`,
+  `runtime-pin-guard-runs-`), and `save_pull_request` when both files
+  are saved: refused, nothing read;
+- a read interrupted by `INT` or `TERM`: logged, then refused before
+  its save, and `copy_saved_answer` saves its answer;
+- `seal` with an `$ARCHIVE` that cannot be made: refused before
+  anything is sealed;
 - `reopen_run` on an id with nothing saved, and `claim` on a target
   that exists: refused;
 - `seal` with a leftover `attempt-<n>.staging`: refused;
@@ -778,6 +796,14 @@ target is absent:
 The rehearsal's read log is kept, as `$SCRATCH/rehearsal-api-reads.jsonl`,
 because it holds one line of every request form.
 
+The rehearsal is `$SCRATCH/rehearsal/rehearse.sh <bash> <empty run
+directory>`. It puts its stub `gh` and `mise` first on `PATH`, refuses
+to start unless both resolve to the stubs, and sets `GH_TOKEN` and
+`GH_HOST` to values that cannot reach GitHub. Each run gets its own
+scratch copy of the evidence directory. It was run under macOS's
+`/bin/bash` 3.2 and under the `bash` on `PATH`, and both passed all 120
+checks.
+
 The step refuses, and changes nothing, in either of two cases:
 `$COPIES` already exists, or PP-1050's `SHA256SUMS` digest is not
 `ddf30127ccb0fec93a89487ff2e2381ac4313ec2c47a8c1f0b7258c62c300a45`
@@ -796,22 +822,29 @@ changes its digest, and the inventory must keep the digests fixed here.
 
 #### Automated Verification
 
-- [ ] `shasum -a 256 -c` over `evidence-SHA256SUMS` passes from
+- [x] `shasum -a 256 -c` over `evidence-SHA256SUMS` passes from
       `$COPIES` for all 129 files.
-- [ ] For each of the four runs,
+- [x] For each of the four runs,
       `mise run measure:ci-run -- <run>/1 --offline --copies "$COPIES" --record "$SCRATCH/<run>.json"`
       prints `API requests: 0`, and the record's qualification is
       `{"qualifying": true, "reasons": []}`.
-- [ ] For each of the four runs, `find "$COPIES/<run>" -perm -u+w`
+- [x] For each of the four runs, `find "$COPIES/<run>" -perm -u+w`
       prints nothing.
+- [x] The script passes `bash -n` under `/bin/bash` 3.2, and ShellCheck
+      0.11.0 and `shfmt -i 2 -ci -sr -d` with no finding.
 
 #### Manual Verification
 
-- [ ] The rehearsal above passed every branch before the real
+- [x] The rehearsal above passed every branch before the real
       `gather_evidence`.
-- [ ] `~/.local/share/accelerator/ci-copies/` is unchanged: its
+- [x] `~/.local/share/accelerator/ci-copies/` is unchanged: its
       `SHA256SUMS` digest is still the one above, and its modes are
       still read-only.
+
+`gather_evidence` ran on 2026-12-22 with a placeholder `ARCHIVE`, which
+this step never reads. No second disk was mounted. Phase 3 must set
+`ARCHIVE` to a directory on another disk before `seal`, which now
+refuses an `$ARCHIVE` it cannot make or write.
 
 ---
 
@@ -923,7 +956,7 @@ save_pull_request() {
 
 save_contending_jobs() {
   local id=$1 attempt=$2
-  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
+  is_attempt "$id" "$attempt" || refuse "$id/$attempt is not an attempt"
   save_pages "jobs of $id/$attempt" \
     "$REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
     "$COPIES/contending-runs/$id/attempt-$attempt/jobs.json" \
@@ -931,7 +964,7 @@ save_contending_jobs() {
 }
 
 save_listing() {
-  local name=$1 scope=$2 from=$3 to=$4 path
+  local name=$1 scope=$2 from=$3 to=$4 prefix path
   is_slice_name "$name" || refuse "$name is not a slice name; use lower-case words joined by hyphens"
   is_date "$from" || refuse "$from is not a date"
   is_date "$to" || refuse "$to is not a date"
@@ -940,10 +973,21 @@ save_listing() {
     "$READ_LOG" > /dev/null ||
     refuse "a listing named $name was already read; if its file is missing, run copy_saved_answer listings/$name.json, else give the slice a new name"
   case $scope in
-    all) path=$REPOSITORY/actions/runs ;;
-    main.yml | runtime-pin-guard.yml) path=$REPOSITORY/actions/workflows/$scope/runs ;;
+    all)
+      prefix=all-runs
+      path=$REPOSITORY/actions/runs
+      ;;
+    main.yml)
+      prefix=main-runs
+      path=$REPOSITORY/actions/workflows/$scope/runs
+      ;;
+    runtime-pin-guard.yml)
+      prefix=runtime-pin-guard-runs
+      path=$REPOSITORY/actions/workflows/$scope/runs
+      ;;
     *) refuse "unknown listing scope $scope" ;;
   esac
+  [[ $name == "$prefix"-* ]] || refuse "a $scope slice is named $prefix-<k>, not $name"
   path="$path?created=$from..$to&per_page=100"
   save_pages "listing $name $path" "$path" "$COPIES/listings/$name.json" \
     'type == "array" and all(.[]; has("workflow_runs") and .total_count <= 1000)' 10
@@ -951,7 +995,7 @@ save_listing() {
 
 fetch_run() {
   local id=$1 attempt=$2 target=$COPIES/$1/attempt-$2
-  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
+  is_attempt "$id" "$attempt" || refuse "$id/$attempt is not an attempt"
   ! is_evidence_run "$id" || refuse "$id is an evidence run; it is never read online"
   is_listed_run "$id" ||
     refuse "$id is in no main-runs or runtime-pin-guard-runs slice; only those runs are fetched"
@@ -964,7 +1008,7 @@ fetch_run() {
 copy_fetched_run() {
   local id=$1 attempt=$2 target=$COPIES/$1/attempt-$2
   local staging=$COPIES/$1/attempt-$2.staging
-  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
+  is_attempt "$id" "$attempt" || refuse "$id/$attempt is not an attempt"
   ! is_evidence_run "$id" || refuse "$id is an evidence run; its copy is never replaced"
   has_succeeded_fetch "$id/$attempt" ||
     refuse "$id/$attempt has no succeeded fetch in $READ_LOG; run fetch_run"
@@ -977,6 +1021,7 @@ copy_fetched_run() {
 }
 
 reopen() {
+  local directory
   chmod u+w "$COPIES" "$COPIES/reads" "$READ_LOG"
   [[ ! -e $BASELINE/SHA256SUMS ]] || chmod u+w "$BASELINE/SHA256SUMS"
   for directory in listings pull-requests contending-runs; do
@@ -1005,6 +1050,8 @@ reopen_run() {
 
 seal() {
   local directory leftover
+  mkdir -p "$ARCHIVE" || refuse "$ARCHIVE cannot be made; nothing was sealed"
+  [[ -w $ARCHIVE ]] || refuse "$ARCHIVE is not writable; nothing was sealed"
   shopt -s nullglob
   for directory in "$COPIES"/pull-requests/*/; do
     [[ -e $directory/pull.json && -e $directory/commits.json ]] ||
@@ -1017,7 +1064,6 @@ seal() {
   chmod -R a-w "$COPIES"
   chmod a-w "$BASELINE/SHA256SUMS"
   [[ -z $(find "$COPIES" -perm -u+w -print) ]] || refuse "$COPIES is not read-only"
-  mkdir -p "$ARCHIVE"
   tar -cpf "$ARCHIVE/pp-1014-baseline-$(date -u +%Y%m%dT%H%M%SZ).tar" \
     -C "$(dirname "$BASELINE")" "$(basename "$BASELINE")"
 }
@@ -1026,7 +1072,8 @@ case ${1:-} in
   gather_evidence | save_listing | save_pull_request | save_contending_jobs | \
     fetch_run | copy_fetched_run | copy_saved_answer | reopen | reopen_run | \
     carry_read_log | seal | requests_in_the_last_hour)
-    "$@" ;;
+    "$@"
+    ;;
   *) refuse "unknown step ${1:-}; name an operator step" ;;
 esac
 ```
@@ -2772,6 +2819,10 @@ one.
 - **Cost**: their jobs awaiting approval appear as not run with
   `AWAITED_APPROVAL`. Regeneration needs these exact copies, not a later
   fetch.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `readonly EVIDENCE_SUMS_DIGEST=ddf30127ccb0fec93a89487ff2e2381ac4313ec2c47a8c1f0b7258c62c300a45`
+- **Pinned by**: the Phase 2 rehearsal's "gather_evidence with a changed
+  SHA256SUMS digest refuses and leaves no copies root"
 
 ### D4: One read-only copies root outside the workspace
 
@@ -2937,6 +2988,9 @@ one.
   leading to an ad hoc `chmod` over the evidence.
 - **Cost**: the script lives outside the repository and is not under
   test. The generator's checks over what it saved are.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `set -o noclobber`
+- **Pinned by**: the Phase 2 rehearsal, 120 checks
 
 ### D16: The read log lives in the copies root, in `ApiRead` form
 
@@ -2949,6 +3003,10 @@ one.
   `UnrecordedApiReadError` refuses any difference.
 - **Cost**: the root holds one file that is appended to until it is
   sealed.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `export READ_LOG=$COPIES/reads/api-reads.jsonl`
+- **Pinned by**: the Phase 2 rehearsal's "every read-log line has a
+  count and its source"
 
 ### D17: A listing is saved in dated slices, whose scope and dates are read from the log
 
@@ -3033,6 +3091,10 @@ one.
 - **Cost**: the operator keeps other `gh` sessions, agents and harness
   runs off the token during reads. A fallback that still pushes an hour
   past 1,000 is a `stop`.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `echo "$((used_after > expected ? used_after : expected))"`
+- **Pinned by**: the Phase 2 rehearsal's three "counted by rate-limit"
+  checks
 
 ### D23: A scheduled run fetched before a later one was found is left out as `superseded-scheduled-run`
 
@@ -3117,3 +3179,85 @@ one.
   - `meta/work/PP-1027-record-the-ci-baseline-inventory.md` — `PP-1029's requirements now say so.`
 - **Pinned by**: Phase 1's manual check that the PP-1027 text reads
   consistently
+
+### D28: Tie each listing slice's name to its scope
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave slice names free, as the plan's script did.
+- **Why**: `is_listed_run` finds the runs `fetch_run` may read by the
+  `main-runs-` and `runtime-pin-guard-runs-` globs. A `main.yml` slice
+  saved under another prefix would hide its runs from `fetch_run`, and
+  an `all` slice under one of those prefixes would let `fetch_run` read
+  a run of any workflow. Accepted from review pass 6.
+- **Cost**: a slice's name must start with its scope's prefix.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `[[ $name == "$prefix"-* ]] || refuse`
+- **Pinned by**: the Phase 2 rehearsal's "save_listing with a slice name
+  of another scope's prefix is refused"
+
+### D29: Log an interrupted read before stopping
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let `INT` or `TERM` end the script mid-read, as the
+  plan's script did.
+- **Why**: a read the log does not hold breaks the budget and the
+  generator's one-read-per-file rule, and cannot be repeated once it has
+  succeeded. Trapping the signals around the read lets the read finish
+  being logged, then refuses before its save, naming
+  `copy_saved_answer` and `copy_fetched_run`. Accepted from review
+  pass 6.
+- **Cost**: an interrupt waits for the running command to end before the
+  script stops.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `trap 'interrupted=yes' INT TERM`
+- **Pinned by**: the Phase 2 rehearsal's "a read interrupted by TERM is
+  still logged, then refused before its save"
+
+### D30: `seal` checks the archive directory before it seals anything
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: make the archive directory after sealing, as the
+  plan's script did.
+- **Why**: once the root and `SHA256SUMS` are read-only, a `seal` that
+  then fails on its archive cannot be re-run without `reopen`. Accepted
+  from review pass 6.
+- **Cost**: none.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `mkdir -p "$ARCHIVE" || refuse`
+- **Pinned by**: the Phase 2 rehearsal's "seal with an archive that
+  cannot be made is refused before sealing"
+
+### D31: Rehearse the script under macOS's bash 3.2, with stubs that cannot reach GitHub, and keep the rehearsal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rehearse by hand under the `bash` on `PATH`; discard
+  the rehearsal once it passes.
+- **Why**: the script must stay safe under bash 3.2, so it is rehearsed
+  there as well as under the `bash` on `PATH`. The rehearsal refuses to
+  start unless `gh` and `mise` resolve to its stubs, and sets `GH_TOKEN`
+  and `GH_HOST` to values that cannot reach GitHub, so no rehearsal can
+  spend a request. It is kept beside the script, so a window reset, or
+  any change to the script, can be rehearsed again.
+- **Cost**: the rehearsal lives outside the repository and is archived
+  with the baseline directory.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/scratch/rehearsal/rehearse.sh` (outside the repository) —
+  `[[ $(command -v gh) == "$HERE/bin/gh" ]]`
+- **Pinned by**: its own 120 checks
+
+### D32: The script avoids `A && B || C`, so ShellCheck passes with no notes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the plan's chains and accept ShellCheck's
+  SC2015 notes.
+- **Why**: a chain whose middle command fails runs its `||` branch for
+  the wrong reason. `is_attempt` names the run-and-attempt test, and
+  the outcome is set by an `if`.
+- **Cost**: none.
+- **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
+  `is_attempt() { is_id "$1" && is_id "$2"; }`
+- **Pinned by**: ShellCheck 0.11.0 over the script
