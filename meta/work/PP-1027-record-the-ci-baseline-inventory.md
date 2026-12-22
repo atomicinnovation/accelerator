@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-22T21:05:00+00:00"
+last_updated: "2026-12-22T21:23:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -311,24 +311,34 @@ What makes the inventory possible now:
       60-minute window holds more than 1,000 requests,
       counting each read in full towards every window its start-to-end
       span overlaps.
-- [ ] The change touches only the two inventory files and the operator's
-      recorded choices under `meta/measurements/`; this work item and its
-      plan and reviews; `tasks/shared/baseline_inventory/`; the rename of
-      `_cpu_reason` in `tasks/shared/ci_timing/qualification.py`;
-      `tasks/README.md`; PP-1051's fixture under
-      `tests/unit/tasks/fixtures/baseline-inventory/`; the tests under
-      `tests/unit/tasks/shared/baseline_inventory/`; the per-leaf test
-      files under `meta/measurements/`;
-      `tasks/shared/ci_timing/baseline_inventory.py` and its tests and
-      example fixture under `tests/unit/tasks/shared/ci_timing/` and
-      `tests/unit/tasks/fixtures/ci-timing/`; the `baseline-inventory`
-      task's help in `tasks/measure.py` and `tests/unit/tasks/test_measure.py`;
-      `UnwritableBaselineInventoryError` in
-      `tasks/shared/ci_timing/errors.py`; `.gitattributes`, which keeps the
-      inventory files' bytes; PP-1049's test builders under
-      `tests/unit/tasks/shared/baseline_coverage/`; the merge of `main`;
-      and PP-1029's work item; the updates Dependencies asks of other items are
-      made in those items; and `mise run` exits 0.
+- [x] Judged against `main`, the change touches only these:
+  - the inventory file, its per-leaf test files, the index and the
+    operator's recorded choices under `meta/measurements/`;
+  - this work item, its research, plan, reviews and the plan's
+    validation, and PP-1029's work item;
+  - `tasks/shared/baseline_inventory/`;
+  - the rename of `_cpu_reason` to `macos_cpu_reason` in
+    `tasks/shared/ci_timing/qualification.py`, and its test in
+    `tests/unit/tasks/shared/ci_timing/test_qualification.py`;
+  - `tasks/shared/ci_timing/baseline_inventory.py`, its tests under
+    `tests/unit/tasks/shared/ci_timing/` and its example fixture under
+    `tests/unit/tasks/fixtures/ci-timing/`;
+  - `UnwritableBaselineInventoryError` in
+    `tasks/shared/ci_timing/errors.py`;
+  - the `baseline-inventory` task's help in `tasks/measure.py`;
+  - `tasks/README.md`, and the tests of its prose in
+    `tests/unit/tasks/test_measure.py`;
+  - PP-1051's fixture under `tests/unit/tasks/fixtures/baseline-inventory/`
+    and the tests under `tests/unit/tasks/shared/baseline_inventory/`;
+  - PP-1049's test builders and task test under
+    `tests/unit/tasks/shared/baseline_coverage/`;
+  - `.gitattributes`, which keeps the inventory files' bytes;
+  - `.accelerator/state/integrations/linear/last-sync.json`, the sync
+    state that syncing this item and PP-1029 writes;
+  - the merges of `main`.
+
+  The updates Dependencies asks of other items are made in those items.
+- [ ] `mise run` exits 0.
 
 ## Open Questions
 

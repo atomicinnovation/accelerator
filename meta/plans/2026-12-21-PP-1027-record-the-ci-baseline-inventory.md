@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T20:21:32+00:00"
+last_updated: "2026-12-22T21:23:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1758,10 +1758,15 @@ the four remedy kinds a refusal ends with.
 
 #### Manual Verification
 
-- [ ] A hand-written v2 document is no harder to edit than v1, and each
-      new refusal's message names what to correct.
-- [ ] In a Markdown preview, the fixture index shows the unmerged
-      marker, the read spans, and the contending run's overlap.
+- [x] A hand-written v2 document is no harder to edit than v1, and each
+      new refusal's message names what to correct. Checked at
+      validation: the real choices were written by hand in v2, and every
+      refusal names its remedy kind and the field or file to correct.
+- [x] In a Markdown preview, the fixture index shows the unmerged
+      marker, the read spans, and the contending run's overlap. Checked
+      at validation: PP-1033's row reads "not merged by the cut-off",
+      each API read has its start and end, and `106/1` is overlapped by
+      `900/1 (probe)`.
 
 ---
 
@@ -2750,18 +2755,21 @@ script's output rather than the rehearsal's.
 
 #### Manual Verification
 
-- [ ] Walk every PP-1027 acceptance criterion against the committed
-      index, ticking each one. Every criterion but the last holds and
-      is ticked. The last is not: the stack also touches
-      `tests/unit/tasks/test_measure.py`,
-      `tests/unit/tasks/shared/ci_timing/test_qualification.py`, the
-      research document and
-      `.accelerator/state/integrations/linear/last-sync.json`, which its
-      list does not name.
+- [x] Walk every PP-1027 acceptance criterion against the committed
+      index, ticking each one. Every criterion holds and is ticked but
+      `mise run` exits 0, which waits on the fix of two `docs-site/`
+      advisories outside this item. The change-set criterion is
+      restated to the decided scope and split from `mise run` (D74).
 - [x] Each `main` run in the set states whether it contains PP-1033's
       merge.
-- [ ] A fresh clone of the commit, given `$COPIES` and no network,
-      regenerates both files byte for byte.
+- [x] A fresh clone of the commit, given `$COPIES` and no network,
+      regenerates both files byte for byte. Checked at validation in a
+      throwaway jj workspace at the stack's tip, in format 2: with the
+      inventory file, the index and the 24 test files deleted, every
+      HTTP proxy pointed at a closed port and a dummy `GH_TOKEN`, the
+      task rewrote all 26 files from the sealed root, printed
+      `API requests: 0`, and `diff -r` against the committed
+      `meta/measurements/` found no difference.
 
 The recording ran on 2026-12-22. The set is 16 attempts: the 5 `main`
 attempts `50686327383/1`, `50708091811/1`, `50710528049/1`,
@@ -3603,7 +3611,10 @@ alike. Commit: "Record the baseline inventory's size in format 2".
       `docs:audit:check`, which fails on two npm advisories published
       that day against `docs-site/` (GHSA-42h4-gpjh-8xhf in `domutils`
       and GHSA-mc5p-3gj7-h877 in `es-toolkit`), untouched by this phase.
-      The bare `mise run` passed on the merge of step 1.
+      The bare `mise run` passed on the merge of step 1. At validation,
+      every other task of the bare `mise run`, run in one invocation,
+      exits 0, and `docs:audit:check` fails on those two advisories
+      alone. This is re-verified once their fix has merged.
 
 #### Manual Verification
 
@@ -5099,3 +5110,22 @@ one.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
   `def _decoded(field: str, *, refuse: Callable[[str], Exception]) -> str:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestALeafsTestFileName::test_a_refusal_names_the_canonical_form`
+
+### D74: State the work item's change-set criterion as the decided scope, and its `mise run` on its own
+
+- **Decided in**: validation
+- **Status**: active
+- **Alternatives**: leave the criterion as written, unticked, with its
+  exceptions named in Phase 7's walk
+- **Why**: the criterion named the code the plan changes, but the stack
+  also carries the test of `macos_cpu_reason`, the tests of
+  `tasks/README.md`'s prose in `test_measure.py`, the research document,
+  the plan's validation and the Linear sync state that syncing PP-1027
+  and PP-1029 writes, as every merged pull request of PP-1014 has. Those
+  are decided scope, not drift, so the criterion names each of them, as
+  PP-1051's D65 did, and is judged against `main`. Its closing clause,
+  that `mise run` exits 0, is a criterion of its own, so the scope can be
+  ticked while the bare task waits on a fix outside this item.
+- **Cost**: none.
+- **Enforced at**: PP-1027's Acceptance Criteria
+- **Pinned by**: `jj diff --name-only --from 'trunk()' --to @`
