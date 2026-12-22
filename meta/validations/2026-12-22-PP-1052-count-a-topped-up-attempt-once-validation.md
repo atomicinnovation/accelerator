@@ -6,10 +6,10 @@ date: "2026-12-22T02:04:25+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-22-PP-1052-count-a-topped-up-attempt-once"
 tags: ["build-system", "ci", "experiments", "jj"]
-last_updated: "2026-12-22T02:04:25+00:00"
+last_updated: "2026-12-22T09:38:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,8 +22,8 @@ schema_version: 1
 (`kkwxulms`)
 ✓ Phase 2: Identify an Attempt by Its Branch on Origin - Fully implemented
 (`ywmtypok`)
-⚠️ The full local CI mirror is green except for `docs:audit:check`, which
-fails only on an advisory unrelated to this change (see below)
+✓ The full local CI mirror exits 0 after PP-1053's docs audit fix
+merged into the stack
 
 ### Automated Verification Results
 
@@ -47,9 +47,12 @@ invocation (`build:frontend`, `build:server:dev`, `format:fix`,
 `public-api:check`, `notices:check`, `docs:build`, `docs:generate:check`,
 `test`, separated by `:::`): exit 0. No known-flaky test failed, and the
 working copy was unchanged afterwards (no visualiser fixture drift).
-✗ `docs:audit:check`: fails only on the parse5 advisory
-GHSA-wp8c-jm64-5g84 (high), which PP-1053 fixes in a separate pull
-request. `docs-site/` is untouched by this change.
+✓ The bare `mise run`, after `main@origin` with PP-1053's parse5 fix
+(PR #323) was merged into the stack: exit 0 end to end, including
+`docs:audit:check`. No known-flaky test failed, and the working copy
+was unchanged afterwards (no visualiser fixture drift). The earlier
+run had failed only at `docs:audit:check`, on the parse5 advisory
+GHSA-wp8c-jm64-5g84.
 ✓ Decision log: `.claude/skills/explore-pr/scripts/decision_log.py`
 reads 7 entries, 7 active, with no problems, and every Enforced at anchor
 now matches exactly one line of its file
@@ -103,11 +106,10 @@ now matches exactly one line of its file
 
 ### Manual Testing Required:
 
-1. Once PP-1053 merges:
-  - [ ] Re-run a bare `mise run` and confirm it exits 0, then tick the
+1. After PP-1053 merged:
+  - [x] Re-run a bare `mise run` and confirm it exits 0, then tick the
         plan's last automated criterion
 
 ### Recommendations:
 
-- Keep the plan's status until the bare `mise run` is re-verified after
-  PP-1053 merges
+- None: every criterion is met, so the plan is marked done

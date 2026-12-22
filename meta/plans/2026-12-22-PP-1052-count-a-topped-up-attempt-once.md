@@ -5,7 +5,7 @@ title: "Count a Topped-Up Attempt Once Implementation Plan"
 date: "2026-12-22T00:21:35+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1052"
 parent: "work-item:PP-1052"
 derived_from: ["codebase-research:2026-12-22-PP-1052-count-a-topped-up-attempt-once"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1015", "work-item:PP-1043"]
 tags: ["build-system", "ci", "experiments", "jj"]
 revision: "b2a4242cc44bf6ccd319db92e080862f0edcb55f"
 repository: "accelerator"
-last_updated: "2026-12-22T00:36:17+00:00"
+last_updated: "2026-12-22T09:38:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -464,11 +464,7 @@ spelling of "on origin" in the adapter is one rule built from `ORIGIN`.
       `mise run test:unit:tasks --filter test_vcs`
 - [x] All task unit tests pass: `mise run test:unit:tasks`
 - [x] Format, lint and types pass: `mise run build-system:check`
-- [ ] The full local CI mirror exits 0: `mise run`
-      (left unticked: every dependency of the default task but
-      `docs:audit:check` exits 0 in one run; `docs:audit:check` fails
-      only on the parse5 advisory GHSA-wp8c-jm64-5g84, fixed in PP-1053;
-      re-verify with a bare `mise run` once PP-1053 merges)
+- [x] The full local CI mirror exits 0: `mise run`
 
 #### Manual Verification:
 
