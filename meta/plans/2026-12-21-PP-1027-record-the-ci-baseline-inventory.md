@@ -3574,7 +3574,7 @@ alike. Commit: "Record the baseline inventory's size in format 2".
 
 #### Automated Verification
 
-- [ ] After step 1, `mise run` exits 0 on the merge with `main`, and
+- [x] After step 1, `mise run` exits 0 on the merge with `main`, and
       `jj log -r 'conflicts() & ::@'` prints nothing.
 - [ ] After step 2, `mise run test:unit:tasks --filter format_1_references`
       passes on format 1, and both tests ran (neither skipped).
@@ -4962,7 +4962,7 @@ one.
 - **Cost**: a merge commit. PP-1049's test builders may need adapting to
   Phases 4–6's builders, while its production code stays unchanged.
 - **Enforced at**: the merge commit "Merge main into PP-1027 after
-  PP-1049 merged" (planned)
+  PP-1049 merged"
 - **Pinned by**: `mise run` on the merge
 
 ### D67: The writer removes, and `--check` refuses, a test file the inventory does not list; the inventory file is written last

@@ -296,7 +296,7 @@ def _holder_lookups(run: SavedRun, job: SavedJob) -> dict[str, bytes]:
     return lookups
 
 
-def _fixture_run(run: SavedRun) -> FixtureRun:
+def fixture_run(run: SavedRun) -> FixtureRun:
     ran = [job for job in run.jobs if job.ran]
     logs = [
         (job, _job_log(run, job, first=ordinal == 0))
@@ -338,7 +338,7 @@ def saved_run(run: SavedRun, root: Path) -> RunAddress:
     address = run.address
     fetch_run_copy(
         address,
-        _fixture_run(run).transport(),
+        fixture_run(run).transport(),
         CopySource(root, writable=True).attempt_directory(
             address.run_id, address.attempt
         ),

@@ -574,18 +574,27 @@ def run_record(
     attempt: int = 1,
     critical_path: RunCriticalPath | None = None,
     qualifying: bool = True,
+    workflow_path: str = WORKFLOW_PATH,
+    event: RunEvent = RunEvent.PULL_REQUEST,
+    head_sha: str = HEAD_SHA,
+    reasons: Sequence[NonQualifyingReason] = (
+        NonQualifyingReason(kind=NonQualifyingKind.RED_RESULT, job=None),
+    ),
 ) -> CiRunRecord:
-    """A run's record holding `jobs`, built for a comparison to read."""
+    """A run's record holding `jobs`, built for a comparison to read.
+
+    A run that does not qualify gives `reasons` as why.
+    """
     at = datetime(2026, 12, 16, 17, 14, 50, tzinfo=UTC)
     return CiRunRecord(
         repository=REPOSITORY,
         run_id=run_id,
         attempt=attempt,
-        workflow_path=WORKFLOW_PATH,
+        workflow_path=workflow_path,
         workflow_commit=MERGE_SHA,
         workflow_commit_source=WorkflowCommitSource.MERGE_COMMIT,
-        head_sha=HEAD_SHA,
-        event=RunEvent.PULL_REQUEST,
+        head_sha=head_sha,
+        event=event,
         created_at=at,
         attempt_started_at=at,
         conclusion=Reported(value=JobConclusion.SUCCESS),
@@ -594,14 +603,7 @@ def run_record(
         else critical_path,
         qualification=Qualification(qualifying=True, reasons=())
         if qualifying
-        else Qualification(
-            qualifying=False,
-            reasons=(
-                NonQualifyingReason(
-                    kind=NonQualifyingKind.RED_RESULT, job=None
-                ),
-            ),
-        ),
+        else Qualification(qualifying=False, reasons=tuple(reasons)),
         signatures=SIGNATURES.source,
         jobs=tuple(jobs),
     )
