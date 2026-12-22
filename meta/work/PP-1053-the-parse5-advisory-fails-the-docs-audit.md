@@ -178,7 +178,7 @@ The fix must:
   resolve.
 - [x] Given the fix is applied, when `mise run docs:check` runs, then it
   exits 0.
-- [ ] Given the site is built from `main` and from the fix, when the two
+- [x] Given the site is built from `main` and from the fix, when the two
   `docs-site/dist/` trees are compared, then both contain the same set of
   `*.html` files; each file's visible text (`<script>` and `<style>`
   contents dropped, each HTML tag replaced by a space, entities decoded,
@@ -188,9 +188,8 @@ The fix must:
   and each block's visible text, measured the same way, is identical; and
   every other difference between the two files, after content-hashed
   asset names are normalised, is listed in the pull request description.
-  Met except the listing: the comparison passes and the differences (table
-  whitespace on the 33 pages holding tables) are recorded for the pull
-  request description, which the PR step owns.
+  The comparison passes, and the differences (table whitespace on the 33
+  pages holding tables) are listed in the pull request description.
 - [x] Given the fix is applied and the site built, when
   `docs-site/dist/reference/skills/github/respond-to-pr/index.html` is
   read, then it exists and holds exactly two fewer Expressive Code blocks
@@ -199,13 +198,13 @@ The fix must:
   order.
 - [x] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
-- [ ] For the `docs:audit:check`, `docs:check` and bare `mise run`
+- [x] For the `docs:audit:check`, `docs:check` and bare `mise run`
   criteria: a failure caused only by an advisory not involving `parse5`,
   `hast-util-from-html` or `hast-util-raw`, or by a lane outside
   `docs-site/` that also fails on `main`, is recorded in the pull request
   description and does not count against this item. No such failure
-  occurred (only a known-flaky test, green on re-run); recording that in
-  the pull request description is owned by the PR step.
+  occurred (only a known-flaky test, green on re-run), and the pull
+  request description records that.
 
 ## Open Questions
 

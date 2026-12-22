@@ -333,7 +333,7 @@ than take it.
   still hold the restored fences, so run `mise run docs:build` again: it
   regenerates them and restores `dist`. Then confirm that
   `find_empty_fences.py` passes.
-- [ ] The pull request description quotes the advisory's patched range
+- [x] The pull request description quotes the advisory's patched range
   (`parse5 >=8.1.1`) beside the installed version. Owned by the PR step.
 - [x] After normalising content-hashed asset names and collapsing
   `>\s+<` to `><`, the only remaining difference is respond-to-pr's two
@@ -407,9 +407,9 @@ pull request description must list.
   npm that writes `docs-site/package-lock.json` with the pinned toolchain
   (PP-1055), since `mise run docs:audit:fix` under npm 10.9.9 would strip
   the `libc` fields again.
-- [ ] Both follow-ups are linked from the pull request description. Owned
+- [x] Both follow-ups are linked from the pull request description. Owned
   by the PR step.
-- [ ] The pull request description lists the table-whitespace markup
+- [x] The pull request description lists the table-whitespace markup
   differences, the two removed empty blocks, and any failure that the work
   item says does not count against it (an unrelated advisory, or a lane
   outside `docs-site/` that also fails on `main`). Owned by the PR step.
