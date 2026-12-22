@@ -390,3 +390,64 @@ def test_a_push_run_of_a_workflow_with_no_prerelease_is_not_a_main_run(
     workflow,
 ):
     assert workflow.main_run_prerelease(RunEvent.PUSH) is None
+
+
+CONDITIONED_WORKFLOW = """\
+on: push
+jobs:
+  release:
+    name: Release
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, macOS]
+    environment:
+      name: production
+    steps:
+      - name: Publish
+        if: success()
+        run: mise run release:publish
+      - run: mise run release:announce
+  approve:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    environment: approvals
+    steps: []
+  plain:
+    steps: []
+"""
+
+
+def test_a_job_keeps_its_condition_runner_environment_and_instances():
+    release, approve, plain = Workflow.parse(CONDITIONED_WORKFLOW).jobs
+
+    assert (
+        release.condition,
+        release.runs_on,
+        release.environment,
+        release.instances,
+    ) == (
+        "github.event_name == 'push'",
+        ("self-hosted", "macOS"),
+        "production",
+        (JobInstance("Release", {}),),
+    )
+    assert (approve.condition, approve.runs_on, approve.environment) == (
+        None,
+        "${{ matrix.os }}",
+        "approvals",
+    )
+    assert approve.instances == (
+        JobInstance("approve (ubuntu-latest)", {"os": "ubuntu-latest"}),
+    )
+    assert (plain.condition, plain.runs_on, plain.environment) == (
+        None,
+        (),
+        None,
+    )
+
+
+def test_a_step_keeps_its_condition():
+    [release, *_] = Workflow.parse(CONDITIONED_WORKFLOW).jobs
+
+    assert [step.condition for step in release.steps] == ["success()", None]

@@ -37,10 +37,13 @@ class WorkflowStep:
     name: str | None
     run: str | None
     uses: str | None
+    condition: str | None
 
     @classmethod
     def from_yaml(cls, step: Mapping[str, Any]) -> Self:
-        return cls(step.get("name"), step.get("run"), step.get("uses"))
+        return cls(
+            step.get("name"), step.get("run"), step.get("uses"), step.get("if")
+        )
 
     @property
     def _invocation(self) -> str:
@@ -156,6 +159,20 @@ def _concurrency_group(job: Mapping[str, Any]) -> str | None:
     return concurrency
 
 
+def _runs_on(job: Mapping[str, Any]) -> str | tuple[str, ...]:
+    runs_on = job.get("runs-on") or ()
+    if isinstance(runs_on, str):
+        return runs_on
+    return tuple(str(label) for label in runs_on)
+
+
+def _environment(job: Mapping[str, Any]) -> str | None:
+    environment = job.get("environment")
+    if isinstance(environment, Mapping):
+        return environment.get("name")
+    return environment
+
+
 @dataclass(frozen=True, slots=True)
 class WorkflowJob:
     key: str
@@ -164,13 +181,16 @@ class WorkflowJob:
     steps: tuple[WorkflowStep, ...]
     needs: tuple[str, ...]
     concurrency_group: str | None
+    instances: tuple[JobInstance, ...]
+    runs_on: str | tuple[str, ...]
+    condition: str | None
+    environment: str | None
 
     @classmethod
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
         display_name = str(job.get("name") or key)
-        instance_names = frozenset(
-            instance.name for instance in job_instances(key, job)
-        )
+        instances = job_instances(key, job)
+        instance_names = frozenset(instance.name for instance in instances)
         return cls(
             key=key,
             listed_names=instance_names | {display_name},
@@ -180,6 +200,10 @@ class WorkflowJob:
             ),
             needs=_needs(job),
             concurrency_group=_concurrency_group(job),
+            instances=instances,
+            runs_on=_runs_on(job),
+            condition=job.get("if"),
+            environment=_environment(job),
         )
 
     def map_steps(

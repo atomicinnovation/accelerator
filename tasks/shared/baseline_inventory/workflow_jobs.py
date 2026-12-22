@@ -3,8 +3,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-import yaml
-
 from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
 from tasks.shared.ci_timing.reading import operating_system_of
 from tasks.shared.ci_timing.record import NotReported, OperatingSystem
@@ -13,7 +11,6 @@ from tasks.shared.ci_timing.workflow import (
     Workflow,
     WorkflowJob,
     WorkflowStep,
-    job_instances,
 )
 
 _MATRIX_OS = re.compile(r"^\$\{\{\s*matrix\.os\s*\}\}$")
@@ -68,48 +65,26 @@ class WorkflowJobSpec:
         return tuple(str(label) for label in self.runs_on)
 
 
-def _environment(job: Mapping[str, Any]) -> str | None:
-    environment = job.get("environment")
-    if isinstance(environment, Mapping):
-        return environment.get("name")
-    return environment
-
-
-def _step_spec(
-    step: Mapping[str, Any], parsed: WorkflowStep
-) -> WorkflowStepSpec:
+def _step_spec(step: WorkflowStep) -> WorkflowStepSpec:
     return WorkflowStepSpec(
-        display_name=parsed.display_name,
-        condition=step.get("if"),
-        command=parsed.command,
+        display_name=step.display_name,
+        condition=step.condition,
+        command=step.command,
     )
 
 
-def _job_spec(
-    key: str, job: Mapping[str, Any], parsed: WorkflowJob
-) -> WorkflowJobSpec:
+def _job_spec(job: WorkflowJob) -> WorkflowJobSpec:
     return WorkflowJobSpec(
-        key=key,
-        listed_names=parsed.listed_names,
-        instances=job_instances(key, job),
-        runs_on=job.get("runs-on") or (),
-        condition=job.get("if"),
-        needs=parsed.needs,
-        environment=_environment(job),
-        steps=tuple(
-            _step_spec(step, parsed_step)
-            for step, parsed_step in zip(
-                job.get("steps") or (), parsed.steps, strict=True
-            )
-        ),
+        key=job.key,
+        listed_names=job.listed_names,
+        instances=job.instances,
+        runs_on=job.runs_on,
+        condition=job.condition,
+        needs=job.needs,
+        environment=job.environment,
+        steps=tuple(_step_spec(step) for step in job.steps),
     )
 
 
 def workflow_jobs(text: str) -> tuple[WorkflowJobSpec, ...]:
-    jobs = (yaml.safe_load(text).get("jobs") or {}).items()
-    return tuple(
-        _job_spec(key, job, parsed)
-        for (key, job), parsed in zip(
-            jobs, Workflow.parse(text).jobs, strict=True
-        )
-    )
+    return tuple(_job_spec(job) for job in Workflow.parse(text).jobs)
