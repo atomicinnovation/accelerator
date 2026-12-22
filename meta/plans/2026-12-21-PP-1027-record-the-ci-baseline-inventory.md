@@ -2821,21 +2821,22 @@ The phase lands in five commits, each leaving `mise run` green:
 
 ### Size
 
-Measured over the committed format 1 inventory by re-serialising its
-`tests` per leaf as format 2 does (`indent=2`, one trailing newline):
+Estimated before the change by re-serialising format 1's `tests` per
+leaf as format 2 does, then measured over the committed format 2 files
+with `wc -c`:
 
-| | Bytes |
-|---|---|
-| Format 1, `PP-1014-baseline-inventory.json` | 23,498,606 |
-| Format 2, the inventory file (estimate) | about 91,000 |
-| Format 2, the 24 test files together (estimate) | about 5,673,000 |
-| Format 2, in all (estimate) | about 5,764,000, 24.5% of format 1 |
-| Largest test file, `test:unit:tasks` (estimate) | about 2,295,000 |
-| Next, `test:unit:cli` (estimate) | about 1,989,000 |
+| | Estimate | Measured bytes |
+|---|---|---|
+| Format 1, `PP-1014-baseline-inventory.json` | | 23,498,606 |
+| Format 2, the inventory file | about 91,000 | 91,718 |
+| Format 2, the 24 test files together | about 5,673,000 | 5,664,394 |
+| Format 2, in all | about 5,764,000 | 5,756,112, 24.5% of format 1 |
+| Largest test file, `test%3Aunit%3Atasks.json` | about 2,295,000 | 2,295,474 |
+| Next, `test%3Aunit%3Acli.json` | about 1,989,000 | 1,988,996 |
 
 The test names alone are 2,432,100 bytes of JSON strings, so no layout
-of these facts goes far below 2.5 MB. Implementation replaces each
-estimate with the measured size.
+of these facts goes far below 2.5 MB. The measured total is 0.14% under
+the estimate.
 
 ### The format and the file layout
 
@@ -3597,6 +3598,12 @@ alike. Commit: "Record the baseline inventory's size in format 2".
 - [x] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
       exits 0.
 - [ ] `mise run build-system:check` and `mise run` exit 0.
+      On 2026-12-22 `build-system:check` exits 0, and every task of the
+      bare `mise run` exits 0 at each of steps 2 to 4 but
+      `docs:audit:check`, which fails on two npm advisories published
+      that day against `docs-site/` (GHSA-42h4-gpjh-8xhf in `domutils`
+      and GHSA-mc5p-3gj7-h877 in `es-toolkit`), untouched by this phase.
+      The bare `mise run` passed on the merge of step 1.
 
 #### Manual Verification
 
@@ -3607,7 +3614,7 @@ alike. Commit: "Record the baseline inventory's size in format 2".
       is not, find why before committing.
 - [x] The work item names the files and format as committed, and its
       size sentence holds the measured bytes.
-- [ ] `jj diff --stat -r @-` for step 4 shows no change under
+- [x] `jj diff --stat -r @-` for step 4 shows no change under
       `tasks/shared/baseline_coverage/` and none to the choices file.
 
 ---
@@ -4889,12 +4896,12 @@ one.
   `file` and its `digest`, so a reader with no Python can find and
   check it, and the inventory file's bytes pin every test file's
   content.
-- **Cost**: the inventory is now 26 files, counting the index. Estimated
-  at about 5,764,000 bytes in all against format 1's 23,498,606, it
-  still has one file, `test%3Aunit%3Atasks.json` at about 2,295,000
-  bytes, over jj's 2 MiB `snapshot.max-new-file-size`. So D60's
-  per-command flag is still needed when it is snapshotted anew.
-  Implementation records the measured sizes here.
+- **Cost**: the inventory is now 26 files, counting the index. Measured
+  at 5,756,112 bytes in all against format 1's 23,498,606 (the
+  inventory file 91,718 and the 24 test files 5,664,394), it still has
+  one file, `test%3Aunit%3Atasks.json` at 2,295,474 bytes, over jj's
+  2 MiB `snapshot.max-new-file-size`. So D60's per-command flag is still
+  needed when it is snapshotted anew.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
   `class LeafTestFile(RecordModel):`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheStoredInventory`
