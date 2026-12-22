@@ -672,6 +672,15 @@ def _refuse_repeated_lanes(inventory: BaselineInventory) -> None:
         )
 
 
+def _refuse_split_tests(inventory: BaselineInventory) -> None:
+    repeated = _repeated((test.leaf, test.test) for test in inventory.tests)
+    if repeated:
+        leaf, test = repeated[0]
+        raise _does_not_sum(
+            f"test {test.name!r} of {leaf} is listed more than once"
+        )
+
+
 def _refuse_references_outside_their_test(test: BaselineTest) -> None:
     for sourced in test.references:
         reference = sourced.reference
@@ -722,6 +731,7 @@ def _refuse_miscounted_lanes(inventory: BaselineInventory) -> None:
 
 def _refuse_references_that_do_not_sum(inventory: BaselineInventory) -> None:
     _refuse_repeated_lanes(inventory)
+    _refuse_split_tests(inventory)
     for test in inventory.tests:
         _refuse_references_outside_their_test(test)
     _refuse_references_outside_their_lane(inventory)

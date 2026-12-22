@@ -1052,6 +1052,27 @@ class TestTheInventorysInvariants:
     def test_a_lane_count_beyond_its_references_is_refused(self):
         _refused(_with_lane(1, baseline_count=3), ReferencesDoNotSumError)
 
+    def test_a_lane_count_short_of_its_references_is_refused(self):
+        _refused(_with_lane(1, baseline_count=1), ReferencesDoNotSumError)
+
+    def test_a_test_split_across_entries_is_refused(self):
+        example = example_inventory()
+        test = example.tests[1]
+        ubuntu, macos = test.references
+        split = (
+            test.model_copy(
+                update={"oses": (UBUNTU,), "references": (ubuntu,)}
+            ),
+            test.model_copy(update={"oses": (MACOS,), "references": (macos,)}),
+        )
+
+        _refused(
+            example.model_copy(
+                update={"tests": (example.tests[0], *split, *example.tests[2:])}
+            ),
+            ReferencesDoNotSumError,
+        )
+
     def test_a_reference_from_a_run_other_than_its_lanes_source_is_refused(
         self,
     ):
