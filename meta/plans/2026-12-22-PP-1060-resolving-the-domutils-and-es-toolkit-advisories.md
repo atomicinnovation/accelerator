@@ -480,18 +480,18 @@ must list.
 
 #### Automated Verification:
 
-- [ ] The fix still descends from the baseline revision; if not, it is
+- [x] The fix still descends from the baseline revision; if not, it is
   rebased, the baseline rebuilt and the control re-run, the lock
   re-written per Phases 1 and 2, and every Phase 1 and 2 criterion re-run.
-- [ ] `mise run docs:check` exits 0.
-- [ ] The bare `mise run` exits 0 end-to-end. A failure in a lane outside
+- [x] `mise run docs:check` exits 0.
+- [x] The bare `mise run` exits 0 end-to-end. A failure in a lane outside
   `docs-site/` that also fails on `main`, or one caused only by an
   advisory not involving `domutils` or `es-toolkit`, is recorded for the
   pull request description and does not count against this item.
 
 #### Manual Verification:
 
-- [ ] A follow-up work item is captured with
+- [x] A follow-up work item is captured with
   `/accelerator:create-work-item`: remove the `css-select` override
   (restoring the flat `"svgo": "^4.1.0"`), or revisit it, once a released
   `svgo` declares any `css-select` range other than `^6`, triggered by a
@@ -509,11 +509,33 @@ must list.
   re-checked with `npm --prefix docs-site audit --json`, just before
   merging, since the feed is live and has already added one advisory
   since the item was written. Owned by the merge step.
-- [ ] The temporary `docs-advisories-baseline` jj workspace is removed:
+- [x] The temporary `docs-advisories-baseline` jj workspace is removed:
   from this workspace, confirm its `@` is empty
   (`jj log -r docs-advisories-baseline@`), run
   `jj workspace forget docs-advisories-baseline`, then delete
   `/Users/tobyclemson/Code/organisations/atomic/company/accelerator/workspaces/docs-advisories-baseline`.
+
+#### Phase 3 record
+
+- `jj git fetch` left `main@origin` at the baseline revision
+  `ab1bde243c2010f0df032aa54b1d49dd4195cee2`; the fix descends from it,
+  and the scope check lists only `docs-site/package.json`,
+  `docs-site/package-lock.json`, `meta/` and the Linear sync state (D6).
+- The bare `mise run`, after deleting `docs-site/dist`, exited 0
+  end-to-end in 678 s with no re-run: `docs:build` built 120 pages,
+  `docs:generate:check` and `docs:audit:check` passed, so `docs:check`
+  passed within it. No failure needed excusing.
+- Follow-up: PP-1061, "Remove the svgo css-select override once svgo
+  moves to css-select 7".
+- Advisory re-check (`npm --prefix docs-site audit --json`, 2026-12-22):
+  0 critical, 0 high, 8 moderate, 3 low, as after Phase 2; no `domutils`,
+  `css-select` or `es-toolkit` entry. The pre-merge re-check stays with
+  the merge step.
+- Publishers: every `css-select`-chain version was published by GitHub
+  Actions under the `fb55` maintainer; `es-toolkit@1.54.0` by GitHub
+  Actions under `toss-build-bot`, `raon0211` and `toss-public`.
+- The `docs-advisories-baseline` workspace, whose `@` was empty, was
+  forgotten and its directory deleted.
 
 ---
 
@@ -558,6 +580,19 @@ against the rebased `main`). After it merges, ask Dependabot to recreate
 any open `docs-site` lock pull request; each must still resolve `domutils`
 >=4.1.0 and `es-toolkit` >=1.53.1. If Dependabot opens an `es-toolkit`
 security pull request meanwhile, close it in favour of this change.
+
+## References
+
+- Original work item:
+  `meta/work/PP-1060-the-domutils-and-es-toolkit-advisories-fail-the-docs-audit.md`
+- Related codebase research:
+  `meta/research/codebase/2026-12-22-PP-1060-resolving-the-domutils-and-es-toolkit-advisories.md`
+- Prior plan: `meta/plans/2026-12-22-PP-1053-resolving-the-parse5-advisory.md`
+- Audit gate: `tasks/docs.py:42-79`, `tasks/shared/npm_audit.py:38-96`
+- Task wiring: `mise.toml:106-110`, `mise.toml:154-157`, `mise.toml:170-172`
+- Advisories: https://github.com/advisories/GHSA-42h4-gpjh-8xhf,
+  https://github.com/advisories/GHSA-67qx-9g9r-35qr,
+  https://github.com/advisories/GHSA-mc5p-3gj7-h877
 
 ## Decision Log
 
@@ -645,7 +680,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: an override to remember; Dependabot will not prompt for a
   transitive `svgo`, so the follow-up names a periodic
   `npm view svgo dependencies` check.
-- **Enforced at**: the follow-up work item (Phase 3)
+- **Enforced at**:
+  `meta/work/PP-1061-remove-the-svgo-css-select-override-once-svgo-moves-to-css.md`
+  — `# PP-1061: Remove the svgo css-select override`
 - **Pinned by**: n/a
 
 ### D6: Let the scope check pass the branch's Linear sync state
@@ -665,16 +702,3 @@ append-only; a changed decision is a new entry that supersedes the old.
   names.
 - **Enforced at**: n/a (verification only)
 - **Pinned by**: the scope check before each phase commit
-
-## References
-
-- Original work item:
-  `meta/work/PP-1060-the-domutils-and-es-toolkit-advisories-fail-the-docs-audit.md`
-- Related codebase research:
-  `meta/research/codebase/2026-12-22-PP-1060-resolving-the-domutils-and-es-toolkit-advisories.md`
-- Prior plan: `meta/plans/2026-12-22-PP-1053-resolving-the-parse5-advisory.md`
-- Audit gate: `tasks/docs.py:42-79`, `tasks/shared/npm_audit.py:38-96`
-- Task wiring: `mise.toml:106-110`, `mise.toml:154-157`, `mise.toml:170-172`
-- Advisories: https://github.com/advisories/GHSA-42h4-gpjh-8xhf,
-  https://github.com/advisories/GHSA-67qx-9g9r-35qr,
-  https://github.com/advisories/GHSA-mc5p-3gj7-h877
