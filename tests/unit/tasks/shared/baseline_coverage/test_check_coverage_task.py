@@ -20,6 +20,8 @@ from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     UnreadableBaselineInventoryError,
+    read_inventory,
+    write_inventory,
 )
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import OperatingSystem
@@ -415,7 +417,9 @@ class TestCheckCoverageTask:
         root = tmp_path / "repository"
         measurements = root / MEASUREMENTS_RELATIVE
         measurements.mkdir(parents=True)
-        shutil.copy(saved.inventory, measurements / INVENTORY_FILE_NAME)
+        write_inventory(
+            read_inventory(saved.inventory), measurements / INVENTORY_FILE_NAME
+        )
         shutil.copy(saved.ledger, measurements / LEDGER_FILE_NAME)
         monkeypatch.setattr(measure_module, "REPO_ROOT", root)
 

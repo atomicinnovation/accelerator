@@ -1,6 +1,6 @@
 # PP-1014 baseline inventory
 
-Inventory format version 1, index format version 2.
+Inventory format version 2, index format version 2.
 
 Repository: atomicinnovation/accelerator.
 

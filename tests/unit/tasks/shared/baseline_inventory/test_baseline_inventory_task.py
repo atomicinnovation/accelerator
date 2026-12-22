@@ -1,10 +1,9 @@
-import hashlib
 import json
 import shutil
 import tomllib
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 from invoke import Context, Exit
@@ -12,6 +11,8 @@ from invoke.parser import Parser, ParserContext
 
 import tasks.measure as measure_module
 import tasks.shared.baseline_inventory.index_document as index_document_module
+import tasks.shared.baseline_inventory.regeneration as regeneration_module
+import tasks.shared.ci_timing.baseline_inventory as baseline_inventory_module
 from tasks.measure import baseline_inventory as baseline_inventory_task
 from tasks.shared.baseline_inventory import wiring as baseline_inventory_wiring
 from tasks.shared.baseline_inventory.choices import (
@@ -84,14 +85,19 @@ from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     INVENTORY_FORMAT_VERSION,
     BaselineInventory,
+    InventoryDocument,
     LaneKey,
     LaneSource,
+    LeafTestsDocument,
     NotRun,
     NotRunReason,
     Pipeline,
     PipelineVenue,
     ScheduledWorkflowVenue,
+    leaf_file_name,
+    leaf_tests_directory,
     read_inventory,
+    sha256_digest,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import NoSavedCopyError
@@ -145,6 +151,22 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
 )
 
 COMMITTED_INVENTORY = REPO_ROOT / MEASUREMENTS_RELATIVE / INVENTORY_FILE_NAME
+TEST_DIRECTORY = leaf_tests_directory(INVENTORY_FILE_NAME)
+LAYOUT_PROBE_LEAVES = ("test:unit:tasks", "A.b/c", "caf\u00e9 \u00fcber")
+
+
+def _test_files_of(inventory_path: Path) -> list[PurePosixPath]:
+    leaves = {lane.lane.leaf for lane in read_inventory(inventory_path).lanes}
+    return [TEST_DIRECTORY / leaf_file_name(leaf) for leaf in sorted(leaves)]
+
+
+def _written_files(directory: Path) -> list[Path]:
+    test_files = _test_files_of(EXPECTED / INVENTORY_FILE_NAME)
+    return [
+        *(directory / file for file in test_files),
+        directory / INVENTORY_FILE_NAME,
+        directory / INDEX_FILE_NAME,
+    ]
 
 
 class _NoCommits:
@@ -272,10 +294,7 @@ class TestRegeneration:
     ):
         _regenerate(tmp_path)
 
-        for name in (INVENTORY_FILE_NAME, INDEX_FILE_NAME):
-            assert (tmp_path / name).read_bytes() == (
-                EXPECTED / name
-            ).read_bytes(), name
+        assert _files(tmp_path) == _files(EXPECTED)
         assert capsys.readouterr().err == "API requests: 0\n"
         assert transport.requests == []
 
@@ -284,10 +303,46 @@ class TestRegeneration:
     ):
         _regenerate(tmp_path)
 
-        assert capsys.readouterr().out == (
-            f"Wrote {tmp_path / INVENTORY_FILE_NAME}\n"
-            f"Wrote {tmp_path / INDEX_FILE_NAME}\n"
+        assert capsys.readouterr().out == "".join(
+            f"Wrote {path}\n" for path in _written_files(tmp_path)
         )
+
+    def test_strays_are_removed_after_the_inventory_and_before_the_index(
+        self, transport, absent_commits, tmp_path, monkeypatch
+    ):
+        tests = tmp_path / TEST_DIRECTORY
+        tests.mkdir(parents=True)
+        for stray in ("stray.json", "x.json.tmp"):
+            (tests / stray).write_text("stray")
+        (tests / ".DS_Store").write_text("kept")
+        events = []
+        write = baseline_inventory_module.atomic_write_bytes
+        unlink = Path.unlink
+
+        def recorded_write(target: Path, content: bytes) -> None:
+            events.append(("write", target))
+            write(target, content)
+
+        def recorded_unlink(target: Path, missing_ok: bool = False) -> None:
+            events.append(("remove", target))
+            unlink(target, missing_ok=missing_ok)
+
+        for module in (baseline_inventory_module, regeneration_module):
+            monkeypatch.setattr(module, "atomic_write_bytes", recorded_write)
+        monkeypatch.setattr(Path, "unlink", recorded_unlink)
+
+        _regenerate(tmp_path)
+
+        monkeypatch.undo()
+        *test_files, inventory, index = _written_files(tmp_path)
+        assert events == [
+            *(("write", file) for file in test_files),
+            ("write", inventory),
+            ("remove", tests / "stray.json"),
+            ("remove", tests / "x.json.tmp"),
+            ("write", index),
+        ]
+        assert (tests / ".DS_Store").exists()
 
     def test_the_written_inventory_reads_back_as_assembled(
         self, transport, absent_commits, tmp_path
@@ -315,6 +370,25 @@ class TestRegeneration:
         assert isinstance(
             read_inventory(COMMITTED_INVENTORY), BaselineInventory
         )
+
+    @pytest.mark.skipif(
+        not COMMITTED_INVENTORY.exists(),
+        reason="no baseline inventory is committed under meta/measurements/",
+    )
+    def test_the_committed_test_directory_holds_only_listed_files(self):
+        document = InventoryDocument.model_validate_json(
+            COMMITTED_INVENTORY.read_bytes()
+        )
+        directory = COMMITTED_INVENTORY.parent / TEST_DIRECTORY
+
+        listed = [
+            PurePosixPath(entry.file).name for entry in document.test_files
+        ]
+        assert sorted(
+            entry.name
+            for entry in directory.iterdir()
+            if not entry.name.startswith(".")
+        ) == sorted(listed)
 
     def test_the_committed_copies_are_what_the_fixture_runs_save(
         self, tmp_path
@@ -415,8 +489,8 @@ class TestRegeneration:
         )
 
         assert roots == [tmp_path]
-        assert (tmp_path / MEASUREMENTS_RELATIVE / INVENTORY_FILE_NAME).exists()
-        assert (tmp_path / MEASUREMENTS_RELATIVE / INDEX_FILE_NAME).exists()
+        measurements = tmp_path / MEASUREMENTS_RELATIVE
+        assert all(path.exists() for path in _written_files(measurements))
 
     def test_its_flags_are_parsed(self):
         context = ParserContext(
@@ -442,12 +516,8 @@ class TestRegeneration:
         assert parsed.args.check.value is True
 
 
-def _digest(content: bytes) -> str:
-    return f"sha256:{hashlib.sha256(content).hexdigest()}"
-
-
 def _index_format_digest(root: Path) -> str:
-    return _digest(index_format_probe(root).encode())
+    return sha256_digest(index_format_probe(root).encode())
 
 
 class TestTheFormatDigests:
@@ -456,22 +526,36 @@ class TestTheFormatDigests:
         return tomllib.loads(FORMAT_DIGESTS.read_text())
 
     def test_the_format_versions_are_pinned(self):
-        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (1, 2)
+        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (2, 2)
 
     def test_every_merged_format_keeps_its_digest(self, digests):
         assert digests["index"]["1"] == (
             "sha256:d0af31251688f42c990ab2515f7922c1dd6b59ccd8ac2a221a0906cf72163376"
         )
-        assert set(digests["inventory"]) == {"1"}
+        assert digests["inventory"]["1"] == (
+            "sha256:08af988d79d68156e13e2d0347a943572f08eae9e8fe706ff621d9c888c95491"
+        )
+        assert set(digests["inventory"]) == {"1", "2"}
 
-    def test_the_inventory_format_is_its_schemas_digest(self, digests):
-        schema = json.dumps(
-            BaselineInventory.model_json_schema(), sort_keys=True
+    def test_the_inventory_format_is_its_schemas_and_layouts_digest(
+        self, digests
+    ):
+        probe_directory = leaf_tests_directory("probe.json")
+        stored_form = json.dumps(
+            {
+                "inventory": InventoryDocument.model_json_schema(),
+                "leaf tests": LeafTestsDocument.model_json_schema(),
+                "layout": sorted(
+                    str(probe_directory / leaf_file_name(leaf))
+                    for leaf in LAYOUT_PROBE_LEAVES
+                ),
+            },
+            sort_keys=True,
         )
 
-        assert digests["inventory"][str(INVENTORY_FORMAT_VERSION)] == _digest(
-            schema.encode()
-        )
+        assert digests["inventory"][
+            str(INVENTORY_FORMAT_VERSION)
+        ] == sha256_digest(stored_form.encode())
 
     def test_the_index_format_is_its_probes_digest(self, digests, tmp_path):
         pinned = digests["index"].get(str(INDEX_FORMAT_VERSION))
@@ -533,13 +617,20 @@ class TestCheck:
 
         assert _files(EXPECTED) == before
         captured = capsys.readouterr()
-        assert captured.out == (
-            f"Checked {EXPECTED / INVENTORY_FILE_NAME}\n"
-            f"Checked {EXPECTED / INDEX_FILE_NAME}\n"
+        assert captured.out == "".join(
+            f"Checked {path}\n" for path in _written_files(EXPECTED)
         )
         assert captured.err == "API requests: 0\n"
 
-    @pytest.mark.parametrize("name", [INVENTORY_FILE_NAME, INDEX_FILE_NAME])
+    @pytest.mark.parametrize(
+        "name",
+        [
+            INVENTORY_FILE_NAME,
+            str(TEST_DIRECTORY / leaf_file_name("test:unit:tasks")),
+            INDEX_FILE_NAME,
+        ],
+        ids=["the inventory file", "a test file", "the index"],
+    )
     def test_a_file_one_byte_off_is_stale_and_left_as_it_was(
         self, transport, absent_commits, expected, name
     ):
@@ -562,7 +653,8 @@ class TestCheck:
 
         assert (
             f"run mise run measure:baseline-inventory -- --copies {COPIES} "
-            f"--choices {CHOICES} --output {expected} and commit both files"
+            f"--choices {CHOICES} --output {expected} and commit every file "
+            f"it writes"
         ) in str(refusal.message)
 
     def test_a_missing_index_is_stale(
@@ -574,6 +666,36 @@ class TestCheck:
 
         assert str(expected / INDEX_FILE_NAME) in str(refusal.message)
         assert not (expected / INDEX_FILE_NAME).exists()
+
+    def test_a_missing_test_file_is_stale(
+        self, transport, absent_commits, expected
+    ):
+        missing = expected / TEST_DIRECTORY / leaf_file_name("test:unit:tasks")
+        missing.unlink()
+
+        refusal = _refusal_of(StaleBaselineInventoryError, expected, check=True)
+
+        assert f"{missing} is missing" in str(refusal.message)
+
+    @pytest.mark.parametrize("name", ["stray.json", "x.json.tmp"])
+    def test_a_stray_in_the_test_directory_is_stale_and_left(
+        self, transport, absent_commits, expected, name
+    ):
+        stray = expected / TEST_DIRECTORY / name
+        stray.write_text("stray")
+
+        refusal = _refusal_of(StaleBaselineInventoryError, expected, check=True)
+
+        assert str(stray) in str(refusal.message)
+        assert "and commit every file it writes" in str(refusal.message)
+        assert stray.exists()
+
+    def test_a_dotfile_in_the_test_directory_is_ignored(
+        self, transport, absent_commits, expected
+    ):
+        (expected / TEST_DIRECTORY / ".DS_Store").write_text("Finder")
+
+        _regenerate(expected, check=True)
 
 
 class TestAncestryAgainstPresentCommits:

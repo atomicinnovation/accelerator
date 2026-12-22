@@ -1424,6 +1424,22 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_baseline_inventory_stored_form_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "inventory format version 2",
+            "PP-1014-baseline-inventory/tests/",
+            "`<inventory file's stem>/tests/<name>.json`",
+            "`test%3Aunit%3Atasks.json`",
+            "`test_files`",
+            "`sha256:<hex>`",
+            "derived from the lane sources",
+            "an unlisted test file",
+            "keeps its file name and its `<stem>/tests/` directory",
+            "`InventoryDocument` and `LeafTestsDocument`",
+        ):
+            assert required in section, required
+
     def test_the_baseline_inventory_choices_format_is_documented(self):
         section = _measure_prose()
         for required in (

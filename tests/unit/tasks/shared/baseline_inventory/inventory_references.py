@@ -1,7 +1,9 @@
-import hashlib
 from collections.abc import Iterable
 
-from tasks.shared.ci_timing.baseline_inventory import SourcedReference
+from tasks.shared.ci_timing.baseline_inventory import (
+    SourcedReference,
+    sha256_digest,
+)
 
 
 def references_listing(references: Iterable[SourcedReference]) -> str:
@@ -11,5 +13,4 @@ def references_listing(references: Iterable[SourcedReference]) -> str:
 
 
 def references_digest(references: Iterable[SourcedReference]) -> str:
-    listing = references_listing(references).encode()
-    return f"sha256:{hashlib.sha256(listing).hexdigest()}"
+    return sha256_digest(references_listing(references).encode())

@@ -3578,34 +3578,34 @@ alike. Commit: "Record the baseline inventory's size in format 2".
       `jj log -r 'conflicts() & ::@'` prints nothing.
 - [x] After step 2, `mise run test:unit:tasks --filter format_1_references`
       passes on format 1, and both tests ran (neither skipped).
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or baseline_coverage or MeasureNamespaceDocs"`
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or baseline_coverage or MeasureNamespaceDocs"`
       passes after steps 3 and 4. The two format 1 reference pins pass,
       unchanged, over format 2.
-- [ ] The fixture `--check` command exits 0 with `API requests: 0`.
-- [ ] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
+- [x] The fixture `--check` command exits 0 with `API requests: 0`.
+- [x] `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
       exits 0 offline and prints `API requests: 0`.
-- [ ] `cmp "$SCRATCH/coverage-format-1.txt" "$SCRATCH/coverage-format-2.txt"`
+- [x] `cmp "$SCRATCH/coverage-format-1.txt" "$SCRATCH/coverage-format-2.txt"`
       and `cmp "$SCRATCH/coverage-format-1.json" "$SCRATCH/coverage-format-2.json"`
       both exit 0, and the report says `Coverage: holds`.
-- [ ] `diff "$SCRATCH/index-format-1.md" meta/measurements/PP-1014-baseline-inventory.md`
+- [x] `diff "$SCRATCH/index-format-1.md" meta/measurements/PP-1014-baseline-inventory.md`
       shows the header's inventory format version alone.
-- [ ] `jq -r .format_version meta/measurements/PP-1014-baseline-inventory.json`
+- [x] `jq -r .format_version meta/measurements/PP-1014-baseline-inventory.json`
       prints `2`, and `ls meta/measurements/PP-1014-baseline-inventory/tests | wc -l`
       prints the number of leaves `lanes` lists (24).
-- [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` still passes from
+- [x] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` still passes from
       `$COPIES`, and `find "$COPIES" -perm -u+w` prints nothing.
-- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
+- [x] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
       exits 0.
 - [ ] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] Open a test file and the inventory file. Each reads on its own.
+- [x] Open a test file and the inventory file. Each reads on its own.
       A test's leaf, name and OSes appear once, and nothing names a run
       per test.
-- [ ] The measured total is within a few percent of the estimate. If it
+- [x] The measured total is within a few percent of the estimate. If it
       is not, find why before committing.
-- [ ] The work item names the files and format as committed, and its
+- [x] The work item names the files and format as committed, and its
       size sentence holds the measured bytes.
 - [ ] `jj diff --stat -r @-` for step 4 shows no change under
       `tasks/shared/baseline_coverage/` and none to the choices file.
@@ -4407,7 +4407,7 @@ one.
   - `tasks/shared/baseline_inventory/index_document.py` —
     `INDEX_FORMAT_VERSION: Final = 2`
   - `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
-    `2 = "sha256:25009711dace9d2d753f336f29034260dc7768ef22115f6300e9bb6345b204fd"`
+    `2 = "sha256:1a7346aff38f3207d6b73eee76f125db3f9e1e490fd2d0c997a56297c92d70ae"`
   - `tasks/shared/baseline_inventory/copied_runs.py` —
     `def _read_as_named_run(run: AttemptId) -> Iterator[None]:`
 - **Pinned by**:
@@ -4578,7 +4578,7 @@ one.
   branch holds a version 2 that no longer matches the pinned digest.
 - **Enforced at**:
   - `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
-    `2 = "sha256:25009711dace9d2d753f336f29034260dc7768ef22115f6300e9bb6345b204fd"`
+    `2 = "sha256:1a7346aff38f3207d6b73eee76f125db3f9e1e490fd2d0c997a56297c92d70ae"`
   - `tasks/shared/baseline_inventory/index_document.py` —
     `INDEX_FORMAT_VERSION: Final = 2`
 - **Pinned by**:
@@ -4866,7 +4866,7 @@ one.
   PP-1051's and PP-1049's tests change, and four invariant tests, which
   guarded the stored copies, go.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
-  `def references(self) -> tuple[SourcedReference, ...]:` (planned)
+  `def references(self) -> tuple[SourcedReference, ...]:`
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_fixtures_references_are_its_format_1_references`
   - `tests/unit/tasks/shared/baseline_inventory/test_format_1_references.py::test_the_committed_inventorys_references_are_its_format_1_references`
@@ -4896,9 +4896,8 @@ one.
   per-command flag is still needed when it is snapshotted anew.
   Implementation records the measured sizes here.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
-  `class LeafTestFile(RecordModel):` (planned)
+  `class LeafTestFile(RecordModel):`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheStoredInventory`
-  (planned)
 
 ### D64: A leaf's file name keeps `[a-z0-9-]` and percent-encodes every other byte
 
@@ -4942,8 +4941,8 @@ one.
 - **Cost**: an inventory written by an older checkout must be
   regenerated, not read.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
-  `format_version: Literal[2] = INVENTORY_FORMAT_VERSION` (planned)
-- **Pinned by** (planned):
+  `format_version: Literal[2] = INVENTORY_FORMAT_VERSION`
+- **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheStoredInventory`,
     the "an earlier version" refusal and the `format_version` test
   - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_every_merged_format_keeps_its_digest`
@@ -4981,12 +4980,12 @@ one.
   test files, so a write cut short leaves digests that refuse the
   half-written files.
 - **Cost**: writing an inventory deletes files in its test directory.
-- **Enforced at** (planned):
+- **Enforced at**:
   - `tasks/shared/ci_timing/baseline_inventory.py` —
     `def write_inventory(` and `def stray_test_files(`
   - `tasks/shared/baseline_inventory/regeneration.py` —
     `def check_inventory_files(`
-- **Pinned by** (planned):
+- **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheStoredInventory`
     (the recording fake of the writing order)
   - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration`
@@ -5003,7 +5002,7 @@ one.
   index differs from its format 1 rendering in that one line.
 - **Cost**: as D46.
 - **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
-  `[index]` `2` (planned)
+  `2 = "sha256:1a7346aff38f3207d6b73eee76f125db3f9e1e490fd2d0c997a56297c92d70ae"`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
 
 ### D69: Capture PP-1049's format 1 answers in the session's scratch directory
@@ -5024,3 +5023,72 @@ one.
   format.
 - **Enforced at**: nothing in the repository; the capture commands
 - **Pinned by**: nothing
+
+### D70: The generator writes the texts it derived once, through `write_inventory_texts`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: have the generator call `write_inventory`, as the
+  plan says, which derives the inventory's texts a second time.
+- **Why**: `InventoryFiles` holds the texts once, and `--check` compares
+  those same bytes. `write_inventory_texts` writes given texts in
+  `in_writing_order` and removes the strays, so `write_inventory` and the
+  generator share one writer and one writing order without deriving the
+  texts twice.
+- **Cost**: one more public function in the model module.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/baseline_inventory.py` —
+    `def write_inventory_texts(texts: InventoryTexts, inventory_path: Path) -> None:`
+  - `tasks/shared/baseline_inventory/regeneration.py` —
+    `write_inventory_texts(files.stored, directory / INVENTORY_FILE_NAME)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_strays_are_removed_after_the_inventory_and_before_the_index`
+
+### D71: The writer builds the inventory document without validating it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: validate the document as it is written, which would
+  refuse a test on a leaf no lane lists at the write rather than the
+  read.
+- **Why**: the plan has `_refused`'s second leg write a broken inventory
+  and read it back, so the reader's refusal is what is tested. Every
+  inventory the generator writes has passed `BaselineInventory`'s
+  validator, so the document's own check can only fail for inventories
+  that skipped it, such as `model_copy`'s.
+- **Cost**: a writer handed an unvalidated inventory writes a document
+  the reader refuses.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `document = InventoryDocument.model_construct(`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestTheInventorysInvariants::test_a_test_on_a_leaf_no_lane_lists_is_refused`
+
+### D72: The derived references are set on the frozen model with a pyrefly suppression
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: hold them in a mutable holder object in the private
+  attribute; derive them on every call.
+- **Why**: pydantic sets a private attribute of a frozen model at
+  runtime, but pyrefly reports any assignment to an attribute of a frozen
+  model as read-only. A holder would be shared between an instance and
+  its `model_copy`, and deriving on every call costs PP-1049's loops.
+- **Cost**: one `pyrefly: ignore[read-only]` in the model module.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `self._references = _derived_references(self)  # pyrefly: ignore[read-only]`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestReadingTheInventory::test_the_references_are_derived_once`
+
+### D73: A leaf's file name shares the decoder, and checks its canonical form with its suffix
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: give `_unescaped` the must-escape rule as a keyword,
+  as the plan says.
+- **Why**: a refusal names the canonical form of the whole file name,
+  `.json` included, which `_unescaped` cannot know. So `_decoded` holds the
+  one decoder, `_refuse_non_canonical` the one canonical-form check, and
+  `_unescaped` and `leaf_of_file_name` each compose them with their own
+  rule. `escaped_field` takes the rule as a keyword that defaults to the
+  reference rule, so its one-argument callers are unchanged.
+- **Cost**: none beyond the plan's.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def _decoded(field: str, *, refuse: Callable[[str], Exception]) -> str:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestALeafsTestFileName::test_a_refusal_names_the_canonical_form`

@@ -1233,7 +1233,8 @@ refuses to print a text response holding escape sequences without
 ##### Baseline inventory
 
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
-`PP-1014-baseline-inventory.json` and its index
+the inventory file `PP-1014-baseline-inventory.json`, its test files under
+`PP-1014-baseline-inventory/tests/` and its index
 `PP-1014-baseline-inventory.md`, from saved copies and the operator's
 recorded choices:
 
@@ -1267,9 +1268,31 @@ The recorded choices
 them. Git, or jj, is read for the ancestry check: a recorded containment is
 refused when both commits are in the checkout and the history contradicts
 it, and used as recorded otherwise. The task runs offline and always
-reports `API requests: 0`. Both files are written to `--output` (default
+reports `API requests: 0`. Every file is written to `--output` (default
 `meta/measurements/`). With `--check` it writes nothing, and exits 1
-naming the first file that is missing or differs from what it would write.
+naming the first file that is missing or differs from what it would write,
+or an unlisted test file in the test directory.
+
+The inventory is stored in inventory format version 2, which holds each
+baseline test once. The inventory file holds the `format_version`, the
+baseline commit and `main` run, the runs, the `runtime-pin-guard.yml` run,
+the lanes, the pipelines, the checks and `test_files`: for every leaf the
+lanes list, sorted by leaf, the `leaf`, the `file` that holds its tests,
+relative to the inventory file, and that file's `digest`, as
+`sha256:<hex>` of its bytes. Each test file,
+`<inventory file's stem>/tests/<name>.json`, holds one leaf's tests, each
+named once with the OSes it ran on; a leaf whose lanes hold no test still
+has one. A test file's name is the leaf's UTF-8 bytes with every byte other
+than a lower-case ASCII letter, a digit or a hyphen percent-encoded in
+uppercase hex, then `.json`, so `test:unit:tasks` is stored as
+`test%3Aunit%3Atasks.json`. A test's per-OS references are not stored:
+each is derived from the lane sources, the test on each of its OSes
+sourced from that lane's `source` run. The test files are written first
+and the inventory file last, so a write cut short leaves digests that
+refuse the half-written files; then any other file in the test directory,
+but names starting with `.`, is removed. Reading checks every listed test
+file against its digest, and reads no other. A copy of the inventory keeps
+its file name and its `<stem>/tests/` directory beside it.
 
 The recorded choices are written by hand, and
 `tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
@@ -1406,8 +1429,10 @@ mise run measure:baseline-inventory -- \
 
 `format-digests.toml` pins each released format by a digest that depends
 on the format alone, never on the fixture's data. The inventory's digest is
-the SHA-256 of `BaselineInventory.model_json_schema()`, serialised with
-sorted keys. The index's digest is the SHA-256 of the index
+the SHA-256 of the schemas of its two stored documents,
+`InventoryDocument` and `LeafTestsDocument`, and of the test files' layout,
+the paths a probe inventory gives a few fixed leaves, serialised together
+with sorted keys. The index's digest is the SHA-256 of the index
 `index_format_probe.py` renders from the synthetic runs of the assembly
 tests. A refresh of the fixture's copies or choices therefore changes
 neither. When a digest test fails, the format changed: bump
@@ -1446,7 +1471,9 @@ fetching what its copy under `.accelerator-measure/ci/` lacks unless
 `--offline`, or from a preserved copies root with `--copies`, which is never
 written to. The inventory (default
 `meta/measurements/PP-1014-baseline-inventory.json`) is read only through
-the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`.
+the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`,
+with the test files beside it. An inventory given with `--inventory` keeps
+its file name, and its `<stem>/tests/` directory sits beside it.
 The experiment ledger (default
 `meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
 under its `## Gate changes` section. The checkout's history (default the

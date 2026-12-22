@@ -2,11 +2,14 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Callable, Sequence
+from pathlib import Path, PurePosixPath
 from typing import get_args
 
 import pytest
 
+import tasks.shared.ci_timing.baseline_inventory as baseline_inventory_module
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     INVENTORY_FORMAT_VERSION,
@@ -16,6 +19,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     BaselineLane,
     BaselineTest,
     CheckKey,
+    InventoryDocument,
     InventoryRun,
     LaneKey,
     LaneSource,
@@ -33,13 +37,14 @@ from tasks.shared.ci_timing.baseline_inventory import (
     attempt_id,
     attempt_id_of,
     check_keys_of,
-    inventory_text,
+    inventory_texts,
     lane_references_of,
     leaf_file_name,
     leaf_of_file_name,
-    parse_inventory,
+    leaf_tests_directory,
     read_inventory,
     run_and_attempt,
+    sha256_digest,
     step_attributions,
     workflow_step_checks,
     write_inventory,
@@ -863,15 +868,7 @@ def _sourced(
 
 
 def _test_on_both_oses(leaf: str, test: ExecutedTest) -> BaselineTest:
-    return BaselineTest(
-        leaf=leaf,
-        test=test,
-        oses=(UBUNTU, MACOS),
-        references=(
-            _sourced(leaf, test, UBUNTU, BASELINE_RUN),
-            _sourced(leaf, test, MACOS, BASELINE_RUN),
-        ),
-    )
+    return BaselineTest(leaf=leaf, test=test, oses=(UBUNTU, MACOS))
 
 
 def _lane_key(leaf: str, os: OperatingSystem) -> LaneKey:
@@ -908,14 +905,7 @@ def example_inventory() -> BaselineInventory:
             commit="3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
         ),
         tests=(
-            BaselineTest(
-                leaf=DOCKER,
-                test=docker_test,
-                oses=(UBUNTU,),
-                references=(
-                    _sourced(DOCKER, docker_test, UBUNTU, PULL_REQUEST_RUN),
-                ),
-            ),
+            BaselineTest(leaf=DOCKER, test=docker_test, oses=(UBUNTU,)),
             _test_on_both_oses(
                 TASKS,
                 ExecutedTest(pass_label=None, name="tests/x.py::test_a[b c]"),
@@ -1046,11 +1036,19 @@ def _replaced[T](items: tuple[T, ...], index: int, item: T) -> tuple[T, ...]:
     return (*items[:index], item, *items[index + 1 :])
 
 
-def _refused(broken: BaselineInventory, error: type[Exception]) -> None:
+def _refused(
+    broken: BaselineInventory,
+    error: type[Exception],
+    *,
+    read_as: type[Exception] | None = None,
+) -> None:
     with pytest.raises(error, match="; "):
         BaselineInventory(**dict(broken))
-    with pytest.raises(error, match="; "):
-        parse_inventory(inventory_text(broken), source=EXAMPLE)
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "inventory.json"
+        write_inventory(broken, path)
+        with pytest.raises(read_as or error, match="; "):
+            read_inventory(path)
 
 
 def _with_test(index: int, **update: object) -> BaselineInventory:
@@ -1066,19 +1064,12 @@ def _with_test(index: int, **update: object) -> BaselineInventory:
     )
 
 
-def _with_reference(
-    test: int, position: int, /, **update: object
-) -> BaselineInventory:
-    example = example_inventory()
-    references = example.tests[test].references
-    return _with_test(
-        test,
-        references=_replaced(
-            references,
-            position,
-            references[position].model_copy(update=update),
-        ),
-    )
+def _with_oses(test: int, *oses: OperatingSystem) -> BaselineInventory:
+    return _with_test(test, oses=oses)
+
+
+def _varied(**fields: object) -> BaselineInventory:
+    return BaselineInventory(**{**dict(example_inventory()), **fields})
 
 
 def _with_lane(index: int, **update: object) -> BaselineInventory:
@@ -1130,36 +1121,250 @@ def _with_not_run(**update: object) -> BaselineInventory:
 UNKNOWN_RUN = "48999999999/1"
 
 
-class TestTheInventoryDocument:
-    def test_the_text_reads_back_to_the_same_inventory(self):
-        example = example_inventory()
+EXAMPLE_TESTS = EXAMPLE.parent / leaf_tests_directory(EXAMPLE.name)
+EMPTY_LEAF = "test:unit:empty"
 
-        assert parse_inventory(inventory_text(example), source=EXAMPLE) == (
-            example
+
+def _written(
+    tmp_path: Path, inventory: BaselineInventory | None = None
+) -> Path:
+    path = tmp_path / "inventory.json"
+    write_inventory(inventory or example_inventory(), path)
+    return path
+
+
+def written_inventory(
+    tmp_path: Path,
+    inventory: BaselineInventory,
+    *,
+    edit_inventory: Callable[[dict], None] | None = None,
+    edit_test_file: tuple[str, Callable[[bytes], bytes]] | None = None,
+) -> Path:
+    path = _written(tmp_path, inventory)
+    document = json.loads(path.read_text())
+    if edit_test_file is not None:
+        leaf, edit = edit_test_file
+        [entry] = [e for e in document["test_files"] if e["leaf"] == leaf]
+        test_file = path.parent / entry["file"]
+        content = edit(test_file.read_bytes())
+        test_file.write_bytes(content)
+        entry["digest"] = sha256_digest(content)
+    if edit_inventory is not None:
+        edit_inventory(document)
+    path.write_text(json.dumps(document, indent=2) + "\n")
+    return path
+
+
+def _test_file_of(path: Path, leaf: str) -> Path:
+    return path.parent / leaf_tests_directory(path.name) / leaf_file_name(leaf)
+
+
+def _with_an_empty_lane() -> BaselineInventory:
+    example = example_inventory()
+    return _varied(
+        lanes=(
+            *example.lanes,
+            BaselineLane(
+                lane=_lane_key(EMPTY_LEAF, UBUNTU),
+                baseline_count=0,
+                source=BASELINE_RUN,
+            ),
+        )
+    )
+
+
+def _listed_twice(document: dict) -> None:
+    document["test_files"].insert(0, document["test_files"][0])
+
+
+def _listed_without_tasks(document: dict) -> None:
+    document["test_files"] = [
+        entry for entry in document["test_files"] if entry["leaf"] != TASKS
+    ]
+
+
+def _listing_a_leaf_no_lane_lists(path: Path) -> Callable[[dict], None]:
+    leaf = "test:zz:unlisted"
+    test_file = _test_file_of(path, leaf)
+    content = b'{\n  "leaf": "test:zz:unlisted",\n  "tests": []\n}\n'
+
+    def edit(document: dict) -> None:
+        test_file.write_bytes(content)
+        document["test_files"].append(
+            {
+                "leaf": leaf,
+                "file": test_file.relative_to(path.parent).as_posix(),
+                "digest": sha256_digest(content),
+            }
         )
 
+    return edit
+
+
+def _filed_as(file: str) -> Callable[[dict], None]:
+    def edit(document: dict) -> None:
+        [entry] = [e for e in document["test_files"] if e["leaf"] == TASKS]
+        entry["file"] = file
+
+    return edit
+
+
+class TestTheStoredInventory:
     def test_a_written_inventory_reads_back(self, tmp_path):
         path = tmp_path / "measurements" / "inventory.json"
 
         write_inventory(example_inventory(), path)
 
         assert read_inventory(path) == example_inventory()
+        assert sorted(
+            file.name for file in (path.parent / "inventory/tests").iterdir()
+        ) == sorted(
+            leaf_file_name(leaf) for leaf in (DOCKER, TASKS, VISUALISER)
+        )
 
-    def test_the_text_matches_the_committed_example(self):
-        assert inventory_text(example_inventory()) == EXAMPLE.read_text()
+    def test_the_texts_match_the_committed_example(self):
+        texts = inventory_texts(example_inventory(), name=EXAMPLE.name)
 
-    def test_the_format_version_admits_only_the_current_version(self):
-        annotation = BaselineInventory.model_fields["format_version"].annotation
+        assert texts.inventory == EXAMPLE.read_bytes()
+        for relative, content in texts.test_files.items():
+            assert (EXAMPLE.parent / relative).read_bytes() == content, relative
+        assert sorted(file.name for file in EXAMPLE_TESTS.iterdir()) == sorted(
+            relative.name for relative in texts.test_files
+        )
 
-        assert get_args(annotation) == (INVENTORY_FORMAT_VERSION,)
+    def test_the_test_files_are_listed_in_leaf_order_with_their_digests(self):
+        texts = inventory_texts(example_inventory(), name="inventory.json")
+        document = InventoryDocument.model_validate_json(texts.inventory)
+
+        assert [entry.leaf for entry in document.test_files] == [
+            DOCKER,
+            TASKS,
+            VISUALISER,
+        ]
+        for entry in document.test_files:
+            assert entry.file == (
+                f"inventory/tests/{leaf_file_name(entry.leaf)}"
+            )
+            assert entry.digest == sha256_digest(
+                texts.test_files[PurePosixPath(entry.file)]
+            )
+
+    def test_a_test_file_holds_its_leafs_tests_once_each(self, tmp_path):
+        path = _written(tmp_path)
+
+        assert json.loads(_test_file_of(path, TASKS).read_text()) == {
+            "leaf": TASKS,
+            "tests": [
+                {
+                    "test": {
+                        "pass_label": None,
+                        "name": "tests/x.py::test_a[b c]",
+                    },
+                    "oses": ["ubuntu", "macos"],
+                },
+                {
+                    "test": {"pass_label": None, "name": "tests/x.py::test_b"},
+                    "oses": ["ubuntu", "macos"],
+                },
+            ],
+        }
+
+    def test_a_leaf_whose_lanes_hold_no_test_has_an_empty_test_file(
+        self, tmp_path
+    ):
+        with_an_empty_lane = _with_an_empty_lane()
+
+        path = _written(tmp_path, with_an_empty_lane)
+
+        assert json.loads(_test_file_of(path, EMPTY_LEAF).read_text()) == {
+            "leaf": EMPTY_LEAF,
+            "tests": [],
+        }
+        assert read_inventory(path) == with_an_empty_lane
+
+    def test_tests_not_grouped_by_leaf_in_leaf_order_are_refused(self):
+        example = example_inventory()
+        docker, *rest = example.tests
+        reordered = example.model_copy(update={"tests": (*rest, docker)})
+
+        with pytest.raises(UnwritableBaselineInventoryError, match="; "):
+            inventory_texts(reordered, name="inventory.json")
+
+    def test_writing_twice_gives_the_same_bytes(self, tmp_path):
+        first = _written(tmp_path / "first")
+        second = _written(tmp_path / "second")
+        write_inventory(example_inventory(), second)
+
+        assert _tree(first.parent) == _tree(second.parent)
+
+    def test_the_inventory_file_is_written_last_and_strays_removed_after(
+        self, tmp_path, monkeypatch
+    ):
+        path = tmp_path / "inventory.json"
+        tests = tmp_path / "inventory" / "tests"
+        (tests / "nested").mkdir(parents=True)
+        (tests / "nested" / "kept.json").write_text("{}")
+        for kept in (".DS_Store", ".hidden.json"):
+            (tests / kept).write_text("kept")
+        for stray in ("stray.json", "x.json.tmp", "notes.txt"):
+            (tests / stray).write_text("stray")
+        (tmp_path / "outside.json").write_text("outside")
+        (tests / "link.json").symlink_to(tmp_path / "outside.json")
+        events = []
+        write = baseline_inventory_module.atomic_write_bytes
+        unlink = Path.unlink
+
+        def recorded_write(target: Path, content: bytes) -> None:
+            events.append(("write", target.relative_to(tmp_path).as_posix()))
+            write(target, content)
+
+        def recorded_unlink(target: Path, missing_ok: bool = False) -> None:
+            events.append(("remove", target.relative_to(tmp_path).as_posix()))
+            unlink(target, missing_ok=missing_ok)
+
+        monkeypatch.setattr(
+            baseline_inventory_module, "atomic_write_bytes", recorded_write
+        )
+        monkeypatch.setattr(Path, "unlink", recorded_unlink)
+
+        write_inventory(example_inventory(), path)
+
+        monkeypatch.undo()
+        assert events == [
+            *(
+                ("write", f"inventory/tests/{leaf_file_name(leaf)}")
+                for leaf in (DOCKER, TASKS, VISUALISER)
+            ),
+            ("write", "inventory.json"),
+            ("remove", "inventory/tests/notes.txt"),
+            ("remove", "inventory/tests/stray.json"),
+            ("remove", "inventory/tests/x.json.tmp"),
+        ]
+        assert sorted(entry.name for entry in tests.iterdir()) == sorted(
+            [
+                ".DS_Store",
+                ".hidden.json",
+                "link.json",
+                "nested",
+                *(leaf_file_name(leaf) for leaf in (DOCKER, TASKS, VISUALISER)),
+            ]
+        )
+        assert (tests / "nested" / "kept.json").exists()
+        assert (tmp_path / "outside.json").exists()
+
+    def test_the_format_version_admits_only_version_2(self):
+        annotation = InventoryDocument.model_fields["format_version"].annotation
+
+        assert get_args(annotation) == (2,)
+        assert INVENTORY_FORMAT_VERSION == 2
 
     @pytest.mark.parametrize(
         ("old", "new", "field"),
         [
-            ('"format_version": 1', '"format_version": 0', "format_version"),
+            ('"format_version": 2', '"format_version": 1', "format_version"),
             (
-                '"format_version": 1',
-                '"format_version": 1,\n  "colour": "blue"',
+                '"format_version": 2',
+                '"format_version": 2,\n  "colour": "blue"',
                 "colour",
             ),
             (
@@ -1187,30 +1392,37 @@ class TestTheInventoryDocument:
         ],
     )
     def test_an_unreadable_document_is_refused_naming_path_and_field(
-        self, old, new, field
+        self, tmp_path, old, new, field
     ):
-        text = inventory_text(example_inventory())
+        path = _written(tmp_path)
+        text = path.read_text()
         assert old in text
+        path.write_text(text.replace(old, new, 1))
 
         with pytest.raises(UnreadableBaselineInventoryError) as refused:
-            parse_inventory(text.replace(old, new, 1), source=EXAMPLE)
+            read_inventory(path)
 
-        assert str(EXAMPLE) in str(refused.value)
+        assert str(path) in str(refused.value)
         assert field in str(refused.value)
         assert "; regenerate the inventory with mise run " in str(refused.value)
 
-    def test_a_later_version_is_refused_as_newer_than_this_checkout(self):
-        text = inventory_text(example_inventory()).replace(
-            '"format_version": 1', '"format_version": 2', 1
+    def test_a_later_version_is_refused_as_newer_than_this_checkout(
+        self, tmp_path
+    ):
+        path = _written(tmp_path)
+        path.write_text(
+            path.read_text().replace(
+                '"format_version": 2', '"format_version": 3', 1
+            )
         )
 
         with pytest.raises(UnreadableBaselineInventoryError) as refused:
-            parse_inventory(text, source=EXAMPLE)
+            read_inventory(path)
 
         assert str(refused.value) == (
-            f"{EXAMPLE} is in inventory format 2, newer than format 1, the "
+            f"{path} is in inventory format 3, newer than format 2, the "
             f"latest this checkout reads; read it with a checkout that "
-            f"reads format 2"
+            f"reads format 3"
         )
 
     def test_a_missing_file_is_refused_naming_its_path(self, tmp_path):
@@ -1223,15 +1435,144 @@ class TestTheInventoryDocument:
 
         assert str(path) in str(refused.value)
 
+    def test_a_missing_test_file_is_refused_naming_it(self, tmp_path):
+        path = _written(tmp_path)
+        test_file = _test_file_of(path, TASKS)
+        test_file.unlink()
+
+        _refused_naming(path, test_file, "could not be read")
+
+    def test_a_test_file_that_does_not_match_its_digest_is_refused(
+        self, tmp_path
+    ):
+        path = _written(tmp_path)
+        test_file = _test_file_of(path, TASKS)
+        test_file.write_bytes(test_file.read_bytes().replace(b"test_b", b"c"))
+
+        _refused_naming(path, test_file, "does not match its digest")
+
+    @pytest.mark.parametrize(
+        ("edit", "reason"),
+        [
+            (lambda content: b"not JSON", "is not a readable test file"),
+            (lambda content: b'{"tests": []}', "is not a readable test file"),
+            (
+                lambda content: content.replace(
+                    TASKS.encode(), VISUALISER.encode(), 1
+                ),
+                f"holds the tests of {VISUALISER}, not {TASKS}",
+            ),
+        ],
+        ids=["not JSON", "not a test file", "another leaf's tests"],
+    )
+    def test_a_test_file_of_another_shape_is_refused(
+        self, tmp_path, edit, reason
+    ):
+        path = written_inventory(
+            tmp_path, example_inventory(), edit_test_file=(TASKS, edit)
+        )
+
+        _refused_naming(path, _test_file_of(path, TASKS), reason)
+
+    @pytest.mark.parametrize(
+        "file",
+        [
+            "/tmp/test%3Aunit%3Atasks.json",
+            "inventory/tests/../tests/test%3Aunit%3Atasks.json",
+            "other/tests/test%3Aunit%3Atasks.json",
+            "inventory/tests/test%3aunit%3atasks.json",
+            "inventory/tests/test%3Aunit%3Avisualiser.json",
+        ],
+        ids=[
+            "an absolute path",
+            "a path through ..",
+            "another stem",
+            "a name out of the canonical form",
+            "another leaf's name",
+        ],
+    )
+    def test_a_test_file_listed_out_of_place_is_refused(self, tmp_path, file):
+        path = written_inventory(
+            tmp_path, example_inventory(), edit_inventory=_filed_as(file)
+        )
+
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            read_inventory(path)
+
+        message = str(refused.value)
+        assert str(path) in message
+        assert f"inventory/tests/{leaf_file_name(TASKS)}" in message
+        assert "keeps its file name and its test directory" in message
+        assert "; regenerate the inventory with mise run " in message
+
+    @pytest.mark.parametrize(
+        ("edit", "reason"),
+        [
+            (lambda path: _listed_twice, "more than once"),
+            (lambda path: _listed_without_tasks, f"no test file for {TASKS}"),
+            (_listing_a_leaf_no_lane_lists, "a leaf no lane lists"),
+        ],
+        ids=[
+            "a leaf listed twice",
+            "a lane's leaf with no entry",
+            "an entry for a leaf no lane lists",
+        ],
+    )
+    def test_a_test_file_listing_out_of_step_with_the_lanes_is_refused(
+        self, tmp_path, edit, reason
+    ):
+        path = tmp_path / "inventory.json"
+        written_inventory(
+            tmp_path, example_inventory(), edit_inventory=edit(path)
+        )
+
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            read_inventory(path)
+
+        assert str(path) in str(refused.value)
+        assert reason in str(refused.value)
+        assert "; regenerate the inventory with mise run " in str(refused.value)
+
+    def test_an_unlisted_file_in_the_test_directory_is_not_read(self, tmp_path):
+        path = _written(tmp_path)
+        (_test_file_of(path, TASKS).parent / "stray.json").write_text("{")
+
+        assert read_inventory(path) == example_inventory()
+
+
+def _tree(root: Path) -> dict[str, bytes]:
+    return {
+        file.relative_to(root).as_posix(): file.read_bytes()
+        for file in sorted(root.rglob("*"))
+        if file.is_file()
+    }
+
+
+def _refused_naming(path: Path, test_file: Path, reason: str) -> None:
+    with pytest.raises(UnreadableBaselineInventoryError) as refused:
+        read_inventory(path)
+
+    message = str(refused.value)
+    assert str(test_file) in message
+    assert reason in message
+    assert "; regenerate the inventory with mise run " in message
+
 
 class TestTheInventorysInvariants:
-    def test_a_duplicated_reference_is_refused(self):
-        references = example_inventory().tests[1].references
+    def test_a_test_whose_oses_repeat_an_os_is_refused(self):
+        with pytest.raises(DuplicateReferenceError) as refused:
+            BaselineInventory(**dict(_with_oses(1, UBUNTU, UBUNTU)))
 
-        _refused(
-            _with_test(1, references=(*references, references[0])),
-            DuplicateReferenceError,
+        assert "test:unit:tasks|ubuntu|tests/x.py::test_a[b%20c]" in str(
+            refused.value
         )
+        _refused(_with_oses(1, UBUNTU, UBUNTU), DuplicateReferenceError)
+
+    @pytest.mark.parametrize(
+        "oses", [(), (MACOS, UBUNTU)], ids=["no OS", "OSes out of order"]
+    )
+    def test_a_test_with_malformed_oses_is_refused(self, oses):
+        _refused(_with_oses(1, *oses), UnreadableBaselineInventoryError)
 
     def test_a_lane_count_beyond_its_references_is_refused(self):
         _refused(_with_lane(1, baseline_count=3), ReferencesDoNotSumError)
@@ -1242,12 +1583,9 @@ class TestTheInventorysInvariants:
     def test_a_test_split_across_entries_is_refused(self):
         example = example_inventory()
         test = example.tests[1]
-        ubuntu, macos = test.references
         split = (
-            test.model_copy(
-                update={"oses": (UBUNTU,), "references": (ubuntu,)}
-            ),
-            test.model_copy(update={"oses": (MACOS,), "references": (macos,)}),
+            BaselineTest(leaf=test.leaf, test=test.test, oses=(UBUNTU,)),
+            BaselineTest(leaf=test.leaf, test=test.test, oses=(MACOS,)),
         )
 
         _refused(
@@ -1257,47 +1595,29 @@ class TestTheInventorysInvariants:
             ReferencesDoNotSumError,
         )
 
-    def test_a_reference_from_a_run_other_than_its_lanes_source_is_refused(
-        self,
-    ):
-        _refused(
-            _with_reference(1, 0, run=OLDER_MAIN_RUN), ReferencesDoNotSumError
+    def test_a_test_on_an_os_whose_lane_is_not_listed_is_refused(self):
+        with pytest.raises(
+            ReferencesDoNotSumError, match="belongs to no listed lane"
+        ):
+            BaselineInventory(**dict(_with_oses(0, MACOS)))
+        _refused(_with_oses(0, MACOS), ReferencesDoNotSumError)
+
+    def test_a_test_on_a_leaf_no_lane_lists_is_refused(self):
+        example = example_inventory()
+        last = example.tests[-1]
+        off_the_lanes = example.model_copy(
+            update={
+                "tests": (
+                    *example.tests[:-1],
+                    last.model_copy(update={"leaf": "test:zz:unlisted"}),
+                )
+            }
         )
 
-    def test_a_test_whose_oses_disagree_with_its_references_is_refused(self):
-        _refused(_with_test(1, oses=(UBUNTU,)), ReferencesDoNotSumError)
-
-    def test_a_reference_to_another_leaf_than_its_tests_is_refused(self):
-        reference = example_inventory().tests[1].references[0].reference
-
         _refused(
-            _with_reference(
-                1,
-                0,
-                reference=reference.model_copy(update={"leaf": VISUALISER}),
-            ),
+            off_the_lanes,
             ReferencesDoNotSumError,
-        )
-
-    def test_a_reference_to_another_identity_than_its_tests_is_refused(self):
-        reference = example_inventory().tests[1].references[0].reference
-        other = ExecutedTest(pass_label=None, name="tests/x.py::test_c")
-
-        _refused(
-            _with_reference(
-                1, 0, reference=reference.model_copy(update={"test": other})
-            ),
-            ReferencesDoNotSumError,
-        )
-
-    def test_a_reference_whose_lane_is_not_listed_is_refused(self):
-        reference = example_inventory().tests[0].references[0].reference
-
-        _refused(
-            _with_reference(
-                0, 0, reference=reference.model_copy(update={"os": MACOS})
-            ),
-            ReferencesDoNotSumError,
+            read_as=UnreadableBaselineInventoryError,
         )
 
     def test_a_lane_listed_twice_is_refused(self):
@@ -1313,10 +1633,6 @@ class TestTheInventorysInvariants:
     @pytest.mark.parametrize(
         "broken",
         [
-            pytest.param(
-                lambda: _with_reference(0, 0, run=UNKNOWN_RUN),
-                id="a reference's run",
-            ),
             pytest.param(
                 lambda: _with_lane(0, source=UNKNOWN_RUN), id="a lane's source"
             ),
@@ -1371,23 +1687,20 @@ class TestTheInventorysInvariants:
             UnreadableBaselineInventoryError,
         )
 
-    def test_a_not_run_names_its_venue_by_kind(self):
-        document = json.loads(inventory_text(example_inventory()))
+    def test_a_not_run_names_its_venue_by_kind(self, tmp_path):
+        document = json.loads(_written(tmp_path).read_text())
 
         assert document["checks"][3]["not_run"][0]["venue"] == {
             "kind": "pipeline",
             "pipeline": "push to main",
         }
 
-    def test_a_not_run_in_a_scheduled_workflow_reads_back(self):
+    def test_a_not_run_in_a_scheduled_workflow_reads_back(self, tmp_path):
         in_the_guard = _with_not_run(
             venue=ScheduledWorkflowVenue(workflow="runtime-pin-guard.yml")
         )
 
-        assert (
-            parse_inventory(inventory_text(in_the_guard), source=EXAMPLE)
-            == in_the_guard
-        )
+        assert read_inventory(_written(tmp_path, in_the_guard)) == in_the_guard
 
     @pytest.mark.parametrize(
         "venue",
@@ -1403,12 +1716,18 @@ class TestTheInventorysInvariants:
         ],
         ids=["both", "the other kind's field", "no kind", "neither"],
     )
-    def test_a_not_run_venue_of_no_single_kind_is_unreadable(self, venue):
-        document = json.loads(inventory_text(example_inventory()))
-        document["checks"][3]["not_run"][0]["venue"] = venue
+    def test_a_not_run_venue_of_no_single_kind_is_unreadable(
+        self, venue, tmp_path
+    ):
+        def with_venue(document: dict) -> None:
+            document["checks"][3]["not_run"][0]["venue"] = venue
+
+        path = written_inventory(
+            tmp_path, example_inventory(), edit_inventory=with_venue
+        )
 
         with pytest.raises(UnreadableBaselineInventoryError, match="venue"):
-            parse_inventory(json.dumps(document), source=EXAMPLE)
+            read_inventory(path)
 
     @pytest.mark.parametrize(
         ("venue", "text"),
@@ -1443,12 +1762,40 @@ class TestTheInventorysInvariants:
 
 
 class TestReadingTheInventory:
-    def test_the_references_are_every_tests_in_test_order(self):
+    def test_the_references_are_each_tests_on_each_os_in_test_order(self):
+        example = example_inventory()
+        docker, a, b, visualiser = example.tests
+
+        assert example.references() == (
+            _sourced(DOCKER, docker.test, UBUNTU, PULL_REQUEST_RUN),
+            _sourced(TASKS, a.test, UBUNTU, BASELINE_RUN),
+            _sourced(TASKS, a.test, MACOS, BASELINE_RUN),
+            _sourced(TASKS, b.test, UBUNTU, BASELINE_RUN),
+            _sourced(TASKS, b.test, MACOS, BASELINE_RUN),
+            _sourced(VISUALISER, visualiser.test, UBUNTU, BASELINE_RUN),
+            _sourced(VISUALISER, visualiser.test, MACOS, BASELINE_RUN),
+        )
+
+    def test_each_reference_comes_from_its_lanes_source(self):
+        example = example_inventory()
+        lanes = _replaced(
+            example.lanes,
+            2,
+            example.lanes[2].model_copy(update={"source": OLDER_MAIN_RUN}),
+        )
+        a = example.tests[1]
+
+        references = _varied(lanes=lanes).references()
+
+        assert references[1:3] == (
+            _sourced(TASKS, a.test, UBUNTU, BASELINE_RUN),
+            _sourced(TASKS, a.test, MACOS, OLDER_MAIN_RUN),
+        )
+
+    def test_the_references_are_derived_once(self):
         example = example_inventory()
 
-        assert example.references() == tuple(
-            reference for test in example.tests for reference in test.references
-        )
+        assert example.references() is example.references()
 
     def test_a_lanes_tests_are_those_with_its_leaf_on_its_os(self):
         example = example_inventory()

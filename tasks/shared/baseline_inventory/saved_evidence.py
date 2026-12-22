@@ -1,4 +1,3 @@
-import hashlib
 import json
 import re
 from collections.abc import Iterator, Mapping
@@ -23,6 +22,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     attempt_id,
     run_and_attempt,
+    sha256_digest,
 )
 from tasks.shared.ci_timing.copy_source import (
     MANIFEST_NAME,
@@ -468,7 +468,7 @@ class SavedEvidence:
 
 
 def _digest(path: Path) -> str:
-    return f"sha256:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+    return sha256_digest(path.read_bytes())
 
 
 def _the_read(read_log: tuple[ApiRead, ...], request: str) -> ApiRead | None:

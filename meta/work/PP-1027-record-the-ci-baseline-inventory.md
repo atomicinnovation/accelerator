@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-22T20:20:00+00:00"
+last_updated: "2026-12-22T21:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -212,9 +212,12 @@ What makes the inventory possible now:
 - The operator fetches every run the inventory names with
   `measure:ci-run`, records the operator's choices in PP-1051's format,
   runs PP-1051's `measure:` task, and commits under `meta/measurements/`
-  the index document `PP-1014-baseline-inventory.md`,
-  `PP-1014-baseline-inventory.json` and the recorded choices, exactly as
-  the task wrote them.
+  the index document `PP-1014-baseline-inventory.md`, the inventory file
+  `PP-1014-baseline-inventory.json` with its per-leaf test files under
+  `PP-1014-baseline-inventory/tests/`, and the recorded choices, exactly
+  as the task wrote them. The inventory is stored in format version 2,
+  which holds each baseline test once, in a file per leaf; format version
+  1 held 23,498,606 bytes, format version 2 holds 5,756,112 bytes.
 - This item's reading of the runs stays within 1,000 GitHub API requests
   in any hour, the epic's budget, and costs no CI minutes, since it only
   reads runs that already happened.
@@ -227,14 +230,15 @@ What makes the inventory possible now:
   operator raises against PP-1045, which does not block recording, since
   that run supplies no identity.
 - Changes or removes no existing test, check, workflow or gate, and adds
-  no code beyond the recorded choices' format version 2 and the
+  no code beyond the recorded choices' format version 2, the
   generator's checks over the copies, which this item makes once PP-1051
-  has merged.
+  has merged, and the inventory's format version 2.
 
 ### Out of scope
 
 - The inventory model, its text forms and the generator, which PP-1051
-  builds.
+  builds, apart from the inventory's stored form, which this item changes
+  to format version 2.
 - Checking later runs' tests and non-test checks against the inventory
   and applying gate-change mappings to it, which PP-1049 owns.
 - Recording gate changes, which each gate-change item does in the ledger.
@@ -289,8 +293,9 @@ What makes the inventory possible now:
       whose digests equal those the index records, from the operator, from
       PP-1029's preservation, or fetched again with `measure:ci-run`
       within GitHub's log retention, when PP-1051's `measure:` task
-      runs with no network access, then it reproduces both committed files
-      byte for byte and reports `API requests: 0`, so every invariant
+      runs with no network access, then it reproduces every committed
+      inventory file, the index and each per-leaf test file, byte for byte,
+      and reports `API requests: 0`, so every invariant
       PP-1051's task enforces holds of the real inventory. A fetched copy whose
       digest differs, as when a release approval has since resolved, is
       inconclusive, not a failure; so for `main` runs this criterion is
@@ -312,8 +317,17 @@ What makes the inventory possible now:
       `_cpu_reason` in `tasks/shared/ci_timing/qualification.py`;
       `tasks/README.md`; PP-1051's fixture under
       `tests/unit/tasks/fixtures/baseline-inventory/`; the tests under
-      `tests/unit/tasks/shared/baseline_inventory/`; and PP-1029's work
-      item; the updates Dependencies asks of other items are
+      `tests/unit/tasks/shared/baseline_inventory/`; the per-leaf test
+      files under `meta/measurements/`;
+      `tasks/shared/ci_timing/baseline_inventory.py` and its tests and
+      example fixture under `tests/unit/tasks/shared/ci_timing/` and
+      `tests/unit/tasks/fixtures/ci-timing/`; the `baseline-inventory`
+      task's help in `tasks/measure.py` and `tests/unit/tasks/test_measure.py`;
+      `UnwritableBaselineInventoryError` in
+      `tasks/shared/ci_timing/errors.py`; `.gitattributes`, which keeps the
+      inventory files' bytes; PP-1049's test builders under
+      `tests/unit/tasks/shared/baseline_coverage/`; the merge of `main`;
+      and PP-1029's work item; the updates Dependencies asks of other items are
       made in those items; and `mise run` exits 0.
 
 ## Open Questions
@@ -343,6 +357,12 @@ The user settled two questions on 2026-12-21:
   accounted for when the commit that removed or renamed it is named and is
   not a CI change. The inventory records each run's commit so the rule can
   be applied.
+
+The user settled the inventory's stored form on 2026-12-22: each baseline
+test is stored once, with its per-OS references derived from the lane
+sources, in a small inventory file listing one test file per leaf with
+each file's digest. That is inventory format version 2, and PP-1049's
+answers over it are byte for byte those over format version 1.
 
 PP-1049, as refined and accepted the same day, checks the inventory's
 non-test checks as well as its tests, and lane counts, which is why the

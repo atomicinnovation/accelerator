@@ -1,7 +1,7 @@
 import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from tasks.shared.baseline_inventory.ancestry import CommitAncestry
 from tasks.shared.baseline_inventory.assembly import (
@@ -33,15 +33,17 @@ from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     AttemptId,
     BaselineInventory,
-    inventory_text,
+    InventoryTexts,
+    inventory_texts,
     run_and_attempt,
-    write_inventory,
+    stray_test_files,
+    write_inventory_texts,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
 from tasks.shared.ci_timing.failures import Signatures
 from tasks.shared.ci_timing.transport import ApiTransport
-from tasks.shared.files import atomic_write_text
+from tasks.shared.files import atomic_write_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,11 +56,12 @@ class InventorySources:
 @dataclass(frozen=True, slots=True)
 class InventoryFiles:
     inventory: BaselineInventory
-    index: str
+    stored: InventoryTexts
+    index: bytes
 
-    def texts(self) -> Iterator[tuple[str, str]]:
-        yield INVENTORY_FILE_NAME, inventory_text(self.inventory)
-        yield INDEX_FILE_NAME, self.index
+    def texts(self) -> Iterator[tuple[PurePosixPath, bytes]]:
+        yield from self.stored.in_writing_order()
+        yield PurePosixPath(INDEX_FILE_NAME), self.index
 
 
 def _copy_digests(
@@ -100,17 +103,17 @@ def inventory_files(
         )
     )
     return InventoryFiles(
-        inventory=assembled.inventory, index=index_document(assembled)
+        inventory=assembled.inventory,
+        stored=inventory_texts(assembled.inventory, name=INVENTORY_FILE_NAME),
+        index=index_document(assembled).encode(),
     )
 
 
 def write_inventory_files(files: InventoryFiles, directory: Path) -> None:
-    inventory = directory / INVENTORY_FILE_NAME
-    write_inventory(files.inventory, inventory)
-    print(f"Wrote {inventory}")
-    index = directory / INDEX_FILE_NAME
-    atomic_write_text(index, files.index)
-    print(f"Wrote {index}")
+    write_inventory_texts(files.stored, directory / INVENTORY_FILE_NAME)
+    atomic_write_bytes(directory / INDEX_FILE_NAME, files.index)
+    for relative, _ in files.texts():
+        print(f"Wrote {directory / relative}")
 
 
 def _written(path: Path) -> bytes | None:
@@ -137,18 +140,30 @@ def _regeneration_command(sources: InventorySources, directory: Path) -> str:
     )
 
 
+def _regenerate(sources: InventorySources, directory: Path) -> str:
+    return (
+        f"run {_regeneration_command(sources, directory)} and commit every "
+        f"file it writes"
+    )
+
+
 def check_inventory_files(
     files: InventoryFiles, sources: InventorySources, directory: Path
 ) -> None:
-    for name, text in files.texts():
-        path = directory / name
+    for relative, content in files.texts():
+        path = directory / relative
         written = _written(path)
-        if written != text.encode():
+        if written != content:
             state = "is missing" if written is None else "is stale"
             raise StaleBaselineInventoryError(
                 f"{path} {state}: it is not what the saved copies and "
-                f"recorded choices regenerate; run "
-                f"{_regeneration_command(sources, directory)} and commit "
-                f"both files"
+                f"recorded choices regenerate; "
+                f"{_regenerate(sources, directory)}"
             )
         print(f"Checked {path}")
+    strays = stray_test_files(files.stored, directory / INVENTORY_FILE_NAME)
+    if strays:
+        raise StaleBaselineInventoryError(
+            f"{strays[0]} is not a test file the regenerated inventory "
+            f"lists; {_regenerate(sources, directory)}"
+        )
