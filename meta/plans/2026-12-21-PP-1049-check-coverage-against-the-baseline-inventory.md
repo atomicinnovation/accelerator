@@ -1472,14 +1472,16 @@ fallen, any entry is malformed or any run was not read (D11).
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+- [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
+      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
+      as it does on trunk, and `npm audit fix` breaks the docs build.
 
 #### Manual Verification
 
-- [ ] The check rule reads the same as the work item's "Checks"
+- [x] The check rule reads the same as the work item's "Checks"
       paragraph.
 
 ---
@@ -2484,3 +2486,120 @@ append-only; a changed decision is a new entry that supersedes the old.
   fallen.
 - **Enforced at**: `tasks/shared/baseline_coverage/lane_counts.py` — `return isinstance(count, NotReported) or count.value < expected`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_whose_count_is_not_reported_is_fallen_with_the_reason`
+
+### D33: A check not run anywhere at the baseline is not run at the baseline, whatever the set shows
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge it as still runs when a run in the set happens
+  to run it
+- **Why**: a not-run marker means the check is not expected to run, so
+  nothing in the set can make it missing, and nothing need account for
+  it.
+- **Cost**: a check that starts running again after the baseline is still
+  reported as not run at the baseline.
+- **Enforced at**: `tasks/shared/baseline_coverage/checks.py` — `return self._not_run_at_baseline(check)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_check_not_run_at_the_baseline_is_never_missing`
+
+### D34: A moved check is judged by its destinations alone, each on the move's OS
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - also require it, or accept it, where it ran at the baseline
+  - match a destination on the check's baseline OS
+- **Why**: a move says where the check runs now; a move to another OS is
+  only kept when the check runs there, and a move to a schedule plus
+  `main` needs both.
+- **Cost**: a check moved but also still running where it was is missing
+  until every destination runs it.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/checks.py` — `if moves := self.ledger.moves_of(check.key):`
+  - `tasks/shared/baseline_coverage/checks.py` — `return move.check.model_copy(update={"os": move.os})`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_check_moved_to_a_schedule_plus_main_needs_both`
+  - `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_check_moved_to_another_os_is_found_only_on_that_os`
+
+### D35: A move's destination must be found in a counted run; a source run does not show it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: accept a destination sighted in one of the inventory's
+  source runs too
+- **Why**: a move is new since the baseline, so only a run after it can
+  show the check at its destination; a source run counts only for what
+  the inventory took from it, as a replacement must be found in a counted
+  run.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/checks.py` — `if sighting.run in counted`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_moved_check_seen_only_in_a_source_run_is_not_moved`
+
+### D36: The scheduled checks expected of a workflow follow the moves into and out of it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: expect only the inventory's checks of the workflow,
+  less removals, plus moves into it, as the plan's test reads
+- **Why**: a check moved out of `runtime-pin-guard.yml` is no longer
+  expected there, so a partly completed run of it must not be listed
+  apart for it; a check moved in is expected on the move's OS, the key
+  its run would show.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/checks.py` — `if moves := ledger.moves_of(check.key):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_the_expected_scheduled_checks_follow_the_moves_and_removals`
+  - `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_check_moved_out_of_a_scheduled_workflow_is_expected_where_it_went`
+
+### D37: A check removal's scope is read within the places the check ran in at the baseline
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name every removing entry, whatever places it names
+- **Why**: as for references, an entry removing a check from a place it
+  never ran in accounts for nothing, so naming it would mislead.
+- **Cost**: an item naming a place the check never ran in is silently
+  passed over rather than reported.
+- **Enforced at**: `tasks/shared/baseline_coverage/checks.py` — `if removal.places & places`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_removal_from_a_place_the_check_never_ran_in_is_not_named`
+
+### D38: A missing check names each reading not reported that could hide it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: name only that the check was not found
+- **Why**: a job of unknown OS, or one on the check's OS with tasks not
+  reported, could have run any check unseen, and a step on its OS with
+  command not reported could have run a step-command check; naming each
+  tells the operator which copy to look at.
+- **Cost**: a check can carry several reasons, one per reading.
+- **Enforced at**: `tasks/shared/baseline_coverage/checks.py` — `def _could_hide(reading: ReadingNotReported, check: CheckKey) -> bool:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_missing_check_names_each_reading_that_could_hide_it`
+
+### D39: Coverage holds unless something is missing, fallen, malformed or not read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: also fail on runs listed apart, or on checks not run
+  at the baseline
+- **Why**: runs listed apart and checks not run at the baseline are
+  information; only a loss the ledger and named commits do not account
+  for, or a ledger or run that cannot be read, should fail the check.
+- **Cost**: a set made mostly of runs listed apart can hold while
+  showing little.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage.py` — `def holds(self) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_coverage_does_not_hold_with_any_one_loss`
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_runs_apart_and_checks_not_run_at_the_baseline_leave_it_holding`
+
+### D40: The coverage lists every reading not reported of every run shown, once
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list only the readings a missing reference or check
+  names
+- **Why**: a reading not reported is the tool's own gap, worth reporting
+  whatever it hid; the judgements already name the readings that bear on
+  each loss.
+- **Cost**: the report may list readings that hid nothing.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage.py` — `def _readings_not_reported(`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_reading_not_reported_in_a_source_run_is_listed`

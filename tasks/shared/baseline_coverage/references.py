@@ -12,9 +12,9 @@ from tasks.shared.baseline_coverage.named_commits import (
     OrdinaryChange,
 )
 from tasks.shared.baseline_coverage.observations import (
-    ReadingNotReported,
     RunsShown,
     Sighting,
+    no_counted_run_of,
 )
 from tasks.shared.baseline_coverage.places import baseline_pipelines
 from tasks.shared.ci_timing.baseline_inventory import (
@@ -49,20 +49,9 @@ class ReferenceJudgement:
     found_on: tuple[OperatingSystem, ...]
 
 
-def _no_counted_run(pipeline: Pipeline) -> str:
-    return f"no counted run of {pipeline} in the set"
-
-
 def _in_order(pipelines: Iterable[Pipeline]) -> list[Pipeline]:
     wanted = set(pipelines)
     return [pipeline for pipeline in Pipeline if pipeline in wanted]
-
-
-def _reading(reading: ReadingNotReported) -> str:
-    return (
-        f"in {reading.run}, job {reading.job}, {reading.subject} not "
-        f"reported: {reading.reason}"
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +161,7 @@ class _ReferenceJudge:
             f"replacement {expected.text} not found in a counted run of "
             f"{pipeline}"
             if self.shown.has_counted_run(pipeline)
-            else f"replacement {expected.text}: {_no_counted_run(pipeline)}"
+            else f"replacement {expected.text}: {no_counted_run_of(pipeline)}"
             for pipeline in _in_order(replacement.pipelines & pipelines)
             if not self._counted_sightings(expected, pipeline)
         ]
@@ -187,7 +176,7 @@ class _ReferenceJudge:
                 reasons.append(f"not found in a counted run of {pipeline}")
                 reasons.extend(self._readings_hiding(lane, pipeline))
             else:
-                reasons.append(_no_counted_run(pipeline))
+                reasons.append(no_counted_run_of(pipeline))
         return reasons
 
     def _answers_for(self, lane: LaneKey, pipeline: Pipeline) -> bool:
@@ -199,7 +188,7 @@ class _ReferenceJudge:
     def _readings_hiding(self, lane: LaneKey, pipeline: Pipeline) -> list[str]:
         subjects = {"os", "lanes", f"lane {lane.leaf} identities"}
         return [
-            _reading(reading)
+            reading.described
             for shows in (
                 *self.shown.counted.get(pipeline, ()),
                 *self.shown.sources.get(pipeline, ()),

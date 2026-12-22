@@ -48,6 +48,13 @@ class ReadingNotReported:
     subject: str
     reason: NotReportedReason
 
+    @property
+    def described(self) -> str:
+        return (
+            f"in {self.run}, job {self.job}, {self.subject} not reported: "
+            f"{self.reason}"
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class RunShows:
@@ -237,6 +244,10 @@ def _what_run_shows(
             *checks_not_reported,
         ),
     )
+
+
+def no_counted_run_of(place: Place) -> str:
+    return f"no counted run of {place} in the set"
 
 
 @dataclass(frozen=True, slots=True)
