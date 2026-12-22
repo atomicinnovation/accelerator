@@ -38,7 +38,12 @@ from tasks.shared.ci_timing.baseline_inventory import (
     StepCommandCheck,
     escaped_field,
 )
-from tasks.shared.ci_timing.comparison import SetLeftOut
+from tasks.shared.ci_timing.comparison import (
+    LeftOutReason,
+    SetLeftOut,
+    Stratum,
+)
+from tasks.shared.ci_timing.figures import JobFigure
 from tasks.shared.ci_timing.record import (
     ExecutedTest,
     NotReported,
@@ -85,6 +90,7 @@ FRONTEND = "test:unit:frontend"
 UBUNTU_LEG = "Run unit tests (ubuntu-latest)"
 ARM_LEG = "Run unit tests (ubuntu-24.04-arm)"
 MACOS_LEG = "Run unit tests (macos-latest)"
+HARNESS = "Check measurement harness"
 
 
 @pytest.fixture(scope="module")
@@ -133,6 +139,17 @@ def with_legs_that_differ(tmp_path_factory) -> AssembledInventory:
             tmp_path_factory.mktemp("copies"),
             scenario_choices(),
             scenario_runs(legs_differ=True),
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def with_a_harness_on_5_cpus(tmp_path_factory) -> AssembledInventory:
+    return assemble(
+        inventory_inputs(
+            tmp_path_factory.mktemp("copies"),
+            scenario_choices(),
+            scenario_runs(harness_macos_cpus=5),
         )
     )
 
@@ -373,6 +390,45 @@ class TestTheAssembledInventory:
         assert list(assembled.index.off_three_cpus) == [5]
         [entry] = assembled.index.off_three_cpus[5]
         assert entry.run == LEFT_OUT_RUN
+
+    def test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_its_section(
+        self, with_a_harness_on_5_cpus
+    ):
+        sections = with_a_harness_on_5_cpus.index.off_three_cpus
+
+        assert [entry.run for entry in sections[5]] == [
+            MAIN_RUN,
+            LEFT_OUT_RUN,
+        ]
+        [in_the_set, _] = sections[5]
+        assert (HARNESS, Reported(value=5)) in [
+            (job.name, job.cpu_count) for job in in_the_set.jobs
+        ]
+
+    def test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_no_3_cpu_spread(
+        self, with_a_harness_on_5_cpus
+    ):
+        [main] = [
+            figures
+            for figures in with_a_harness_on_5_cpus.index.figures
+            if figures.pipeline is Pipeline.MAIN
+        ]
+        [on_3_cpus] = [
+            stratum.figures
+            for stratum in main.strata
+            if stratum.stratum == Stratum(os=MACOS, cpus=3)
+        ]
+
+        assert on_3_cpus.spread_of(JobFigure(HARNESS)) is None
+        assert (
+            SetLeftOut(
+                run=MAIN_RUN,
+                figure=str(JobFigure(HARNESS)),
+                job=HARNESS,
+                reason=LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            )
+            in on_3_cpus.left_out
+        )
 
 
 class TestRunsTheRecordedChoicesCannotAccountFor:

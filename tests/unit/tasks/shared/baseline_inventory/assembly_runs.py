@@ -5,8 +5,9 @@ offline as the inputs of an assembly.
 `main` run 11 is the baseline and pull-request run 21 follows it. Run 41,
 left out, ran its macOS unit tests on 5 CPUs; run 105, left out, is a
 pull-request run that did not qualify. Variants add `test:unit:frontend`
-to run 21, put an older `main` run 9 that ran more into the set, or give
-the unit tests an arm leg whose tests differ by leg and by OS.
+to run 21, put an older `main` run 9 that ran more into the set, give
+the unit tests an arm leg whose tests differ by leg and by OS, or run
+run 11's measurement harness, which no qualification judges, on macOS.
 """
 
 import json
@@ -109,6 +110,10 @@ jobs:
     steps:
       - run: echo approved
 """
+WORKFLOW_WITH_A_MACOS_HARNESS = WORKFLOW.replace(
+    "runs-on: ubuntu-latest\n    steps:\n      - name: Check the harness",
+    "runs-on: macos-latest\n    steps:\n      - name: Check the harness",
+)
 WORKFLOW_WITH_AN_ARM_LEG = WORKFLOW.replace(
     "os: [ubuntu-latest, macos-latest]",
     "os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]",
@@ -195,11 +200,13 @@ def _gate(job_id: int) -> SavedJob:
     )
 
 
-def _harness(job_id: int) -> SavedJob:
+def _harness(job_id: int, *, macos_cpus: int | None) -> SavedJob:
+    on_macos = macos_cpus is not None
     return SavedJob(
         job_id,
         "Check measurement harness",
-        cpus=4,
+        labels=("macos-latest",) if on_macos else ("ubuntu-latest",),
+        cpus=macos_cpus if on_macos else 4,
         steps=(
             SavedStep(
                 "Check the harness",
@@ -263,11 +270,15 @@ def main_run(
     frontend: bool = False,
     legs_differ: bool = False,
     check_cli_also_ran: Sequence[SavedTask] = (),
+    harness_macos_cpus: int | None = None,
 ) -> SavedRun:
+    workflow = WORKFLOW_WITH_AN_ARM_LEG if legs_differ else WORKFLOW
+    if harness_macos_cpus is not None:
+        workflow = WORKFLOW_WITH_A_MACOS_HARNESS
     return SavedRun(
         run_id=run_id,
         event="push",
-        workflow=WORKFLOW_WITH_AN_ARM_LEG if legs_differ else WORKFLOW,
+        workflow=workflow,
         head_sha=head_sha,
         created_at=created_at,
         jobs=(
@@ -277,7 +288,7 @@ def main_run(
                 frontend=frontend,
                 legs_differ=legs_differ,
             ),
-            _harness(4),
+            _harness(4, macos_cpus=harness_macos_cpus),
             _gate(5),
             _prerelease(6),
             _skipped(7, "Approve release"),
@@ -496,10 +507,15 @@ def inventory_inputs(
 
 
 def scenario_runs(
-    *, frontend: bool = False, legs_differ: bool = False
+    *,
+    frontend: bool = False,
+    legs_differ: bool = False,
+    harness_macos_cpus: int | None = None,
 ) -> tuple[SavedRun, ...]:
     return (
-        main_run(legs_differ=legs_differ),
+        main_run(
+            legs_differ=legs_differ, harness_macos_cpus=harness_macos_cpus
+        ),
         pull_request_run(frontend=frontend, legs_differ=legs_differ),
         guard_run(),
         left_out_run(),

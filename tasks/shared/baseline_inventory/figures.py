@@ -250,10 +250,10 @@ def _cpu_counts_off_three(jobs: Sequence[JobRecord]) -> set[int]:
 
 
 def off_three_cpu_sections(
-    left_out: Sequence[CiRunRecord],
+    runs: Sequence[CiRunRecord],
 ) -> Mapping[int, tuple[OffThreeCpuRun, ...]]:
     sections: dict[int, list[OffThreeCpuRun]] = {}
-    for run in in_attempt_order(left_out):
+    for run in in_attempt_order(runs):
         jobs = _macos_jobs(run)
         entry = OffThreeCpuRun(
             run=attempt_id_of(run),

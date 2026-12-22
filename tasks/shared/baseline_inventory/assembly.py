@@ -212,7 +212,7 @@ def _index(
         figures=tuple(
             pipeline_figures(pipeline, runs.the_set) for pipeline in Pipeline
         ),
-        off_three_cpus=off_three_cpu_sections(runs.left_out),
+        off_three_cpus=off_three_cpu_sections((*runs.the_set, *runs.left_out)),
     )
 
 
