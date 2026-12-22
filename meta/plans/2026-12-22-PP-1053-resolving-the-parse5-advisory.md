@@ -363,20 +363,20 @@ check.
 
 #### Automated Verification:
 
-- [ ] `jj diff docs-site/audit-ignores.toml` removes only the
+- [x] `jj diff docs-site/audit-ignores.toml` removes only the
   GHSA-fc5q-39xc-vjpf entry and adds nothing.
-- [ ] Before the edit,
+- [x] Before the edit,
   `mise exec -- invoke docs.audit-check --today 2027-01-04` (past the old
   review-by) fails naming `GHSA-fc5q-39xc-vjpf (2027-01-03)` as lapsed.
   After the edit the same command exits 0. This shows that the `today`
   parameter reaches the lapse rule, and that the rule no longer has
   anything to fail on.
-- [ ] `mise run docs:audit:check` exits 0 and reports no lapsed ignore
+- [x] `mise run docs:audit:check` exits 0 and reports no lapsed ignore
   (with Phase 2 in).
-- [ ] `mise run test:unit:tasks --filter audit` passes. These are the
+- [x] `mise run test:unit:tasks --filter audit` passes. These are the
   gate's tests: they cover an empty list, and
   `test_the_repository_ignore_list_parses` reads the edited file.
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 
 ---
 
