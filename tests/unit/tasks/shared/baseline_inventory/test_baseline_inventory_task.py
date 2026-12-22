@@ -47,6 +47,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     read_inventory,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import NoSavedCopyError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
@@ -254,10 +255,51 @@ class TestRegeneration:
 
         [sources] = captured
         assert sources.copies == CopySource(
-            tmp_path / CI_COPIES_ROOT, writable=False
+            tmp_path / CI_COPIES_ROOT, writable=False, filled_by_ci_run=True
         )
         assert sources.choices == (
             tmp_path / MEASUREMENTS_RELATIVE / CHOICES_FILE_NAME
+        )
+
+    def test_a_run_missing_from_the_default_root_is_fetched_with_ci_run(
+        self, transport, absent_commits, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        first = min(read_choices(CHOICES).accounted_runs)
+
+        with pytest.raises(Exit) as refusal:
+            baseline_inventory_task(
+                Context(), choices=str(CHOICES), output=str(tmp_path)
+            )
+
+        assert isinstance(refusal.value.__cause__, NoSavedCopyError)
+        assert f"mise run measure:ci-run {first}" in str(refusal.value.message)
+        assert capsys.readouterr().err == "API requests: 0\n"
+        assert transport.requests == []
+
+    def test_the_default_root_named_explicitly_is_fetched_with_ci_run(
+        self, transport, absent_commits, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+
+        refusal = _refusal_of(
+            NoSavedCopyError,
+            tmp_path / "out",
+            copies=tmp_path / CI_COPIES_ROOT,
+        )
+
+        assert "mise run measure:ci-run" in str(refusal.message)
+
+    def test_a_run_missing_from_a_preserved_root_is_preserved_again(
+        self, transport, absent_commits, tmp_path
+    ):
+        refusal = _refusal_of(
+            NoSavedCopyError, tmp_path / "out", copies=tmp_path / "preserved"
+        )
+
+        assert (
+            f"preserve the copy under {tmp_path / 'preserved'} again"
+            in str(refusal.message)
         )
 
     def test_its_flags_are_parsed(self):

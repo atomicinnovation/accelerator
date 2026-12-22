@@ -3951,11 +3951,34 @@ _SIGNATURES_HELP = (
 )
 
 
-def _copy_source(copies: str | None) -> CopySource:
+def _preserved_copies_root(copies: str | None) -> Path | None:
+    if copies is None:
+        return None
+    root = Path(copies)
     default = REPO_ROOT / CI_COPIES_ROOT
-    if copies is None or Path(copies).resolve() == default.resolve():
-        return CopySource(default, writable=True)
-    return CopySource(Path(copies), writable=False)
+    return None if root.resolve() == default.resolve() else root
+
+
+def _copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(REPO_ROOT / CI_COPIES_ROOT, writable=True)
+    return CopySource(preserved, writable=False)
+
+
+def _read_only_copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(
+            REPO_ROOT / CI_COPIES_ROOT, writable=False, filled_by_ci_run=True
+        )
+    return CopySource(preserved, writable=False)
+
+
+_COPIES_HELP = (
+    "Read a preserved copies root instead of "
+    ".accelerator-measure/ci/; it is never written to."
+)
 
 
 def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
@@ -3970,10 +3993,7 @@ def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
     help={
         "run": "The run to read: <run-id>, or <run-id>/<attempt>.",
         "offline": "Read the saved copy only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "record": (
             "Where to write the record (default "
             ".accelerator-measure/ci/<run-id>/attempt-<n>/record.json, "
@@ -4053,10 +4073,7 @@ def ci_run(
             "Compare only qualifying runs, listing the rest as left out."
         ),
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "signatures": _SIGNATURES_HELP,
         "repository": (
             f"The repository the runs belong to (default "
@@ -4132,10 +4149,7 @@ def compare_ci(
     name="check-ci-accuracy",
     help={
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "repository": (
             f"The repository the reference runs belong to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -4183,13 +4197,10 @@ def _inventory_sources(
     copies: str | None, choices: str | None
 ) -> InventorySources:
     return InventorySources(
-        copies=CopySource(
-            Path(copies) if copies else REPO_ROOT / CI_COPIES_ROOT,
-            writable=False,
-        ),
-        choices=Path(choices)
-        if choices
-        else REPO_ROOT / MEASUREMENTS_RELATIVE / CHOICES_FILE_NAME,
+        copies=_read_only_copy_source(copies),
+        choices=REPO_ROOT / MEASUREMENTS_RELATIVE / CHOICES_FILE_NAME
+        if choices is None
+        else Path(choices),
         signatures=_signatures(None),
     )
 
@@ -4197,10 +4208,7 @@ def _inventory_sources(
 @task(
     name="baseline-inventory",
     help={
-        "copies": (
-            "The saved copies root to read, read-only "
-            "(default .accelerator-measure/ci/)."
-        ),
+        "copies": _COPIES_HELP,
         "choices": (
             "The operator's recorded choices (default "
             "meta/measurements/PP-1014-baseline-inventory-choices.json)."
@@ -4238,7 +4246,7 @@ def baseline_inventory(
             baseline_inventory_wiring.live_ancestry(REPO_ROOT),
         )
         directory = (
-            Path(output) if output else REPO_ROOT / MEASUREMENTS_RELATIVE
+            REPO_ROOT / MEASUREMENTS_RELATIVE if output is None else Path(output)
         )
         if check:
             check_inventory_files(files, directory)
