@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "domutils", "es-toolkit", "css-select"]
 revision: "d4b6d8d109b7a5e17af9a1340673e8466438246c"
 repository: "accelerator"
-last_updated: "2026-12-22T22:17:38+00:00"
+last_updated: "2026-12-22T22:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -613,9 +613,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   to the `css-select` route, which passes every check. It also keeps the
   tree coherent: `css-select@7` declares `domutils ^4.0.2`, whereas the
   standalone override forces `domutils@4` under a `css-select@6` that
-  declares `^3.2.2`. And it is the tree a future `svgo` declaring
-  `css-select ^7` resolves, so removing the override later is a pure
-  deletion.
+  declares `^3.2.2`. And it is the tree a future 4.x `svgo` declaring
+  `css-select ^7` resolves, so removing the override then is a pure
+  deletion; a new `svgo` major makes it an `svgo` upgrade (PP-1061).
 - **Cost**: a larger lock change (`css-select`, `domutils`,
   `dom-serializer`, `domhandler` and `domelementtype` each move a major,
   with three nested additions) and a restructured `svgo` override.
@@ -676,7 +676,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: wait for an `svgo` release declaring `css-select ^7`
   (none exists)
 - **Why**: the gate blocks every pull request now; the override is a
-  workaround whose removal is a pure deletion once upstream moves.
+  workaround to remove or revisit once a released `svgo` declares a
+  `css-select` range other than `^6` (PP-1061).
 - **Cost**: an override to remember; Dependabot will not prompt for a
   transitive `svgo`, so the follow-up names a periodic
   `npm view svgo dependencies` check.

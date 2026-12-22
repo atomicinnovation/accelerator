@@ -10,9 +10,9 @@ producer: "create-work-item"
 status: "done"
 kind: "bug"
 priority: "high"
-relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
+relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027", "work-item:PP-1061"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "bug"]
-last_updated: "2026-12-22T21:42:34+00:00"
+last_updated: "2026-12-22T22:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -156,10 +156,12 @@ The fix must:
   `es-toolkit`, inside the `^1.45.1` range `mermaid@11.17.2` declares,
   changing no other lock entry and not `docs-site/package.json`.
 - Move every installed `domutils` to `>=4.1.0` by moving the `css-select`
-  that `svgo` resolves to onto `^7.0.0`: rewrite the existing flat
-  `"svgo": "^4.1.0"` override in `docs-site/package.json` into the nested
-  `"svgo": { ".": "^4.1.0", "css-select": "^7.0.0" }` form, so `svgo`
-  itself still resolves to 4.1.0. Add no `domutils` override and no entry
+  that `svgo` resolves to onto `^7.0.0`: replace the existing flat
+  `"svgo": "^4.1.0"` override in `docs-site/package.json` with
+  `"svgo@4.1.0": { "css-select": "^7.0.0" }`, scoped to the `svgo` it was
+  written for so it lapses once `svgo` moves. `svgo` itself still
+  resolves to 4.1.0 through `astro`'s own `svgo ^4.1.0`. Add no `domutils`
+  override and no entry
   for any other package. In the lock, besides `es-toolkit`, only the
   `css-select` entry `svgo` resolves to and packages reached only through
   it may change, be added or be removed.
@@ -201,9 +203,9 @@ The fix must:
 - [x] Given the fix is applied, when the `docs-site/audit-ignores.toml`
   diff against `main` is read, then it is empty.
 - [x] Given the fix is applied, when the `docs-site/package.json` diff
-  against `main` is read, then its only change is the `svgo` entry of
-  `overrides` rewritten to exactly
-  `{ ".": "^4.1.0", "css-select": "^7.0.0" }`.
+  against `main` is read, then its only change is the flat `svgo` entry
+  of `overrides` replaced, in place, by exactly
+  `"svgo@4.1.0": { "css-select": "^7.0.0" }`.
 - [x] Given the fix is applied, when the `docs-site/package-lock.json` diff
   against `main` is read, then the only entries added, removed or changed
   are `node_modules/es-toolkit`, the `css-select` entry that `svgo`
@@ -288,14 +290,15 @@ The fix must:
   and npm it pins; any Node it pins must also meet the `>=20.19.0` floor
   of `css-select` 7 and `domutils` 4.
 - Upstream: the `css-select` override is a workaround for `svgo@4.1.0`
-  declaring `css-select ^6.0.0`. Once a released `svgo` declares
-  `css-select ^7`, the override becomes unnecessary, and removing it
-  (restoring the flat `"svgo": "^4.1.0"`) leaves the tree npm would then
-  resolve anyway. Removing it is follow-up work, captured as a new work
-  item at the end of this item's implementation, with its ID recorded in
-  the pull request description. Its trigger is a periodic
-  `npm view svgo dependencies` check, since Dependabot raises no version
-  updates for a transitive `svgo`.
+  declaring `css-select ^6.0.0`. Removing or revisiting it is PP-1061,
+  triggered once a released `svgo` declares a `css-select` range other
+  than `^6`. If that release is a 4.x, removing the override is a pure
+  deletion; a new `svgo` major makes it an `svgo` upgrade instead.
+  PP-1061's trigger is a periodic `npm view svgo dependencies` check,
+  since Dependabot raises no version updates for a transitive `svgo`.
+  Because the override is scoped to `svgo@4.1.0`, a locked `svgo` that
+  moves while still declaring `css-select ^6` makes the override lapse
+  and the docs audit fail on `domutils`, which also prompts PP-1061.
 - Dependabot: if it opens a security pull request for `es-toolkit` while
   this item is in progress, close it in favour of this item, which
   writes the same lock entry with npm 11.21.3 (or the npm PP-1055 pins).
@@ -329,8 +332,8 @@ The fix must:
   move: `es-toolkit` 1.49.0 → 1.54.0 (or the newest in-range release at the
   time), whose entry also gains es-toolkit's own published `workspaces`
   metadata.
-- domutils: rewrite the `svgo` override as
-  `"svgo": { ".": "^4.1.0", "css-select": "^7.0.0" }`, then run
+- domutils: replace the flat `svgo` override with
+  `"svgo@4.1.0": { "css-select": "^7.0.0" }`, then run
   `npx -y npm@11.21.3 install --package-lock-only` inside `docs-site/`.
   The research's run moved `css-select` 6.0.0 → 7.0.0, `domutils` 3.2.2 →
   4.1.2, `dom-serializer` 2.0.0 → 3.2.0, `domhandler` 5.0.3 → 6.0.1 and
@@ -382,10 +385,16 @@ The fix must:
   every check. It is also the better tree: `css-select@7` is built for
   `domutils@4`, so every package resolves inside its declared ranges
   (the standalone override forces `domutils@4` under a `css-select@6`
-  that declares `^3.2.2`), and it is the tree a future `svgo` declaring
-  `css-select ^7` would resolve, so removing the override later is a
-  pure deletion. The cost is a larger lock change, with four packages in
-  the chain moving a major each.
+  that declares `^3.2.2`), and it is the tree a future 4.x `svgo`
+  declaring `css-select ^7` would resolve, so removing the override then
+  is a pure deletion. The cost is a larger lock change, with four packages
+  in the chain moving a major each.
+- Scoped the `css-select` override to `svgo@4.1.0` in review, in place of
+  the nested `"svgo": { ".": "^4.1.0", "css-select": "^7.0.0" }` form
+  first implemented, so it cannot outlive the `svgo` it was written for.
+  npm ignores a scoped key that sits beside a flat `svgo` key, so the
+  flat key went; `astro`'s own `svgo ^4.1.0` keeps the floor. The lock is
+  byte-identical to the nested form's.
 - Added GHSA-67qx-9g9r-35qr when the research found it blocking `main`;
   the same `domutils` move fixes it.
 - Left the moderate `css-what` and `domutils` advisories out of scope:
