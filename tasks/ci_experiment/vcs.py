@@ -36,7 +36,8 @@ _UNREACHABLE = re.compile(
 _FIELD_SEPARATOR = "\t"
 _PUSHED_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 _ATTEMPT_NAMES_ON_ORIGIN = (
-    f'remote_bookmarks.filter(|b| b.remote() == "{ORIGIN}").map(|b| b.name())'
+    f'remote_bookmarks.filter(|b| b.remote() == "{ORIGIN}")'
+    '.map(|b| b.name()).join(" ")'
 )
 
 
@@ -199,29 +200,23 @@ class JjExperimentRepository:
 
     def history(self, slug: str, arm: Arm) -> PushedAttempts:
         self._fetch(f"{EXPERIMENT_BRANCH_ROOT}{slug}/*")
-        pattern = f"{EXPERIMENT_BRANCH_ROOT}{slug}/{arm}/*"
+        arm_root = PurePosixPath(EXPERIMENT_BRANCH_ROOT, slug, arm)
         listed = self._jj(
             "log",
             "--no-graph",
             "-r",
-            _bookmarked_on_origin(f'glob:"{pattern}"'),
+            _bookmarked_on_origin(f'glob:"{arm_root}/*"'),
             "-T",
             "commit_id ++ "
-            f'"{_FIELD_SEPARATOR}" ++ {_ATTEMPT_NAMES_ON_ORIGIN}'
-            f'.join(" ") ++ "{_FIELD_SEPARATOR}" ++ '
+            f'"{_FIELD_SEPARATOR}" ++ {_ATTEMPT_NAMES_ON_ORIGIN} ++ '
+            f'"{_FIELD_SEPARATOR}" ++ '
             f'committer.timestamp().utc().format("{_PUSHED_AT_FORMAT}") '
             '++ "\\n"',
         )
         attempts = [
-            self._pushed_attempt(
-                name_on_origin, commit, datetime.fromisoformat(moment)
-            )
-            for commit, names_on_origin, moment in (
-                line.split(_FIELD_SEPARATOR) for line in listed.splitlines()
-            )
-            for name_on_origin in names_on_origin.split()
-            if PurePosixPath(name_on_origin).parent
-            == PurePosixPath(pattern).parent
+            attempt
+            for listing in listed.splitlines()
+            for attempt in self._attempts_listed(listing, arm_root)
         ]
         return PushedAttempts(
             tuple(sorted(attempts, key=lambda pushed: pushed.branch.attempt))
@@ -319,6 +314,15 @@ class JjExperimentRepository:
 
     def _workspace_names(self) -> list[str]:
         return self._jj("workspace", "list", "-T", 'name ++ "\\n"').split()
+
+    def _attempts_listed(
+        self, listing: str, arm_root: PurePosixPath
+    ) -> Iterator[PushedAttempt]:
+        commit, names_on_origin, moment = listing.split(_FIELD_SEPARATOR)
+        pushed_at = datetime.fromisoformat(moment)
+        for name in names_on_origin.split():
+            if PurePosixPath(name).parent == arm_root:
+                yield self._pushed_attempt(name, commit, pushed_at)
 
     def _pushed_attempt(
         self, name: str, commit: str, pushed_at: datetime
