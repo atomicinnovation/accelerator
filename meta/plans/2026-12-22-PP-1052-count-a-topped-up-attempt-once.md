@@ -635,7 +635,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   against a state that has gone would pass vacuously.
 - **Cost**: the manual check may end as not applicable.
 - **Enforced at**:
-  - `meta/plans/2026-12-22-PP-1052-count-a-topped-up-attempt-once.md` — `rather than passed, and stop here`
+  - `meta/plans/2026-12-22-PP-1052-count-a-topped-up-attempt-once.md` —
+    `rather than passed,
+    and stop here.`
 - **Pinned by**: none
 
 ### D6: Every spelling of "on origin" in the adapter is one rule
