@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-21T18:55:03+00:00"
+last_updated: "2026-12-22T00:26:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -131,8 +131,8 @@ this plan does two kinds of work:
   job completion time. That comes from the copy's jobs page, through
   `RunCopy.open(...).jobs`, whose `ApiJob` carries `created_at` and
   `completed_at` (`api_resources.py:117-141`). `RunAttempt`
-  (`api_resources.py:40-74`) already parses a workflow run's `id`,
-  `run_attempt`, `created_at` and `run_started_at`.
+  (`api_resources.py:40-74`) parses a workflow run only from bytes, so
+  the saved listings are read with a model of their own (Phase 6).
 - PP-1051's `WorkflowJobSpec` resolves `runs-on: ${{ matrix.os }}` per
   instance (`workflow_jobs.py:63-68`). Most of `main.yml`'s macOS jobs
   take their label that way (`.github/workflows/main.yml:25-26`,
@@ -215,9 +215,9 @@ assembly and index modules, `WorkflowJobSpec`, `counted_refusals()`,
 rename is carried into Phases 4–6 before the first red test. The
 reconciliation also copies lines of the read log into
 `tests/unit/tasks/fixtures/baseline-inventory/read-log-sample.jsonl`:
-the real log's, if Phase 3 has run, otherwise the Phase 2 rehearsal's,
-with one line of every request form. The fixture is replaced by real
-lines once they exist.
+the real log's, if Phase 3 has run, otherwise the Phase 2 rehearsal's
+kept log, with one line of every request form. Phase 7 replaces it with
+real lines and checks it (Phase 7, "The contract fixture").
 
 If a PP-1045 contract fix resets the window (work item, "The runs"),
 the operator repeats Phases 2 and 3 into a new baseline directory, set
@@ -286,7 +286,10 @@ prints `str(error)` unchanged. The kinds:
 - **choices**: correct the recorded choices.
 - **evidence**: gather what the generator reads but lacks. That is the
   repository's `main` history (fetch `main`), or a saved file or copy,
-  made through Phase 3, "Reopening the root".
+  made through Phase 3, "Reopening the root". A file that is saved but
+  stale, and whose request can never be read again in the same root, is
+  gathered in a new baseline directory, as a window reset is (see
+  "Which phases wait for PP-1051").
 - **regenerate**: run the task without `--check` and commit its output.
 - **stop**: raise a bug, or report to the coordinator; recording waits.
 
@@ -298,66 +301,107 @@ message prints it in JSON, ready to paste.
 1. **parse**: `read_choices`.
 2. `saved_evidence.read_saved_evidence(root, choices)` loads everything
    the root holds beside the run copies into one `SavedEvidence` value:
-   the copies present and their manifests, the listings, the pull
-   requests, the contending runs' jobs pages and the read log. It owns
-   the root's naming rule: a directory named by a run id is a run copy,
-   and `listings/`, `pull-requests/`, `contending-runs/` and `reads/`
-   are evidence. No check reads a file.
+   the copies present and their manifests, the listings, every saved
+   pull request, the contending runs' jobs pages and the read log. It
+   owns the root's naming rule: a directory named by a run id is a run
+   copy, and `listings/`, `pull-requests/`, `contending-runs/` and
+   `reads/` are evidence. No check reads a file.
 3. **inputs**: `verification.refuse_unvouched_inputs(choices, evidence)`,
-   the checks that need only the choices and the saved evidence.
-4. Records are built. Each set run's jobs page is read once, beside its
-   record, into a `CopiedRuns` value that holds the records, each set
-   run's `ApiJob`s, the derived runs and the ancestry port.
+   the checks that need only the choices and the saved evidence. Every
+   inputs-stage check takes those two values, so this stage too is
+   wired as one list.
+4. **records**: `CopiedRuns.read(root, choices, repository)` builds a
+   record for every named run: the set, the runs left out and the
+   scheduled run. Beside each set run's record it reads that run's jobs
+   page, and it reads the workflow text of each set run and of the
+   scheduled run. Over the records alone it then runs
+   `refuse_foreign_workflow_runs` and PP-1051's
+   `_refuse_runs_of_no_pipeline`, moved here from `assembly.py`, so a
+   run of another workflow or event is refused before `derive_runs`
+   asks its pipeline. It then calls `derive_runs` and
+   `confirm_ancestry`, in that order, so every later stage sees derived
+   runs and confirmed ancestry. Any `ci_timing` refusal raised while
+   reading a copy or building its record (`NoSavedCopyError`,
+   `UnreadableRunCopyError`, `IncompleteRunCopyError`,
+   `UnknownApiValueError`, `UnmappedJobError` among them) is re-raised
+   as `UnreadableNamedRunError`, naming the run. The value holds the
+   records, the set runs' `ApiJob`s, the workflow texts, the derived
+   runs and the ancestry port.
 5. `BaselineWindow.of(choices, copied_runs)` derives the window once:
    its start (the opening run's attempt time), the cut-off, the first
-   improvement merge and the overlap horizon's end (the latest
-   `completed_at` among the set's jobs). It answers whether an attempt
-   time falls in the window, and which dates each listing scope must
-   cover.
+   improvement merge and `horizon_end`, the latest `completed_at` among
+   the set's jobs. `horizon_end` is the one name for that time. The
+   window answers whether an attempt time falls in it, and which dates
+   each listing scope must cover.
 6. **runs**: `verification.refuse_unvouched_runs(choices, evidence, copied_runs, window)`.
-7. Assembly takes the same values through `InventoryInputs`, and stays
-   pure.
+   Every runs-stage check takes those four values, in that order, so
+   `verification.py` wires each as one entry of a list.
+7. Assembly takes the same values through `InventoryInputs`, which gains
+   `evidence`, `copied_runs` and `window`. `assemble` takes the derived
+   runs from `copied_runs` rather than calling `derive_runs` again, and
+   stays pure.
 
-Every row but the two reader rows has its own error. Each row's task
-case asserts its error and remedy kind. A reader row's case also
-asserts the path of the file the message names.
+`UnreadableRunnerOsError`, which PP-1051's `checks.py` can raise from
+`os_of` during assembly, is caught where assembly is called and
+re-raised as `UnreadableJobOsError` (**stop**): the workflow gives an
+unrun job no readable OS. So every refusal the task prints is a
+`BaselineInventoryRefusedError` and carries a kind.
+
+Every row but the reader rows has its own error. Each row's task case
+asserts its error and remedy kind. A reader row's case also asserts the
+path of the file the message names.
 
 | Rule | Check | Error | Remedy | Stage | Phase |
 |---|---|---|---|---|---|
 | Choices are format version 2 and well formed; every pydantic error is listed | `parse_choices` | `UnreadableRecordedChoicesError` | choices | parse | 4 |
-| Every `ApiRead`'s run is in some list; an unmerged marker is never recorded as contained; every run in the set records every marker; the window's opening run and marker are listed and the marker is merged; every run left out for `before-opening-marker` records the opening marker | `RecordedChoices` validator | `IncompleteRecordedChoicesError` | choices | parse | 4 |
+| Every succeeded `ApiRead`'s run is in some list; an unmerged marker is never recorded as contained; every run in the set records every marker; the window's opening run and marker are listed and the marker is merged; every run left out for `before-opening-marker` records the opening marker; every contract fix's commit is a merged marker's commit | `RecordedChoices` validator | `IncompleteRecordedChoicesError` | choices | parse | 4 |
 | Every recorded contending run has a readable saved jobs page | `read_saved_evidence` | `UnreadableSavedEvidenceError` | evidence | load | 4 |
+| Every run named has a readable copy | `CopiedRuns.read` | `UnreadableNamedRunError` | evidence | records | 4 |
+| Every unrun job of the baseline and scheduled workflows has an OS its `runs-on` gives | PP-1051's `checks.py`, through `os_of` | `UnreadableJobOsError` | stop | assembly | 4 |
 | Children and an unmerged marker were checked at or after the cut-off | `refuse_stale_checks` | `StaleCheckError` | evidence | inputs | 5 |
 | The opening marker is the latest contract fix, if any | `refuse_superseded_opening_marker` | `SupersededOpeningMarkerError` | choices | inputs | 5 |
 | Every run in the set qualifies, and ran every `macos` job that ran on 3 CPUs | `refuse_unqualified_runs_in_the_set` | `UnqualifiedRunInSetError` | choices | runs | 5 |
 | A run left out as `does-not-qualify` does not qualify for the baseline | `refuse_qualifying_runs_left_out` | `QualifyingRunLeftOutError` | choices | runs | 5 |
-| Every `Main` run named is a `main.yml` run, and the scheduled run is a `runtime-pin-guard.yml` run | `refuse_runs_of_another_workflow` | `ForeignWorkflowRunError` | choices | runs | 5 |
+| Every `Main` run named is a `main.yml` run, and the scheduled run and every run left out as `superseded-scheduled-run` are `runtime-pin-guard.yml` runs | `refuse_foreign_workflow_runs` | `ForeignWorkflowRunError` | choices | records | 5 |
 | Every run in the set contains the opening marker and started before the first improvement merge | `refuse_runs_outside_the_window` | `RunOutsideWindowError` | choices | runs | 5 |
 | The cut-off is the latest attempt time in the set | `refuse_misrecorded_cut_off` | `MisrecordedCutOffError` | choices | runs | 5 |
 | Every job instance's `runs-on` resolves to labels | `refuse_changed_runner_labels`, through `labels_of` | `UnresolvableRunnerLabelsError` | stop | runs | 5 |
 | The baseline workflow's resolved runner labels equal each set run's workflow's labels, and each set run's recorded job labels | `refuse_changed_runner_labels` | `RunnerLabelsChangedError` | stop | runs | 5 |
-| Every listing named, the read log, and the pull request of every pull-request run named are present and readable | `read_saved_evidence` | `UnreadableSavedEvidenceError` | evidence | load | 6 |
+| Every listing named, the read log, every saved pull request, and the pull request of every pull-request run and every improvement named are present and readable | `read_saved_evidence` | `UnreadableSavedEvidenceError` | evidence | load | 6 |
+| The saved pull request of every improvement that records one was read at or after the cut-off | `refuse_stale_improvement_pull_requests` | `StaleImprovementPullRequestError` | evidence | inputs | 6 |
+| `first_improvement_merge` is the earliest merge among the saved pull requests of the improvements other than [1] and [2], and each marker named for an improvement has the standing, commit and `merged_at` of its saved pull request | `refuse_misrecorded_improvement_merges` | `MisrecordedImprovementMergeError` | choices | inputs | 6 |
 | Every listing holds every run its `total_count` says, and at most 1,000 | `refuse_incomplete_listings` | `IncompleteListingError` | evidence | inputs | 6 |
 | `listing.taken_at` is the latest end among the listing files' reads | `refuse_misrecorded_listing_time` | `MisrecordedListingTimeError` | choices | inputs | 6 |
 | Every copy and saved file has exactly one succeeded read naming it | `refuse_unlogged_evidence` | `UnloggedEvidenceError` | stop | inputs | 6 |
 | `api_reads` holds every line of the read log, unchanged, plus the D8 reads | `refuse_unrecorded_api_reads` | `UnrecordedApiReadError` | choices | inputs | 6 |
 | A `copy-manifest` read names a copy with no logged fetch, at most once, and counts its saved responses plus 2 | `refuse_unfounded_copy_manifest_reads` | `UnfoundedCopyManifestReadError` | choices | inputs | 6 |
-| No 60-minute window holds more than 1,000 requests | `refuse_api_request_limit_breach` | `ApiRequestLimitBreachedError` | stop | inputs | 6 |
+| No hour, of any 60 minutes, holds more than 1,000 requests | `refuse_api_request_limit_breach` | `ApiRequestLimitBreachedError` | stop | inputs | 6 |
 | Each listing's runs lie in its read's scope and `created` range, and each scope's ranges cover its required dates with no gap | `refuse_uncovered_listing_ranges` | `UncoveredListingRangeError` | evidence | runs | 6 |
 | Every listing file was read after the set's latest job completion | `refuse_stale_listings` | `StaleListingError` | evidence | runs | 6 |
 | Every listed `Main` attempt the window requires has a copy | `refuse_unfetched_listed_runs` | `UnfetchedListedRunError` | evidence | runs | 6 |
 | Every listed `Main` attempt in the window that has a copy is in some list | `refuse_unaccounted_listed_runs` | `UnaccountedListedRunError` | choices | runs | 6 |
-| No listed push run on `main` from the opening marker's merge to before the opening run contains the marker | `refuse_earlier_opening_runs` | `EarlierOpeningRunError` | choices | runs | 6 |
-| The scheduled run is the latest listed `runtime-pin-guard.yml` run created before the baseline `main` run | `refuse_superseded_scheduled_run` | `NotLatestScheduledRunError` | evidence | runs | 6 |
+| No listed push run of `main.yml` created before the opening run contains the marker | `refuse_earlier_opening_runs` | `EarlierOpeningRunError` | choices | runs | 6 |
+| The scheduled run is the latest listed `runtime-pin-guard.yml` run created before the baseline `main` run (the latest has a copy) | `refuse_superseded_runtime_pin_guard_run` | `SupersededRuntimePinGuardRunError` | choices | runs | 6 |
+| The latest such run has a copy (it has none) | `refuse_superseded_runtime_pin_guard_run` | `UnfetchedRuntimePinGuardRunError` | evidence | runs | 6 |
+| Every run left out as `superseded-scheduled-run` is a listed `runtime-pin-guard.yml` run other than the scheduled run | `refuse_unconfirmed_superseded_scheduled_runs` | `UnconfirmedSupersededScheduledRunError` | choices | runs | 6 |
 | Every pull-request run in the set, or left out for `pull-request-names-an-improvement`, has `pull_request_evidence`, whose number its listing gives and whose saved head branch is the run's | `refuse_unattributed_pull_request_runs` | `UnattributedPullRequestRunError` | choices | runs | 6 |
-| No saved pull request, branch or commit message of a run in the set names an improvement | `refuse_improvements_named_in_pull_requests` | `ImprovementNamedInPullRequestError` | stop | runs | 6 |
-| Every listed experiment, probe or harness run meeting the overlap horizon has a saved jobs page | `refuse_unsaved_contending_runs` | `UnsavedContendingRunError` | evidence | runs | 6 |
-| Every such run with a saved jobs page is recorded in `contending_runs` | `refuse_unrecorded_contending_runs` | `UnrecordedContendingRunError` | choices | runs | 6 |
+| No saved pull request, branch or commit message of a run in the set names an improvement | `refuse_improvements_named_in_pull_requests` | `ImprovementNamedInPullRequestError` | choices | runs | 6 |
+| Every attempt, from 1 to the listed latest, of every listed experiment, probe or harness run meeting the overlap horizon has a saved jobs page | `refuse_unsaved_contending_runs` | `UnsavedContendingRunError` | evidence | runs | 6 |
+| Every such attempt with a saved jobs page is recorded in `contending_runs` | `refuse_unrecorded_contending_runs` | `UnrecordedContendingRunError` | choices | runs | 6 |
 | A run left out for a window rule breaks that rule, for each of the five rules | `refuse_unconfirmed_window_rules` | `UnconfirmedWindowRuleError` | choices | runs | 6 |
+
+A **stop** refusal is a gap no edit can close. A set run whose pull
+request names an improvement is not one: the work item leaves it out,
+so its fix is to move it to `runs_left_out` for
+`pull-request-names-an-improvement`, a **choices** remedy.
+`StaleCheckError` is **evidence**, because checking the children again
+can mean saving a newly opened pull request.
 
 PP-1051's own refusals take a kind as well. Its choices, ancestry
 contradiction, baseline-run and pull-request-run refusals are
-**choices**. `UnreadableAncestryError` is **evidence**.
+**choices**. Its `_refuse_pull_requests_with_no_evidence` is retired in
+Phase 6, because `refuse_unattributed_pull_request_runs` covers the
+same rule. `UnreadableAncestryError` is **evidence**.
 `StaleBaselineInventoryError` is **regenerate**. Its lane refusals are
 **stop**.
 
@@ -479,6 +523,8 @@ is_evidence_run() { [[ " $EVIDENCE_RUNS " == *" $1 "* ]]; }
 
 is_count() { [[ $1 =~ ^[0-9]+$ ]]; }
 
+is_id() { [[ $1 =~ ^[1-9][0-9]*$ ]]; }
+
 claim() {
   local target=$1 nearest=$1
   [[ ! -e $target ]] || refuse "$target exists; saved files are never replaced"
@@ -488,9 +534,19 @@ claim() {
 }
 
 gh_api_into() {
-  local output=$1
-  shift
-  gh api "$@" >| "$output"
+  local output=$1 shape=$2
+  shift 2
+  mkdir -p "$(dirname "$output")"
+  gh api "$@" >| "$output.partial" &&
+    jq -e "$shape" "$output.partial" > /dev/null &&
+    mv "$output.partial" "$output"
+}
+
+refuse_already_read() {
+  ! jq -e --arg request "$1" \
+    'select(.outcome == "succeeded" and .request == $request)' \
+    "$READ_LOG" > /dev/null ||
+    refuse "$1 already has a succeeded read; each saved file has one"
 }
 
 rate_limit() {
@@ -508,7 +564,7 @@ requests_in_the_last_hour() {
 counted() {
   case $1 in
     tool) sed -n 's/.*API requests: \([0-9][0-9]*\).*/\1/p' "$SCRATCH/last-stderr" | tail -n 1 ;;
-    pages) jq length "$SCRATCH/last-output" ;;
+    pages) jq 'if type == "array" then length else error end' "$ANSWER" ;;
     single-request) echo 1 ;;
   esac
 }
@@ -546,6 +602,8 @@ log_read() {
   local used_before reset_before used_after reset_after
   local started ended count outcome detail
   local exit_status=0
+  [[ -w $READ_LOG ]] || refuse "$READ_LOG is read-only; run reopen"
+  refuse_already_read "$request"
   refuse_over_budget "$expected"
   read -r used_before reset_before <<< "$(rate_limit)"
   is_count "$used_before" || refuse "the rate limit could not be read; nothing was read"
@@ -565,16 +623,24 @@ log_read() {
   (( exit_status == 0 )) || refuse "$request failed; see $READ_LOG"
 }
 
+answer_of() { echo "$SCRATCH/answers/${1#"$COPIES"/}"; }
+
 save_pages() {
   local request=$1 path=$2 target=$3 shape=$4 expected=$5
   claim "$target"
-  rm -f "$SCRATCH/last-output"
+  ANSWER=$(answer_of "$target")
   log_read "$request" pages "" "$expected" \
-    gh_api_into "$SCRATCH/last-output" --paginate --slurp "$path"
-  jq -e "$shape" "$SCRATCH/last-output" > /dev/null ||
-    refuse "$request did not return the expected pages"
+    gh_api_into "$ANSWER" "$shape" --paginate --slurp "$path"
+  copy_saved_answer "${target#"$COPIES"/}"
+}
+
+copy_saved_answer() {
+  local target=$COPIES/$1 answer
+  answer=$(answer_of "$target")
+  [[ -f $answer ]] || refuse "no checked answer for $1 in $SCRATCH/answers; read it again"
+  claim "$target"
   mkdir -p "$(dirname "$target")"
-  cp "$SCRATCH/last-output" "$target"
+  cp "$answer" "$target"
 }
 
 gather_evidence() {
@@ -591,21 +657,33 @@ gather_evidence() {
   for run in $EVIDENCE_RUNS; do cp -Rp "$EVIDENCE/$run" "$staging/$run"; done
   (cd "$staging" && shasum -a 256 -c --quiet "$EVIDENCE/SHA256SUMS")
   for run in $EVIDENCE_RUNS; do chmod -R a-w "$staging/$run"; done
-  mv "$staging" "$COPIES"
+  rm -f "$BASELINE/evidence-SHA256SUMS"
   cp "$EVIDENCE/SHA256SUMS" "$BASELINE/evidence-SHA256SUMS"
   chmod a-w "$BASELINE/evidence-SHA256SUMS"
+  mv "$staging" "$COPIES"
 }
-
-"$@"
 ```
 
-The steps that Phase 3 uses are added to the same file in Phase 3.
+Phase 3's steps, listed under "Steps added to the operator script",
+are written into the same file now, before the rehearsal, so the
+rehearsal covers the whole script.
 
-`log_read` reads as gate, sample, run, count, append. Nothing between a
-read's return and its log line can stop the script. The rate limit
-after the read, the stderr echo and the count each fall back rather
-than fail. A count reaches `jq` only once `is_count` has accepted it,
-so `--argjson` cannot fail.
+`log_read` reads as gate, sample, run, count, append. The gate refuses
+a read-only log, a request that already has a succeeded read, and a
+read over the hourly ceiling, all before anything is read. Nothing
+between a read's return and its log line can stop the script. The rate
+limit after the read, the stderr echo and the count each fall back
+rather than fail. A count reaches `jq` only once `is_count` has
+accepted it, so `--argjson` cannot fail. `gh_api_into` checks the
+answer's shape inside the logged command, and moves it into place only
+then, so an answer that is not the expected shape is logged as failed
+and is never saved. A checked answer is kept under `$SCRATCH/answers/`
+at the target's own relative path. If the save after a succeeded read
+fails, `copy_saved_answer <path>` saves it without reading again.
+
+The script ends with the dispatch shown at the end of Phase 3's block,
+which runs only the operator steps it names. Every function is defined
+above it.
 
 `gather_evidence` builds the root in `copies.staging` and renames it
 into place only once every evidence file has been verified. A failed
@@ -626,12 +704,59 @@ bash "$BASELINE/pp-1014-baseline.sh" gather_evidence
 Before `gather_evidence`, rehearse the script once against a scratch
 `BASELINE`, `WORKSPACE` and `ARCHIVE`, with stub `gh` and `mise`
 executables first on `PATH` and a scratch copy of the evidence
-directory. The stubs fail a read, fail the rate limit after a read,
-print no `API requests:` line, change the reset time, and return a
-listing whose `total_count` passes 1,000. Each branch must write the
-expected log line, every refused step must leave its target absent, and
-`seal` then `reopen`, `reopen_run` and `claim` must behave as described.
-The rehearsal makes no request to GitHub.
+directory. The rehearsal makes no request to GitHub. It walks this
+checklist, one line per `refuse` and per count fallback. For each
+line, the expected log line is written, or nothing is read and the
+target is absent:
+
+- a read that fails: logged `failed`, nothing saved;
+- an answer of the wrong shape, and a listing whose `total_count`
+  passes 1,000: logged `failed`, nothing saved;
+- the rate limit unreadable before a read: refused, nothing read or
+  logged;
+- the rate limit unreadable after a read, a changed reset time, and a
+  lower use after than before: counted by `rate-limit`, as the larger
+  of the expected cost and the use after;
+- no `API requests:` line, a failed `pages` read that left no output,
+  and a failed `pages` read whose answer is an error object: counted
+  by `rate-limit`;
+- a read log seeded with reads near 800 in the last hour: refused by
+  `refuse_over_budget`;
+- a request that already has a succeeded read, and a reused listing
+  name: refused;
+- a read-only read log after `seal` and `reopen_run` alone: refused;
+- `fetch_run`, `copy_fetched_run` and `reopen_run` on an evidence
+  run, a malformed run id, attempt or pull-request number (`01` among
+  them), and a malformed slice name: refused;
+- `fetch_run` of a run no `main-runs` or `runtime-pin-guard-runs`
+  slice lists: refused, nothing read;
+- `copy_fetched_run` after a failed fetch: refused;
+- a save whose copy into `$COPIES` fails after a succeeded read, then
+  `copy_saved_answer`: one read logged, the file saved;
+- `save_listing` with a malformed date or an unknown scope, and
+  `save_pull_request` when both files are saved: refused, nothing read;
+- `reopen_run` on an id with nothing saved, and `claim` on a target
+  that exists: refused;
+- `seal` with a leftover `attempt-<n>.staging`: refused;
+- an unknown step name: refused;
+- `save_pull_request` resumed after only `pull.json` was saved, and
+  `seal` before that resume: `seal` refuses, the resume completes;
+- `fetch_run` whose copy step fails, then `copy_fetched_run`: one read
+  logged, the copy saved;
+- `gather_evidence` when `$COPIES` exists, with a changed `SHA256SUMS`
+  digest, and with a tampered evidence file under an unchanged one:
+  each refuses and leaves no `$COPIES`; with a stale `copies.staging`,
+  it clears it;
+- `carry_read_log` into a log that holds reads, and from a path with no
+  log: refused; otherwise each carried line has its request prefixed,
+  its `fetched` moved into `detail`, and its span and count kept;
+- after `seal`, `claim` refuses every target; after `reopen`, it
+  accepts a new listing, pull request or jobs page and still refuses a
+  new attempt of a saved run; after `reopen_run <id>` as well, it
+  accepts a new attempt of that run.
+
+The rehearsal's read log is kept, as `$SCRATCH/rehearsal-api-reads.jsonl`,
+because it holds one line of every request form.
 
 The step refuses, and changes nothing, in either of two cases:
 `$COPIES` already exists, or PP-1050's `SHA256SUMS` digest is not
@@ -738,20 +863,38 @@ readonly REPOSITORY=repos/atomicinnovation/accelerator
 
 is_date() { [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; }
 
+is_slice_name() { [[ $1 =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; }
+
+has_succeeded_fetch() {
+  jq -e --arg fetched "$1" \
+    'select(.outcome == "succeeded" and .fetched == $fetched)' \
+    "$READ_LOG" > /dev/null
+}
+
+is_listed_run() {
+  local id=$1
+  local -a listings
+  shopt -s nullglob
+  listings=("$COPIES"/listings/main-runs-*.json "$COPIES"/listings/runtime-pin-guard-runs-*.json)
+  shopt -u nullglob
+  (( ${#listings[@]} > 0 )) &&
+    jq -e -s --argjson id "$id" 'any(.[][].workflow_runs[]; .id == $id)' \
+      "${listings[@]}" > /dev/null
+}
+
 save_pull_request() {
   local number=$1 directory=$COPIES/pull-requests/$1
+  is_id "$number" || refuse "$number is not a pull-request number"
   [[ ! -e $directory/pull.json || ! -e $directory/commits.json ]] ||
     refuse "pull request $number is already saved"
   if [[ ! -e $directory/pull.json ]]; then
     claim "$directory/pull.json"
-    rm -f "$SCRATCH/pull.json"
+    ANSWER=$(answer_of "$directory/pull.json")
     log_read "pull request $number" single-request "" 1 \
-      gh_api_into "$SCRATCH/pull.json" "$REPOSITORY/pulls/$number"
-    jq -e 'type == "object" and has("merged_at") and has("head")' \
-      "$SCRATCH/pull.json" > /dev/null ||
-      refuse "pull request $number did not return a pull request"
-    mkdir -p "$directory"
-    cp "$SCRATCH/pull.json" "$directory/pull.json"
+      gh_api_into "$ANSWER" \
+      'type == "object" and has("merged_at") and has("head")' \
+      "$REPOSITORY/pulls/$number"
+    copy_saved_answer "pull-requests/$number/pull.json"
   fi
   save_pages "pull request $number commits" \
     "$REPOSITORY/pulls/$number/commits?per_page=100" \
@@ -760,6 +903,7 @@ save_pull_request() {
 
 save_contending_jobs() {
   local id=$1 attempt=$2
+  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
   save_pages "jobs of $id/$attempt" \
     "$REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
     "$COPIES/contending-runs/$id/attempt-$attempt/jobs.json" \
@@ -768,6 +912,7 @@ save_contending_jobs() {
 
 save_listing() {
   local name=$1 scope=$2 from=$3 to=$4 path
+  is_slice_name "$name" || refuse "$name is not a slice name; use lower-case words joined by hyphens"
   is_date "$from" || refuse "$from is not a date"
   is_date "$to" || refuse "$to is not a date"
   ! jq -e --arg prefix "listing $name " \
@@ -786,12 +931,28 @@ save_listing() {
 
 fetch_run() {
   local id=$1 attempt=$2 target=$COPIES/$1/attempt-$2
+  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
   ! is_evidence_run "$id" || refuse "$id is an evidence run; it is never read online"
+  is_listed_run "$id" ||
+    refuse "$id is in no main-runs or runtime-pin-guard-runs slice; only those runs are fetched"
   claim "$target"
   log_read "measure:ci-run $id/$attempt" tool "$id/$attempt" 40 \
     mise --cd "$WORKSPACE" run measure:ci-run -- "$id/$attempt"
+  copy_fetched_run "$id" "$attempt"
+}
+
+copy_fetched_run() {
+  local id=$1 attempt=$2 target=$COPIES/$1/attempt-$2
+  local staging=$COPIES/$1/attempt-$2.staging
+  is_id "$id" && is_id "$attempt" || refuse "$id/$attempt is not an attempt"
+  ! is_evidence_run "$id" || refuse "$id is an evidence run; its copy is never replaced"
+  has_succeeded_fetch "$id/$attempt" ||
+    refuse "$id/$attempt has no succeeded fetch in $READ_LOG; run fetch_run"
+  claim "$target"
   mkdir -p "$COPIES/$id"
-  cp -Rp "$WORKSPACE/.accelerator-measure/ci/$id/attempt-$attempt" "$target"
+  rm -rf "$staging"
+  cp -Rp "$WORKSPACE/.accelerator-measure/ci/$id/attempt-$attempt" "$staging"
+  mv "$staging" "$target"
   chmod -R a-w "$target"
 }
 
@@ -814,6 +975,7 @@ carry_read_log() {
 
 reopen_run() {
   local id=$1
+  is_id "$id" || refuse "$id is not a run id"
   ! is_evidence_run "$id" || refuse "$id is an evidence run; it is never reopened"
   [[ -d $COPIES/$id || -d $COPIES/contending-runs/$id ]] ||
     refuse "nothing of $id is saved; reopen is enough"
@@ -822,12 +984,14 @@ reopen_run() {
 }
 
 seal() {
-  local directory
+  local directory leftover
   shopt -s nullglob
   for directory in "$COPIES"/pull-requests/*/; do
     [[ -e $directory/pull.json && -e $directory/commits.json ]] ||
       refuse "$directory lacks pull.json or commits.json; run save_pull_request again"
   done
+  leftover=$(find "$COPIES" -name '*.staging' -print | sed -n 1p)
+  [[ -z $leftover ]] || refuse "$leftover is left from an interrupted copy; run copy_fetched_run"
   (cd "$COPIES" && find . -type f ! -name record.json -print0 | sort -z |
     xargs -0 shasum -a 256) >| "$BASELINE/SHA256SUMS"
   chmod -R a-w "$COPIES"
@@ -837,11 +1001,29 @@ seal() {
   tar -cpf "$ARCHIVE/pp-1014-baseline-$(date -u +%Y%m%dT%H%M%SZ).tar" \
     -C "$(dirname "$BASELINE")" "$(basename "$BASELINE")"
 }
+
+case ${1:-} in
+  gather_evidence | save_listing | save_pull_request | save_contending_jobs | \
+    fetch_run | copy_fetched_run | copy_saved_answer | reopen | reopen_run | \
+    carry_read_log | seal | requests_in_the_last_hour)
+    "$@" ;;
+  *) refuse "unknown step ${1:-}; name an operator step" ;;
+esac
 ```
+
+These steps are part of the script written and rehearsed in Phase 2.
 
 `reopen_run` makes writable only the run's own directory and its
 contending-runs directory, so a new attempt can be added beside the old
 ones. The attempt directories already saved stay read-only.
+
+If `fetch_run`'s copy step fails after its read, the read is logged and
+a second `fetch_run` is refused as a repeated request. `copy_fetched_run
+<id> <n>` then copies the fetched attempt from the workspace without
+reading anything. It refuses an attempt with no succeeded fetch in the
+log, so it can never install an unlogged copy. `fetch_run` refuses a
+run that no `main-runs` or `runtime-pin-guard-runs` slice lists, so a
+mistyped id spends no read on a run the choices could never place.
 
 ### Steps
 
@@ -855,8 +1037,12 @@ ones. The attempt directories already saved stay read-only.
    bracket number from the epic, and note the time. An improvement whose
    work item is not `done` and has no pull request has not merged. For
    each improvement that has a pull request, and for PP-1033's,
-   `save_pull_request <n>` saves its merge commit and `merged_at`. The
-   earliest improvement merge is the first improvement merge. This step
+   `save_pull_request <n>` saves its merge commit and `merged_at`, and
+   the choices record that number beside the improvement. Each such
+   read must end after the cut-off (Phase 6's
+   `StaleImprovementPullRequestError`). The earliest
+   merge among the improvements other than [1] and [2] is the first
+   improvement merge (Phase 6's `MisrecordedImprovementMergeError`). This step
    comes after the cut-off, so `checked_at` is at or after it (Phase 5's
    `StaleCheckError`).
 3. **Listings.** Take these once the set's last job has completed or is
@@ -907,7 +1093,10 @@ ones. The attempt directories already saved stay read-only.
    in the `runtime-pin-guard-runs` slices created before the baseline
    `main` run. The baseline `main` run is the latest `main` attempt in
    the set whose `check-measure-harness` succeeded, as PP-1051 derives
-   it. Then run `fetch_run <id> <n>` for the scheduled run.
+   it. Then run `fetch_run <id> <n>` for the scheduled run. If a later
+   refusal shows another run is the latest, fetch that one too, and
+   leave the first out as `superseded-scheduled-run`: its read is
+   logged and can never be removed.
 8. **Lane contract.** For every `main` attempt in the set, run
    `mise run measure:ci-run -- <id>/<n> --offline --copies "$COPIES" --record "$SCRATCH/<id>-<n>.json"`
    and confirm that no lane reports its identities as not reported. A
@@ -923,8 +1112,8 @@ ones. The attempt directories already saved stay read-only.
 ### Reopening the root
 
 When a refusal's remedy is **evidence** (for example, an unfetched
-attempt, a stale listing, or another scheduled run), the operator works
-through these steps:
+attempt, a stale listing, or an unfetched latest scheduled run), the
+operator works through these steps:
 
 1. Run `reopen`. It makes writable only the root, the read log and the
    evidence directories. Run copies, including the four evidence copies,
@@ -987,7 +1176,7 @@ Migrate PP-1051's fixture, and render the new facts in the index.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/recorded_choices.py`
 
-`choices_document(...)` gains v2 defaults: `window`, `listing`,
+`choices_document(...)` gains v2 defaults: `window_opening`, `listing`,
 `contending_runs`, merged and unmerged markers, read spans with
 `counted_by`, and `children_checked.improvements`. Every test of the
 choices builds its document through it.
@@ -1005,8 +1194,11 @@ choices builds its document through it.
   A span whose ends are equal is accepted.
 - An `ApiRead` whose `requests_made` is negative raises
   `UnreadableRecordedChoicesError`.
-- An `ApiRead` whose `fetched` names a run in no list raises
-  `IncompleteRecordedChoicesError`, naming the run.
+- A succeeded `ApiRead` whose `fetched` names a run in no list raises
+  `IncompleteRecordedChoicesError`, naming the run. A failed one passes,
+  since a failed fetch saved no copy to list.
+- A contract fix whose commit is no merged marker's commit raises
+  `IncompleteRecordedChoicesError`, naming the fix.
 - An unmerged marker recorded as `contained: true` for any run raises
   `IncompleteRecordedChoicesError`, naming the run and the marker.
 - A run in the set that records no containment for one of the markers
@@ -1019,6 +1211,8 @@ choices builds its document through it.
     whose ancestry does not record the opening marker.
 - A `LeftOutRun` whose `reason` is not a `LeftOutReason` member, or is
   missing, raises `UnreadableRecordedChoicesError`.
+- `is_window_rule` holds for exactly the five window rules, and not for
+  `does-not-qualify` or `superseded-scheduled-run`.
 - Parametrised positive cases: an `ApiRead` whose `fetched` names a run
   in the set, a run left out, or the `runtime_pin_guard_run` passes.
 - The committed `meta/measurements/PP-1014-baseline-inventory-choices.json`,
@@ -1057,6 +1251,29 @@ choices builds its document through it.
   - a file that is not JSON;
   - a page without `jobs`;
   - a job that `ApiJob.from_api` refuses.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_copied_runs.py`
+
+- `CopiedRuns.read` gives a record for every named run (in the set,
+  left out, and the scheduled run), each set run's jobs page's
+  `ApiJob`s, the workflow text of each set run and of the scheduled
+  run, and the derived runs.
+- A run named with no saved copy, one whose copy is missing a file, and
+  one whose copy holds a value the record cannot map, each raise
+  `UnreadableNamedRunError`, naming the run.
+- A `workflow_dispatch` run in the set raises PP-1051's
+  `IncompleteRecordedChoicesError` from the pipeline guard, never a
+  `ValueError` from `derive_runs`.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_window.py`
+
+- `BaselineWindow.of` takes its start from the opening run's attempt
+  time, both for an attempt 1 and for a re-run attempt.
+- Its `horizon_end` is the latest `completed_at` across every set
+  run's jobs, passing over jobs with none, and is found when the latest
+  completion belongs to a run other than the latest-started one.
+- `BaselineWindow.contains` includes its start and its cut-off, and
+  excludes one second either side.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_overlaps.py`
 
@@ -1101,10 +1318,15 @@ The index shows:
   - a malformed field (`parse_choices`);
   - an unmerged opening marker (the `RecordedChoices` validator);
   - a recorded contending run whose jobs page is missing
-    (`read_saved_evidence`), asserting the page's path.
+    (`read_saved_evidence`), asserting the page's path;
+  - a run in the set with no saved copy (`CopiedRuns.read`), asserting
+    the run;
+  - a baseline workflow whose unrun job's `runs-on` gives no OS
+    (`UnreadableJobOsError`), asserting the job.
 - Stage order: a missing contending jobs page together with an
-  unreadable run copy refuses with `UnreadableSavedEvidenceError`, not
-  `UnreadableRunCopyError`, which shows that no record is built before
+  unreadable run copy (its `copy.json` valid, a saved response broken)
+  refuses with `UnreadableSavedEvidenceError`, not
+  `UnreadableNamedRunError`, which shows that no record is built before
   the load and the inputs stage pass.
 
 **File**: `tests/unit/tasks/test_measure.py` (`TestMeasureNamespaceDocs`)
@@ -1158,6 +1380,7 @@ class LeftOutReason(StrEnum):
     EXPERIMENT_BRANCH = "experiment-branch"
     PULL_REQUEST_NAMES_AN_IMPROVEMENT = "pull-request-names-an-improvement"
     DOES_NOT_QUALIFY = "does-not-qualify"
+    SUPERSEDED_SCHEDULED_RUN = "superseded-scheduled-run"
 
     @property
     def is_window_rule(self) -> bool: ...
@@ -1186,26 +1409,29 @@ class PullRequestEvidence(RecordModel):
     evidence: str
 
 
-class MergedMarker(RecordModel):
+class Merged(RecordModel):
     standing: Literal["merged"] = "merged"
     commit: CommitSha
     merged_at: datetime
 
 
-class UnmergedMarker(RecordModel):
-    standing: Literal["unmerged"] = "unmerged"
+class NotMerged(RecordModel):
+    standing: Literal["not merged"] = "not merged"
     checked_at: datetime
+
+
+type MarkerMerge = Annotated[
+    Merged | NotMerged, Field(discriminator="standing")
+]
 
 
 class AncestryMarker(RecordModel):
     name: str
-    merge: Annotated[
-        MergedMarker | UnmergedMarker, Field(discriminator="standing")
-    ]
+    merge: MarkerMerge
 
 
-class Window(RecordModel):
-    opened_by: AttemptId
+class WindowOpening(RecordModel):
+    opening_run: AttemptId
     opening_marker: str
 
 
@@ -1218,6 +1444,7 @@ class RunListing(RecordModel):
 class Improvement(RecordModel):
     item: str
     number: Annotated[int, Field(gt=0)]
+    pull_request: Annotated[int, Field(gt=0)] | None
 
 
 class ChildrenChecked(RecordModel):
@@ -1229,7 +1456,7 @@ class ChildrenChecked(RecordModel):
 class RecordedChoices(RecordModel):
     format_version: Literal[2] = CHOICES_FORMAT_VERSION
     repository: str
-    window: Window
+    window_opening: WindowOpening
     the_set: tuple[AttemptId, ...]
     runs_left_out: tuple[LeftOutRun, ...]
     runtime_pin_guard_run: AttemptId
@@ -1260,7 +1487,7 @@ class RecordedChoices(RecordModel):
 
 **File**: `tasks/shared/baseline_inventory/ancestry.py`
 
-`_confirm_containment` passes over an `UnmergedMarker`. The model has
+`_confirm_containment` passes over a `NotMerged` marker. The model has
 already refused one recorded as contained. The run commits that
 `confirm_ancestry` is given cover every run with a recorded ancestry,
 the runs left out included, so a left-out run's ancestry is confirmed
@@ -1292,7 +1519,8 @@ Every refusal in `errors.py`, PP-1051's included, derives from
 the checks table gives it. `__init_subclass__` refuses, at import, a
 subclass whose own namespace has no `remedy`. `__str__` alone appends
 ` (remedy: <kind>)`; the task prints `str(error)` unchanged. Adds
-`UnreadableSavedEvidenceError` (evidence).
+`UnreadableSavedEvidenceError` and `UnreadableNamedRunError`
+(evidence), and `UnreadableJobOsError` (stop).
 
 **File**: `tasks/shared/baseline_inventory/saved_evidence.py`
 
@@ -1319,11 +1547,20 @@ adds `required_listing_dates(scope)`.
 
 **File**: `tasks/shared/baseline_inventory/copied_runs.py`
 
-`CopiedRuns`, a frozen value holding the records, each set run's
-`ApiJob`s, the derived runs and the ancestry port. `regeneration.py`
-builds it once: it reads each set run's jobs page through
-`RunCopy.open(...).jobs` beside its record. Its `latest_completion`
-is the latest `completed_at` among the set's jobs.
+`CopiedRuns`, a frozen value holding a record for every named run,
+the set runs' `ApiJob`s, the workflow texts of the set runs and the
+scheduled run, the derived runs and the ancestry port. `regeneration.py`
+builds it once through `CopiedRuns.read`, which reads the jobs pages
+and workflow texts through `RunCopy.open(...)` beside the records,
+runs PP-1051's pipeline guard, moved here from `assembly.py`, then
+calls `derive_runs` and `confirm_ancestry`, as the checks section
+orders. Phase 5 adds `refuse_foreign_workflow_runs` before the pipeline
+guard. It translates any `ci_timing` refusal from reading a copy or
+building its record into `UnreadableNamedRunError`. PP-1051's
+`InventoryInputs.workflow_texts` is read from it, and `assemble` takes
+its derived runs instead of calling `derive_runs`. `regeneration.py`
+re-raises an `UnreadableRunnerOsError` from `assemble` as
+`UnreadableJobOsError`.
 
 **File**: `tasks/shared/baseline_inventory/overlaps.py`
 
@@ -1426,7 +1663,7 @@ This phase adds the checks over the copies that need no saved listing:
 - runner labels.
 
 The window rules on left-out runs need the listing and the pull
-requests, so all four are confirmed in Phase 6, in one module.
+requests, so all five are confirmed in Phase 6, in one module.
 
 ### Changes Required
 
@@ -1459,8 +1696,9 @@ Over records built with `tests/unit/tasks/shared/ci_timing/doubles.py`:
   for a qualifying run left out as `does-not-qualify`, naming the run. A
   non-qualifying run left out as `does-not-qualify` passes, and so does
   a qualifying run left out for a window rule.
-- `MACOS_CPU_KINDS` holds every `NonQualifyingKind` whose name begins
-  `MACOS_`, so a macOS reason the tool adds later is held once too.
+- `MACOS_CPU_KINDS` holds exactly the kinds `macos_cpu_reason` can
+  give. Over a `macos` job on 2, 4 and 5 CPUs and one with no count,
+  every reason `macos_cpu_reason` gives has a kind in the set.
 
 PP-1051's `test_derived_runs.py` case for `_refuse_unqualified_runs`
 moves here as the first `refuse_unqualified_runs_in_the_set` case, with
@@ -1479,9 +1717,13 @@ the new remedy text.
   `main.yml:210`, `<b>` when the instance's `os` is `<a>` and its `os`
   otherwise; and the literal label otherwise. So `ubuntu-latest` gives
   `ubuntu-24.04` and `macos-latest` gives `macos-latest`. Any other
-  expression raises `UnresolvableRunnerLabelsError`, naming the job and
-  the text. An unknown instance raises `ValueError`. `os_of` is
-  unchanged and its tests pass.
+  expression, and `${{ matrix.os }}` over a combination with no `os`,
+  raise `UnresolvableRunnerLabelsError`, naming the job and the text.
+  An unknown instance raises `ValueError`. `os_of` does not call
+  `labels_of`: it keeps reading `_labels`, so its behaviour is
+  unchanged. PP-1051's cases still pass, including the compound
+  expression and the `no-os-axis` job each raising
+  `UnreadableRunnerOsError`.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_window.py`
 
@@ -1499,8 +1741,6 @@ the new remedy text.
   latest-merged contract fix's marker, when a contract fix exists,
   raises `SupersededOpeningMarkerError` naming the latest fix. With no
   contract fix, any merged opening marker passes.
-- `BaselineWindow.contains` includes its start and its cut-off, and
-  excludes one second either side.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_staleness.py`
 
@@ -1512,8 +1752,10 @@ the new remedy text.
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_workflow_identity.py`
 
 - A `Main` run whose `workflow_path` is not `.github/workflows/main.yml`
-  raises `ForeignWorkflowRunError`. So does a scheduled run whose path
-  is not `.github/workflows/runtime-pin-guard.yml`.
+  raises `ForeignWorkflowRunError`. So does a scheduled run, or a run
+  left out as `superseded-scheduled-run`, whose path is not
+  `.github/workflows/runtime-pin-guard.yml`. A `runtime-pin-guard.yml`
+  run left out as `superseded-scheduled-run` passes.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_runner_labels.py`
 
@@ -1525,13 +1767,18 @@ instance and both labels:
 - a set run's workflow changes only `strategy.matrix.os` (for example,
   `macos-latest` to `macos-15`);
 - a set run's workflow adds or removes a matrix combination;
-- a set run's recorded `JobRecord.runner_labels` for a job instance
-  differ from that instance's resolved labels in the baseline workflow.
+- a set run's recorded `JobRecord.runner_labels`, for a job that ran
+  and is listed under its instance's name, differ from that instance's
+  resolved labels in the baseline workflow.
 
 In addition:
 
 - A set run whose E2E job ran on `ubuntu-24.04` and `macos-latest`,
   under the compound expression at `main.yml:210`, passes.
+- A pull-request run whose push-only jobs were skipped with empty
+  labels, and whose skipped matrix job is listed once under its bare
+  name, passes. Recorded labels are compared only for jobs that ran;
+  the workflow comparison covers the rest.
 - A workflow with any other unresolvable `runs-on:` expression raises
   `UnresolvableRunnerLabelsError`.
 - The identical workflow passes.
@@ -1548,7 +1795,7 @@ in the fixture and exits 1 with the row's error and remedy kind:
 - a qualifying run left out as `does-not-qualify`
   (`refuse_qualifying_runs_left_out`);
 - a `runtime-pin-guard.yml` run named in the set
-  (`refuse_runs_of_another_workflow`);
+  (`refuse_foreign_workflow_runs`);
 - a set run that does not contain the opening marker
   (`refuse_runs_outside_the_window`);
 - a cut-off one second early (`refuse_misrecorded_cut_off`);
@@ -1558,6 +1805,11 @@ in the fixture and exits 1 with the row's error and remedy kind:
   (`refuse_superseded_opening_marker`);
 - a set run whose workflow changes a matrix label
   (`refuse_changed_runner_labels`).
+
+Stage order: children checked before the cut-off together with an
+unreadable run copy (its `copy.json` valid) refuses with `StaleCheckError`, not
+`UnreadableNamedRunError`, which shows that the inputs stage runs
+before any record is built.
 
 In addition, the 5-CPU run left out as `does-not-qualify` succeeds, and
 appears in the index's `macOS on 5 CPUs` section.
@@ -1578,8 +1830,8 @@ Behaviour is unchanged.
 
 `WorkflowJobSpec` gains the public `labels_of(instance)`, which finds
 the instance's combination and resolves its labels, including the one
-conditional form above. `os_of` calls it, and `_labels` stays private
-behind it.
+conditional form above, through a resolver beside `_labels`. `os_of`
+is not changed and does not call it.
 
 **File**: `tasks/shared/baseline_inventory/baseline_qualification.py`
 
@@ -1615,39 +1867,44 @@ every job with those findings. PP-1051's
 `_refuse_unqualified_runs` (`derived_runs.py`) is replaced by
 `refuse_unqualified_runs_in_the_set`, with the remedy text above.
 
-PP-1051's "The macOS sections off 3 CPUs" reads
-`macos_jobs_off_three_cpus` and `macos_jobs_without_cpu_count`, so a job
-outside the tool's judged set appears there too.
+PP-1051's "The macOS sections off 3 CPUs" (`figures.py`) is not
+changed. It already takes every `macos` job of a left-out run by its OS,
+judged or not, and keys its sections by CPU count, so the index is
+unchanged. It shows the counts; `BaselineQualification` decides.
 
 **File**: `tasks/shared/baseline_inventory/window.py`
 
-`refuse_runs_outside_the_window(choices, window, copied_runs)` covers
-the opening marker's containment and the first improvement merge.
-`refuse_misrecorded_cut_off(choices, copied_runs)` covers the cut-off.
-`refuse_superseded_opening_marker(choices)` covers the latest contract
-fix.
+`refuse_runs_outside_the_window` covers the opening marker's
+containment and the first improvement merge.
+`refuse_misrecorded_cut_off` covers the cut-off. Both take the runs
+stage's four values. `refuse_superseded_opening_marker(choices,
+evidence)` covers the latest contract fix.
 
 **File**: `tasks/shared/baseline_inventory/staleness.py`
 
-`refuse_stale_checks(choices)`.
+`refuse_stale_checks(choices, evidence)`.
 
 **File**: `tasks/shared/baseline_inventory/workflow_identity.py`
 
-`refuse_runs_of_another_workflow(choices, records)`.
+`refuse_foreign_workflow_runs(choices, records)`, over the records
+alone. `CopiedRuns.read` calls it before the pipeline guard.
 
 **File**: `tasks/shared/baseline_inventory/runner_labels.py`
 
-`refuse_changed_runner_labels(baseline_workflow, set_runs)` compares,
-per job instance, the labels that `WorkflowJobSpec.labels_of` resolves.
-It compares them both with each set run's workflow and with each set
-run's recorded `JobRecord.runner_labels`.
+`refuse_changed_runner_labels`, over the runs stage's four values,
+takes the baseline `main` run's workflow text and each set run's from
+`CopiedRuns`. It compares, per job instance, the labels that
+`WorkflowJobSpec.labels_of` resolves, with each set run's workflow and
+with each set run's recorded `JobRecord.runner_labels`. A recorded job
+is compared only when it ran and is listed under its instance's name;
+a skipped job carries no labels and may be listed under a bare name.
 
 **File**: `tasks/shared/baseline_inventory/verification.py`
 
 `refuse_unvouched_inputs` gains `refuse_stale_checks` and
-`refuse_superseded_opening_marker`, which need only the choices.
-`refuse_unvouched_runs` gains, in the checks table's order, every other
-check this phase adds.
+`refuse_superseded_opening_marker`. `refuse_unvouched_runs` gains, in
+the checks table's order, every other check this phase adds but
+`refuse_foreign_workflow_runs`, which runs in the records stage.
 
 **File**: `tasks/shared/baseline_inventory/errors.py`
 
@@ -1719,19 +1976,55 @@ through the log.
   `run_started_at` and `updated_at`.
 - A missing listing file, or a file that is not such a listing, raises
   `UnreadableSavedEvidenceError`, naming the file.
-- `read_pull_request(directory)` reads the title, body, head branch and
-  every commit message across all pages of `commits.json`. Each of
+- `read_pull_request(directory)` reads the title, body, head branch,
+  `merged_at`, merge commit and every commit message across all pages
+  of `commits.json`. Each of
   these raises `UnreadableSavedEvidenceError`, naming the file:
   - a missing `pull.json` or `commits.json`;
   - a malformed `pull.json`;
   - a malformed `commits.json`.
-- `read_log(path)` reads the JSON lines into `ApiRead`s. A line that is
-  not an `ApiRead` raises `UnreadableSavedEvidenceError`, naming the
-  line number.
+- `read_api_reads(path)` reads the JSON lines into `ApiRead`s. A line
+  that is not an `ApiRead` raises `UnreadableSavedEvidenceError`,
+  naming the line number.
 - `read_saved_evidence(root, choices)` loads the listings that
-  `listing.files` names, the pull request of every `pull_request_evidence`
-  entry, and the read log. A file's read is the one succeeded read
-  whose `request` names it.
+  `listing.files` names, every `pull-requests/<n>/` directory, the read
+  log, and each run copy's attempts with the number of files its
+  `copy.json` lists. A file's read is the one succeeded read whose
+  `request` names it.
+- Parametrised over the two sources, a `pull_request_evidence` entry
+  and an improvement whose `pull_request` has no saved directory each
+  raise `UnreadableSavedEvidenceError`, naming the expected path.
+- A run copy whose `copy.json` is not a `CopyManifest` raises
+  `UnreadableSavedEvidenceError`, naming that file.
+
+**File**: `tests/unit/tasks/shared/baseline_inventory/test_improvement_merges.py`
+
+A saved pull request has merged exactly when its `merged_at` is set,
+and only then is its `merge_commit_sha` a merge commit.
+
+`refuse_misrecorded_improvement_merges` raises
+`MisrecordedImprovementMergeError`, printing the derived value, for:
+
+- a `first_improvement_merge` other than the earliest saved `merged_at`
+  among the improvements other than [1] and [2], or whose commit is not
+  that pull request's merge commit;
+- a null `first_improvement_merge` when such an improvement's saved pull
+  request has merged, and a non-null one when none has (printing
+  `null`);
+- a marker named for an improvement recorded as not merged when its
+  saved pull request has merged, as merged when its `merged_at` is null
+  (printing `not merged`), or as merged with another commit or time;
+- an open pull request that carries a `merge_commit_sha`, recorded as
+  merged with that commit.
+
+`refuse_stale_improvement_pull_requests` raises
+`StaleImprovementPullRequestError`, naming the file and both times,
+for an improvement's saved pull request whose read ended before the
+cut-off. One read exactly at the cut-off passes.
+
+It passes when the values agree, when no such improvement has merged
+and `first_improvement_merge` is null, and when [1]'s or [2]'s merge is
+earlier than the first improvement merge.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_listing_completeness.py`
 
@@ -1793,15 +2086,16 @@ for an attempt between them that has a copy (PP-1051's `attempt_time`).
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_window.py`
 
-- `refuse_earlier_opening_runs` covers the listed push runs of
-  `main.yml` whose first attempt time falls from the opening marker's
-  `merged_at` up to, but not including, the opening run's attempt time.
-  One whose head commit contains the marker raises
-  `EarlierOpeningRunError` naming that run. A recording fake port shows
-  that:
+- `refuse_earlier_opening_runs` covers every listed push run of
+  `main.yml` whose first attempt time precedes the opening run's. It
+  takes no lower bound from the marker's attested `merged_at`, so a
+  misrecorded merge time cannot narrow the search; a run from before
+  the true merge cannot contain the marker and passes. One whose head
+  commit contains the marker raises `EarlierOpeningRunError` naming
+  that run. A recording fake port shows that:
   - the opening run itself is never asked about, and passes;
-  - a run whose head commit does not contain the marker passes;
-  - a run created before `merged_at` is never asked about;
+  - a run whose head commit does not contain the marker passes, and so
+    does a run from before the marker's `merged_at`;
   - a pull-request run is never asked about;
   - a head commit the repository lacks raises `UnreadableAncestryError`,
     whose remedy is to fetch `main`.
@@ -1814,33 +2108,45 @@ for an attempt between them that has a copy (PP-1051's `attempt_time`).
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_scheduled_run.py`
 
-- `refuse_superseded_scheduled_run`: either of the following raises
-  `NotLatestScheduledRunError`, naming the latest such run:
+- `refuse_superseded_runtime_pin_guard_run`: either of the following,
+  when the latest such run has a copy, raises
+  `SupersededRuntimePinGuardRunError`, naming it, whose remedy is to
+  point `runtime_pin_guard_run` at it and leave the old one out as
+  `superseded-scheduled-run`:
   - a scheduled run that is not the latest `runtime-pin-guard.yml` run
     created before the baseline `main` run's attempt time;
   - a `workflow_dispatch` run that is latest and is not the one chosen.
 
-  A run created at or after the baseline `main` run is passed over.
+  The same cases, when the latest run has no copy, raise
+  `UnfetchedRuntimePinGuardRunError`, whose remedy is to fetch it. A
+  run created at or after the baseline `main` run is passed over.
+- `refuse_unconfirmed_superseded_scheduled_runs`: a run left out as
+  `superseded-scheduled-run` that no `runtime-pin-guard-runs` slice
+  lists, or that is the scheduled run, raises
+  `UnconfirmedSupersededScheduledRunError`, naming the run. A listed
+  older `runtime-pin-guard.yml` run left out that way passes.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_contending_runs.py`
 
 For a listed run on a `ci-experiment/` branch, or of a workflow in
 `listing.contending_workflows`, whose `[created_at, updated_at]` meets
-the window's start to its horizon end:
+the window's start to its horizon end, each attempt from 1 to its
+listed latest:
 
 - with no saved jobs page, `refuse_unsaved_contending_runs` raises
-  `UnsavedContendingRunError`;
+  `UnsavedContendingRunError`, naming the attempt;
 - with a saved jobs page but absent from `contending_runs`,
   `refuse_unrecorded_contending_runs` raises
-  `UnrecordedContendingRunError`.
+  `UnrecordedContendingRunError`, naming the attempt.
 
-The same run one second outside that span is not required. A run
-created 20 days before the window's start and re-run inside it is
-required.
+A run whose latest attempt is 2 and whose attempt 1 has no saved page
+is refused. The same run one second outside that span is not required.
+A run created 20 days before the window's start and re-run inside it
+is required.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_window_rules.py`
 
-`refuse_unconfirmed_window_rules(choices, window, copied_runs, evidence)`
+`refuse_unconfirmed_window_rules(choices, evidence, copied_runs, window)`
 confirms each left-out run's window rule. Each of these raises
 `UnconfirmedWindowRuleError`, naming the run and the rule:
 
@@ -1895,17 +2201,17 @@ Each rule passes when its evidence confirms it.
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_api_budget.py`
 
 - Reads totalling 1,000 within 60 minutes pass. Reads totalling 1,001
-  raise `ApiRequestLimitBreachedError`, naming the window's start and
-  the reads.
-- A read spanning the boundary of two windows counts in full in both.
-- The candidate windows are `[e, e + 60 minutes]` for each read's end
+  raise `ApiRequestLimitBreachedError`, naming the hour's start and the
+  reads.
+- A read spanning the boundary of two hours counts in full in both.
+- The candidate hours are `[e, e + 60 minutes]` for each read's end
   time `e`.
 - Read A spans `[00:00, 00:01]` with 600 requests. Read B spans
   `[01:01, 03:20]` with 401. These raise `ApiRequestLimitBreachedError`,
-  because the window `[00:01, 01:01]` meets both. Moving B to start at
-  `01:01:01` passes. This is the case that windows `[t − 60, t]` miss.
+  because the hour `[00:01, 01:01]` meets both. Moving B to start at
+  `01:01:01` passes. This is the case that hours `[t − 60, t]` miss.
 - Over 200 cases from a seeded `random.Random`, each of up to 20 reads
-  with spans of up to 3 hours and counts up to 400, the busiest window
+  with spans of up to 3 hours and counts up to 400, the busiest hour
   equals a brute-force sweep over every second. No new dependency is
   added.
 
@@ -1948,7 +2254,7 @@ The index lists:
 - the derived patterns for each pull-request run;
 - the contending runs' derived spans, and "no jobs" for a run without
   any;
-- the busiest 60-minute window with its request total.
+- the busiest hour with its request total.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py`
 
@@ -1972,8 +2278,15 @@ rule. Each changes one saved file or one fact in the choices, and exits
   (`refuse_unaccounted_listed_runs`);
 - an earlier listed push run containing the opening marker
   (`refuse_earlier_opening_runs`);
-- a scheduled run older than the latest
-  (`refuse_superseded_scheduled_run`);
+- a scheduled run older than the latest, which has a copy
+  (`SupersededRuntimePinGuardRunError`), and one whose latest has no
+  copy (`UnfetchedRuntimePinGuardRunError`);
+- a run left out as `superseded-scheduled-run` that no slice lists
+  (`refuse_unconfirmed_superseded_scheduled_runs`);
+- a `first_improvement_merge` one second later than its saved pull
+  request's merge (`refuse_misrecorded_improvement_merges`);
+- an improvement's pull request read before the cut-off
+  (`refuse_stale_improvement_pull_requests`);
 - a pull-request run in the set with no `pull_request_evidence`
   (`refuse_unattributed_pull_request_runs`);
 - a set run's pull request naming `PP-1024`
@@ -1983,13 +2296,18 @@ rule. Each changes one saved file or one fact in the choices, and exits
 - a saved contending run absent from `contending_runs`
   (`refuse_unrecorded_contending_runs`);
 - each of the five window rules, unconfirmed
-  (`refuse_unconfirmed_window_rules`);
+  (`refuse_unconfirmed_window_rules`), each also asserting the run and
+  the rule its message names;
 - a saved listing with no logged read (`refuse_unlogged_evidence`);
 - a log line missing from `api_reads` (`refuse_unrecorded_api_reads`);
 - a `copy-manifest` read counting one too few
   (`refuse_unfounded_copy_manifest_reads`);
 - reads totalling 1,001 in an hour
   (`refuse_api_request_limit_breach`).
+
+Stage order: a saved listing with no logged read together with an
+unreadable run copy (its `copy.json` valid) refuses with `UnloggedEvidenceError`, not
+`UnreadableNamedRunError`.
 
 #### 2. Code (green)
 
@@ -1999,11 +2317,9 @@ Adds the `listings/`, `pull-requests/<n>/` and `reads/api-reads.jsonl`
 paths, the request texts of the Locations table, `ListingRequest`, and
 the readers above:
 
-- Workflow runs are parsed through `RunAttempt`'s mapping parse, plus
-  the head branch, head commit, event, pull-request numbers and
-  `updated_at`.
-- Pull requests are parsed with strict pydantic models of only the
-  fields read.
+- Workflow runs and pull requests are parsed with strict pydantic
+  models of only the fields read, so nothing under
+  `tasks/shared/ci_timing/` changes.
 
 `read_saved_evidence` now also loads the listed runs, each listing
 file's read, the saved pull requests and the read log into
@@ -2027,11 +2343,20 @@ port as `confirm_ancestry`, from `CopiedRuns`.
 
 **File**: `tasks/shared/baseline_inventory/scheduled_run.py`
 
-`refuse_superseded_scheduled_run`.
+`refuse_superseded_runtime_pin_guard_run` and
+`refuse_unconfirmed_superseded_scheduled_runs`.
+
+**File**: `tasks/shared/baseline_inventory/improvement_merges.py`
+
+`refuse_misrecorded_improvement_merges(choices, evidence)` and
+`refuse_stale_improvement_pull_requests(choices, evidence)`, over the
+saved pull requests of the improvements that record one and their reads
+in the log.
 
 **File**: `tasks/shared/baseline_inventory/contending_runs.py`
 
-`refuse_unsaved_contending_runs` and `refuse_unrecorded_contending_runs`.
+`refuse_unsaved_contending_runs` and `refuse_unrecorded_contending_runs`,
+per attempt from 1 to the listed latest.
 
 **File**: `tasks/shared/baseline_inventory/window_rules.py`
 
@@ -2047,21 +2372,25 @@ saved pull requests.
 `improvement_patterns(children_checked)`,
 `names_an_improvement(pull_request, patterns)` and
 `refuse_improvements_named_in_pull_requests`. `window_rules.py` uses
-`names_an_improvement`.
+`names_an_improvement`. PP-1051's `_refuse_pull_requests_with_no_evidence`
+(`assembly.py`) and its test are removed, since
+`refuse_unattributed_pull_request_runs` refuses the same runs, earlier
+and with a kind.
 
 **File**: `tasks/shared/baseline_inventory/read_log_audit.py`
 
 `refuse_unlogged_evidence`, `refuse_unrecorded_api_reads` and
 `refuse_unfounded_copy_manifest_reads`. A copy's saved responses are the
-`files` its `copy.json` lists.
+`files` its `copy.json` lists, which `SavedEvidence` holds; no check
+opens a manifest.
 
 **File**: `tasks/shared/baseline_inventory/api_budget.py`
 
 `refuse_api_request_limit_breach`. For each read's end time `e`, it sums
 the requests of every read whose span meets `[e, e + 60 minutes]`. The
-maximum over those `e` is the busiest window. Any window can slide
-later, without losing a read, until its start reaches the earliest end
-among the reads it meets.
+maximum over those `e` is the busiest hour. Any hour can slide later,
+without losing a read, until its start reaches the earliest end among
+the reads it meets.
 
 **File**: `tasks/shared/baseline_inventory/verification.py`
 
@@ -2073,13 +2402,17 @@ Each stage gains this phase's checks in the checks table's order:
 
 Adds `IncompleteListingError`, `UncoveredListingRangeError`,
 `StaleListingError`, `UnfetchedListedRunError`,
-`UnsavedContendingRunError` and `NotLatestScheduledRunError` (evidence);
-`MisrecordedListingTimeError`, `UnaccountedListedRunError`,
-`EarlierOpeningRunError`, `UnattributedPullRequestRunError`,
-`UnrecordedContendingRunError`, `UnconfirmedWindowRuleError`,
-`UnrecordedApiReadError` and `UnfoundedCopyManifestReadError`
-(choices); and `ImprovementNamedInPullRequestError`,
-`UnloggedEvidenceError` and `ApiRequestLimitBreachedError` (stop).
+`UnsavedContendingRunError`, `UnfetchedRuntimePinGuardRunError` and
+`StaleImprovementPullRequestError` (evidence);
+`MisrecordedListingTimeError`, `MisrecordedImprovementMergeError`,
+`SupersededRuntimePinGuardRunError`,
+`UnaccountedListedRunError`, `EarlierOpeningRunError`,
+`UnattributedPullRequestRunError`,
+`UnconfirmedSupersededScheduledRunError`,
+`ImprovementNamedInPullRequestError`, `UnrecordedContendingRunError`,
+`UnconfirmedWindowRuleError`, `UnrecordedApiReadError` and
+`UnfoundedCopyManifestReadError` (choices); and `UnloggedEvidenceError`
+and `ApiRequestLimitBreachedError` (stop).
 
 **File**: `tasks/shared/baseline_inventory/index_document.py`
 
@@ -2089,15 +2422,19 @@ Adds `IncompleteListingError`, `UncoveredListingRangeError`,
   takes a directory's);
 - the listing slices, with their scopes, dates and read times;
 - the derived patterns;
-- the busiest window.
+- the busiest hour.
 
 **File**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
 
 `inventory_fixture_runs()` also writes listings, pull requests and the
 read log into the fixture root. It does so through the builders
 `saved_listing`, `saved_pull_request` and `saved_read_log`, which use
-`saved_evidence.py`'s paths and `ListingRequest.render`. The fixture is
-written to satisfy every Phase 6 rule:
+`saved_evidence.py`'s paths and `ListingRequest.render`. A further
+builder, `fetched_run`, writes a copy together with its read-log line,
+its `api_reads` entry and its listing entry. Every Phase 4 and Phase 5
+task case that adds or moves a run switches to it, so each still
+refuses with its own row's error once Phase 6's checks run first. The
+fixture is written to satisfy every Phase 6 rule:
 
 - every copy and saved file has exactly one succeeded read in the log,
   with the request text the Locations table gives it;
@@ -2114,10 +2451,13 @@ written to satisfy every Phase 6 rule:
   marker, in the fixture's ancestry port;
 - the scheduled run is the latest listed `runtime-pin-guard.yml` run
   created before the baseline `main` run;
+- `first_improvement_merge` and PP-1033's marker agree with the saved
+  pull requests of the improvements that record one, each read after
+  the cut-off;
 - each pull-request run in the set has `pull_request_evidence` tied to
   it by number and head branch, and none names an improvement;
-- every listed contending run meeting the horizon has a saved jobs page
-  and is recorded;
+- every attempt of every listed contending run meeting the horizon has
+  a saved jobs page and is recorded;
 - each left-out run's window rule is confirmed by its record, listing
   or pull request;
 - no hour holds more than 1,000 requests.
@@ -2130,8 +2470,8 @@ version 3 entry is added.
 The `##### Baseline inventory` subsection gains the saved evidence
 layout under the copies root, and the request text of each saved file's
 read. It also states that the task checks the listing, the pull
-requests, the window rules, the overlaps, the read log and the request
-budget. `TestMeasureNamespaceDocs` asserts the phrases `listings/`,
+requests, the improvement merges, the window rules, the overlaps, the
+read log and the request budget. `TestMeasureNamespaceDocs` asserts the phrases `listings/`,
 `reads/api-reads.jsonl` and `1,000 requests`.
 
 ### Success Criteria
@@ -2173,15 +2513,17 @@ Written by hand from Phase 3's outputs:
   `2022045a6bf7a158948bd9016b077f124921d831`). If a contract fix has
   reset the window, use the latest contract fix's marker instead.
 - `ancestry_markers`: `PP-1045`, merged. `PP-1033`, either merged with
-  its commit and time, or unmerged with the time that was checked. Each
-  contract fix.
+  its commit and time, or unmerged with the time that was checked, as
+  its saved pull request shows. Each contract fix, merged with its
+  commit.
 - `the_set`: every attempt the listing shows, from the window's start
   to the cut-off, that qualifies for the baseline and that no window
   rule excludes. The operator does not choose among them.
 - `runs_left_out`: every other attempt fetched. Each has its
-  `LeftOutReason`: one of the five window rules, or `does-not-qualify`
+  `LeftOutReason`: one of the five window rules, `does-not-qualify`
   when it is left out only because it does not qualify for the
-  baseline.
+  baseline, or `superseded-scheduled-run` for a scheduled run fetched
+  before a later one was found.
 - `api_reads`: `jq -s . "$READ_LOG"`, plus the four PP-1050 fetches
   described in Decision Log D8.
 - `listing`: `files` names every listing slice the generator reads,
@@ -2190,7 +2532,8 @@ Written by hand from Phase 3's outputs:
 - `ancestry`: for every run in the set and every run left out for
   `before-opening-marker`, a containment for every marker.
 - The remaining fields: `cut_off`, `children_checked` (with each
-  improvement's number), `first_improvement_merge` or `null`,
+  improvement's number, and its pull request where step 2 saved one),
+  `first_improvement_merge` or `null`,
   `pull_request_evidence`, `contending_runs`, `contract_fixes`,
   `contract_bugs`, and `runtime_pin_guard_run`.
 
@@ -2208,14 +2551,25 @@ Resolve each refusal as its remedy kind says:
 - **regenerate**: run the task without `--check` and commit its output.
 - **stop**: a real gap. Examples are a lane contract break in a lane
   source run, a failing harness on every `main` run, a changed runner
-  label, a pull request that names an improvement, or a budget breach.
+  label, an evidence file with two reads, or a budget breach.
   Raise a bug that blocks PP-1027, as the work item says, or report to
   the coordinator.
 
 Then commit with
-`jj commit meta/measurements/PP-1014-baseline-inventory.md meta/measurements/PP-1014-baseline-inventory.json meta/measurements/PP-1014-baseline-inventory-choices.json meta/work/PP-1027-record-the-ci-baseline-inventory.md meta/work/PP-1029-preserve-the-reference-runs-logs.md meta/plans/2026-12-21-PP-1027-record-the-ci-baseline-inventory.md -m "Record the PP-1014 baseline inventory"`.
+`jj commit meta/measurements/PP-1014-baseline-inventory.md meta/measurements/PP-1014-baseline-inventory.json meta/measurements/PP-1014-baseline-inventory-choices.json meta/work/PP-1027-record-the-ci-baseline-inventory.md meta/work/PP-1029-preserve-the-reference-runs-logs.md meta/plans/2026-12-21-PP-1027-record-the-ci-baseline-inventory.md tests/unit/tasks/fixtures/baseline-inventory/read-log-sample.jsonl -m "Record the PP-1014 baseline inventory"`.
 
-#### 3. Preservation
+#### 3. The contract fixture
+
+Before the commit, rewrite
+`tests/unit/tasks/fixtures/baseline-inventory/read-log-sample.jsonl`
+from `$READ_LOG`: one real line of every request form, the listing,
+pull request, commits, jobs page and `measure:ci-run` reads, and a
+failed read. `mise run test:unit:tasks --filter baseline_inventory`
+then parses each line through `read_api_reads` and each listing request
+through `ListingRequest.parse`, so the parser is pinned to the real
+script's output rather than the rehearsal's.
+
+#### 4. Preservation
 
 - The copies root stays read-only on the operator's machine, with
   `$BASELINE/SHA256SUMS` and the archive in `$ARCHIVE`, until PP-1029's
@@ -2233,8 +2587,10 @@ Then commit with
 - [ ] `read_inventory` of the committed JSON succeeds. PP-1051's task
       tests read it when it exists.
 - [ ] `jj diff --name-only -r @-` shows only the three files under
-      `meta/measurements/`, PP-1027's and PP-1029's work items, and this
-      plan.
+      `meta/measurements/`, PP-1027's and PP-1029's work items, this
+      plan, and `read-log-sample.jsonl`.
+- [ ] Every line of `read-log-sample.jsonl` appears, unchanged, in
+      `$READ_LOG`, and the file holds a line of every request form.
 - [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`,
       and `find "$COPIES" -perm -u+w` prints nothing.
 - [ ] `mise run` exits 0.
@@ -2263,14 +2619,18 @@ Then commit with
   workflow text, including matrix-resolved labels and `labels_of`.
 - Every window rule's confirmation, and its refusal on a run with no
   ancestry, no listing or no pull request.
-- Run accounting, the earliest opening run, the scheduled run, the
-  contending runs and the pull-request attribution, over listed runs
-  built in the test.
+- Run accounting, the earliest opening run, the scheduled run and any
+  superseded one, the contending runs per attempt and the pull-request
+  attribution, over listed runs built in the test.
+- The window's start and horizon end, the copied runs' readers, and the
+  improvement merges against saved pull requests.
+- Runner labels for skipped jobs, bare matrix names and the compound
+  `runs-on`, with `os_of` unchanged.
 - Each refusal's remedy kind against the checks table.
 - Overlaps over spans, at their boundaries.
 - Saved-evidence readers and their checks over synthetic files,
   including the error paths.
-- The budget over hand-placed reads at window boundaries, the long-span
+- The budget over hand-placed reads at hour boundaries, the long-span
   case, and a brute-force property test.
 
 ### Task tests
@@ -2434,7 +2794,7 @@ one.
     starts at `09:30:00`.
 
   The spans are wide, and the budget check counts each read in full in
-  every window it meets, so the bounds are conservative.
+  every hour it meets, so the bounds are conservative.
 - **Cost**: these four reads are bounds, not measurements, and say so in
   `detail`. They are the only `api_reads` entries not in the read log.
   The generator accepts a `copy-manifest` read only for a copy with no
@@ -2443,7 +2803,7 @@ one.
 
 ### D9: Every left-out run records why, and a run left out as `does-not-qualify` must not qualify
 
-- **Decided in**: plan (amended in review 3)
+- **Decided in**: plan (amended in review 3; extended by D23)
 - **Status**: active
 - **Alternatives**: a free-text `window_rule`; a null rule meaning "does
   not qualify".
@@ -2521,7 +2881,9 @@ one.
   `macos_cpu_reason` changes no behaviour, and the tool's judged-jobs
   rule (D2) is untouched. `--filter ci_timing` shows that.
 - **Cost**: one file under `tasks/shared/ci_timing/` changes, by a
-  rename.
+  rename. PP-1051's off-3-CPU sections in `figures.py` keep their own
+  grouping by OS and CPU count: they show the counts, and
+  `BaselineQualification` alone decides whether a run qualifies.
 
 ### D15: Every operator step runs through one fail-closed bash script
 
@@ -2632,3 +2994,63 @@ one.
 - **Cost**: the operator keeps other `gh` sessions, agents and harness
   runs off the token during reads. A fallback that still pushes an hour
   past 1,000 is a `stop`.
+
+### D23: A scheduled run fetched before a later one was found is left out as `superseded-scheduled-run`
+
+- **Decided in**: plan (review 4)
+- **Status**: active
+- **Alternatives**: start a new baseline directory; let the list rule
+  pass over any run of another workflow.
+- **Why**: the log is never edited, so the first scheduled run's fetch
+  stays and must name a run in some list. A reason of its own, confirmed
+  against the `runtime-pin-guard-runs` slices and held to
+  `runtime-pin-guard.yml`, gives it one valid place without loosening
+  the workflow check for `Main` runs. A failed fetch saved no copy, so
+  the list rule applies only to succeeded reads.
+- **Cost**: one more `LeftOutReason`, which is not a window rule. This
+  extends D9: `LeftOutReason` holds the five window rules,
+  `does-not-qualify` and `superseded-scheduled-run`.
+
+### D24: The first improvement merge and the improvement markers are checked against saved pull requests
+
+- **Decided in**: plan (review 4)
+- **Status**: active
+- **Alternatives**: keep them as attested values only.
+- **Why**: `first_improvement_merge` bounds the set, and PP-1033's
+  standing is reported for every `main` run. Phase 3 already saves the
+  pull requests that show both, so D5 and D13's reasoning applies: the
+  generator refuses a value its saved evidence contradicts, printing the
+  derived one. An improvement records its pull-request number to tie it
+  to its saved file.
+- **Cost**: two more checks, and `Improvement` gains `pull_request`.
+  A pull request saved before the cut-off is refused as stale. Its
+  request can never be read again in the same root, so the remedy is a
+  new baseline directory; Phase 3's step order makes that rare.
+
+### D26: Records-only checks run before PP-1051's run derivation
+
+- **Decided in**: plan (review 5)
+- **Status**: active
+- **Alternatives**: leave the workflow check in the runs stage and the
+  pipeline guard in assembly.
+- **Why**: `derive_runs` asks each set run's pipeline, which raises a
+  bare `ValueError` for a scheduled or dispatched run. Running
+  `refuse_foreign_workflow_runs` and the pipeline guard over the records
+  first turns that into a refusal with a kind.
+- **Cost**: the records stage holds two checks, and PP-1051's guard
+  moves out of `assembly.py`.
+
+### D25: `labels_of` resolves runner labels beside `os_of`, which is unchanged
+
+- **Decided in**: plan (review 4)
+- **Status**: active
+- **Alternatives**: route `os_of` through `labels_of`.
+- **Why**: PP-1051 tests and relies on `os_of` refusing the compound
+  `runs-on` and a matrix with no `os` with `UnreadableRunnerOsError`.
+  Routing it through `labels_of` would change those results and let a
+  `stop` refusal arise inside assembly. Keeping them apart changes
+  nothing PP-1051 shipped.
+- **Cost**: two methods read a job's `runs-on`: `os_of` through
+  `_labels`, unchanged, and `labels_of` through its own resolver. Both
+  find the instance through `_combination_of`. `_labels` is never
+  changed for `labels_of`'s sake.

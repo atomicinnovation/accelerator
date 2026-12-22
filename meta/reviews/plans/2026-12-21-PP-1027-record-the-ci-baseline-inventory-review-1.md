@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "usability", "standards"]
 review_number: 1
-review_pass: 3
+review_pass: 5
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-21T18:49:44+00:00"
+last_updated: "2026-12-22T00:26:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -512,3 +512,252 @@ is loaded, who reads the set runs' jobs, and who renders the remedy.
 The operator script needs a rehearsal and a configurable baseline. All
 are fixable within the design, and are fixed after this pass. Per the
 coordinator's instruction, no fourth pass is run.
+
+## Re-Review (Pass 4) — 2026-12-22
+
+**Verdict:** REVISE
+
+Lenses: architecture, code quality, test coverage, standards and
+correctness.
+
+### Previously Identified Issues
+
+- 🟡 **Correctness**: Recorded job labels never equal the raw text of
+  the compound `runs-on` at `main.yml:210` — Partially resolved
+  (`labels_of` resolves it, but routing `os_of` through it breaks
+  PP-1051's tests, and skipped jobs' empty labels are compared)
+- 🟡 **Correctness**: Nothing ties a pull-request run to its pull
+  request — Resolved
+- 🟡 **Correctness**: A rate-limit fallback count can inflate past the
+  budget — Resolved (accepted as D22)
+- 🟡 **Code Quality**: `RunOutsideWindowError` covers three checks —
+  Resolved
+- 🟡 **Standards**: `BaselineInventoryRefusal` breaks N818, and
+  `__str__` lacks `@override` — Resolved
+- 🟡 **Architecture**: The set runs' job completion times have no single
+  reader — Resolved
+- 🟡 **Architecture**: No loader is named for the saved evidence —
+  Resolved
+- 🟡 **Architecture**: The read-log contract is fixed by an untested
+  script — Resolved
+- 🟡 **Test Coverage**: The operator script makes irreversible reads
+  with no rehearsal — Partially resolved (the Phase 2 rehearsal ran
+  before the Phase 3 steps it names existed)
+- 🔵 **Code Quality**: A null `window_rule` encodes "does not qualify" —
+  Resolved
+- 🔵 **Code Quality**: A listing's scope and dates have no renderer —
+  Resolved
+- 🔵 **Code Quality, Standards**: `listing_checks.py` mixes concerns —
+  Resolved
+- 🔵 **Code Quality**: The macOS CPU kinds have no named set — Resolved
+- 🔵 **Code Quality**: `log_read` does five things — Resolved
+- 🔵 **Standards**: Builder names, `ExperimentRun`, budget names,
+  `Remedy` — Resolved
+- 🔵 **Architecture**: No baseline window value; a hard-coded baseline
+  directory — Resolved
+- 🔵 **Correctness**: The `all` listing, empty experiment spans,
+  set-up and recovery paths — Partially resolved (a retried save could
+  log a second succeeded read)
+- 🔵 **Test Coverage**: Abutting slices, the property test, the stage
+  order and related cases — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Architecture, Code Quality**: Routing `os_of` through
+  `labels_of` contradicts "`os_of` is unchanged" and breaks PP-1051's
+  tests.
+- 🟡 **Architecture, Correctness**: The recorded-label comparison would
+  refuse every pull-request run, because skipped jobs carry empty labels
+  and bare matrix names.
+- 🟡 **Correctness**: A fetch found unneeded later, such as a
+  superseded scheduled run, has no valid place in the choices, and a
+  failed fetch must still be listed.
+- 🟡 **Correctness** (minor for architecture): `first_improvement_merge`
+  and PP-1033's standing are never checked against the saved pull
+  requests.
+- 🟡 **Test Coverage** (minor for code quality): The Phase 2 rehearsal
+  exercises steps that only exist in Phase 3.
+- 🟡 **Test Coverage**: `BaselineWindow.of` and the horizon end have no
+  red tests; the horizon end has two names.
+- 🔵 **Test Coverage**: The rehearsal skips several fail-closed
+  branches, the budget gate among them.
+- 🔵 **Test Coverage**: Phase 4–5 task cases would trip Phase 6's
+  input-stage checks.
+- 🔵 **Test Coverage**: Stage order is pinned only for the load stage.
+- 🔵 **Test Coverage**: The five window-rule task cases do not assert
+  the rule.
+- 🔵 **Test Coverage**: No step replaces the contract fixture with real
+  lines.
+- 🔵 **Standards, Code Quality**: `refuse_superseded_scheduled_run`
+  raises `NotLatestScheduledRunError`; `refuse_runs_of_another_workflow`
+  raises `ForeignWorkflowRunError`.
+- 🔵 **Standards**: "Window" names both the baseline window and the
+  budget hour.
+- 🔵 **Architecture**: PP-1051's `derive_runs`, `confirm_ancestry` and
+  `_refuse_pull_requests_with_no_evidence` have no place in the order.
+- 🔵 **Architecture, Code Quality**: The figures change is claimed but
+  not planned.
+- 🔵 **Code Quality**: `RunAttempt` has no mapping parse.
+- 🔵 **Code Quality, Correctness**: A rejected answer is logged as
+  succeeded, and a retry logs a second succeeded read.
+- 🔵 **Code Quality**: A read can be spent while the read log is
+  read-only.
+- 🔵 **Code Quality**: Runs-stage checks take differing arguments, and
+  `CopiedRuns` lacks the workflow texts.
+- 🔵 **Code Quality**: `ci_timing` refusals reach the task with no kind.
+- 🔵 **Correctness**: Contract fixes are not tied to merged markers.
+- 🔵 **Correctness**: Contending-run checks are per run, not per
+  attempt.
+- 🔵 **Correctness**: `ImprovementNamedInPullRequestError` and
+  `StaleCheckError` carry the wrong remedy kind.
+- 🔵 **Standards**: Suggestion: name the marker union `MarkerMerge`,
+  over `Merged` and `NotMerged`.
+- 🔵 **Standards**: Suggestion: rename `read_log` to `read_api_reads`.
+- 🔵 **Code Quality**: Suggestion: define `MACOS_CPU_KINDS` by the
+  predicate's kinds, not by name prefix.
+
+Counts: 0 critical, 6 major, 17 minor, 3 suggestions.
+
+### Assessment
+
+The pass-3 fixes hold for every lens. The new majors are concrete and
+local: one contradicts PP-1051's tested `os_of`, one would refuse every
+pull-request run, one leaves a logged fetch with no place, and one
+leaves the window's upper bound unchecked although its evidence is
+saved. All were fixed after this pass:
+
+- `os_of` stays on `_labels` (D25).
+- Recorded labels are compared only for jobs that ran under their
+  instance's name.
+- `superseded-scheduled-run` is added, and the list rule applies to
+  succeeded reads only (D23).
+- `refuse_misrecorded_improvement_merges` checks the improvement
+  merges against the saved pull requests (D24).
+- The whole script is written and rehearsed in Phase 2, against an
+  enumerated checklist.
+- `BaselineWindow.of` is tested, and `horizon_end` is its one name.
+
+Every minor and suggestion was applied, with one exception.
+`StaleCheckError` keeps **evidence**, because checking the children
+again can mean saving a new pull request. Its reasoning is now stated.
+A fifth pass follows.
+
+## Re-Review (Pass 5) — 2026-12-22
+
+**Verdict:** REVISE
+
+Lenses: architecture, code quality, test coverage, standards and
+correctness.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture, Code Quality**: Routing `os_of` through
+  `labels_of` — Resolved
+- 🟡 **Architecture, Correctness**: Recorded labels of skipped jobs —
+  Resolved
+- 🟡 **Correctness**: A fetch found unneeded has no place in the
+  choices — Resolved
+- 🟡 **Correctness**: The improvement merges are never checked against
+  the saved pull requests — Partially resolved (those pull requests'
+  read times are never compared with the cut-off)
+- 🟡 **Test Coverage**: The rehearsal exercises Phase 3 steps — Resolved
+- 🟡 **Test Coverage**: `BaselineWindow.of` has no red tests — Resolved
+- 🔵 **Test Coverage**: The rehearsal skips fail-closed branches —
+  Partially resolved (several `refuse` branches still unlisted)
+- 🔵 **Architecture**: PP-1051's steps have no place in the order —
+  Partially resolved (`derive_runs` now runs before the pipeline and
+  workflow guards)
+- 🔵 **Code Quality**: Runs-stage arguments and workflow texts —
+  Partially resolved (the scheduled run's workflow text is missing, and
+  the inputs stage still mixes signatures)
+- 🔵 **Code Quality**: `ci_timing` refusals reach the task with no kind
+  — Partially resolved (three more copy refusals and
+  `UnreadableRunnerOsError` print no kind)
+- 🔵 **Standards**: "Window" names the budget hour — Partially resolved
+  (two places remained)
+- Every other pass-4 finding — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Architecture, Correctness**: `derive_runs` in the records stage
+  raises a bare `ValueError` for a scheduled run in the set before
+  `ForeignWorkflowRunError` can fire, so a Phase 5 task case cannot
+  pass.
+- 🟡 **Correctness**: An improvement's saved pull request is never
+  checked to have been read after the cut-off, so a stale save could
+  confirm a wrong first improvement merge.
+- 🔵 **Test Coverage**: The rehearsal checklist omits several `refuse`
+  branches, and its last line states no outcome.
+- 🔵 **Test Coverage**: `MisrecordedImprovementMergeError` lacks its
+  reverse cases.
+- 🔵 **Test Coverage**: `BaselineWindow.contains` is written in Phase 4
+  but first tested in Phase 5.
+- 🔵 **Test Coverage, Code Quality**: The copies' manifests are neither
+  loaded into `SavedEvidence` nor tested for a malformed `copy.json`.
+- 🔵 **Test Coverage**: A missing pull request is not tested per source.
+- 🔵 **Architecture**: `CopiedRuns` lacks the scheduled run's workflow
+  text and the other named runs' records.
+- 🔵 **Architecture**: D25's wording invites changing `_labels`.
+- 🔵 **Architecture, Standards**: `SupersededScheduledRunError` has two
+  remedies under one kind, and reads as the left-out reason.
+- 🔵 **Standards**: Two leftover uses of "window" for the budget hour.
+- 🔵 **Standards**: `NotMerged`'s literal is `"unmerged"`.
+- 🔵 **Standards**: `choices.window` beside the derived `window`.
+- 🔵 **Code Quality**: Only two `ci_timing` refusals are wrapped, and
+  `UnreadableRunnerOsError` prints no kind.
+- 🔵 **Code Quality, Architecture**: Inputs-stage checks take differing
+  arguments.
+- 🔵 **Code Quality**: The plan does not place the Phase 3 steps before
+  the dispatch.
+- 🔵 **Code Quality**: `save_listing` does not validate the slice name.
+- 🔵 **Code Quality, Correctness**: Only a run fetch can recover from a
+  save that fails after a logged read.
+- 🔵 **Code Quality**: `seal` seals a leftover staging directory.
+- 🔵 **Code Quality**: A failed pages read is counted by the error
+  object's keys.
+- 🔵 **Correctness**: The opening marker's attested `merged_at` bounds
+  the earlier-opening-run search.
+- 🔵 **Correctness**: `copy_fetched_run` can install a copy with no
+  succeeded fetch.
+- 🔵 **Correctness**: `is_count` accepts leading zeros, and
+  `reopen_run` has no id guard.
+- 🔵 **Correctness**: A mistaken fetch of a run outside `main.yml` and
+  `runtime-pin-guard.yml` has no place.
+- 🔵 **Architecture**: Suggestion: keep the ancestry port out of
+  `CopiedRuns`.
+- 🔵 **Standards**: Suggestion: rename `UnreadableCopiedRunError`.
+- 🔵 **Standards**: Suggestion: mark D9 as extended by D23.
+- 🔵 **Code Quality**: Suggestion: dispatch only operator steps, and
+  guard `copy_fetched_run` against evidence runs.
+- 🔵 **Code Quality**: Suggestion: drop the stale `RunAttempt`
+  discovery.
+- 🔵 **Correctness**: Suggestion: derive a pull request's merged
+  standing from `merged_at`.
+
+Counts: 0 critical, 2 major, 23 minor, 6 suggestions.
+
+### Assessment
+
+The pass-4 fixes hold. Each of the two majors came from a pass-4 fix:
+moving `derive_runs` forward, and checking merges against saved pull
+requests. Both were fixed after this pass:
+
+- `CopiedRuns.read` runs `refuse_foreign_workflow_runs` and PP-1051's
+  pipeline guard over the records before `derive_runs` (D26).
+- `refuse_stale_improvement_pull_requests` refuses a pull request read
+  before the cut-off.
+
+Every minor and suggestion was applied but one. The ancestry port stays
+in `CopiedRuns`, so every runs-stage check keeps one signature;
+`assemble` never uses the port. Other changes after this pass:
+
+- Every `ci_timing` refusal now reaches the task with a kind.
+- The scheduled-run refusal is split into **choices** and **evidence**
+  errors.
+- The script validates ids, slice names and listed runs, keeps checked
+  answers for `copy_saved_answer`, and dispatches only operator steps.
+  Its rehearsal lists every branch.
+
+The extracted script passes `bash -n` under bash 3.2 and ShellCheck
+(three SC2015 notes, intended). These fixes have not been re-reviewed,
+because the coordinator capped the review at five passes.
