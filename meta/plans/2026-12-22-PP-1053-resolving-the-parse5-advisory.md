@@ -144,8 +144,10 @@ cd ../parse5-baseline && mise trust && mise run docs:build
 ```
 
 Record the `main@origin` commit id the baseline was built from (the
-*baseline revision*). Recorded in Phase 1: `7b7fb0f6ceeea5bf3e7c03f73d09eea0eabe330c`. Every comparison in this plan is against that
-baseline, so the expected result is the same whichever phase it follows.
+*baseline revision*). Recorded in Phase 1:
+`7b7fb0f6ceeea5bf3e7c03f73d09eea0eabe330c`. Every comparison in this
+plan is against that baseline, so the expected result is the same
+whichever phase it follows.
 Before each comparison, confirm that the fix still descends from the
 baseline revision, with `jj log -r '<baseline revision> & ::@'`
 non-empty, and that `jj diff --from <baseline revision> --to @ --stat`
@@ -291,35 +293,35 @@ than take it.
 
 #### Automated Verification:
 
-- [ ] `compare_locks.py` against the baseline revision's lock passes:
+- [x] `compare_locks.py` against the baseline revision's lock passes:
   every other entry and top-level field is unchanged, and the four moved
   entries differ only in the allowed fields, with `resolved` on
   `registry.npmjs.org`.
-- [ ] `jj diff docs-site/package.json` is empty.
-- [ ] With the pinned toolchain,
+- [x] `jj diff docs-site/package.json` is empty.
+- [x] With the pinned toolchain,
   `mise exec -- npm --prefix docs-site ci` exits 0, and
   `shasum docs-site/package-lock.json` is the same before and after it.
   This runs before the checks below, so they test a tree the pinned npm
   installed.
-- [ ] Inside `docs-site/`, `npm ls parse5` lists only `parse5@8.1.1` (or
+- [x] Inside `docs-site/`, `npm ls parse5` lists only `parse5@8.1.1` (or
   the recorded newer version), and `npm ls entities` shows
   `dom-serializer/node_modules/entities@4.5.0` unchanged.
-- [ ] `mise run docs:audit:check` exits 0 and its output names neither
+- [x] `mise run docs:audit:check` exits 0 and its output names neither
   GHSA-wp8c-jm64-5g84 nor `parse5`, `hast-util-from-html` or
   `hast-util-raw`.
-- [ ] `npm --prefix docs-site audit --json` has no `vulnerabilities`
+- [x] `npm --prefix docs-site audit --json` has no `vulnerabilities`
   entry for `parse5`, `hast-util-from-html` or `hast-util-raw` at any
   severity.
-- [ ] `mise run docs:check` exits 0.
-- [ ] `mise run check` exits 0.
-- [ ] `compare_sites.py` against the baseline reports equal file sets, no
+- [x] `mise run docs:check` exits 0.
+- [x] `mise run check` exits 0.
+- [x] `compare_sites.py` against the baseline reports equal file sets, no
   `TEXT` differences, only the
   `reference/skills/github/respond-to-pr/index.html 22 20` `BLOCKS` line,
   and `BLOCKS-ORDER ok` for it.
 
 #### Manual Verification:
 
-- [ ] The crash this phase avoids is reproduced on the committed lock.
+- [x] The crash this phase avoids is reproduced on the committed lock.
   Run `jj new` and then
   `jj restore --from <baseline revision> skills/github/respond-to-pr/SKILL.md`.
   `mise run docs:build` should fail with `rehype-expressive-code`'s
@@ -333,7 +335,7 @@ than take it.
   `find_empty_fences.py` passes.
 - [ ] The pull request description quotes the advisory's patched range
   (`parse5 >=8.1.1`) beside the installed version.
-- [ ] After normalising content-hashed asset names and collapsing
+- [x] After normalising content-hashed asset names and collapsing
   `>\s+<` to `><`, the only remaining difference is respond-to-pr's two
   empty blocks; the raw table-whitespace differences (newlines between
   table tags on the 33 pages holding Markdown tables) are recorded for the
