@@ -1138,6 +1138,14 @@ figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
 is reported per arm as its median, minimum and maximum, computed exactly from
 the decimals the logs print.
 
+`tests/unit/tasks/fixtures/ci-timing/compare-ci-golden/` pins the report
+and the JSON byte for byte, from synthetic records in each stratum and from
+saved copies through the task, so a change to the comparison code that
+alters either fails `test_compare_ci_golden.py`. The baseline inventory's
+single-set figures reuse that code, so the goldens also guard them. When a
+change to the output is intended, write each failing test's new output
+over its golden file and review the diff before committing it.
+
 An experiment run names each repetition of its job under test
 `<slug> / <arm> / <os> / rep <n>` and its gate job
 `<slug> / <arm> / gate / attempt <n>`. Every repetition is one value, in
