@@ -6,11 +6,11 @@ date: "2026-12-22T01:34:30+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 parent: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 target: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T01:34:30+00:00"
+last_updated: "2026-12-22T09:27:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -19,7 +19,8 @@ schema_version: 1
 
 The plan was validated after `main` was merged in, bringing PP-1050's
 main-run qualification, the gate fixes and the `conclusion` parameter on
-the CI timing doubles.
+the CI timing doubles. It was completed after a second merge of `main`
+brought PP-1053's fix for the parse5 advisory.
 
 ### Implementation Status
 
@@ -30,9 +31,7 @@ the CI timing doubles.
 ✓ Phase 5: Derived runs, tests, references, lanes and invariants - Fully implemented
 ✓ Phase 6: Figures - Fully implemented
 ✓ Phase 7: Assembly and the index document - Fully implemented
-⚠️ Phase 8: The task, the committed fixture, fences and the README -
-Implemented; the bare `mise run` is blocked only by the parse5 advisory
-in `docs-site`, which PP-1053 fixes
+✓ Phase 8: The task, the committed fixture, fences and the README - Fully implemented
 
 ### Automated Verification Results
 
@@ -41,14 +40,10 @@ in `docs-site`, which PP-1053 fixes
 ✓ `mise run build-system:check` exits 0
 ✓ `mise run measure:baseline-inventory -- --copies … --choices … --output … --check`
   passes on the refreshed fixture and prints `API requests: 0`
-✓ Every dependency of `default` except `docs:audit:check`, run together
-  in one `mise run` invocation (`build:frontend`, `build:server:dev`,
-  `format:fix`, `lint:check`, `types:check`, `deny:check`, `pup:check`,
-  `public-api:check`, `notices:check`, `docs:build`,
-  `docs:generate:check`, `test`), exits 0. No known flaky test failed,
-  and no file was reformatted and no fixture drifted.
-✗ `docs:audit:check` fails only on GHSA-wp8c-jm64-5g84 (parse5, high),
-  which PP-1053 fixes in a separate pull request
+✓ The bare `mise run` exits 0 end to end, `docs:audit:check` included,
+  after the merge of `main` that brought PP-1053. It passed on the first
+  run: no known flaky test failed, no file was reformatted and no
+  fixture drifted.
 
 ### Code Review Findings
 
@@ -92,13 +87,11 @@ in `docs-site`, which PP-1053 fixes
 
 ### Manual Testing Required:
 
-1. Once PP-1053 has merged:
-  - [ ] Run the bare `mise run` and confirm it exits 0, then tick Phase
-        8's `mise run` criterion.
+None. The bare `mise run`, the last open check, passed once PP-1053 had
+merged.
 
 ### Recommendations:
 
-- Re-verify the bare `mise run` after PP-1053 merges.
 - PP-1027's amended work item lives in another change. Expect to
   reconcile it with this branch's copy of `meta/work/PP-1027-…` when
   the two meet.

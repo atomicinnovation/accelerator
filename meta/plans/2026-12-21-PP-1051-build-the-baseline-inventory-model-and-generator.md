@@ -5,7 +5,7 @@ title: "Build the Baseline Inventory Model and Generator Implementation Plan"
 date: "2026-12-21T10:28:12+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1051"
 parent: "work-item:PP-1051"
 derived_from: ["codebase-research:2026-12-21-PP-1051-baseline-inventory-model-and-generator"]
@@ -2338,13 +2338,9 @@ It gives:
 - [x] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
       exits 0, and prints `API requests: 0`.
 - [x] `mise run check` exits 0.
-- [ ] `mise run` exits 0. Met except for one advisory: every other
-      dependency of `default` passes, run together in one `mise run`
-      invocation after the merge of `main` that brought PP-1050, and
-      `docs:audit:check` fails only on the parse5 advisory
-      GHSA-wp8c-jm64-5g84 in `docs-site`, which PP-1053 fixes in a
-      separate pull request. Re-verify the bare `mise run` once PP-1053
-      has merged, then tick this.
+- [x] `mise run` exits 0, verified after the merge of `main` that
+      brought PP-1053's fix for the parse5 advisory
+      GHSA-wp8c-jm64-5g84.
 - [x] `jj diff --name-only` against `main` shows only these, and
       nothing is under `meta/measurements/` (restated under D65 to the
       decided scope):
