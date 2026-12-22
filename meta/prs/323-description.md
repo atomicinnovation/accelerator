@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1053"
 parent: "work-item:PP-1053"
-relates_to: ["work-item:PP-1054", "work-item:PP-1055"]
+relates_to: ["work-item:PP-1054", "work-item:PP-1055", "work-item:PP-1056"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/323"
 pr_number: 323
 tags: []
 revision: "8fde31dcdcffa86c8017622376ebd18229525808"
 repository: "accelerator"
-last_updated: "2026-12-22T01:48:44+00:00"
+last_updated: "2026-12-22T01:56:34+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -77,7 +77,7 @@ reproduces on the new lock with the fences restored.
 The picomatch ignore (GHSA-fc5q-39xc-vjpf, review-by 2027-01-03) is
 removed, leaving `ignore = []`. `npm audit` no longer reports it, and the
 entry would have lapsed and failed the gate in January. No ignore was
-added.
+added; the header comment now shows an entry's shape instead.
 
 ## Built-site comparison against `main`
 
@@ -129,19 +129,24 @@ a_killed_calls_request_still_spaces_the_next` on the first bare
 
 ### Follow-ups
 
-- [PP-1054](https://github.com/atomicinnovation/accelerator/blob/PP-1053-clear-the-parse5-advisory/meta/work/PP-1054-guard-against-empty-fenced-code-blocks-in-skill-md-files.md):
+- [PP-1054](https://github.com/atomicinnovation/accelerator/blob/main/meta/work/PP-1054-guard-against-empty-fenced-code-blocks-in-skill-md-files.md):
   guard against empty fenced code blocks in `SKILL.md` files, so the crash
   this PR fixes by hand cannot come back.
-- [PP-1055](https://github.com/atomicinnovation/accelerator/blob/PP-1053-clear-the-parse5-advisory/meta/work/PP-1055-align-the-npm-that-writes-the-docs-lock-with-the-pinned.md):
+- [PP-1055](https://github.com/atomicinnovation/accelerator/blob/main/meta/work/PP-1055-align-the-npm-that-writes-the-docs-lock-with-the-pinned.md):
   align the npm that writes `docs-site/package-lock.json` with the pinned
   toolchain. `mise run docs:audit:fix` under npm 10.9.9 would strip the
   `libc` fields again.
+- [PP-1056](https://github.com/atomicinnovation/accelerator/blob/main/meta/work/PP-1056-disagreement-prompt-in-respond-to-pr-keeps-its.md):
+  move the Disagreement prompt's `AskUserQuestion` instruction in
+  `skills/github/respond-to-pr/SKILL.md` out of its fence, as the other two
+  prompts already are. Left out here because it changes the rendered page
+  and this PR's build comparison.
 
 ## Notes for Reviewers
 
 - The product change is small: the 32-line lock diff, the two removed
   fences and the emptied ignore list. The rest of the diff is the work
-  item, research, plan, reviews, validation and the two follow-up work
+  item, research, plan, reviews, validation and the three follow-up work
   items, plus the Linear sync state that capturing the follow-ups updated.
 - **Before merging**, re-run `mise run docs:audit:check`, since the
   advisory feed is live.
