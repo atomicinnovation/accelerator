@@ -63,6 +63,10 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 - Blocked by: PP-1037, PP-1020, PP-1027, PP-1015
 - Blocks: none
+- Coupled: PP-1050 judges a `main` run on its `prerelease` and every job it
+  needs. A judged job this item skips on `main` is not green, so every such
+  run would stop qualifying: keep the prerelease's needs closure running green
+  on `main`, or change qualification with it.
 
 ## Drafting Notes
 

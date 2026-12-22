@@ -22,7 +22,7 @@ from tasks.shared.ci_timing.record import (
     TaskRecord,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
-from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE
+from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE_NAME
 
 REFERENCE_FIGURES_FILE = Path(__file__).with_name("reference_figures.toml")
 DURATION_TOLERANCE = Fraction(5, 100)
@@ -160,7 +160,7 @@ def _jobs_before_ci_passed(
                 1
                 for job in record.jobs
                 if job.ran
-                and job.name != REQUIRED_CHECKS_GATE
+                and job.name != REQUIRED_CHECKS_GATE_NAME
                 and (on is None or job.os == Reported(value=on))
             )
         )

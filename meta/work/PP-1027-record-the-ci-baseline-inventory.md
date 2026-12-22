@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:PP-1049"]
-blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1051"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "work-item:PP-1051"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]

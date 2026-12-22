@@ -16,6 +16,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     Reported,
+    RunEvent,
 )
 from tasks.shared.ci_timing.workflow import (
     JobInstance,
@@ -336,3 +337,56 @@ def test_a_job_is_in_a_group_only_when_its_workflow_job_declares_it(
 
 def test_a_job_no_workflow_job_names_is_in_no_group():
     assert Workflow.parse(GRAPH_WORKFLOW).group_of("Unlisted") is None
+
+
+PRERELEASE_WORKFLOW = """\
+on: push
+jobs:
+  b:
+    runs-on: ubuntu-latest
+  a:
+    runs-on: ubuntu-latest
+    needs: b
+  unneeded:
+    runs-on: ubuntu-latest
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: a
+"""
+
+
+def test_a_needs_closure_holds_the_job_and_every_job_it_needs_transitively():
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+    prerelease = workflow.prerelease()
+
+    assert prerelease is not None
+    assert prerelease.key == "prerelease"
+    assert workflow.needs_closure(prerelease) == frozenset(
+        {"prerelease", "a", "b"}
+    )
+
+
+def test_a_workflow_that_defines_no_prerelease_has_none(workflow):
+    assert workflow.prerelease() is None
+
+
+def test_a_push_run_of_a_workflow_with_a_prerelease_is_a_main_run():
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+
+    assert workflow.main_run_prerelease(RunEvent.PUSH) == workflow.prerelease()
+
+
+@pytest.mark.parametrize(
+    "event", [RunEvent.PULL_REQUEST, RunEvent.WORKFLOW_DISPATCH]
+)
+def test_a_run_not_pushed_is_not_a_main_run(event):
+    workflow = Workflow.parse(PRERELEASE_WORKFLOW)
+
+    assert workflow.main_run_prerelease(event) is None
+
+
+def test_a_push_run_of_a_workflow_with_no_prerelease_is_not_a_main_run(
+    workflow,
+):
+    assert workflow.main_run_prerelease(RunEvent.PUSH) is None

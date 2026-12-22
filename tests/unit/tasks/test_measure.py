@@ -1446,6 +1446,24 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_qualification_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "A run qualifies when",
+            "its required jobs (the jobs the `CI passed` gate needs)",
+            "succeeding or failing",
+            "A workflow with no `CI passed` gate never qualifies",
+            "3-CPU runners",
+            "a `push` run whose workflow defines a `prerelease` job",
+            "the prerelease and every job it needs",
+            "every job the gate needs",
+            "only their macOS jobs are held to 3 CPUs",
+            "Its required jobs must still have finished",
+            "do not count",
+            "final for qualification while the run still awaits approval",
+        ):
+            assert required in section, required
+
     def test_the_accuracy_check_is_documented(self):
         section = _measure_prose()
         for required in (

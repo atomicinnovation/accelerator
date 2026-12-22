@@ -18,6 +18,7 @@ kept run's jobs cut to the release jobs and ``CI passed``.
 
 import dataclasses
 from datetime import UTC, datetime
+from typing import ClassVar
 
 import pytest
 
@@ -25,8 +26,10 @@ from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.api_resources import ApiJob
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import UnknownApiValueError
+from tasks.shared.ci_timing.read_path import record_for
 from tasks.shared.ci_timing.reading import job_record, read_run
 from tasks.shared.ci_timing.record import (
+    CiRunRecord,
     CriticalPath,
     ExecutedTest,
     FailureAttribution,
@@ -50,11 +53,13 @@ from tasks.shared.ci_timing.record import (
     TaskRecord,
     Unmatched,
     WorkflowCriticalPath,
+    record_text,
 )
 from tasks.shared.ci_timing.run_copy import JobRun, RunCopy, fetch_run_copy
-from tasks.shared.ci_timing.run_reference import RunAddress
+from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.workflow import Workflow
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     GROUP_WORKFLOW,
     HEAD_SHA,
@@ -63,6 +68,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     SIGNATURES,
     WORKFLOW,
     FixtureRun,
+    RecordedTransport,
     api_job,
     api_step,
     awaiting_approval_job,
@@ -651,3 +657,197 @@ class TestARunAwaitingApproval:
 
         assert NonQualifyingKind.AWAITING_APPROVAL in kinds
         assert NonQualifyingKind.RED_RESULT not in kinds
+
+
+class TestAMainRunAwaitingItsReleaseApproval:
+    WORKFLOW = b"""\
+on: push
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: check-cli
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    needs: check-cli
+  approve-release:
+    name: Approve release
+    runs-on: ubuntu-latest
+    needs: prerelease
+  release:
+    name: Create release
+    runs-on: macos-latest
+    needs: approve-release
+"""
+    PRERELEASE_LOG = "2026-12-16T17:16:00.0000000Z logical CPUs (psutil): 3\n"
+    CHECK_CLI = api_job(
+        1,
+        "Check cli",
+        started_at="2026-12-16T17:15:00Z",
+        completed_at="2026-12-16T17:16:00Z",
+    )
+    PRERELEASE = api_job(
+        2,
+        "Create prerelease",
+        labels=("macos-latest",),
+        started_at="2026-12-16T17:16:00Z",
+        completed_at="2026-12-16T17:19:00Z",
+    )
+    GATE = api_job(
+        3,
+        "CI passed",
+        started_at="2026-12-16T17:16:00Z",
+        completed_at="2026-12-16T17:16:10Z",
+    )
+    FINISHED = (CHECK_CLI, PRERELEASE, GATE)
+    FINISHED_LOGS: ClassVar[dict[str, str]] = {
+        "0_Check cli.txt": checkout_log(),
+        "1_Create prerelease.txt": PRERELEASE_LOG,
+        "2_CI passed.txt": checkout_log(),
+    }
+
+    @classmethod
+    def _waiting(cls) -> FixtureRun:
+        return FixtureRun(
+            event="push",
+            status="waiting",
+            pages=(
+                (*cls.FINISHED, awaiting_approval_job(4, "Approve release")),
+            ),
+            archives={},
+            job_logs={
+                1: checkout_log(),
+                2: cls.PRERELEASE_LOG,
+                3: checkout_log(),
+            },
+            workflows={HEAD_SHA: cls.WORKFLOW},
+        )
+
+    @classmethod
+    def _completed(
+        cls, conclusion: str, approval: str, release: str
+    ) -> FixtureRun:
+        release_ran = release != "skipped"
+        return FixtureRun(
+            event="push",
+            conclusion=conclusion,
+            pages=(
+                (
+                    *cls.FINISHED,
+                    api_job(
+                        4,
+                        "Approve release",
+                        conclusion=approval,
+                        started_at="2026-12-16T17:19:00Z",
+                        completed_at="2026-12-16T18:19:00Z",
+                    ),
+                    api_job(
+                        5,
+                        "Create release",
+                        conclusion=release,
+                        labels=("macos-latest",),
+                        runner_name="GitHub Actions 5" if release_ran else None,
+                        started_at="2026-12-16T18:19:00Z",
+                        completed_at="2026-12-16T18:29:00Z",
+                    ),
+                ),
+            ),
+            archives={
+                1: cls.FINISHED_LOGS
+                | {"3_Approve release.txt": checkout_log()}
+                | (
+                    {"4_Create release.txt": cls.PRERELEASE_LOG}
+                    if release_ran
+                    else {}
+                )
+            },
+            workflows={HEAD_SHA: cls.WORKFLOW},
+        )
+
+    @staticmethod
+    def _read(run: FixtureRun, root) -> CiRunRecord:
+        address = RunAddress(REPOSITORY, RUN_ID, 1)
+        source = CopySource(root, writable=True)
+        fetch_run_copy(
+            address, run.transport(), source.attempt_directory(RUN_ID, 1)
+        )
+        return read_run(RunCopy.open(address, source), SIGNATURES)
+
+    def test_the_evidence_copy_awaiting_approval_qualifies(self):
+        layout_v1 = CopySource(
+            REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/layout-v1",
+            writable=False,
+        )
+        address = RunAddress("atomicinnovation/accelerator", 50686327383, 1)
+
+        record = read_run(RunCopy.open(address, layout_v1), SIGNATURES)
+
+        assert record.qualification == Qualification(
+            qualifying=True, reasons=()
+        )
+
+    def test_the_approval_outcome_changes_neither_qualification_nor_main_path(
+        self, tmp_path
+    ):
+        runs = {
+            "waiting": self._waiting(),
+            "rejected": self._completed("failure", "failure", "skipped"),
+            "timed out": self._completed("failure", "timed_out", "skipped"),
+            "released": self._completed("success", "success", "success"),
+            "release failed": self._completed("failure", "success", "failure"),
+        }
+
+        records = {
+            outcome: self._read(run, tmp_path / outcome)
+            for outcome, run in runs.items()
+        }
+
+        waiting = records["waiting"]
+        assert waiting.qualification == Qualification(
+            qualifying=True, reasons=()
+        )
+        assert isinstance(waiting.critical_path, MainCriticalPath)
+        for record in records.values():
+            assert record.qualification == waiting.qualification
+            assert record.critical_path == waiting.critical_path
+        assert {
+            outcome: record.conclusion for outcome, record in records.items()
+        } == {
+            "waiting": NotReported(reason=NotReportedReason.AWAITING_APPROVAL),
+            "rejected": Reported(value=JobConclusion.FAILURE),
+            "timed out": Reported(value=JobConclusion.FAILURE),
+            "released": Reported(value=JobConclusion.SUCCESS),
+            "release failed": Reported(value=JobConclusion.FAILURE),
+        }
+
+    def test_an_online_read_of_a_main_run_rebuilds_byte_for_byte_offline(
+        self, tmp_path
+    ):
+        source = CopySource(tmp_path / "ci", writable=True)
+        reference = RunReference(RUN_ID, 1)
+        fetched = record_for(
+            REPOSITORY,
+            reference,
+            self._waiting().transport(),
+            source,
+            offline=False,
+            signatures=SIGNATURES,
+        )
+        transport = RecordedTransport()
+
+        rebuilt = record_for(
+            REPOSITORY,
+            reference,
+            transport,
+            source,
+            offline=True,
+            signatures=SIGNATURES,
+        )
+
+        assert fetched.qualification.qualifying
+        assert record_text(rebuilt) == record_text(fetched)
+        assert transport.requests == []

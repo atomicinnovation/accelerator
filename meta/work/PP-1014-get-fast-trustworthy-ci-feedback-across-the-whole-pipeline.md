@@ -415,6 +415,8 @@ tool, inventory and harness. The harness in turn needs a writable cache.
 - PP-1029: Read the reference runs' logs into tool records, or
   archive them under `meta/`, before the earliest expires in mid-February
   2027.
+- PP-1050: Qualify a `main` run on its prerelease, not on its release
+  approval, before the baseline inventory gathers its `main` runs.
 - PP-1051: Build the baseline inventory model and generator: the shared
   module that writes and reads the inventory and the offline `measure:`
   task that regenerates it. After the CI timing tool; before the baseline

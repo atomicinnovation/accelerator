@@ -1067,6 +1067,18 @@ step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
 
+**Qualification.** A run qualifies when its required jobs (the jobs the
+`CI passed` gate needs) all finished, succeeding or failing, its macOS jobs
+all ran on 3-CPU runners, and it ended green. A workflow with no
+`CI passed` gate never qualifies. A `main` run (a `push` run whose
+workflow defines a `prerelease` job) is judged instead on the prerelease
+and every job it needs, transitively, and on every job the gate needs:
+they must all have succeeded, and only their macOS jobs are held to 3
+CPUs. Its required jobs must still have finished. The run's own result and
+every other job, such as the release approval the run waits on, do not
+count, so a `main` run's record is final for qualification while the run
+still awaits approval.
+
 **Failures.** A failed job's record names where it failed and why: the
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
@@ -1470,7 +1482,11 @@ job, `experiment-gate`, applies the guard and the budget again. It runs
 `python -E -s -m ci_experiment.gate` from a copy of the package in the
 runner's temporary directory, not `python -m tasks.ci_experiment.gate` from
 the workspace, so neither the rest of `tasks/` nor the candidate's mise and
-uv configuration can change what the gate runs. The guard refuses a job
+uv configuration can change what the gate runs. mise never reads the
+candidate's config: the gate's directory sits beside the checkout, not
+under it, and no gate step runs mise in the checkout or reads its
+`mise.toml`. Trust is not what keeps it out: `jdx/mise-action` exports
+`MISE_YES=1`, which trusts any config mise reads. The guard refuses a job
 whose condition calls any status function (`success()`, `failure()`,
 `always()`, `cancelled()`, in any case), since naming one drops GitHub's
 implicit `success()` check, and refuses reusable workflows and local

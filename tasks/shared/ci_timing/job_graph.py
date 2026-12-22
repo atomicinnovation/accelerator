@@ -15,13 +15,15 @@ from tasks.shared.ci_timing.record import (
     Reading,
     Reported,
     RunCriticalPath,
+    RunEvent,
     WorkflowCriticalPath,
+    api_value,
 )
-from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE, Workflow
+from tasks.shared.ci_timing.workflow import (
+    REQUIRED_CHECKS_GATE_NAME,
+    Workflow,
+)
 
-PRERELEASE_JOB = "prerelease"
-_PULL_REQUEST = "pull_request"
-_PUSH = "push"
 _SUCCESS = "success"
 _TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
 _TARGET_DID_NOT_RUN = NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN)
@@ -77,10 +79,11 @@ class JobGraph:
     def __init__(
         self,
         jobs: Sequence[_GraphJob],
-        needs: Mapping[str, tuple[str, ...]],
+        workflow: Workflow,
     ) -> None:
         self._jobs = tuple(jobs)
-        self._needs = needs
+        self._workflow = workflow
+        self._needs = {job.key: job.needs for job in workflow.jobs}
         self._longest_chain_to: Callable[[_GraphJob], _Chain] = cache(
             self._chain_to
         )
@@ -105,7 +108,7 @@ class JobGraph:
         ]
         return cls(
             sorted(keyed, key=lambda graph_job: workflow_order[graph_job.key]),
-            {job.key: job.needs for job in workflow.jobs},
+            workflow,
         )
 
     def _graph_job(self, job: ApiJob) -> _GraphJob:
@@ -121,11 +124,14 @@ class JobGraph:
 
     def gate(self) -> ApiJob | None:
         return self._find(
-            lambda graph_job: graph_job.job.name == REQUIRED_CHECKS_GATE
+            lambda graph_job: graph_job.job.name == REQUIRED_CHECKS_GATE_NAME
         )
 
-    def prerelease(self) -> ApiJob | None:
-        return self._find(lambda graph_job: graph_job.key == PRERELEASE_JOB)
+    def main_run_prerelease(self, event: RunEvent) -> ApiJob | None:
+        prerelease = self._workflow.main_run_prerelease(event)
+        if prerelease is None:
+            return None
+        return self._find(lambda graph_job: graph_job.key == prerelease.key)
 
     def last_to_complete(self) -> ApiJob | None:
         completions = [
@@ -265,12 +271,10 @@ def critical_path_record(
     graph: JobGraph, attempt: RunAttempt
 ) -> RunCriticalPath:
     walls = _Walls(attempt)
-    if attempt.event == _PULL_REQUEST and (gate := graph.gate()) is not None:
+    event = api_value(RunEvent, "event", attempt.event)
+    if event is RunEvent.PULL_REQUEST and (gate := graph.gate()) is not None:
         return _pull_request_path(graph, gate, walls)
-    if (
-        attempt.event == _PUSH
-        and (prerelease := graph.prerelease()) is not None
-    ):
+    if (prerelease := graph.main_run_prerelease(event)) is not None:
         return _main_path(graph, prerelease, walls)
     last = graph.last_to_complete()
     if last is None:

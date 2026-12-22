@@ -3439,7 +3439,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 - **Decided in**: implementation (the user's decision, 2026-12-20)
 - **Status**: active; supersedes decision 5's refusal of every attempt not
-  `completed`, for this one case only
+  `completed`, for this one case only; refined for qualification by D1 of
+  `meta/plans/2026-12-21-PP-1050-qualify-a-main-run-on-its-prerelease.md`
 - **Alternatives**: keep refusing such runs until GitHub fails the pending
   approval after 30 days; exclude their figures from the accuracy check
 - **Why**: six reference prereleases sit `waiting` on their `Approve
