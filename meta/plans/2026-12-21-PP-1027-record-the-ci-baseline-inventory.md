@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T00:39:58+00:00"
+last_updated: "2026-12-22T00:41:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -481,16 +481,20 @@ changes documents only.
 
 #### Automated Verification
 
-- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
+- [x] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
       exits 0, and so does the same command for PP-1029's file.
 - [ ] `mise run` exits 0.
+      On 2026-12-22 every dependency of the default task but
+      `docs:audit:check` passed. That one failed only on the npm advisory
+      GHSA-wp8c-jm64-5g84 (parse5) in `docs-site`, unrelated to this
+      phase and fixed separately in PP-1053.
 
 #### Manual Verification
 
-- [ ] The PP-1027 text reads consistently. No "every macOS job" remains
+- [x] The PP-1027 text reads consistently. No "every macOS job" remains
       without the Intel exclusion, and no "adds no code" remains without
       the stated exception.
-- [ ] PP-1049's work item in `workspaces/pp-1049` holds the updates that
+- [x] PP-1049's work item in `workspaces/pp-1049` holds the updates that
       PP-1027's Dependencies section asks of it. If it does not, report
       to the coordinator rather than editing it here.
 
@@ -3089,3 +3093,27 @@ one.
   first turns that into a refusal with a kind.
 - **Cost**: the records stage holds two checks, and PP-1051's guard
   moves out of `assembly.py`.
+
+### D27: Carry the `macos-latest` rule into every PP-1027 passage that restated the old one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: amend only the two passages Phase 1 names, leaving
+  the acceptance criterion's "5-CPU macOS job", the "macOS 5-CPU
+  section" pointer, the timing risk and the assumption as they were.
+- **Why**: Phase 1's manual check asks that the text read consistently.
+  A criterion still naming only 5-CPU runs would contradict the reworded
+  requirement, which leaves out a `macos-latest` job on any count but 3.
+  The section is named as PP-1051's plan names it, "the macOS sections
+  off 3 CPUs", since a run on 4 CPUs falls there too. The Dependencies
+  note that PP-1029 did not yet name the baseline runs became untrue once
+  PP-1029 was amended, so it now says PP-1029 does.
+- **Cost**: PP-1051's work item still says "macOS 5-CPU section", so the
+  two items name that section differently until PP-1051's text is next
+  touched.
+- **Enforced at**:
+  - `meta/work/PP-1027-record-the-ci-baseline-inventory.md` — `its macOS sections off 3 CPUs.`
+  - `meta/work/PP-1027-record-the-ci-baseline-inventory.md` — `` a `macos-latest` job on other than 3 CPUs is listed as left out. ``
+  - `meta/work/PP-1027-record-the-ci-baseline-inventory.md` — `PP-1029's requirements now say so.`
+- **Pinned by**: Phase 1's manual check that the PP-1027 text reads
+  consistently

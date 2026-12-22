@@ -11,10 +11,10 @@ status: "draft"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1027"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "deadline"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-22T00:41:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,6 +41,11 @@ guardrails this item is judged by.
 - Cover every run ID in the research's "Reference runs" appendix,
   including the November prerelease failures.
 - Finish before the earliest log expires (mid-February 2027).
+- Cover every run PP-1027's inventory names (the set, the runs left out
+  and the `runtime-pin-guard.yml` run) and the saved listings, pull
+  requests, experiment jobs pages and read log beside them, in the copies
+  root PP-1027's index names, keeping their digests. The deadline is set
+  by the oldest run named, about 90 days after it.
 
 ## Acceptance Criteria
 

@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T10:14:02+00:00"
+last_updated: "2026-12-22T00:41:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -75,8 +75,12 @@ the **lane source runs**, the **inventory** and the **operator's recorded
 choices** are as PP-1051 defines them.
 
 A **qualifying run** is one the tool records as qualifying: every **judged job**
-completed successfully and every macOS job in the run, judged or not, ran on a
-3-CPU runner. For a pull-request run the judged jobs are `CI passed` and the
+completed successfully and every `macos-latest` job in the run that ran, judged
+or not, ran on a 3-CPU runner. The Intel runner class (`macos-15-intel`, the
+`macos-intel` smoke job, fixed at 4 CPUs) is outside this rule. The tool's own
+qualification applies the rule to judged jobs only. The inventory generator
+applies it to every `macos-latest` job and refuses a run in the set that breaks
+it. For a pull-request run the judged jobs are `CI passed` and the
 jobs it needs; for a `main` run they are the job that publishes the prerelease
 and the jobs it needs, as PP-1050 makes the tool record them. PP-1050, which
 blocks this item, makes the tool judge a `main` run that way, not on the release
@@ -160,9 +164,9 @@ What makes the inventory possible now:
 - **The set** is every qualifying attempt, up to the cut-off, that these
   rules admit; the operator does not choose among them. Every other
   attempt read is left out.
-- A run with a macOS job on 5 CPUs does not qualify. It is listed among
-  the runs left out, and PP-1051's task gives it in the macOS 5-CPU
-  section.
+- A run with a `macos-latest` job on other than 3 CPUs does not qualify.
+  It is listed among the runs left out, and PP-1051's task gives it in
+  its macOS sections off 3 CPUs.
 - The **cut-off** is the time of the latest attempt in the set, recorded in the
   index with the time the operator listed the runs. Every attempt of every
   `Main` workflow run, of either pipeline, whose time falls from the first run
@@ -223,7 +227,9 @@ What makes the inventory possible now:
   operator raises against PP-1045, which does not block recording, since
   that run supplies no identity.
 - Changes or removes no existing test, check, workflow or gate, and adds
-  no code.
+  no code beyond the recorded choices' format version 2 and the
+  generator's checks over the copies, which this item makes once PP-1051
+  has merged.
 
 ### Out of scope
 
@@ -262,7 +268,7 @@ What makes the inventory possible now:
       cut-off the index records, as the listing taken at the recorded
       time showed them, then each is either in the set or listed as left out
       with the tool's reasons or the window rule it breaks; and a run with
-      a 5-CPU macOS job is listed as left out.
+      a `macos-latest` job on other than 3 CPUs is listed as left out.
 - [ ] Given the baseline `main` run, then the inventory lists every lane
       with every test identity it ran; each lane's
       count equals both its number of references and its runner's reported
@@ -292,12 +298,22 @@ What makes the inventory possible now:
 - [ ] Given the API reads the index lists, failed ones included, each
       with its start and end times and request count, then there is a
       `measure:ci-run` fetch naming every run whose copy digest the index
-      records, and no 60-minute window holds more than 1,000 requests,
+      records; the reads include each saved listing page, pull request and
+      experiment jobs page, and PP-1050's four fetches of the runs whose
+      evidence copies the inventory reuses, each counted as its copy's
+      saved responses plus 2, spanning from the previous copy's save to
+      its own, and marked as bounds rather than measurements; and no
+      60-minute window holds more than 1,000 requests,
       counting each read in full towards every window its start-to-end
       span overlaps.
 - [ ] The change touches only the two inventory files and the operator's
-      recorded choices under `meta/measurements/`, this work item and its
-      plan and reviews; the updates Dependencies asks of other items are
+      recorded choices under `meta/measurements/`; this work item and its
+      plan and reviews; `tasks/shared/baseline_inventory/`; the rename of
+      `_cpu_reason` in `tasks/shared/ci_timing/qualification.py`;
+      `tasks/README.md`; PP-1051's fixture under
+      `tests/unit/tasks/fixtures/baseline-inventory/`; the tests under
+      `tests/unit/tasks/shared/baseline_inventory/`; and PP-1029's work
+      item; the updates Dependencies asks of other items are
       made in those items; and `mise run` exits 0.
 
 ## Open Questions
@@ -331,6 +347,25 @@ The user settled two questions on 2026-12-21:
 PP-1049, as refined and accepted the same day, checks the inventory's
 non-test checks as well as its tests, and lane counts, which is why the
 machine-readable file holds them.
+
+The coordinator settled three questions on 2026-12-21, found while
+planning this item:
+
+- **Facts the recorded choices hold only as free text.** Each API read's
+  span and request count, each overlapping run's attempt, the listing
+  time and an unmerged ancestry marker must be machine-readable so the
+  generator can check them. This item extends PP-1051's recorded choices
+  to a format version 2, and adds the generator's checks over the copies,
+  once PP-1051 has merged; PP-1051's own plan is not changed.
+- **The macOS rule.** Every `macos-latest` job in a run of the set that
+  ran, judged or not, ran on 3 CPUs, and the inventory generator checks
+  it. The Intel runner class, fixed at 4 CPUs, is outside the rule. The
+  tool's qualification keeps PP-1050's judged-jobs rule.
+- **PP-1050's evidence copies.** Its four evidence copies, `50686327383`,
+  `50708091811`, `50710528049` and `50716900970`, taken while their
+  release approvals waited, are used as they are, with their digests
+  fixed by PP-1050's `SHA256SUMS`. Nobody approves or rejects a release
+  for this item, and no online read of those runs may replace them.
 
 ## Dependencies
 
@@ -371,7 +406,7 @@ machine-readable file holds them.
   if it is older, so the deadline is set by the oldest run the inventory
   names. PP-1029's refinement should add to its scope every run this
   inventory names, the set, the runs left out and the
-  `runtime-pin-guard.yml` run; PP-1029's text does not yet say so.
+  `runtime-pin-guard.yml` run; PP-1029's requirements now say so.
   Recording does not wait on it. Only this baseline part of PP-1029 comes
   after this item commits the run list; its reference-run part keeps its
   own mid-February deadline. Until the baseline part is done, the
@@ -399,15 +434,15 @@ machine-readable file holds them.
   during the window; the lane source run and check source run rules
   handle any change it makes to lanes or checks.
 - Timing risk: every improvement waits on this item, and gathering 5
-  qualifying `main` runs takes 5 merges whose macOS jobs land on 3-CPU
-  runners. PP-1034 probes how macOS runner sizes are assigned. If the
+  qualifying `main` runs takes 5 merges whose `macos-latest` jobs land
+  on 3-CPU runners. PP-1034 probes how macOS runner sizes are assigned. If the
   runs come slowly, the operator reports progress to the epic's owner,
   who decides whether to keep waiting.
 
 ## Assumptions
 
-- Enough merges reach `main` in the window, with macOS jobs on 3-CPU
-  runners, to give 5 qualifying `main` runs without waiting long.
+- Enough merges reach `main` in the window, with `macos-latest` jobs on
+  3-CPU runners, to give 5 qualifying `main` runs without waiting long.
 
 ## Technical Notes
 
