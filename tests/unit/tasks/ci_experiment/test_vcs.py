@@ -1,5 +1,4 @@
 import dataclasses
-import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -18,7 +17,6 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.vcs import (
-    AttemptCommit,
     JjExperimentRepository,
     JjFailedError,
     PartialPushError,
@@ -26,119 +24,14 @@ from tasks.ci_experiment.vcs import (
     RemoteUnreachableError,
     RevisionUnresolvableError,
 )
-from tests.unit.tasks.shared.build_measurement.repositories import (
-    JjRepository,
-    isolate,
+from tests.unit.tasks.ci_experiment.jj_experiment import (
+    GATE,
+    PIPELINE,
+    SLUG,
+    Experiment,
+    run,
 )
-
-PIPELINE = ".github/workflows/main.yml"
-GATE = "tasks/ci_experiment/gate.py"
-SLUG = "aa-check"
-
-
-def _workflow(first: int, last: int, arm: Arm = Arm.BASELINE) -> str:
-    repetitions = ", ".join(str(rep) for rep in range(first, last + 1))
-    return f"""\
-name: CI experiment
-run-name: {SLUG} / {arm} / attempt 1
-on:
-  push:
-    branches: [ci-experiment/**]
-permissions: {{}}
-jobs:
-  experiment-gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - run: true
-  check-cli:
-    needs: experiment-gate
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        os: [ubuntu-latest]
-        rep: [{repetitions}]
-    runs-on: ${{{{ matrix.os }}}}
-    timeout-minutes: 30
-    steps:
-      - run: true
-"""
-
-
-def _run(argv: list[str], cwd: Path) -> str:
-    return subprocess.run(
-        argv, cwd=cwd, check=True, capture_output=True, text=True
-    ).stdout.strip()
-
-
-class Experiment:
-    def __init__(self, tmp_path: Path) -> None:
-        self.tmp_path = tmp_path
-        self.origin = tmp_path / "origin.git"
-        _run(["git", "init", "--quiet", "--bare", str(self.origin)], tmp_path)
-        self.local = JjRepository(tmp_path / "local")
-        self.root = self.local.root
-        _run(
-            ["jj", "git", "remote", "add", "origin", str(self.origin)],
-            self.root,
-        )
-        self.base = self.local.commit(
-            {
-                PIPELINE: "jobs: {}\n",
-                GATE: "gate = 1\n",
-                "src/code.txt": "original\n",
-            },
-            "base",
-        )
-        _run(["jj", "bookmark", "create", "main", "-r", self.base], self.root)
-        _run(
-            ["jj", "git", "push", "--remote", "origin", "--bookmark", "main"],
-            self.root,
-        )
-        self.candidate = self.local.commit(
-            {"src/code.txt": "changed\n"}, "candidate"
-        )
-        self.local.commit({"scratch.txt": "mine\n"}, "the agent's own work")
-        (self.root / "uncommitted.txt").write_text("in progress\n")
-        self.scratch = tmp_path / "scratch"
-        self.scratch.mkdir()
-        self.repository = JjExperimentRepository(
-            self.root, scratch=self.scratch
-        )
-        self.record = ExperimentRecord(
-            base=self.base, baseline=self.base, candidate=self.candidate
-        )
-
-    def attempt(
-        self,
-        arm: Arm,
-        attempt: int = 1,
-        reps: tuple[int, int] = (1, 5),
-        tree_from: str | None = None,
-    ) -> AttemptCommit:
-        default = self.base if arm is Arm.BASELINE else self.candidate
-        return AttemptCommit(
-            branch=ExperimentBranch(SLUG, arm, attempt),
-            base=self.base,
-            tree_from=tree_from or default,
-            workflow=_workflow(*reps, arm=arm),
-            record=self.record,
-        )
-
-    def remote_commit(self, branch: ExperimentBranch) -> str:
-        return _run(
-            ["git", "rev-parse", f"refs/heads/{branch.name}"], self.origin
-        )
-
-    def remote_branches(self) -> list[str]:
-        listed = _run(
-            ["git", "for-each-ref", "--format=%(refname:short)"], self.origin
-        )
-        return sorted(listed.splitlines())
-
-    def jj(self, *argv: str, cwd: Path | None = None) -> str:
-        return _run(["jj", *argv], cwd or self.root)
+from tests.unit.tasks.shared.build_measurement.repositories import isolate
 
 
 @pytest.fixture
@@ -156,11 +49,11 @@ def test_each_attempt_sits_on_the_base_with_its_arms_tree_and_workflow(
 
     for arm, code in ((Arm.BASELINE, "original"), (Arm.CANDIDATE, "changed")):
         commit = experiment.remote_commit(ExperimentBranch(SLUG, arm, 1))
-        parent = _run(["git", "rev-parse", f"{commit}^"], experiment.origin)
-        files = _run(
+        parent = run(["git", "rev-parse", f"{commit}^"], experiment.origin)
+        files = run(
             ["git", "ls-tree", "-r", "--name-only", commit], experiment.origin
         ).splitlines()
-        shown = _run(
+        shown = run(
             ["git", "show", f"{commit}:src/code.txt"], experiment.origin
         )
         assert parent == experiment.base
@@ -376,7 +269,7 @@ def test_history_reads_pushed_attempts_with_their_plans_and_records(
 
 def test_history_sees_attempts_another_clone_pushed(experiment):
     clone = experiment.tmp_path / "clone"
-    _run(
+    run(
         ["jj", "git", "clone", "--no-colocate", str(experiment.origin), "c"],
         experiment.tmp_path,
     )

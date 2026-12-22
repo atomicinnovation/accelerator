@@ -196,17 +196,17 @@ it calls.
 
 #### Automated Verification:
 
-- [ ] The moved and touched suites pass:
+- [x] The moved and touched suites pass:
       `mise run test:unit:tasks --filter "test_vcs or test_push or test_commands"`
-- [ ] All task unit tests pass: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
+- [x] All task unit tests pass: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
 
 #### Manual Verification:
 
-- [ ] `jj diff --git tests/unit/tasks/ci_experiment/test_vcs.py` shows
+- [x] `jj diff --git tests/unit/tasks/ci_experiment/test_vcs.py` shows
       only imports, the removed definitions and renamed helper calls; no
       assertion, set-up step or test name changed
-- [ ] `test_vcs.py` no longer defines `Experiment`, `_workflow` or `_run`,
+- [x] `test_vcs.py` no longer defines `Experiment`, `_workflow` or `_run`,
       `test_push.py` no longer defines `_generated`, and `test_commands.py`
       no longer imports from `test_push` (the unrelated `_generated`
       helpers in `test_generator.py` and `test_run_plan.py` stay)

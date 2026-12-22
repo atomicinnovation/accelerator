@@ -12,10 +12,10 @@ from tasks.ci_experiment.api_requests import API_REQUEST_LIMIT
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.budget import BudgetLimit
 from tasks.ci_experiment.commands import push_with
-from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
+from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
-from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
+from tasks.ci_experiment.generator import cache_policy_of
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.push import (
@@ -47,6 +47,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     RunScript,
     World,
     candidate_pipeline,
+    generated_workflow,
 )
 
 SLUG = "aa-check-cli"
@@ -73,31 +74,6 @@ def _workflow_of(world: World, branch: ExperimentBranch) -> Workflow:
     return Workflow.load(
         world.repository.commits[attempt.commit].files[EXPERIMENT_WORKFLOW_PATH]
     )
-
-
-def _generated(
-    branch: ExperimentBranch,
-    first: int,
-    last: int,
-    *,
-    pipeline: str = MAIN_TEXT,
-    job: str = "check-cli",
-    oses: tuple[str, ...] = ("ubuntu-latest",),
-    max_parallel: int = 2,
-    timeout_minutes: int = 60,
-) -> str:
-    return experiment_workflow(
-        Workflow.load(pipeline),
-        ExperimentDesign(
-            branch=branch,
-            job_id=job,
-            oses=oses,
-            repetitions=RepetitionRange(first, last),
-            max_parallel=max_parallel,
-            timeout_minutes=timeout_minutes,
-            cache_policy=CachePolicy.RESTORE_ONLY,
-        ),
-    ).dump()
 
 
 def _refusal(request: ExperimentRequest, world: World) -> Exit:
@@ -134,7 +110,7 @@ def test_a_first_push_admits_both_planned_runs_in_one_pre_check(world):
             branch="ci-experiment/other/baseline/1",
         )
     )
-    world.github.workflows[f"{1:040x}"] = _generated(
+    world.github.workflows[f"{1:040x}"] = generated_workflow(
         ExperimentBranch("other", Arm.BASELINE, 1), 1, 1
     )
 
@@ -167,7 +143,7 @@ def test_each_arm_measures_its_own_definition_of_the_job(world):
 
 
 def test_an_experiment_workflow_in_an_arms_tree_is_refused(world):
-    rogue = _generated(_branch(Arm.CANDIDATE), 1, 5)
+    rogue = generated_workflow(_branch(Arm.CANDIDATE), 1, 5)
     world.repository.child(
         "rogue",
         "candidate",
@@ -238,7 +214,7 @@ BREAKING_EDITS: dict[GuardRule, Callable[[dict, dict], None]] = {
 def _breaking(rule: GuardRule) -> str:
     if rule is GuardRule.CANNOT_BE_READ:
         return "jobs: [unclosed\n"
-    workflow = Workflow.load(_generated(_branch(Arm.CANDIDATE), 1, 5))
+    workflow = Workflow.load(generated_workflow(_branch(Arm.CANDIDATE), 1, 5))
     document = copy.deepcopy(workflow.document)
     BREAKING_EDITS[rule](document, document["jobs"]["check-cli"])
     return Workflow(document).dump()
@@ -297,7 +273,7 @@ def _another_macos_experiment_at_peak(world: World) -> ExperimentRequest:
         world,
         2,
         "in_progress",
-        _generated(
+        generated_workflow(
             ExperimentBranch("other", Arm.BASELINE, 1),
             1,
             1,
@@ -332,7 +308,7 @@ def _one_run_in_flight(world: World) -> ExperimentRequest:
         world,
         1,
         "in_progress",
-        _generated(ExperimentBranch("other", Arm.BASELINE, 1), 1, 1),
+        generated_workflow(ExperimentBranch("other", Arm.BASELINE, 1), 1, 1),
     )
     return FIRST_PUSH
 
@@ -492,7 +468,7 @@ def _seed_attempt(
     pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
     commit = world.seed(
         branch,
-        _generated(branch, first, last, pipeline=pipeline, **design),
+        generated_workflow(branch, first, last, pipeline=pipeline, **design),
         pushed_at=NOW - pushed_ago,
         tree_from=tree_from,
     )
@@ -991,7 +967,9 @@ def test_landed_repetitions_follow_each_attempts_run(world):
         branch = _branch(Arm.CANDIDATE, attempt)
         commit = world.seed(
             branch,
-            _generated(branch, attempt, attempt, pipeline=candidate_pipeline()),
+            generated_workflow(
+                branch, attempt, attempt, pipeline=candidate_pipeline()
+            ),
             pushed_at=NOW - pushed_ago,
         )
         if run is not None:
@@ -1340,7 +1318,9 @@ def _seed_in_flight(
     pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
     commit = world.seed(
         branch,
-        _generated(branch, first, last, pipeline=pipeline, **MACOS_DESIGN),
+        generated_workflow(
+            branch, first, last, pipeline=pipeline, **MACOS_DESIGN
+        ),
         pushed_at=NOW - pushed_ago,
     )
     run_id = world.github.start_run(
@@ -1528,7 +1508,7 @@ def test_a_state_with_no_room_for_a_pair_pushes_single_attempts(world):
         world,
         2,
         "in_progress",
-        _generated(
+        generated_workflow(
             ExperimentBranch("other", Arm.BASELINE, 1),
             1,
             1,

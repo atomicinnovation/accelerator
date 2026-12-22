@@ -364,8 +364,11 @@ def _runs_world(tmp_path):
 
     from tasks.ci_experiment.branches import Arm, ExperimentBranch
     from tasks.ci_experiment.gate_job import gate_job_name
-    from tests.unit.tasks.ci_experiment.push_world import NOW, World
-    from tests.unit.tasks.ci_experiment.test_push import _generated
+    from tests.unit.tasks.ci_experiment.push_world import (
+        NOW,
+        World,
+        generated_workflow,
+    )
 
     world = World(tmp_path)
     attempts = [
@@ -389,7 +392,7 @@ def _runs_world(tmp_path):
         branch = ExperimentBranch("aa-check-cli", arm, number)
         commit = world.seed(
             branch,
-            _generated(branch, first, last),
+            generated_workflow(branch, first, last),
             pushed_at=NOW - timedelta(minutes=1),
         )
         if run is not None:
