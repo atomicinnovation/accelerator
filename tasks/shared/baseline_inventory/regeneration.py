@@ -1,3 +1,4 @@
+import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,7 +118,26 @@ def _written(path: Path) -> bytes | None:
         return None
 
 
-def check_inventory_files(files: InventoryFiles, directory: Path) -> None:
+def _regeneration_command(sources: InventorySources, directory: Path) -> str:
+    return shlex.join(
+        (
+            "mise",
+            "run",
+            "measure:baseline-inventory",
+            "--",
+            "--copies",
+            str(sources.copies.root),
+            "--choices",
+            str(sources.choices),
+            "--output",
+            str(directory),
+        )
+    )
+
+
+def check_inventory_files(
+    files: InventoryFiles, sources: InventorySources, directory: Path
+) -> None:
     for name, text in files.texts():
         path = directory / name
         written = _written(path)
@@ -126,7 +146,7 @@ def check_inventory_files(files: InventoryFiles, directory: Path) -> None:
             raise StaleBaselineInventoryError(
                 f"{path} {state}: it is not what the saved copies and "
                 f"recorded choices regenerate; run "
-                f"mise run measure:baseline-inventory without --check and "
-                f"commit both files"
+                f"{_regeneration_command(sources, directory)} and commit "
+                f"both files"
             )
         print(f"Checked {path}")

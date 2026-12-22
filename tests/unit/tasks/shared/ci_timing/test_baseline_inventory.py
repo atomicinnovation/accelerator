@@ -1027,7 +1027,7 @@ class TestTheInventoryDocument:
 
         assert str(EXAMPLE) in str(refused.value)
         assert field in str(refused.value)
-        assert "; " in str(refused.value)
+        assert "; regenerate the inventory with mise run " in str(refused.value)
 
     def test_a_missing_file_is_refused_naming_its_path(self, tmp_path):
         path = tmp_path / "PP-1014-baseline-inventory.json"

@@ -547,7 +547,8 @@ class BaselineCheck(RecordModel):
 
 
 _REGENERATE = (
-    "regenerate the inventory from its saved copies and recorded choices"
+    "regenerate the inventory with mise run measure:baseline-inventory "
+    "from its saved copies and recorded choices"
 )
 
 

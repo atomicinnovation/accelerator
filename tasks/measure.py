@@ -4240,15 +4240,18 @@ def baseline_inventory(
     """
     del context
     with counted_refusals() as transport:
+        sources = _inventory_sources(copies, choices)
         files = inventory_files(
-            _inventory_sources(copies, choices),
+            sources,
             transport,
             baseline_inventory_wiring.live_ancestry(REPO_ROOT),
         )
         directory = (
-            REPO_ROOT / MEASUREMENTS_RELATIVE if output is None else Path(output)
+            REPO_ROOT / MEASUREMENTS_RELATIVE
+            if output is None
+            else Path(output)
         )
         if check:
-            check_inventory_files(files, directory)
+            check_inventory_files(files, sources, directory)
         else:
             write_inventory_files(files, directory)

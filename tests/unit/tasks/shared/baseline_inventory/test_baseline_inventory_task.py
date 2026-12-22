@@ -436,6 +436,18 @@ class TestCheck:
         assert str(stale) in str(refusal.message)
         assert stale.read_bytes() == bytes(content)
 
+    def test_the_stale_remedy_reruns_with_the_paths_it_checked(
+        self, transport, absent_commits, expected
+    ):
+        (expected / INDEX_FILE_NAME).write_text("stale\n")
+
+        refusal = _refusal_of(StaleBaselineInventoryError, expected, check=True)
+
+        assert (
+            f"run mise run measure:baseline-inventory -- --copies {COPIES} "
+            f"--choices {CHOICES} --output {expected} and commit both files"
+        ) in str(refusal.message)
+
     def test_a_missing_index_is_stale(
         self, transport, absent_commits, expected
     ):
