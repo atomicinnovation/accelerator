@@ -397,7 +397,125 @@ Recorded here as E1 runs, and linked from the ledger and from PP-1022.
 
 ### ubuntu
 
-*Pending.*
+**Runs.** Slug `e1-release-guard-ubuntu`, base `7b7fb0f6` (the merge of
+PR #322), candidate `138f6f90` ("Make release-guard's cargo invocations
+visible in the job log"), job `test-integration` on `ubuntu-latest`, 4
+logical CPUs in every repetition, restore-only:
+
+- baseline: run 50932548156 (attempt 1, reps 1–5), run 50955231981
+  (attempt 2, reps 6–10, the repeat's top-up)
+- candidate: run 50932548267 (attempt 1, reps 1–5), run 50955231667
+  (attempt 2, reps 6–10)
+
+All 20 repetitions succeeded and restored the same `main` entry,
+`v0-rust-9c762c5e…-test-integration-Linux-x64-b1c81373-6c8ce6eb`, with a
+full match, so no run is left out and each arm has 10 values of every
+figure.
+
+**Perturbation check.** `measure:compare-ci --os ubuntu --figure
+'task:e1-release-guard-ubuntu / ubuntu-latest/test:integration:release-guard'`
+over runs 50932548156 and 50932548267 gave **rejected**: the figure under
+test rose from a median of 899.96 s to 1078.19 s, and 15 other task
+figures rose by more than 5%, with no failing task and nothing not
+judged. Given the repeat (5 more repetitions per arm), the comparison
+over all four runs gave **rejected** again, naming the same 16 task
+figures and nothing else:
+
+| Figure | Baseline median (min–max) | Candidate median (min–max) |
+|---|---|---|
+| `test:integration:release-guard` | 885.12 s (766.34–1113.18) | 1095.72 s (825.44–1149.29) |
+| job `test-integration` (not named) | 959 s (825–1167) | 1153 s (898–1211) |
+| `build:cli:fixture-size` | 185.64 s | 221.66 s |
+| `build:cli:dev` | 119.58 s | 146.76 s |
+| `build:server:dev` | 50.12 s | 57.59 s |
+| `test:integration:skill-invocation` | 213.77 s | 259.59 s |
+| `test:integration:conformance` | 170.95 s | 217.03 s |
+
+The rest are `deps:install:cargo-sources`, and the `deny`,
+`design-automation`, `dev`, `entrypoint`, `eval-fixtures`, `hooks`,
+`research`, `tasks` and `visualiser` integration tasks, each 8–27% up.
+`crates:…/test:integration:release-guard` did not rise: the candidate's
+log shows the task compiling no third-party crate, so its count is 0 in
+both arms. The job's time was not named as a regression.
+
+Read as the Perturbation check requires, the release-guard regression
+and the other tasks' regressions came back in the repeat, so they are
+stated as costs of the diagnostics, and the candidate's per-unit times
+below are upper bounds on the baseline's. What the runs also show,
+which the decision rule does not see: ubuntu's runners fell into two
+speed modes, and every task moved with the mode, including
+`build:server:dev`, which builds a different workspace and finishes
+within the first 160 s of the lane. Release-guard took 766–915 s in the fast mode and
+1078–1149 s in the slow one, with nothing between. The baseline drew 6
+fast repetitions and 4 slow, the candidate 3 fast and 7 slow; within
+each mode the arms' medians agree (fast: baseline 835.5 s, candidate
+832.2 s; slow: baseline 1096.2 s, candidate 1106.9 s). The regression is
+therefore most likely the arms' different draw of runners, not the
+diagnostics, but the rule cannot separate the two, and the job log
+names no CPU model with which to stratify by runner.
+
+**Q1, which units rebuild** (every candidate repetition alike):
+
+- `build-default` (no features): 505 units, 474 fresh, 31 dirty. The
+  31 are the 24 workspace library crates the five binaries reach, the
+  `accelerator` build script (compile and run) and the five binaries.
+  No third-party crate compiles; cargo reports all 360 third-party
+  crates `Fresh`.
+- `build-test-loopback`: 505 units, 497 fresh, 8 dirty, all only
+  because the build adds `test-loopback`: the `accelerator` library,
+  its build script (compile and run) and the five binaries. The other
+  23 workspace crates are reused from the first build.
+- `check-guarded` (`cargo check --release --keep-going`, debug
+  assertions off): 505 units, 474 fresh, 31 dirty. It reuses nothing
+  the builds produced: it re-checks the 24 workspace crates, the build
+  script and the five binaries, whose check stops at the
+  `compile_error!`. Its third-party metadata comes fresh from the
+  restored cache. It takes 3.8–6.0 s.
+
+**Q2, whether `target/release-guard` restores warm.** Yes, for what
+rust-cache keeps. Every repetition's restore was a full match for
+`test-integration`'s key, and the release graph's third-party half
+(360 crates, under debug assertions on and off) came back fresh. The
+workspace crates did not, as rust-cache prunes them before saving, so a
+warm run does not only relink, as PP-747 intended: it recompiles the 24
+workspace crates (the first 106–161 s of `build-default`) before the
+five binaries' LTO builds.
+
+**Q3, the LTO share.** Split where the last unit other than the five
+binaries finishes:
+
+| Invocation | Elapsed, median (min–max) | Before the split | Binary phase | Binary share |
+|---|---|---|---|---|
+| `build-default` | 684.0 s (506.9–726.7) | 142.1 s (106.3–161.0) | 540.0 s (400.5–565.7) | 78–80% |
+| `build-test-loopback` | 398.0 s (310.7–418.7) | 16.4 s (12.4–17.5) | 381.6 s (298.3–401.9) | 96% |
+
+Stable `--timings` reports each binary as one span, so the binary phase
+stands for the binaries' codegen, thin LTO and link together; the runs
+give no finer split without changing the build. Each of the four
+binaries that start together takes 343–511 s in `build-default` and
+233–330 s in `build-test-loopback`; the fifth (`accelerator-jira`, or
+in some `build-test-loopback` runs `accelerator-research`) waits for a
+free job slot (4 jobs on 4 CPUs) and adds 70–100 s at the end.
+
+**Q4, the lane's whole time.** Pytest's start-up before the first build
+takes 3.5–6.1 s, the two builds and the check follow with gaps under
+2 s, and the byte scan and the stamp checks after the check take
+0.4–0.8 s. `build-default` + `build-test-loopback` + check account for
+over 99% of the task's `Finished in` time (median 684.0 + 398.0 + 5.5 s
+of 1095.7 s). The last other integration task
+(`test:integration:skill-invocation` in every repetition) ends 274–438 s
+after the lane starts, inside `build-default`; `build-test-loopback`
+always runs alone. Estimate of the contention's cost: the four parallel
+binaries take a median of 473 s in `build-default`, while sharing the
+runner for part of it, against 305 s for the same binaries in
+`build-test-loopback`, alone; scaling the lane's progress while
+contended to its progress alone gives a loss of 170–280 s (median
+246 s) per repetition, about 22% of the lane.
+
+**Falsifier.** No third-party unit compiled in either build, so none of
+either build's elapsed time went to third-party units: the hypothesis
+(the two LTO release builds themselves, not a cold cache, set the
+lane's time) stands on ubuntu.
 
 ### macOS (3-CPU)
 
