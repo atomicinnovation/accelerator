@@ -5,7 +5,7 @@ title: "Resolving the parse5 Advisory Implementation Plan"
 date: "2026-12-22T00:49:07+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1053"
 parent: "work-item:PP-1053"
 derived_from: ["codebase-research:2026-12-22-PP-1053-resolving-the-parse5-advisory"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-699", "work-item:PP-755"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "parse5"]
 revision: "1a18332b3d6581a8160f359d8a51eb49db1ad91c"
 repository: "accelerator"
-last_updated: "2026-12-22T01:01:13+00:00"
+last_updated: "2026-12-22T01:45:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -334,7 +334,7 @@ than take it.
   regenerates them and restores `dist`. Then confirm that
   `find_empty_fences.py` passes.
 - [ ] The pull request description quotes the advisory's patched range
-  (`parse5 >=8.1.1`) beside the installed version.
+  (`parse5 >=8.1.1`) beside the installed version. Owned by the PR step.
 - [x] After normalising content-hashed asset names and collapsing
   `>\s+<` to `><`, the only remaining difference is respond-to-pr's two
   empty blocks; the raw table-whitespace differences (newlines between
@@ -400,22 +400,37 @@ pull request description must list.
 #### Manual Verification:
 
 - [ ] `mise run docs:audit:check` is re-run just before merging, since the
-  advisory feed is live.
-- [ ] Two follow-up work items are captured with
-  `/accelerator:create-work-item` and linked from the pull request
-  description. One is a named guard against empty fenced blocks in
-  `SKILL.md` files. The other is aligning the npm that writes
-  `docs-site/package-lock.json` with the pinned toolchain, since
-  `mise run docs:audit:fix` under npm 10.9.9 would strip the `libc`
-  fields again.
+  advisory feed is live. Owned by the merge step.
+- [x] Two follow-up work items are captured with
+  `/accelerator:create-work-item`. One is a named guard against empty
+  fenced blocks in `SKILL.md` files (PP-1054). The other is aligning the
+  npm that writes `docs-site/package-lock.json` with the pinned toolchain
+  (PP-1055), since `mise run docs:audit:fix` under npm 10.9.9 would strip
+  the `libc` fields again.
+- [ ] Both follow-ups are linked from the pull request description. Owned
+  by the PR step.
 - [ ] The pull request description lists the table-whitespace markup
   differences, the two removed empty blocks, and any failure that the work
   item says does not count against it (an unrelated advisory, or a lane
-  outside `docs-site/` that also fails on `main`).
+  outside `docs-site/` that also fails on `main`). Owned by the PR step.
 - [x] The temporary `parse5-baseline` jj workspace is forgotten and its
   directory deleted.
 
 ---
+
+## Deviations from the Plan
+
+- Beyond the three change commits, two `meta/`-only commits were added:
+  one capturing the follow-ups PP-1054 and PP-1055, one recording
+  Phase 4. Capturing the follow-ups synced them to Linear, which also
+  changed `.accelerator/state/integrations/linear/last-sync.json`, a file
+  outside `meta/` that the baseline-diff rule did not anticipate. It is
+  sync state, not part of the fix.
+- The first bare `mise run` failed only on the known-flaky
+  `a_killed_calls_request_still_spaces_the_next` test in
+  `accelerator-research`; the re-run exited 0 end to end.
+- No newer in-range release than the listed versions was resolved, so no
+  publish-date or maintainer check was needed.
 
 ## Testing Strategy
 
