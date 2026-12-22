@@ -1,6 +1,6 @@
 ---
 type: "work-item-review"
-id: "draft-84tk92-the-domutils-and-es-toolkit-advisories-fail-the-docs-audit-review-1"
+id: "PP-1060-the-domutils-and-es-toolkit-advisories-fail-the-docs-audit-review-1"
 title: "Work Item Review: The domutils and es-toolkit advisories fail the docs audit"
 date: "2026-12-22T21:21:07+00:00"
 author: "Toby Clemson"
