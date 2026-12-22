@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,6 +10,8 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     PushedAttempt,
+    PushedAttempts,
+    RepeatedAttemptError,
     standing_of,
 )
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
@@ -98,3 +101,21 @@ def test_a_listed_run_decides_even_within_the_listing_patience():
 )
 def test_only_an_attempt_that_did_not_land_goes_uncounted(standing, counts):
     assert standing.counts is counts
+
+
+def test_pushed_attempts_refuse_an_attempt_branch_named_twice():
+    retouched = dataclasses.replace(ATTEMPT, commit="1" * 40)
+
+    with pytest.raises(RepeatedAttemptError, match=ATTEMPT.branch.name):
+        PushedAttempts((ATTEMPT, retouched))
+
+
+def test_pushed_attempts_hold_each_attempt_branch_once():
+    next_attempt = dataclasses.replace(
+        ATTEMPT, branch=ExperimentBranch("aa-check", Arm.BASELINE, 2)
+    )
+
+    assert PushedAttempts((ATTEMPT, next_attempt)).attempts == (
+        ATTEMPT,
+        next_attempt,
+    )

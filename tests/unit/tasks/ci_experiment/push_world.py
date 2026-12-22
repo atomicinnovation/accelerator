@@ -13,8 +13,9 @@ from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
+from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import gate_job_name
-from tasks.ci_experiment.generator import cache_policy_of
+from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
@@ -28,6 +29,7 @@ from tasks.ci_experiment.push import ExperimentPorts
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
+    RepetitionRange,
 )
 from tasks.ci_experiment.runs import RunTracker
 from tasks.ci_experiment.vcs import (
@@ -113,6 +115,45 @@ def harness_files() -> dict[str, str]:
     }
 
 
+def experiment_base_files() -> dict[str, str]:
+    return {
+        PIPELINE_PATH: MAIN_TEXT,
+        "src/code.txt": "original\n",
+        "pyproject.toml": "[project]\n",
+        "uv.lock": "lock\n",
+        **harness_files(),
+    }
+
+
+def experiment_candidate_files() -> dict[str, str]:
+    return {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"}
+
+
+def generated_workflow(
+    branch: ExperimentBranch,
+    first: int,
+    last: int,
+    *,
+    pipeline: str = MAIN_TEXT,
+    job: str = "check-cli",
+    oses: tuple[str, ...] = ("ubuntu-latest",),
+    max_parallel: int = 2,
+    timeout_minutes: int = 60,
+) -> str:
+    return experiment_workflow(
+        Workflow.load(pipeline),
+        ExperimentDesign(
+            branch=branch,
+            job_id=job,
+            oses=oses,
+            repetitions=RepetitionRange(first, last),
+            max_parallel=max_parallel,
+            timeout_minutes=timeout_minutes,
+            cache_policy=CachePolicy.RESTORE_ONLY,
+        ),
+    ).dump()
+
+
 class FakeRepository:
     def __init__(self, time: FakeTime) -> None:
         self.time = time
@@ -124,22 +165,11 @@ class FakeRepository:
         self.origin_hangs = False
         self.on_push: list[Callable[[AttemptCommit, str], None]] = []
         self.workflows_by_commit: dict[str, str] = {}
-        base_files = {
-            PIPELINE_PATH: MAIN_TEXT,
-            "src/code.txt": "original\n",
-            "pyproject.toml": "[project]\n",
-            "uv.lock": "lock\n",
-            **harness_files(),
-        }
+        base_files = experiment_base_files()
         self.add("old-main", base_files, None)
         self.add("base", base_files, "old-main")
         self.names["main@origin"] = "base"
-        self.add(
-            "candidate",
-            base_files
-            | {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"},
-            "base",
-        )
+        self.add("candidate", base_files | experiment_candidate_files(), "base")
 
     def add(
         self, commit: str, files: dict[str, str], parent: str | None

@@ -86,3 +86,35 @@ class UnreadableReferenceFiguresError(CiTimingRefusedError):
 
 class MisplacedRepetitionError(CiTimingRefusedError):
     pass
+
+
+class UnreadableTestReferenceError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableCheckKeyError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableBaselineInventoryError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableRunnerOsError(CiTimingRefusedError):
+    pass
+
+
+class JobTasksNotReportedError(CiTimingRefusedError):
+    pass
+
+
+class JobLanesNotReportedError(CiTimingRefusedError):
+    pass
+
+
+class DuplicateReferenceError(CiTimingRefusedError):
+    pass
+
+
+class ReferencesDoNotSumError(CiTimingRefusedError):
+    pass

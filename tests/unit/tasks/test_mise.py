@@ -289,6 +289,7 @@ def test_the_measure_module_is_reached_by_at_least_one_task(mise):
         "measure:ci-run",
         "measure:compare-ci",
         "measure:check-ci-accuracy",
+        "measure:baseline-inventory",
         "test:integration:measure",
     }
 

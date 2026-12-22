@@ -1,0 +1,96 @@
+name: Main
+on:
+  push:
+  pull_request:
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Run cli checks
+        run: mise run cli:check
+      - name: Run cli unit tests
+        if: github.event_name == 'pull_request'
+        run: mise run test:unit
+      - name: Check licences
+        run: mise run deny:check && cargo tree
+  test-unit:
+    name: Run unit tests
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Run unit tests
+        run: mise run test:unit:tasks
+  test-frontend:
+    name: Test frontend
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Restore the Rust cache
+        uses: Swatinem/rust-cache@v2
+      - name: Run frontend tests
+        run: mise run test:unit:frontend
+  test-e2e-docker:
+    name: Test visualiser in Docker
+    if: github.event_name == 'pull_request' || vars.E2E_ON_MAIN == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run end-to-end tests
+        run: mise run test:e2e:visualiser:docker
+  smoke-runtime:
+    name: Smoke runtime
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Smoke the runtime
+        run: mise run smoke:runtime
+  check-measure-harness:
+    name: Check measurement harness
+    if: github.event_name == 'push'
+    continue-on-error: true
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check the harness
+        run: mise run test:integration:measure
+  ci-passed:
+    name: CI passed
+    needs: [check-cli, test-unit, test-frontend, smoke-runtime]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo passed
+  prerelease:
+    name: Create prerelease
+    if: github.event_name == 'push'
+    needs: ci-passed
+    runs-on: macos-latest
+    concurrency:
+      group: accelerator-release
+    steps:
+      - name: Prepare prerelease
+        run: mise run prerelease:prepare
+  approve-release:
+    name: Approve release
+    if: github.event_name == 'push' && vars.RELEASE_READY == 'true'
+    needs: prerelease
+    environment: release
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo approved
+  release:
+    name: Create release
+    needs: approve-release
+    runs-on: macos-latest
+    steps:
+      - name: Publish release
+        run: mise run release:publish
