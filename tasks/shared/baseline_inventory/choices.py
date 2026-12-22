@@ -203,11 +203,13 @@ def parse_choices(text: str, *, source: Path) -> RecordedChoices:
     try:
         return RecordedChoices.model_validate_json(text)
     except ValidationError as error:
-        first = error.errors()[0]
-        location = ".".join(str(part) for part in first["loc"]) or "choices"
+        problems = ", ".join(
+            f"{'.'.join(str(part) for part in each['loc']) or 'choices'}: "
+            f"{each['msg']}"
+            for each in error.errors()
+        )
         raise UnreadableRecordedChoicesError(
-            f"{source} is not readable recorded choices: {location}: "
-            f"{first['msg']}; {_REMEDY}"
+            f"{source} is not readable recorded choices: {problems}; {_REMEDY}"
         ) from error
 
 

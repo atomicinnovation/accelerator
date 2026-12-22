@@ -95,6 +95,18 @@ class TestAnUnreadableDocument:
         with pytest.raises(UnreadableRecordedChoicesError, match="commit"):
             _parsed(choices_document(ancestry_markers=markers))
 
+    def test_every_unreadable_field_is_named_at_once(self):
+        with pytest.raises(UnreadableRecordedChoicesError) as refused:
+            _parsed(
+                choices_document(
+                    repository=7,
+                    ancestry_markers=[{"name": "PP-1045", "commit": "main"}],
+                )
+            )
+
+        assert "repository: " in str(refused.value)
+        assert "ancestry_markers.0.commit: " in str(refused.value)
+
     def test_a_missing_file_is_refused_naming_it(self, tmp_path):
         path = tmp_path / CHOICES_FILE_NAME
 
