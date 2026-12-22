@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -266,6 +267,15 @@ def test_a_job_cancelled_before_it_ran_is_read_as_cancelled(tmp_path):
 
     assert record.jobs[2].conclusion == Reported(value=JobConclusion.CANCELLED)
     assert not record.jobs[2].ran
+
+
+def test_a_run_with_a_failed_job_is_read_as_failed(tmp_path):
+    ubuntu, macos, prerelease = _run().jobs
+    jobs = (ubuntu, replace(macos, conclusion="failure"), prerelease)
+
+    record = recorded(_run(jobs=jobs), tmp_path)
+
+    assert record.conclusion == Reported(value=JobConclusion.FAILURE)
 
 
 def test_a_steps_own_log_lines_are_read_as_its_rust_cache(tmp_path):

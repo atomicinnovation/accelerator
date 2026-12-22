@@ -111,6 +111,12 @@ class SavedRun:
     def awaiting_approval(self) -> bool:
         return any(job.awaiting_approval for job in self.jobs)
 
+    @property
+    def conclusion(self) -> str:
+        if any(job.conclusion == "failure" for job in self.jobs):
+            return "failure"
+        return "success"
+
 
 def _instant(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp)
@@ -286,6 +292,7 @@ def _fixture_run(run: SavedRun) -> FixtureRun:
         attempt=run.attempt,
         event=run.event,
         status="waiting" if run.awaiting_approval else "completed",
+        conclusion=run.conclusion,
         pages=(tuple(_api_job(run, job) for job in run.jobs),),
         archives={}
         if run.awaiting_approval
