@@ -445,6 +445,33 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
     assert world.request_count() == 5 + 3 + 2
 
 
+def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
+    from tasks.ci_experiment.commands import runs_with
+    from tests.unit.tasks.ci_experiment.jj_experiment import (
+        a_top_up_also_named_on_git,
+    )
+
+    topped_up = a_top_up_also_named_on_git(tmp_path, monkeypatch)
+    ports = topped_up.ports()
+
+    lines = runs_with(
+        topped_up.slug,
+        attempt_branches=ports.attempt_branches,
+        run_tracker=ports.run_tracker,
+        now=ports.now,
+    ).splitlines()
+
+    assert topped_up.top_up_bookmarks() == (
+        topped_up.top_up_named_on_origin_and_git()
+    )
+    assert lines == [
+        "ci-experiment/aa-check/candidate/1 reps 1-5 1001 completed success",
+        "ci-experiment/aa-check/candidate/2 reps 6-6 1002 completed success",
+        "baseline: 0 landed repetitions",
+        "candidate: 6 landed repetitions",
+    ]
+
+
 def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
     from invoke import Context
 

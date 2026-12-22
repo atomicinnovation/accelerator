@@ -37,6 +37,9 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     run_record,
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches, cache_record
+from tests.unit.tasks.ci_experiment.jj_experiment import (
+    a_top_up_also_named_on_git,
+)
 from tests.unit.tasks.ci_experiment.push_world import (
     MAIN_TEXT,
     MARKER_STEP,
@@ -996,6 +999,30 @@ def test_landed_repetitions_follow_each_attempts_run(world):
     assert ExperimentRunPlan.of(
         Workflow.load(attempt.workflow)
     ).repetitions == RepetitionRange(8, 11)
+
+
+def test_a_top_up_also_named_on_git_is_counted_once_in_planning(
+    tmp_path, monkeypatch
+):
+    topped_up = a_top_up_also_named_on_git(tmp_path, monkeypatch)
+
+    outcome = push_experiment(
+        ExperimentRequest(
+            slug=topped_up.slug,
+            arms=(Arm.CANDIDATE,),
+            repetitions=7,
+            dry_run=True,
+        ),
+        topped_up.ports(),
+    )
+
+    assert topped_up.top_up_bookmarks() == (
+        topped_up.top_up_named_on_origin_and_git()
+    )
+    assert isinstance(outcome, WouldPush)
+    (attempt,) = outcome.attempts
+    assert attempt.branch == topped_up.branch(3)
+    assert plan_of(attempt).repetitions == RepetitionRange(7, 7)
 
 
 def test_a_dry_run_pushes_nothing_and_reports_attempts_and_headroom(world):

@@ -28,6 +28,7 @@ from tests.unit.tasks.ci_experiment.jj_experiment import (
     GATE,
     PIPELINE,
     SLUG,
+    BookmarksOn,
     Experiment,
     run,
 )
@@ -265,6 +266,117 @@ def test_history_reads_pushed_attempts_with_their_plans_and_records(
         "changed\n"
     )
     assert experiment.repository.history(SLUG, Arm.BASELINE).attempts == ()
+
+
+def _push_candidate_attempts_one_and_two(experiment: Experiment) -> str:
+    experiment.repository.push_attempts([experiment.attempt(Arm.CANDIDATE)])
+    first = experiment.remote_commit(ExperimentBranch(SLUG, Arm.CANDIDATE, 1))
+    experiment.repository.push_attempts(
+        [
+            experiment.attempt(
+                Arm.CANDIDATE, attempt=2, reps=(6, 7), tree_from=first
+            )
+        ]
+    )
+    return experiment.remote_commit(ExperimentBranch(SLUG, Arm.CANDIDATE, 2))
+
+
+def _attempts_read(experiment: Experiment, arm: Arm) -> list[int]:
+    return [
+        attempt.branch.attempt
+        for attempt in experiment.repository.history(SLUG, arm).attempts
+    ]
+
+
+def test_an_attempt_also_named_on_git_is_read_once(experiment):
+    second = _push_candidate_attempts_one_and_two(experiment)
+    attempt_two = ExperimentBranch(SLUG, Arm.CANDIDATE, 2)
+    experiment.leave_on_git(second, attempt_two)
+    built = BookmarksOn(
+        local=frozenset(),
+        remote=frozenset(
+            {f"{attempt_two.name}@git", f"{attempt_two.name}@origin"}
+        ),
+    )
+    assert experiment.bookmarks_on(second) == built
+
+    attempts = _attempts_read(experiment, Arm.CANDIDATE)
+
+    assert experiment.bookmarks_on(second) == built
+    assert attempts == [1, 2]
+
+
+def test_an_attempt_named_on_every_remote_is_read_once(experiment):
+    second = _push_candidate_attempts_one_and_two(experiment)
+    attempt_two = ExperimentBranch(SLUG, Arm.CANDIDATE, 2)
+    experiment.add_remote("third")
+    experiment.push_to(second, attempt_two, remote="third")
+    experiment.leave_on_git(second, attempt_two)
+    built = BookmarksOn(
+        local=frozenset(),
+        remote=frozenset(
+            {
+                f"{attempt_two.name}@git",
+                f"{attempt_two.name}@origin",
+                f"{attempt_two.name}@third",
+            }
+        ),
+    )
+    assert experiment.bookmarks_on(second) == built
+
+    attempts = _attempts_read(experiment, Arm.CANDIDATE)
+
+    assert experiment.bookmarks_on(second) == built
+    assert attempts == [1, 2]
+
+
+def test_another_attempts_name_on_git_adds_no_attempt(experiment):
+    second = _push_candidate_attempts_one_and_two(experiment)
+    attempt_two = ExperimentBranch(SLUG, Arm.CANDIDATE, 2)
+    attempt_three = ExperimentBranch(SLUG, Arm.CANDIDATE, 3)
+    experiment.leave_on_git(second, attempt_three)
+    built = BookmarksOn(
+        local=frozenset(),
+        remote=frozenset(
+            {f"{attempt_two.name}@origin", f"{attempt_three.name}@git"}
+        ),
+    )
+    assert experiment.bookmarks_on(second) == built
+
+    attempts = _attempts_read(experiment, Arm.CANDIDATE)
+
+    assert experiment.bookmarks_on(second) == built
+    assert attempts == [1, 2]
+
+
+def test_attempts_off_origin_are_not_in_the_history(experiment):
+    _push_candidate_attempts_one_and_two(experiment)
+    attempt_three = ExperimentBranch(SLUG, Arm.CANDIDATE, 3)
+    attempt_four = ExperimentBranch(SLUG, Arm.CANDIDATE, 4)
+    on_git_only = experiment.local.commit({"three.txt": "3\n"}, "three")
+    on_third_only = experiment.local.commit({"four.txt": "4\n"}, "four")
+    experiment.add_remote("third")
+    experiment.push_to(on_third_only, attempt_four, remote="third")
+    experiment.leave_on_git(on_git_only, attempt_three)
+    built = {
+        on_git_only: BookmarksOn(
+            local=frozenset(), remote=frozenset({f"{attempt_three.name}@git"})
+        ),
+        on_third_only: BookmarksOn(
+            local=frozenset(),
+            remote=frozenset({f"{attempt_four.name}@third"}),
+        ),
+    }
+    assert {commit: experiment.bookmarks_on(commit) for commit in built} == (
+        built
+    )
+
+    attempts = _attempts_read(experiment, Arm.CANDIDATE)
+
+    assert {commit: experiment.bookmarks_on(commit) for commit in built} == (
+        built
+    )
+    assert attempts == [1, 2]
 
 
 def test_history_sees_attempts_another_clone_pushed(experiment):

@@ -35,6 +35,13 @@ _UNREACHABLE = re.compile(
 )
 _FIELD_SEPARATOR = "\t"
 _PUSHED_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
+_ATTEMPT_NAMES_ON_ORIGIN = (
+    f'remote_bookmarks.filter(|b| b.remote() == "{ORIGIN}").map(|b| b.name())'
+)
+
+
+def _bookmarked_on_origin(matcher: str) -> str:
+    return f'remote_bookmarks({matcher}, remote=exact:"{ORIGIN}")'
 
 
 class RevisionUnresolvableError(ChangeRequiredError):
@@ -197,21 +204,24 @@ class JjExperimentRepository:
             "log",
             "--no-graph",
             "-r",
-            f'remote_bookmarks(glob:"{pattern}", remote=exact:"{ORIGIN}")',
+            _bookmarked_on_origin(f'glob:"{pattern}"'),
             "-T",
             "commit_id ++ "
-            f'"{_FIELD_SEPARATOR}" ++ remote_bookmarks.map(|b| b.name())'
+            f'"{_FIELD_SEPARATOR}" ++ {_ATTEMPT_NAMES_ON_ORIGIN}'
             f'.join(" ") ++ "{_FIELD_SEPARATOR}" ++ '
             f'committer.timestamp().utc().format("{_PUSHED_AT_FORMAT}") '
             '++ "\\n"',
         )
         attempts = [
-            self._pushed_attempt(name, commit, datetime.fromisoformat(moment))
-            for commit, names, moment in (
+            self._pushed_attempt(
+                name_on_origin, commit, datetime.fromisoformat(moment)
+            )
+            for commit, names_on_origin, moment in (
                 line.split(_FIELD_SEPARATOR) for line in listed.splitlines()
             )
-            for name in names.split()
-            if PurePosixPath(name).parent == PurePosixPath(pattern).parent
+            for name_on_origin in names_on_origin.split()
+            if PurePosixPath(name_on_origin).parent
+            == PurePosixPath(pattern).parent
         ]
         return PushedAttempts(
             tuple(sorted(attempts, key=lambda pushed: pushed.branch.attempt))
@@ -255,7 +265,7 @@ class JjExperimentRepository:
 
     def _is_on_origin(self, branch: ExperimentBranch) -> bool:
         return self._is_non_empty(
-            f'remote_bookmarks(exact:"{branch.name}", remote=exact:"{ORIGIN}")'
+            _bookmarked_on_origin(f'exact:"{branch.name}"')
         )
 
     def _leave_attempt_bookmarks_to_origin(

@@ -456,28 +456,31 @@ spelling of "on origin" in the adapter is one rule built from `ORIGIN`.
 
 #### Automated Verification:
 
-- [ ] Before the fix, the five new failing tests fail as stated and the
+- [x] Before the fix, the five new failing tests fail as stated and the
       guard test passes:
       `mise run test:unit:tasks --filter "named_on_git or named_on_every_remote or name_on_git or off_origin"`
-- [ ] After the fix, they all pass with the same command
-- [ ] Every existing `test_vcs.py` test still passes:
+- [x] After the fix, they all pass with the same command
+- [x] Every existing `test_vcs.py` test still passes:
       `mise run test:unit:tasks --filter test_vcs`
-- [ ] All task unit tests pass: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
+- [x] All task unit tests pass: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
 - [ ] The full local CI mirror exits 0: `mise run`
+      (left unticked: every dependency of the default task but
+      `docs:audit:check` exits 0 in one run; `docs:audit:check` fails
+      only on the parse5 advisory GHSA-wp8c-jm64-5g84, fixed in PP-1053)
 
 #### Manual Verification:
 
-- [ ] Just before the check, re-confirm the live state from this
+- [x] Just before the check, re-confirm the live state from this
       workspace:
       `jj bookmark list --all-remotes 'glob:ci-experiment/aa3-check-cli/*'`
       still shows `candidate/2 (deleted)` with `@git` and `@origin` on
       `2165cfae`. If it does not, record the check as not applicable
       rather than passed, and stop here.
-- [ ] If it does, `mise run ci-experiment:runs -- --slug aa3-check-cli`
+- [x] If it does, `mise run ci-experiment:runs -- --slug aa3-check-cli`
       lists `ci-experiment/aa3-check-cli/candidate/2` on one line and
       reports `candidate: 6 landed repetitions`
-- [ ] Leave the stray `candidate/2@git` bookmark in place
+- [x] Leave the stray `candidate/2@git` bookmark in place
 
 ---
 
@@ -634,6 +637,42 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `meta/plans/2026-12-22-PP-1052-count-a-topped-up-attempt-once.md` — `rather than passed, and stop here`
 - **Pinned by**: none
+
+### D6: Every spelling of "on origin" in the adapter is one rule
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the selecting revset spelt inline in `history()`
+  and `_is_on_origin`
+- **Why**: the revset that selects an arm's commits, the template that
+  names their attempts and the check after a failed push must agree on
+  what "on origin" means; building each from `ORIGIN` in one place keeps
+  them from drifting apart.
+- **Cost**: a reader of `history()` follows one more name to see the
+  revset.
+- **Enforced at**: `tasks/ci_experiment/vcs.py` —
+  `def _bookmarked_on_origin(matcher: str) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_an_attempt_also_named_on_git_is_read_once`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_a_push_the_remote_takes_only_in_part_names_the_branches_pushed`
+
+### D7: The topped-up arm carries its top-up's commit and the state built on it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `ToppedUpArm` of the experiment and world alone, as
+  the plan sketched, with each test re-reading the top-up's commit from
+  the bare origin and spelling the expected bookmarks itself
+- **Why**: the `runs` and dry-run tests must re-assert the exact state
+  the builder asserted; holding the commit and naming that state once on
+  `ToppedUpArm` keeps the builder and both tests asserting the same
+  thing.
+- **Cost**: one more field on the test's builder result.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/jj_experiment.py` —
+  `def top_up_named_on_origin_and_git(self) -> BookmarksOn:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_also_named_on_git_is_counted_once_in_planning`
 
 ## References
 
