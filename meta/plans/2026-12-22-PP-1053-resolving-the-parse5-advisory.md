@@ -144,7 +144,7 @@ cd ../parse5-baseline && mise trust && mise run docs:build
 ```
 
 Record the `main@origin` commit id the baseline was built from (the
-*baseline revision*). Every comparison in this plan is against that
+*baseline revision*). Recorded in Phase 1: `7b7fb0f6ceeea5bf3e7c03f73d09eea0eabe330c`. Every comparison in this plan is against that
 baseline, so the expected result is the same whichever phase it follows.
 Before each comparison, confirm that the fix still descends from the
 baseline revision, with `jj log -r '<baseline revision> & ::@'`
@@ -219,17 +219,17 @@ file changes.
 
 #### Automated Verification:
 
-- [ ] `jj diff skills/github/respond-to-pr/SKILL.md` shows only the removed
+- [x] `jj diff skills/github/respond-to-pr/SKILL.md` shows only the removed
   fence lines and their surplus blank lines.
-- [ ] `find_empty_fences.py` reports the two respond-to-pr fences on the
+- [x] `find_empty_fences.py` reports the two respond-to-pr fences on the
   baseline's generated pages. After `mise run docs:generate` here, it
   exits 0 on `docs-site/src/content/docs/`.
-- [ ] `mise run docs:generate:check` exits 0.
-- [ ] `mise run docs:build` exits 0 (still on the parse5-7 lock).
-- [ ] `mise run docs:audit:check` fails naming only
+- [x] `mise run docs:generate:check` exits 0.
+- [x] `mise run docs:build` exits 0 (still on the parse5-7 lock).
+- [x] `mise run docs:audit:check` fails naming only
   `GHSA-wp8c-jm64-5g84 parse5`, the pre-existing failure Phase 2 removes.
-- [ ] `mise run check` exits 0.
-- [ ] `compare_sites.py` against the baseline reports equal file sets, no
+- [x] `mise run check` exits 0.
+- [x] `compare_sites.py` against the baseline reports equal file sets, no
   `TEXT` differences, one `BLOCKS` line
   (`reference/skills/github/respond-to-pr/index.html 22 20`) and
   `BLOCKS-ORDER ok` for it. That shows the two missing blocks are the
@@ -237,7 +237,7 @@ file changes.
 
 #### Manual Verification:
 
-- [ ] The rendered respond-to-pr page reads correctly around both edits
+- [x] The rendered respond-to-pr page reads correctly around both edits
   (`mise run docs:preview`).
 
 ---
