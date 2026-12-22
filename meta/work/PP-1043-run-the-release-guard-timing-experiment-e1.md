@@ -527,11 +527,72 @@ lane's time) stands on ubuntu.
 
 ### PP-1022's options (a)–(d)
 
-*Pending.*
+All four are estimates from the timings, labelled as such; ubuntu's are
+below, macOS's follow under its own heading when its runs land.
+
+**ubuntu.**
+
+- **(a) Make the lane visible.** Measured cost, as the decision rule
+  reads it: release-guard +210.6 s at the median (+24%), and every other
+  task 8–27% up, all given again in the repeat; the job's +194 s was not
+  named. The within-mode comparison above puts the diagnostics' own cost
+  near zero (−3 s and +11 s), so the rule's cost is most likely the
+  runner draw. The diagnostics changed no unit cargo built and broke no
+  test. Fit to keep: streaming cargo's stderr (the `Compiling`/`Fresh`
+  lines) and the `--timings` summary lines are; the full per-unit,
+  concurrency and CPU dumps add about 520 KB of log per repetition and
+  are only worth keeping while the lane is being redesigned. Keeping
+  any of them on `main` would need its own comparison, on runners of
+  one speed mode, before the rule could call it free.
+- **(b) A minimal canary crate plus per-package `cargo check --release`.**
+  It replaces the two builds of the five seamed binaries, which are over
+  99% of the lane: 684.0 s + 398.0 s at the candidate's median, about
+  875 s at the baseline's lane median. Assuming the canary reuses the
+  restored third-party graph (as the five binaries do) and builds only
+  the crates carrying the marker mechanism, its two builds and the
+  per-package checks (the guarded check takes 3.8–6.0 s today) should
+  come to tens of seconds, so (b) would remove about 800–1050 s from the
+  lane. The job would then end with its last other task, which ends
+  274–438 s after the lane starts, so `test-integration` would shorten
+  by roughly 500–700 s. What (b) gives up is checking the shipped
+  binaries themselves, which is PP-1022's call.
+- **(c) One release target dir shared with `fixture-size`.** About 0 s
+  as things stand. `fixture-size` builds the two `vcs-adapters` fixture
+  binaries in `cli/target/release` without debug assertions, while
+  release-guard builds with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true`,
+  which changes every unit's hash, third-party ones included, so a
+  shared directory would hold two graphs, not one. Even with the flags
+  aligned, the only units the two share are the `kernel`, `vcs` and
+  `vcs-adapters` libraries (`fixture-size` compiles only those three;
+  the rest of its time is its own binaries' LTO), which take 49–76 s of
+  unit time in `build-default`, off its longest chain, and none of the
+  binary phase, so the saving would be at most tens of seconds.
+- **(d) Its own job, in parallel.** It removes the contention estimated
+  in Q4, 170–280 s (median 246 s) of the lane, and adds a job's set-up,
+  about 40–45 s (checkout, mise, the cache restore and zsh). With the
+  baseline's lane median of 885 s, the release-guard job would take
+  about 680–760 s, and `test-integration` without it would end when its
+  last other task does, so the pull request's critical path would
+  shorten by roughly 200–280 s, at the price of one more ubuntu job per
+  run.
 
 ### Changes to PP-1022's premise, and any early stop
 
-*Pending.*
+- The restore is warm for third-party crates on ubuntu, as PP-1022
+  assumes, so cache work (PP-1017) need not be part of its design. A
+  warm run is not only a relink, though: the 24 workspace crates
+  rust-cache prunes are recompiled every time (106–161 s of
+  `build-default`), and the binary phase, which no cache can remove for
+  a changed workspace, is 78–96% of each build. Only (b), which stops
+  building the five binaries, removes most of the lane.
+- Option (c)'s premise, that release-guard and `fixture-size` build one
+  release graph twice, does not hold: they build different binaries
+  under different debug-assertion settings.
+- The ubuntu runner pool runs at two speeds about 25% apart. Any
+  PP-1022 comparison of 5–10 repetitions per arm can be decided by
+  which arm draws more slow runners, as E1's perturbation check was.
+- No early stop: the diagnostics reached the log without changing what
+  the lane builds.
 
 ## Open Questions
 
