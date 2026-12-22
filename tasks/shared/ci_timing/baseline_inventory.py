@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from tasks.shared.build_measurement.record_model import RecordModel
+from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
 from tasks.shared.ci_timing.errors import (
     DuplicateReferenceError,
     JobLanesNotReportedError,
@@ -47,6 +48,10 @@ INVENTORY_FILE_NAME: Final = "PP-1014-baseline-inventory.json"
 
 type AttemptId = Annotated[
     str, StringConstraints(pattern=r"^[1-9]\d*/[1-9]\d*$")
+]
+
+type CommitSha = Annotated[
+    str, StringConstraints(pattern=f"^{COMMIT_SHA_PATTERN}$")
 ]
 
 
@@ -207,7 +212,7 @@ class BaselineTest(RecordModel):
 class InventoryRun(RecordModel):
     run: AttemptId
     event: RunEvent
-    commit: str
+    commit: CommitSha
 
 
 class LaneKey(RecordModel):
@@ -566,7 +571,7 @@ def _repeated[T](items: Iterable[T]) -> list[T]:
 
 class BaselineInventory(RecordModel):
     format_version: Literal[1] = INVENTORY_FORMAT_VERSION
-    baseline_commit: str
+    baseline_commit: CommitSha
     baseline_main_run: AttemptId
     runs: tuple[InventoryRun, ...]
     runtime_pin_guard_run: InventoryRun

@@ -3,24 +3,23 @@ from collections.abc import Iterator
 from datetime import datetime
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Annotated, Final, Literal, Self
+from typing import Final, Literal, Self
 
-from pydantic import StringConstraints, ValidationError, model_validator
+from pydantic import ValidationError, model_validator
 
 from tasks.shared.baseline_inventory.errors import (
     IncompleteRecordedChoicesError,
     UnreadableRecordedChoicesError,
 )
 from tasks.shared.build_measurement.record_model import RecordModel
-from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
-from tasks.shared.ci_timing.baseline_inventory import AttemptId, LaneKey
+from tasks.shared.ci_timing.baseline_inventory import (
+    AttemptId,
+    CommitSha,
+    LaneKey,
+)
 
 CHOICES_FORMAT_VERSION: Final = 1
 CHOICES_FILE_NAME: Final = "PP-1014-baseline-inventory-choices.json"
-
-type CommitSha = Annotated[
-    str, StringConstraints(pattern=f"^{COMMIT_SHA_PATTERN}$")
-]
 
 
 class LeftOutRun(RecordModel):

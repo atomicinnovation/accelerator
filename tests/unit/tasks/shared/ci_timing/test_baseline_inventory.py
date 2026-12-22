@@ -1023,8 +1023,24 @@ class TestTheInventoryDocument:
                 '"baseline_main_run": "48501144593"',
                 "baseline_main_run",
             ),
+            (
+                '"baseline_commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b"',
+                '"baseline_commit": "main"',
+                "baseline_commit",
+            ),
+            (
+                '"commit": "1b2c3d4e5f60718293a4b5c6d7e8f90123456789"',
+                '"commit": "1b2c3d4"',
+                "runs.0.commit",
+            ),
         ],
-        ids=["a later version", "an unknown field", "a malformed attempt"],
+        ids=[
+            "a later version",
+            "an unknown field",
+            "a malformed attempt",
+            "a symbolic baseline commit",
+            "an abbreviated run commit",
+        ],
     )
     def test_an_unreadable_document_is_refused_naming_path_and_field(
         self, old, new, field
