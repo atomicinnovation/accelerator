@@ -467,7 +467,8 @@ spelling of "on origin" in the adapter is one rule built from `ORIGIN`.
 - [ ] The full local CI mirror exits 0: `mise run`
       (left unticked: every dependency of the default task but
       `docs:audit:check` exits 0 in one run; `docs:audit:check` fails
-      only on the parse5 advisory GHSA-wp8c-jm64-5g84, fixed in PP-1053)
+      only on the parse5 advisory GHSA-wp8c-jm64-5g84, fixed in PP-1053;
+      re-verify with a bare `mise run` once PP-1053 merges)
 
 #### Manual Verification:
 
@@ -481,6 +482,8 @@ spelling of "on origin" in the adapter is one rule built from `ORIGIN`.
       lists `ci-experiment/aa3-check-cli/candidate/2` on one line and
       reports `candidate: 6 landed repetitions`
 - [x] Leave the stray `candidate/2@git` bookmark in place
+      (left alone by this work; after the live check, another
+      workspace's `import git refs`, operation `b097fd8b97ae`, erased it)
 
 ---
 
