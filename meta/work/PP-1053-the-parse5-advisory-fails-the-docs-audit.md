@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-699", "work-item:PP-755"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "bug"]
-last_updated: "2026-12-22T00:33:25+00:00"
+last_updated: "2026-12-22T00:47:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -77,6 +77,16 @@ A blanket audit fix moves far more of the tree than the advisory needs and
 breaks the build. That attempt's lock diff was not kept, so which of the
 packages it moved caused the failure is not known.
 
+Research (`meta/research/codebase/2026-12-22-PP-1053-resolving-the-parse5-advisory.md`)
+found that the targeted update alone reproduces that failure.
+`hast-util-raw` 9.2.x drops the empty text node of an empty fenced code
+block, and `rehype-expressive-code` (unguarded, even in its latest release)
+then crashes on it. The only empty fences on the site are two leftover
+fence pairs in `skills/github/respond-to-pr/SKILL.md`, left behind by a
+2026-06-27 edit that moved prose out of a fenced block. On `main` they
+render as two empty code frames. Removing them is a content fix in its own
+right and lets the build pass.
+
 ## Requirements
 
 Reproduction (in a clean workspace on `main`):
@@ -108,12 +118,24 @@ The fix must:
   `hast-util-from-html` or `hast-util-raw` by range, the override is not
   a fix. A build or rendering failure under parse5 8 is not a reason to
   fall back; it is a re-scope trigger (see Assumptions).
+- Delete the two leftover empty fence pairs from
+  `skills/github/respond-to-pr/SKILL.md` and change nothing else in that
+  file.
+- Write the lock with npm 11 (`npx -y npm@11 update hast-util-from-html
+  hast-util-raw` inside `docs-site/`), the npm that wrote the committed
+  lock, so the diff carries only the four moved entries; the pinned npm
+  10 also strips unrelated `libc` fields.
 - Not suppress the advisory: `docs-site/audit-ignores.toml` gains no entry.
+- Remove the now-unused picomatch ignore (GHSA-fc5q-39xc-vjpf) from
+  `docs-site/audit-ignores.toml`: npm audit no longer reports it, and the
+  gate run without any ignore blocks on nothing but `parse5`. The entry
+  would otherwise lapse on 2027-01-03 and fail the gate.
 - Not run `npm audit fix` or `npm update` across the whole tree; an
   `npm update` naming only `hast-util-from-html` and `hast-util-raw` is
   allowed.
-- Keep the built site unchanged from `main`: the same pages, the same
-  visible text on each page and the same Expressive Code blocks. Markup
+- Keep the built site unchanged from `main` apart from the two empty code
+  frames: the same pages, the same visible text on each page and the same
+  Expressive Code blocks. Markup
   differences that leave all three alone (for example entity encoding or
   attribute order from the newer parser) are allowed but must be listed in
   the pull request description.
@@ -126,8 +148,19 @@ The fix must:
 - [ ] Given the fix is applied, when `npm ls parse5` runs inside
   `docs-site/`, then every listed `parse5` is version 8.1.1 or later and
   none is 7.x.
-- [ ] Given the fix is applied, when the change is compared with `main`,
-  then `docs-site/audit-ignores.toml` is unchanged.
+- [ ] Given the fix is applied, when the `docs-site/audit-ignores.toml`
+  diff against `main` is read, then its only change is the removal of the
+  GHSA-fc5q-39xc-vjpf entry, and it adds no entry.
+- [ ] Given the picomatch ignore is removed, when `mise run
+  docs:audit:check` runs, then it exits 0 and reports no lapsed ignore.
+- [ ] Given the fix is applied, when the
+  `skills/github/respond-to-pr/SKILL.md` diff against `main` is read, then
+  it removes exactly the two empty fence pairs and nothing else, and no
+  fenced code block anywhere under `docs-site/src/content/docs/` (after
+  `mise run docs:generate`) is empty.
+- [ ] Given the new lock is committed, when `npm ci` runs inside
+  `docs-site/` with the repository's pinned Node and npm, then it succeeds
+  and leaves `docs-site/package-lock.json` byte-identical.
 - [ ] Given the fix is applied, when the `docs-site/package-lock.json` diff
   against `main` is read, then every package entry whose version changes,
   or that is added or removed, is `node_modules/parse5`,
@@ -148,16 +181,19 @@ The fix must:
 - [ ] Given the site is built from `main` and from the fix, when the two
   `docs-site/dist/` trees are compared, then both contain the same set of
   `*.html` files; each file's visible text (`<script>` and `<style>`
-  contents dropped, HTML tags stripped, entities decoded, whitespace
-  collapsed) is identical in both builds; each file holds the same number
+  contents dropped, each HTML tag replaced by a space, entities decoded,
+  whitespace collapsed) is identical in both builds; each file other than
+  `reference/skills/github/respond-to-pr/index.html` holds the same number
   of Expressive Code blocks (elements with the `expressive-code` class),
   and each block's visible text, measured the same way, is identical; and
   every other difference between the two files, after content-hashed
   asset names are normalised, is listed in the pull request description.
 - [ ] Given the fix is applied and the site built, when
   `docs-site/dist/reference/skills/github/respond-to-pr/index.html` is
-  read, then it exists and holds as many Expressive Code blocks as the
-  same page built from `main`.
+  read, then it exists and holds exactly two fewer Expressive Code blocks
+  than the same page built from `main`, the two missing ones being the
+  empty blocks, and every other block's visible text matches `main`'s in
+  order.
 - [ ] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
 - [ ] For the `docs:audit:check`, `docs:check` and bare `mise run`
@@ -183,12 +219,6 @@ The fix must:
 - External: the gate reads the live npm advisory feed, so a newly published
   advisory can fail `docs:audit:check` independently of this fix; re-run
   the audit just before merging.
-- Blocked by, only if this has not merged by 2027-01-03: a re-check of the
-  existing `picomatch` ignore (GHSA-fc5q-39xc-vjpf) in
-  `docs-site/audit-ignores.toml`, whose `review-by` is 2027-01-03. After
-  that date `docs:audit:check` fails on picomatch until the entry is
-  re-checked; that re-check is separate work, not part of this item, and
-  no work item tracks it yet.
 - The bare `mise run` criterion also needs every other default-task lane
   green on `main`; a failure there unrelated to `docs-site/` is fixed
   elsewhere, not in this item.
@@ -204,10 +234,13 @@ The fix must:
   maintainers released the move to parse5 8 within their own existing
   majors (`hast-util-from-html` 2.x, `hast-util-raw` 9.x), which suggests
   so, but the build is the test.
-- The `rehype-expressive-code` failure after `npm audit fix` came from the
-  unrelated packages it also moved, not from parse5 itself.
-- Re-scope triggers: if parse5 8 alone breaks the build or fails the page
-  comparison in the Acceptance Criteria, if neither the preferred shape nor
+- The `rehype-expressive-code` failure is caused by the allowed packages
+  themselves (`hast-util-raw` 9.2.x dropping the empty text node of an
+  empty fence), not by the unrelated packages `npm audit fix` also moved;
+  removing the two empty fences is enough to avoid it.
+- Re-scope triggers: if parse5 8 breaks the build for any reason other
+  than an empty fence, or fails the page comparison in the Acceptance
+  Criteria, if neither the preferred shape nor
   the `parse5` override clears `docs:audit:check`, or if any package
   outside the allowed set in the lock-file criterion (for example
   `@astrojs/markdown-remark`) has to move, stop and re-scope this item
@@ -228,6 +261,10 @@ The fix must:
   declare `parse5 ^7.0.0`, so npm audit may still flag those two by range.
 - `docs:audit:check` depends on `deps:install:docs`, so it runs `npm ci`
   against the committed lock first; the lock file is what must change.
+- The page comparison can use the Python standard-library script in the
+  research document, which does not depend on the parse5 being changed.
+- Possible follow-up, not in this item: a guard (for example a lint or a
+  `sanitise_body` rule) against empty fenced blocks in `SKILL.md` files.
 - Expressive Code wraps each rendered code block in an element with the
   `expressive-code` class, which the page comparison counts.
 
@@ -245,9 +282,15 @@ The fix must:
   patched release exists; the file's only current ignore is justified by
   the absence of a patched release, and the same standard is applied here.
 
+- Re-scoped after research: the build failure was traced to the allowed
+  packages meeting two leftover empty fences, so the content fix, the
+  npm 11 lock write and the removal of the unused picomatch ignore were
+  added, and the criteria amended to match.
+
 ## References
 
 - Advisory: https://github.com/advisories/GHSA-wp8c-jm64-5g84
+- Research: `meta/research/codebase/2026-12-22-PP-1053-resolving-the-parse5-advisory.md`
 - Audit gate: `mise.toml` (`docs:audit:check`, `docs:audit:fix`,
   `docs:check`), `docs-site/audit-ignores.toml`
 - Related: PP-699 (the documentation site), PP-755 (scheduled advisory
