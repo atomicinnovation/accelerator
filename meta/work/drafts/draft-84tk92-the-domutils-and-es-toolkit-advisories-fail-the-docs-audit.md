@@ -5,19 +5,19 @@ title: "The domutils and es-toolkit advisories fail the docs audit"
 date: "2026-12-22T21:17:04+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "bug"]
-last_updated: "2026-12-22T21:17:04+00:00"
+last_updated: "2026-12-22T21:29:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-84tk92: The domutils and es-toolkit advisories fail the docs audit
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -149,21 +149,28 @@ The fix must:
   `dom-serializer` and `domelementtype` versions it requires, at
   `node_modules/domutils/node_modules/`; `package.json` gains no entry for
   those three.
-  The `domutils` override counts as failing if any of three checks fails
-  with it in place: the build, the svgo check, or the page comparison.
-  A failure on the combined fix is attributed by re-running the failing
-  check with each change applied on its own, and the result is recorded
-  in the pull request description.
+  The `domutils` override counts as failing if, with it applied on its
+  own, the build, the svgo check, the page comparison or the lock-diff
+  criterion fails, or `npm ls domutils` marks an entry `invalid` or
+  `missing`. A failure on the combined fix is attributed by re-running the
+  failing check with each change applied on its own, and the result is
+  recorded in the pull request description. A failure that follows
+  `es-toolkit` alone, or that appears only with both changes together, is
+  a re-scope trigger (see Assumptions), not an override failure. An svgo
+  check whose control does not hold in `main`'s tree means the test SVG is
+  unsuitable: fix the SVG and re-run, rather than count it as a failure.
   Only if the `domutils` override fails, replace it with the fallback:
   move `css-select` to `^7.0.0` under `svgo` by rewriting the existing
   flat `"svgo": "^4.1.0"` override into the nested
   `"svgo": { ".": "^4.1.0", "css-select": "^7.0.0" }` form, so `svgo`
   itself still resolves to 4.1.0, and drop the `domutils` override. The
   fallback's lock change is not predicted entry by entry. It is bounded by
-  the lock-diff criterion: every changed, added or removed entry is
-  reached only through `svgo`'s `css-select`. `css-select@6.0.0` and
-  `domutils@3.2.2` are reached only that way, so they may move or go. The
-  fallback must be justified in the pull request description.
+  the lock-diff criterion: besides `es-toolkit`, only the `css-select`
+  entry `svgo` resolves to and packages reached only through it may
+  change, be added or be removed. `css-select@6.0.0` and `domutils@3.2.2`
+  are reached only that way, so they may move or go. The fallback cures
+  the failure when the same checks pass with it in place, and must be
+  justified in the pull request description.
 - Write the lock with the explicitly versioned npm 11.21.3 inside
   `docs-site/` (as PP-1053 did; see PP-1055), not with the npm 10.9.9 that
   the mise-pinned Node bundles, so the diff carries no unrelated changes
@@ -172,9 +179,9 @@ The fix must:
   `es-toolkit`, then, after adding the override,
   `npx -y npm@11.21.3 install --package-lock-only` for `domutils` (or the
   fallback). If PP-1055 has landed on `main` when the lock is written, use
-  the npm it pins instead. If it lands before this item merges, rewrite
-  the lock with that npm after rebasing and re-run the lock-diff and
-  `npm ci` checks (see Dependencies).
+  the npm (and any Node) it pins instead. If it lands before this item
+  merges, rewrite the lock with that npm after rebasing and re-run every
+  acceptance criterion against the rebased `main` (see Dependencies).
 - Not suppress either advisory: `docs-site/audit-ignores.toml` is unchanged.
 - Not run `npm audit fix`, `mise run docs:audit:fix`, or `npm update`
   across the whole tree.
@@ -221,17 +228,19 @@ The fix must:
   `domelementtype` and every `libc` field, is unchanged.
 - [ ] Given the new lock is committed, when `npm ci` runs inside
   `docs-site/` with the mise-pinned Node 22.23.4 and its bundled npm
-  10.9.9 (or the npm PP-1055 pins, if it has landed), then it succeeds and leaves `docs-site/package-lock.json`
-  byte-identical.
+  10.9.9 (or the Node and npm PP-1055 pins, if it has landed), then it
+  succeeds and leaves `docs-site/package-lock.json` byte-identical.
 - [ ] Given the fix is applied, when `mise run docs:check` runs, then it
   exits 0.
 - [ ] Given an SVG containing a `<style>` element with class, id,
   attribute and descendant selectors, each matching exactly one element
   (the default `inlineStyles` inlines only selectors matched once),
   when svgo's `optimize()` runs on it with the default preset in the fix's
-  `docs-site/` tree and in `main`'s, then in `main`'s tree the output
-  differs from the input because those styles were inlined, and the two
-  outputs are byte-identical. The SVG and both outputs are recorded in
+  `docs-site/` tree and in `main`'s, then in `main`'s output each of the
+  four targeted elements carries its selector's declarations (values
+  possibly minified) as a `style` or presentation attribute and none of
+  the four selectors remains in a `<style>` element, and the two outputs
+  are byte-identical. The SVG and both outputs are recorded in
   the pull request description, together with whether the docs build
   passes any SVG through svgo.
 - [ ] Given the site is built twice from the `main` revision the fix
@@ -277,24 +286,32 @@ The fix must:
   the audit just before merging.
 - Merge order: merge this before any other change to
   `docs-site/package.json` or `docs-site/package-lock.json`, so the
-  lock-file diff stays minimal. After it merges, blocked pull requests
-  (PP-1027's among them) rebase onto it, and any open Dependabot
-  `docs-site` lock pull request is recreated; each must still resolve
-  `domutils` >=4.1.0 and `es-toolkit` >=1.53.1.
+  lock-file diff stays minimal. PP-1055 is the exception: it may land
+  first, and the diff criteria are then judged against the rebased
+  `main`. After this item merges, blocked pull requests (PP-1027's among
+  them) rebase onto it, and any open Dependabot `docs-site` lock pull
+  request is recreated; each must still resolve `domutils` >=4.1.0 and
+  `es-toolkit` >=1.53.1. These are expectations on those pull requests,
+  outside this item's definition of done.
 - PP-1055 (which pins the npm that writes the docs lock): this item does
   not wait for it. If PP-1055 is on `main` when the lock is written, write
   the lock with the npm it pins instead of `npx -y npm@11.21.3`. If it
   lands later but before this item merges, rewrite the lock with that npm
-  after rebasing. Either way, check the `npm ci` criterion with that npm.
+  after rebasing and re-run every acceptance criterion against the
+  rebased `main`. Either way, check the `npm ci` criterion with the Node
+  and npm it pins; any Node it pins must also meet `domutils` 4's
+  `>=20.19.0` floor.
 - Upstream: the `domutils` override (or the `css-select` fallback) is a
   workaround for `svgo@4.1.0` declaring `css-select ^6.0.0`. Once a
   released `svgo` declares `css-select ^7`, the override becomes
   unnecessary. Removing it is follow-up work, captured as a new work item
-  when this one is implemented, and triggered by a Dependabot or release
-  notice of that `svgo` version.
+  at the end of this item's implementation, with its ID recorded in the
+  pull request description. Its trigger is a periodic
+  `npm view svgo dependencies` check, since Dependabot raises no version
+  updates for a transitive `svgo`.
 - Dependabot: if it opens a security pull request for `es-toolkit` while
   this item is in progress, close it in favour of this item, which
-  writes the same lock entry with the pinned npm.
+  writes the same lock entry with npm 11.21.3 (or the npm PP-1055 pins).
 
 ## Assumptions
 
@@ -308,7 +325,8 @@ The fix must:
 - Re-scope triggers, which stop the work rather than widen the fix:
   - If the `es-toolkit` update, applied on its own, breaks the build or
     fails the page comparison, stop and re-scope; the `css-select`
-    fallback does not apply to it.
+    fallback does not apply to it. The same holds for a failure that
+    appears only with both changes together.
   - If the `domutils` override fails (as the Requirements define it) and
     the `css-select` fallback does
     not cure it, or if npm cannot apply either without moving packages
@@ -343,7 +361,11 @@ The fix must:
 - The svgo check can be a short Node ES module run from inside each
   `docs-site/` tree: `import { optimize } from "svgo"`, applied to a fixed
   SVG with a `<style>` block, its output written to a file and compared
-  between the two trees.
+  between the two trees. Whether the docs build passes any SVG through
+  svgo is found by counting `optimize()` calls during one build, with a
+  temporary log line in the installed svgo.
+- The lock-writing commands in these notes use npm 11.21.3; the npm PP-1055
+  pins replaces it when the Requirements' PP-1055 condition applies.
 - `docs:audit:check` depends on `deps:install:docs`, so it runs `npm ci`
   against the committed lock first; the lock is what must change.
 - The page comparison can reuse the throwaway `compare_sites.py` approach

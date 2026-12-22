@@ -9,12 +9,12 @@ status: "complete"
 target: "work-item:draft-84tk92"
 work_item_id: "draft-84tk92"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 3
+review_pass: 4
 tags: []
-last_updated: "2026-12-22T21:26:51+00:00"
+last_updated: "2026-12-22T21:29:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -336,3 +336,78 @@ fixed, but these fixes have not been re-reviewed:
 
 A further pass should confirm these fixes before the item moves to
 `ready`.
+
+## Re-Review (Pass 4) — 2026-12-22
+
+**Verdict:** COMMENT
+
+All five lenses were re-run on the item as it stood after the post-pass-3
+fixes, with attention on consistency across sections.
+
+### Previously Identified Issues
+
+- 🟡 **Clarity**: Inconsistent definition of the `domutils` override
+  failing — Resolved (one definition, which pass 4 refined below)
+- 🟡 **Clarity**: Conflicting fallback lock shape — Resolved (the fallback
+  is described once and bounded by the lock-diff criterion)
+- 🔵 **Clarity + Testability**: No attribution of a combined failure —
+  Resolved
+- 🔵 **Testability**: The svgo check could pass trivially — Partially
+  resolved (its control was made observable in pass 4, below)
+- 🔵 **Clarity**: The lock-writing command and the timing of the PP-1055
+  check — Resolved
+- 🔵 **Dependency**: The override-removal follow-up — Resolved (created
+  at the end of implementation; trigger refined below)
+- 🔵 **Completeness** (suggestion): the reproduction sits inside the
+  Requirements — Still present (kept deliberately)
+
+### New Issues Introduced
+
+No critical or major findings. Thirteen findings remain after merging
+duplicates: eight minor and five suggestions.
+
+- 🔵 **Clarity + Completeness**: The "override fails" rule left out a
+  lock-diff or `npm ls` violation, so it was unclear whether that leads to
+  the fallback or a re-scope.
+- 🔵 **Clarity + Scope**: Attribution did not say that a failure caused by
+  `es-toolkit` alone, or seen only with both changes together, is not an
+  override failure, and no stop rule covered the combined-only case.
+- 🔵 **Clarity**: A test SVG whose `main` control fails would count as an
+  override failure.
+- 🔵 **Clarity**: The Requirements bounded the fallback's lock changes
+  more narrowly than the lock-diff criterion does.
+- 🔵 **Testability**: The svgo control "differs because styles were
+  inlined" was not observable, since minification alone changes the
+  output.
+- 🔵 **Scope + Completeness**: The re-run duties after a PP-1055 rebase
+  differed between Requirements, Dependencies and the page comparison,
+  and Technical Notes hard-coded npm 11.21.3.
+- 🔵 **Dependency**: The merge order conflicted with PP-1055 landing
+  first.
+- 🔵 **Dependency**: The PP-1055 condition covered its npm but not a
+  possible Node pin change.
+- 🔵 Suggestions: the override-removal trigger relied on a Dependabot
+  notice that will not come for a transitive `svgo`, and the follow-up
+  item's creation was not recorded anywhere; the post-merge duties on
+  other pull requests were not marked as outside the definition of done;
+  "the pinned npm" was ambiguous; nothing said how to find out whether the
+  build runs svgo.
+
+### Assessment
+
+Pass 4 is below the REVISE threshold. All thirteen findings were then
+fixed with minimal edits. The override now fails on any of the build, the
+svgo check, the page comparison, the lock-diff criterion or an `npm ls`
+violation, with that change applied on its own. A failure from
+`es-toolkit` alone, or one seen only with both changes together, is a
+re-scope. A failed svgo control means the SVG must be fixed. The fallback
+bound now matches the criterion, and the fallback cures the failure when
+the same checks pass. The svgo control is now observable: each target is
+inlined, and no selector is left in a `<style>` element. A PP-1055 rebase
+re-runs every criterion with the Node and npm it pins. PP-1055 is the
+exception to the merge order. The follow-up item is created at the end of
+implementation, with its ID recorded in the pull request description, and
+it is triggered by a periodic `npm view svgo dependencies` check. The
+post-merge duties are marked as outside the definition of done. The npm
+naming is consistent, and Technical Notes say how to detect whether the
+build uses svgo. The work item moves to `ready`.
