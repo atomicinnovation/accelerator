@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1053", "work-item:PP-1055", "work-item:PP-1027"]
 tags: ["docs", "dependencies", "security", "advisories", "ci", "domutils", "es-toolkit", "css-select"]
 revision: "d4b6d8d109b7a5e17af9a1340673e8466438246c"
 repository: "accelerator"
-last_updated: "2026-12-22T21:45:29+00:00"
+last_updated: "2026-12-22T21:54:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -69,6 +69,8 @@ docs build loads none of the moved packages.
   `css-select/node_modules/{boolbase@2.0.0,css-what@8.1.0,nth-check@3.0.1}`
   added; `dom-serializer/node_modules/entities@4.5.0` removed. `svgo`
   stays 4.1.0 and every `libc` field and top-level key is unchanged.
+  Every moved or added package declares `engines.node >=20.19.0` and is
+  ESM-only; the pinned Node 22.23.4 meets that floor.
 - `docs-site/audit-ignores.toml` is unchanged.
 - `mise run docs:audit:check`, `mise run docs:check` and the bare
   `mise run` exit 0, and the fix's `docs-site/dist/` is byte-identical to
@@ -146,8 +148,15 @@ jj rebase -b @ -d main@origin
 jj workspace add ../docs-advisories-baseline --name docs-advisories-baseline -r main@origin
 cd ../docs-advisories-baseline && mise trust && mise run docs:build
 cp -R docs-site/dist <scratch>/main-build-1
+rm -rf docs-site/dist
 mise run docs:build
 ```
+
+`docs:build` is cached on the `sources` and `outputs` it declares in
+`mise.toml`, so it is skipped when nothing in `sources` changed. Every
+build that must run, here and in the instrumented build of Phase 2,
+starts by deleting `docs-site/dist`; never `mise run --force`, which also
+re-runs `npm ci`. Its log must show the pages being built.
 
 Record the `main@origin` commit id the baseline was built from (the
 *baseline revision*) in Phase 1. `<scratch>/main-build-1` is the first
@@ -165,6 +174,9 @@ that `jj diff --from <baseline revision> --to @ --stat` touches only
 `jj new main@origin` in the baseline workspace, redo both builds and the
 control, re-write the lock against the new base (Phase 1 and 2 commands),
 and record the new baseline revision.
+
+Any stop-and-report exit removes the baseline workspace as Phase 3 does,
+unless the re-scope needs it, in which case the report says it was kept.
 
 Write the base files once:
 
@@ -184,24 +196,30 @@ Each is shown red on a bad input before it is relied on.
   - every `packages` entry not named as allowed is present in both and
     deep-equal (which covers every `libc` field);
   - every allowed entry present in the fix lock has `resolved` starting
-    with `https://registry.npmjs.org/`.
+    with `https://registry.npmjs.org/`, `integrity` starting with
+    `sha512-`, and no `hasInstallScript`.
 
   On success it prints each allowed entry as `ADDED`, `REMOVED` or
   `CHANGED old -> new`, for the record. Red first: run it with
   `node_modules/es-toolkit` allowed against a scratch copy of the fix lock
-  with one `libc` field deleted, one unrelated entry's `version` bumped
-  and one unrelated entry added; it must exit non-zero naming all three.
+  with one `libc` field deleted, one unrelated entry's `version` bumped,
+  one unrelated entry added, one unrelated entry removed, the top-level
+  `name` changed, and `node_modules/es-toolkit` given an off-registry
+  `resolved`, a `sha1-` `integrity` and `"hasInstallScript": true`; it
+  must exit non-zero naming all eight.
 - `compare_manifests.py <base-package> <fix-package>` fails unless the two
   `package.json` files are equal as JSON except that
   `overrides.svgo` is `"^4.1.0"` in the base and exactly
   `{".": "^4.1.0", "css-select": "^7.0.0"}` in the fix, with the key order
-  of `overrides` unchanged. Red first: a scratch copy of the fix's
-  `package.json` with an added `"domutils": "^4.1.0"` override must fail,
-  and so must the base file compared with itself.
+  of `overrides` unchanged. Red first: scratch copies of the fix's
+  `package.json` with an added `"domutils": "^4.1.0"` override, with
+  `"css-select": "^6.0.0"`, with two `overrides` keys swapped, and with
+  one `dependencies` version bumped must each fail, and so must the base file compared with itself.
 - `svgo_check.mjs <input> <output>` is the research's four-line runner
   (`import { optimize } from "svgo"`, writing `optimize(input).data`),
-  copied into each tree's `docs-site/` and run from there with the pinned
-  Node, on the research's `input.svg` (a `<style>` element with class,
+  copied into each tree's `docs-site/`, run from there with the pinned
+  Node and deleted straight after, with its input and outputs kept in
+  `<scratch>`, on the research's `input.svg` (a `<style>` element with class,
   id, attribute and descendant selectors, each matching one element).
   Its control is `main`'s output: each of the four targeted elements
   carries its declarations as a `style` or presentation attribute and no
@@ -209,9 +227,10 @@ Each is shown red on a bad input before it is relied on.
   in `main`'s tree, fix the SVG and re-run rather than count it against
   the fix.
 
-Each phase ends, once its success criteria pass, with
-`jj commit -m "<phase summary>"`, so every commit boundary is a verified
-tree.
+Each phase ends, once its success criteria pass and the
+`jj diff --from <baseline revision> --to @ --stat` scope check above
+passes again, with `jj commit -m "<phase summary>"`, so every commit
+boundary is a verified tree.
 
 ## Phase 1: Move es-toolkit to a patched release
 
@@ -234,7 +253,9 @@ inside `docs-site/`:
 mise exec -- npx -y npm@11.21.3 update --package-lock-only es-toolkit
 ```
 
-and, from the workspace root, install with the pinned toolchain:
+then run the `compare_locks.py` criterion below before anything installs
+the new lock, and, from the workspace root, install with the pinned
+toolchain:
 
 ```bash
 mise exec -- npm --prefix docs-site ci
@@ -259,8 +280,8 @@ and report if it is less than a week old.
 - [ ] `shasum docs-site/package-lock.json` is the same before and after
   `mise exec -- npm --prefix docs-site ci`, which exits 0.
 - [ ] Inside `docs-site/`, `npm ls es-toolkit` exits 0, marks nothing
-  `invalid` or `missing`, and lists only `es-toolkit@1.54.0` under
-  `mermaid@11.17.2`.
+  `invalid` or `missing`, and lists only `es-toolkit@1.54.0` (or the
+  recorded newer version) under `mermaid@11.17.2`.
 - [ ] `mise run docs:audit:check` still fails, now naming exactly
   GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr, and not
   GHSA-mc5p-3gj7-h877.
@@ -310,7 +331,9 @@ leaving every other line, and the order of `overrides`, unchanged.
 mise exec -- npx -y npm@11.21.3 install --package-lock-only
 ```
 
-then, from the workspace root, `mise exec -- npm --prefix docs-site ci`.
+then run the `compare_locks.py` criterion below before anything installs
+the new lock, and, from the workspace root,
+`mise exec -- npm --prefix docs-site ci`.
 
 The allowed entries for `compare_locks.py` are `node_modules/es-toolkit`
 plus the research's set: `node_modules/css-select`,
@@ -325,20 +348,22 @@ also uses is a re-scope trigger: stop and report. Newer releases than the
 research's are kept under the same publish-date rule as Phase 1.
 
 If any criterion below fails, attribute it as the work item requires:
-re-run the failing check on a scratch `jj new <baseline revision>` with
-only the manifest restored from the fix
-(`jj restore --from <fix commit> docs-site/package.json`, then the same
+record the fix's change id, then re-run the failing check on a scratch
+`jj new <baseline revision>` with only the manifest restored from the fix
+(`jj restore --from <fix change id> docs-site/package.json`, then the same
 `npm install --package-lock-only` and `npm ci`, so the lock carries the
-override's moves but not `es-toolkit`'s), record the result, then
-`jj abandon` the scratch change and return to the fix. A failure of the override on its own, or
-one that appears only with both changes, is a re-scope trigger: stop and
-report.
+override's moves but not `es-toolkit`'s), and record the result. Return
+with `jj abandon <scratch change id>` and `jj edit <fix change id>`, pass
+the scope check again, run `mise exec -- npm --prefix docs-site ci` and
+delete `docs-site/dist` before resuming the criteria. A failure of the
+override on its own, or one that appears only with both changes, is a
+re-scope trigger: stop and report.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `compare_manifests.py` has been shown red on both bad inputs, and
+- [ ] `compare_manifests.py` has been shown red on every bad input, and
   passes for `<scratch>/base-package.json` against
   `docs-site/package.json`.
 - [ ] `compare_locks.py` passes for `<scratch>/base-lock.json` against
@@ -358,10 +383,12 @@ report.
   `mise exec -- npm --prefix docs-site ci`, which exits 0.
 - [ ] Inside `docs-site/`, `npm ls domutils` exits 0, marks nothing
   `invalid` or `missing`, and lists only `domutils@4.1.2` (or the recorded
-  newer 4.1.x+) as `overridden` under `svgo@4.1.0 → css-select@7.0.0`;
-  `npm ls es-toolkit` is as in Phase 1; `npm ls --all` exits 0 with no
-  flags beyond the `extraneous` and `UNMET OPTIONAL` lines the baseline
-  tree also shows.
+  newer 4.1.x+), unmarked, beneath `svgo@4.1.0 overridden →
+  css-select@7.0.0 overridden`;
+  `npm ls es-toolkit` is as in Phase 1; `npm ls --all` gives the same
+  exit code as in the baseline workspace's tree, with no `extraneous`,
+  `UNMET OPTIONAL`, `invalid` or `missing` line the baseline does not
+  also show.
 - [ ] `mise run docs:audit:check` exits 0 and its output names none of
   GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr and GHSA-mc5p-3gj7-h877.
 - [ ] `npm --prefix docs-site audit --json` has no `high` or `critical`
@@ -376,17 +403,21 @@ report.
 #### Manual Verification:
 
 - [ ] Whether the docs build passes any SVG through svgo is re-measured:
-  add a temporary line appending `OPTIMIZE-CALL` to a scratch log at the
-  top of `optimize()` in this tree's installed
-  `docs-site/node_modules/svgo/lib/svgo-node.js`, run `mise run docs:build`,
-  count the lines (the research found 0), then restore the module with
+  add a temporary line appending `OPTIMIZE-CALL` to
+  `<scratch>/optimize-calls.log` at the top of `optimize()` in this tree's
+  installed `docs-site/node_modules/svgo/lib/svgo-node.js`. Run
+  `svgo_check.mjs` once (copied in and deleted as above) and confirm the
+  log holds exactly one line, then
+  empty the log, delete `docs-site/dist`, run `mise run docs:build` and
+  count the lines (the research found 0). Restore the module with
   `mise exec -- npm --prefix docs-site ci` and confirm the lock's
   `shasum` is unchanged.
 - [ ] The SVG input, both svgo outputs, the `optimize()` count and the
   research's finding that the build loads none of `svgo`, `css-select`,
   `domutils` or `es-toolkit` (Mermaid bundles its own `es-toolkit`) are
   recorded for the pull request description, as the reason the site is
-  byte-identical.
+  byte-identical, together with the research's finding that svgo's
+  CommonJS entry loads the ESM-only chain under Node 22.23.4.
 
 ---
 
@@ -415,21 +446,27 @@ must list.
 
 - [ ] A follow-up work item is captured with
   `/accelerator:create-work-item`: remove the `css-select` override
-  (restoring the flat `"svgo": "^4.1.0"`) once a released `svgo` declares
-  `css-select ^7`, triggered by a periodic
+  (restoring the flat `"svgo": "^4.1.0"`), or revisit it, once a released
+  `svgo` declares any `css-select` range other than `^6`, triggered by a
+  periodic
   `npm view svgo dependencies` check. Its ID is recorded for the pull
   request description.
 - [ ] The pull request description records the baseline revision, the
   control result, the `diff -rq` result, the svgo check, the `optimize()`
-  count, D1's justification for the nested override, and any excused
-  failure. Owned by the PR step.
+  count, D1's justification for the nested override, the
+  `engines.node >=20.19.0` floor of the moved packages, the publish date
+  and publishers of every added or changed version (from the research, or
+  `npm view` for a newer one), and any excused failure. Owned by the PR
+  step.
 - [ ] `mise run docs:audit:check` is re-run, and the advisory list
   re-checked with `npm --prefix docs-site audit --json`, just before
   merging, since the feed is live and has already added one advisory
   since the item was written. Owned by the merge step.
-- [ ] The temporary `docs-advisories-baseline` jj workspace is forgotten
-  (`jj workspace forget docs-advisories-baseline`) and its directory
-  deleted.
+- [ ] The temporary `docs-advisories-baseline` jj workspace is removed:
+  from this workspace, confirm its `@` is empty
+  (`jj log -r docs-advisories-baseline@`), run
+  `jj workspace forget docs-advisories-baseline`, then delete
+  `/Users/tobyclemson/Code/organisations/atomic/company/accelerator/workspaces/docs-advisories-baseline`.
 
 ---
 
