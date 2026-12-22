@@ -1568,14 +1568,16 @@ None`. `coverage_document_text(document) -> str` is
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+- [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
+      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
+      as it does on trunk.
 
 #### Manual Verification
 
-- [ ] The golden report reads clearly to someone deciding a gate
+- [x] The golden report reads clearly to someone deciding a gate
       change, without the code beside it.
 
 ---
@@ -2603,3 +2605,102 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the report may list readings that hid nothing.
 - **Enforced at**: `tasks/shared/baseline_coverage/coverage.py` — `def _readings_not_reported(`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_reading_not_reported_in_a_source_run_is_listed`
+
+### D41: The text report is rendered from the JSON document
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: render the text report and build the document each
+  straight from the `Coverage`, sorting twice
+- **Why**: the document must hold everything the text prints, in the
+  same order; rendering the text from it makes that true by
+  construction, with one place that sorts and selects.
+- **Cost**: the text report builds a pydantic tree it then discards.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_report.py` — `document = coverage_document(coverage, sources, mapping=mapping)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_each_section_holds_the_text_reports_items`
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_the_documents_mapping_accounts_as_the_text_mapping_does`
+
+### D42: A source run not otherwise counted is listed under "Runs counted", marked as counting only for what the inventory takes from it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list counted runs only, leaving a source run that
+  does not contain the baseline commit under "Runs listed apart" alone
+- **Why**: such a run counts for its lanes and checks (D12), so listing it
+  apart and nowhere else would tell the reader it showed nothing. A
+  counted run that is also listed apart, as a scheduled run with a job
+  not completed, is counted once.
+- **Cost**: a source run before the baseline appears in both sections.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/coverage_document.py` — `if apart.run in sources and apart.run not in attempts`
+  - `tasks/shared/baseline_coverage/coverage_report.py` — `counted += ", only for what the inventory takes from it"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_a_counted_source_run_listed_apart_is_counted_once`
+
+### D43: Counted pipeline runs are listed before counted scheduled runs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one list of counted runs in the order the operator
+  named them, as D17 keeps elsewhere
+- **Why**: the standings keep counted pipeline and scheduled runs apart,
+  each in the operator's order; carrying the set's whole order into
+  them for one section is not worth a new field.
+- **Cost**: a scheduled run named before a pipeline run is listed after
+  it under "Runs counted".
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `*standings.counted_scheduled_runs,`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+
+### D44: Judged items sort by text, then place and OS; runs, readings and malformed entries keep the order given
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: sort every section, runs and readings included
+- **Why**: references, checks, named commits, fallen lanes, sightings and
+  not-run markers are looked up by subject, so a stable sort lets two
+  reports be compared; runs follow the operator's order (D17), readings
+  the runs they come from, and malformed entries the ledger.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `def _place_order(place: Place) -> tuple[int, str]:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+
+### D45: The document tallies the losses beside `holds`, and the text prints them after "Coverage: lost"
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: print only whether coverage holds
+- **Why**: the counts tell the operator at a glance how much is lost and
+  of which kind, before reading the sections.
+- **Cost**: a fixed wording, "missing references 2", with no plural
+  forms.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/coverage_document.py` — `class Losses(RecordModel):`
+  - `tasks/shared/baseline_coverage/coverage_report.py` — `def _verdict(holds: bool, losses: Losses) -> str:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_the_document_names_its_sources_and_tallies_the_losses`
+
+### D46: A moved check's destinations not found are carried by its reasons alone
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `destinations_not_found` field in the check's
+  mapping, beside the reasons
+- **Why**: each destination not found already has its reason, naming the
+  place and OS; a second field would print the same twice.
+- **Cost**: a reader of the JSON finds the destinations in reason text,
+  not in a structured field.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `class CheckMapping(RecordModel):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_mapping_follows_the_report_and_shows_every_accounting`
+
+### D47: The golden reports are fixture files
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: literal strings in the test module, as the plan
+  describes
+- **Why**: report lines run past the 80-column limit ruff holds test code
+  to; the CI timing tool's goldens are fixture files for the same reason.
+- **Cost**: the expected report sits apart from the test that reads it.
+- **Enforced at**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py` — `GOLDEN = REPO_ROOT / "tests/unit/tasks/fixtures/baseline-coverage"`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`

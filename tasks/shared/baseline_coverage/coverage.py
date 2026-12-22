@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from tasks.shared.baseline_coverage.accounting import Accounting
 from tasks.shared.baseline_coverage.checks import (
@@ -34,6 +35,12 @@ from tasks.shared.ci_timing.baseline_inventory import (
     CheckKey,
 )
 from tasks.shared.ci_timing.record import CiRunRecord
+
+
+@dataclass(frozen=True, slots=True)
+class CoverageSources:
+    inventory: Path
+    ledger: Path
 
 
 @dataclass(frozen=True, slots=True)

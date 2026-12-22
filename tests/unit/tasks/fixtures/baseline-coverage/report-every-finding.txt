@@ -1,0 +1,65 @@
+Baseline inventory: meta/measurements/PP-1014-baseline-inventory.json
+Baseline commit: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Gate-change ledger: meta/measurements/PP-1014-experiment-ledger.md
+Runs counted:
+  20/1 (pull request)
+  21/1 (push to main)
+  31/1 (policy-schedule.yml)
+  2000/1 (pull request), only for what the inventory takes from it
+Runs listed apart:
+  22/1
+    the run's result is not green
+    a required job did not complete: Tests macos
+    its commit does not contain the baseline commit
+  2000/1
+    its commit does not contain the baseline commit
+  31/1
+    does not count for macos|task|audit:check
+    does not count for ubuntu|task|package:check
+    job not completed: Audit (cancelled)
+    job not completed: Package (its conclusion is not reported: the attempt's logs archive holds no log for the job)
+Runs not read:
+  40/1: the run's copy is missing (offline) 0
+  41/1: the run's copy is missing (offline) 1
+  42/1: the run's copy is missing (offline) 2
+  43/1: the run's copy is missing (offline) 3
+  44/1: the run's copy is missing (offline) 4
+Malformed gate-change entries:
+  Gate change: drop the docs lane: Lanes removed from a pipeline: 'test:unit:docs|windows on every run everywhere': 'windows' is no operating system
+Named commits:
+  renamed test:unit:tasks|macos|tests/test_a.py::test_b at cccccccccccccccccccccccccccccccccccccccc: accepted
+  removed test:unit:tasks|ubuntu|tests/test_a.py::test_b at dddddddddddddddddddddddddddddddddddddddd: rejected, not reachable: the repository does not hold it
+Readings not reported:
+  in 20/1, job Tests macos, lane test:unit:visualiser identities not reported: the attempt's logs archive holds no log for the job
+  in 20/1, job Tests macos, lane test:unit:visualiser count not reported: the attempt's logs archive holds no log for the job
+  in 21/1, job Tests macos, lane test:unit:visualiser identities not reported: the job did not run
+  in 21/1, job Tests macos, lane test:unit:visualiser count not reported: the job did not run
+  in 2000/1, job Check, step Audit command not reported: no step of the workflow job matches the step
+Missing references:
+  test:unit:tasks|ubuntu|tests/test_a.py::test_b
+    found on macos
+    not reachable: the repository does not hold it
+  test:unit:visualiser|macos|tests/visualiser.rs::renders
+    found on ubuntu
+    not found in a counted run of pull request
+    in 20/1, job Tests macos, lane test:unit:visualiser identities not reported: the attempt's logs archive holds no log for the job
+    not found in a counted run of push to main
+    in 21/1, job Tests macos, lane test:unit:visualiser identities not reported: the job did not run
+Missing checks:
+  macos|task|audit:check
+    moved, but not found on macos in a counted run of policy-schedule.yml
+  ubuntu|task|format:check
+    not found on ubuntu in a counted run of pull request
+    not found on ubuntu in a counted run of push to main
+  ubuntu|task|package:check
+    moved, but not found on ubuntu in a counted run of policy-schedule.yml
+Fallen lane counts:
+  test:unit:tasks on ubuntu in run 20/1: 1 below 2
+  test:unit:tasks on ubuntu in run 21/1: 1 below 2
+  test:unit:visualiser on macos in run 20/1: not reported (the attempt's logs archive holds no log for the job)
+  test:unit:visualiser on macos in run 21/1: not reported (the job did not run)
+Checks not run at the baseline:
+  ubuntu|task|deploy:check
+    in pull request, job Check: its if: condition was not met (if: false)
+    in push to main, job Check: its if: condition was not met (if: false)
+Coverage: lost (missing references 2, missing checks 3, fallen lane counts 4, malformed entries 1, runs not read 5)
