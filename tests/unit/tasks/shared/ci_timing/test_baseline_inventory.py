@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -7,7 +8,9 @@ from typing import get_args
 import pytest
 
 from tasks.shared.ci_timing.baseline_inventory import (
+    INVENTORY_FILE_NAME,
     INVENTORY_FORMAT_VERSION,
+    MAXIMUM_LEAF_FILE_NAME_BYTES,
     BaselineCheck,
     BaselineInventory,
     BaselineLane,
@@ -32,6 +35,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     check_keys_of,
     inventory_text,
     lane_references_of,
+    leaf_file_name,
+    leaf_of_file_name,
     parse_inventory,
     read_inventory,
     run_and_attempt,
@@ -48,6 +53,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableCheckKeyError,
     UnreadableRunnerOsError,
     UnreadableTestReferenceError,
+    UnwritableBaselineInventoryError,
 )
 from tasks.shared.ci_timing.record import (
     ExecutedTest,
@@ -61,7 +67,11 @@ from tasks.shared.ci_timing.record import (
     RunEvent,
     StepRecord,
 )
+from tasks.shared.files import atomic_write_bytes
 from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
+    EXPECTED as EXPECTED_INVENTORY,
+)
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     run_record,
@@ -80,6 +90,11 @@ _ESCAPING_RULE = (
     "UTF-8 bytes in uppercase hex"
 )
 MACOS = OperatingSystem.MACOS
+_LEAF_FILE_NAME_RULE = (
+    "a leaf's test file is named for the leaf's UTF-8 bytes, with every "
+    "byte other than a lower-case ASCII letter, a digit or a hyphen "
+    "percent-encoded in uppercase hex, then .json"
+)
 
 ADVERSARIAL_NAMES = (
     "tests/x.py::test_a[b c]",
@@ -216,6 +231,135 @@ class TestTheReferenceTextForm:
         )
 
         assert TestReference.model_validate_json(completed.stdout) == reference
+
+
+FIXTURE_LEAVES = tuple(
+    dict.fromkeys(
+        lane.lane.leaf
+        for lane in read_inventory(
+            EXPECTED_INVENTORY / INVENTORY_FILE_NAME
+        ).lanes
+    )
+)
+ESCAPED_LEAVES = (
+    ("Upper", "%55pper.json"),
+    ("a.b", "a%2Eb.json"),
+    ("a/b", "a%2Fb.json"),
+    ("100%", "100%25.json"),
+    ("a_b", "a%5Fb.json"),
+    ("a b\tc", "a%20b%09c.json"),
+    ("café", "caf%C3%A9.json"),
+)
+LONGEST_LEAF = "a" * (MAXIMUM_LEAF_FILE_NAME_BYTES - len(".json"))
+SWEEP_ALPHABET = ("A", "a", "7", "-", "%", ".", "/", "_", ":", " ", "é")
+
+
+def _swept_leaves() -> list[str]:
+    single = [chr(point) for point in range(0x800)]
+    pairs = [
+        first + second for first in SWEEP_ALPHABET for second in SWEEP_ALPHABET
+    ]
+    return single + pairs
+
+
+def _case_variants(name: str) -> set[str]:
+    variants = {""}
+    for character in name:
+        variants = {
+            variant + case
+            for variant in variants
+            for case in {character.lower(), character.upper()}
+        }
+    return variants
+
+
+class TestALeafsTestFileName:
+    def test_a_leafs_colons_are_escaped(self):
+        assert leaf_file_name("test:unit:tasks") == "test%3Aunit%3Atasks.json"
+
+    def test_lower_case_letters_digits_and_hyphens_are_kept(self):
+        assert leaf_file_name("abc-xyz-0189") == "abc-xyz-0189.json"
+
+    @pytest.mark.parametrize(("leaf", "name"), ESCAPED_LEAVES, ids=repr)
+    def test_every_other_character_is_escaped_as_its_utf_8_bytes(
+        self, leaf, name
+    ):
+        assert leaf_file_name(leaf) == name
+
+    @pytest.mark.parametrize(
+        "leaf",
+        [
+            "test:unit:tasks",
+            *(leaf for leaf, _ in ESCAPED_LEAVES),
+            *FIXTURE_LEAVES,
+            LONGEST_LEAF,
+        ],
+        ids=repr,
+    )
+    def test_a_leaf_reads_back_from_its_file_name(self, leaf):
+        assert leaf_of_file_name(leaf_file_name(leaf)) == leaf
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            pytest.param("test%3Aunit", id="no .json suffix"),
+            pytest.param("test%3aunit.json", id="lower-case hex"),
+            pytest.param("%61.json", id="an escaped kept character"),
+            pytest.param("test:unit.json", id="an unescaped colon"),
+            pytest.param("Test.json", id="an unescaped upper-case letter"),
+            pytest.param("test%3.json", id="a broken escape"),
+            pytest.param("test%G1.json", id="a non-hex escape"),
+            pytest.param("%FF.json", id="escapes that are not UTF-8"),
+            pytest.param(".json", id="no leaf"),
+        ],
+    )
+    def test_a_name_the_writer_would_not_give_is_refused(self, name):
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            leaf_of_file_name(name)
+
+        assert repr(name) in str(refused.value)
+        assert _LEAF_FILE_NAME_RULE in str(refused.value)
+
+    def test_a_refusal_names_the_canonical_form(self):
+        with pytest.raises(
+            UnreadableBaselineInventoryError,
+            match=r"its canonical form is 'test%3Aunit\.json'",
+        ):
+            leaf_of_file_name("test%3aunit.json")
+
+    @pytest.mark.parametrize(
+        "leaf", ["", "a" * (len(LONGEST_LEAF) + 1), "é" * 84]
+    )
+    def test_a_leaf_that_cannot_be_named_is_refused(self, leaf):
+        with pytest.raises(UnwritableBaselineInventoryError, match="; "):
+            leaf_file_name(leaf)
+
+    def test_a_name_at_the_limit_can_be_written_atomically(self, tmp_path):
+        name = leaf_file_name(LONGEST_LEAF)
+        assert len(name.encode()) == MAXIMUM_LEAF_FILE_NAME_BYTES
+
+        atomic_write_bytes(tmp_path / name, b"{}\n")
+
+        assert (tmp_path / name).read_bytes() == b"{}\n"
+
+    def test_leaves_differing_in_case_have_names_differing_in_case(self):
+        assert leaf_file_name("A").lower() != leaf_file_name("a").lower()
+
+    def test_every_other_case_variant_of_a_name_is_refused(self):
+        name = leaf_file_name("a:b")
+
+        for variant in _case_variants(name) - {name}:
+            with pytest.raises(UnreadableBaselineInventoryError):
+                leaf_of_file_name(variant)
+
+    def test_every_swept_leaf_reads_back_from_a_distinct_portable_name(self):
+        leaves = [leaf for leaf in _swept_leaves() if leaf]
+        names = [leaf_file_name(leaf) for leaf in leaves]
+
+        for leaf, name in zip(leaves, names, strict=True):
+            assert re.fullmatch(r"([a-z0-9-]|%[0-9A-F]{2})+\.json", name)
+            assert leaf_of_file_name(name) == leaf
+        assert len({name.lower() for name in names}) == len(leaves)
 
 
 class TestTheCheckKeyTextForm:

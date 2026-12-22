@@ -27,6 +27,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableCheckKeyError,
     UnreadableRunnerOsError,
     UnreadableTestReferenceError,
+    UnwritableBaselineInventoryError,
 )
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
@@ -46,6 +47,7 @@ from tasks.shared.files import atomic_write_text
 
 INVENTORY_FORMAT_VERSION: Final = 1
 INVENTORY_FILE_NAME: Final = "PP-1014-baseline-inventory.json"
+MAXIMUM_LEAF_FILE_NAME_BYTES: Final = 251
 
 type AttemptId = Annotated[
     str, StringConstraints(pattern=r"^[1-9]\d*/[1-9]\d*$")
@@ -105,16 +107,18 @@ def _must_escape(character: str) -> bool:
     )
 
 
-def escaped_field(field: str) -> str:
+def escaped_field(
+    field: str, *, must_escape: Callable[[str], bool] = _must_escape
+) -> str:
     return "".join(
         "".join(f"%{byte:02X}" for byte in character.encode())
-        if _must_escape(character)
+        if must_escape(character)
         else character
         for character in field
     )
 
 
-def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
+def _decoded(field: str, *, refuse: Callable[[str], Exception]) -> str:
     decoded = bytearray()
     position = 0
     while position < len(field):
@@ -128,12 +132,75 @@ def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
         decoded.append(int(digits, 16))
         position += 3
     try:
-        text = decoded.decode()
+        return decoded.decode()
     except UnicodeDecodeError as error:
         raise refuse("its escapes are not UTF-8") from error
-    if escaped_field(text) != field:
-        raise refuse(f"its canonical form is {escaped_field(text)!r}")
+
+
+def _refuse_non_canonical(
+    form: str, canonical: str, *, refuse: Callable[[str], Exception]
+) -> None:
+    if canonical != form:
+        raise refuse(f"its canonical form is {canonical!r}")
+
+
+def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
+    text = _decoded(field, refuse=refuse)
+    _refuse_non_canonical(field, escaped_field(text), refuse=refuse)
     return text
+
+
+_LEAF_FILE_SUFFIX = ".json"
+_KEPT_IN_A_FILE_NAME = frozenset(string.ascii_lowercase + string.digits + "-")
+_LEAF_FILE_NAME_RULE = (
+    "a leaf's test file is named for the leaf's UTF-8 bytes, with every "
+    "byte other than a lower-case ASCII letter, a digit or a hyphen "
+    "percent-encoded in uppercase hex, then .json"
+)
+
+
+def _must_escape_in_a_file_name(character: str) -> bool:
+    return character not in _KEPT_IN_A_FILE_NAME
+
+
+def _is_nameable(name: str) -> bool:
+    return len(name.encode()) <= MAXIMUM_LEAF_FILE_NAME_BYTES
+
+
+def _canonical_file_name(leaf: str) -> str:
+    return (
+        escaped_field(leaf, must_escape=_must_escape_in_a_file_name)
+        + _LEAF_FILE_SUFFIX
+    )
+
+
+def leaf_file_name(leaf: str) -> str:
+    name = _canonical_file_name(leaf)
+    if not leaf or not _is_nameable(name):
+        raise UnwritableBaselineInventoryError(
+            f"leaf {leaf!r} cannot name a test file: a name is at most "
+            f"{MAXIMUM_LEAF_FILE_NAME_BYTES} bytes and names a leaf; "
+            f"{_LEAF_FILE_NAME_RULE}"
+        )
+    return name
+
+
+def leaf_of_file_name(name: str) -> str:
+    def refuse(why: str) -> UnreadableBaselineInventoryError:
+        return UnreadableBaselineInventoryError(
+            f"{name!r} is not a leaf's test file name: {why}; "
+            f"{_LEAF_FILE_NAME_RULE}"
+        )
+
+    if not name.endswith(_LEAF_FILE_SUFFIX):
+        raise refuse(f"it does not end in {_LEAF_FILE_SUFFIX}")
+    leaf = _decoded(name.removesuffix(_LEAF_FILE_SUFFIX), refuse=refuse)
+    _refuse_non_canonical(name, _canonical_file_name(leaf), refuse=refuse)
+    if not leaf:
+        raise refuse("it names no leaf")
+    if not _is_nameable(name):
+        raise refuse(f"it is longer than {MAXIMUM_LEAF_FILE_NAME_BYTES} bytes")
+    return leaf
 
 
 def _fields(text: str) -> list[str]:

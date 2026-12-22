@@ -4919,9 +4919,8 @@ one.
 - **Cost**: names read as `test%3Aunit%3Atasks.json`; the inventory
   file's `leaf` beside each name keeps them readable.
 - **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
-  `def leaf_file_name(leaf: str) -> str:` (planned)
+  `def leaf_file_name(leaf: str) -> str:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestALeafsTestFileName`
-  (planned)
 
 ### D65: Inventory format version 2; the loader reads only version 2
 
