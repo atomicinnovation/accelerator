@@ -3,6 +3,7 @@ import json
 import shutil
 import tomllib
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -15,17 +16,24 @@ from tasks.measure import baseline_inventory as baseline_inventory_task
 from tasks.shared.baseline_inventory import wiring as baseline_inventory_wiring
 from tasks.shared.baseline_inventory.choices import (
     CHOICES_FILE_NAME,
+    Merged,
     RecordedChoices,
     read_choices,
 )
 from tasks.shared.baseline_inventory.copy_digest import copy_digest
 from tasks.shared.baseline_inventory.errors import (
     AncestryContradictionError,
+    BaselineInventoryRefusedError,
     IncompleteRecordedChoicesError,
     LaneCountMismatchError,
     LaneIdentitiesNotReportedError,
+    RemedyKind,
     StaleBaselineInventoryError,
     UnqualifiedRunInSetError,
+    UnreadableJobOsError,
+    UnreadableNamedRunError,
+    UnreadableRecordedChoicesError,
+    UnreadableSavedEvidenceError,
 )
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
@@ -34,6 +42,9 @@ from tasks.shared.baseline_inventory.index_document import (
 from tasks.shared.baseline_inventory.regeneration import (
     InventorySources,
     inventory_files,
+)
+from tasks.shared.baseline_inventory.saved_evidence import (
+    contending_jobs_path,
 )
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.baseline_inventory import (
@@ -56,6 +67,7 @@ from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
 from tests.unit.tasks.shared.baseline_inventory.check_runs import (
     GUARD_FILE,
+    GUARD_WORKFLOW,
     OPEN_ISSUES_CONDITION,
 )
 from tests.unit.tasks.shared.baseline_inventory.index_format_probe import (
@@ -64,6 +76,7 @@ from tests.unit.tasks.shared.baseline_inventory.index_format_probe import (
 from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     BASELINE_MAIN_RUN,
     CHOICES,
+    CONTENDING_RUN,
     COPIES,
     EXPECTED,
     FORMAT_DIGESTS,
@@ -73,6 +86,7 @@ from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
     baseline_main_run,
     inventory_fixture_runs,
     later_pull_request_run,
+    runtime_pin_guard_run,
     save_inventory_fixture_runs,
     unit_tests_output,
     unit_tests_output_missing_a_test_line,
@@ -149,6 +163,10 @@ def _choices_with(path: Path, **changes) -> Path:
     choices = read_choices(CHOICES).model_copy(update=changes)
     path.write_text(choices.model_dump_json(indent=2))
     return path
+
+
+def _uncontended_choices(path: Path) -> Path:
+    return _choices_with(path, contending_runs=())
 
 
 def _with_job(run: SavedRun, name: str, **changes) -> SavedRun:
@@ -272,13 +290,15 @@ class TestRegeneration:
     ):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
         first = min(read_choices(CHOICES).accounted_runs)
+        choices = _uncontended_choices(tmp_path / "choices.json")
 
         with pytest.raises(Exit) as refusal:
             baseline_inventory_task(
-                Context(), choices=str(CHOICES), output=str(tmp_path)
+                Context(), choices=str(choices), output=str(tmp_path)
             )
 
-        assert isinstance(refusal.value.__cause__, NoSavedCopyError)
+        assert isinstance(refusal.value.__cause__, UnreadableNamedRunError)
+        assert isinstance(refusal.value.__cause__.__cause__, NoSavedCopyError)
         assert f"mise run measure:ci-run {first}" in str(refusal.value.message)
         assert capsys.readouterr().err == "API requests: 0\n"
         assert transport.requests == []
@@ -289,9 +309,10 @@ class TestRegeneration:
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
 
         refusal = _refusal_of(
-            NoSavedCopyError,
+            UnreadableNamedRunError,
             tmp_path / "out",
             copies=tmp_path / CI_COPIES_ROOT,
+            choices=_uncontended_choices(tmp_path / "choices.json"),
         )
 
         assert "mise run measure:ci-run" in str(refusal.message)
@@ -300,7 +321,10 @@ class TestRegeneration:
         self, transport, absent_commits, tmp_path
     ):
         refusal = _refusal_of(
-            NoSavedCopyError, tmp_path / "out", copies=tmp_path / "preserved"
+            UnreadableNamedRunError,
+            tmp_path / "out",
+            copies=tmp_path / "preserved",
+            choices=_uncontended_choices(tmp_path / "choices.json"),
         )
 
         assert f"preserve the copy under {tmp_path / 'preserved'} again" in str(
@@ -367,7 +391,13 @@ class TestTheFormatDigests:
         return tomllib.loads(FORMAT_DIGESTS.read_text())
 
     def test_the_format_versions_are_pinned(self):
-        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (1, 1)
+        assert (INVENTORY_FORMAT_VERSION, INDEX_FORMAT_VERSION) == (1, 2)
+
+    def test_every_merged_format_keeps_its_digest(self, digests):
+        assert digests["index"]["1"] == (
+            "sha256:d0af31251688f42c990ab2515f7922c1dd6b59ccd8ac2a221a0906cf72163376"
+        )
+        assert set(digests["inventory"]) == {"1"}
 
     def test_the_inventory_format_is_its_schemas_digest(self, digests):
         schema = json.dumps(
@@ -379,7 +409,7 @@ class TestTheFormatDigests:
         )
 
     def test_the_index_format_is_its_probes_digest(self, digests, tmp_path):
-        pinned = digests["index"][str(INDEX_FORMAT_VERSION)]
+        pinned = digests["index"].get(str(INDEX_FORMAT_VERSION))
         probed = _index_format_digest(tmp_path)
 
         assert pinned == probed, (
@@ -535,7 +565,13 @@ class TestAncestryAgainstPresentCommits:
 
 
 def _with_commit(marker, commit: str):
-    return marker.model_copy(update={"commit": commit})
+    return marker.model_copy(
+        update={
+            "merge": Merged(
+                commit=commit, merged_at=datetime(2026, 12, 14, tzinfo=UTC)
+            )
+        }
+    )
 
 
 def _older_main_run() -> SavedRun:
@@ -875,3 +911,102 @@ def test_recorded_choices_name_every_saved_run():
     assert sorted(choices.accounted_runs) == sorted(
         f"{run.run_id}/{run.attempt}" for run in inventory_fixture_runs()
     )
+
+
+def _remedy_kind_of(refusal: Exit) -> RemedyKind:
+    cause = refusal.__cause__
+    assert isinstance(cause, BaselineInventoryRefusedError)
+    assert str(refusal.message).endswith(f" (remedy: {cause.remedy})")
+    return cause.remedy
+
+
+class TestRefusalsBeforeAnyRecordIsBuilt:
+    def test_a_malformed_choice_is_unreadable(
+        self, transport, absent_commits, tmp_path
+    ):
+        choices = tmp_path / "choices.json"
+        document = json.loads(CHOICES.read_text())
+        document["listing"]["taken_at"] = "yesterday"
+        choices.write_text(json.dumps(document))
+
+        refusal = _refusal_of(
+            UnreadableRecordedChoicesError, tmp_path / "out", choices=choices
+        )
+
+        assert "listing.taken_at" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.CHOICES
+
+    def test_a_window_opened_by_an_unmerged_marker_is_incomplete(
+        self, transport, absent_commits, tmp_path
+    ):
+        choices = tmp_path / "choices.json"
+        document = json.loads(CHOICES.read_text())
+        document["window_opening"]["opening_marker"] = "PP-1033"
+        choices.write_text(json.dumps(document))
+
+        refusal = _refusal_of(
+            IncompleteRecordedChoicesError, tmp_path / "out", choices=choices
+        )
+
+        assert "PP-1033" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.CHOICES
+
+    def test_a_contending_run_with_no_saved_jobs_page_is_unreadable(
+        self, transport, absent_commits, tmp_path
+    ):
+        copies = Path(shutil.copytree(COPIES, tmp_path / "copies"))
+        page = copies / contending_jobs_path(CONTENDING_RUN)
+        page.unlink()
+
+        refusal = _refusal_of(
+            UnreadableSavedEvidenceError, tmp_path / "out", copies=copies
+        )
+
+        assert str(page) in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.EVIDENCE
+
+    def test_a_set_run_with_no_saved_copy_is_unreadable(
+        self, transport, absent_commits, tmp_path
+    ):
+        copies = Path(shutil.copytree(COPIES, tmp_path / "copies"))
+        shutil.rmtree(copies / "106")
+
+        refusal = _refusal_of(
+            UnreadableNamedRunError, tmp_path / "out", copies=copies
+        )
+
+        assert f"run {LATER_PULL_REQUEST_RUN}" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.EVIDENCE
+
+    def test_a_scheduled_job_with_no_readable_os_stops_the_inventory(
+        self, transport, absent_commits, tmp_path
+    ):
+        workflow = GUARD_WORKFLOW.replace(
+            "    if: failure()\n    runs-on: ubuntu-latest",
+            "    if: failure()\n    runs-on: self-hosted",
+        )
+        assert workflow != GUARD_WORKFLOW
+        copies = _copies_with(
+            tmp_path / "copies",
+            replace(runtime_pin_guard_run(), workflow=workflow),
+        )
+
+        refusal = _refusal_of(
+            UnreadableJobOsError, tmp_path / "out", copies=copies
+        )
+
+        assert "'report'" in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.STOP
+
+    def test_saved_evidence_is_read_before_any_run_copy(
+        self, transport, absent_commits, tmp_path
+    ):
+        copies = Path(shutil.copytree(COPIES, tmp_path / "copies"))
+        (copies / contending_jobs_path(CONTENDING_RUN)).unlink()
+        (copies / "106" / "attempt-1" / "jobs" / "page-1.json").write_text(
+            "not json"
+        )
+
+        _refusal_of(
+            UnreadableSavedEvidenceError, tmp_path / "out", copies=copies
+        )

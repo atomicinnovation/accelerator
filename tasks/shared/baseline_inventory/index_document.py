@@ -7,7 +7,13 @@ from tasks.shared.baseline_inventory.assembly import (
     AssembledInventory,
     InventoryIndex,
 )
-from tasks.shared.baseline_inventory.choices import RecordedChoices
+from tasks.shared.baseline_inventory.choices import (
+    AncestryMarker,
+    ApiRead,
+    Improvement,
+    Merged,
+    RecordedChoices,
+)
 from tasks.shared.baseline_inventory.figures import (
     CriticalPathSection,
     OffThreeCpuRun,
@@ -20,6 +26,7 @@ from tasks.shared.baseline_inventory.job_listings import (
     PipelineJobs,
     ScheduledWorkflowJobs,
 )
+from tasks.shared.baseline_inventory.overlaps import ContendingSpan
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FORMAT_VERSION,
     AttemptId,
@@ -55,7 +62,7 @@ from tasks.shared.ci_timing.record import (
     WorkflowCriticalPath,
 )
 
-INDEX_FORMAT_VERSION: Final = 1
+INDEX_FORMAT_VERSION: Final = 2
 INDEX_FILE_NAME: Final = "PP-1014-baseline-inventory.md"
 
 _NOTHING_TO_LIST: Final = "None."
@@ -181,9 +188,9 @@ def _the_set(
 def _runs_left_out(document: _Document, choices: RecordedChoices) -> None:
     document.heading(3, "Runs left out")
     document.table(
-        ("Run", "Window rule broken"),
+        ("Run", "Reason"),
         (
-            (entry.run, _cell(entry.window_rule))
+            (entry.run, str(entry.reason))
             for entry in sorted(
                 choices.runs_left_out,
                 key=lambda entry: run_and_attempt(entry.run),
@@ -203,9 +210,53 @@ def _runtime_pin_guard_run(
     )
 
 
+def _window(document: _Document, index: InventoryIndex) -> None:
+    opening = index.choices.window_opening
+    document.heading(3, "Window")
+    document.paragraph(
+        f"The window opens with run {opening.opening_run}, the first to "
+        f"contain {_cell(opening.opening_marker)}, at "
+        f"{_instant(index.window.start)}."
+    )
+
+
+def _pull_request(number: int | None) -> str:
+    return "none" if number is None else f"#{number}"
+
+
+def _improvements(
+    document: _Document, improvements: Sequence[Improvement]
+) -> None:
+    document.heading(3, "Improvements checked")
+    document.table(
+        ("Number", "Item", "Pull request"),
+        (
+            (
+                str(improvement.number),
+                _cell(improvement.item),
+                _pull_request(improvement.pull_request),
+            )
+            for improvement in sorted(
+                improvements, key=lambda improvement: improvement.number
+            )
+        ),
+    )
+
+
 def _improvement(document: _Document, choices: RecordedChoices) -> None:
+    listing = choices.listing
     document.heading(3, "Cut-off")
-    document.paragraph(f"The cut-off is {_instant(choices.cut_off)}.")
+    document.paragraph(
+        f"The cut-off is {_instant(choices.cut_off)}. The runs were listed "
+        f"at {_instant(listing.taken_at)}."
+    )
+    workflows = ", ".join(
+        _code(each) for each in sorted(listing.contending_workflows)
+    )
+    files = ", ".join(_cell(each) for each in sorted(listing.files))
+    document.paragraph(
+        f"Listings read: {files}. Contending workflows: {workflows or 'none'}."
+    )
     document.heading(3, "First improvement merge")
     merge = choices.first_improvement_merge
     if merge is None:
@@ -227,42 +278,87 @@ def _improvement(document: _Document, choices: RecordedChoices) -> None:
         f"Children checked at {_instant(checked.checked_at)}: "
         f"{items or 'none'}."
     )
+    _improvements(document, checked.improvements)
 
 
-def _overlaps_and_evidence(
-    document: _Document, choices: RecordedChoices
-) -> None:
+def _span_cells(contending: ContendingSpan) -> tuple[str, str]:
+    if contending.span is None:
+        return ("no jobs", "")
+    return (
+        _instant(contending.span.started_at),
+        _instant(contending.span.ended_at),
+    )
+
+
+def _contending_run(contending: ContendingSpan) -> str:
+    return f"{contending.run.run} ({contending.run.kind})"
+
+
+def _overlaps_and_evidence(document: _Document, index: InventoryIndex) -> None:
+    document.heading(3, "Experiment, probe and harness runs")
+    document.table(
+        ("Run", "Kind", "Started", "Ended"),
+        (
+            (
+                contending.run.run,
+                str(contending.run.kind),
+                *_span_cells(contending),
+            )
+            for contending in index.contending_runs
+        ),
+    )
     document.heading(3, "Overlaps")
     document.table(
-        ("Run", "Overlapping run", "Kind"),
+        ("Run", "Overlapped by"),
         (
-            (overlap.run, str(by.run_id), str(by.kind))
-            for overlap in sorted(
-                choices.overlaps,
-                key=lambda overlap: run_and_attempt(overlap.run),
+            (
+                run,
+                ", ".join(_contending_run(each) for each in overlapped)
+                or "none",
             )
-            for by in sorted(overlap.overlapped_by, key=lambda by: by.run_id)
+            for run, overlapped in index.overlapped_by.items()
         ),
     )
     document.heading(3, "Pull-request evidence")
     document.table(
-        ("Run", "Evidence"),
+        ("Run", "Pull request", "Evidence"),
         (
-            (evidence.run, _cell(evidence.evidence))
+            (
+                evidence.run,
+                _pull_request(evidence.pull_request),
+                _cell(evidence.evidence),
+            )
             for evidence in sorted(
-                choices.pull_request_evidence,
+                index.choices.pull_request_evidence,
                 key=lambda evidence: run_and_attempt(evidence.run),
             )
         ),
     )
 
 
+def _marker(marker: AncestryMarker) -> tuple[str, ...]:
+    merge = marker.merge
+    if isinstance(merge, Merged):
+        return (
+            _cell(marker.name),
+            "merged",
+            _code(merge.commit),
+            _instant(merge.merged_at),
+        )
+    return (
+        _cell(marker.name),
+        f"not merged by the cut-off, checked {_instant(merge.checked_at)}",
+        "",
+        "",
+    )
+
+
 def _ancestry(document: _Document, choices: RecordedChoices) -> None:
     document.heading(3, "Ancestry markers")
     document.table(
-        ("Marker", "Commit"),
+        ("Marker", "Standing", "Commit", "Merged at"),
         (
-            (_cell(marker.name), _code(marker.commit))
+            _marker(marker)
             for marker in sorted(
                 choices.ancestry_markers, key=lambda marker: marker.name
             )
@@ -318,19 +414,37 @@ def _contract_problems(document: _Document, choices: RecordedChoices) -> None:
     )
 
 
+def _api_read(read: ApiRead) -> tuple[str, ...]:
+    return (
+        _instant(read.span.started_at),
+        _instant(read.span.ended_at),
+        _code(read.request),
+        str(read.outcome),
+        str(read.requests_made),
+        str(read.counted_by),
+        read.fetched or "",
+        "" if read.detail is None else _cell(read.detail),
+    )
+
+
 def _api_reads(document: _Document, choices: RecordedChoices) -> None:
     document.heading(3, "API reads")
     document.table(
-        ("At", "Request", "Outcome", "Detail"),
         (
-            (
-                _instant(read.at),
-                _code(read.request),
-                str(read.outcome),
-                "" if read.detail is None else _cell(read.detail),
-            )
+            "Started",
+            "Ended",
+            "Request",
+            "Outcome",
+            "Requests",
+            "Counted by",
+            "Fetched",
+            "Detail",
+        ),
+        (
+            _api_read(read)
             for read in sorted(
-                choices.api_reads, key=lambda read: (read.at, read.request)
+                choices.api_reads,
+                key=lambda read: (read.span.started_at, read.request),
             )
         ),
     )
@@ -356,8 +470,9 @@ def _runs(
     _runtime_pin_guard_run(
         document, inventory, index.scheduled_workflow.workflow
     )
+    _window(document, index)
     _improvement(document, choices)
-    _overlaps_and_evidence(document, choices)
+    _overlaps_and_evidence(document, index)
     _ancestry(document, choices)
     _contract_problems(document, choices)
     _api_reads(document, choices)

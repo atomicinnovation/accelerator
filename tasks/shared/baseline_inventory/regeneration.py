@@ -3,18 +3,28 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from tasks.shared.baseline_inventory.ancestry import (
-    CommitAncestry,
-    confirm_ancestry,
+from tasks.shared.baseline_inventory.ancestry import CommitAncestry
+from tasks.shared.baseline_inventory.assembly import (
+    AssembledInventory,
+    InventoryInputs,
+    assemble,
 )
-from tasks.shared.baseline_inventory.assembly import InventoryInputs, assemble
-from tasks.shared.baseline_inventory.choices import read_choices
+from tasks.shared.baseline_inventory.choices import (
+    RecordedChoices,
+    read_choices,
+)
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.copy_digest import copy_digest
-from tasks.shared.baseline_inventory.errors import StaleBaselineInventoryError
+from tasks.shared.baseline_inventory.errors import (
+    StaleBaselineInventoryError,
+    UnreadableJobOsError,
+)
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
     index_document,
 )
+from tasks.shared.baseline_inventory.saved_evidence import read_saved_evidence
+from tasks.shared.baseline_inventory.window import BaselineWindow
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     AttemptId,
@@ -24,10 +34,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     write_inventory,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
 from tasks.shared.ci_timing.failures import Signatures
-from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.run_copy import RunCopy
-from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.transport import ApiTransport
 from tasks.shared.files import atomic_write_text
 
@@ -49,8 +57,20 @@ class InventoryFiles:
         yield INDEX_FILE_NAME, self.index
 
 
-def _address(repository: str, run: AttemptId) -> RunAddress:
-    return RunAddress(repository, *run_and_attempt(run))
+def _copy_digests(
+    choices: RecordedChoices, copies: CopySource
+) -> dict[AttemptId, str]:
+    return {
+        run: copy_digest(copies.attempt_directory(*run_and_attempt(run)))
+        for run in sorted(choices.accounted_runs, key=run_and_attempt)
+    }
+
+
+def _assembled(inputs: InventoryInputs) -> AssembledInventory:
+    try:
+        return assemble(inputs)
+    except UnreadableRunnerOsError as error:
+        raise UnreadableJobOsError(str(error)) from error
 
 
 def inventory_files(
@@ -59,42 +79,17 @@ def inventory_files(
     ancestry: CommitAncestry,
 ) -> InventoryFiles:
     choices = read_choices(sources.choices)
-    addresses = {
-        run: _address(choices.repository, run)
-        for run in sorted(choices.accounted_runs)
-    }
-    records = {
-        run: record_for(
-            address.repository,
-            RunReference(address.run_id, address.attempt),
-            transport,
-            sources.copies,
-            offline=True,
-            signatures=sources.signatures,
-        )
-        for run, address in addresses.items()
-    }
-    confirm_ancestry(
-        choices,
-        {run: record.head_sha for run, record in records.items()},
-        ancestry,
+    evidence = read_saved_evidence(sources.copies.root, choices)
+    copied_runs = CopiedRuns.read(
+        choices, sources.copies, sources.signatures, transport, ancestry
     )
-    assembled = assemble(
+    assembled = _assembled(
         InventoryInputs(
             choices=choices,
-            records=records,
-            workflow_texts={
-                run: RunCopy.open(address, sources.copies).workflow_text
-                for run, address in addresses.items()
-            },
-            copy_digests={
-                run: copy_digest(
-                    sources.copies.attempt_directory(
-                        address.run_id, address.attempt
-                    )
-                )
-                for run, address in addresses.items()
-            },
+            copied_runs=copied_runs,
+            evidence=evidence,
+            window=BaselineWindow.of(choices, copied_runs),
+            copy_digests=_copy_digests(choices, sources.copies),
         )
     )
     return InventoryFiles(

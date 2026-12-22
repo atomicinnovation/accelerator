@@ -391,7 +391,7 @@ path of the file the message names.
 | The scheduled run is the latest listed `runtime-pin-guard.yml` run created before the baseline `main` run (the latest has a copy) | `refuse_superseded_runtime_pin_guard_run` | `SupersededRuntimePinGuardRunError` | choices | runs | 6 |
 | The latest `runtime-pin-guard.yml` run created before the baseline `main` run has a copy | `refuse_superseded_runtime_pin_guard_run` | `UnfetchedRuntimePinGuardRunError` | evidence | runs | 6 |
 | Every run left out as `superseded-scheduled-run` is a listed `runtime-pin-guard.yml` run other than the scheduled run | `refuse_unconfirmed_superseded_scheduled_runs` | `UnconfirmedSupersededScheduledRunError` | choices | runs | 6 |
-| Every pull-request run in the set, or left out for `pull-request-names-an-improvement`, has `pull_request_evidence`, whose number its listing gives and whose saved head branch is the run's | `refuse_unattributed_pull_request_runs` | `UnattributedPullRequestRunError` | choices | runs | 6 |
+| Every pull-request run in the set, or left out for `pull-request-names-an-improvement`, has `pull_request_evidence`, whose number its listing gives when the listing gives any, and whose saved head branch is the run's | `refuse_unattributed_pull_request_runs` | `UnattributedPullRequestRunError` | choices | runs | 6 |
 | No saved pull request, branch or commit message of a run in the set names an improvement | `refuse_improvements_named_in_pull_requests` | `ImprovementNamedInPullRequestError` | choices | runs | 6 |
 | Every attempt, from 1 to the listed latest, of every listed experiment, probe or harness run meeting the overlap horizon has a saved jobs page | `refuse_unsaved_contending_runs` | `UnsavedContendingRunError` | evidence | runs | 6 |
 | Every such attempt with a saved jobs page is recorded in `contending_runs` | `refuse_unrecorded_contending_runs` | `UnrecordedContendingRunError` | choices | runs | 6 |
@@ -1711,11 +1711,11 @@ the four remedy kinds a refusal ends with.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or MeasureNamespaceDocs"`
       passes.
-- [ ] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
+- [x] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
       exits 0 and prints `API requests: 0`.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
@@ -2798,6 +2798,10 @@ one.
   an unmerged marker. PP-1051's plan is in flight and is not changed.
 - **Cost**: Phases 4–7 wait for PP-1051. The fixture and index are
   regenerated. PP-1027's "adds no code" is amended.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `CHOICES_FORMAT_VERSION: Final = 2`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnUnreadableDocument::test_the_format_version_admits_only_the_current_one`
 
 ### D2: Every `macos-latest` job in a run of the set ran on 3 CPUs, checked by the generator; the Intel class is outside the rule
 
@@ -2873,6 +2877,12 @@ one.
 - **Why**: if the generator can compute an overlap from two spans, the
   overlap should not also be recorded, where it could contradict them.
 - **Cost**: each contending run's jobs page is read once.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/overlaps.py` — `def overlapping(`
+  - `tasks/shared/baseline_inventory/saved_evidence.py` —
+    `def read_saved_evidence(root: Path, choices: RecordedChoices) -> SavedEvidence:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_overlaps.py::TestOverlapping`
 
 ### D8: Record PP-1050's four fetches from the evidence copies
 
@@ -2910,6 +2920,10 @@ one.
   out as `does-not-qualify`, and confirms every window rule. A null
   would have carried that meaning silently.
 - **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `def is_window_rule(self) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestTheReasonsARunIsLeftOut::test_exactly_the_five_window_rules_are_window_rules`
 
 ### D10: An unmerged ancestry marker has a standing, not a placeholder commit
 
@@ -2921,6 +2935,13 @@ one.
   every run and cannot be recorded as "yes". The discriminator is named
   `standing`, as in the codebase's other present-or-absent readings.
 - **Cost**: none.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/choices.py` — `class NotMerged(RecordModel):`
+  - `tasks/shared/baseline_inventory/ancestry.py` —
+    `if not isinstance(marker.merge, Merged):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnIncompleteDocument::test_an_unmerged_marker_recorded_as_contained_is_refused`
+  - `tests/unit/tasks/shared/baseline_inventory/test_ancestry.py::test_an_unmerged_marker_is_never_asked_of_the_repository`
 
 ### D11: The scheduled run is the work item's "latest before the baseline `main` run", whatever its outcome
 
@@ -3044,6 +3065,9 @@ one.
   `__init_subclass__` refuses a refusal without its own kind.
 - **Cost**: PP-1051's refusals gain the base class
   `BaselineInventoryRefusedError` and a kind.
+- **Enforced at**: `tasks/shared/baseline_inventory/errors.py` —
+  `def __init_subclass__(cls, **kwargs: object) -> None:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_errors.py`
 
 ### D19: Every window rule is confirmed in one module, in Phase 6
 
@@ -3070,6 +3094,12 @@ one.
   already names the harness's own runs in `tasks/ci_experiment/`.
 - **Cost**: the evidence directory is `contending-runs/`, and the
   choices field is `contending_runs`.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/choices.py` — `class ContendingRun(RecordModel):`
+  - `tasks/shared/baseline_inventory/saved_evidence.py` —
+    `def contending_jobs_path(run: AttemptId) -> PurePosixPath:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_saved_evidence.py::test_a_contending_runs_jobs_page_has_its_own_path_and_request`
 
 ### D21: Only push runs on `main` can be an earlier opening run
 
@@ -3118,6 +3148,10 @@ one.
 - **Cost**: one more `LeftOutReason`, which is not a window rule. This
   extends D9: `LeftOutReason` holds the five window rules,
   `does-not-qualify` and `superseded-scheduled-run`.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `def _refuse_fetches_of_runs_in_no_list(self) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnIncompleteDocument::test_a_failed_fetch_of_a_run_in_no_list_is_accepted`
 
 ### D24: The first improvement merge and the improvement markers are checked against saved pull requests
 
@@ -3343,3 +3377,145 @@ one.
   `[[ -z $(find "$COPIES" -perm -u+w -print) ]] || refuse "$COPIES is not read-only"`
 - **Pinned by**: the Phase 2 rehearsal's "seal succeeds" and "a second
   seal succeeds"
+
+### D38: Phase 4 reconciled with PP-1051 as merged, after PR #326's review response
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: code Phase 4 to the API this plan was written
+  against.
+- **Why**: PR #326's review response changed PP-1051's public API
+  after this plan was written. Each change was checked against the
+  seams Phases 4–6 name:
+  - `CommitSha` now lives in `tasks/shared/ci_timing/baseline_inventory.py`,
+    so `choices.py` imports it from there, and `Merged.commit`, like
+    every inventory commit, is a full SHA.
+  - `run_and_attempt(AttemptId)` gives the attempt of each named run and
+    each contending run's evidence path.
+  - `CopySource.remedy(run)` and `filled_by_ci_run` stay the copy's
+    remedy: `UnreadableNamedRunError` carries the `ci_timing` refusal's
+    message, so a run missing from the default root still names
+    `mise run measure:ci-run <run>`, and one missing from a preserved
+    root names the root to preserve again.
+  - `check_inventory_files(files, sources, directory)` and
+    `counted_refusals()` are unchanged; the task prints `str(error)`,
+    which now ends with the remedy kind.
+  - `NotRun.venue`, the removed `jobs_not_run.Venue`, the refusal of one
+    test in several entries and `SetLeftOut` touch no seam of Phases
+    4–6. `off_three_cpu_sections` already lists every `macos-latest` job
+    off 3 CPUs in any run, so the fixture's run 105/1 stays the one off
+    3 CPUs, and Phase 5's rule reads the same jobs.
+  - PP-1051's refusal of a run named twice is kept beside the new
+    cross-checks.
+  - Format 1 has merged, so the index's format change adds version 2
+    and its digest over the probe; version 1's digest is never
+    re-pinned. The inventory's schema is unchanged, so `[inventory]`
+    keeps version 1 alone. The choices format is a `Literal` version in
+    the model, so choices version 2 needs no digest.
+- **Cost**: none beyond the changes listed.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/index_document.py` —
+    `INDEX_FORMAT_VERSION: Final = 2`
+  - `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
+    `2 = "sha256:75b8b1439af29d84bc059fd6f80901ff01e96d5cd526e09830b4d1779d153a8e"`
+  - `tasks/shared/baseline_inventory/copied_runs.py` —
+    `def _read_as_named_run(run: AttemptId) -> Iterator[None]:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_every_merged_format_keeps_its_digest`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_a_run_missing_from_the_default_root_is_fetched_with_ci_run`
+
+### D39: Create `verification.py` with its first check, not as empty stages
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add `refuse_unvouched_inputs` and
+  `refuse_unvouched_runs` now, holding no check, as Phase 4 planned.
+- **Why**: an empty stage is production code no failing test demands.
+  Phase 5 adds the module with its first check and wires both stages
+  into `inventory_files` where the checks section orders them: after
+  `read_saved_evidence`, and after `BaselineWindow.of`. Likewise
+  `read_saved_evidence` reads each recorded contending run's page by its
+  path and scans no directory, so the root's naming rule (a directory
+  named by a run id is a run copy) arrives with Phase 6's listings, the
+  first evidence that needs it.
+- **Cost**: Phase 5 touches `regeneration.py` to wire the stages.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `evidence = read_saved_evidence(sources.copies.root, choices)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRefusalsBeforeAnyRecordIsBuilt::test_saved_evidence_is_read_before_any_run_copy`
+
+### D40: Attribute a pull-request run by its listing's number only when the listing gives one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the checks table's rule as written, which wants every
+  number from the listing.
+- **Why**: D34 found that GitHub empties a merged pull request's
+  `pull_requests` in a run listing, so the rule as written would refuse 7
+  of the real 8 pull requests. Phase 6's own test list already ties a run
+  with an empty listed `pull_requests` by its saved head branch alone;
+  the checks table now says the same.
+- **Cost**: for those runs the number rests on the saved pull request's
+  `head.ref`, not on a second source.
+- **Enforced at**: nothing yet; Phase 6's
+  `refuse_unattributed_pull_request_runs`
+- **Pinned by**: nothing yet; Phase 6's `test_pull_requests.py`
+
+### D41: Every pydantic error in the choices is listed on its own line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one line joined by commas, as PP-1051 wrote it.
+- **Why**: a v2 document has many more fields, so one refusal can name
+  many problems; one per line, each with its location, keeps each
+  readable. The remedy still ends the message, after `; `.
+- **Cost**: the message spans several lines.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` —
+  `f"{source} is not readable recorded choices:\n{problems}\n"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAnUnreadableDocument::test_every_unreadable_field_is_named_at_once_one_per_line`
+
+### D42: An unfinished contending run, and a set with no completed job, still have a span
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse such a run or set.
+- **Why**: a provisional copy holds jobs awaiting approval, which have no
+  `completed_at`. A contending run with an unfinished job spans to the
+  horizon end, and never ends before it starts, so it is never missed.
+  If no job of the set has completed, the horizon ends at the set's
+  latest attempt time.
+- **Cost**: an unfinished contending run that started after every set
+  job completed spans only its own start.
+- **Enforced at**:
+  - `tasks/shared/baseline_inventory/overlaps.py` —
+    `started_at=started_at, ended_at=max(started_at, horizon_end)`
+  - `tasks/shared/baseline_inventory/copied_runs.py` —
+    `return max(completions or attempts)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_overlaps.py::TestAContendingRunsSpan::test_an_unfinished_run_spans_to_the_horizon_end`
+  - `tests/unit/tasks/shared/baseline_inventory/test_window.py::test_a_job_awaiting_approval_is_passed_over_for_the_horizon`
+
+### D43: The fixture's window opens with its re-run baseline, 101/2
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: open with 103/1, the earliest attempt 1 of a `main`
+  run in the set; change the fixture's runs.
+- **Why**: the window opens with the earliest push run on `main` that
+  contains the marker (D21). Run 101 was created first, and its listed
+  attempt is 101/2, so 103/1 would be an earlier opening run that
+  Phase 6 refuses. Changing the runs would rewrite the committed copies.
+  The fixture's contract fix is PP-1045's commit, so the opening marker
+  is its latest contract fix, as Phase 5 requires, and its cut-off is
+  107/1's attempt time.
+- **Cost**: the window starts at 101/2's attempt time, 12:00, after set
+  runs 102/1 and 103/1 started. No Phase 4 rule reads a set run's start
+  against the window. Phase 5 must decide whether a set run before the
+  opening run's attempt time is refused, and if so change the fixture's
+  runs, or start the window at the opening run's creation.
+- **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/choices.json` —
+  `"window_opening": {"opening_run": "101/2", "opening_marker": "PP-1045"},`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_fixture_regenerates_byte_for_byte`
+

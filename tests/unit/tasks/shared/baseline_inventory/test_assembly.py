@@ -57,7 +57,9 @@ from tasks.shared.ci_timing.record import (
 )
 from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     ARM_ONLY_TEST,
+    EXPERIMENT_RUN,
     GUARD_RUN,
+    HARNESS_RUN,
     LATEST_ONLY_TEST,
     LEFT_OUT_PULL_REQUEST_RUN,
     LEFT_OUT_RUN,
@@ -65,6 +67,7 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     MAIN_HEAD,
     MAIN_RUN,
     OLDER_MAIN_RUN,
+    PROBE_RUN,
     PULL_REQUEST_HEAD,
     PULL_REQUEST_RUN,
     PUSH_ONLY,
@@ -72,7 +75,6 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     UBUNTU_ONLY_TEST,
     digest_of,
     inventory_inputs,
-    main_run,
     older_main_run,
     scenario_choices,
     scenario_runs,
@@ -81,6 +83,10 @@ from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
 from tests.unit.tasks.shared.baseline_inventory.check_runs import LICENCES
 from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     MARKER_COMMIT,
+    api_read,
+    merged_marker,
+    run_ancestry,
+    unmerged_marker,
 )
 from tests.unit.tasks.shared.ci_timing.doubles import HEAD_SHA
 
@@ -265,7 +271,7 @@ class TestTheAssembledInventory:
         self, assembled, inputs
     ):
         for lane in assembled.inventory.lanes:
-            record = inputs.records[lane.source]
+            record = inputs.copied_runs.records[lane.source]
             ran = {
                 test
                 for job in record.jobs
@@ -441,32 +447,6 @@ class TestRunsTheRecordedChoicesCannotAccountFor:
         ):
             assemble(bare)
 
-    def test_a_run_of_no_pipeline_in_the_set_is_refused(self, inputs, tmp_path):
-        scheduled = replace(main_run(51), event="schedule", head_sha="5" * 40)
-        extended = inventory_inputs(
-            tmp_path,
-            scenario_choices(
-                the_set=[MAIN_RUN, PULL_REQUEST_RUN, "51/1"],
-                ancestry=[
-                    *(
-                        ancestry.model_dump(mode="json")
-                        for ancestry in inputs.choices.ancestry
-                    ),
-                    {
-                        "run": "51/1",
-                        "recorded_at": "2026-12-21T09:42:00Z",
-                        "contains": [],
-                    },
-                ],
-            ),
-            (*scenario_runs(), scheduled),
-        )
-
-        with pytest.raises(
-            IncompleteRecordedChoicesError, match=r"run 51/1 .*schedule"
-        ):
-            assemble(extended)
-
 
 class TestTheIndexLayout:
     def test_it_opens_with_both_format_versions_and_the_repository(
@@ -478,7 +458,7 @@ class TestTheIndexLayout:
             f"Inventory format version {INVENTORY_FORMAT_VERSION}, index "
             f"format version {INDEX_FORMAT_VERSION}.",
             "",
-            "Repository: atomic/accelerator.",
+            "Repository: o/r.",
         ]
 
     def test_its_sections_come_in_order(self, document):
@@ -500,8 +480,11 @@ class TestTheIndexLayout:
             "Runs in the set",
             "Runs left out",
             "The `runtime-pin-guard.yml` run",
+            "Window",
             "Cut-off",
             "First improvement merge",
+            "Improvements checked",
+            "Experiment, probe and harness runs",
             "Overlaps",
             "Pull-request evidence",
             "Ancestry markers",
@@ -667,16 +650,75 @@ class TestTheIndexShowsTheInventory:
 
 
 class TestTheIndexShowsTheRecordedChoices:
-    def test_the_runs_left_out_are_shown_with_the_rule_each_breaks(
+    def test_the_runs_left_out_are_shown_with_the_reason_for_each(
         self, document
     ):
         assert _table(document, "### Runs left out") == [
-            (LEFT_OUT_RUN, "its macOS job ran on 5 CPUs"),
-            (LEFT_OUT_PULL_REQUEST_RUN, "it did not qualify"),
+            (LEFT_OUT_RUN, "does-not-qualify"),
+            (LEFT_OUT_PULL_REQUEST_RUN, "after-the-cut-off"),
         ]
 
-    def test_the_cut_off_is_shown(self, document):
-        assert "The cut-off is 2026-12-20T00:00:00Z." in document
+    def test_the_window_is_shown_with_its_opening_run_and_marker(
+        self, document
+    ):
+        assert (
+            f"The window opens with run {MAIN_RUN}, the first to contain "
+            f"PP-1045, at 2026-12-18T10:00:00Z." in document
+        )
+
+    def test_the_cut_off_is_shown_with_the_listing_time(self, document):
+        assert (
+            "The cut-off is 2026-12-18T11:00:00Z. The runs were listed at "
+            "2026-12-21T09:31:30Z." in document
+        )
+        assert (
+            "Listings read: all-runs-1, main-runs-1. Contending workflows: "
+            "`ci-experiment.yml`." in document
+        )
+
+    def test_the_improvements_checked_are_shown(self, document):
+        assert _table(document, "### Improvements checked") == [
+            ("3", "PP-1015", "#260"),
+            ("4", "PP-1029", "none"),
+        ]
+
+    def test_each_contending_run_is_shown_with_its_kind_and_span(
+        self, document
+    ):
+        assert _table(document, "### Experiment, probe and harness runs") == [
+            (
+                HARNESS_RUN,
+                "harness",
+                "2026-12-18T10:00:10Z",
+                "2026-12-18T10:00:20Z",
+            ),
+            (
+                PROBE_RUN,
+                "probe",
+                "2026-12-18T11:00:00Z",
+                "2026-12-18T11:05:00Z",
+            ),
+            (
+                EXPERIMENT_RUN,
+                "experiment",
+                "2026-12-18T10:59:00Z",
+                "2026-12-18T11:00:05Z",
+            ),
+        ]
+
+    def test_a_contending_run_with_no_jobs_is_shown_without_a_span(
+        self, inputs
+    ):
+        evidence = replace(
+            inputs.evidence,
+            contending_jobs={**inputs.evidence.contending_jobs, PROBE_RUN: ()},
+        )
+
+        document = index_document(assemble(replace(inputs, evidence=evidence)))
+
+        assert (PROBE_RUN, "probe", "no jobs", "") in _table(
+            document, "### Experiment, probe and harness runs"
+        )
 
     def test_a_time_recorded_off_utc_is_shown_as_recorded(self, inputs):
         document = index_document(
@@ -727,6 +769,7 @@ class TestTheIndexShowsTheRecordedChoices:
                     choices=scenario_choices(
                         children_checked={
                             "items": [],
+                            "improvements": [],
                             "checked_at": "2026-12-21T09:30:00Z",
                         }
                     ),
@@ -736,23 +779,93 @@ class TestTheIndexShowsTheRecordedChoices:
 
         assert "Children checked at 2026-12-21T09:30:00Z: none." in document
 
-    def test_the_overlaps_are_shown(self, document):
+    def test_each_set_run_is_shown_with_the_runs_that_overlapped_it(
+        self, document
+    ):
         assert _table(document, "### Overlaps") == [
-            (MAIN_RUN, "899", "harness"),
-            (PULL_REQUEST_RUN, "900", "probe"),
-            (PULL_REQUEST_RUN, "901", "experiment"),
+            (MAIN_RUN, f"{HARNESS_RUN} (harness)"),
+            (
+                PULL_REQUEST_RUN,
+                f"{PROBE_RUN} (probe), {EXPERIMENT_RUN} (experiment)",
+            ),
         ]
+
+    def test_a_set_run_no_run_overlapped_is_shown_as_such(self, inputs):
+        evidence = replace(
+            inputs.evidence,
+            contending_jobs={
+                run: jobs
+                for run, jobs in inputs.evidence.contending_jobs.items()
+                if run != HARNESS_RUN
+            },
+        )
+        choices = scenario_choices(
+            contending_runs=[
+                {"run": PROBE_RUN, "kind": "probe"},
+                {"run": EXPERIMENT_RUN, "kind": "experiment"},
+            ]
+        )
+
+        document = index_document(
+            assemble(replace(inputs, choices=choices, evidence=evidence))
+        )
+
+        assert (MAIN_RUN, "none") in _table(document, "### Overlaps")
 
     def test_the_pull_request_evidence_is_shown(self, document):
         assert _table(document, "### Pull-request evidence") == [
-            (PULL_REQUEST_RUN, "PR #250 merged after this run passed"),
-            (LEFT_OUT_PULL_REQUEST_RUN, "PR #251 merged after this run"),
+            (PULL_REQUEST_RUN, "#250", "PR #250 merged after this run passed"),
+            (
+                LEFT_OUT_PULL_REQUEST_RUN,
+                "#251",
+                "PR #251 merged after this run",
+            ),
+        ]
+
+    def test_an_unmerged_marker_is_shown_with_when_it_was_checked(self, inputs):
+        choices = scenario_choices(
+            ancestry_markers=[
+                merged_marker("PP-1045", SECOND_MARKER_COMMIT),
+                unmerged_marker("PP-1033", "2026-12-21T09:35:00Z"),
+            ],
+            ancestry=[
+                run_ancestry(MAIN_RUN, "2026-12-21T09:40:00Z"),
+                run_ancestry(PULL_REQUEST_RUN, "2026-12-21T09:41:00Z"),
+            ],
+            contract_fixes=[],
+        )
+
+        document = index_document(assemble(replace(inputs, choices=choices)))
+
+        assert _table(document, "### Ancestry markers") == [
+            (
+                "PP-1033",
+                "not merged by the cut-off, checked 2026-12-21T09:35:00Z",
+                "",
+                "",
+            ),
+            (
+                "PP-1045",
+                "merged",
+                _code(SECOND_MARKER_COMMIT),
+                "2026-12-10T12:00:00Z",
+            ),
         ]
 
     def test_a_main_run_without_the_marker_merge_is_shown(self, document):
         assert _table(document, "### Ancestry markers") == [
-            ("PP-1033", _code(MARKER_COMMIT)),
-            ("PP-1045", _code(SECOND_MARKER_COMMIT)),
+            (
+                "PP-1033",
+                "merged",
+                _code(MARKER_COMMIT),
+                "2026-12-18T10:30:00Z",
+            ),
+            (
+                "PP-1045",
+                "merged",
+                _code(SECOND_MARKER_COMMIT),
+                "2026-12-10T12:00:00Z",
+            ),
         ]
         assert _table(document, "### Ancestry") == [
             (MAIN_RUN, "2026-12-21T09:40:00Z", "PP-1033", "no"),
@@ -763,10 +876,10 @@ class TestTheIndexShowsTheRecordedChoices:
 
     def test_the_contract_fixes_are_shown_with_a_bar_escaped(self, document):
         assert _table(document, "### Contract fixes") == [
-            (_code("e" * 40), LEFT_OUT_RUN, "print the labels"),
-            (_code("f" * 40), LEFT_OUT_RUN, "name the runner"),
+            (_code(MARKER_COMMIT), LEFT_OUT_RUN, "name the runner"),
+            (_code(SECOND_MARKER_COMMIT), LEFT_OUT_RUN, "print the labels"),
             (
-                _code("c" * 40),
+                _code(SECOND_MARKER_COMMIT),
                 LEFT_OUT_PULL_REQUEST_RUN,
                 "print%20the%20CPU%20count%20%7C%20before%20the%20first%20task",
             ),
@@ -776,7 +889,7 @@ class TestTheIndexShowsTheRecordedChoices:
         choices = scenario_choices(
             contract_fixes=[
                 {
-                    "commit": "c" * 40,
+                    "commit": SECOND_MARKER_COMMIT,
                     "caused_by": LEFT_OUT_RUN,
                     "summary": "print the labels\nbefore the first task",
                 }
@@ -789,7 +902,7 @@ class TestTheIndexShowsTheRecordedChoices:
 
         assert _table(document, "### Contract fixes") == [
             (
-                _code("c" * 40),
+                _code(SECOND_MARKER_COMMIT),
                 LEFT_OUT_RUN,
                 "print%20the%20labels%0Abefore%20the%20first%20task",
             ),
@@ -805,25 +918,43 @@ class TestTheIndexShowsTheRecordedChoices:
             ("PP-1050", PULL_REQUEST_RUN, _code(UNIT_TASKS), "macos", summary),
         ]
 
-    def test_a_failed_api_read_is_shown_with_its_detail(self, document):
+    def test_each_api_read_is_shown_with_its_span_count_and_fetch(
+        self, document
+    ):
         assert _table(document, "### API reads") == [
             (
                 "2026-12-21T09:31:00Z",
-                _code("repos/atomic/accelerator/actions/runs?branch=main"),
+                "2026-12-21T09:31:30Z",
+                _code(
+                    "listing main-runs-1 repos/atomic/accelerator/actions/"
+                    "workflows/main.yml/runs?created=2026-12-01..2026-12-21"
+                    "&per_page=100"
+                ),
                 "succeeded",
+                "2",
+                "pages",
+                "",
                 "",
             ),
             (
                 "2026-12-21T09:32:00Z",
-                _code("repos/atomic/accelerator/actions/runs/103"),
-                "succeeded",
-                "",
-            ),
-            (
-                "2026-12-21T09:32:00Z",
-                _code("repos/atomic/accelerator/actions/runs/103/logs"),
+                "2026-12-21T09:32:05Z",
+                _code("measure:ci-run 103/1"),
                 "failed",
+                "2",
+                "tool",
+                "103/1",
                 "HTTP 410: the logs have expired",
+            ),
+            (
+                "2026-12-21T09:32:00Z",
+                "2026-12-21T09:33:00Z",
+                _code(f"measure:ci-run {MAIN_RUN}"),
+                "succeeded",
+                "30",
+                "tool",
+                MAIN_RUN,
+                "",
             ),
         ]
 
@@ -833,22 +964,13 @@ class TestTheIndexShowsTheRecordedChoices:
             assemble(
                 replace(
                     inputs,
-                    choices=scenario_choices(
-                        api_reads=[
-                            {
-                                "at": "2026-12-21T09:31:00Z",
-                                "request": request,
-                                "outcome": "succeeded",
-                                "detail": None,
-                            }
-                        ]
-                    ),
+                    choices=scenario_choices(api_reads=[api_read(request)]),
                 )
             )
         )
 
-        assert _table(document, "### API reads") == [
-            ("2026-12-21T09:31:00Z", f"`` {request} ``", "succeeded", "")
+        assert [row[2] for row in _table(document, "### API reads")] == [
+            f"`` {request} ``"
         ]
 
     def test_every_run_named_has_its_copy_digest(self, document):
@@ -1335,8 +1457,10 @@ class TestTheIndexShowsTheFigures:
         self, assembled, inputs
     ):
         [left_out] = assembled.index.off_three_cpus[5]
-        pull_request = inputs.records[PULL_REQUEST_RUN].critical_path
-        workflow = inputs.records[GUARD_RUN].critical_path
+        pull_request = inputs.copied_runs.records[
+            PULL_REQUEST_RUN
+        ].critical_path
+        workflow = inputs.copied_runs.records[GUARD_RUN].critical_path
         document = _with_index(
             assembled,
             off_three_cpus={
@@ -1353,6 +1477,10 @@ class TestTheIndexShowsTheFigures:
             (row[0], row[-1])
             for row in _table(document, "### Critical paths on 5 CPUs")
         ] == [(LEFT_OUT_RUN, "10"), (GUARD_RUN, "")]
+
+
+def _reversed(mapping):
+    return dict(reversed(list(mapping.items())))
 
 
 class TestTheIndexIsByteStable:
@@ -1386,28 +1514,38 @@ class TestTheIndexIsByteStable:
                         )
                         for ancestry in reversed(choices.ancestry)
                     ),
-                    "overlaps": tuple(
-                        overlap.model_copy(
-                            update={
-                                "overlapped_by": tuple(
-                                    reversed(overlap.overlapped_by)
-                                )
-                            }
-                        )
-                        for overlap in reversed(choices.overlaps)
+                    "contending_runs": tuple(reversed(choices.contending_runs)),
+                    "listing": choices.listing.model_copy(
+                        update={
+                            "files": tuple(reversed(choices.listing.files)),
+                            "contending_workflows": tuple(
+                                reversed(choices.listing.contending_workflows)
+                            ),
+                        }
                     ),
                     "children_checked": choices.children_checked.model_copy(
                         update={
                             "items": tuple(
                                 reversed(choices.children_checked.items)
-                            )
+                            ),
+                            "improvements": tuple(
+                                reversed(choices.children_checked.improvements)
+                            ),
                         }
                     ),
                 }
             ),
-            records=dict(reversed(list(inputs.records.items()))),
-            workflow_texts=dict(reversed(list(inputs.workflow_texts.items()))),
-            copy_digests=dict(reversed(list(inputs.copy_digests.items()))),
+            copied_runs=replace(
+                inputs.copied_runs,
+                records=_reversed(inputs.copied_runs.records),
+                set_jobs=_reversed(inputs.copied_runs.set_jobs),
+                workflow_texts=_reversed(inputs.copied_runs.workflow_texts),
+            ),
+            evidence=replace(
+                inputs.evidence,
+                contending_jobs=_reversed(inputs.evidence.contending_jobs),
+            ),
+            copy_digests=_reversed(inputs.copy_digests),
         )
 
         assert index_document(assemble(permuted)) == document

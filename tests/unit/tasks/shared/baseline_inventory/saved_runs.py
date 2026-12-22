@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from tasks.shared.baseline_inventory.saved_evidence import (
+    contending_jobs_path,
+)
+from tasks.shared.ci_timing.baseline_inventory import AttemptId
 from tasks.shared.ci_timing.concurrency_wait import HolderWindow, WaitingJob
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
@@ -346,3 +350,17 @@ def recorded(run: SavedRun, root: Path) -> CiRunRecord:
         offline=True,
         signatures=SIGNATURES,
     )
+
+
+def saved_contending_jobs(
+    root: Path, run: AttemptId, pages: Sequence[Sequence[dict]]
+) -> Path:
+    """Writes `run`'s jobs pages as `gh api --paginate --slurp` saves them."""
+    path = root / contending_jobs_path(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            [{"total_count": len(jobs), "jobs": list(jobs)} for jobs in pages]
+        )
+    )
+    return path

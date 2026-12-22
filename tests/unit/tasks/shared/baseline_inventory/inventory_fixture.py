@@ -6,7 +6,8 @@ not, and `main` run
 107, the latest, failed its macOS measurement harness. Pull-request runs
 102 and 106 also run the cli unit tests, which no `main` run does. Run 105,
 left out, ran its macOS unit tests on 5 CPUs, and run 104, left out, ran
-before PP-1045 merged. Run 100 is the `runtime-pin-guard.yml` run.
+before PP-1045 merged. Run 100 is the `runtime-pin-guard.yml` run. Probe
+run 900 contends with run 106.
 
 The committed copies are these runs as `saved_run` writes them. Refresh
 them with
@@ -32,9 +33,10 @@ from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
     SavedRun,
     SavedStep,
     SavedTask,
+    saved_contending_jobs,
     saved_run,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import runner_output
+from tests.unit.tasks.shared.ci_timing.doubles import api_job, runner_output
 
 FIXTURE: Final = REPO_ROOT / "tests/unit/tasks/fixtures/baseline-inventory"
 COPIES: Final = FIXTURE / "copies"
@@ -51,6 +53,7 @@ LATER_PULL_REQUEST_RUN: Final = "106/1"
 LEFT_OUT_ON_5_CPUS: Final = "105/1"
 LEFT_OUT_BEFORE_THE_WINDOW: Final = "104/1"
 RUNTIME_PIN_GUARD_RUN: Final = "100/1"
+CONTENDING_RUN: Final = "900/1"
 
 PUSH_ONLY: Final = "github.event_name == 'push'"
 PULL_REQUEST_ONLY: Final = "github.event_name == 'pull_request'"
@@ -753,6 +756,20 @@ def save_inventory_fixture_runs(
 ) -> Path:
     for run in inventory_fixture_runs() if runs is None else runs:
         saved_run(run, root)
+    saved_contending_jobs(
+        root,
+        CONTENDING_RUN,
+        [
+            [
+                api_job(
+                    1,
+                    "Probe the runners",
+                    created_at="2026-12-14T13:00:30Z",
+                    completed_at="2026-12-14T13:05:00Z",
+                )
+            ]
+        ],
+    )
     return root
 
 

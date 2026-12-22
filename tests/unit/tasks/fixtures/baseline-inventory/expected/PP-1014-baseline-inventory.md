@@ -1,6 +1,6 @@
 # PP-1014 baseline inventory
 
-Inventory format version 1, index format version 1.
+Inventory format version 1, index format version 2.
 
 Repository: atomicinnovation/accelerator.
 
@@ -22,10 +22,10 @@ Baseline `main` run: 101/2.
 
 ### Runs left out
 
-| Run | Window rule broken |
+| Run | Reason |
 |---|---|
-| 104/1 | it ran before PP-1045 merged |
-| 105/1 | its macOS unit tests ran on 5 CPUs |
+| 104/1 | before-opening-marker |
+| 105/1 | does-not-qualify |
 
 ### The `runtime-pin-guard.yml` run
 
@@ -33,9 +33,15 @@ Baseline `main` run: 101/2.
 |---|---|---|
 | 100/1 | schedule | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |
 
+### Window
+
+The window opens with run 101/2, the first to contain PP-1045, at 2026-12-14T12:00:00Z.
+
 ### Cut-off
 
-The cut-off is 2026-12-15T00:00:00Z.
+The cut-off is 2026-12-14T14:00:00Z. The runs were listed at 2026-12-15T09:20:04Z.
+
+Listings read: all-runs-1, main-runs-1. Contending workflows: `ci-experiment.yml`.
 
 ### First improvement merge
 
@@ -43,47 +49,65 @@ No improvement merged.
 
 Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
+### Improvements checked
+
+| Number | Item | Pull request |
+|---|---|---|
+| 3 | PP-1015 | none |
+
+### Experiment, probe and harness runs
+
+| Run | Kind | Started | Ended |
+|---|---|---|---|
+| 900/1 | probe | 2026-12-14T13:00:30Z | 2026-12-14T13:05:00Z |
+
 ### Overlaps
 
-| Run | Overlapping run | Kind |
-|---|---|---|
-| 106/1 | 900 | probe |
+| Run | Overlapped by |
+|---|---|
+| 102/1 | none |
+| 103/1 | none |
+| 101/2 | none |
+| 106/1 | 900/1 (probe) |
+| 107/1 | none |
 
 ### Pull-request evidence
 
-| Run | Evidence |
-|---|---|
-| 102/1 | PR #250 merged after this run passed |
-| 104/1 | PR #248 merged before PP-1045 |
-| 106/1 | PR #253 merged after this run passed |
+| Run | Pull request | Evidence |
+|---|---|---|
+| 102/1 | #250 | PR #250 merged after this run passed |
+| 104/1 | #248 | PR #248 merged before PP-1045 |
+| 106/1 | #253 | PR #253 merged after this run passed |
 
 ### Ancestry markers
 
-| Marker | Commit |
-|---|---|
-| PP-1033 | `eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee` |
-| PP-1045 | `dddddddddddddddddddddddddddddddddddddddd` |
+| Marker | Standing | Commit | Merged at |
+|---|---|---|---|
+| PP-1033 | not merged by the cut-off, checked 2026-12-15T09:30:00Z |  |  |
+| PP-1045 | merged | `dddddddddddddddddddddddddddddddddddddddd` | 2026-12-14T08:55:00Z |
 
 ### Ancestry
 
 | Run | Recorded at | Marker | Contains it |
 |---|---|---|---|
-| 101/2 | 2026-12-15T09:40:00Z | PP-1033 | yes |
+| 101/2 | 2026-12-15T09:40:00Z | PP-1033 | no |
 | 101/2 | 2026-12-15T09:40:00Z | PP-1045 | yes |
-| 102/1 | 2026-12-15T09:40:00Z | PP-1033 | yes |
+| 102/1 | 2026-12-15T09:40:00Z | PP-1033 | no |
 | 102/1 | 2026-12-15T09:40:00Z | PP-1045 | yes |
 | 103/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
 | 103/1 | 2026-12-15T09:41:00Z | PP-1045 | yes |
-| 106/1 | 2026-12-15T09:41:00Z | PP-1033 | yes |
+| 104/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
+| 104/1 | 2026-12-15T09:41:00Z | PP-1045 | no |
+| 106/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
 | 106/1 | 2026-12-15T09:41:00Z | PP-1045 | yes |
-| 107/1 | 2026-12-15T09:42:00Z | PP-1033 | yes |
+| 107/1 | 2026-12-15T09:42:00Z | PP-1033 | no |
 | 107/1 | 2026-12-15T09:42:00Z | PP-1045 | yes |
 
 ### Contract fixes
 
 | Commit | Caused by run | Summary |
 |---|---|---|
-| `cccccccccccccccccccccccccccccccccccccccc` | 105/1 | print the CPU count before the first task |
+| `dddddddddddddddddddddddddddddddddddddddd` | 104/1 | print the CPU count before the first task |
 
 ### Contract bugs
 
@@ -94,10 +118,15 @@ Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
 
 ### API reads
 
-| At | Request | Outcome | Detail |
-|---|---|---|---|
-| 2026-12-15T09:31:00Z | `repos/atomicinnovation/accelerator/actions/runs?branch=main&per_page=100` | succeeded |  |
-| 2026-12-15T09:33:00Z | `repos/atomicinnovation/accelerator/actions/runs/99/logs` | failed | HTTP 410: the logs have expired |
+| Started | Ended | Request | Outcome | Requests | Counted by | Fetched | Detail |
+|---|---|---|---|---|---|---|---|
+| 2026-12-15T09:10:00Z | 2026-12-15T09:12:00Z | `measure:ci-run 103/1` | succeeded | 7 | copy-manifest | 103/1 | a bound: its copy's 5 saved responses and 2 lookups, between the copy times |
+| 2026-12-15T09:20:00Z | 2026-12-15T09:20:04Z | `listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-14..2026-12-15&per_page=100` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:21:00Z | 2026-12-15T09:21:40Z | `measure:ci-run 101/2` | succeeded | 31 | tool | 101/2 |  |
+| 2026-12-15T09:22:00Z | 2026-12-15T09:22:30Z | `measure:ci-run 106/1` | succeeded | 29 | rate-limit | 106/1 | the tool printed no count; rate limit used 40 before and 69 after |
+| 2026-12-15T09:23:00Z | 2026-12-15T09:23:01Z | `pull request 253` | succeeded | 1 | single-request |  |  |
+| 2026-12-15T09:24:00Z | 2026-12-15T09:24:02Z | `jobs of 900/1` | succeeded | 1 | pages |  |  |
+| 2026-12-15T09:25:00Z | 2026-12-15T09:25:03Z | `measure:ci-run 99/1` | failed | 3 | tool | 99/1 | HTTP 410: the logs have expired |
 
 ### Copy digests
 

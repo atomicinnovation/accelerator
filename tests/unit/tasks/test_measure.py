@@ -1424,6 +1424,24 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_baseline_inventory_choices_format_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "`format_version` 2",
+            "`window_opening`",
+            "`listing`",
+            "`contending_runs`",
+            "`counted_by`",
+            "`not merged`",
+            "contending-runs/<run-id>/attempt-<n>/jobs.json",
+            "(remedy: <kind>)",
+            "`choices`",
+            "`evidence`",
+            "`regenerate`",
+            "`stop`",
+        ):
+            assert required in section, required
+
     def test_comparing_ci_runs_is_documented(self):
         section = _measure_prose()
         for required in (

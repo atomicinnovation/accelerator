@@ -3,9 +3,10 @@ from collections.abc import Iterator
 from datetime import datetime
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Final, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import ValidationError, model_validator
+from pydantic import Field, ValidationError, model_validator
+from pydantic_core import ErrorDetails
 
 from tasks.shared.baseline_inventory.errors import (
     IncompleteRecordedChoicesError,
@@ -18,13 +19,66 @@ from tasks.shared.ci_timing.baseline_inventory import (
     LaneKey,
 )
 
-CHOICES_FORMAT_VERSION: Final = 1
+CHOICES_FORMAT_VERSION: Final = 2
 CHOICES_FILE_NAME: Final = "PP-1014-baseline-inventory-choices.json"
+
+type NonNegativeCount = Annotated[int, Field(ge=0)]
+type PositiveNumber = Annotated[int, Field(gt=0)]
+
+
+class TimeSpan(RecordModel):
+    started_at: datetime
+    ended_at: datetime
+
+    @model_validator(mode="after")
+    def ends_after_it_starts(self) -> Self:
+        if self.ended_at < self.started_at:
+            message = (
+                f"the span ends before it starts: {self.ended_at.isoformat()} "
+                f"precedes {self.started_at.isoformat()}"
+            )
+            raise ValueError(message)
+        return self
+
+    def meets(self, other: TimeSpan) -> bool:
+        return (
+            self.started_at <= other.ended_at
+            and other.started_at <= self.ended_at
+        )
+
+
+@unique
+class LeftOutReason(StrEnum):
+    BEFORE_OPENING_MARKER = "before-opening-marker"
+    AFTER_FIRST_IMPROVEMENT_MERGE = "after-first-improvement-merge"
+    AFTER_THE_CUT_OFF = "after-the-cut-off"
+    EXPERIMENT_BRANCH = "experiment-branch"
+    PULL_REQUEST_NAMES_AN_IMPROVEMENT = "pull-request-names-an-improvement"
+    DOES_NOT_QUALIFY = "does-not-qualify"
+    SUPERSEDED_SCHEDULED_RUN = "superseded-scheduled-run"
+
+    @property
+    def is_window_rule(self) -> bool:
+        return self not in {
+            LeftOutReason.DOES_NOT_QUALIFY,
+            LeftOutReason.SUPERSEDED_SCHEDULED_RUN,
+        }
 
 
 class LeftOutRun(RecordModel):
     run: AttemptId
-    window_rule: str
+    reason: LeftOutReason
+
+
+class WindowOpening(RecordModel):
+    opening_run: AttemptId
+    opening_marker: str
+
+
+class RunListing(RecordModel):
+    taken_at: datetime
+    files: tuple[str, ...] = Field(min_length=1)
+    contending_workflows: tuple[str, ...]
 
 
 class ImprovementMerge(RecordModel):
@@ -33,8 +87,15 @@ class ImprovementMerge(RecordModel):
     merged_at: datetime
 
 
+class Improvement(RecordModel):
+    item: str
+    number: PositiveNumber
+    pull_request: PositiveNumber | None
+
+
 class ChildrenChecked(RecordModel):
     items: tuple[str, ...]
+    improvements: tuple[Improvement, ...]
     checked_at: datetime
 
 
@@ -44,15 +105,28 @@ class ApiReadOutcome(StrEnum):
     FAILED = "failed"
 
 
+@unique
+class RequestCountSource(StrEnum):
+    TOOL = "tool"
+    PAGES = "pages"
+    SINGLE_REQUEST = "single-request"
+    RATE_LIMIT = "rate-limit"
+    COPY_MANIFEST = "copy-manifest"
+
+
 class ApiRead(RecordModel):
-    at: datetime
+    span: TimeSpan
     request: str
     outcome: ApiReadOutcome
+    requests_made: NonNegativeCount
+    counted_by: RequestCountSource
+    fetched: AttemptId | None
     detail: str | None
 
 
 class PullRequestEvidence(RecordModel):
     run: AttemptId
+    pull_request: PositiveNumber
     evidence: str
 
 
@@ -70,25 +144,36 @@ class ContractBug(RecordModel):
 
 
 @unique
-class OverlapKind(StrEnum):
+class ContendingRunKind(StrEnum):
     EXPERIMENT = "experiment"
     PROBE = "probe"
     HARNESS = "harness"
 
 
-class OverlappingRun(RecordModel):
-    run_id: int
-    kind: OverlapKind
-
-
-class Overlap(RecordModel):
+class ContendingRun(RecordModel):
     run: AttemptId
-    overlapped_by: tuple[OverlappingRun, ...]
+    kind: ContendingRunKind
+
+
+class Merged(RecordModel):
+    standing: Literal["merged"] = "merged"
+    commit: CommitSha
+    merged_at: datetime
+
+
+class NotMerged(RecordModel):
+    standing: Literal["not merged"] = "not merged"
+    checked_at: datetime
+
+
+type MarkerMerge = Annotated[
+    Merged | NotMerged, Field(discriminator="standing")
+]
 
 
 class AncestryMarker(RecordModel):
     name: str
-    commit: CommitSha
+    merge: MarkerMerge
 
 
 class MarkerContainment(RecordModel):
@@ -101,21 +186,26 @@ class RunAncestry(RecordModel):
     recorded_at: datetime
     contains: tuple[MarkerContainment, ...]
 
+    def records(self, marker: str) -> bool:
+        return any(each.marker == marker for each in self.contains)
+
 
 class RecordedChoices(RecordModel):
-    format_version: Literal[1] = CHOICES_FORMAT_VERSION
+    format_version: Literal[2] = CHOICES_FORMAT_VERSION
     repository: str
+    window_opening: WindowOpening
     the_set: tuple[AttemptId, ...]
     runs_left_out: tuple[LeftOutRun, ...]
     runtime_pin_guard_run: AttemptId
     cut_off: datetime
+    listing: RunListing
     first_improvement_merge: ImprovementMerge | None
     children_checked: ChildrenChecked
     api_reads: tuple[ApiRead, ...]
     pull_request_evidence: tuple[PullRequestEvidence, ...]
     contract_fixes: tuple[ContractFix, ...]
     contract_bugs: tuple[ContractBug, ...]
-    overlaps: tuple[Overlap, ...]
+    contending_runs: tuple[ContendingRun, ...]
     ancestry_markers: tuple[AncestryMarker, ...]
     ancestry: tuple[RunAncestry, ...]
 
@@ -123,8 +213,14 @@ class RecordedChoices(RecordModel):
     def accounts_for_every_run(self) -> Self:
         self._refuse_runs_named_twice()
         self._refuse_runs_in_no_list()
+        self._refuse_fetches_of_runs_in_no_list()
         self._refuse_runs_in_the_set_with_no_ancestry()
         self._refuse_unknown_markers()
+        self._refuse_unmerged_markers_recorded_as_contained()
+        self._refuse_set_runs_missing_a_marker()
+        self._refuse_an_unvouched_window_opening()
+        self._refuse_runs_left_out_before_an_unrecorded_marker()
+        self._refuse_contract_fixes_of_no_merged_marker()
         return self
 
     @property
@@ -137,6 +233,12 @@ class RecordedChoices(RecordModel):
             }
         )
 
+    def ancestry_of(self, run: AttemptId) -> RunAncestry | None:
+        for ancestry in self.ancestry:
+            if ancestry.run == run:
+                return ancestry
+        return None
+
     def _named_runs(self) -> Iterator[tuple[str, AttemptId]]:
         for evidence in self.pull_request_evidence:
             yield "pull_request_evidence", evidence.run
@@ -144,10 +246,16 @@ class RecordedChoices(RecordModel):
             yield "contract_fixes", fix.caused_by
         for bug in self.contract_bugs:
             yield "contract_bugs", bug.run
-        for overlap in self.overlaps:
-            yield "overlaps", overlap.run
         for ancestry in self.ancestry:
             yield "ancestry", ancestry.run
+        yield "window_opening", self.window_opening.opening_run
+
+    def _merged_markers(self) -> dict[str, Merged]:
+        return {
+            marker.name: marker.merge
+            for marker in self.ancestry_markers
+            if isinstance(marker.merge, Merged)
+        }
 
     def _refuse_runs_named_twice(self) -> None:
         named = Counter(
@@ -174,6 +282,20 @@ class RecordedChoices(RecordModel):
                     f"in one of them or correct its id"
                 )
 
+    def _refuse_fetches_of_runs_in_no_list(self) -> None:
+        for read in self.api_reads:
+            if (
+                read.outcome is ApiReadOutcome.SUCCEEDED
+                and read.fetched is not None
+                and read.fetched not in self.accounted_runs
+            ):
+                raise IncompleteRecordedChoicesError(
+                    f"api_reads fetched run {read.fetched} "
+                    f"({read.request!r}), which is not in the_set, "
+                    f"runs_left_out or runtime_pin_guard_run; record the run "
+                    f"in one of them"
+                )
+
     def _refuse_runs_in_the_set_with_no_ancestry(self) -> None:
         recorded = {ancestry.run for ancestry in self.ancestry}
         for run in self.the_set:
@@ -195,21 +317,85 @@ class RecordedChoices(RecordModel):
                         f"ancestry_markers or correct its name"
                     )
 
+    def _refuse_unmerged_markers_recorded_as_contained(self) -> None:
+        merged = self._merged_markers()
+        for ancestry in self.ancestry:
+            for containment in ancestry.contains:
+                if containment.contained and containment.marker not in merged:
+                    raise IncompleteRecordedChoicesError(
+                        f"the ancestry of run {ancestry.run} records marker "
+                        f"{containment.marker!r} as contained, but the "
+                        f"marker is not merged; record contained: false"
+                    )
+
+    def _refuse_set_runs_missing_a_marker(self) -> None:
+        for run in self.the_set:
+            ancestry = self.ancestry_of(run)
+            if ancestry is None:
+                continue
+            for marker in self.ancestry_markers:
+                if not ancestry.records(marker.name):
+                    raise IncompleteRecordedChoicesError(
+                        f"the ancestry of run {run} in the_set records no "
+                        f"containment of marker {marker.name!r}; record "
+                        f"whether its commit contains it"
+                    )
+
+    def _refuse_an_unvouched_window_opening(self) -> None:
+        marker = self.window_opening.opening_marker
+        if marker not in {each.name for each in self.ancestry_markers}:
+            raise IncompleteRecordedChoicesError(
+                f"the window is opened by marker {marker!r}, which "
+                f"ancestry_markers does not list; record the marker in "
+                f"ancestry_markers or correct its name"
+            )
+        if marker not in self._merged_markers():
+            raise IncompleteRecordedChoicesError(
+                f"the window is opened by marker {marker!r}, which is not "
+                f"merged; record the merged marker that opens the window"
+            )
+
+    def _refuse_runs_left_out_before_an_unrecorded_marker(self) -> None:
+        marker = self.window_opening.opening_marker
+        for left_out in self.runs_left_out:
+            if left_out.reason is not LeftOutReason.BEFORE_OPENING_MARKER:
+                continue
+            ancestry = self.ancestry_of(left_out.run)
+            if ancestry is None or not ancestry.records(marker):
+                raise IncompleteRecordedChoicesError(
+                    f"run {left_out.run} is left out as "
+                    f"{left_out.reason}, but its ancestry records no "
+                    f"containment of the opening marker {marker!r}; record "
+                    f"whether its commit contains it"
+                )
+
+    def _refuse_contract_fixes_of_no_merged_marker(self) -> None:
+        commits = {merge.commit for merge in self._merged_markers().values()}
+        for fix in self.contract_fixes:
+            if fix.commit not in commits:
+                raise IncompleteRecordedChoicesError(
+                    f"contract fix {fix.summary!r} names commit "
+                    f"{fix.commit}, which is no merged marker's commit; "
+                    f"record the fix's merge in ancestry_markers"
+                )
+
 
 _REMEDY = "correct the recorded choices and run the task again"
+
+
+def _problem(error: ErrorDetails) -> str:
+    location = ".".join(str(part) for part in error["loc"]) or "choices"
+    return f"  {location}: {error['msg']}"
 
 
 def parse_choices(text: str, *, source: Path) -> RecordedChoices:
     try:
         return RecordedChoices.model_validate_json(text)
     except ValidationError as error:
-        problems = ", ".join(
-            f"{'.'.join(str(part) for part in each['loc']) or 'choices'}: "
-            f"{each['msg']}"
-            for each in error.errors()
-        )
+        problems = "\n".join(_problem(each) for each in error.errors())
         raise UnreadableRecordedChoicesError(
-            f"{source} is not readable recorded choices: {problems}; {_REMEDY}"
+            f"{source} is not readable recorded choices:\n{problems}\n"
+            f"; {_REMEDY}"
         ) from error
 
 

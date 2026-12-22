@@ -1242,9 +1242,12 @@ mise run measure:baseline-inventory [-- [--copies <root>] \
 
 It reads three things. The copies root (default `.accelerator-measure/ci/`)
 is always read read-only and offline, so a run absent from it, or an
-incomplete copy, is refused rather than fetched. The recorded choices
+incomplete copy, is refused rather than fetched. Beside the run copies the
+root holds the saved evidence: each contending run's jobs pages, as
+`gh api --paginate --slurp` saved them, at
+`contending-runs/<run-id>/attempt-<n>/jobs.json`. The recorded choices
 (default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
-`format_version` 1) name the runs in the set, the runs left out, the
+`format_version` 2) name the runs in the set, the runs left out, the
 `runtime-pin-guard.yml` run and every fact the operator recorded about
 them. Git, or jj, is read for the ancestry check: a recorded containment is
 refused when both commits are in the checkout and the history contradicts
@@ -1257,15 +1260,39 @@ The recorded choices are written by hand, and
 `tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
 example. `the_set` lists the runs the inventory is built from, each as
 `<run-id>/<attempt>`; `runs_left_out` lists each run left out with the
-`window_rule` that left it out; `runtime_pin_guard_run` names the
-`runtime-pin-guard.yml` run. The rest records what the operator checked:
-the `cut_off` and `first_improvement_merge`, the `children_checked`, every
-`api_reads` request made while choosing the runs, the
-`pull_request_evidence` that each pull-request run's pull request merged,
-the `contract_fixes` and `contract_bugs` found, the `overlaps` with other
-runs, and the `ancestry` of each run against the named `ancestry_markers`.
-Each run is named once, in exactly one of `the_set`, `runs_left_out` and
-`runtime_pin_guard_run`.
+`reason` that left it out: one of the five window rules
+(`before-opening-marker`, `after-first-improvement-merge`,
+`after-the-cut-off`, `experiment-branch`,
+`pull-request-names-an-improvement`), `does-not-qualify` or
+`superseded-scheduled-run`; `runtime_pin_guard_run` names the
+`runtime-pin-guard.yml` run. `window_opening` names the run and the merged
+marker that open the window, and the window starts at that run's attempt
+time. The rest records what the operator checked: the `cut_off`; the
+`listing`, with the time it was `taken_at`, the listing `files` read and
+the `contending_workflows`; the `first_improvement_merge`; the
+`children_checked`, with each improvement's number and pull request; every
+`api_reads` request, with its `span`, its `requests_made`, how they were
+`counted_by` (`tool`, `pages`, `single-request`, `rate-limit` or
+`copy-manifest`) and the run it `fetched`; the `pull_request_evidence`
+that each pull-request run's pull request merged; the `contract_fixes` and
+`contract_bugs` found; the `contending_runs`, each an experiment, probe or
+harness run; and the `ancestry` of each run against the named
+`ancestry_markers`. A marker is `merged`, with its commit and `merged_at`,
+or `not merged`, with when that was checked, and a run never contains a
+marker that is not merged. Which contending runs overlapped each run in
+the set is derived, not recorded: a run in the set spans from its attempt
+time to its last job's completion, and a contending run from its first
+job's creation to its last job's completion, or to the set's last job
+completion while any of its jobs is unfinished. Each run is named once, in
+exactly one of `the_set`, `runs_left_out` and `runtime_pin_guard_run`, and
+every run a succeeded read fetched is named.
+
+Every refusal ends with what to do next, then `(remedy: <kind>)`, where the
+kind is one of four: `choices`, correct the recorded choices; `evidence`,
+gather what the task reads but lacks, a saved copy or evidence file or the
+repository's history; `regenerate`, run the task without `--check` and
+commit its output; `stop`, a gap no edit closes, to raise as a bug or
+report to the coordinator before recording goes on.
 
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
