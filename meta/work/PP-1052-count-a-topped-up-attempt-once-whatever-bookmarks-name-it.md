@@ -7,7 +7,7 @@ title: "Count a topped-up attempt once whatever bookmarks name it"
 date: "2026-12-21T23:39:32+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1052: Count a topped-up attempt once whatever bookmarks name it
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -158,23 +158,23 @@ live run's state". Each test that builds a bookmark state asserts it
 is present before reading the history, so that a change in jj's behaviour
 fails the test rather than emptying it.
 
-- [ ] Given a repository in which an attempt has been pushed and its
+- [x] Given a repository in which an attempt has been pushed and its
       commit then carries both an `@origin` and an `@git` bookmark of the
       same name with no local bookmark (the live run's state), when the
       history of that arm is read, then the attempt appears exactly once.
       This test fails on the current code.
-- [ ] Given a pushed attempt whose name is also bookmarked on `git` (as in
+- [x] Given a pushed attempt whose name is also bookmarked on `git` (as in
       the live run's state) and on a third remote (a second bare
       repository added as a remote, to which the attempt is also pushed),
       when the history is read, then the attempt appears exactly once.
       This test fails on the current code.
-- [ ] Given a commit carrying `ci-experiment/<slug>/candidate/2@origin`
+- [x] Given a commit carrying `ci-experiment/<slug>/candidate/2@origin`
       and also `ci-experiment/<slug>/candidate/3@git` (made with the local
       recipe's commands and no push of `candidate/3`), with no
       `candidate/3` on `origin`, when the history is read, then it holds
       `candidate/2` once and no `candidate/3`. This test fails on the
       current code.
-- [ ] Given the live run's state for the candidate arm, with attempt 1
+- [x] Given the live run's state for the candidate arm, with attempt 1
       carrying repetitions 1–5 and attempt 2 carrying repetition 6, and
       recorded workflow runs in which both attempts' gates passed, when
       `ci-experiment:runs` reports the arm, then it lists `candidate/2` on
@@ -185,19 +185,19 @@ fails the test rather than emptying it.
       and `push` tests pair that fake with a fake repository, which cannot
       show the bug. This test fails on the
       current code.
-- [ ] Given the same state as the previous criterion, when a top-up to 7
+- [x] Given the same state as the previous criterion, when a top-up to 7
       repetitions is planned for the candidate arm (dry run), then it
       plans attempt 3 carrying repetition 7 only. This test fails on the
       current code.
-- [ ] Given a commit that carries a bookmark of an attempt's name on
+- [x] Given a commit that carries a bookmark of an attempt's name on
       `git` only (made with the local recipe's commands and no push), and
       another commit whose attempt name is pushed to the third remote only,
       when the history is read, then neither attempt is in it. This guards
       behaviour the current code already has, and passes before and after
       the fix.
-- [ ] Every existing test in `tests/unit/tasks/ci_experiment/test_vcs.py`
+- [x] Every existing test in `tests/unit/tasks/ci_experiment/test_vcs.py`
       still passes unchanged.
-- [ ] A manual check against the live state: first confirm that
+- [x] A manual check against the live state: first confirm that
       `jj bookmark list --all-remotes
       'glob:ci-experiment/aa3-check-cli/*'` still shows `candidate/2
       (deleted)` with `@git` and `@origin` on `2165cfae`; then, after the
@@ -205,7 +205,11 @@ fails the test rather than emptying it.
       `candidate/2` once and reports 6 landed candidate repetitions. If
       that state no longer holds, record the check as not applicable
       rather than passed.
-- [ ] `mise run` exits 0.
+      Done at about 01:48 UTC on 2026-12-22, before the stray
+      `candidate/2@git` bookmark was erased: the state held, and
+      `candidate/2` was listed once with `candidate: 6 landed
+      repetitions`.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
