@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T01:28:36+00:00"
+last_updated: "2026-12-22T01:58:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1199,15 +1199,15 @@ operator works through these steps:
 
 #### Automated Verification
 
-- [ ] `jq -s 'all(.[]; .requests_made != null and .counted_by != null)' "$READ_LOG"`
+- [x] `jq -s 'all(.[]; .requests_made != null and .counted_by != null)' "$READ_LOG"`
       prints `true`.
-- [ ] Every `$COPIES/<id>/attempt-<n>/` apart from the four evidence
+- [x] Every `$COPIES/<id>/attempt-<n>/` apart from the four evidence
       runs has a log line with `outcome: "succeeded"` whose `fetched` is
       `<id>/<n>`.
-- [ ] Every saved listing, pull request and jobs page has a succeeded
+- [x] Every saved listing, pull request and jobs page has a succeeded
       log line whose `request` is the one `saved_evidence.py`'s table
       gives it.
-- [ ] Every saved listing slice's pages hold at most 1,000 runs:
+- [x] Every saved listing slice's pages hold at most 1,000 runs:
       `jq -s 'all(.[][]; .total_count <= 1000)' "$COPIES"/listings/*.json`
       prints `true`.
 - [ ] `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES`.
@@ -1216,11 +1216,32 @@ operator works through these steps:
 
 #### Manual Verification
 
-- [ ] `requests_in_the_last_hour` never refused a read. If it did, the
+- [x] `requests_in_the_last_hour` never refused a read. If it did, the
       read was retried later and the log shows both attempts.
 - [ ] Every attempt that step 6 requires has a copy in `$COPIES`.
 - [ ] For each scope, the slices' date ranges, read from their log
       lines, cover the dates step 3 gives with no gap.
+
+The first pass ran on 2026-12-22, from 01:40 to 01:53 UTC, with `gh`
+2.89.0. It made 62 reads, all succeeded, for 189 requests, all within
+one hour. It saved 9 listing slices, 8 pull requests, 4 contending jobs
+pages and 33 attempts of the 28 `Main` runs created in the window
+besides the four evidence runs.
+
+Step 1's condition is not met. The window holds 13 qualifying
+pull-request attempts but only 4 qualifying `main` attempts, the
+evidence runs. The other four `main` runs, `50707163701`,
+`50784307113`, `50815226194` and `50816839859`, do not qualify, and no
+`main` run was created after `2026-12-21T13:59:49Z`. So no cut-off
+was chosen, step 2 saved no pull request (no improvement other than
+[1] has one), and steps 7 and 8 wait for the set. When a fifth
+qualifying `main` run has settled, the next pass runs `reopen`, then
+fetches it and any other new attempt, saves fresh `main-runs`,
+`all-runs` and `runtime-pin-guard-runs` slices under new names, and
+saves the jobs pages of the contending runs that then meet the horizon.
+After that it fetches the scheduled run. The seal-related boxes stay
+open: no `ARCHIVE` has been chosen, so `seal` has not run and the root
+is unsealed.
 
 ---
 
@@ -3261,3 +3282,60 @@ one.
 - **Enforced at**: `~/.local/share/accelerator/pp-1014-baseline/pp-1014-baseline.sh` (outside the repository) —
   `is_attempt() { is_id "$1" && is_id "$2"; }`
 - **Pinned by**: ShellCheck 0.11.0 over the script
+
+### D33: List and fetch the whole window before choosing the cut-off
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: wait to choose the cut-off by watching runs in the
+  browser, as step 1 says, before any read.
+- **Why**: whether a `main` attempt qualifies is known only from its
+  copy. Every attempt from the window's start had settled, and every one
+  must be fetched whatever the cut-off is, so listing first and fetching
+  all of them showed whether step 1 could be met. It could not.
+- **Cost**: the `main-runs-4` and `all-runs-4` slices end on 2026-12-22.
+  A cut-off after them needs new slices, which the listing check
+  then reads in place of these.
+
+### D34: Take each pull-request run's number from its merge commit on `main`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: an ad hoc search of pull requests by branch, which
+  the script cannot log.
+- **Why**: GitHub empties a run's `pull_requests` once its pull request
+  has merged, so only `PP-1048`'s open #315 has a number in the
+  listing. The numbers #316 to #322 come from the `Merge pull request #n
+  from <branch>` commits on `main`. Each saved `pull.json` has the
+  run's branch as `head.ref`, and its saved commits hold the head of
+  every run on that branch, except four early heads of #319 that were
+  force-pushed away.
+- **Cost**: Phase 6's `refuse_unattributed_pull_request_runs`, as
+  planned, wants the number from the listing. It would refuse 7 of the
+  8 pull requests, so Phase 4's reconciliation must attribute a run by
+  its saved pull request's `head.ref`, and supersede this rule.
+
+### D35: Save no pull request of [1]
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: save every PP-1039 pull request, as "every
+  improvement that has a pull request" could be read.
+- **Why**: [1] merged through five pull requests, all before the
+  window, and no check reads them: the first improvement merge excludes
+  [1] and [2]. No other improvement has a pull request, and PP-1033 has
+  none, so step 2 saved nothing.
+- **Cost**: none.
+
+### D36: Read while the E1 experiment shared the token
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: wait for E1 to finish, as D22 asks.
+- **Why**: every count came from the tool or the page count, so no
+  count depended on the rate limit. The core rate limit read 14 used
+  before and after every listing, so it did not track these reads, and
+  a fallback count would have been unreliable.
+- **Cost**: a later read whose count falls back to the rate limit, while
+  another reader shares the token, may count that reader's requests too.
+
