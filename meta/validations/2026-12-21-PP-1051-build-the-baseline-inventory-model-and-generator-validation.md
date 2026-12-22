@@ -10,7 +10,7 @@ result: "pass"
 parent: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 target: "plan:2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator"
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T09:27:08+00:00"
+last_updated: "2026-12-22T09:32:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -20,7 +20,9 @@ schema_version: 1
 The plan was validated after `main` was merged in, bringing PP-1050's
 main-run qualification, the gate fixes and the `conclusion` parameter on
 the CI timing doubles. It was completed after a second merge of `main`
-brought PP-1053's fix for the parse5 advisory.
+brought PP-1053's fix for the parse5 advisory. A follow-up then fixed
+the two work-item criteria the validation left open: the sections off 3
+CPUs (D66) and the change-set scope.
 
 ### Implementation Status
 
@@ -44,6 +46,10 @@ brought PP-1053's fix for the parse5 advisory.
   after the merge of `main` that brought PP-1053. It passed on the first
   run: no known flaky test failed, no file was reformatted and no
   fixture drifted.
+✓ After the D66 fix and the scope amendment, the bare `mise run` exited 0
+  again on its first run, with no file reformatted and no fixture
+  drifted; the fixture regeneration `--check` still passes, with the
+  expected files unchanged
 
 ### Code Review Findings
 
@@ -72,6 +78,17 @@ brought PP-1053's fix for the parse5 advisory.
   because only fixture data changed and format 1 has never been released.
 - D65: Phase 8's change-set criterion was restated to the decided scope
   and ticked.
+- D66: the macOS sections off 3 CPUs now draw on every run of the
+  inventory, in the set or left out, not only the runs left out. An
+  unjudged `macos-latest` job of a qualifying run in the set, such as the
+  harness, that ran off 3 CPUs is listed in the section for its CPU
+  count and stays out of the 3-CPU spreads, so the work item's figures
+  criterion holds in PP-1051 itself. The committed fixture holds no such
+  run: its expected files and both format digests are unchanged.
+- The work item's change-set criterion was amended to the decided scope,
+  as D65 did for Phase 8's: it names `history.py` (D17), the CI timing
+  modules the comparison changes touched, the related work items and
+  `.accelerator/state/integrations/linear/last-sync.json`.
 - D13's note on `AWAITED_APPROVAL` was updated: since PP-1050, a `main`
   run whose release approval is waiting qualifies, so the reason can
   arise in the set.
@@ -79,11 +96,11 @@ brought PP-1053's fix for the parse5 advisory.
 #### Potential Issues:
 
 - After PP-1050, the tool's qualification checks CPU counts on judged
-  jobs only. So a qualifying `main` run could hold an unjudged
-  `macos-latest` job, such as the harness, that ran off 3 CPUs. PP-1051
-  would leave that job out of the 3-CPU spreads without listing it in a
-  section off 3 CPUs. PP-1027 adds the generator check that refuses such
-  a run, by decision recorded there, so PP-1051 leaves it alone.
+  jobs only, so a qualifying `main` run can hold an unjudged
+  `macos-latest` job, such as the harness, that ran off 3 CPUs. Resolved
+  by D66: PP-1051 lists that job in the section for its CPU count.
+  PP-1027 still adds the generator check that refuses such a run from
+  its set, by decision recorded there.
 
 ### Manual Testing Required:
 

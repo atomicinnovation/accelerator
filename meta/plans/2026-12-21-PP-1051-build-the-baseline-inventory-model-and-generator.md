@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1027", "work-item:PP-1049", "work-item:PP-1020"]
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "622faf08e70cba80d98d0c53def1177d16d21bf3"
 repository: "accelerator"
-last_updated: "2026-12-21T10:28:12+00:00"
+last_updated: "2026-12-22T09:32:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -487,6 +487,8 @@ Each run left out that holds a macOS job whose recorded CPU count is not
 In practice that is one section, `macOS on 5 CPUs`. These jobs appear in
 no 3-CPU spread, because the set holds only qualifying runs and those
 runs are not in the set.
+Superseded in part by D66: the sections now draw on every run of the
+inventory, in the set or left out.
 
 **D21 Figure formatting**
 
@@ -1886,7 +1888,7 @@ class OffThreeCpuRun:
     critical_path: RunCriticalPath
 
 def pipeline_figures(pipeline: Pipeline, runs: Sequence[CiRunRecord]) -> PipelineFigures: ...
-def off_three_cpu_sections(left_out: Sequence[CiRunRecord]) -> Mapping[int, tuple[OffThreeCpuRun, ...]]: ...
+def off_three_cpu_sections(runs: Sequence[CiRunRecord]) -> Mapping[int, tuple[OffThreeCpuRun, ...]]: ...
 def figure_text(value: Fraction) -> str: ...
 ```
 
@@ -3414,3 +3416,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: Phase 8's Success Criteria
 - **Pinned by**: `jj diff --name-only --from main@origin --to @`
+
+### D66: Give every run of the inventory a section off 3 CPUs, in the set or left out
+
+- **Decided in**: validation
+- **Status**: active; supersedes D20's reading that only runs left out
+  hold `macos-latest` jobs off 3 CPUs
+- **Alternatives**:
+  - keep building the sections from the runs left out, and rely on
+    PP-1027's check refusing a run in the set that holds such a job
+  - amend the work item's criterion to the runs left out
+- **Why**: since PP-1050 the CI timing tool checks CPU counts only on the
+  jobs it judges, so a qualifying `main` run in the set can hold an
+  unjudged `macos-latest` job, such as the measurement harness, that ran
+  off 3 CPUs. The 3-CPU stratum already leaves that job out of its
+  spreads; drawing the sections from every run lists it in the section
+  for its CPU count, so the work item's criterion holds in PP-1051
+  itself, whatever PP-1027 later refuses.
+- **Cost**: a run in the set with such a job is listed in its section
+  with all its `macos-latest` jobs and its critical path, as D48 lists a
+  run left out, so its 3-CPU jobs and path appear there as well as in the
+  3-CPU figures. The committed fixture holds no such run, so its expected
+  files and both format digests are unchanged.
+- **Enforced at**: `tasks/shared/baseline_inventory/assembly.py` —
+  `(*runs.the_set, *runs.left_out)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheAssembledInventory::test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_its_section`
+  - `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheAssembledInventory::test_an_unjudged_macos_job_of_the_set_on_5_cpus_is_in_no_3_cpu_spread`

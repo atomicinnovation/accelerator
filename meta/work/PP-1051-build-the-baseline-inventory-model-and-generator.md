@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029"]
 source: "work-item:PP-1027"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T10:15:59+00:00"
+last_updated: "2026-12-22T09:32:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -316,7 +316,7 @@ Each criterion below that names "the inventory" is shown by the new
 task's tests on committed fixture records built to exercise it, and holds
 of every inventory the task writes; PP-1027 checks the real one.
 
-- [ ] Given a lane the baseline `main` run did not run, then the
+- [x] Given a lane the baseline `main` run did not run, then the
       inventory names its lane source run, the latest `main` run in the
       set that ran it or, for a pull-request-only lane, the latest
       pull-request run in the set that ran it, and lists every test
@@ -325,14 +325,14 @@ of every inventory the task writes; PP-1027 checks the real one.
       of either kind, then the inventory says there is none. The tests
       show this on a fixture holding both kinds of lane and a
       pull-request run later than the `main` run that supplies a lane.
-- [ ] Given the set, then the baseline `main` run the inventory names is
+- [x] Given the set, then the baseline `main` run the inventory names is
       the latest `main` run in it whose `check-measure-harness` job
       succeeded, the `main` check source run is that run, and the
       pull-request check source run is the latest pull-request run in it,
       as the tests show on a set whose latest `main` run's
       `check-measure-harness` job failed and in which a retried attempt's
       start, not its run's creation, decides which run is latest.
-- [ ] Given a test the baseline runs on both ubuntu and macOS, then it is
+- [x] Given a test the baseline runs on both ubuntu and macOS, then it is
       one entry listing both OSes and carrying one reference per OS; given
       a lane on one OS only, such as `test:e2e:visualiser:docker`'s, then
       its entries list only that OS and carry one reference; every
@@ -341,29 +341,29 @@ of every inventory the task writes; PP-1027 checks the real one.
       sum of the lanes' baseline counts, every lane source run included;
       and for each leaf run on both OSes, the identities found on only one
       OS are listed.
-- [ ] Given each lane and each run in the set, then the inventory lists
+- [x] Given each lane and each run in the set, then the inventory lists
       the lane's count in that run with the run's commit, equal to the
       run's record, or the record's not-reported reason with the bug
       the recorded choices name against PP-1045.
-- [ ] Given `main.yml` at the baseline commit, then every job in it is
+- [x] Given `main.yml` at the baseline commit, then every job in it is
       listed: each job a run in the set ran with its OS, CPU count,
       Rust-cache restore and save state per run, steps and mise tasks, and
       each job no run ran marked as not run with the reason. The lanes each
       pipeline runs are listed by leaf and OS, with any difference between
       pull-request and `main` runs named, and any lane only some of a
       pipeline's runs ran listed with those runs.
-- [ ] Given each pipeline's check source run, then the inventory names
+- [x] Given each pipeline's check source run, then the inventory names
       it, and every job, step and mise task it ran is listed; and every
       check other runs in the set ran and it did not is listed with those
       runs.
-- [ ] Given the jobs listed, then each baseline check is listed once per
+- [x] Given the jobs listed, then each baseline check is listed once per
       key, its OS and either a mise task that is not a `test:*` task or a
       step's command, under the rule in "Checks", as the record names
       them; a check several jobs run appears once, with those jobs
       and the pipelines and scheduled workflows it ran in; no `test:*`
       task is listed as a check; and a check held only by a job no run ran is
       marked as not run with the reason.
-- [ ] Given the `runtime-pin-guard.yml` run the recorded choices name,
+- [x] Given the `runtime-pin-guard.yml` run the recorded choices name,
       then it is named, and every job in it is listed with its OS, steps
       and mise tasks, and its checks under the same key, marked as
       running in `runtime-pin-guard.yml`; and every job or step of the
@@ -379,7 +379,7 @@ of every inventory the task writes; PP-1027 checks the real one.
       reported is shown with its reason; and every `macos-latest` job that
       ran on other than 3 CPUs appears only in the macOS section for its
       CPU count, in no 3-CPU spread.
-- [ ] Given the new task's tests, then on a fixture of records with
+- [x] Given the new task's tests, then on a fixture of records with
       every expected figure computed by hand, the task produces those
       figures: spreads grouped by pipeline and stratum, with ubuntu jobs
       of different CPU counts in one ubuntu stratum; each run's critical
@@ -388,10 +388,10 @@ of every inventory the task writes; PP-1027 checks the real one.
       tool's convention; not-reported values kept out of spreads; and
       `macos-latest` jobs off 3 CPUs in the macOS section for their CPU
       count and in no 3-CPU spread.
-- [ ] Given each run left out for a `macos-latest` job that ran on
+- [x] Given each run left out for a `macos-latest` job that ran on
       other than 3 CPUs, then the macOS section for that CPU count gives its macOS jobs' figures, its critical path and
       its wall time, each equal to its record.
-- [ ] Given each check source run, then the index records, for every
+- [x] Given each check source run, then the index records, for every
       step it executed, the mise tasks the step is attributed to and the
       command key it produced, if any; a step is attributed to a task
       only when its recorded command invokes `mise run` with that task
@@ -403,29 +403,29 @@ of every inventory the task writes; PP-1027 checks the real one.
       runs only `test:*` tasks and one that runs a task and another
       command; and no `test:*` task, leaf or aggregate,
       is a baseline check.
-- [ ] Given `PP-1014-baseline-inventory.json`, then a program reads,
+- [x] Given `PP-1014-baseline-inventory.json`, then a program reads,
       through the shared inventory module, its format version; the
       baseline commit, the baseline `main` run, every run in the set with
       its event and commit, and the `runtime-pin-guard.yml` run; and every
       test entry's leaf, identity, OSes and references with each
       reference's run; and each lane's test entries equal the identities
       in the record of its lane source run.
-- [ ] Given `PP-1014-baseline-inventory.json`, then a program reads, for
+- [x] Given `PP-1014-baseline-inventory.json`, then a program reads, for
       each pipeline and OS, every lane that pipeline runs, with its
       baseline count and the run that count is taken from, and any lane
       only some of its runs ran; and each count equals the lane's number of
       references taken from that run.
-- [ ] Given `PP-1014-baseline-inventory.json`, then a program reads each
+- [x] Given `PP-1014-baseline-inventory.json`, then a program reads each
       lane source run other than the baseline `main` run with the lanes it
       supplies, each pipeline's check source run, and every
       baseline check's OS, mise task or step command, pipelines and
       scheduled workflows, jobs, and any not-run marker with its reason.
-- [ ] Given both files, then every run, baseline commit, lane with its
+- [x] Given both files, then every run, baseline commit, lane with its
       baseline count, lane source run, check source run and baseline
       check in the JSON file appears with the same values in the index
       document, as the new task's tests show by rendering the index from
       the same inventory.
-- [ ] Given every reference in `PP-1014-baseline-inventory.json`, then its
+- [x] Given every reference in `PP-1014-baseline-inventory.json`, then its
       text form, as the shared inventory module renders it, holds no line
       break, is unique across the inventory, and parses back through that
       module to exactly the same leaf, OS and identity; the module's tests
@@ -436,24 +436,24 @@ of every inventory the task writes; PP-1027 checks the real one.
       command line to the module's parser and gets the same reference;
       and a test fixes the text forms of a few references literally, so
       that a change to the encoding fails it.
-- [ ] Given every baseline check key in `PP-1014-baseline-inventory.json`,
+- [x] Given every baseline check key in `PP-1014-baseline-inventory.json`,
       then its text form, as the shared inventory module renders it, holds
       no line break, is unique across the inventory and parses back to
       exactly the same OS and mise task or step command; and the module's
       tests show the round trip for multi-line `run:` commands holding
       quotes, backslashes and tabs.
-- [ ] Given the new `measure:` task, then it writes
+- [x] Given the new `measure:` task, then it writes
       `PP-1014-baseline-inventory.json` through the shared inventory module
       under `tasks/shared/ci_timing/`, and that module reads the written
       file back to an inventory equal to the one written.
-- [ ] Given its inputs, then the index records a copy digest for every
+- [x] Given its inputs, then the index records a copy digest for every
       run the inventory names, in the set, left out or the
       `runtime-pin-guard.yml` run.
-- [ ] Given the recorded choices, then the index shows each fact they
+- [x] Given the recorded choices, then the index shows each fact they
       supply as they give it, as the new task's tests show on a fixture
       holding at least one of each, a failed API read and a `main` run
       without PP-1033's merge included.
-- [ ] Given the new task's tests, then they hold committed fixture
+- [x] Given the new task's tests, then they hold committed fixture
       copies, operator's choices and expected output files, and in a test
       lane that the default `mise run` task runs they regenerate both
       expected files from them offline, byte for byte, reporting
@@ -464,28 +464,38 @@ of every inventory the task writes; PP-1027 checks the real one.
       task fails with a named error when a recorded ancestry contradicts
       the git history of a commit that is present, and uses the recorded
       value for a commit that is absent.
-- [ ] Given its inputs, then the new task fails with a named error,
+- [x] Given its inputs, then the new task fails with a named error,
       shown by a fixture case for each, when a lane's count differs from
       its references or its runner's count, a lane's identities are
       marked as not reported in its lane source run's record, references are not unique, or the
       references do not sum to the baseline counts; so a successful
       regeneration shows they hold on a real inventory.
-- [ ] Given a change to PP-1020's comparison code, then PP-1020's
+- [x] Given a change to PP-1020's comparison code, then PP-1020's
       existing comparison tests pass without their assertions edited, and
       a committed fixture of records with the `measure:compare-ci` output
       captured from it before the change gives byte-equal output after
       it.
-- [ ] Given `tasks/README.md`, then it documents the new task beside "CI
+- [x] Given `tasks/README.md`, then it documents the new task beside "CI
       timing", with its inputs, that it runs offline, and that after a
       change to `tasks/shared/ci_timing/` whoever holds the copies reruns
       it to confirm the committed inventory still regenerates.
-- [ ] The change touches only the new task and its registration (in
-      `tasks/` and `mise.toml`), the shared inventory module, any change
-      to PP-1020's comparison code under `tasks/shared/ci_timing/` the
-      Assumptions allow, their tests and fixtures, `tasks/README.md`, this
-      work item and its plan and reviews; it writes no file under
-      `meta/measurements/`; the new task is absent from `check`, `default`
-      and every workflow; and `mise run` exits 0.
+- [ ] Against `main`, the change touches only: the new task and its
+      registration, `tasks/measure.py` and `mise.toml`; the inventory
+      generator under `tasks/shared/baseline_inventory/`; the shared
+      inventory module `tasks/shared/ci_timing/baseline_inventory.py`;
+      the CI timing modules the comparison changes the Assumptions allow
+      touched, `tasks/shared/ci_timing/comparison.py`, `errors.py`,
+      `reading.py` and `workflow.py`;
+      `tasks/shared/build_measurement/history.py`, changed under the
+      plan's D17; their tests and fixtures under `tests/unit/tasks/`;
+      `tasks/README.md`; this work item, its plan, research, reviews and
+      validation; the related work items edited while planning and
+      validating (PP-1014, PP-1018, PP-1020, PP-1022, PP-1024, PP-1027,
+      PP-1031, PP-1034 and PP-1049) and PP-1027's review; and
+      `.accelerator/state/integrations/linear/last-sync.json`, from
+      syncing those work items. It writes no file under
+      `meta/measurements/`; the new task is absent from `check`,
+      `default` and every workflow; and `mise run` exits 0.
 
 ## Open Questions
 
