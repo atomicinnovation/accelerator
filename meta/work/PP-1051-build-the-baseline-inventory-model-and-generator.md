@@ -74,8 +74,10 @@ as qualifying.
 Terms from the epic: a **stratum** is a group of jobs whose figures are
 compared together, and the inventory has two: ubuntu jobs, the tool's
 ubuntu stratum, which it does not split by CPU count, and macOS jobs on 3
-CPUs (macOS jobs on 5 CPUs are reported in a separate section
-that is not a stratum); the **release-lock wait** is time a job waits on
+CPUs (a `macos-latest` job that ran on other than 3 CPUs is reported in
+a macOS section off 3 CPUs, one per CPU count, that is not a stratum; the
+Intel runner class, `macos-intel`, is outside this rule and has its own
+listed section); the **release-lock wait** is time a job waits on
 the `accelerator-release` concurrency group, the release lock;
 **PP-1045's contract** is that every job prints its CPU count and every
 lane names each test it runs once, with the count its runner reports.
@@ -194,7 +196,8 @@ name them, the task derives these runs itself:
   and maximum of each job's queue and execution time and each task's
   `Finished in` time and third-party crate count, per stratum. Each pipeline
   also has a critical-path section, reported under the macOS 3-CPU heading
-  because only runs with every macOS job on 3 CPUs are in the set; it is not
+  because only runs whose every `macos-latest` job that ran did so on 3
+  CPUs are in the set; it is not
   part of any stratum's job spreads. It holds, as the tool records them: each
   run's critical path by job; and the median, minimum and maximum over the
   pipeline's runs in the set of execution along the path, runner queue,
@@ -203,9 +206,11 @@ name them, the task derives these runs itself:
   ubuntu jobs' path figures are reported in that section, while those jobs still
   count in the ubuntu stratum's per-job spreads. Each job's CPU count and
   Rust-cache restore and save state are listed per run.
-- **macOS 5-CPU section.** Each run left out for a macOS job on 5 CPUs
-  has its macOS jobs' figures, critical path and wall time given in a
-  separate macOS 5-CPU section, never mixed into a 3-CPU stratum.
+- **macOS sections off 3 CPUs.** Each run left out for a `macos-latest`
+  job that ran on other than 3 CPUs has its macOS jobs' figures, critical
+  path and wall time given in a macOS section for that CPU count, one
+  section per count, never mixed into a 3-CPU stratum. The Intel runner
+  class is outside this rule.
 - Every figure comes from the tool's records or its comparison code; none
   is transcribed by hand. A figure the tool records as not reported stays
   not reported, with its reason.
@@ -282,8 +287,8 @@ file is checked in that file.
   checked; the runs that overlapped each run in the set; the runs left out
   with their reasons; each pull-request run's evidence; the log of API
   reads; the copy digests; each lane's count in every run of the set;
-  the identities found on only one OS; the figures and the macOS 5-CPU
-  section; each value the tool records as not reported, with its reason;
+  the identities found on only one OS; the figures and the macOS
+  sections off 3 CPUs; each value the tool records as not reported, with its reason;
   each PP-1045 contract bug the recorded choices name, beside the lane
   count it explains; and each run's recorded ancestry.
 - The task refuses, with a named error, to write an inventory that breaks
@@ -371,8 +376,9 @@ of every inventory the task writes; PP-1027 checks the real one.
       runner queue and release-lock wait as separate figures, and the wall
       time to `CI passed` for pull-request runs and to the published
       prerelease for `main` runs; every value the tool records as not
-      reported is shown with its reason; and every macOS job on 5 CPUs
-      appears only in the macOS 5-CPU section, in no 3-CPU spread.
+      reported is shown with its reason; and every `macos-latest` job that
+      ran on other than 3 CPUs appears only in the macOS section for its
+      CPU count, in no 3-CPU spread.
 - [ ] Given the new task's tests, then on a fixture of records with
       every expected figure computed by hand, the task produces those
       figures: spreads grouped by pipeline and stratum, with ubuntu jobs
@@ -380,9 +386,10 @@ of every inventory the task writes; PP-1027 checks the real one.
       path by job; runner queue and release-lock wait as separate
       figures; wall times; the median of an even number of runs, by the
       tool's convention; not-reported values kept out of spreads; and
-      5-CPU macOS jobs in the 5-CPU section and in no 3-CPU spread.
-- [ ] Given each run left out for a 5-CPU macOS job, then the macOS
-      5-CPU section gives its macOS jobs' figures, its critical path and
+      `macos-latest` jobs off 3 CPUs in the macOS section for their CPU
+      count and in no 3-CPU spread.
+- [ ] Given each run left out for a `macos-latest` job that ran on
+      other than 3 CPUs, then the macOS section for that CPU count gives its macOS jobs' figures, its critical path and
       its wall time, each equal to its record.
 - [ ] Given each check source run, then the index records, for every
       step it executed, the mise tasks the step is attributed to and the
