@@ -217,7 +217,7 @@ The fix must:
   succeeds and leaves `docs-site/package-lock.json` byte-identical.
 - [x] Given the fix is applied, when `mise run docs:check` runs, then it
   exits 0.
-- [ ] Given an SVG containing a `<style>` element with class, id,
+- [x] Given an SVG containing a `<style>` element with class, id,
   attribute and descendant selectors, each matching exactly one element
   (the default `inlineStyles` inlines only selectors matched once),
   when svgo's `optimize()` runs on it with the default preset in the fix's
@@ -228,9 +228,9 @@ The fix must:
   are byte-identical. The SVG and both outputs are recorded in
   the pull request description, together with whether the docs build
   passes any SVG through svgo.
-  Open: the check is met (plan Phase 2 record); recording it in the pull
-  request description is owned by the PR step.
-- [ ] Given the site is built twice from the `main` revision the fix
+  Met: the SVG, both outputs (sha1 `c363d59c…`) and the `optimize()`
+  count (0 during the build) are recorded in the PR #328 description.
+- [x] Given the site is built twice from the `main` revision the fix
   descends from (recorded in the pull request description, and rebuilt
   after any rebase) and once from the fix, when `diff -rq` compares the
   fix's `docs-site/dist/` tree with the first `main` build, then it
@@ -242,9 +242,8 @@ The fix must:
   and Expressive Code blocks are still identical and the difference is
   traced to a named entry in the release notes of a moved package; each
   excused difference is listed in the pull request description.
-  Open: `diff -rq` printed nothing (plan Phase 1–3 records); recording the
-  baseline revision in the pull request description is owned by the PR
-  step.
+  Met: `diff -rq` printed nothing, and the baseline revision
+  (`ab1bde243c20`) is recorded in the PR #328 description.
 - [x] Given the fix is applied, when the bare `mise run` default task runs,
   then it exits 0 end-to-end.
 - [x] For the `docs:audit:check`, `docs:check` and bare `mise run`

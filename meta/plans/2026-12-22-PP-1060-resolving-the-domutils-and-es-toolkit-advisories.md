@@ -498,7 +498,7 @@ must list.
   periodic
   `npm view svgo dependencies` check. Its ID is recorded for the pull
   request description.
-- [ ] The pull request description records the baseline revision, the
+- [x] The pull request description records the baseline revision, the
   control result, the `diff -rq` result, the svgo check, the `optimize()`
   count, D1's justification for the nested override, the
   `engines.node >=20.19.0` floor of the moved packages, the publish date
