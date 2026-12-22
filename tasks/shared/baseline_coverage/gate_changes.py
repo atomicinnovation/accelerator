@@ -28,6 +28,8 @@ from tasks.shared.ci_timing.errors import (
 )
 from tasks.shared.ci_timing.record import OperatingSystem
 
+LEDGER_FILE_NAME: Final = "PP-1014-experiment-ledger.md"
+
 GATE: Final = "Gate"
 REPLACED_BY: Final = "Replaced by"
 REFERENCES_REMOVED: Final = "Baseline references removed"

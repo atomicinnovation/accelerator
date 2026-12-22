@@ -1424,6 +1424,17 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_coverage_check_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:check-coverage",
+            "--removed '<leaf>|<os>|<identity>=<commit>'",
+            "--mapping",
+            "jj git import",
+            "refs/pull/*/head",
+        ):
+            assert required in section, required
+
     def test_comparing_ci_runs_is_documented(self):
         section = _measure_prose()
         for required in (

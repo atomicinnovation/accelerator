@@ -1846,19 +1846,28 @@ run = "invoke measure.check-coverage"
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_coverage or test_mise or test_workflows or MeasureNamespaceDocs or CheckCoverageTask or test_experiment_ledger"`
+- [x] `mise run test:unit:tasks --filter "baseline_coverage or test_mise or test_workflows or MeasureNamespaceDocs or CheckCoverageTask or test_experiment_ledger"`
       passes, having failed first.
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 - [ ] `mise run` exits 0.
-- [ ] `uv run invoke --help measure.check-coverage` lists every flag.
+      (Every other dependency of `default` passes, run together in one
+      `mise run`; `docs:audit:check` fails only on the parse5 advisory
+      GHSA-wp8c-jm64-5g84, which PP-1053 resolves.)
+- [x] `uv run invoke --help measure.check-coverage` lists every flag.
 
 #### Manual Verification
 
-- [ ] With the network off, run the task over a scratch copies root and
+- [x] With the network off, run the task over a scratch copies root and
       inventory written by the scenario tests' builders with
       `--offline`; it completes and prints `API requests: 0`.
+      (Run through `mise run measure:check-coverage` over a set written by
+      `saved_sets.saved_set`; the host's network was not switched off, and
+      `API requests: 0` shows no request was made.)
 - [ ] In this jj workspace, run the README's jj fetch commands, then
       `jj log -r 'present(<a pull-request head sha>)'` shows the commit.
+      (Not run: the implementing session was barred from running raw
+      `git`, and the first command is one. `jj git root` was checked to
+      resolve to the backing repository's `.git`.)
 - [ ] Once PP-1027 has committed the real inventory, and within about
       90 days of its earliest baseline run (or from PP-1029's preserved
       copies with `--copies`), run
@@ -2664,7 +2673,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   the runs they come from, and malformed entries the ledger.
 - **Cost**: none beyond the choice.
 - **Enforced at**: `tasks/shared/baseline_coverage/coverage_document.py` — `def _place_order(place: Place) -> tuple[int, str]:`
-- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+  - `tests/unit/tasks/shared/baseline_coverage/test_coverage_document.py::test_fallen_lanes_are_listed_by_leaf_before_their_os`
 
 ### D45: The document tallies the losses beside `holds`, and the text prints them after "Coverage: lost"
 
@@ -2704,3 +2715,62 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the expected report sits apart from the test that reads it.
 - **Enforced at**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py` — `GOLDEN = REPO_ROOT / "tests/unit/tasks/fixtures/baseline-coverage"`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_report_lists_every_finding_by_section`
+
+### D48: A run that cannot be read is a finding, and the judgement goes on without it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse the whole check at the first run that cannot be
+  read
+- **Why**: a missing copy or a failed request names one run; the rest of
+  the set can still be judged, and the run is listed under "Runs not read"
+  so the check still exits 1.
+- **Cost**: what only that run would have shown is reported as missing or
+  fallen beside it.
+- **Enforced at**: `tasks/measure.py` — `unread.append(UnreadRun(run, str(error)))`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_offline_a_run_with_no_copy_is_not_read`
+
+### D49: The local history is named by `--checkout`; `--repository` stays the GitHub repository
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read `--repository` as a local path
+- **Why**: `--repository` names the GitHub repository in every other CI
+  timing task, so it keeps that meaning here.
+- **Cost**: one more flag.
+- **Enforced at**: `tasks/measure.py` — `Path(checkout) if checkout else REPO_ROOT`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTaskRefusals::test_a_baseline_commit_the_checkout_lacks_is_refused`
+
+### D50: The task's tests live in their own module beside the coverage package
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `TestCheckCoverageTask` class in
+  `tests/unit/tasks/test_measure.py`, as the plan placed it
+- **Why**: PP-1051's task tests sit beside their package in
+  `test_baseline_inventory_task.py`, and `test_measure.py` already runs to
+  over 5,000 lines; the class names keep the plan's `CheckCoverageTask`
+  filter.
+- **Cost**: the task's tests are not beside the other CI timing tasks'.
+- **Enforced at**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py` — `class TestCheckCoverageTask:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`
+
+### D51: The task's tests assemble their inventory from the saved runs with PP-1051's assembly
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - build the inventory by hand with the coverage tests' `inventory()`
+    builder, matching the saved runs' identities
+  - write the inventory's JSON as a fixture file
+- **Why**: the inventory is then what the generator would write from the
+  same copies, so the saved runs and the inventory cannot drift apart, and
+  the set read back alone covers itself.
+- **Cost**: the task's tests depend on PP-1051's assembly and its test
+  scenario's runs and recorded choices; PP-1051's `fixture_run` builder is
+  made public so a test can answer a run with no saved copy, or save one
+  without a job's log.
+- **Enforced at**:
+  - `tests/unit/tasks/shared/baseline_coverage/saved_sets.py` — `assembled = assemble(`
+  - `tests/unit/tasks/shared/baseline_inventory/saved_runs.py` — `def fixture_run(run: SavedRun) -> FixtureRun:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`

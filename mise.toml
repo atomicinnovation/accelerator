@@ -528,6 +528,15 @@ description = "Regenerate the baseline inventory of CI checks, tests and timings
 depends = ["deps:install:python"]
 run = "invoke measure.baseline-inventory"
 
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run judgement of named CI runs against the baseline
+# inventory, reading GitHub and the local history.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:check-coverage"]
+description = "Check named CI runs still cover the PP-1014 baseline inventory, applying the ledger's gate changes (network unless --offline, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.check-coverage"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.

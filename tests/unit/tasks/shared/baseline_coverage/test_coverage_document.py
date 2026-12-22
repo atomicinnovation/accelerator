@@ -1,5 +1,6 @@
 import json
 import re
+from dataclasses import replace
 
 import pytest
 from pydantic import ValidationError
@@ -12,7 +13,9 @@ from tasks.shared.baseline_coverage.coverage_document import (
 )
 from tasks.shared.baseline_coverage.coverage_report import coverage_report
 from tasks.shared.baseline_coverage.gate_changes import GateChangeLedger
-from tasks.shared.ci_timing.record import JobConclusion
+from tasks.shared.baseline_coverage.lane_counts import FallenLane
+from tasks.shared.ci_timing.baseline_inventory import Pipeline
+from tasks.shared.ci_timing.record import JobConclusion, Reported
 from tests.unit.tasks.shared.baseline_coverage.coverages import (
     SOURCES,
     coverage_with_every_accounting,
@@ -23,9 +26,13 @@ from tests.unit.tasks.shared.baseline_coverage.histories import (
     baseline_history,
 )
 from tests.unit.tasks.shared.baseline_coverage.inventories import (
+    MACOS,
     RUNTIME_PIN_GUARD,
+    TASKS,
     UBUNTU,
+    VISUALISER,
     inventory,
+    lane_key,
 )
 from tests.unit.tasks.shared.baseline_coverage.records import (
     job,
@@ -225,3 +232,25 @@ def test_a_counted_source_run_listed_apart_is_counted_once():
     assert [
         (run.run, run.only_for_the_inventory) for run in document.runs_counted
     ] == [("3000/1", False)]
+
+
+def test_fallen_lanes_are_listed_by_leaf_before_their_os():
+    def fallen_lane(leaf, os):
+        return FallenLane(
+            lane_key(leaf, os),
+            "20/1",
+            Pipeline.PULL_REQUEST,
+            Reported(value=1),
+            2,
+        )
+
+    coverage = replace(
+        coverage_with_every_accounting(),
+        fallen=(fallen_lane(VISUALISER, UBUNTU), fallen_lane(TASKS, MACOS)),
+    )
+
+    document = coverage_document(coverage, SOURCES, mapping=False)
+
+    assert [
+        (fallen.leaf, fallen.os) for fallen in document.fallen_lane_counts
+    ] == [(TASKS, MACOS), (VISUALISER, UBUNTU)]

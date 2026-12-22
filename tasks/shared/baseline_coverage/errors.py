@@ -15,3 +15,11 @@ class UnreadableHistoryError(CiTimingRefusedError):
 
 class BaselineCommitNotHeldError(CiTimingRefusedError):
     pass
+
+
+class NoRunsNamedError(CiTimingRefusedError):
+    def __init__(self) -> None:
+        super().__init__(
+            "no run is named; name at least one run with "
+            "--run <run-id>[/<attempt>]"
+        )
