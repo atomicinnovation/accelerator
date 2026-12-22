@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from tasks.shared.baseline_inventory.jobs_not_run import (
-    Venue,
     jobs_not_run,
     steps_not_run,
 )
@@ -12,6 +11,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
     CheckKey,
     NotRun,
     Pipeline,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
+    Venue,
     check_keys_of,
     workflow_step_checks,
 )
@@ -87,12 +89,12 @@ def _unrun_steps(
 
 def _holdings(sources: CheckSources) -> Iterator[_Holding]:
     for pipeline in Pipeline:
-        venue = Venue.of_pipeline(pipeline)
+        venue = PipelineVenue(pipeline=pipeline)
         yield from _ran(sources.runs_of(pipeline), venue)
         yield from _unrun_jobs(
             sources.check_sources[pipeline], sources.main_workflow, venue
         )
-    scheduled = Venue.of_scheduled_workflow(sources.scheduled_workflow)
+    scheduled = ScheduledWorkflowVenue(workflow=sources.scheduled_workflow)
     guard = sources.runtime_pin_guard
     yield from _ran((guard,), scheduled)
     yield from _unrun_jobs(guard, sources.runtime_pin_guard_workflow, scheduled)
@@ -106,15 +108,16 @@ _PIPELINE_ORDER = {
 }
 
 
-def _not_run_order(not_run: NotRun) -> tuple[int, str, str, str]:
-    return (
-        len(_PIPELINE_ORDER)
-        if not_run.pipeline is None
-        else _PIPELINE_ORDER[not_run.pipeline],
-        not_run.scheduled_workflow or "",
-        not_run.job,
-        not_run.step or "",
-    )
+def _venue_order(venue: Venue) -> tuple[int, str]:
+    match venue:
+        case PipelineVenue(pipeline=pipeline):
+            return (_PIPELINE_ORDER[pipeline], "")
+        case ScheduledWorkflowVenue(workflow=workflow):
+            return (len(_PIPELINE_ORDER), workflow)
+
+
+def _not_run_order(not_run: NotRun) -> tuple[tuple[int, str], str, str]:
+    return (_venue_order(not_run.venue), not_run.job, not_run.step or "")
 
 
 def _baseline_check(key: CheckKey, holdings: list[_Holding]) -> BaselineCheck:
@@ -129,13 +132,13 @@ def _baseline_check(key: CheckKey, holdings: list[_Holding]) -> BaselineCheck:
         pipelines=tuple(
             pipeline
             for pipeline in Pipeline
-            if Venue.of_pipeline(pipeline) in ran
+            if PipelineVenue(pipeline=pipeline) in ran
         ),
         scheduled_workflows=tuple(
             sorted(
-                venue.scheduled_workflow
+                venue.workflow
                 for venue in ran
-                if venue.scheduled_workflow is not None
+                if isinstance(venue, ScheduledWorkflowVenue)
             )
         ),
         jobs=tuple(sorted({holding.job for holding in kept})),

@@ -348,8 +348,10 @@
       ],
       "not_run": [
         {
-          "pipeline": "push to main",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
           "job": "Release",
           "step": null,
           "reason": "a job it needs did not succeed",

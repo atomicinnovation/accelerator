@@ -6,6 +6,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
     NotRun,
     NotRunReason,
     Pipeline,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
+    Venue,
 )
 from tests.unit.tasks.shared.baseline_inventory.check_runs import (
     GUARD_FILE,
@@ -25,21 +28,20 @@ from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
 
 PULL_REQUEST = Pipeline.PULL_REQUEST
 MAIN = Pipeline.MAIN
+IN_PULL_REQUEST = PipelineVenue(pipeline=PULL_REQUEST)
 
 
 def _not_run(
     job: str,
     reason: NotRunReason,
     *,
-    pipeline: Pipeline | None = PULL_REQUEST,
-    scheduled_workflow: str | None = None,
+    venue: Venue = IN_PULL_REQUEST,
     step: str | None = None,
     condition: str | None = None,
     needs: tuple[str, ...] = (),
 ) -> NotRun:
     return NotRun(
-        pipeline=pipeline,
-        scheduled_workflow=scheduled_workflow,
+        venue=venue,
         job=job,
         step=step,
         reason=reason,
@@ -132,7 +134,9 @@ def test_a_job_awaiting_approval_is_not_run_for_it(checks):
             needs=("prerelease",),
         ),
         _not_run(
-            "Approve release", NotRunReason.AWAITED_APPROVAL, pipeline=MAIN
+            "Approve release",
+            NotRunReason.AWAITED_APPROVAL,
+            venue=PipelineVenue(pipeline=MAIN),
         ),
     )
 
@@ -144,7 +148,11 @@ def test_a_job_no_run_listed_is_not_listed_although_it_has_an_if(checks):
             NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
             needs=("approve-release",),
         ),
-        _not_run("Create release", NotRunReason.NOT_LISTED, pipeline=MAIN),
+        _not_run(
+            "Create release",
+            NotRunReason.NOT_LISTED,
+            venue=PipelineVenue(pipeline=MAIN),
+        ),
     )
 
 
@@ -172,8 +180,7 @@ class TestTheScheduledWorkflow:
             _not_run(
                 "Guard vendored runtime pins",
                 NotRunReason.CONDITION_NOT_MET,
-                pipeline=None,
-                scheduled_workflow=GUARD_FILE,
+                venue=ScheduledWorkflowVenue(workflow=GUARD_FILE),
                 step="Open finding issues",
                 condition=OPEN_ISSUES_CONDITION,
             ),
@@ -184,8 +191,7 @@ class TestTheScheduledWorkflow:
             _not_run(
                 "Report",
                 NotRunReason.CONDITION_NOT_MET,
-                pipeline=None,
-                scheduled_workflow=GUARD_FILE,
+                venue=ScheduledWorkflowVenue(workflow=GUARD_FILE),
                 condition="failure()",
             ),
         )
@@ -324,7 +330,7 @@ def test_a_job_whose_needed_job_no_run_listed_needed_it(tmp_path):
     assert checks["macos|task|release:publish"].not_run[1] == _not_run(
         "Create release",
         NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
-        pipeline=MAIN,
+        venue=PipelineVenue(pipeline=MAIN),
         needs=("approve-release",),
     )
 

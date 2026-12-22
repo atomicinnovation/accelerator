@@ -1,7 +1,6 @@
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Self
 
 from tasks.shared.baseline_inventory.workflow_jobs import (
     WorkflowJobSpec,
@@ -11,7 +10,7 @@ from tasks.shared.baseline_inventory.workflow_jobs import (
 from tasks.shared.ci_timing.baseline_inventory import (
     NotRun,
     NotRunReason,
-    Pipeline,
+    Venue,
 )
 from tasks.shared.ci_timing.record import (
     AWAITING_APPROVAL,
@@ -29,37 +28,23 @@ _CANCELLED = Reported(value=JobConclusion.CANCELLED)
 _STEP_DID_NOT_RUN = NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN)
 
 
-@dataclass(frozen=True, slots=True)
-class Venue:
-    pipeline: Pipeline | None
-    scheduled_workflow: str | None
-
-    @classmethod
-    def of_pipeline(cls, pipeline: Pipeline) -> Self:
-        return cls(pipeline=pipeline, scheduled_workflow=None)
-
-    @classmethod
-    def of_scheduled_workflow(cls, workflow: str) -> Self:
-        return cls(pipeline=None, scheduled_workflow=workflow)
-
-    def not_run(
-        self,
-        job: str,
-        reason: NotRunReason,
-        *,
-        step: str | None = None,
-        condition: str | None = None,
-        needs: tuple[str, ...] = (),
-    ) -> NotRun:
-        return NotRun(
-            pipeline=self.pipeline,
-            scheduled_workflow=self.scheduled_workflow,
-            job=job,
-            step=step,
-            reason=reason,
-            condition=condition,
-            needs=needs,
-        )
+def not_run_in(
+    venue: Venue,
+    job: str,
+    reason: NotRunReason,
+    *,
+    step: str | None = None,
+    condition: str | None = None,
+    needs: tuple[str, ...] = (),
+) -> NotRun:
+    return NotRun(
+        venue=venue,
+        job=job,
+        step=step,
+        reason=reason,
+        condition=condition,
+        needs=needs,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,23 +89,29 @@ class _ListedRun:
         self, spec: WorkflowJobSpec, instance: str, listed: JobRecord | None
     ) -> NotRun:
         if listed is not None and listed.conclusion == AWAITING_APPROVAL:
-            return self.venue.not_run(instance, NotRunReason.AWAITED_APPROVAL)
+            return not_run_in(
+                self.venue, instance, NotRunReason.AWAITED_APPROVAL
+            )
         if listed is not None and listed.conclusion == _CANCELLED:
-            return self.venue.not_run(instance, NotRunReason.CANCELLED)
+            return not_run_in(self.venue, instance, NotRunReason.CANCELLED)
         if listed is None:
-            return self.venue.not_run(instance, NotRunReason.NOT_LISTED)
+            return not_run_in(self.venue, instance, NotRunReason.NOT_LISTED)
         unmet = tuple(need for need in spec.needs if not self.succeeded(need))
         if unmet and not _STATUS_FUNCTION.search(spec.condition or ""):
-            return self.venue.not_run(
-                instance, NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED, needs=unmet
+            return not_run_in(
+                self.venue,
+                instance,
+                NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
+                needs=unmet,
             )
         if spec.condition is not None:
-            return self.venue.not_run(
+            return not_run_in(
+                self.venue,
                 instance,
                 NotRunReason.CONDITION_NOT_MET,
                 condition=spec.condition,
             )
-        return self.venue.not_run(instance, NotRunReason.SKIPPED)
+        return not_run_in(self.venue, instance, NotRunReason.SKIPPED)
 
 
 def jobs_not_run(
@@ -146,14 +137,15 @@ def _unrun_step(
 ) -> UnrunStep:
     step = next(step for step in spec.steps if step.display_name == name)
     not_run = (
-        venue.not_run(
+        not_run_in(
+            venue,
             job.name,
             NotRunReason.CONDITION_NOT_MET,
             step=name,
             condition=step.condition,
         )
         if step.condition is not None
-        else venue.not_run(job.name, NotRunReason.SKIPPED, step=name)
+        else not_run_in(venue, job.name, NotRunReason.SKIPPED, step=name)
     )
     return UnrunStep(spec, job, step, not_run)
 

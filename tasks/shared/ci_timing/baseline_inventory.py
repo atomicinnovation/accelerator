@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Annotated, ClassVar, Final, Literal, Self
+from typing import Annotated, ClassVar, Final, Literal, Self, override
 
 from pydantic import (
     Field,
@@ -506,9 +506,31 @@ class NotRunReason(StrEnum):
     NOT_LISTED = "no run listed it"
 
 
+class PipelineVenue(RecordModel):
+    kind: Literal["pipeline"] = "pipeline"
+    pipeline: Pipeline
+
+    @override
+    def __str__(self) -> str:
+        return str(self.pipeline)
+
+
+class ScheduledWorkflowVenue(RecordModel):
+    kind: Literal["scheduled workflow"] = "scheduled workflow"
+    workflow: str
+
+    @override
+    def __str__(self) -> str:
+        return self.workflow
+
+
+type Venue = Annotated[
+    PipelineVenue | ScheduledWorkflowVenue, Field(discriminator="kind")
+]
+
+
 class NotRun(RecordModel):
-    pipeline: Pipeline | None
-    scheduled_workflow: str | None
+    venue: Venue
     job: str
     step: str | None
     reason: NotRunReason
@@ -732,16 +754,6 @@ def _refuse_malformed_checks(inventory: BaselineInventory) -> None:
     repeated = _repeated(check.key.text for check in inventory.checks)
     if repeated:
         raise _malformed(f"check {repeated[0]} is listed more than once")
-    for check in inventory.checks:
-        for not_run in check.not_run:
-            if (not_run.pipeline is None) == (
-                not_run.scheduled_workflow is None
-            ):
-                raise _malformed(
-                    f"check {check.key.text} was not run in job "
-                    f"{not_run.job!r}, which must name exactly one of a "
-                    f"pipeline and a scheduled workflow"
-                )
 
 
 def inventory_text(inventory: BaselineInventory) -> str:

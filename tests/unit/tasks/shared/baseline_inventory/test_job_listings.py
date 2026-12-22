@@ -13,6 +13,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     NotRun,
     NotRunReason,
     Pipeline,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
 )
 from tasks.shared.ci_timing.record import (
     NotReported,
@@ -167,8 +169,7 @@ def test_a_job_has_no_figures_for_a_run_that_listed_it_unrun(jobs):
 def test_each_job_the_check_source_did_not_run_is_listed_not_run(jobs):
     assert jobs[Pipeline.MAIN].not_run == (
         NotRun(
-            pipeline=Pipeline.MAIN,
-            scheduled_workflow=None,
+            venue=PipelineVenue(pipeline=Pipeline.MAIN),
             job="Approve release",
             step=None,
             reason=NotRunReason.AWAITED_APPROVAL,
@@ -176,8 +177,7 @@ def test_each_job_the_check_source_did_not_run_is_listed_not_run(jobs):
             needs=(),
         ),
         NotRun(
-            pipeline=Pipeline.MAIN,
-            scheduled_workflow=None,
+            venue=PipelineVenue(pipeline=Pipeline.MAIN),
             job="Create release",
             step=None,
             reason=NotRunReason.NOT_LISTED,
@@ -251,8 +251,7 @@ class TestTheScheduledWorkflow:
     ):
         assert guard.not_run == (
             NotRun(
-                pipeline=None,
-                scheduled_workflow=GUARD_FILE,
+                venue=ScheduledWorkflowVenue(workflow=GUARD_FILE),
                 job="Report",
                 step=None,
                 reason=NotRunReason.CONDITION_NOT_MET,
@@ -260,8 +259,7 @@ class TestTheScheduledWorkflow:
                 needs=(),
             ),
             NotRun(
-                pipeline=None,
-                scheduled_workflow=GUARD_FILE,
+                venue=ScheduledWorkflowVenue(workflow=GUARD_FILE),
                 job="Guard vendored runtime pins",
                 step="Open finding issues",
                 reason=NotRunReason.CONDITION_NOT_MET,

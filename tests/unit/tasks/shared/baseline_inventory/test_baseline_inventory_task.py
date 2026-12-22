@@ -44,6 +44,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     NotRun,
     NotRunReason,
     Pipeline,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
     read_inventory,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
@@ -297,9 +299,8 @@ class TestRegeneration:
             NoSavedCopyError, tmp_path / "out", copies=tmp_path / "preserved"
         )
 
-        assert (
-            f"preserve the copy under {tmp_path / 'preserved'} again"
-            in str(refusal.message)
+        assert f"preserve the copy under {tmp_path / 'preserved'} again" in str(
+            refusal.message
         )
 
     def test_its_flags_are_parsed(self):
@@ -681,8 +682,7 @@ class TestTheFixturesDerivedFacts:
     def test_approve_release_and_release_did_not_run(self, inventory):
         assert _check(inventory, "ubuntu|step|echo%20approved").not_run == (
             NotRun(
-                pipeline=Pipeline.PULL_REQUEST,
-                scheduled_workflow=None,
+                venue=PipelineVenue(pipeline=Pipeline.PULL_REQUEST),
                 job="Approve release",
                 step=None,
                 reason=NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
@@ -690,8 +690,7 @@ class TestTheFixturesDerivedFacts:
                 needs=("prerelease",),
             ),
             NotRun(
-                pipeline=Pipeline.MAIN,
-                scheduled_workflow=None,
+                venue=PipelineVenue(pipeline=Pipeline.MAIN),
                 job="Approve release",
                 step=None,
                 reason=NotRunReason.CONDITION_NOT_MET,
@@ -701,8 +700,7 @@ class TestTheFixturesDerivedFacts:
         )
         assert _check(inventory, "macos|task|release:publish").not_run == tuple(
             NotRun(
-                pipeline=pipeline,
-                scheduled_workflow=None,
+                venue=PipelineVenue(pipeline=pipeline),
                 job="Create release",
                 step=None,
                 reason=NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
@@ -715,8 +713,7 @@ class TestTheFixturesDerivedFacts:
     def test_the_scheduled_runs_skipped_step_did_not_run(self, inventory):
         assert _check(inventory, "ubuntu|task|vendor:open-issues").not_run == (
             NotRun(
-                pipeline=None,
-                scheduled_workflow=GUARD_FILE,
+                venue=ScheduledWorkflowVenue(workflow=GUARD_FILE),
                 job="Guard vendored runtime pins",
                 step="Open finding issues",
                 reason=NotRunReason.CONDITION_NOT_MET,

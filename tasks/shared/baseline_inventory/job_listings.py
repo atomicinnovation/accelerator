@@ -3,7 +3,6 @@ from dataclasses import dataclass
 
 from tasks.shared.baseline_inventory.checks import CheckSources
 from tasks.shared.baseline_inventory.jobs_not_run import (
-    Venue,
     jobs_not_run,
     steps_not_run,
 )
@@ -12,6 +11,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     CheckKey,
     NotRun,
     Pipeline,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
     StepAttribution,
     attempt_id_of,
     check_keys_of,
@@ -115,7 +116,7 @@ def _checks_from_other_runs(
 
 def _pipeline_jobs(sources: CheckSources, pipeline: Pipeline) -> PipelineJobs:
     check_source, *others = sources.runs_of(pipeline)
-    venue = Venue.of_pipeline(pipeline)
+    venue = PipelineVenue(pipeline=pipeline)
     return PipelineJobs(
         listings=_listings(check_source, sources.runs_of(pipeline)),
         not_run=tuple(
@@ -137,7 +138,7 @@ def pipeline_jobs(sources: CheckSources) -> Mapping[Pipeline, PipelineJobs]:
 def scheduled_workflow_jobs(sources: CheckSources) -> ScheduledWorkflowJobs:
     guard = sources.runtime_pin_guard
     workflow = sources.runtime_pin_guard_workflow
-    venue = Venue.of_scheduled_workflow(sources.scheduled_workflow)
+    venue = ScheduledWorkflowVenue(workflow=sources.scheduled_workflow)
     return ScheduledWorkflowJobs(
         workflow=sources.scheduled_workflow,
         listings=_listings(guard, (guard,)),

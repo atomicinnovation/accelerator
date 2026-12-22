@@ -35,6 +35,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     NotRun,
     NotRunReason,
     Pipeline,
+    PipelineVenue,
     StepCommandCheck,
     escaped_field,
 )
@@ -367,8 +368,7 @@ class TestTheAssembledInventory:
 
         assert approval.not_run == (
             NotRun(
-                pipeline=Pipeline.PULL_REQUEST,
-                scheduled_workflow=None,
+                venue=PipelineVenue(pipeline=Pipeline.PULL_REQUEST),
                 job="Approve release",
                 step=None,
                 reason=NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
@@ -376,8 +376,7 @@ class TestTheAssembledInventory:
                 needs=("prerelease",),
             ),
             NotRun(
-                pipeline=Pipeline.MAIN,
-                scheduled_workflow=None,
+                venue=PipelineVenue(pipeline=Pipeline.MAIN),
                 job="Approve release",
                 step=None,
                 reason=NotRunReason.CONDITION_NOT_MET,

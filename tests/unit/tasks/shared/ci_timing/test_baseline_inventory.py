@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -21,6 +22,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     Pipeline,
     PipelineInventory,
     PipelineLane,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
     SourcedReference,
     StepCommandCheck,
     TestReference,
@@ -872,8 +875,7 @@ def example_inventory() -> BaselineInventory:
                 jobs=("Release",),
                 not_run=(
                     NotRun(
-                        pipeline=Pipeline.MAIN,
-                        scheduled_workflow=None,
+                        venue=PipelineVenue(pipeline=Pipeline.MAIN),
                         job="Release",
                         step=None,
                         reason=NotRunReason.NEEDED_JOB_DID_NOT_SUCCEED,
@@ -1164,23 +1166,57 @@ class TestTheInventorysInvariants:
             UnreadableBaselineInventoryError,
         )
 
-    @pytest.mark.parametrize(
-        ("pipeline", "scheduled_workflow"),
-        [
-            (Pipeline.MAIN, "runtime-pin-guard.yml"),
-            (None, None),
-        ],
-        ids=["both", "neither"],
-    )
-    def test_a_not_run_naming_both_or_neither_place_is_refused(
-        self, pipeline, scheduled_workflow
-    ):
-        _refused(
-            _with_not_run(
-                pipeline=pipeline, scheduled_workflow=scheduled_workflow
-            ),
-            UnreadableBaselineInventoryError,
+    def test_a_not_run_names_its_venue_by_kind(self):
+        document = json.loads(inventory_text(example_inventory()))
+
+        assert document["checks"][3]["not_run"][0]["venue"] == {
+            "kind": "pipeline",
+            "pipeline": "push to main",
+        }
+
+    def test_a_not_run_in_a_scheduled_workflow_reads_back(self):
+        in_the_guard = _with_not_run(
+            venue=ScheduledWorkflowVenue(workflow="runtime-pin-guard.yml")
         )
+
+        assert (
+            parse_inventory(inventory_text(in_the_guard), source=EXAMPLE)
+            == in_the_guard
+        )
+
+    @pytest.mark.parametrize(
+        "venue",
+        [
+            {
+                "kind": "pipeline",
+                "pipeline": "push to main",
+                "workflow": "runtime-pin-guard.yml",
+            },
+            {"kind": "scheduled workflow", "pipeline": "push to main"},
+            {"pipeline": "push to main"},
+            {},
+        ],
+        ids=["both", "the other kind's field", "no kind", "neither"],
+    )
+    def test_a_not_run_venue_of_no_single_kind_is_unreadable(self, venue):
+        document = json.loads(inventory_text(example_inventory()))
+        document["checks"][3]["not_run"][0]["venue"] = venue
+
+        with pytest.raises(UnreadableBaselineInventoryError, match="venue"):
+            parse_inventory(json.dumps(document), source=EXAMPLE)
+
+    @pytest.mark.parametrize(
+        ("venue", "text"),
+        [
+            (PipelineVenue(pipeline=Pipeline.MAIN), "push to main"),
+            (
+                ScheduledWorkflowVenue(workflow="runtime-pin-guard.yml"),
+                "runtime-pin-guard.yml",
+            ),
+        ],
+    )
+    def test_a_venue_reads_as_its_pipeline_or_workflow(self, venue, text):
+        assert str(venue) == text
 
     def test_a_missing_pipeline_is_refused(self):
         example = example_inventory()

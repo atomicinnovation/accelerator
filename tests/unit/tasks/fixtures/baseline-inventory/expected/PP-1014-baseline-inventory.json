@@ -591,8 +591,10 @@
       ],
       "not_run": [
         {
-          "pipeline": "pull request",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
           "job": "Create prerelease",
           "step": null,
           "reason": "its if: condition was not met",
@@ -616,8 +618,10 @@
       ],
       "not_run": [
         {
-          "pipeline": "pull request",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
           "job": "Create release",
           "step": null,
           "reason": "a job it needs did not succeed",
@@ -627,8 +631,10 @@
           ]
         },
         {
-          "pipeline": "push to main",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
           "job": "Create release",
           "step": null,
           "reason": "a job it needs did not succeed",
@@ -691,8 +697,10 @@
       ],
       "not_run": [
         {
-          "pipeline": "pull request",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
           "job": "Approve release",
           "step": null,
           "reason": "a job it needs did not succeed",
@@ -702,8 +710,10 @@
           ]
         },
         {
-          "pipeline": "push to main",
-          "scheduled_workflow": null,
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
           "job": "Approve release",
           "step": null,
           "reason": "its if: condition was not met",
@@ -888,8 +898,10 @@
       ],
       "not_run": [
         {
-          "pipeline": null,
-          "scheduled_workflow": "runtime-pin-guard.yml",
+          "venue": {
+            "kind": "scheduled workflow",
+            "workflow": "runtime-pin-guard.yml"
+          },
           "job": "Guard vendored runtime pins",
           "step": "Open finding issues",
           "reason": "its if: condition was not met",
@@ -913,8 +925,10 @@
       ],
       "not_run": [
         {
-          "pipeline": null,
-          "scheduled_workflow": "runtime-pin-guard.yml",
+          "venue": {
+            "kind": "scheduled workflow",
+            "workflow": "runtime-pin-guard.yml"
+          },
           "job": "Report",
           "step": null,
           "reason": "its if: condition was not met",

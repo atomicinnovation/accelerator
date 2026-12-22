@@ -620,11 +620,10 @@ def _pipeline_jobs(
 
 
 def _not_run_text(not_run: NotRun) -> str:
-    venue = not_run.pipeline or not_run.scheduled_workflow
     where = _cell(not_run.job)
     if not_run.step is not None:
         where = f"{where}, step {_cell(not_run.step)}"
-    text = f"{venue}: {where}, {not_run.reason}"
+    text = f"{not_run.venue}: {where}, {not_run.reason}"
     if not_run.condition is not None:
         text = f"{text} ({_code(not_run.condition)})"
     if not_run.needs:
