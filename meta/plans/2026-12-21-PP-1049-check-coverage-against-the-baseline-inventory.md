@@ -2824,3 +2824,84 @@ append-only; a changed decision is a new entry that supersedes the old.
   refusal before any run is read.
 - **Enforced at**: `tasks/measure.py` — `RunReference.parse(run),`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_check_coverage_task.py::TestCheckCoverageTask::test_a_run_that_does_not_parse_is_not_read`
+
+### D55: A run attempt named more than once is refused
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: drop repeated records by attempt and judge each once
+- **Why**: `measure:compare-ci` refuses a repeated run attempt; judging
+  one twice doubled the fallen lane counts and the losses in the
+  versioned document while the exit status stayed right.
+- **Cost**: the refusal comes after the runs are read, so a repeated
+  `--run` may still make requests.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage.py` — `_refuse_repeated_attempts(records)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage.py::test_a_run_attempt_given_twice_is_refused_naming_it`
+
+### D56: Ledger items are trimmed, and text after an entry's fields is its own problem
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: end the field at the blank line and ignore the text
+- **Why**: a trailing space made a valid item malformed, and prose after
+  the last field was reported as that field's last item continuing, so
+  the message named the wrong item and cause and dropped a valid item.
+  Reporting the text keeps a stray item from being silently ignored.
+- **Cost**: a rationale written after the fields makes the entry
+  malformed; it belongs above the first field.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `entry.fields and after_blank and _is_unindented(line)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_text_after_an_entrys_fields_is_reported_as_outside_them`
+  - `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_an_item_with_trailing_spaces_applies_as_written_without_them`
+
+### D57: A rejected named commit's reason names the commit and its remedy
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: keep the diagnoses and leave remedies to the README
+- **Why**: the reason also appears under Missing references, where
+  "not reachable" did not say it was about the commit; every refusal
+  names its remedy, and the README says "contains", not "reachable".
+- **Cost**: longer reason lines in the report.
+- **Enforced at**: `tasks/shared/baseline_coverage/named_commits.py` — `_why_rejected`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_named_commit_judgement.py`
+
+### D58: The verdict is the report's last line, after the mapping
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: keep the verdict before the mapping
+- **Why**: with `--mapping` the verdict sat mid-output; the last line is
+  where an operator looks for it.
+- **Cost**: none beyond the golden fixture.
+- **Enforced at**: `tasks/shared/baseline_coverage/coverage_report.py` — `yield _verdict(document.holds, document.losses)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_coverage_report.py::test_the_mapping_comes_before_the_verdict_and_shows_every_accounting`
+
+### D59: What an unreported reading could hide is decided by its typed subject
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: keep matching the subject's display text
+- **Why**: three modules compared copies of the text `observations.py`
+  built for display, so rewording it would have silently changed which
+  losses are explained. The subjects are now value types, and
+  `ReadingNotReported` answers whether it could hide a lane, a reference
+  or a check.
+- **Cost**: none; the report and document text are unchanged.
+- **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `could_hide_lane`, `could_hide_reference_in`, `could_hide_check`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_each_reading_subject_is_described_in_the_report_s_words`
+  - `tests/unit/tasks/shared/baseline_coverage/test_checks.py::test_a_missing_check_names_no_reading_of_lanes`
+
+### D60: A pipeline run is still a `main.yml` run
+
+- **Decided in**: PR #327 review
+- **Status**: active
+- **Alternatives**: make the pipeline workflows data, named by the
+  inventory or a gate change
+- **Why**: the rule fails safe, and widening it changes what counts as a
+  pipeline run; PP-1058 takes it on before an experiment moves pipeline
+  jobs into another workflow.
+- **Cost**: until PP-1058, such an experiment cannot keep coverage.
+- **Enforced at**: `tasks/shared/baseline_coverage/runs.py` — `record.workflow_path == PIPELINE_WORKFLOW`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_runs.py`
