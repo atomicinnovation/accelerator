@@ -42,6 +42,7 @@ class SavedTask:
     name: str
     output: Sequence[str] = ()
     finished: bool = True
+    seconds: str = "1.00"
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,7 @@ class SavedJob:
     created_at: str | None = None
     started_at: str | None = None
     holders: Sequence[SavedHolder] = ()
+    step_seconds: int = _STEP_SECONDS
 
 
 @dataclass(frozen=True)
@@ -130,8 +132,8 @@ def _started_at(run: SavedRun, job: SavedJob) -> datetime:
     return _instant(job.started_at) if job.started_at else _created_at(run, job)
 
 
-def _step_start(started_at: datetime, position: int) -> datetime:
-    return started_at + timedelta(seconds=position * _STEP_SECONDS)
+def _step_start(job: SavedJob, started_at: datetime, position: int) -> datetime:
+    return started_at + timedelta(seconds=position * job.step_seconds)
 
 
 def _task_lines(task: SavedTask) -> list[str]:
@@ -139,7 +141,7 @@ def _task_lines(task: SavedTask) -> list[str]:
     return [
         f"{prefix} $ invoke {task.name}",
         *(f"{prefix} {line}" for line in task.output),
-        *([f"{prefix} Finished in 1.00s"] if task.finished else []),
+        *([f"{prefix} Finished in {task.seconds}s"] if task.finished else []),
     ]
 
 
@@ -169,24 +171,24 @@ def _job_log(run: SavedRun, job: SavedJob, *, first: bool) -> str:
         lines.append(f"{stamp} logical CPUs (psutil): {job.cpus}")
     for position, step in enumerate(job.steps):
         if step.ran:
-            at = _log_stamp(_step_start(started_at, position))
+            at = _log_stamp(_step_start(job, started_at, position))
             lines += [f"{at} {line}" for line in _step_lines(step)]
     return "".join(f"{line}\n" for line in lines)
 
 
-def _api_steps(started_at: datetime, steps: Sequence[SavedStep]) -> list[dict]:
+def _api_steps(started_at: datetime, job: SavedJob) -> list[dict]:
     return [
         api_step(
             position + 1,
             step.name,
-            _api_stamp(_step_start(started_at, position)),
+            _api_stamp(_step_start(job, started_at, position)),
             _api_stamp(
-                _step_start(started_at, position)
-                + timedelta(seconds=_STEP_SECONDS - 1)
+                _step_start(job, started_at, position)
+                + timedelta(seconds=job.step_seconds - 1)
             ),
             conclusion="success" if step.ran else "skipped",
         )
-        for position, step in enumerate(steps)
+        for position, step in enumerate(job.steps)
     ]
 
 
@@ -221,9 +223,9 @@ def _api_job(run: SavedRun, job: SavedJob) -> dict:
         conclusion=job.conclusion or "success",
         created_at=_api_stamp(created_at),
         started_at=_api_stamp(started_at),
-        completed_at=_api_stamp(_step_start(started_at, len(job.steps))),
+        completed_at=_api_stamp(_step_start(job, started_at, len(job.steps))),
         labels=job.labels,
-        steps=_api_steps(started_at, job.steps),
+        steps=_api_steps(started_at, job),
     )
 
 

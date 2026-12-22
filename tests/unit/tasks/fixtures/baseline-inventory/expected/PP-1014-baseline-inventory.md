@@ -1,0 +1,684 @@
+# PP-1014 baseline inventory
+
+Inventory format version 1, index format version 1.
+
+Repository: atomicinnovation/accelerator.
+
+## Runs
+
+Baseline commit: `1111111111111111111111111111111111111111`.
+
+Baseline `main` run: 101/2.
+
+### Runs in the set
+
+| Run | Pipeline | Commit | Attempt time |
+|---|---|---|---|
+| 102/1 | pull request | `2222222222222222222222222222222222222222` | 2026-12-14T09:30:00Z |
+| 103/1 | push to main | `3333333333333333333333333333333333333333` | 2026-12-14T10:00:00Z |
+| 101/2 | push to main | `1111111111111111111111111111111111111111` | 2026-12-14T12:00:00Z |
+| 106/1 | pull request | `6666666666666666666666666666666666666666` | 2026-12-14T13:00:00Z |
+| 107/1 | push to main | `7777777777777777777777777777777777777777` | 2026-12-14T14:00:00Z |
+
+### Runs left out
+
+| Run | Window rule broken |
+|---|---|
+| 104/1 | it ran before PP-1045 merged |
+| 105/1 | its macOS unit tests ran on 5 CPUs |
+
+### The `runtime-pin-guard.yml` run
+
+| Run | Event | Commit |
+|---|---|---|
+| 100/1 | schedule | `bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb` |
+
+### Cut-off
+
+The cut-off is 2026-12-15T00:00:00Z.
+
+### First improvement merge
+
+No improvement merged.
+
+Children checked at 2026-12-15T09:30:00Z: PP-1015, PP-1029.
+
+### Overlaps
+
+| Run | Overlapping run | Kind |
+|---|---|---|
+| 106/1 | 900 | probe |
+
+### Pull-request evidence
+
+| Run | Evidence |
+|---|---|
+| 102/1 | PR #250 merged after this run passed |
+| 104/1 | PR #248 merged before PP-1045 |
+| 106/1 | PR #253 merged after this run passed |
+
+### Ancestry markers
+
+| Marker | Commit |
+|---|---|
+| PP-1033 | `eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee` |
+| PP-1045 | `dddddddddddddddddddddddddddddddddddddddd` |
+
+### Ancestry
+
+| Run | Recorded at | Marker | Contains it |
+|---|---|---|---|
+| 101/2 | 2026-12-15T09:40:00Z | PP-1033 | yes |
+| 101/2 | 2026-12-15T09:40:00Z | PP-1045 | yes |
+| 102/1 | 2026-12-15T09:40:00Z | PP-1033 | yes |
+| 102/1 | 2026-12-15T09:40:00Z | PP-1045 | yes |
+| 103/1 | 2026-12-15T09:41:00Z | PP-1033 | no |
+| 103/1 | 2026-12-15T09:41:00Z | PP-1045 | yes |
+| 106/1 | 2026-12-15T09:41:00Z | PP-1033 | yes |
+| 106/1 | 2026-12-15T09:41:00Z | PP-1045 | yes |
+| 107/1 | 2026-12-15T09:42:00Z | PP-1033 | yes |
+| 107/1 | 2026-12-15T09:42:00Z | PP-1045 | yes |
+
+### Contract fixes
+
+| Commit | Caused by run | Summary |
+|---|---|---|
+| `cccccccccccccccccccccccccccccccccccccccc` | 105/1 | print the CPU count before the first task |
+
+### Contract bugs
+
+| Bug | Run | Leaf | OS | Summary |
+|---|---|---|---|---|
+| PP-1062 | 102/1 | `test:unit:tasks` | macos | pytest printed no summary line |
+| PP-1061 | 107/1 | `test:unit:tasks` | ubuntu | a passing test's line is missing from the verbose output |
+
+### API reads
+
+| At | Request | Outcome | Detail |
+|---|---|---|---|
+| 2026-12-15T09:31:00Z | `repos/atomicinnovation/accelerator/actions/runs?branch=main&per_page=100` | succeeded |  |
+| 2026-12-15T09:33:00Z | `repos/atomicinnovation/accelerator/actions/runs/99/logs` | failed | HTTP 410: the logs have expired |
+
+### Copy digests
+
+| Run | Copy digest |
+|---|---|
+| 102/1 | `sha256:16e7d11770559907bad290b528c1114c59d6e389d07b7bfe8e2e1ae47048215d` |
+| 103/1 | `sha256:3c61c5fcb6516b679436e82ca4992f6731af82c5e8293bc6770e40ca02626a97` |
+| 101/2 | `sha256:6d57570fed08dc6d859087d5d971396732be5f3dae56c68ecd024f20afc522dd` |
+| 106/1 | `sha256:66a58eaa68b2d26c3eb5fea1cc06d9febe1e98d0dbb8f1820307813a4ced84c3` |
+| 107/1 | `sha256:47ee72b039a3004c0848e1ec4385f5480c338159fc62ea36991b2443d05f47a8` |
+| 104/1 | `sha256:c4cffebd6eae5d17c3eda088334dfaf15627eaa11c873b80372077c37e5202aa` |
+| 105/1 | `sha256:515d682837451748f439a2188524024b1b7fe07051782e9e4de80c77f7bc3a9b` |
+| 100/1 | `sha256:0a592277af1663bdf55019b653a3573bf542e2441c5a9fa1d5c39a22db7e8c24` |
+
+## Lanes
+
+### Lanes run by pull request
+
+| Leaf | OS | Baseline count | Lane source run | Ran only in |
+|---|---|---|---|---|
+| `test:e2e:visualiser:docker` | ubuntu | 3 | 103/1 | every run |
+| `test:unit:cli` | ubuntu | 3 | 106/1 | every run |
+| `test:unit:frontend` | ubuntu | 2 | 101/2 | every run |
+| `test:unit:tasks` | ubuntu | 3 | 101/2 | every run |
+| `test:unit:tasks` | macos | 4 | 101/2 | every run |
+
+### Lanes run by push to main
+
+| Leaf | OS | Baseline count | Lane source run | Ran only in |
+|---|---|---|---|---|
+| `test:e2e:visualiser:docker` | ubuntu | 3 | 103/1 | 103/1 |
+| `test:integration:measure` | ubuntu | 1 | 101/2 | every run |
+| `test:integration:measure` | macos | 1 | 101/2 | 103/1, 101/2 |
+| `test:unit:frontend` | ubuntu | 2 | 101/2 | every run |
+| `test:unit:tasks` | ubuntu | 3 | 101/2 | every run |
+| `test:unit:tasks` | macos | 4 | 101/2 | every run |
+
+### Lanes only one pipeline runs
+
+| Leaf | OS | Pipeline |
+|---|---|---|
+| `test:unit:cli` | ubuntu | pull request |
+| `test:integration:measure` | ubuntu | push to main |
+| `test:integration:measure` | macos | push to main |
+
+### Lane source runs
+
+The baseline `main` run, 101/2, is the lane source run of every other lane.
+
+| Lane source run | Leaf | OS |
+|---|---|---|
+| 103/1 | `test:e2e:visualiser:docker` | ubuntu |
+| 106/1 | `test:unit:cli` | ubuntu |
+
+### Tests per lane
+
+| Leaf | OS | Tests |
+|---|---|---|
+| `test:e2e:visualiser:docker` | ubuntu | 3 |
+| `test:integration:measure` | ubuntu | 1 |
+| `test:integration:measure` | macos | 1 |
+| `test:unit:cli` | ubuntu | 3 |
+| `test:unit:frontend` | ubuntu | 2 |
+| `test:unit:tasks` | ubuntu | 3 |
+| `test:unit:tasks` | macos | 4 |
+
+### Lane counts per run
+
+| Run | Commit | Leaf | OS | Leg | Count | Runner count | Identity count | Contract bugs |
+|---|---|---|---|---|---|---|---|---|
+| 102/1 | `2222222222222222222222222222222222222222` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
+| 102/1 | `2222222222222222222222222222222222222222` | `test:unit:cli` | ubuntu | Check cli | 3 | 3 | 3 |  |
+| 102/1 | `2222222222222222222222222222222222222222` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 102/1 | `2222222222222222222222222222222222222222` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 102/1 | `2222222222222222222222222222222222222222` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 102/1 | `2222222222222222222222222222222222222222` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | not reported (the lane's runner printed no summary of the tests run) | 4 | PP-1062 |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 103/1 | `3333333333333333333333333333333333333333` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:integration:measure` | macos | Check measurement harness (macos-latest) | 1 | 1 | 1 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 101/2 | `1111111111111111111111111111111111111111` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:e2e:visualiser:docker` | ubuntu | Test visualiser in Docker | 3 | 3 | 3 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:unit:cli` | ubuntu | Check cli | 3 | 3 | 3 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | 3 |  |
+| 106/1 | `6666666666666666666666666666666666666666` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
+| 107/1 | `7777777777777777777777777777777777777777` | `test:integration:measure` | ubuntu | Check measurement harness (ubuntu-latest) | 1 | 1 | 1 |  |
+| 107/1 | `7777777777777777777777777777777777777777` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-latest) | 2 | 2 | 2 |  |
+| 107/1 | `7777777777777777777777777777777777777777` | `test:unit:frontend` | ubuntu | Test frontend (ubuntu-24.04-arm) | 2 | 2 | 2 |  |
+| 107/1 | `7777777777777777777777777777777777777777` | `test:unit:tasks` | ubuntu | Run unit tests (ubuntu-latest) | 3 | 3 | not reported (the tests the lane's runner names disagree with its summary) | PP-1061 |
+| 107/1 | `7777777777777777777777777777777777777777` | `test:unit:tasks` | macos | Run unit tests (macos-latest) | 4 | 4 | 4 |  |
+
+### Identities found on one OS only
+
+| Leaf | OS | Test |
+|---|---|---|
+| `test:unit:tasks` | macos | `test_lane.py::test_a_macos_only_test` |
+
+### Identities found in only some legs
+
+None.
+
+## Jobs and checks
+
+### Jobs and checks of pull request
+
+Check source run of pull request: 106/1.
+
+#### Jobs of pull request
+
+| Job | OS | Run | CPU count | Rust cache |
+|---|---|---|---|---|
+| Check cli | ubuntu | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check cli | ubuntu | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 102/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 106/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Test frontend (ubuntu-latest) | ubuntu | 102/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-latest) | ubuntu | 106/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 102/1 | 4 | `v0-rust-frontend-Linux-arm64-102` restored from `v0-rust-frontend-Linux-arm64-102` (full match); not saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 106/1 | 2 | `v0-rust-frontend-Linux-arm64-106` not restored; saved |
+| Test visualiser in Docker | ubuntu | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Test visualiser in Docker | ubuntu | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 102/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 106/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+
+#### Steps of pull request
+
+| Job | Step | Command | Tasks | Command check |
+|---|---|---|---|---|
+| Check cli | Set up job | not reported (GitHub supplies the step; the workflow has none) |  |  |
+| Check cli | Checkout code | `actions/checkout@v4` |  | `actions/checkout@v4` |
+| Check cli | Run cli checks | `mise run cli:check` | `format:cli` (as a dependency), `lint:cli` (as a dependency) |  |
+| Check cli | Run cli unit tests | `mise run test:unit` | `test:unit:cli` (as a dependency) |  |
+| Check cli | Check licences | `mise run deny:check && cargo tree` | `deny:check` | `mise run deny:check && cargo tree` |
+| Run unit tests (ubuntu-latest) | Run unit tests | `mise run test:unit:tasks` | `deps:install:python` (as a dependency), `test:unit:tasks` |  |
+| Run unit tests (macos-latest) | Run unit tests | `mise run test:unit:tasks` | `deps:install:python` (as a dependency), `test:unit:tasks` |  |
+| Test frontend (ubuntu-latest) | Restore the Rust cache | `Swatinem/rust-cache@v2` |  | `Swatinem/rust-cache@v2` |
+| Test frontend (ubuntu-latest) | Run frontend tests | `mise run test:unit:frontend` | `test:unit:frontend` |  |
+| Test frontend (ubuntu-24.04-arm) | Restore the Rust cache | `Swatinem/rust-cache@v2` |  | `Swatinem/rust-cache@v2` |
+| Test frontend (ubuntu-24.04-arm) | Run frontend tests | `mise run test:unit:frontend` | `test:unit:frontend` |  |
+| Test visualiser in Docker | Run end-to-end tests | `mise run test:e2e:visualiser:docker` | `build:visualiser:docker` (as a dependency), `test:e2e:visualiser:docker` |  |
+| Smoke runtime (ubuntu-latest) | Smoke the runtime | `mise run smoke:runtime` | `smoke:runtime` |  |
+| Smoke runtime (macos-15-intel) | Smoke the runtime | `mise run smoke:runtime` | `smoke:runtime` |  |
+| CI passed | Run echo passed | `echo passed` |  | `echo passed` |
+
+#### Jobs not run in pull request
+
+| Job | Reason | Condition | Needs |
+|---|---|---|---|
+| Check measurement harness (ubuntu-latest) | its if: condition was not met | `github.event_name == 'push'` |  |
+| Check measurement harness (macos-latest) | its if: condition was not met | `github.event_name == 'push'` |  |
+| Create prerelease | its if: condition was not met | `github.event_name == 'push'` |  |
+| Approve release | a job it needs did not succeed |  | prerelease |
+| Create release | a job it needs did not succeed |  | approve-release |
+
+#### Checks from other runs of pull request
+
+None.
+
+### Jobs and checks of push to main
+
+Check source run of push to main: 101/2.
+
+#### Jobs of push to main
+
+| Job | OS | Run | CPU count | Rust cache |
+|---|---|---|---|---|
+| Check cli | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check cli | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check cli | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Run unit tests (macos-latest) | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Test frontend (ubuntu-latest) | ubuntu | 103/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-latest) | ubuntu | 101/2 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-latest) | ubuntu | 107/1 | 4 | `v0-rust-frontend-Linux-x64` restored from `v0-rust-frontend-Linux-x64` (full match); not saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 103/1 | 2 | `v0-rust-frontend-Linux-arm64-103` restored from `v0-rust-frontend` (partial match); saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 101/2 | 2 | `v0-rust-frontend-Linux-arm64-101` not restored; saved |
+| Test frontend (ubuntu-24.04-arm) | ubuntu | 107/1 | 4 | `v0-rust-frontend-Linux-arm64-107` restored from `v0-rust-frontend-Linux-arm64-107` (full match); not saved |
+| Smoke runtime (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Smoke runtime (macos-15-intel) | macos-intel | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (ubuntu-latest) | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (ubuntu-latest) | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (ubuntu-latest) | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (macos-latest) | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (macos-latest) | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Check measurement harness (macos-latest) | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 103/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 101/2 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| CI passed | ubuntu | 107/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+| Create prerelease | macos | 103/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Create prerelease | macos | 101/2 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+| Create prerelease | macos | 107/1 | 3 | not reported (the job's log shows no rust-cache restore or save) |
+
+#### Steps of push to main
+
+| Job | Step | Command | Tasks | Command check |
+|---|---|---|---|---|
+| Check cli | Set up job | not reported (GitHub supplies the step; the workflow has none) |  |  |
+| Check cli | Checkout code | `actions/checkout@v4` |  | `actions/checkout@v4` |
+| Check cli | Run cli checks | `mise run cli:check` | `format:cli` (as a dependency), `lint:cli` (as a dependency) |  |
+| Check cli | Run cli unit tests | `mise run test:unit` |  |  |
+| Check cli | Check licences | `mise run deny:check && cargo tree` | `deny:check` | `mise run deny:check && cargo tree` |
+| Run unit tests (ubuntu-latest) | Run unit tests | `mise run test:unit:tasks` | `deps:install:python` (as a dependency), `test:unit:tasks` |  |
+| Run unit tests (macos-latest) | Run unit tests | `mise run test:unit:tasks` | `deps:install:python` (as a dependency), `test:unit:tasks` |  |
+| Test frontend (ubuntu-latest) | Restore the Rust cache | `Swatinem/rust-cache@v2` |  | `Swatinem/rust-cache@v2` |
+| Test frontend (ubuntu-latest) | Run frontend tests | `mise run test:unit:frontend` | `test:unit:frontend` |  |
+| Test frontend (ubuntu-24.04-arm) | Restore the Rust cache | `Swatinem/rust-cache@v2` |  | `Swatinem/rust-cache@v2` |
+| Test frontend (ubuntu-24.04-arm) | Run frontend tests | `mise run test:unit:frontend` | `test:unit:frontend` |  |
+| Smoke runtime (ubuntu-latest) | Smoke the runtime | `mise run smoke:runtime` | `smoke:runtime` |  |
+| Smoke runtime (macos-15-intel) | Smoke the runtime | `mise run smoke:runtime` | `smoke:runtime` |  |
+| Check measurement harness (ubuntu-latest) | Check the harness | `mise run test:integration:measure` | `test:integration:measure` |  |
+| Check measurement harness (macos-latest) | Check the harness | `mise run test:integration:measure` | `test:integration:measure` |  |
+| CI passed | Run echo passed | `echo passed` |  | `echo passed` |
+| Create prerelease | Prepare prerelease | `mise run prerelease:prepare` | `prerelease:prepare` |  |
+
+#### Jobs not run in push to main
+
+| Job | Reason | Condition | Needs |
+|---|---|---|---|
+| Test visualiser in Docker | its if: condition was not met | `github.event_name%20==%20'pull_request'%20%7C%7C%20vars.E2E_ON_MAIN%20==%20'true'` |  |
+| Approve release | its if: condition was not met | `github.event_name == 'push' && vars.RELEASE_READY == 'true'` |  |
+| Create release | a job it needs did not succeed |  | approve-release |
+
+#### Checks from other runs of push to main
+
+| OS | Check | Runs | Jobs |
+|---|---|---|---|
+| ubuntu | task `build:visualiser:docker` | 103/1 | Test visualiser in Docker |
+
+### Baseline checks
+
+| OS | Check | Pipelines | Scheduled workflows | Jobs | Not run |
+|---|---|---|---|---|---|
+| macos-intel | task `smoke:runtime` | pull request, push to main |  | Smoke runtime (macos-15-intel) |  |
+| macos | task `deps:install:python` | pull request, push to main |  | Run unit tests (macos-latest) |  |
+| macos | task `prerelease:prepare` | push to main |  | Create prerelease | pull request: Create prerelease, its if: condition was not met (`github.event_name == 'push'`) |
+| macos | task `release:publish` |  |  | Create release | pull request: Create release, a job it needs did not succeed (needs approve-release); push to main: Create release, a job it needs did not succeed (needs approve-release) |
+| ubuntu | step `Swatinem/rust-cache@v2` | pull request, push to main |  | Test frontend (ubuntu-24.04-arm), Test frontend (ubuntu-latest) |  |
+| ubuntu | step `actions/checkout@v4` | pull request, push to main |  | Check cli |  |
+| ubuntu | step `echo approved` |  |  | Approve release | pull request: Approve release, a job it needs did not succeed (needs prerelease); push to main: Approve release, its if: condition was not met (`github.event_name == 'push' && vars.RELEASE_READY == 'true'`) |
+| ubuntu | step `echo passed` | pull request, push to main |  | CI passed |  |
+| ubuntu | step `mise run deny:check && cargo tree` | pull request, push to main |  | Check cli |  |
+| ubuntu | task `build:visualiser:docker` | pull request, push to main |  | Test visualiser in Docker |  |
+| ubuntu | task `deny:check` | pull request, push to main |  | Check cli |  |
+| ubuntu | task `deps:install:python` | pull request, push to main |  | Run unit tests (ubuntu-latest) |  |
+| ubuntu | task `format:cli` | pull request, push to main |  | Check cli |  |
+| ubuntu | task `lint:cli` | pull request, push to main |  | Check cli |  |
+| ubuntu | task `smoke:runtime` | pull request, push to main |  | Smoke runtime (ubuntu-latest) |  |
+| ubuntu | task `vendor:guard-pins` |  | runtime-pin-guard.yml | Guard vendored runtime pins |  |
+| ubuntu | task `vendor:open-issues` |  |  | Guard vendored runtime pins | runtime-pin-guard.yml: Guard vendored runtime pins, step Open finding issues, its if: condition was not met (`steps.guard.outputs.findings != '0'`) |
+| ubuntu | task `vendor:report` |  |  | Report | runtime-pin-guard.yml: Report, its if: condition was not met (`failure()`) |
+
+## The scheduled workflow `runtime-pin-guard.yml`
+
+Run: 100/1.
+
+### Jobs of `runtime-pin-guard.yml`
+
+| Job | OS | Run | CPU count | Rust cache |
+|---|---|---|---|---|
+| Guard vendored runtime pins | ubuntu | 100/1 | 4 | not reported (the job's log shows no rust-cache restore or save) |
+
+### Steps of `runtime-pin-guard.yml`
+
+| Job | Step | Command | Tasks | Command check |
+|---|---|---|---|---|
+| Guard vendored runtime pins | Set up job | not reported (GitHub supplies the step; the workflow has none) |  |  |
+| Guard vendored runtime pins | Guard pins | `mise run vendor:guard-pins` | `vendor:guard-pins` |  |
+| Guard vendored runtime pins | Open finding issues | `mise run vendor:open-issues` |  |  |
+| Guard vendored runtime pins | Post Guard pins | not reported (GitHub supplies the step; the workflow has none) |  |  |
+
+### Jobs and steps not run in `runtime-pin-guard.yml`
+
+| Job | Step | Reason | Condition | Needs |
+|---|---|---|---|---|
+| Report |  | its if: condition was not met | `failure()` |  |
+| Guard vendored runtime pins | Open finding issues | its if: condition was not met | `steps.guard.outputs.findings != '0'` |  |
+
+## Figures
+
+### pull request, stratum ubuntu
+
+Jobs on `ubuntu-24.04-arm` runners are read as ubuntu and join this stratum.
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Check cli/deny:check` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Check cli/format:cli` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Check cli/lint:cli` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Check cli/test:unit:cli` | third-party crates | 1 | 1 | 1 | 2 |
+| `crates:Run unit tests (ubuntu-latest)/deps:install:python` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Run unit tests (ubuntu-latest)/test:unit:tasks` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Smoke runtime (ubuntu-latest)/smoke:runtime` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Test frontend (ubuntu-24.04-arm)/test:unit:frontend` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Test frontend (ubuntu-latest)/test:unit:frontend` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Test visualiser in Docker/build:visualiser:docker` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Test visualiser in Docker/test:e2e:visualiser:docker` | third-party crates | 0 | 0 | 0 | 2 |
+| `job:CI passed` | seconds | 10 | 10 | 10 | 2 |
+| `job:Check cli` | seconds | 50 | 50 | 50 | 2 |
+| `job:Run unit tests (ubuntu-latest)` | seconds | 10 | 10 | 10 | 2 |
+| `job:Smoke runtime (ubuntu-latest)` | seconds | 10 | 10 | 10 | 2 |
+| `job:Test frontend (ubuntu-24.04-arm)` | seconds | 85 | 70 | 100 | 2 |
+| `job:Test frontend (ubuntu-latest)` | seconds | 45 | 40 | 50 | 2 |
+| `job:Test visualiser in Docker` | seconds | 10 | 10 | 10 | 2 |
+| `task:Check cli/deny:check` | seconds | 1 | 1 | 1 | 2 |
+| `task:Check cli/format:cli` | seconds | 12.875 | 12.5 | 13.25 | 2 |
+| `task:Check cli/lint:cli` | seconds | 1 | 1 | 1 | 1 |
+| `task:Check cli/test:unit:cli` | seconds | 1 | 1 | 1 | 2 |
+| `task:Run unit tests (ubuntu-latest)/deps:install:python` | seconds | 1 | 1 | 1 | 2 |
+| `task:Run unit tests (ubuntu-latest)/test:unit:tasks` | seconds | 1 | 1 | 1 | 2 |
+| `task:Smoke runtime (ubuntu-latest)/smoke:runtime` | seconds | 1 | 1 | 1 | 2 |
+| `task:Test frontend (ubuntu-24.04-arm)/test:unit:frontend` | seconds | 1 | 1 | 1 | 2 |
+| `task:Test frontend (ubuntu-latest)/test:unit:frontend` | seconds | 1 | 1 | 1 | 2 |
+| `task:Test visualiser in Docker/build:visualiser:docker` | seconds | 1 | 1 | 1 | 2 |
+| `task:Test visualiser in Docker/test:e2e:visualiser:docker` | seconds | 1 | 1 | 1 | 2 |
+
+#### Queue of pull request, stratum ubuntu
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| CI passed | 5 | 5 | 5 | 2 |
+| Check cli | 0 | 0 | 0 | 2 |
+| Run unit tests (ubuntu-latest) | 0 | 0 | 0 | 2 |
+| Smoke runtime (ubuntu-latest) | 0 | 0 | 0 | 2 |
+| Test frontend (ubuntu-24.04-arm) | 0 | 0 | 0 | 2 |
+| Test frontend (ubuntu-latest) | 0 | 0 | 0 | 2 |
+| Test visualiser in Docker | 0 | 0 | 0 | 2 |
+
+#### Left out of pull request, stratum ubuntu
+
+| Run | Figure | Job | Reason |
+|---|---|---|---|
+| 102/1 | `job:Check measurement harness` | Check measurement harness | the job did not complete |
+| 102/1 | `job:Create prerelease` | Create prerelease | the job did not complete |
+| 102/1 | `job:Approve release` | Approve release | the job did not complete |
+| 102/1 | `job:Create release` | Create release | the job did not complete |
+| 106/1 | `job:Check measurement harness` | Check measurement harness | the job did not complete |
+| 106/1 | `job:Create prerelease` | Create prerelease | the job did not complete |
+| 106/1 | `job:Approve release` | Approve release | the job did not complete |
+| 106/1 | `job:Create release` | Create release | the job did not complete |
+| 102/1 | `task:Check cli/lint:cli` | Check cli | the run does not report the value: not reported (mise printed no Finished in line for the task) |
+| 102/1 | queue | Check measurement harness | the job did not complete |
+| 102/1 | queue | Create prerelease | the job did not complete |
+| 102/1 | queue | Approve release | the job did not complete |
+| 102/1 | queue | Create release | the job did not complete |
+| 106/1 | queue | Check measurement harness | the job did not complete |
+| 106/1 | queue | Create prerelease | the job did not complete |
+| 106/1 | queue | Approve release | the job did not complete |
+| 106/1 | queue | Create release | the job did not complete |
+
+### pull request, stratum macos on 3 CPUs
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Run unit tests (macos-latest)/deps:install:python` | third-party crates | 0 | 0 | 0 | 2 |
+| `crates:Run unit tests (macos-latest)/test:unit:tasks` | third-party crates | 0 | 0 | 0 | 2 |
+| `job:Run unit tests (macos-latest)` | seconds | 10 | 10 | 10 | 2 |
+| `task:Run unit tests (macos-latest)/deps:install:python` | seconds | 1 | 1 | 1 | 2 |
+| `task:Run unit tests (macos-latest)/test:unit:tasks` | seconds | 1 | 1 | 1 | 2 |
+
+#### Queue of pull request, stratum macos on 3 CPUs
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| Run unit tests (macos-latest) | 0 | 0 | 0 | 2 |
+
+#### Left out of pull request, stratum macos on 3 CPUs
+
+None.
+
+#### Critical path of pull request
+
+| Run | Path | Execution | Runner queue | Release-lock wait |
+|---|---|---|---|---|
+| 102/1 | Test frontend (ubuntu-24.04-arm) → CI passed | 110 | 5 | 0 |
+| 106/1 | Test frontend (ubuntu-24.04-arm) → CI passed | 80 | 5 | 0 |
+
+#### Critical-path spreads of pull request
+
+| Figure | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| path execution | 95 | 80 | 110 | 2 |
+| runner queue | 5 | 5 | 5 | 2 |
+| release-lock wait | 0 | 0 | 0 | 2 |
+| wall time to CI passed | 215 | 215 | 215 | 2 |
+
+#### Walls not reported of pull request
+
+None.
+
+### pull request, stratum macos-intel
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Smoke runtime (macos-15-intel)/smoke:runtime` | third-party crates | 0 | 0 | 0 | 2 |
+| `job:Smoke runtime (macos-15-intel)` | seconds | 10 | 10 | 10 | 2 |
+| `task:Smoke runtime (macos-15-intel)/smoke:runtime` | seconds | 1 | 1 | 1 | 2 |
+
+#### Queue of pull request, stratum macos-intel
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| Smoke runtime (macos-15-intel) | 0 | 0 | 0 | 2 |
+
+#### Left out of pull request, stratum macos-intel
+
+None.
+
+### push to main, stratum ubuntu
+
+Jobs on `ubuntu-24.04-arm` runners are read as ubuntu and join this stratum.
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Check cli/deny:check` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Check cli/format:cli` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Check cli/lint:cli` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Check measurement harness (ubuntu-latest)/test:integration:measure` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Run unit tests (ubuntu-latest)/deps:install:python` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Run unit tests (ubuntu-latest)/test:unit:tasks` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Smoke runtime (ubuntu-latest)/smoke:runtime` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Test frontend (ubuntu-24.04-arm)/test:unit:frontend` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Test frontend (ubuntu-latest)/test:unit:frontend` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Test visualiser in Docker/build:visualiser:docker` | third-party crates | 0 | 0 | 0 | 1 |
+| `crates:Test visualiser in Docker/test:e2e:visualiser:docker` | third-party crates | 0 | 0 | 0 | 1 |
+| `job:CI passed` | seconds | 10 | 10 | 10 | 3 |
+| `job:Check cli` | seconds | 50 | 50 | 50 | 3 |
+| `job:Check measurement harness (ubuntu-latest)` | seconds | 10 | 10 | 10 | 3 |
+| `job:Run unit tests (ubuntu-latest)` | seconds | 10 | 10 | 10 | 3 |
+| `job:Smoke runtime (ubuntu-latest)` | seconds | 10 | 10 | 10 | 3 |
+| `job:Test frontend (ubuntu-24.04-arm)` | seconds | 80 | 60 | 90 | 3 |
+| `job:Test frontend (ubuntu-latest)` | seconds | 40 | 40 | 50 | 3 |
+| `job:Test visualiser in Docker` | seconds | 10 | 10 | 10 | 1 |
+| `task:Check cli/deny:check` | seconds | 1 | 1 | 1 | 3 |
+| `task:Check cli/format:cli` | seconds | 12 | 12 | 12 | 3 |
+| `task:Check cli/lint:cli` | seconds | 1 | 1 | 1 | 3 |
+| `task:Check measurement harness (ubuntu-latest)/test:integration:measure` | seconds | 1 | 1 | 1 | 3 |
+| `task:Run unit tests (ubuntu-latest)/deps:install:python` | seconds | 1 | 1 | 1 | 3 |
+| `task:Run unit tests (ubuntu-latest)/test:unit:tasks` | seconds | 1 | 1 | 1 | 3 |
+| `task:Smoke runtime (ubuntu-latest)/smoke:runtime` | seconds | 1 | 1 | 1 | 3 |
+| `task:Test frontend (ubuntu-24.04-arm)/test:unit:frontend` | seconds | 1 | 1 | 1 | 3 |
+| `task:Test frontend (ubuntu-latest)/test:unit:frontend` | seconds | 1 | 1 | 1 | 3 |
+| `task:Test visualiser in Docker/build:visualiser:docker` | seconds | 1 | 1 | 1 | 1 |
+| `task:Test visualiser in Docker/test:e2e:visualiser:docker` | seconds | 1 | 1 | 1 | 1 |
+
+#### Queue of push to main, stratum ubuntu
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| CI passed | 5 | 5 | 5 | 3 |
+| Check cli | 0 | 0 | 0 | 3 |
+| Check measurement harness (ubuntu-latest) | 0 | 0 | 0 | 3 |
+| Run unit tests (ubuntu-latest) | 0 | 0 | 0 | 3 |
+| Smoke runtime (ubuntu-latest) | 0 | 0 | 0 | 3 |
+| Test frontend (ubuntu-24.04-arm) | 0 | 0 | 0 | 3 |
+| Test frontend (ubuntu-latest) | 0 | 0 | 0 | 3 |
+| Test visualiser in Docker | 0 | 0 | 0 | 1 |
+
+#### Left out of push to main, stratum ubuntu
+
+| Run | Figure | Job | Reason |
+|---|---|---|---|
+| 103/1 | `job:Approve release` | Approve release | the job did not complete |
+| 103/1 | `job:Create release` | Create release | the job did not complete |
+| 101/2 | `job:Test visualiser in Docker` | Test visualiser in Docker | the job did not complete |
+| 101/2 | `job:Approve release` | Approve release | the job did not complete |
+| 101/2 | `job:Create release` | Create release | the job did not complete |
+| 107/1 | `job:Test visualiser in Docker` | Test visualiser in Docker | the job did not complete |
+| 107/1 | `job:Approve release` | Approve release | the job did not complete |
+| 107/1 | `job:Create release` | Create release | the job did not complete |
+| 103/1 | queue | Approve release | the job did not complete |
+| 103/1 | queue | Create release | the job did not complete |
+| 101/2 | queue | Test visualiser in Docker | the job did not complete |
+| 101/2 | queue | Approve release | the job did not complete |
+| 101/2 | queue | Create release | the job did not complete |
+| 107/1 | queue | Test visualiser in Docker | the job did not complete |
+| 107/1 | queue | Approve release | the job did not complete |
+| 107/1 | queue | Create release | the job did not complete |
+
+### push to main, stratum macos on 3 CPUs
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Check measurement harness (macos-latest)/test:integration:measure` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Create prerelease/prerelease:prepare` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Run unit tests (macos-latest)/deps:install:python` | third-party crates | 0 | 0 | 0 | 3 |
+| `crates:Run unit tests (macos-latest)/test:unit:tasks` | third-party crates | 0 | 0 | 0 | 3 |
+| `job:Check measurement harness (macos-latest)` | seconds | 10 | 10 | 10 | 3 |
+| `job:Create prerelease` | seconds | 40 | 30 | 60 | 3 |
+| `job:Run unit tests (macos-latest)` | seconds | 10 | 10 | 10 | 3 |
+| `task:Check measurement harness (macos-latest)/test:integration:measure` | seconds | 1 | 1 | 1 | 2 |
+| `task:Create prerelease/prerelease:prepare` | seconds | 1 | 1 | 1 | 3 |
+| `task:Run unit tests (macos-latest)/deps:install:python` | seconds | 1 | 1 | 1 | 3 |
+| `task:Run unit tests (macos-latest)/test:unit:tasks` | seconds | 1 | 1 | 1 | 3 |
+
+#### Queue of push to main, stratum macos on 3 CPUs
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| Check measurement harness (macos-latest) | 0 | 0 | 0 | 3 |
+| Create prerelease | 600 | 600 | 600 | 3 |
+| Run unit tests (macos-latest) | 0 | 0 | 0 | 3 |
+
+#### Left out of push to main, stratum macos on 3 CPUs
+
+| Run | Figure | Job | Reason |
+|---|---|---|---|
+| 107/1 | `task:Check measurement harness (macos-latest)/test:integration:measure` | Check measurement harness (macos-latest) | the run does not report the value: not reported (mise printed no Finished in line for the task) |
+
+#### Critical path of push to main
+
+| Run | Path | Execution | Runner queue | Release-lock wait |
+|---|---|---|---|---|
+| 103/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 100 | 605 | 0 |
+| 101/2 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 160 | 305 | 300 |
+| 107/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 130 | 605 | 0 |
+
+#### Critical-path spreads of push to main
+
+| Figure | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| path execution | 130 | 100 | 160 | 3 |
+| runner queue | 605 | 305 | 605 | 3 |
+| release-lock wait | 0 | 0 | 300 | 3 |
+| wall time to the published prerelease | 940 | 930 | 960 | 3 |
+
+#### Walls not reported of push to main
+
+None.
+
+### push to main, stratum macos-intel
+
+| Figure | Unit | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|---|
+| `crates:Smoke runtime (macos-15-intel)/smoke:runtime` | third-party crates | 0 | 0 | 0 | 3 |
+| `job:Smoke runtime (macos-15-intel)` | seconds | 10 | 10 | 10 | 3 |
+| `task:Smoke runtime (macos-15-intel)/smoke:runtime` | seconds | 1 | 1 | 1 | 3 |
+
+#### Queue of push to main, stratum macos-intel
+
+| Job | Median | Minimum | Maximum | Values |
+|---|---|---|---|---|
+| Smoke runtime (macos-15-intel) | 0 | 0 | 0 | 3 |
+
+#### Left out of push to main, stratum macos-intel
+
+None.
+
+## macOS on 5 CPUs
+
+| Run | Job | CPU count | Queue | Execution |
+|---|---|---|---|---|
+| 105/1 | Run unit tests (macos-latest) | 5 | 0 | 10 |
+| 105/1 | Check measurement harness (macos-latest) | 3 | 0 | 10 |
+| 105/1 | Create prerelease | 3 | 600 | 30 |
+
+### Critical paths on 5 CPUs
+
+| Run | Path | Execution | Runner queue | Release-lock wait | Wall |
+|---|---|---|---|---|---|
+| 105/1 | Test frontend (ubuntu-24.04-arm) → CI passed → Create prerelease | 100 | 605 | 0 | 930 |

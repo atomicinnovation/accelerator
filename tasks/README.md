@@ -702,8 +702,9 @@ lines say why each unit rebuilt.
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
-tool behind `measure:ci-run`, `measure:compare-ci` and
-`measure:check-ci-accuracy`. They are deliberately in **neither** the
+tool behind `measure:ci-run`, `measure:compare-ci`,
+`measure:check-ci-accuracy` and `measure:baseline-inventory`. They are
+deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
@@ -960,8 +961,9 @@ to compare with the baseline):
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
 and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
 compares two sets of runs under the decision rule, and
-`measure:check-ci-accuracy` checks the tool against the reference runs. All
-three are operator-run on
+`measure:check-ci-accuracy` checks the tool against the reference runs, and
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory. All
+four are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1205,6 +1207,48 @@ prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
 `tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
 refuses to print a text response holding escape sequences without
 `--allow-escape-sequences`; no request the tool makes returns one.
+
+##### Baseline inventory
+
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
+`PP-1014-baseline-inventory.json` and its index
+`PP-1014-baseline-inventory.md`, from saved copies and the operator's
+recorded choices:
+
+```bash
+mise run measure:baseline-inventory [-- [--copies <root>] \
+  [--choices <path>] [--output <directory>] [--check]]
+```
+
+It reads three things. The copies root (default `.accelerator-measure/ci/`)
+is always read read-only and offline, so a run absent from it, or an
+incomplete copy, is refused rather than fetched. The recorded choices
+(default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
+`format_version` 1) name the runs in the set, the runs left out, the
+`runtime-pin-guard.yml` run and every fact the operator recorded about
+them. Git, or jj, is read for the ancestry check: a recorded containment is
+refused when both commits are in the checkout and the history contradicts
+it, and used as recorded otherwise. The task runs offline and always
+reports `API requests: 0`. Both files are written to `--output` (default
+`meta/measurements/`). With `--check` it writes nothing, and exits 1
+naming the first file that is missing or differs from what it would write.
+
+The regeneration fixture under
+`tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
+copies, their recorded choices, the expected files and
+`format-digests.toml`. A unit test regenerates the expected files from it
+byte for byte. To refresh them, rerun the task with `--copies` and
+`--choices` pointing at the fixture and `--output` at its `expected/`. The
+copies are written by `inventory_fixture.py` beside the test, which
+names the command that rewrites them. A change to the JSON's shape bumps
+`INVENTORY_FORMAT_VERSION`, and so also changes the index, whose header
+prints it; a change to the index alone bumps `INDEX_FORMAT_VERSION`. Each
+bump adds its entry to `format-digests.toml`.
+
+The record-building code in `tasks/shared/ci_timing/` can change what a
+copy reads as. So after a change to `tasks/shared/ci_timing/`, whoever holds
+the baseline copies (the operator, or PP-1029) reruns the task with
+`--check` to confirm the committed inventory still regenerates.
 
 ### The eval namespace
 

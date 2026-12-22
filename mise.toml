@@ -519,6 +519,15 @@ description = "Check the CI timing tool reproduces every figure of the CI pipeli
 depends = ["deps:install:python"]
 run = "invoke measure.check-ci-accuracy"
 
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run regeneration of the baseline inventory from the
+# operator's saved copies, offline.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:baseline-inventory"]
+description = "Regenerate the PP-1014 baseline inventory from saved CI run copies and recorded choices (offline)"
+depends = ["deps:install:python"]
+run = "invoke measure.baseline-inventory"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.

@@ -1,0 +1,108 @@
+{
+  "format_version": 1,
+  "repository": "atomicinnovation/accelerator",
+  "the_set": ["101/2", "102/1", "103/1", "106/1", "107/1"],
+  "runs_left_out": [
+    {"run": "104/1", "window_rule": "it ran before PP-1045 merged"},
+    {"run": "105/1", "window_rule": "its macOS unit tests ran on 5 CPUs"}
+  ],
+  "runtime_pin_guard_run": "100/1",
+  "cut_off": "2026-12-15T00:00:00Z",
+  "first_improvement_merge": null,
+  "children_checked": {
+    "items": ["PP-1015", "PP-1029"],
+    "checked_at": "2026-12-15T09:30:00Z"
+  },
+  "api_reads": [
+    {
+      "at": "2026-12-15T09:31:00Z",
+      "request": "repos/atomicinnovation/accelerator/actions/runs?branch=main&per_page=100",
+      "outcome": "succeeded",
+      "detail": null
+    },
+    {
+      "at": "2026-12-15T09:33:00Z",
+      "request": "repos/atomicinnovation/accelerator/actions/runs/99/logs",
+      "outcome": "failed",
+      "detail": "HTTP 410: the logs have expired"
+    }
+  ],
+  "pull_request_evidence": [
+    {"run": "102/1", "evidence": "PR #250 merged after this run passed"},
+    {"run": "106/1", "evidence": "PR #253 merged after this run passed"},
+    {"run": "104/1", "evidence": "PR #248 merged before PP-1045"}
+  ],
+  "contract_fixes": [
+    {
+      "commit": "cccccccccccccccccccccccccccccccccccccccc",
+      "caused_by": "105/1",
+      "summary": "print the CPU count before the first task"
+    }
+  ],
+  "contract_bugs": [
+    {
+      "bug": "PP-1061",
+      "run": "107/1",
+      "lane": {"leaf": "test:unit:tasks", "os": "ubuntu"},
+      "summary": "a passing test's line is missing from the verbose output"
+    },
+    {
+      "bug": "PP-1062",
+      "run": "102/1",
+      "lane": {"leaf": "test:unit:tasks", "os": "macos"},
+      "summary": "pytest printed no summary line"
+    }
+  ],
+  "overlaps": [
+    {
+      "run": "106/1",
+      "overlapped_by": [{"run_id": 900, "kind": "probe"}]
+    }
+  ],
+  "ancestry_markers": [
+    {"name": "PP-1045", "commit": "dddddddddddddddddddddddddddddddddddddddd"},
+    {"name": "PP-1033", "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+  ],
+  "ancestry": [
+    {
+      "run": "101/2",
+      "recorded_at": "2026-12-15T09:40:00Z",
+      "contains": [
+        {"marker": "PP-1045", "contained": true},
+        {"marker": "PP-1033", "contained": true}
+      ]
+    },
+    {
+      "run": "102/1",
+      "recorded_at": "2026-12-15T09:40:00Z",
+      "contains": [
+        {"marker": "PP-1045", "contained": true},
+        {"marker": "PP-1033", "contained": true}
+      ]
+    },
+    {
+      "run": "103/1",
+      "recorded_at": "2026-12-15T09:41:00Z",
+      "contains": [
+        {"marker": "PP-1045", "contained": true},
+        {"marker": "PP-1033", "contained": false}
+      ]
+    },
+    {
+      "run": "106/1",
+      "recorded_at": "2026-12-15T09:41:00Z",
+      "contains": [
+        {"marker": "PP-1045", "contained": true},
+        {"marker": "PP-1033", "contained": true}
+      ]
+    },
+    {
+      "run": "107/1",
+      "recorded_at": "2026-12-15T09:42:00Z",
+      "contains": [
+        {"marker": "PP-1045", "contained": true},
+        {"marker": "PP-1033", "contained": true}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "layout_version": 1,
+  "repository": "atomicinnovation/accelerator",
+  "run_id": 103,
+  "attempt": 1,
+  "workflow_commit": "3333333333333333333333333333333333333333",
+  "workflow_commit_source": "head commit",
+  "taken_awaiting_approval": false,
+  "files": [
+    {
+      "path": "attempt.json",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/103/attempts/1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "jobs/page-1.json",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/103/attempts/1/jobs?per_page=100&page=1",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "logs/attempt-1.zip",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/runs/103/attempts/1/logs",
+      "accept": "application/vnd.github+json"
+    },
+    {
+      "path": "workflow/3333333333333333333333333333333333333333.yml",
+      "endpoint": "repos/atomicinnovation/accelerator/contents/.github/workflows/main.yml?ref=3333333333333333333333333333333333333333",
+      "accept": "application/vnd.github.raw"
+    },
+    {
+      "path": "concurrency/job-12/runs-page-1.json",
+      "endpoint": "repos/atomicinnovation/accelerator/actions/workflows/11/runs?event=push&branch=main&created=2026-11-14T10:05:00Z..2026-12-14T10:15:00Z&per_page=100&page=1",
+      "accept": "application/vnd.github+json"
+    }
+  ]
+}

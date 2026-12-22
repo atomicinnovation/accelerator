@@ -34,6 +34,16 @@ from typing import Protocol, Self
 
 from invoke import Context, Exit, task
 
+from tasks.shared.baseline_inventory import (
+    wiring as baseline_inventory_wiring,
+)
+from tasks.shared.baseline_inventory.choices import CHOICES_FILE_NAME
+from tasks.shared.baseline_inventory.regeneration import (
+    InventorySources,
+    check_inventory_files,
+    inventory_files,
+    write_inventory_files,
+)
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.comparison import compare_records
 from tasks.shared.build_measurement.comparison_report import comparison_report
@@ -4167,3 +4177,70 @@ def check_ci_accuracy(
         print(accuracy_report(report), end="")
         if not report.passed:
             raise Exit(code=1)
+
+
+def _inventory_sources(
+    copies: str | None, choices: str | None
+) -> InventorySources:
+    return InventorySources(
+        copies=CopySource(
+            Path(copies) if copies else REPO_ROOT / CI_COPIES_ROOT,
+            writable=False,
+        ),
+        choices=Path(choices)
+        if choices
+        else REPO_ROOT / MEASUREMENTS_RELATIVE / CHOICES_FILE_NAME,
+        signatures=_signatures(None),
+    )
+
+
+@task(
+    name="baseline-inventory",
+    help={
+        "copies": (
+            "The saved copies root to read, read-only "
+            "(default .accelerator-measure/ci/)."
+        ),
+        "choices": (
+            "The operator's recorded choices (default "
+            "meta/measurements/PP-1014-baseline-inventory-choices.json)."
+        ),
+        "output": (
+            "The directory holding both inventory files "
+            "(default meta/measurements/)."
+        ),
+        "check": (
+            "Write nothing; fail if the files in --output differ from "
+            "what would be written."
+        ),
+    },
+)
+def baseline_inventory(
+    context: Context,
+    copies: str | None = None,
+    choices: str | None = None,
+    output: str | None = None,
+    check: bool = False,
+) -> None:
+    """Regenerate the PP-1014 baseline inventory from saved copies.
+
+    Reads every run the recorded choices name from its saved copy, offline,
+    confirms their recorded ancestry against the checkout's history, and
+    writes PP-1014-baseline-inventory.json and PP-1014-baseline-inventory.md.
+    With --check it writes nothing and exits 1 when either file differs.
+    Writes `API requests: 0` to stderr.
+    """
+    del context
+    with counted_refusals() as transport:
+        files = inventory_files(
+            _inventory_sources(copies, choices),
+            transport,
+            baseline_inventory_wiring.live_ancestry(REPO_ROOT),
+        )
+        directory = (
+            Path(output) if output else REPO_ROOT / MEASUREMENTS_RELATIVE
+        )
+        if check:
+            check_inventory_files(files, directory)
+        else:
+            write_inventory_files(files, directory)

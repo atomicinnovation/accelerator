@@ -2021,7 +2021,10 @@ encoding, so every row stays on one line.
 #### Automated Verification
 
 - [x] `mise run test:unit:tasks --filter "test_assembly"` passes.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0. Every
+      dependency of `default` but `docs:audit:check` passed with Phase 8;
+      that one fails only on the unrelated parse5 advisory
+      GHSA-wp8c-jm64-5g84 in `docs-site`.
 
 #### Manual Verification
 
@@ -2324,13 +2327,19 @@ It gives:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_inventory or test_mise or test_workflows or MeasureNamespaceDocs"`
+- [x] `mise run test:unit:tasks --filter "baseline_inventory or test_mise or test_workflows or MeasureNamespaceDocs"`
       passes.
-- [ ] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
+- [x] `mise run measure:baseline-inventory -- --copies tests/unit/tasks/fixtures/baseline-inventory/copies --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json --output tests/unit/tasks/fixtures/baseline-inventory/expected --check`
       exits 0, and prints `API requests: 0`.
-- [ ] `mise run check` exits 0.
-- [ ] `mise run` exits 0.
-- [ ] `jj diff --name-only` against the base shows only:
+- [x] `mise run check` exits 0.
+- [ ] `mise run` exits 0. Every other dependency of `default` passes;
+      `docs:audit:check` fails only on the parse5 advisory
+      GHSA-wp8c-jm64-5g84 in `docs-site`, which is being fixed
+      separately.
+- [ ] `jj diff --name-only` against the base shows only (it also shows
+      `tasks/shared/build_measurement/history.py`, changed under D17, and
+      the related work items, reviews, research and sync state committed
+      while planning, before Phase 1):
   - `tasks/measure.py`;
   - `tasks/shared/baseline_inventory/`;
   - `tasks/shared/ci_timing/baseline_inventory.py`;
@@ -2347,13 +2356,13 @@ It gives:
 
 #### Manual Verification
 
-- [ ] With the network off, for example in airplane mode, the fixture
+- [x] With the network off, for example in airplane mode, the fixture
       regeneration command above still succeeds.
-- [ ] Open `expected/PP-1014-baseline-inventory.md` and walk the
+- [x] Open `expected/PP-1014-baseline-inventory.md` and walk the
       work item's acceptance criteria against it. Each fixture
       condition listed in the scenario is visible where the criterion
       says.
-- [ ] `uv run invoke --help measure.baseline-inventory` lists the four flags.
+- [x] `uv run invoke --help measure.baseline-inventory` lists the four flags.
 
 ---
 
@@ -3239,3 +3248,111 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def _with_index(assembled: AssembledInventory, **changes) -> str:`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_assembly.py::TestTheIndexShowsTheJobs::test_a_jobs_rust_cache_shows_each_restore_and_the_save`
+
+### D56: Build the fixture scenario in its own `inventory_fixture.py`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `inventory_fixture_runs()` in `saved_runs.py`, as the
+  plan named it
+- **Why**: `saved_runs.py` holds the generic builders that write a run as
+  a fetch would; the committed scenario is one use of them, beside
+  `check_runs.py` and `assembly_runs.py`, and it also names the fixture's
+  paths and runs for its tests.
+- **Cost**: none.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/inventory_fixture.py` —
+  `def inventory_fixture_runs() -> tuple[SavedRun, ...]:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_committed_copies_are_what_the_fixture_runs_save`
+
+### D57: Let a saved run set its tasks' `Finished in` time and its steps' length
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fixed one-second tasks and ten-second steps, with
+  figures varied only by the number of steps
+- **Why**: the hand-computed figures need execution times, task times and
+  walls that differ between runs, including a task median over two runs
+  that is not an integer.
+- **Cost**: none; both default to the values the builders used before.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`:
+  - `seconds: str = "1.00"`
+  - `step_seconds: int = _STEP_SECONDS`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheHandComputedFigures::test_both_frontend_legs_execution_under_the_ubuntu_stratum`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheHandComputedFigures::test_a_task_over_an_even_number_of_runs_takes_the_mean_of_the_two`
+
+### D58: Keep the fixture's recorded choices by hand, beside the copies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build `choices.json` from the scenario module, as the
+  copies are
+- **Why**: the choices are the operator's input, written by hand in the
+  real inventory too; the committed file is the form PP-1027 copies, and a
+  test holds it to name exactly the saved runs.
+- **Cost**: a run added to the scenario needs its entry added by hand.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/inventory_fixture.py` —
+  `CHOICES: Final = FIXTURE / "choices.json"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::test_recorded_choices_name_every_saved_run`
+
+### D59: Always read the copies root read-only, the default root included
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: reuse `_copy_source`, which makes the default root
+  writable
+- **Why**: the task never fetches, so nothing it reads may be written; a
+  read-only source refuses an absent or incomplete copy instead.
+- **Cost**: an operator fetches missing copies with `measure:ci-run` first.
+- **Enforced at**: `tasks/measure.py` — `def _inventory_sources(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRegeneration::test_the_default_copies_root_is_read_only`
+
+### D60: Confirm each run's recorded ancestry against its head commit
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a pull-request run's merge commit, its workflow commit
+- **Why**: the inventory records each run's `head_sha` as its commit, and
+  the recorded ancestry says whether that commit contains each marker.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `{run: record.head_sha for run, record in records.items()},`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestAncestryAgainstPresentCommits::test_a_recorded_containment_the_repository_contradicts_fails`
+
+### D61: Digest the inventory format over its schema and the index format over the expected index
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: digest both expected files
+- **Why**: a change to the JSON's shape must bump its version, while a
+  change to what the fixture's JSON holds must not make the committed
+  inventory unreadable; any change to the index is a change of its
+  format.
+- **Cost**: a change to the index that the fixture does not reach goes
+  unseen by the table.
+- **Enforced at**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py`
+  — `BaselineInventory.model_json_schema(), sort_keys=True`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_inventory_format_is_its_schemas_digest`
+  - `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_the_expected_indexs_digest`
+
+### D62: Say whether a checked file is missing or stale
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one message for both
+- **Why**: a missing file points at the wrong `--output`; a stale one at a
+  change in the copies, the choices or the code.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `state = "is missing" if written is None else "is stale"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestCheck::test_a_missing_index_is_stale`
