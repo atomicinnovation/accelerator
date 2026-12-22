@@ -337,6 +337,7 @@ class TestCheckCoverageTask:
         assert outcome.code == 1
         [unread] = outcome.section("Runs not read")
         assert unread.startswith(f"{LATER_MAIN_RUN}: ")
+        assert unread.endswith(f"preserve the copy under {saved.copies} again")
         assert outcome.err == "API requests: 0\n"
 
     def test_a_run_that_does_not_parse_is_not_read(self, saved, capsys):
@@ -447,6 +448,22 @@ class TestCheckCoverageTaskReadingOnline:
         )
         assert transport.requests
         assert outcome.err == f"API requests: {len(transport.requests)}\n"
+
+    def test_offline_a_run_with_no_copy_names_the_fetch(self, saved, capsys):
+        outcome = _check(
+            saved,
+            capsys,
+            *BASELINE_SET,
+            LATER_MAIN_RUN,
+            copies=None,
+            offline=True,
+        )
+
+        assert outcome.code == 1
+        [unread] = outcome.section("Runs not read")
+        assert unread.endswith(
+            "run measure:ci-run without --offline to fetch it"
+        )
 
 
 class TestCheckCoverageTaskRefusals:

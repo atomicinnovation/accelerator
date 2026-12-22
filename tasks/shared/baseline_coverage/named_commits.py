@@ -11,6 +11,7 @@ from tasks.shared.baseline_coverage.runs import RunStandings
 from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN
 from tasks.shared.ci_timing.baseline_inventory import (
     BaselineInventory,
+    CommitSha,
     TestReference,
     attempt_id_of,
 )
@@ -31,7 +32,7 @@ class OrdinaryChange(StrEnum):
 class NamedCommit:
     kind: OrdinaryChange
     reference: TestReference
-    commit: str
+    commit: CommitSha
 
 
 def named_commit(
@@ -79,7 +80,7 @@ def _ci_paths_among(paths: Iterable[str]) -> tuple[str, ...]:
 class _NamedCommitJudge:
     counted: tuple[CiRunRecord, ...]
     not_counted: tuple[CiRunRecord, ...]
-    baseline_commit: str
+    baseline_commit: CommitSha
     history: CommitHistory
 
     def judgement(self, named: NamedCommit) -> NamedCommitJudgement:
@@ -118,7 +119,7 @@ def judge_named_commits(
     named: Sequence[NamedCommit],
     standings: RunStandings,
     all_runs: Sequence[CiRunRecord],
-    baseline_commit: str,
+    baseline_commit: CommitSha,
     history: CommitHistory,
 ) -> tuple[NamedCommitJudgement, ...]:
     counted = {

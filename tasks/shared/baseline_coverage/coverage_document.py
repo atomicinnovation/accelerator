@@ -13,7 +13,7 @@ from tasks.shared.baseline_coverage.observations import (
     ReadingNotReported,
     Sighting,
 )
-from tasks.shared.baseline_coverage.places import Place
+from tasks.shared.baseline_coverage.places import Place, place_of
 from tasks.shared.baseline_coverage.references import (
     ReferenceJudgement,
     ReplacementSighting,
@@ -27,6 +27,7 @@ from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     CheckKey,
+    CommitSha,
     NotRun,
     Pipeline,
     attempt_id_of,
@@ -64,7 +65,7 @@ class MalformedGateChange(RecordModel):
 class NamedCommitEntry(RecordModel):
     kind: OrdinaryChange
     reference: str
-    commit: str
+    commit: CommitSha
     accepted: bool
     reason: str | None
 
@@ -160,7 +161,7 @@ class CoverageMapping(RecordModel):
 class CoverageDocument(RecordModel):
     schema_version: Literal[1] = 1
     inventory: str
-    baseline_commit: str
+    baseline_commit: CommitSha
     ledger: str
     runs_counted: tuple[CountedRun, ...]
     runs_listed_apart: tuple[RunListedApart, ...]
@@ -206,14 +207,10 @@ def _found_in(sightings: Iterable[Sighting]) -> tuple[FoundIn, ...]:
     )
 
 
-def _marker_place(marker: NotRun) -> Place:
-    return marker.pipeline or str(marker.scheduled_workflow)
-
-
 def _markers(markers: Iterable[NotRun]) -> tuple[NotRunMarker, ...]:
     return tuple(
         NotRunMarker(
-            place=str(_marker_place(marker)),
+            place=str(marker.venue),
             job=marker.job,
             step=marker.step,
             reason=str(marker.reason),
@@ -221,7 +218,7 @@ def _markers(markers: Iterable[NotRun]) -> tuple[NotRunMarker, ...]:
             needs=marker.needs,
         )
         for marker in sorted(
-            markers, key=lambda marker: _place_order(_marker_place(marker))
+            markers, key=lambda marker: _place_order(place_of(marker.venue))
         )
     )
 

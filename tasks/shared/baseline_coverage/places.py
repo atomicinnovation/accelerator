@@ -9,7 +9,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
     BaselineInventory,
     LaneKey,
     Pipeline,
+    PipelineVenue,
     TestReference,
+    Venue,
 )
 
 _SCHEDULED_WORKFLOW_PATTERN: Final = r"^[A-Za-z0-9._-]+\.ya?ml$"
@@ -53,11 +55,15 @@ def scheduled_workflow_of(workflow_path: str) -> ScheduledWorkflow:
     return scheduled_workflow_named(PurePosixPath(workflow_path).name)
 
 
+def place_of(venue: Venue) -> Place:
+    if isinstance(venue, PipelineVenue):
+        return venue.pipeline
+    return venue.workflow
+
+
 def baseline_places(check: BaselineCheck) -> frozenset[Place]:
     ran: set[Place] = {*check.pipelines, *check.scheduled_workflows}
-    not_run = {
-        marker.pipeline or marker.scheduled_workflow for marker in check.not_run
-    }
+    not_run = {place_of(marker.venue) for marker in check.not_run}
     return frozenset(ran - not_run)
 
 

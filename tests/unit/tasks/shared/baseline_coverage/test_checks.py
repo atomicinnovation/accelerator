@@ -16,6 +16,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     InventoryRun,
     NotRunReason,
     Pipeline,
+    PipelineVenue,
     StepCommandCheck,
 )
 from tasks.shared.ci_timing.record import (
@@ -284,9 +285,9 @@ def test_a_check_not_run_at_the_baseline_is_never_missing():
     judgement = _judge(_run(21, MAIN, _checking("lint:check")))[DEPLOY]
 
     assert judgement.accounting is Accounting.NOT_RUN_AT_BASELINE
-    assert [
-        (marker.pipeline, marker.reason) for marker in judgement.not_run
-    ] == [(MAIN, NotRunReason.CONDITION_NOT_MET)]
+    assert [(marker.venue, marker.reason) for marker in judgement.not_run] == [
+        (PipelineVenue(pipeline=MAIN), NotRunReason.CONDITION_NOT_MET)
+    ]
     assert judgement.reasons == ()
 
 

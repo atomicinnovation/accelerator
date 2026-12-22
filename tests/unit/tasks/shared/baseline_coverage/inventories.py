@@ -14,6 +14,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
     Pipeline,
     PipelineInventory,
     PipelineLane,
+    PipelineVenue,
+    ScheduledWorkflowVenue,
     SourcedReference,
     TestReference,
 )
@@ -85,10 +87,10 @@ def baseline_check(
 
 
 def not_run_in(place: Pipeline | str) -> NotRun:
-    pipeline = place if isinstance(place, Pipeline) else None
     return NotRun(
-        pipeline=pipeline,
-        scheduled_workflow=None if pipeline else place,
+        venue=PipelineVenue(pipeline=place)
+        if isinstance(place, Pipeline)
+        else ScheduledWorkflowVenue(workflow=place),
         job="Check",
         step=None,
         reason=NotRunReason.CONDITION_NOT_MET,
