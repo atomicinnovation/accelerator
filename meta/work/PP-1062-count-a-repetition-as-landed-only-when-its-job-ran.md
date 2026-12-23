@@ -7,11 +7,11 @@ title: "Count a repetition as landed only when its job ran"
 date: "2026-12-23T00:29:54+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1043"]
+blocks: ["work-item:PP-1043", "work-item:PP-1063"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
 last_updated: "2026-12-23T01:48:52+00:00"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1062: Count a repetition as landed only when its job ran
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -248,114 +248,114 @@ being topped up:
 
 ## Acceptance Criteria
 
-- [ ] Given a recorded attempt run of one repetition, completed with
+- [x] Given a recorded attempt run of one repetition, completed with
       conclusion `failure`, whose gate job concluded `success` and whose
       repetition job concluded `cancelled` with no runner name (the live
       run 51145425368's shape), when `ci-experiment:runs` reports the
       arm, then the attempt counts 0 landed repetitions, the arm's
       total excludes it, and the output lists repetition 1 as not landed
       with the reason `cancelled`. This test fails on the current code.
-- [ ] Given the same run but with a runner name on the cancelled
+- [x] Given the same run but with a runner name on the cancelled
       repetition job (a hand cancel after it started), when
       `ci-experiment:runs` reports the arm, then the attempt counts 0
       landed with the reason `cancelled`, and when `ci-experiment:push --
       --repetitions 1 --dry-run` is planned, then it plans a top-up
       carrying repetition 2.
-- [ ] Given a baseline arm whose repetitions run on `ubuntu-latest`,
+- [x] Given a baseline arm whose repetitions run on `ubuntu-latest`,
       with attempt 1 carrying repetitions 1–5, whose gate passed, with repetition 1 `success` and repetitions 2–5
       `cancelled`, when `ci-experiment:push -- --repetitions 5 --dry-run`
       is planned for that arm, then it plans an attempt carrying
       repetitions 6–9. This test fails on the current code.
-- [ ] Given the same history, when `ArmHistory` is built, then both
+- [x] Given the same history, when `ArmHistory` is built, then both
       `landed_repetitions` and `settled_repetitions` are 1. This test
       fails on the current code.
-- [ ] Given a completed run whose gate passed and whose repetition job
+- [x] Given a completed run whose gate passed and whose repetition job
       concluded `failure`, when the arm's history is read, then the
       repetition does not count as landed. This replaces the
       `GATE_PASSED` case of
       `test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate`
       and fails on the current code.
-- [ ] Given an arm history in which attempt 2's run passed its gate and
+- [x] Given an arm history in which attempt 2's run passed its gate and
       its repetition 3 job (`<slug> / <arm> / <os> / rep 3`) concluded
       `failure`, when `ci-experiment:push -- --repetitions 5` (with or
       without `--dry-run`) is run, then it pushes nothing, exits with code
       1, and its message names attempt 2, repetition 3 and that job.
       The same holds for a repetition job concluded `timed_out`. This
       test fails on the current code, which tops the arm up instead.
-- [ ] Given a run concluded `cancelled` whose gate passed and whose
+- [x] Given a run concluded `cancelled` whose gate passed and whose
       repetition 2 job concluded `failure` before the run was cancelled,
       when `ci-experiment:push` is run, then it refuses with exit code 1
       and names that attempt, repetition 2 and its job.
-- [ ] Given a failed repetition job in the baseline arm and a candidate
+- [x] Given a failed repetition job in the baseline arm and a candidate
       arm short of its target, when `ci-experiment:push -- --repetitions
       5` is run, then it refuses with exit code 1 and names the baseline
       job.
-- [ ] Given an alternating push waiting on a run it pushed, when that
+- [x] Given an alternating push waiting on a run it pushed, when that
       run's repetition job concludes `failure`, then the push stops
       before pushing another attempt, exits with code 1 and names the
       attempt, the repetition and the job.
-- [ ] Given the same history with the failed repetition, when
+- [x] Given the same history with the failed repetition, when
       `ci-experiment:runs` reports the arm, then it exits 0 and shows
       the repetition as not landed with the reason `failed`.
-- [ ] Given a history whose only non-landed repetitions were cancelled
+- [x] Given a history whose only non-landed repetitions were cancelled
       (with or without a runner) or skipped, when `ci-experiment:push`
       is planned, then it does not refuse and plans the top-up.
-- [ ] Given a completed run whose gate passed and whose repetition job
+- [x] Given a completed run whose gate passed and whose repetition job
       concluded `skipped`, or whose repetition job is missing from the
       jobs listing, then the repetition does not count as landed and
       `ci-experiment:runs` lists it with the reason `skipped` or
       `missing`.
-- [ ] Given an in-flight run whose gate passed and whose jobs listing
+- [x] Given an in-flight run whose gate passed and whose jobs listing
       does not yet include repetition 2, then repetition 2 counts toward
       `landed_repetitions` but not `settled_repetitions`.
-- [ ] Given an in-flight run whose gate passed, with one repetition job
+- [x] Given an in-flight run whose gate passed, with one repetition job
       `queued`, one `in_progress` and one already concluded `cancelled`,
       then the queued and in-progress repetitions count toward
       `landed_repetitions` but not `settled_repetitions`, and the
       cancelled one counts toward neither.
-- [ ] Given an attempt pushed under 5 minutes ago with no run listed,
+- [x] Given an attempt pushed under 5 minutes ago with no run listed,
       then its repetitions still count toward `landed_repetitions` and
       not `settled_repetitions` (unchanged behaviour; passes before and
       after the fix).
-- [ ] Given a completed run with conclusion `success`, then every
+- [x] Given a completed run with conclusion `success`, then every
       repetition it carries counts as landed and settled (unchanged
       behaviour).
-- [ ] Given an alternating push (one that pushes an attempt, waits for
+- [x] Given an alternating push (one that pushes an attempt, waits for
       its run, then pushes the next) that waits on a run whose gate passed and
       whose repetition was cancelled, when the push settles it, then the
       progress line states that the gate passed, its landed counts
       exclude that repetition, it lists the repetition as not landed with
       the reason `cancelled`, and the push then pushes a top-up carrying
       the next repetition number for that arm.
-- [ ] Given a fixture of the 13 attempts in the Context table, when
+- [x] Given a fixture of the 13 attempts in the Context table, when
       `ci-experiment:runs` reports the experiment, then it reports
       baseline 1 and candidate 2 landed repetitions (the current code
       reports baseline 6 and candidate 5).
-- [ ] In the output criteria above, tests assert the counts, the
+- [x] In the output criteria above, tests assert the counts, the
       repetition numbers, the job names and the reason tokens
       (`cancelled`, `failed`, `skipped`, `missing`), not the surrounding
       wording.
-- [ ] PP-1052's fix stays intact: every test it added (including those in
+- [x] PP-1052's fix stays intact: every test it added (including those in
       `tests/unit/tasks/ci_experiment/test_vcs.py` and the `runs` and
       `push` tests over a real `JjExperimentRepository` with an `@git`
       bookmark) passes unchanged, so an attempt named by several remote
       bookmarks is still counted once.
-- [ ] Given a plan on `macos-latest` and `ubuntu-latest`, then repetition
+- [x] Given a plan on `macos-latest` and `ubuntu-latest`, then repetition
       *n* is landed and settled only when both its jobs concluded
       `success`; it is landed but not settled while either is queued or in
       progress; it is not landed, with the reason `cancelled`, when one was
       cancelled and the other succeeded; and a `failure` on either refuses
       `ci-experiment:push`.
-- [ ] Repetition jobs of an in-flight run are read when an arm's history is
+- [x] Repetition jobs of an in-flight run are read when an arm's history is
       built, never while the push polls a run every 30 seconds:
       `test_polling_counts_every_request_until_the_hours_limit` passes
       unchanged, and a test pins the request cost of `ci-experiment:runs`
       (one per attempt, one more for the jobs of each run in flight or not
       succeeded, one more for each rejected attempt's gate reasons), which
       the `runs` docstring and the README's API-request paragraph state.
-- [ ] `tasks/README.md` states the new definition of a landed repetition
+- [x] `tasks/README.md` states the new definition of a landed repetition
       where it describes `--repetitions` and `ci-experiment:runs`.
-- [ ] A manual check against the live experiment `e1-release-guard-macos`:
+- [x] A manual check against the live experiment `e1-release-guard-macos`:
       the verifier records, per arm, the runs whose repetition job
       concluded `success` (baseline 1 and candidate 2 as of 2026-12-23,
       per the Context table), then `ci-experiment:runs -- --slug
@@ -364,7 +364,7 @@ being topped up:
       --dry-run` plans 5 minus that count for each arm (or refuses, if a
       repetition has since failed). If the experiment no longer exists,
       the Context-table fixture criterion stands in for this check.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
