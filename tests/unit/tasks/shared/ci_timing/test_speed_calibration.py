@@ -630,6 +630,10 @@ class TestTheClassifyingPart:
 
         assert isinstance(result, Holds)
         assert result.classifying_part is ProbePart.SINGLE_CORE
+        assert result.why == (
+            "single-core separates the groups with the widest narrowest gap, "
+            "5.00 times its guard band"
+        )
 
     def test_on_an_equal_multiple_all_core_classifies(self):
         result = _calibrate(
@@ -638,6 +642,11 @@ class TestTheClassifyingPart:
 
         assert isinstance(result, Holds)
         assert result.classifying_part is ProbePart.ALL_CORE
+        assert result.why == (
+            "all-core separates the groups with the widest narrowest gap, "
+            "5.00 times its guard band; it ties with single-core and memory, "
+            "and comes first in probe part order"
+        )
 
     def test_with_single_core_and_memory_equal_single_core_classifies(self):
         result = _calibrate(
@@ -646,6 +655,11 @@ class TestTheClassifyingPart:
 
         assert isinstance(result, Holds)
         assert result.classifying_part is ProbePart.SINGLE_CORE
+        assert result.why == (
+            "single-core separates the groups with the widest narrowest gap, "
+            "5.00 times its guard band; it ties with memory, and comes first "
+            "in probe part order"
+        )
 
     def test_with_a_zero_guard_band_touching_figures_fail(self):
         result = _calibrate(_two_groups(fast=1.0, slow=1.0, spread=0.0))
@@ -672,3 +686,8 @@ class TestTheClassifyingPart:
 
         assert isinstance(result, Holds)
         assert result.classifying_part is ProbePart.ALL_CORE
+        assert result.why == (
+            "all-core separates the groups with the widest narrowest gap, an "
+            "unbounded multiple of its guard band, which is 0; it ties with "
+            "single-core, and comes first in probe part order"
+        )

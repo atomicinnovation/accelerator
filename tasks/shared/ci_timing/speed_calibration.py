@@ -509,10 +509,15 @@ def _ranking(separation: PartSeparation) -> tuple[bool, Fraction]:
     return (multiple is None, multiple or Fraction(0))
 
 
-def _times(multiple: Fraction | None) -> str:
+def _multiple_of_the_guard_band(multiple: Fraction | None) -> str:
     if multiple is None:
-        return "an unbounded number of times, its guard band being 0"
-    return f"{float(multiple):.2f} times"
+        return "an unbounded multiple of its guard band, which is 0"
+    return f"{float(multiple):.2f} times its guard band"
+
+
+def _listed(parts: Sequence[ProbePart]) -> str:
+    *leading, last = parts
+    return f"{', '.join(leading)} and {last}" if leading else str(last)
 
 
 def _why(chosen: PartSeparation, separating: Sequence[PartSeparation]) -> str:
@@ -528,11 +533,11 @@ def _why(chosen: PartSeparation, separating: Sequence[PartSeparation]) -> str:
     ]
     why = (
         f"{chosen.part} separates the groups with the widest narrowest gap, "
-        f"{_times(chosen.narrowest_multiple)} its guard band"
+        f"{_multiple_of_the_guard_band(chosen.narrowest_multiple)}"
     )
     if tied:
         why += (
-            f"; it ties with {', '.join(tied)}, and comes first in probe "
+            f"; it ties with {_listed(tied)}, and comes first in probe "
             f"part order"
         )
     return why
