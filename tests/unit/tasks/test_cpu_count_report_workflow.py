@@ -31,7 +31,7 @@ from tests.unit.tasks.withdrawal_sequences import (
     withdraw_the_token_twice_before_the_report,
 )
 from tests.unit.tasks.workflow_model import (
-    MISE_ACTION,
+    MISE_ACTION_USES_PREFIX,
     index_of_step_using,
     steps_of,
 )
@@ -175,7 +175,7 @@ def _drop_the_bash_shell(jobs: Jobs) -> None:
 def _report_before_mise_is_set_up(jobs: Jobs) -> None:
     steps = jobs["check-cli"]["steps"]
     report = steps.pop(_report_index(jobs, "check-cli"))
-    mise = index_of_step_using(jobs["check-cli"], MISE_ACTION)
+    mise = index_of_step_using(jobs["check-cli"], MISE_ACTION_USES_PREFIX)
     assert mise is not None
     steps.insert(mise, report)
 

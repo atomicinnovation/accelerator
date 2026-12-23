@@ -9,7 +9,7 @@ from tasks.ci_experiment.workflow import Step
 from tasks.shared.ci_log_contract import LOGICAL_CPUS
 from tests.unit.tasks.mise_task_graph import tasks_run_by_step
 from tests.unit.tasks.workflow_model import (
-    MISE_ACTION,
+    MISE_ACTION_USES_PREFIX,
     index_of_step_using,
     steps_of,
     workflow_paths,
@@ -56,7 +56,7 @@ def jobs_without_an_early_cpu_count_report(workflow: Mapping) -> list[str]:
 
 
 def sets_up_mise_before(job: Mapping, step_index: int) -> bool:
-    mise = index_of_step_using(job, MISE_ACTION)
+    mise = index_of_step_using(job, MISE_ACTION_USES_PREFIX)
     return mise is not None and mise < step_index
 
 

@@ -25,9 +25,9 @@ from tests.unit.tasks.task_source_scan import (
     environment_assignments,
 )
 from tests.unit.tasks.workflow_model import (
-    CHECKOUT_ACTION,
-    MISE_ACTION,
-    RUST_CACHE_ACTION,
+    CHECKOUT_ACTION_USES_PREFIX,
+    MISE_ACTION_USES_PREFIX,
+    RUST_CACHE_ACTION_USES_PREFIX,
     github_env_writes,
     index_of_step_using,
     index_of_step_with_id,
@@ -203,7 +203,9 @@ def rust_cache_findings(
 def _cached_jobs(workflow: Mapping) -> Iterator[CachedJob]:
     for name in sorted(RUST_CACHE_JOBS):
         definition = workflow["jobs"].get(name, {})
-        rust_cache = index_of_step_using(definition, RUST_CACHE_ACTION)
+        rust_cache = index_of_step_using(
+            definition, RUST_CACHE_ACTION_USES_PREFIX
+        )
         if rust_cache is not None:
             yield CachedJob(name, definition, rust_cache)
 
@@ -248,7 +250,7 @@ def _late_variable_findings(job: CachedJob) -> Iterator[Finding]:
 
 
 def _late_toolchain_findings(job: CachedJob) -> Iterator[Finding]:
-    mise_action = index_of_step_using(job.definition, MISE_ACTION)
+    mise_action = index_of_step_using(job.definition, MISE_ACTION_USES_PREFIX)
     if mise_action is None or mise_action > job.rust_cache:
         yield Finding(
             Rule.TOOLCHAIN_INSTALLED_LATE,
@@ -265,7 +267,7 @@ def _late_toolchain_findings(job: CachedJob) -> Iterator[Finding]:
 
 def _commit_findings(job: CachedJob) -> Iterator[Finding]:
     action = job.rust_cache_step["uses"]
-    if action != RUST_CACHE_ACTION + VERIFIED_RUST_CACHE_COMMIT:
+    if action != RUST_CACHE_ACTION_USES_PREFIX + VERIFIED_RUST_CACHE_COMMIT:
         yield Finding(
             Rule.UNVERIFIED_RUST_CACHE_COMMIT, f"{job.name}: uses {action}"
         )
@@ -324,9 +326,9 @@ def _checkout_findings(workflow: Mapping) -> Iterator[Finding]:
             continue
         for step in steps_of(job):
             inputs = step.get("with") or {}
-            if step.get("uses", "").startswith(CHECKOUT_ACTION) and (
-                inputs.get("persist-credentials") is not False
-            ):
+            if step.get("uses", "").startswith(
+                CHECKOUT_ACTION_USES_PREFIX
+            ) and (inputs.get("persist-credentials") is not False):
                 yield Finding(
                     Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
                     f"{name}: {step.get('name', 'a checkout')!r} does not "
@@ -377,7 +379,7 @@ def _signing_secret_findings(workflow: Mapping) -> Iterator[Finding]:
     for name, job in workflow["jobs"].items():
         mise_exports_the_token = False
         for step in steps_of(job):
-            if step.get("uses", "").startswith(MISE_ACTION):
+            if step.get("uses", "").startswith(MISE_ACTION_USES_PREFIX):
                 token = (step.get("with") or {}).get("github_token")
                 mise_exports_the_token |= token != ""
             environment = {
