@@ -11,7 +11,7 @@ status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1043", "work-item:PP-1063"]
+blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
 last_updated: "2026-12-23T01:48:52+00:00"
