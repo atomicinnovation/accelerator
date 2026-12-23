@@ -1,0 +1,1175 @@
+{
+  "leaf": "test:integration:deny",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_advisory_ignores.py::test_every_ignore_entry_carries_a_review_by_date"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_advisory_ignores.py::test_every_ignore_entry_is_a_table_with_a_reason"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_advisory_ignores.py::test_no_ignore_entry_is_past_its_review_by_date"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_advisory_ignores.py::test_the_ignore_list_is_where_the_checks_read_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_advisory_ignores.py::test_the_review_by_assertion_is_not_vacuous"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_every_client_trusts_the_same_root_bundle"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_every_production_client_trusts_only_the_bundled_roots"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_the_bundle_check_catches_crates_left_at_different_versions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_the_github_client_trusts_only_the_bundled_roots"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_the_scan_catches_a_client_without_the_bundled_roots"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_bundled_trust_roots.py::test_the_scan_finds_the_clients_it_guards"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[aws-lc-rs-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[aws-lc-rs-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[aws-lc-rs-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[aws-lc-rs-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[libz-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[libz-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[libz-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[libz-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[native-tls-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[native-tls-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[native-tls-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[native-tls-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[openssl-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-ng-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-ng-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-ng-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-ng-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_banned_or_native_crate_is_absent[zlib-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[hickory-resolver-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[hickory-resolver-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[hickory-resolver-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[hickory-resolver-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[reqwest-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[reqwest-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[reqwest-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[reqwest-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[ring-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[ring-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[ring-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[ring-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[rustls-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[rustls-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[rustls-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[rustls-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[webpki-root-certs-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[webpki-root-certs-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[webpki-root-certs-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_launcher_feature_graph.py::test_required_crate_is_selected[webpki-root-certs-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_licence_closure.py::test_the_closure_licences_are_accepted_by_cargo_deny"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_licence_closure.py::test_the_committed_evidence_licence_set_matches_the_live_closure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_native_tls_ban.py::test_clean_fixture_passes_the_bans_check"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_native_tls_ban.py::test_native_tls_and_openssl_dependency_fails_the_bans_check"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_pulldown_cmark_ban.py::test_a_direct_pulldown_cmark_dependency_outside_document_is_banned"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_pulldown_cmark_ban.py::test_document_may_depend_on_pulldown_cmark"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_serde_saphyr_ban.py::test_direct_serde_saphyr_dependency_fails_the_bans_check"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_serde_saphyr_ban.py::test_document_wrapper_passes_the_bans_check"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_build_script_crates_in_the_subtree_are_the_snapshot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_gix_resolves_to_the_pinned_release_line"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_jj_lib_resolves_to_the_pinned_version"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_gix_package_is_present_at_more_than_one_version"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_http_transport_feature_is_enabled[accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_http_transport_feature_is_enabled[vcs-adapters]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_package_requires_a_newer_rust_than_the_pinned_toolchain"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[curl-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[curl-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[curl-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[curl-sys-x86_64-unknown-linux-gnu]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[curl-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[native-tls-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[native-tls-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[native-tls-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[native-tls-x86_64-unknown-linux-gnu]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[native-tls-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-sys-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-sys-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-sys-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-sys-x86_64-unknown-linux-gnu]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-sys-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-x86_64-unknown-linux-gnu]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[openssl-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[rustls-aarch64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[rustls-aarch64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[rustls-x86_64-apple-darwin]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[rustls-x86_64-unknown-linux-gnu]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_no_tls_stack_in_the_vcs_subtree[rustls-x86_64-unknown-linux-musl]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_proc_macro_crates_in_the_subtree_are_the_snapshot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[async-network-client-accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[async-network-client-vcs-adapters]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[blocking-network-client-accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[blocking-network-client-vcs-adapters]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[credentials-accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_prohibited_gix_feature_is_disabled[credentials-vcs-adapters]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[attributes]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[blob-diff]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[index]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[max-performance-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[sha1]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_required_gix_feature_is_enabled[zlib-rs]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_the_feature_assertion_is_not_vacuous[accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_the_feature_assertion_is_not_vacuous[vcs-adapters]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_the_jj_helper_crates_resolve_to_one_version[pollster]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_the_jj_helper_crates_resolve_to_one_version[prost]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/deny/test_vcs_library_graph.py::test_the_msrv_assertion_is_not_vacuous"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

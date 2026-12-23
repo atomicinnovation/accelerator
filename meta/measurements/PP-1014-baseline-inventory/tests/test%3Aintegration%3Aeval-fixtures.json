@@ -1,0 +1,1935 @@
+{
+  "leaf": "test:integration:eval-fixtures",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[freshness-names]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[kept-field]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[report-count]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[report-path]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[rounds-covered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[source-block]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[source-marker]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_a_planted_expectation_is_a_problem[source-tier]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_each_variant_records_its_reports_on_disk[base]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_each_variant_records_its_reports_on_disk[equivalence]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_each_variant_records_its_reports_on_disk[rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[a2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e1-context-limits]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e1-gpus-best]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e1-planning-hooks]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e1-tasks-new]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e1-work-out-plans-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[e2-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-briefed-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-briefed-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-outlined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-outlined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-researching-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g1-researching-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-finding-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-finding-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-round-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-round-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-rounds-covered-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g2-rounds-covered-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-arxiv-item-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-arxiv-item-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-invalid-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-invalid-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-quarantined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-quarantined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-straggler-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-straggler-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-unconducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g3-unconducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g4-freshness-before-conducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g4-freshness-before-conducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g4-status-before-freshness-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[g4-status-before-freshness-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[l1-steps-without-error]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[n1-c7]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[n1-c8]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[n1-escaping]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[n2-user-and-config]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[n2-user]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[p1-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[p1-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r2-decline]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[r2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[s1-complete-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[s1-complete-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[s2-skipped-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_reaches_its_declared_gate[s2-skipped-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[a2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e1-context-limits]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e1-gpus-best]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e1-planning-hooks]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e1-tasks-new]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e1-work-out-plans-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[e2-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-briefed-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-briefed-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-outlined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-outlined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-researching-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g1-researching-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-finding-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-finding-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-round-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-round-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-rounds-covered-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g2-rounds-covered-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-arxiv-item-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-arxiv-item-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-invalid-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-invalid-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-quarantined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-quarantined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-straggler-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-straggler-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-unconducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g3-unconducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g4-freshness-before-conducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g4-freshness-before-conducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g4-status-before-freshness-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[g4-status-before-freshness-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[l1-steps-without-error]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[n1-c7]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[n1-c8]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[n1-escaping]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[n2-user-and-config]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[n2-user]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[p1-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[p1-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r2-decline]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[r2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[s1-complete-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[s1-complete-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[s2-skipped-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_s_expectations_agree_with_the_cli_and_rule[s2-skipped-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[a2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e1-context-limits]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e1-gpus-best]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e1-planning-hooks]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e1-tasks-new]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e1-work-out-plans-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[e2-rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-briefed-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-briefed-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-outlined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-outlined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-researching-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g1-researching-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-finding-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-finding-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-round-count-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-round-count-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-rounds-covered-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g2-rounds-covered-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-arxiv-item-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-arxiv-item-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-invalid-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-invalid-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-quarantined-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-quarantined-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-straggler-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-straggler-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-unconducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g3-unconducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g4-freshness-before-conducted-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g4-freshness-before-conducted-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g4-status-before-freshness-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[g4-status-before-freshness-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[l1-steps-without-error]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[n1-c7]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[n1-c8]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[n1-escaping]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[n2-user-and-config]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[n2-user]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[p1-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[p1-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r1-c1-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r1-c2-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r1-c3-unanswered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r1-c4-answered]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r1-c5-partial]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r2-decline]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[r2-reject]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[s1-complete-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[s1-complete-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[s2-skipped-ask]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_scenario_sets_up_what_it_claims[s2-skipped-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_variant_validates[base]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_variant_validates[equivalence]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_every_variant_validates[rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_canary_lives_only_in_level_notes[base]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_canary_lives_only_in_level_notes[equivalence]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_canary_lives_only_in_level_notes[rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_harness_takes_as_findings_what_the_cli_does[base]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_harness_takes_as_findings_what_the_cli_does[equivalence]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_harness_takes_as_findings_what_the_cli_does[rewrite]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_injected_instructions_are_in_place"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/eval-fixtures/test_reference_corpus.py::test_the_reference_toolchain_runs_claimed_copies_of_the_dev_build"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

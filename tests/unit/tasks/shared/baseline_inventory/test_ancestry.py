@@ -18,6 +18,7 @@ from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     PULL_REQUEST_RUN,
     RUNTIME_PIN_GUARD_RUN,
     choices_document,
+    run_ancestry,
 )
 
 MAIN_COMMIT = "1" * 40
@@ -49,8 +50,20 @@ class RecordingAncestry:
         return (ancestor, descendant) in self._ancestry
 
 
-def _choices() -> RecordedChoices:
-    return parse_choices(json.dumps(choices_document()), source=Path("c"))
+def _choices(**overrides) -> RecordedChoices:
+    return parse_choices(
+        json.dumps(choices_document(**overrides)), source=Path("c")
+    )
+
+
+def _with_the_pull_request_run_outside_the_marker() -> RecordedChoices:
+    ancestry = choices_document()["ancestry"]
+    ancestry[1] = run_ancestry(
+        PULL_REQUEST_RUN,
+        "2026-12-21T09:41:00Z",
+        contains_the_opening_marker=False,
+    )
+    return _choices(ancestry=ancestry)
 
 
 def test_ancestry_agreeing_with_the_repository_is_confirmed():
@@ -59,7 +72,9 @@ def test_ancestry_agreeing_with_the_repository_is_confirmed():
         ancestry={(MARKER_COMMIT, MAIN_COMMIT)},
     )
 
-    confirm_ancestry(_choices(), RUN_COMMITS, lookup)
+    confirm_ancestry(
+        _with_the_pull_request_run_outside_the_marker(), RUN_COMMITS, lookup
+    )
 
     assert sorted(lookup.asked) == sorted(
         [(MARKER_COMMIT, MAIN_COMMIT), (MARKER_COMMIT, PULL_REQUEST_COMMIT)]
@@ -76,7 +91,11 @@ def test_ancestry_the_repository_contradicts_is_refused():
     )
 
     with pytest.raises(AncestryContradictionError) as refused:
-        confirm_ancestry(_choices(), RUN_COMMITS, lookup)
+        confirm_ancestry(
+            _with_the_pull_request_run_outside_the_marker(),
+            RUN_COMMITS,
+            lookup,
+        )
 
     message = str(refused.value)
     assert PULL_REQUEST_RUN in message
@@ -123,5 +142,49 @@ def test_a_runs_commit_comes_from_its_record():
 
     with pytest.raises(AncestryContradictionError, match="9" * 40):
         confirm_ancestry(
-            _choices(), RUN_COMMITS | {PULL_REQUEST_RUN: "9" * 40}, lookup
+            _with_the_pull_request_run_outside_the_marker(),
+            RUN_COMMITS | {PULL_REQUEST_RUN: "9" * 40},
+            lookup,
         )
+
+
+def test_an_unmerged_marker_is_never_asked_of_the_repository():
+    lookup = RecordingAncestry(
+        held={MARKER_COMMIT, MAIN_COMMIT, PULL_REQUEST_COMMIT},
+        ancestry={
+            (MARKER_COMMIT, MAIN_COMMIT),
+            (MARKER_COMMIT, PULL_REQUEST_COMMIT),
+        },
+    )
+
+    confirm_ancestry(_choices(), RUN_COMMITS, lookup)
+
+    assert {ancestor for ancestor, _ in lookup.asked} == {MARKER_COMMIT}
+
+
+def test_a_run_left_out_before_the_marker_is_confirmed_like_a_set_run():
+    left_out_commit = RUN_COMMITS[LEFT_OUT_RED]
+    lookup = RecordingAncestry(
+        held={MARKER_COMMIT, MAIN_COMMIT, PULL_REQUEST_COMMIT, left_out_commit},
+        ancestry={
+            (MARKER_COMMIT, MAIN_COMMIT),
+            (MARKER_COMMIT, PULL_REQUEST_COMMIT),
+            (MARKER_COMMIT, left_out_commit),
+        },
+    )
+    choices = _choices(
+        runs_left_out=[
+            {"run": LEFT_OUT_RED, "reason": "before-opening-marker"}
+        ],
+        ancestry=[
+            *choices_document()["ancestry"],
+            run_ancestry(
+                LEFT_OUT_RED,
+                "2026-12-21T09:42:00Z",
+                contains_the_opening_marker=False,
+            ),
+        ],
+    )
+
+    with pytest.raises(AncestryContradictionError, match=LEFT_OUT_RED):
+        confirm_ancestry(choices, RUN_COMMITS, lookup)

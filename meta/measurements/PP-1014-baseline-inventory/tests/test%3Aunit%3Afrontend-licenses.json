@@ -1,0 +1,45 @@
+{
+  "leaf": "test:unit:frontend-licenses",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/frontend/test_frontend_licenses.py::test_a_bundled_package_absent_from_the_closure_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/frontend/test_frontend_licenses.py::test_a_subset_bundle_passes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/frontend/test_frontend_licenses.py::test_every_bundled_module_is_in_the_production_closure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/frontend/test_frontend_licenses.py::test_scoped_and_plain_packages_are_extracted"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

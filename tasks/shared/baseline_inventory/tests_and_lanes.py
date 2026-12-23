@@ -18,11 +18,11 @@ from tasks.shared.ci_timing.baseline_inventory import (
     LaneReferences,
     Pipeline,
     PipelineLane,
-    SourcedReference,
     TestReference,
     attempt_id_of,
     lane_order,
     lane_references_of,
+    os_order,
 )
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
@@ -97,34 +97,23 @@ def _legs_of(run: CiRunRecord, lane: LaneKey) -> Iterator[_Leg]:
                     yield _Leg(job.name, leg)
 
 
-_OS_ORDER = {os: position for position, os in enumerate(OperatingSystem)}
-
-
 def _test_order(test: ExecutedTest) -> tuple[bool, str, str]:
     return (test.pass_label is not None, test.pass_label or "", test.name)
 
 
 def baseline_tests(lane_sources: LaneSources) -> tuple[BaselineTest, ...]:
-    sourced: dict[tuple[str, ExecutedTest], list[SourcedReference]] = {}
+    oses_of: dict[tuple[str, ExecutedTest], list[OperatingSystem]] = {}
     for lane, references in _vouched_lane_references(lane_sources).items():
-        run = attempt_id_of(lane_sources[lane])
         for reference in references:
-            sourced.setdefault((lane.leaf, reference.test), []).append(
-                SourcedReference(reference=reference, run=run)
+            oses_of.setdefault((lane.leaf, reference.test), []).append(
+                reference.os
             )
-    entries = []
-    for (leaf, test), references in sourced.items():
-        ordered = tuple(
-            sorted(references, key=lambda s: _OS_ORDER[s.reference.os])
+    entries = [
+        BaselineTest(
+            leaf=leaf, test=test, oses=tuple(sorted(oses, key=os_order))
         )
-        entries.append(
-            BaselineTest(
-                leaf=leaf,
-                test=test,
-                oses=tuple(s.reference.os for s in ordered),
-                references=ordered,
-            )
-        )
+        for (leaf, test), oses in oses_of.items()
+    ]
     return tuple(
         sorted(
             entries, key=lambda entry: (entry.leaf, *_test_order(entry.test))

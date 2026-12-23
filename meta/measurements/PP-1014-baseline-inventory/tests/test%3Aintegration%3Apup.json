@@ -1,0 +1,1373 @@
+{
+  "leaf": "test:integration:pup",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_adf_rule_permits_in_memory_conversion"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_adf_rule_rejects_reading_the_filesystem"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_command_runner_rule_covers_all_but_the_consent_policy"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_compliant_core_passes"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_config_command_rule_passes_a_compliant_module"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_config_command_rule_rejects_importing_a_launch_module"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_config_command_rule_rejects_importing_config_adapters"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_core_importing_adapter_is_rejected"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_core_importing_kernel_error_passes"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_core_importing_kernel_infra_is_rejected"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_design_cli_rule_permits_importing_design_adapters"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_design_cli_rule_rejects_importing_lease"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_design_cli_rule_rejects_importing_process"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_graphql_test_support_rule_permits_mounting_on_the_http_mock"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_graphql_test_support_rule_rejects_opening_its_own_socket"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_http_test_support_rule_permits_std_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_http_test_support_rule_rejects_importing_an_http_client"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_jira_client_io_rule_permits_a_filesystem_free_transport"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_jira_client_io_rule_rejects_std_fs_in_transport"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_jira_client_rule_permits_importing_the_port"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_jira_client_rule_rejects_importing_the_sibling_client"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_jira_client_rule_rejects_importing_the_work_domain"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_lease_rule_permits_locking"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_lease_rule_rejects_spawning"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_linear_client_io_rule_permits_a_filesystem_free_upload"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_linear_client_io_rule_rejects_std_fs_in_upload"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_linear_client_rule_permits_importing_the_port"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_linear_client_rule_rejects_importing_the_sibling_client"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_linear_client_rule_rejects_importing_the_work_domain"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_markdown_rule_permits_text_transformation"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_markdown_rule_rejects_spawning"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_cli_pup_ron_loads"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_passes_a_compliant_service"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_rejects_a_domain_crate_importing_store"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_rejects_a_service_importing_an_adapter"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_rejects_direct_std_io[use std::env;\\n\\npub fn make() -> bool {\\n    env::var(\"X\").is_ok()\\n}\\n]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_rejects_direct_std_io[use std::fs;\\n\\npub fn make() -> bool {\\n    fs::metadata(\"x\").is_ok()\\n}\\n]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_config_rule_rejects_direct_std_io[use std::process::Command;\\n\\npub fn make() -> Command {\\n    Command::new(\"bash\")\\n}\\n]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[corpus-corpus_domain_imports_only_permitted-extras0]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[design-design_domain_imports_only_permitted-extras5]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[migrate-migrate_domain_imports_only_permitted-extras4]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[research-research_domain_imports_only_permitted-extras2]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[vcs-vcs_domain_imports_only_permitted-extras1]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_passes_a_compliant_service[work-work_domain_imports_only_permitted-extras3]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_its_own_extra_allowance[design-design_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_its_own_extra_allowance[migrate-migrate_domain_imports_only_permitted-corpus]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_its_own_extra_allowance[research-research_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_its_own_extra_allowance[work-work_domain_imports_only_permitted-corpus]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_its_own_extra_allowance[work-work_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[corpus-corpus_domain_imports_only_permitted-extras0]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[design-design_domain_imports_only_permitted-extras5]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[migrate-migrate_domain_imports_only_permitted-extras4]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[research-research_domain_imports_only_permitted-extras2]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[vcs-vcs_domain_imports_only_permitted-extras1]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_permits_kernel_error[work-work_domain_imports_only_permitted-extras3]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[corpus-corpus_domain_imports_only_permitted-extras0]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[design-design_domain_imports_only_permitted-extras5]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[migrate-migrate_domain_imports_only_permitted-extras4]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[research-research_domain_imports_only_permitted-extras2]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[vcs-vcs_domain_imports_only_permitted-extras1]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_a_service_importing_an_adapter[work-work_domain_imports_only_permitted-extras3]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[corpus-corpus_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[corpus-corpus_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[corpus-corpus_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[design-design_domain_imports_only_permitted-corpus]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[design-design_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[design-design_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[migrate-migrate_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[migrate-migrate_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[migrate-migrate_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[research-research_domain_imports_only_permitted-corpus]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[research-research_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[research-research_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[vcs-vcs_domain_imports_only_permitted-corpus]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[vcs-vcs_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[vcs-vcs_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[vcs-vcs_domain_imports_only_permitted-tracker]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[work-work_domain_imports_only_permitted-document]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own[work-work_domain_imports_only_permitted-network]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[corpus-corpus_domain_imports_only_permitted-extras0]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[design-design_domain_imports_only_permitted-extras5]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[migrate-migrate_domain_imports_only_permitted-extras4]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[research-research_domain_imports_only_permitted-extras2]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[vcs-vcs_domain_imports_only_permitted-extras1]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_kernel_infra[work-work_domain_imports_only_permitted-extras3]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_network_rule_permits_std_net_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_network_rule_rejects_importing_serde"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_tracker_rule_permits_std_and_crate_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_real_tracker_rule_rejects_importing_the_work_domain"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_remote_projection_rule_permits_json_extraction"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_remote_projection_rule_rejects_spawning"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_permits_std_imports[arxiv_xml]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_permits_std_imports[openalex_json]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_permits_std_imports[web_html]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_rejects_spawning[arxiv_xml]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_rejects_spawning[openalex_json]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_decoder_rule_rejects_spawning[web_html]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[admission]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[classify]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[pacing]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[ports]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[queue]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[request]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[schedule]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[service]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_importing_a_collaborator[serving]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_permits_the_fetch_workflow_its_collaborators"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-admission]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-classify]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-pacing]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-ports]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-queue]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-request]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-schedule]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-service]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[crate-serving]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-admission]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-classify]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-pacing]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-ports]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-queue]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-request]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-schedule]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-service]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_rule_rejects_importing_the_fetch_workflow[super-serving]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_tracker_support_rule_permits_std_imports[accelerator-research]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_tracker_support_rule_permits_std_imports[research-adapters]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_tracker_support_rule_rejects_the_import[accelerator-research]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_research_tracker_support_rule_rejects_the_import[research-adapters]"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_shortcut_client_io_rule_permits_a_filesystem_free_discovery"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_shortcut_client_io_rule_rejects_std_fs_in_discovery"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_shortcut_client_rule_permits_importing_the_port"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_shortcut_client_rule_rejects_importing_a_sibling_client"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_shortcut_client_rule_rejects_importing_the_work_domain"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_tracker_support_rule_permits_std_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_tracker_support_rule_rejects_a_transport"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_tracker_support_rule_rejects_spawning"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_tracker_test_support_rule_permits_importing_tracker"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_tracker_test_support_rule_rejects_importing_the_work_domain"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_adapters_zero_spawn_rule_permits_std_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_adapters_zero_spawn_rule_rejects_spawning_outside_library"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_cli_rule_permits_importing_vcs"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_cli_rule_rejects_importing_config"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_library_rule_passes_single_item_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_library_rule_rejects_a_grouped_import"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_vcs_library_rule_rejects_importing_std_process"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_body_rule_permits_importing_the_tracker_port"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_body_rule_rejects_importing_adf"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_filesystem_rule_permits_kernel_error"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_filesystem_rule_rejects_importing_vcs"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_zero_spawn_rule_permits_std_imports"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/pup/test_import_rule.py::test_work_adapters_zero_spawn_rule_rejects_spawning"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    }
+  ]
+}

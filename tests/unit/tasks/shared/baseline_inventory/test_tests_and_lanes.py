@@ -21,13 +21,17 @@ from tasks.shared.baseline_inventory.tests_and_lanes import (
     refuse_unvouched_lanes,
 )
 from tasks.shared.ci_timing.baseline_inventory import (
+    BaselineInventory,
     BaselineLane,
     BaselineTest,
+    InventoryRun,
     LaneKey,
     Pipeline,
+    PipelineInventory,
     PipelineLane,
     SourcedReference,
     TestReference,
+    attempt_id_of,
 )
 from tasks.shared.ci_timing.errors import JobLanesNotReportedError
 from tasks.shared.ci_timing.record import (
@@ -36,6 +40,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     Reported,
+    RunEvent,
 )
 from tests.unit.tasks.shared.baseline_inventory.set_records import (
     MACOS,
@@ -68,6 +73,31 @@ def _sourced(leaf: str, os, name: str, run: str) -> SourcedReference:
     )
 
 
+def _inventory_of(lane_sources) -> BaselineInventory:
+    runs = {attempt_id_of(run): run for run in lane_sources.values()}
+    baseline = next(iter(runs))
+    return BaselineInventory(
+        baseline_commit=runs[baseline].head_sha,
+        baseline_main_run=baseline,
+        runs=tuple(
+            InventoryRun(run=attempt, event=run.event, commit=run.head_sha)
+            for attempt, run in runs.items()
+        ),
+        runtime_pin_guard_run=InventoryRun(
+            run="9/1", event=RunEvent.SCHEDULE, commit=runs[baseline].head_sha
+        ),
+        tests=baseline_tests(lane_sources),
+        lanes=baseline_lanes(lane_sources),
+        pipelines=tuple(
+            PipelineInventory(
+                pipeline=pipeline, check_source=baseline, lanes=()
+            )
+            for pipeline in Pipeline
+        ),
+        checks=(),
+    )
+
+
 def _unit_tests_on_both_oses():
     return main_run(
         1,
@@ -88,18 +118,16 @@ class TestBaselineTests:
     def test_a_test_on_both_oses_is_one_entry_with_two_references(self):
         source = _unit_tests_on_both_oses()
 
-        entries = baseline_tests(
-            {_key(UNIT, UBUNTU): source, _key(UNIT, MACOS): source}
-        )
+        lane_sources = {_key(UNIT, UBUNTU): source, _key(UNIT, MACOS): source}
+
+        entries = baseline_tests(lane_sources)
 
         assert entries[0] == BaselineTest(
-            leaf=UNIT,
-            test=_test("a"),
-            oses=(UBUNTU, MACOS),
-            references=(
-                _sourced(UNIT, UBUNTU, "a", "1/1"),
-                _sourced(UNIT, MACOS, "a", "1/1"),
-            ),
+            leaf=UNIT, test=_test("a"), oses=(UBUNTU, MACOS)
+        )
+        assert _inventory_of(lane_sources).references()[:2] == (
+            _sourced(UNIT, UBUNTU, "a", "1/1"),
+            _sourced(UNIT, MACOS, "a", "1/1"),
         )
 
     def test_a_lane_on_one_os_gives_single_os_entries(self):
@@ -116,14 +144,18 @@ class TestBaselineTests:
         baseline = main_run(1, job("Unit", lane(UNIT, "a")))
         pull_request = pull_request_run(2, job("Docker", lane(DOCKER, "x")))
 
-        entries = baseline_tests(
-            {_key(UNIT, UBUNTU): baseline, _key(DOCKER, UBUNTU): pull_request}
-        )
+        lane_sources = {
+            _key(UNIT, UBUNTU): baseline,
+            _key(DOCKER, UBUNTU): pull_request,
+        }
 
-        assert [entry.references for entry in entries] == [
-            (_sourced(DOCKER, UBUNTU, "x", "2/1"),),
-            (_sourced(UNIT, UBUNTU, "a", "1/1"),),
-        ]
+        entries = baseline_tests(lane_sources)
+
+        assert [entry.oses for entry in entries] == [(UBUNTU,), (UBUNTU,)]
+        assert _inventory_of(lane_sources).references() == (
+            _sourced(DOCKER, UBUNTU, "x", "2/1"),
+            _sourced(UNIT, UBUNTU, "a", "1/1"),
+        )
 
     def test_tests_are_ordered_by_leaf_then_pass_label_then_name(self):
         labelled = lane(UNIT, "b").model_copy(
@@ -167,8 +199,7 @@ class TestBaselineLanes:
         )
         references = [
             sourced.reference
-            for entry in baseline_tests(lane_sources)
-            for sourced in entry.references
+            for sourced in _inventory_of(lane_sources).references()
         ]
         for listed in lanes:
             assert listed.baseline_count == sum(
