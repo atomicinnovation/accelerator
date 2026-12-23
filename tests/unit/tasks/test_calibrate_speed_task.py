@@ -404,6 +404,15 @@ def test_mixed_runner_labels_exit_one(calibration):
     assert refusal.value.code == 1
 
 
+def test_a_stratum_the_experiment_never_ran_exits_one(calibration):
+    with pytest.raises(Exit, match="no repetition of the macos-intel") as (
+        refusal
+    ):
+        calibration("holds").calibrate(os="macos-intel")
+
+    assert refusal.value.code == 1
+
+
 def test_each_argument_has_help():
     assert set(calibrate_speed_task.help) == {
         "experiment",

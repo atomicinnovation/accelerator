@@ -4,7 +4,10 @@ import pytest
 
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.comparison import Arm, LeftOutReason, Stratum
-from tasks.shared.ci_timing.errors import MixedRunnerLabelsError
+from tasks.shared.ci_timing.errors import (
+    MixedRunnerLabelsError,
+    NoRepetitionInTheStratumError,
+)
 from tasks.shared.ci_timing.record import (
     JobConclusion,
     NotReportedReason,
@@ -267,6 +270,43 @@ class TestCalibrationRepetitions:
         [usable] = _usable([repetition_job(1, warm=warm)])
 
         assert usable.warm is expected
+
+
+class TestAStratumWithNoRepetitionToConsider:
+    def test_a_stratum_the_experiment_never_ran_is_refused(self):
+        with pytest.raises(
+            NoRepetitionInTheStratumError,
+            match=(
+                r"^the experiment holds no repetition of the macos on 3 CPUs "
+                r"stratum to consider$"
+            ),
+        ):
+            _calibrate([repetition_job(1)], stratum=MACOS)
+
+    def test_a_stratum_whose_repetitions_are_all_left_out_is_refused_saying_why(
+        self,
+    ):
+        jobs = [
+            repetition_job(number, os=OperatingSystem.MACOS, cpus=4)
+            for number in (1, 2)
+        ]
+
+        with pytest.raises(
+            NoRepetitionInTheStratumError,
+            match=(
+                r"to consider; 2 repetitions are left out: the job ran off "
+                r"the stratum's CPU count$"
+            ),
+        ):
+            _calibrate(jobs, stratum=MACOS)
+
+    def test_repetitions_that_did_not_run_leave_too_few_warm_yet(self):
+        jobs = [
+            repetition_job(1, conclusion=JobConclusion.SKIPPED),
+            repetition_job(1, "candidate", conclusion=JobConclusion.SKIPPED),
+        ]
+
+        assert isinstance(_calibrate(jobs), TooFewWarmYet)
 
 
 class TestTooFewWarm:

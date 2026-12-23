@@ -18,7 +18,10 @@ from tasks.shared.ci_timing.calibration_file import (
     Span,
 )
 from tasks.shared.ci_timing.comparison import Arm, LeftOutReason, Stratum
-from tasks.shared.ci_timing.errors import MixedRunnerLabelsError
+from tasks.shared.ci_timing.errors import (
+    MixedRunnerLabelsError,
+    NoRepetitionInTheStratumError,
+)
 from tasks.shared.ci_timing.exact_arithmetic import exactly
 from tasks.shared.ci_timing.experiment_jobs import (
     repetition_arm,
@@ -197,6 +200,25 @@ def _arm_order(arm: Arm) -> int:
     return list(Arm).index(arm)
 
 
+def _require_a_repetition_to_consider(
+    repetitions: CalibrationRepetitions, stratum: Stratum
+) -> None:
+    if repetitions.considered or repetitions.did_not_run:
+        return
+    refusal = (
+        f"the experiment holds no repetition of the {stratum} stratum to "
+        f"consider"
+    )
+    if repetitions.left_out:
+        reasons = ", ".join(
+            dict.fromkeys(each.reason for each in repetitions.left_out)
+        )
+        refusal += (
+            f"; {len(repetitions.left_out)} repetitions are left out: {reasons}"
+        )
+    raise NoRepetitionInTheStratumError(refusal)
+
+
 def calibration_repetitions(
     records: Sequence[CiRunRecord], stratum: Stratum
 ) -> CalibrationRepetitions:
@@ -221,7 +243,7 @@ def calibration_repetitions(
                 )
             else:
                 considered.append(_considered(run, job, number, arm))
-    return CalibrationRepetitions(
+    repetitions = CalibrationRepetitions(
         considered=tuple(
             sorted(
                 considered,
@@ -231,6 +253,8 @@ def calibration_repetitions(
         did_not_run=tuple(did_not_run),
         left_out=tuple(left_out),
     )
+    _require_a_repetition_to_consider(repetitions, stratum)
+    return repetitions
 
 
 @dataclass(frozen=True, slots=True)

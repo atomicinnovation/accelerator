@@ -2942,3 +2942,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   reason.
 - **Enforced at**: `tasks/shared/ci_timing/runner_speed_line.py` — `return ProbeDidNotMeasure(why=not_measured["why"])`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_runner_speed_line.py::test_a_probe_that_did_not_measure_is_not_reported_saying_why`
+
+### D34: A stratum with no repetition to consider is refused, not too few warm yet
+
+- **Decided in**: the response to the first review of PR #332
+- **Status**: active
+- **Alternatives**:
+  - return too few warm yet, with its push command, as before
+  - add a sixth calibration result for an empty stratum
+- **Why**: when no repetition of the experiment is in the stratum, or every
+  one is left out, further pushes are filtered the same way, so the push
+  command too few warm yet prints could never help. Repetitions that did
+  not run still leave too few warm yet, since a push can replace them. The
+  refusal is raised where the repetitions are collected, which knows the
+  stratum, so `calibrate` still takes none.
+- **Cost**: none beyond one more named refusal.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `_require_a_repetition_to_consider(repetitions, stratum)`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestAStratumWithNoRepetitionToConsider`
