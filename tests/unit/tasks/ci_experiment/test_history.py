@@ -12,10 +12,14 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     FailedRepetitionError,
+    MismatchedOutcomeError,
     PushedAttempt,
     PushedAttempts,
+    ReasonedOutcome,
     RepeatedAttemptError,
+    RepetitionJob,
     RepetitionStanding,
+    UnreasonedOutcome,
     require_no_failed_repetition,
     standing_of,
 )
@@ -195,10 +199,14 @@ def _history(
 
 def _failed(history: ArmHistory) -> list[tuple[str, int | None, int, str]]:
     return [
-        (attempt.branch.name, attempt.run_id, outcome.repetition, job.name)
+        (
+            attempt.branch.name,
+            attempt.run_id,
+            outcome.repetition,
+            outcome.job.name,
+        )
         for attempt in history.failed_attempts
         for outcome in attempt.failed
-        if (job := outcome.job) is not None
     ]
 
 
@@ -223,7 +231,6 @@ def test_a_failed_repetition_job_names_its_attempt_run_and_job(conclusion):
     ]
     (failed,) = history.failed_attempts[0].failed
     assert failed.standing is RepetitionStanding.FAILED
-    assert failed.job is not None
     assert failed.job.observed == conclusion
 
 
@@ -407,8 +414,10 @@ def _outcomes(
         (
             outcome.repetition,
             outcome.standing,
-            None if outcome.job is None else outcome.job.name,
-            None if outcome.job is None else outcome.job.observed,
+            outcome.job.name if isinstance(outcome, ReasonedOutcome) else None,
+            outcome.job.observed
+            if isinstance(outcome, ReasonedOutcome)
+            else None,
         )
         for attempt in history.attempts
         for outcome in attempt.repetitions.outcomes
@@ -710,8 +719,9 @@ def test_an_attempt_describes_each_repetition_not_landed_in_order():
 
     (judged,) = _history(attempt, run).attempts
 
-    assert judged.repetitions.not_landed_described == (
-        f"not landed: rep 2 cancelled [action_required] ({_name(attempt, 2)})"
+    assert judged.repetitions.not_landed_clause == (
+        f"; not landed: rep 2 cancelled [action_required] "
+        f"({_name(attempt, 2)})"
         f", rep 3 missing ({_name(attempt, 3)})"
         f", rep 4 skipped ({_name(attempt, 4)})"
     )
@@ -725,7 +735,7 @@ def test_an_attempt_whose_repetitions_all_landed_describes_none():
 
     (judged,) = _history(attempt, run).attempts
 
-    assert judged.repetitions.not_landed_described is None
+    assert judged.repetitions.not_landed_clause == ""
 
 
 def test_an_attempt_counts_its_repetitions_still_pending():
@@ -740,3 +750,46 @@ def test_an_attempt_counts_its_repetitions_still_pending():
     (judged,) = _history(attempt, run).attempts
 
     assert judged.repetitions.tally.pending == 2
+
+
+def test_a_whole_attempt_not_landing_gives_its_repetitions_no_reasons():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1))
+    run = _completed(
+        _job(attempt, 1, "cancelled"), state=AttemptRunState.REJECTED
+    )
+
+    (judged,) = _history(attempt, run).attempts
+
+    assert judged.repetitions.not_landed_with_reasons == ()
+    assert judged.repetitions.not_landed_clause == ""
+
+
+@pytest.mark.parametrize(
+    "standing",
+    [
+        RepetitionStanding.CANCELLED,
+        RepetitionStanding.FAILED,
+        RepetitionStanding.SKIPPED,
+        RepetitionStanding.MISSING,
+    ],
+)
+def test_an_outcome_with_a_reason_cannot_stand_without_its_job(standing):
+    ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))
+
+    with pytest.raises(MismatchedOutcomeError):
+        UnreasonedOutcome(1, standing)
+
+
+@pytest.mark.parametrize(
+    "standing",
+    [
+        RepetitionStanding.LANDED,
+        RepetitionStanding.PENDING,
+        RepetitionStanding.ATTEMPT_NOT_LANDED,
+    ],
+)
+def test_an_outcome_without_a_reason_cannot_name_a_job(standing):
+    UnreasonedOutcome(1, standing)
+
+    with pytest.raises(MismatchedOutcomeError):
+        ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))

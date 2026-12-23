@@ -584,11 +584,9 @@ def _report_judged(
 ) -> None:
     for attempt in judged:
         run = runs[attempt.branch]
-        not_landed = attempt.not_landed_described
         ports.progress.report(
             f"{attempt.branch.name} run {run.id} {run.state}; landed "
-            f"repetitions: {landed_counts(landed)}"
-            f"{'' if not_landed is None else f'; {not_landed}'}"
+            f"repetitions: {landed_counts(landed)}{attempt.not_landed_clause}"
         )
 
 

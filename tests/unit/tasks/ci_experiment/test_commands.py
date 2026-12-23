@@ -200,7 +200,7 @@ def _refusals() -> dict[type, object]:
                     run_id=7,
                     run_in_flight=False,
                     outcomes=(
-                        history.RepetitionOutcome.reasoned(
+                        history.ReasonedOutcome(
                             1,
                             history.RepetitionStanding.FAILED,
                             history.RepetitionJob(
@@ -265,7 +265,7 @@ def _refusals() -> dict[type, object]:
                             run_id=7,
                             run_in_flight=False,
                             outcomes=(
-                                history.RepetitionOutcome.reasoned(
+                                history.ReasonedOutcome(
                                     1,
                                     history.RepetitionStanding.CANCELLED,
                                     history.RepetitionJob(

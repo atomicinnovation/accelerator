@@ -27,8 +27,6 @@ from .runs import (
 
 RUN_LISTING_PATIENCE = timedelta(minutes=5)
 FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})
-SKIPPED = "skipped"
-MISSING = "missing"
 WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
     Arm.BASELINE: (
         "the base's task failed, so the experiment has no valid baseline"
@@ -43,6 +41,12 @@ _TRAILERS = {
     "Experiment-Baseline": "baseline",
     "Experiment-Candidate": "candidate",
 }
+
+
+class MismatchedOutcomeError(ValueError):
+    def __init__(self, standing: RepetitionStanding) -> None:
+        needs = "needs" if standing.reasoned else "has no"
+        super().__init__(f"a repetition {standing} {needs} job as its reason")
 
 
 class RepeatedAttemptError(ChangeRequiredError):
@@ -168,25 +172,27 @@ class RepetitionJob:
 
 
 @dataclasses.dataclass(frozen=True)
-class RepetitionOutcome:
+class UnreasonedOutcome:
     repetition: int
     standing: RepetitionStanding
-    job: RepetitionJob | None
 
-    @classmethod
-    def reasoned(
-        cls, repetition: int, standing: RepetitionStanding, job: RepetitionJob
-    ) -> Self:
-        return cls(repetition, standing, job)
+    def __post_init__(self) -> None:
+        if self.standing.reasoned:
+            raise MismatchedOutcomeError(self.standing)
 
-    @classmethod
-    def unreasoned(cls, repetition: int, standing: RepetitionStanding) -> Self:
-        return cls(repetition, standing, None)
+
+@dataclasses.dataclass(frozen=True)
+class ReasonedOutcome:
+    repetition: int
+    standing: RepetitionStanding
+    job: RepetitionJob
+
+    def __post_init__(self) -> None:
+        if not self.standing.reasoned:
+            raise MismatchedOutcomeError(self.standing)
 
     @property
     def described(self) -> str:
-        if self.job is None:
-            return f"rep {self.repetition} {self.standing}"
         observed = (
             ""
             if self.job.observed == self.standing
@@ -197,11 +203,12 @@ class RepetitionOutcome:
         )
 
 
-type RepetitionVerdict = tuple[RepetitionStanding, RepetitionJob | None]
+type RepetitionOutcome = UnreasonedOutcome | ReasonedOutcome
 
 
 @dataclasses.dataclass(frozen=True)
 class RepetitionJobs:
+    repetition: int
     expected: tuple[tuple[str, RunJob | None], ...]
     run_in_flight: bool
 
@@ -218,6 +225,7 @@ class RepetitionJobs:
             repetition_job_name(branch, os, repetition) for os in plan.os_counts
         )
         return cls(
+            repetition,
             tuple((name, jobs.named(name)) for name in names),
             run.state is AttemptRunState.IN_FLIGHT,
         )
@@ -246,26 +254,55 @@ class RepetitionJobs:
             None,
         )
 
-    def verdict(self) -> RepetitionVerdict:
-        if (failed := self.failed_job) is not None:
-            return RepetitionStanding.FAILED, failed
+    def outcome(self) -> RepetitionOutcome:
+        if (failed := self.failed_outcome) is not None:
+            return failed
         if self.pending:
-            return RepetitionStanding.PENDING, None
+            return UnreasonedOutcome(
+                self.repetition, RepetitionStanding.PENDING
+            )
         unsuccessful = self.first_unsuccessful
         if unsuccessful is None:
-            return RepetitionStanding.LANDED, None
-        return _unsuccessful_verdict(*unsuccessful)
+            return UnreasonedOutcome(self.repetition, RepetitionStanding.LANDED)
+        return self._unsuccessful_outcome(*unsuccessful)
 
+    def outcome_of_an_attempt_not_landed(self) -> RepetitionOutcome:
+        if (failed := self.failed_outcome) is not None:
+            return failed
+        return UnreasonedOutcome(
+            self.repetition, RepetitionStanding.ATTEMPT_NOT_LANDED
+        )
 
-def _unsuccessful_verdict(name: str, job: RunJob | None) -> RepetitionVerdict:
-    if job is None:
-        return RepetitionStanding.MISSING, RepetitionJob(name, MISSING)
-    if job.status != COMPLETED:
-        return RepetitionStanding.CANCELLED, RepetitionJob(name, job.status)
-    observed = str(job.conclusion)
-    if observed == SKIPPED:
-        return RepetitionStanding.SKIPPED, RepetitionJob(name, observed)
-    return RepetitionStanding.CANCELLED, RepetitionJob(name, observed)
+    @property
+    def failed_outcome(self) -> ReasonedOutcome | None:
+        if (failed := self.failed_job) is None:
+            return None
+        return ReasonedOutcome(
+            self.repetition, RepetitionStanding.FAILED, failed
+        )
+
+    def _unsuccessful_outcome(
+        self, name: str, job: RunJob | None
+    ) -> ReasonedOutcome:
+        if job is None:
+            return self._reasoned(RepetitionStanding.MISSING, name)
+        if job.status != COMPLETED:
+            return self._reasoned(
+                RepetitionStanding.CANCELLED, name, job.status
+            )
+        observed = str(job.conclusion)
+        if observed == RepetitionStanding.SKIPPED:
+            return self._reasoned(RepetitionStanding.SKIPPED, name)
+        return self._reasoned(RepetitionStanding.CANCELLED, name, observed)
+
+    def _reasoned(
+        self,
+        standing: RepetitionStanding,
+        name: str,
+        observed: str | None = None,
+    ) -> ReasonedOutcome:
+        job = RepetitionJob(name, standing if observed is None else observed)
+        return ReasonedOutcome(self.repetition, standing, job)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -280,10 +317,7 @@ class AttemptRepetitions:
         cls, branch: ExperimentBranch, plan: ExperimentRunPlan, run: AttemptRun
     ) -> Self:
         judge = _judge_of(branch, plan, run)
-        outcomes = tuple(
-            _outcome(repetition, judge(repetition))
-            for repetition in plan.repetitions.repetitions
-        )
+        outcomes = tuple(map(judge, plan.repetitions.repetitions))
         in_flight = run.state is AttemptRunState.IN_FLIGHT
         return cls(branch, run.id, in_flight, outcomes)
 
@@ -313,7 +347,7 @@ class AttemptRepetitions:
             run_id=None,
             run_in_flight=False,
             outcomes=tuple(
-                RepetitionOutcome.unreasoned(repetition, standing)
+                UnreasonedOutcome(repetition, standing)
                 for repetition in plan.repetitions.repetitions
             ),
         )
@@ -326,22 +360,24 @@ class AttemptRepetitions:
         )
 
     @property
-    def not_landed(self) -> tuple[RepetitionOutcome, ...]:
+    def not_landed_with_reasons(self) -> tuple[ReasonedOutcome, ...]:
         return tuple(
-            outcome for outcome in self.outcomes if outcome.standing.reasoned
+            outcome
+            for outcome in self.outcomes
+            if isinstance(outcome, ReasonedOutcome)
         )
 
     @property
-    def not_landed_described(self) -> str | None:
-        if not self.not_landed:
-            return None
-        return "not landed: " + ", ".join(
-            outcome.described for outcome in self.not_landed
+    def not_landed_clause(self) -> str:
+        if not self.not_landed_with_reasons:
+            return ""
+        return "; not landed: " + ", ".join(
+            outcome.described for outcome in self.not_landed_with_reasons
         )
 
     @property
-    def cancelled(self) -> tuple[RepetitionOutcome, ...]:
-        return self._standing(RepetitionStanding.CANCELLED)
+    def cancelled(self) -> tuple[ReasonedOutcome, ...]:
+        return self._with_reason(RepetitionStanding.CANCELLED)
 
     @property
     def lost_to_cancellation(self) -> bool:
@@ -352,8 +388,17 @@ class AttemptRepetitions:
         )
 
     @property
-    def failed(self) -> tuple[RepetitionOutcome, ...]:
-        return self._standing(RepetitionStanding.FAILED)
+    def failed(self) -> tuple[ReasonedOutcome, ...]:
+        return self._with_reason(RepetitionStanding.FAILED)
+
+    def _with_reason(
+        self, standing: RepetitionStanding
+    ) -> tuple[ReasonedOutcome, ...]:
+        return tuple(
+            outcome
+            for outcome in self.not_landed_with_reasons
+            if outcome.standing is standing
+        )
 
     def _standing(
         self, standing: RepetitionStanding
@@ -365,35 +410,26 @@ class AttemptRepetitions:
 
 def _judge_of(
     branch: ExperimentBranch, plan: ExperimentRunPlan, run: AttemptRun
-) -> Callable[[int], RepetitionVerdict]:
+) -> Callable[[int], RepetitionOutcome]:
     match run.jobs:
         case JobsNotRead.RUN_SUCCEEDED:
-            return lambda _: (RepetitionStanding.LANDED, None)
+            return lambda repetition: UnreasonedOutcome(
+                repetition, RepetitionStanding.LANDED
+            )
         case JobsNotRead.RUN_FAILED_TO_START:
-            return lambda _: (RepetitionStanding.ATTEMPT_NOT_LANDED, None)
+            return lambda repetition: UnreasonedOutcome(
+                repetition, RepetitionStanding.ATTEMPT_NOT_LANDED
+            )
         case RunJobs() as jobs if (
             run_standing(run) is AttemptStanding.NOT_LANDED
         ):
-            return lambda repetition: _failed_or_not_landed(
-                RepetitionJobs.of(branch, plan, repetition, run, jobs)
-            )
+            return lambda repetition: RepetitionJobs.of(
+                branch, plan, repetition, run, jobs
+            ).outcome_of_an_attempt_not_landed()
         case RunJobs() as jobs:
             return lambda repetition: RepetitionJobs.of(
                 branch, plan, repetition, run, jobs
-            ).verdict()
-
-
-def _failed_or_not_landed(jobs: RepetitionJobs) -> RepetitionVerdict:
-    if (failed := jobs.failed_job) is not None:
-        return RepetitionStanding.FAILED, failed
-    return RepetitionStanding.ATTEMPT_NOT_LANDED, None
-
-
-def _outcome(repetition: int, verdict: RepetitionVerdict) -> RepetitionOutcome:
-    standing, job = verdict
-    if job is None:
-        return RepetitionOutcome.unreasoned(repetition, standing)
-    return RepetitionOutcome.reasoned(repetition, standing, job)
+            ).outcome()
 
 
 class FailedRepetitionError(ChangeRequiredError):
@@ -421,13 +457,10 @@ class FailedRepetitionError(ChangeRequiredError):
         )
 
 
-def _failure_line(
-    attempt: AttemptRepetitions, outcome: RepetitionOutcome
-) -> str:
-    job = "" if outcome.job is None else outcome.job.name
+def _failure_line(attempt: AttemptRepetitions, outcome: ReasonedOutcome) -> str:
     line = (
         f"{attempt.branch.name} run {attempt.run_id} repetition "
-        f"{outcome.repetition}: {job}"
+        f"{outcome.repetition}: {outcome.job.name}"
     )
     if attempt.run_in_flight:
         line += (

@@ -438,15 +438,14 @@ def _attempt_line(attempt: ArmAttempt, run_tracker: RunTracking) -> str:
 
 def _not_landed_detail(attempt: ArmAttempt) -> str:
     judged = attempt.repetitions
-    not_landed = judged.not_landed_described
-    if not_landed is None:
+    if not judged.not_landed_with_reasons:
         return ""
     if attempt.standing is AttemptStanding.NOT_LANDED:
-        return f"; {not_landed}"
+        return judged.not_landed_clause
     tally = judged.tally
     return (
         f"; {tally.landed} of {len(judged.outcomes)} repetitions landed"
-        f"{tally.pending_clause}; {not_landed}"
+        f"{tally.pending_clause}{judged.not_landed_clause}"
     )
 
 
