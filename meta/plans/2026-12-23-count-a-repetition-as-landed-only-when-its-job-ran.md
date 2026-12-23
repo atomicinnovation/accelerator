@@ -6,8 +6,8 @@ date: "2026-12-23T01:26:10+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "draft"
-work_item_id: "work-item:draft-aeztay"
-parent: "work-item:draft-aeztay"
+work_item_id: "work-item:PP-1062"
+parent: "work-item:PP-1062"
 derived_from: ["codebase-research:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran"]
 relates_to: ["work-item:PP-1052", "work-item:PP-1015", "work-item:PP-1043", "plan:2026-12-22-PP-1052-count-a-topped-up-attempt-once"]
 tags: ["build-system", "ci", "experiments"]
@@ -771,7 +771,7 @@ PP-1043 operator and any other in-flight experiment's operator.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-aeztay-count-a-repetition-as-landed-only-when-its-job-ran.md`
+- Work item: `meta/work/PP-1062-count-a-repetition-as-landed-only-when-its-job-ran.md`
 - Research: `meta/research/codebase/2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran.md`
 - PP-1052 plan: `meta/plans/2026-12-22-PP-1052-count-a-topped-up-attempt-once.md`
 - Classification: `tasks/ci_experiment/runs.py:212-267`

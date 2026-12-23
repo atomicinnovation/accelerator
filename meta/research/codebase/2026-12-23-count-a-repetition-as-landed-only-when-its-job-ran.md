@@ -6,8 +6,8 @@ date: "2026-12-23T00:40:13+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-aeztay"
-parent: "work-item:draft-aeztay"
+work_item_id: "PP-1062"
+parent: "work-item:PP-1062"
 relates_to: ["codebase-research:2026-12-22-PP-1052-count-a-topped-up-attempt-once", "codebase-research:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"]
 topic: "How the CI experiment harness classifies runs and counts landed repetitions"
 tags: ["research", "codebase", "build-system", "ci", "experiments", "ci-experiment"]
@@ -29,7 +29,7 @@ schema_version: 1
 ## Research Question
 
 For the bug work item
-`meta/work/drafts/draft-aeztay-count-a-repetition-as-landed-only-when-its-job-ran.md`:
+`meta/work/PP-1062-count-a-repetition-as-landed-only-when-its-job-ran.md`:
 
 - How does the experiment harness classify an attempt's run?
 - How does it count landed and settled repetitions? The code in scope is

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-aeztay"
+id: "PP-1062"
+external_id: "PP-1062"
+aliases: ["draft-aeztay"]
 title: "Count a repetition as landed only when its job ran"
 date: "2026-12-23T00:29:54+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-23T01:26:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-aeztay: Count a repetition as landed only when its job ran
+# PP-1062: Count a repetition as landed only when its job ran
 
 **Kind**: Bug
 **Status**: Ready
