@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1039", "work-item:PP-1044", "work-item:PP-1024", "work-item:PP-1028"]
 tags: ["ci"]
-last_updated: "2026-12-23T13:53:48+00:00"
+last_updated: "2026-12-23T14:10:44+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -121,8 +121,14 @@ Terms used below:
    Every mise-action step is
    followed immediately by a clearing step, so no later step of the job,
    the clearing step and steps that run after a failure included, can
-   read it. Other deliberate uses of the job token (such as a step's own
-   `GH_TOKEN`) are outside this requirement.
+   read it. Other deliberate uses of the job token — a step's own
+   `GH_TOKEN`, or a step's own `MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`
+   such as the gate job's "Install the gate's tools" step takes — are
+   outside this requirement, as long as the step does not pass the token
+   on to later steps. Inside the mise-action step itself the token stays
+   readable by everything that step runs, including mise's `postinstall`
+   hook (`uv sync`) and the evaluation of `mise env`; this requirement
+   accepts that.
 3. Runs on `main` keep today's job-long exported copy: nothing withdraws
    it on `main`. Confining it there too is out of scope.
 4. The sign steps keep their guarantee that the job token never sits
@@ -134,9 +140,13 @@ Terms used below:
    generator supports. It fails the build-system unit tests, naming the
    job and step, when a mise-action step does not pass the job token
    explicitly, when a later step can read the exported copy off `main`, or
-   when the exported copy is withdrawn on `main`. The rule
-   `MISE_TOKEN_NOT_MAIN_ONLY` and its negative case
-   `a-mise-action-given-the-token-on-every-ref` are removed, not kept
+   when the exported copy is withdrawn on `main`. It accepts a step's own
+   `MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` and still fails when
+   such a step passes the token on to a later step, through `$GITHUB_ENV`
+   or a job- or workflow-level `env:`. The rule
+   `MISE_TOKEN_NOT_MAIN_ONLY` and both its negative cases,
+   `a-mise-action-given-the-token-on-every-ref` and
+   `a-mise-action-left-to-its-default-token`, are removed, not kept
    beside it.
 7. No job's work beyond installing its tools changes: the same tasks run,
    with the same tool versions, matrices and cache keys. The only
@@ -147,7 +157,19 @@ Terms used below:
    `GH_TOKEN` on `main` only stays in force; its "Enforced at" and "Pinned
    by" entries drop the removed rule and fixture. Any other PP-1039
    decision whose record states that a pull-request run's mise-action
-   step carries no token (D44's cost, D47) is corrected the same way.
+   step carries no token (D44's cost, D47) is corrected the same way, and
+   the threat-model text records that off `main` the token stays readable
+   inside the mise-action step itself.
+9. The two checks that require the CPU-count report to follow the
+   mise-action step directly — the rule `follows_mise_directly` in
+   `tests/unit/tasks/cpu_count_report_rules.py` and the generator's check
+   in `tasks/ci_experiment/generator.py` — accept exactly one step between
+   them, and only when it is the clearing step in its exact recognised
+   form (name, condition, `$GITHUB_ENV` write and own `env:` blank). Any
+   other step between them still fails, and the existing negative case
+   `_set_up_the_runner_between_mise_and_the_report` keeps failing. In the
+   generator the clearing step is optional, so experiments begun from
+   older `main.yml` arms keep generating.
 
 ## Acceptance Criteria
 
@@ -158,9 +180,13 @@ Terms used below:
 - [ ] **Rate-limit budget recorded**: Given the implementation plan, when
   it is read, then it estimates the authenticated GitHub API requests one
   pull-request run and one `main` run make with the job token (mise
-  installs plus PP-1039's cache guard), and shows that the busiest hour of
-  runs in the last 30 days stays under the repository's 1,000-an-hour
-  limit.
+  installs plus PP-1039's cache guard); records the busiest hour of runs
+  in the last 30 days with warm mise caches against the repository's
+  1,000-an-hour limit; records the cold-run estimate (about 5
+  authenticated requests per cold job, about 2,025 if every job of that
+  hour had been cold, break-even at about 13 fully cold pull-request runs
+  an hour); and notes that a change to `mise.toml` makes every cache
+  cold. No historical cold-run rate is mined.
 - [ ] **PR-run authentication check**: Given the change's own pull
   request, when its CI run completes, then each mise-action step's logged
   inputs show `github_token` as `***`; no step of any job it runs logs "No
@@ -170,15 +196,19 @@ Terms used below:
   run, when the `env:` listing in the log of every step after each
   mise-action step is read, the clearing step included, then
   `MISE_GITHUB_TOKEN` is absent or blank in every job the run executes.
-- [ ] **Dispatched guard check**: Given a `workflow_dispatch` run of
-  `runtime-pin-guard.yml` on the change's branch, with
-  `maximum-new-issues` (the cap on issues the run may open) at its
-  smallest accepted value, when the `env:` listing of every step after
-  its mise-action step is read, then `MISE_GITHUB_TOKEN` is absent or
-  blank, and the runtime-pin guard step succeeds. A maintainer dispatches
-  it; any issue it opens is a genuine finding. The generated ci-experiment
-  workflows do not run on the pull request; for them the invariant's
-  fixtures are the evidence.
+  Both PR-run checks read the run's logs read-only with `gh`; they are the
+  live evidence for the 403 and for the `env:` blanks.
+- [ ] **Runtime-pin guard on `main`**: Given the invariant and its
+  fixtures cover `runtime-pin-guard.yml`, and the change has merged, when
+  the logs of that workflow's next scheduled run on `main` are read, then
+  its mise-action step's logged inputs show `github_token` as `***`, no
+  step logs "No MISE_GITHUB_TOKEN provided" or "making unauthenticated
+  requests", none fails with a 403 from `api.github.com`, and the clearing
+  step shows as skipped. Nobody dispatches the workflow for this check: a
+  dispatch cannot open zero issues (`--maximum-new-issues` is at least 1
+  and `--open-issues` is hard-coded), so it would act outside the
+  repository. The generated ci-experiment workflows do not run on the
+  pull request; for them the invariant's fixtures are the evidence.
 - [ ] **Invariant passes**: Given every mise-action step in
   `.github/workflows/*.yml` and in the workflow generated for every
   `main.yml` job the generator supports, when the invariant test runs,
@@ -206,10 +236,24 @@ Terms used below:
   also runs on `main`, when the invariant test runs over it, then it fails
   naming that job and step; and the sign steps' own `env:` blanks do not
   make the invariant fail.
+- [ ] **Gate's own token**: Given the generated ci-experiment workflow,
+  when the invariant runs over it, then it passes with "Install the
+  gate's tools" taking its own
+  `MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`; and, given a copy in
+  which that step writes the token to `$GITHUB_ENV`, and a copy in which
+  the gate job's own `env:` carries it, the invariant fails naming the
+  step that passes it on or can read it.
+- [ ] **CPU-count checks step over the clearing step**: Given `main.yml`
+  and the generated ci-experiment workflows, when the CPU-count report
+  checks and the generator run, then they accept the clearing step
+  between the mise-action step and the report; given a copy with any
+  other step there, a second clearing step, or a clearing step out of
+  its recognised form, both still fail for that job; and given an arm
+  without the clearing step, the generator still generates.
 - [ ] **Old rule removed**: Given the change, when the test suite is read,
   then `rust_cache_rules.py` no longer defines `MISE_TOKEN_NOT_MAIN_ONLY`
-  and the fixture `a-mise-action-given-the-token-on-every-ref` no longer
-  exists.
+  and neither fixture `a-mise-action-given-the-token-on-every-ref` nor
+  `a-mise-action-left-to-its-default-token` exists.
 - [ ] **Sign steps**: Given the workflows after the change, when the
   `JOB_TOKEN_BESIDE_SIGNING_SECRET` check runs, then it passes, and its
   negative case (`_job_token_beside_the_signing_secret`) still fails
@@ -228,7 +272,8 @@ Terms used below:
   guard `GH_TOKEN` half as still in force, and no longer cites
   `MISE_TOKEN_NOT_MAIN_ONLY` or `a-mise-action-given-the-token-on-every-ref`;
   and no other decision there says a pull-request run's mise-action step
-  carries no token.
+  carries no token; and the D44/D45 threat-model text records that off
+  `main` the token stays readable inside the mise-action step itself.
 - [ ] **Full run**: Given the change, when `mise run` runs locally, then
   it exits 0.
 
@@ -240,7 +285,9 @@ token, and the rate-limit budget. The item is re-scoped rather than
 expanded in place if any of these turns out true: the action exposes the
 token by a route other than `$GITHUB_ENV` variables; the PR-run
 authentication check finds a tool installed lazily after the mise-action
-step; or the rate-limit budget does not fit under the limit.
+step, other than the gate job's own install, which takes its own token; or
+the busiest hour of the last 30 days does not fit under the limit with
+warm caches.
 
 ## Dependencies
 
@@ -266,9 +313,14 @@ step; or the rate-limit budget does not fit under the limit.
 - External: the GitHub Actions runner's handling of `$GITHUB_ENV` writes,
   of a step's own `env:` overriding them, and of `always()` steps after a
   failure. The confinement relies on all three. The PR-run `env:` listing
-  check and the dispatched guard check confirm the first two on real
-  runs; the third, on a failed install, is covered only by confinement
-  fixture (c).
+  check confirms the first two on a real run; the third, on a failed
+  install, is covered only by confinement fixture (c).
+- Related: open pull request #332 (PP-1063) adds "Probe the runner's
+  speed" after the CPU-count report in the same 18 `main.yml` jobs and
+  widens the generator's check to install, report and probe. Whichever
+  lands second rebases: if #332 lands first, this item widens the
+  sequence to install, optional clearing step, report and probe; if this
+  item lands first, #332 must step over the clearing step.
 - Related: PP-1039. This item supersedes the mise-action half of its
   decision D45 (requirement 8).
 - Related: PP-1044 records the release job's sign-step evidence on `main`
@@ -297,9 +349,12 @@ step; or the rate-limit budget does not fit under the limit.
 - No step after a mise-action step reads the exported copy for its own
   work. The steps that need the job token after install — the
   runtime-pin guard, the gate job's step and the cache guard — each take
-  it as their own `GH_TOKEN`, which this item does not change. If the
-  implementation plan finds a step that relies on the exported copy, the
-  item is re-scoped.
+  it as their own `GH_TOKEN`, which this item does not change. The gate
+  job's mise-action step installs only mise (`install: false`), and its
+  next step, "Install the gate's tools", runs `mise install`; that step
+  takes the job token as its own `MISE_GITHUB_TOKEN`, so its install stays
+  authenticated after the clearing step. If the implementation plan finds
+  another step that relies on the exported copy, the item is re-scoped.
 - The generator copies a kept job's steps unchanged apart from the
   rewrites it already makes (triggers, repetition, names), so the clearing
   steps survive into the generated workflows; the invariant's run over
@@ -336,6 +391,12 @@ step; or the rate-limit budget does not fit under the limit.
   generated gate job's step.
 - Parented under PP-1014, the CI feedback epic; the flaky install is one of
   the untrustworthy signals it targets.
+- Planning settled the research's open questions: the CPU-count checks
+  step over exactly the recognised clearing step (requirement 9); the gate
+  job's tools step takes its own token; the dispatched guard check became
+  a read of the next scheduled run on `main`; the budget rests on the
+  warm-cache busiest hour plus the cold-run estimate; and both fixtures
+  pinning `MISE_TOKEN_NOT_MAIN_ONLY` go.
 - Review 1 settled the draft's open question about `main`: runs on `main`
   keep today's exposure, which keeps PP-1044's sign-step evidence valid.
   It also settled the withdrawal mechanism (a clearing step under
