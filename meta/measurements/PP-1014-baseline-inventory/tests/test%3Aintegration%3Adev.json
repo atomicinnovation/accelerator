@@ -1,0 +1,265 @@
+{
+  "leaf": "test:integration:dev",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_circus_starts_each_watcher_leading_its_own_process_group"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_clean_teardown_leaves_no_orphans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_cross_workspace_concurrency"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_daemon_startup_failure_reaps_handle_no_retry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_detach_readiness_and_log_routing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_discovery_survives_lost_state_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_every_timeout_branch_evidence_line_is_still_logged"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_frontend_port_and_info_wiring"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_frontend_resolves_npm_under_stripped_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_orphan_reach_when_arbiter_already_dead"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_orphan_reach_with_only_server_recorded"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_readiness_timeout_fails_and_tears_down"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_recycled_pid_is_refused_real_psutil"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_restart_round_trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_reuse_starts_no_duplicate"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_sigterm_ignoring_frontend_is_sigkilled"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_stale_cleanup_after_out_of_band_kill"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_stale_info_does_not_satisfy_gate"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_status_exit_codes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_a_sigterm_of_a_non_fake"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_a_survivor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_our_forced_kill"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_our_group_kill"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_escalation_record_ignores_a_signal_to_a_vanished_group"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/dev/test_dev_integration.py::test_the_escalation_record_notes_a_signal_to_a_live_group"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

@@ -401,6 +401,27 @@ def test_each_job_is_named_for_its_attempt_and_repetition():
     assert generated.document["run-name"] == "probe / candidate / attempt 3"
 
 
+def test_the_job_under_test_runs_unconditionally_and_must_pass():
+    arm = _main()
+    arm.document["jobs"]["check-cli"] |= {
+        "continue-on-error": True,
+        "if": "github.event_name == 'pull_request'",
+    }
+
+    job = _job_under_test(_generated("check-cli", arm), "check-cli")
+
+    assert "continue-on-error" not in job
+    assert "if" not in job
+
+
+def test_a_job_under_test_without_a_condition_keeps_its_other_keys():
+    main_job = _main().document["jobs"]["check-cli"]
+
+    job = _job_under_test(_generated("check-cli"), "check-cli")
+
+    assert set(main_job) <= set(job)
+
+
 def test_the_job_under_test_waits_for_the_gate():
     job = _job_under_test(_generated("check-cli"), "check-cli")
 

@@ -128,7 +128,7 @@ def calibration_runs(
             for attempt in pushed.attempts
         }
         history = ArmHistory.of(arm, pushed, runs, now())
-        landed[arm] = history.landed_repetitions
+        landed[arm] = history.tally.toward_the_target
         settled += [
             CalibrationRun(attempt.run.id, arm)
             for attempt in history.attempts

@@ -12,7 +12,7 @@ kind: "spike"
 priority: "medium"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
-blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1015", "work-item:PP-1062"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]

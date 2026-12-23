@@ -1479,6 +1479,81 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_the_baseline_inventory_stored_form_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "inventory format version 2",
+            "PP-1014-baseline-inventory/tests/",
+            "`<inventory file's stem>/tests/<name>.json`",
+            "`test%3Aunit%3Atasks.json`",
+            "`test_files`",
+            "`sha256:<hex>`",
+            "derived from the lane sources",
+            "an unlisted test file",
+            "keeps its file name and its `<stem>/tests/` directory",
+            "`InventoryDocument` and `LeafTestsDocument`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_choices_format_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "`format_version` 2",
+            "`window_opening`",
+            "`listing`",
+            "`contending_runs`",
+            "`counted_by`",
+            "`not merged`",
+            "contending-runs/<run-id>/attempt-<n>/jobs.json",
+            "(remedy: <kind>)",
+            "`choices`",
+            "`evidence`",
+            "`regenerate`",
+            "`stop`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_window_and_runner_checks_are_documented(
+        self,
+    ):
+        section = _measure_prose()
+        for required in (
+            "every `macos-latest` job that ran, judged or not, ran on 3 CPUs",
+            "the Intel class is outside the rule",
+            "`measure:ci-run`'s own qualification is unchanged",
+            "`does-not-qualify` only when it does not qualify",
+            "`.github/workflows/main.yml`",
+            "`.github/workflows/runtime-pin-guard.yml`",
+            "nothing in the set may start before it",
+            "before the first improvement merged",
+            "the latest attempt time in the set",
+            "the latest contract fix",
+            "at or after the cut-off",
+            "the baseline `main` run's workflow",
+            "`${{ matrix.os }}`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_evidence_checks_are_documented(self):
+        section = _measure_prose()
+        for required in (
+            "listings/<name>.json",
+            "pull-requests/<n>/pull.json",
+            "pull-requests/<n>/commits.json",
+            "reads/api-reads.jsonl",
+            "`listing <name> <API path>`",
+            "`pull request <n> commits`",
+            "`measure:ci-run <run-id>/<attempt>`",
+            "exactly one succeeded read",
+            "1,000 requests",
+            "`unverifiable-pull-request-head`",
+            "the head branch",
+            "the improvement merges",
+            "the scheduled run",
+            "every listed attempt",
+        ):
+            assert required in section, required
+
     def test_the_coverage_check_is_documented(self):
         section = _measure_prose()
         for required in (

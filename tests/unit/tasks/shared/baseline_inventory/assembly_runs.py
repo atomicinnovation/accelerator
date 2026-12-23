@@ -4,7 +4,9 @@ offline as the inputs of an assembly.
 
 `main` run 11 is the baseline and pull-request run 21 follows it. Run 41,
 left out, ran its macOS unit tests on 5 CPUs; run 105, left out, is a
-pull-request run that did not qualify. Variants add `test:unit:frontend`
+pull-request run created after the cut-off. Experiment run 901 and probe
+run 900 contend with run 21, and harness run 899 with run 11. Variants
+add `test:unit:frontend`
 to run 21, put an older `main` run 9 that ran more into the set, give
 the unit tests an arm leg whose tests differ by leg and by OS, or run
 run 11's measurement harness, which no qualification judges, on macOS.
@@ -18,9 +20,14 @@ from typing import Any
 from tasks.shared.baseline_inventory.assembly import InventoryInputs
 from tasks.shared.baseline_inventory.choices import (
     RecordedChoices,
+    RequestCountSource,
     RunAncestry,
 )
-from tasks.shared.ci_timing.baseline_inventory import AttemptId, attempt_id
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
+from tasks.shared.baseline_inventory.saved_evidence import read_saved_evidence
+from tasks.shared.baseline_inventory.window import BaselineWindow
+from tasks.shared.ci_timing.baseline_inventory import AttemptId
+from tasks.shared.ci_timing.copy_source import CopySource
 from tests.unit.tasks.shared.baseline_inventory.check_runs import (
     CHECKOUT,
     LICENCES,
@@ -29,16 +36,29 @@ from tests.unit.tasks.shared.baseline_inventory.check_runs import (
 )
 from tests.unit.tasks.shared.baseline_inventory.recorded_choices import (
     MARKER_COMMIT,
+    api_read,
     choices_document,
+    ci_run_read,
+    merged_marker,
 )
 from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
     SavedJob,
+    SavedPullRequest,
     SavedRun,
     SavedStep,
     SavedTask,
-    recorded,
+    saved_contending_jobs,
+    saved_listing,
+    saved_pull_request,
+    saved_run,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import runner_output
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    REPOSITORY,
+    SIGNATURES,
+    RecordedTransport,
+    api_job,
+    runner_output,
+)
 
 MAIN_RUN = "11/1"
 PULL_REQUEST_RUN = "21/1"
@@ -46,6 +66,9 @@ GUARD_RUN = "31/1"
 LEFT_OUT_RUN = "41/1"
 LEFT_OUT_PULL_REQUEST_RUN = "105/1"
 OLDER_MAIN_RUN = "9/1"
+HARNESS_RUN = "899/1"
+PROBE_RUN = "900/1"
+EXPERIMENT_RUN = "901/1"
 MAIN_HEAD = "1" * 40
 PULL_REQUEST_HEAD = "2" * 40
 PULL_REQUEST_MERGE = "3" * 40
@@ -370,62 +393,83 @@ def _contract_bug(bug: str, run: AttemptId, os: str) -> dict[str, Any]:
 
 def scenario_choices(**overrides: Any) -> RecordedChoices:
     document = choices_document(
+        repository=REPOSITORY,
+        window_opening={"opening_run": MAIN_RUN, "opening_marker": "PP-1045"},
         the_set=[MAIN_RUN, PULL_REQUEST_RUN],
         runs_left_out=[
-            {
-                "run": LEFT_OUT_PULL_REQUEST_RUN,
-                "window_rule": "it did not qualify",
-            },
-            {"run": LEFT_OUT_RUN, "window_rule": "its macOS job ran on 5 CPUs"},
+            {"run": LEFT_OUT_PULL_REQUEST_RUN, "reason": "after-the-cut-off"},
+            {"run": LEFT_OUT_RUN, "reason": "does-not-qualify"},
         ],
         runtime_pin_guard_run=GUARD_RUN,
+        cut_off="2026-12-18T11:00:00Z",
+        listing={
+            "taken_at": "2026-12-21T09:31:30Z",
+            "files": ["main-runs-1", "all-runs-1"],
+            "contending_workflows": ["ci-experiment.yml"],
+        },
         children_checked={
             "items": ["PP-1029", "PP-1015"],
+            "improvements": [
+                {"item": "PP-1015", "number": 3, "pull_request": 260},
+                {"item": "PP-1029", "number": 4, "pull_request": None},
+            ],
             "checked_at": "2026-12-21T09:30:00Z",
         },
         api_reads=[
-            {
-                "at": "2026-12-21T09:32:00Z",
-                "request": "repos/atomic/accelerator/actions/runs/103/logs",
-                "outcome": "failed",
-                "detail": "HTTP 410: the logs have expired",
-            },
-            {
-                "at": "2026-12-21T09:31:00Z",
-                "request": "repos/atomic/accelerator/actions/runs?branch=main",
-                "outcome": "succeeded",
-                "detail": None,
-            },
-            {
-                "at": "2026-12-21T09:32:00Z",
-                "request": "repos/atomic/accelerator/actions/runs/103",
-                "outcome": "succeeded",
-                "detail": None,
-            },
+            ci_run_read(
+                "103/1",
+                started_at="2026-12-21T09:32:00Z",
+                ended_at="2026-12-21T09:32:05Z",
+                outcome="failed",
+                requests_made=2,
+                detail="HTTP 410: the logs have expired",
+            ),
+            api_read(
+                "listing main-runs-1 repos/atomic/accelerator/actions/"
+                "workflows/main.yml/runs?created=2026-12-01..2026-12-21"
+                "&per_page=100",
+                requests_made=2,
+                counted_by="pages",
+            ),
+            api_read(
+                "listing all-runs-1 repos/atomic/accelerator/actions/runs"
+                "?created=2026-11-18..2026-12-21&per_page=100",
+                started_at="2026-12-21T09:30:00Z",
+                ended_at="2026-12-21T09:30:20Z",
+                requests_made=3,
+                counted_by="pages",
+            ),
+            ci_run_read(
+                MAIN_RUN,
+                started_at="2026-12-21T09:32:00Z",
+                ended_at="2026-12-21T09:33:00Z",
+            ),
         ],
         pull_request_evidence=[
             {
                 "run": LEFT_OUT_PULL_REQUEST_RUN,
+                "pull_request": 251,
                 "evidence": "PR #251 merged after this run",
             },
             {
                 "run": PULL_REQUEST_RUN,
+                "pull_request": 250,
                 "evidence": "PR #250 merged after this run passed",
             },
         ],
         contract_fixes=[
             {
-                "commit": "c" * 40,
+                "commit": SECOND_MARKER_COMMIT,
                 "caused_by": LEFT_OUT_PULL_REQUEST_RUN,
                 "summary": "print the CPU count | before the first task",
             },
             {
-                "commit": "f" * 40,
+                "commit": MARKER_COMMIT,
                 "caused_by": LEFT_OUT_RUN,
                 "summary": "name the runner",
             },
             {
-                "commit": "e" * 40,
+                "commit": SECOND_MARKER_COMMIT,
                 "caused_by": LEFT_OUT_RUN,
                 "summary": "print the labels",
             },
@@ -436,22 +480,14 @@ def scenario_choices(**overrides: Any) -> RecordedChoices:
             _contract_bug("PP-1061", PULL_REQUEST_RUN, "ubuntu"),
             _contract_bug("PP-1049", PULL_REQUEST_RUN, "macos"),
         ],
-        overlaps=[
-            {
-                "run": PULL_REQUEST_RUN,
-                "overlapped_by": [
-                    {"run_id": 901, "kind": "experiment"},
-                    {"run_id": 900, "kind": "probe"},
-                ],
-            },
-            {
-                "run": MAIN_RUN,
-                "overlapped_by": [{"run_id": 899, "kind": "harness"}],
-            },
+        contending_runs=[
+            {"run": EXPERIMENT_RUN, "kind": "experiment"},
+            {"run": PROBE_RUN, "kind": "probe"},
+            {"run": HARNESS_RUN, "kind": "harness"},
         ],
         ancestry_markers=[
-            {"name": "PP-1045", "commit": SECOND_MARKER_COMMIT},
-            {"name": "PP-1033", "commit": MARKER_COMMIT},
+            merged_marker("PP-1045", SECOND_MARKER_COMMIT),
+            merged_marker("PP-1033", MARKER_COMMIT, "2026-12-18T10:30:00Z"),
         ],
         ancestry=[
             _ancestry(
@@ -483,8 +519,83 @@ def with_the_older_main_run(choices: RecordedChoices) -> RecordedChoices:
     )
 
 
+def _contending_job(created_at: str, completed_at: str) -> dict:
+    return api_job(
+        1, "Contend", created_at=created_at, completed_at=completed_at
+    )
+
+
+def save_contending_runs(root: Path) -> None:
+    for run, created_at, completed_at in (
+        (HARNESS_RUN, "2026-12-18T10:00:10Z", "2026-12-18T10:00:20Z"),
+        (PROBE_RUN, "2026-12-18T11:00:00Z", "2026-12-18T11:05:00Z"),
+        (EXPERIMENT_RUN, "2026-12-18T10:59:00Z", "2026-12-18T11:00:05Z"),
+    ):
+        saved_contending_jobs(
+            root, run, [[_contending_job(created_at, completed_at)]]
+        )
+
+
 def digest_of(run: AttemptId) -> str:
     return f"sha256:{run.replace('/', '0').rjust(64, 'a')}"
+
+
+class _NoCommits:
+    def has_commit(self, commit: str) -> bool:
+        return False
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        raise AssertionError("no commit is present to compare")
+
+
+class _RefusingTransport(RecordedTransport):
+    def get(self, endpoint, accept):
+        raise AssertionError(f"an offline read requested {endpoint}")
+
+
+def copied_runs(
+    root: Path, choices: RecordedChoices, runs: Sequence[SavedRun]
+) -> CopiedRuns:
+    for run in runs:
+        saved_run(run, root)
+    return read_copied_runs(root, choices)
+
+
+def read_copied_runs(root: Path, choices: RecordedChoices) -> CopiedRuns:
+    return CopiedRuns.read(
+        choices,
+        CopySource(root, writable=False),
+        SIGNATURES,
+        _RefusingTransport(),
+        _NoCommits(),
+    )
+
+
+def save_evidence_of(root: Path, choices: RecordedChoices) -> None:
+    for name in choices.listing.files:
+        saved_listing(root, name, [])
+    numbers = {
+        *(evidence.pull_request for evidence in choices.pull_request_evidence),
+        *(
+            improvement.pull_request
+            for improvement in choices.children_checked.improvements
+            if improvement.pull_request is not None
+        ),
+    }
+    for number in numbers:
+        saved_pull_request(
+            root,
+            SavedPullRequest(number=number, head_branch="feature", commits=()),
+        )
+    log = root / "reads" / "api-reads.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(
+        "".join(
+            f"{read.model_dump_json()}\n"
+            for read in choices.api_reads
+            if read.counted_by is not RequestCountSource.COPY_MANIFEST
+        )
+    )
 
 
 def inventory_inputs(
@@ -492,17 +603,15 @@ def inventory_inputs(
     choices: RecordedChoices,
     runs: Sequence[SavedRun],
 ) -> InventoryInputs:
-    records = {
-        attempt_id(run.run_id, run.attempt): recorded(run, root) for run in runs
-    }
-    workflow_texts: Mapping[AttemptId, str] = {
-        attempt_id(run.run_id, run.attempt): run.workflow for run in runs
-    }
+    copied = copied_runs(root, choices, runs)
+    save_contending_runs(root)
+    save_evidence_of(root, choices)
     return InventoryInputs(
         choices=choices,
-        records=records,
-        workflow_texts=workflow_texts,
-        copy_digests={run: digest_of(run) for run in records},
+        copied_runs=copied,
+        evidence=read_saved_evidence(root, choices),
+        window=BaselineWindow.of(choices, copied),
+        copy_digests={run: digest_of(run) for run in copied.records},
     )
 
 

@@ -5,7 +5,7 @@ title: "CI Experiment Harness and Ledger Implementation Plan"
 date: "2026-12-20T17:34:29+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1015"
 parent: "work-item:PP-1015"
 derived_from: ["codebase-research:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"]
@@ -13,7 +13,7 @@ relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "5329463c51ca8e9c3a87878b85ba66f77ecddd7e"
 repository: "accelerator"
-last_updated: "2026-12-20T18:37:36+00:00"
+last_updated: "2026-12-23T01:39:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1789,12 +1789,24 @@ pushes to `main`, approves an environment or runs a release job.
    found`, so every repetition was skipped. The gate's `mise.toml` was
    outside the only directory mise trusted, under an unpinned mise (D90);
    `runs` reported the crash as "no reason" (D91).
-   The second live attempt (runs 50794145018 and 50794144508) failed the
-   same way: the pinned mise downloaded and passed its checksum, but
-   `mise install` reported every tool installed and `mise ls` listed none.
-   The action wrote its `mise_toml` input into the checkout, not the gate's
-   directory where it ran mise, so the gate now writes its own tool config
-   and installs from it (D96).
+   The second attempt, after PR #320 (slug `aa2-check-cli`, base and
+   candidate `6646e813`, runs 50794145018 baseline and 50794144508
+   candidate, pushed 2026-12-21T11:47:57Z) also failed closed: both gate
+   jobs stopped at "Run the experiment gate" with `uv: command not found`
+   (exit 127), every repetition was skipped, `runs` reported `NO_VERDICT`
+   for both, and neither attempt's ref has a cache entry. mise 2026.10.8
+   was downloaded with its checksum, but `mise install` reported "all tools
+   are installed" and `mise ls` listed nothing. The pinned mise-action
+   (`e6a8b39`) writes `mise_toml` to `mise.toml` relative to the process's
+   working directory, the checkout (`writeFile('mise.toml', toml)` in
+   `src/index.ts`), not to `working_directory`, so the gate directory
+   `/home/runner/work/_temp/gate` that mise runs in and trusts holds no
+   `mise.toml`, so the gate now writes its own tool config and installs
+   from it (D96). Steps 2–7 and 9 were not run.
+   The third attempt, after PR #322 (slug `aa3-check-cli`, base and
+   candidate `7b7fb0f6`, runs 50869219661 baseline and 50869223385
+   candidate), ran end to end; steps 1–9 are recorded in the ledger's
+   `aa3-check-cli` iteration (D98, D99), step 8 on 2026-12-22.
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -1828,22 +1840,25 @@ pushes to `main`, approves an environment or runs a release job.
     budget: a saving experiment's entries all carry `ci-experiment-` keys,
     then `ci-experiment:quota` leaves the prefix within 20 GB. Otherwise
     record in the ledger that this live check moves to the first of PP-1017,
-    PP-1016 and PP-1028 to opt in to saving. With the repository's caches
-    at about 236 GB of the 250 GB limit, a saving push is refused (D89)
-    until PP-1017, or another tidy-up, frees at least 20 GB.
+    PP-1016 and PP-1028 to opt in to saving. D89 refuses a saving push
+    unless the repository's cache usage plus the 20 × 10^9-byte quota is
+    within the 250 GB limit; on 2026-12-23 the usage was 266.7 × 10^9
+    bytes, so PP-1017, or another tidy-up, must free about 36.7 × 10^9
+    bytes first.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Full local CI mirror passes after the ledger entry: `mise run`
+- [x] Full local CI mirror passes after the ledger entry: `mise run`
+      Passed on 2026-12-23 after steps 1–9 were recorded.
 
 #### Manual Verification
 
-- [ ] Steps 1–9 each observed as described, with run IDs noted in the
-      ledger entry.
-- [ ] Step 10 done, or its deferral recorded.
-- [ ] PP-1015 moved to done.
+- [x] Steps 1–9 each observed as described, with run IDs noted in the
+      ledger entry. Step 8 was observed on 2026-12-22 in run 50948930316.
+- [x] Step 10 done, or its deferral recorded.
+- [x] PP-1015 moved to done (a separate step closes the work item).
 
 ---
 
@@ -3218,7 +3233,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   reports the reading and whether a saving push would be admitted.
 - **Cost**: at decision time the repository held 236.1 × 10^9 bytes of a
   250 GB limit, so no saving experiment is admitted until PP-1017, or
-  another tidy-up, frees at least 20 GB; Phase 9 step 10 waits with it.
+  another tidy-up, brings the usage to 230 × 10^9 bytes or less; Phase 9
+  step 10 waits with it.
 - **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`
 
@@ -3418,3 +3434,32 @@ append-only; a changed decision is a new entry that supersedes the old.
   would read the attempt's config; the tests below fail first.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_DIRECTORY = "${{ runner.temp }}/gate"`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_mise_finds_no_config_between_the_gate_directory_and_the_root`, `test_the_gate_config_is_valid_and_trusted_by_its_path`; `tests/unit/tasks/ci_experiment/test_gate_job.py::test_no_gate_step_in_the_checkout_names_a_mise_config_file`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`
+
+### D98: The A/A iteration runs under a fresh slug, `aa3-check-cli`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: reuse the plan's `aa-check-cli`, or `aa2-check-cli`
+- **Why**: both earlier slugs hold failed-closed attempts whose ledger
+  history would mix with the A/A's; a fresh slug keeps the A/A's arms to
+  the runs that ran end to end, and steps 5–8 follow it with
+  `aa3-check-cli`, `aa3-changed-step`, `aa3-direct-write` and
+  `aa3-direct-macos`.
+- **Cost**: the plan's step 5 command names `aa-check-cli`; the ledger
+  names the slug actually used.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### aa3-check-cli: A/A run of`
+- **Pinned by**: none; a record of the slugs the live run used
+
+### D99: The A/A is judged on the job figure named by slug and OS
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name the figure `job:check-cli`, as `main.yml` does
+- **Why**: `measure:compare-ci` names an experiment's job by its slug and
+  OS with the arm removed, `job:aa3-check-cli / ubuntu-latest`, and
+  refuses `job:check-cli` as not a figure in the stratum; ubuntu runners
+  are not split by CPU count, so `--cpus` is not passed.
+- **Cost**: each experiment's figure names its slug, so the same job's
+  figures are not compared across experiments by name.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--candidate 50869223385 --os ubuntu --figure "job:aa3-check-cli /`
+- **Pinned by**: none; a record of the figure the A/A was judged on

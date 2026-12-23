@@ -8,6 +8,11 @@ from pathlib import Path
 
 from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
 from tasks.shared.ci_log_contract import ProbePart
+from tasks.shared.ci_timing.baseline_inventory import (
+    BaselineInventory,
+    inventory_texts,
+    write_inventory_texts,
+)
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.failures import SIGNATURES_FILE, load_signatures
@@ -705,3 +710,7 @@ def logged_steps(job: dict, openings: Mapping[str, str]) -> list[LoggedStep]:
         )
         for step in job["steps"]
     ]
+
+
+def write_inventory(inventory: BaselineInventory, path: Path) -> None:
+    write_inventory_texts(inventory_texts(inventory, name=path.name), path)

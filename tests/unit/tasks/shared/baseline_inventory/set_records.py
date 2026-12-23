@@ -4,8 +4,11 @@ Times are minutes past 10:00 on one day, so a reader can order runs by
 eye.
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
+from tasks.shared.ci_timing.baseline_inventory import AttemptId
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     ExecutedTest,
@@ -108,3 +111,14 @@ def pull_request_run(
     run_id: int, *jobs: JobRecord, **timing: int
 ) -> CiRunRecord:
     return run(run_id, *jobs, event=RunEvent.PULL_REQUEST, **timing)
+
+
+def copied_runs_of(records: Mapping[AttemptId, CiRunRecord]) -> CopiedRuns:
+    """The copied runs a records-only check reads: the records alone."""
+    return CopiedRuns(
+        records=records,
+        set_jobs={},
+        workflow_texts={},
+        derived=None,
+        ancestry=None,
+    )

@@ -4410,12 +4410,14 @@ def _inventory_sources(
             "meta/measurements/PP-1014-baseline-inventory-choices.json)."
         ),
         "output": (
-            "The directory holding both inventory files "
+            "The directory holding the inventory file, its per-leaf test "
+            "files under PP-1014-baseline-inventory/tests/ and the index "
             "(default meta/measurements/)."
         ),
         "check": (
             "Write nothing; fail if the files in --output differ from "
-            "what would be written."
+            "what would be written, or if an unlisted test file is in "
+            "the test directory."
         ),
     },
 )
@@ -4430,8 +4432,10 @@ def baseline_inventory(
 
     Reads every run the recorded choices name from its saved copy, offline,
     confirms their recorded ancestry against the checkout's history, and
-    writes PP-1014-baseline-inventory.json and PP-1014-baseline-inventory.md.
-    With --check it writes nothing and exits 1 when either file differs.
+    writes the inventory file PP-1014-baseline-inventory.json, its per-leaf
+    test files under PP-1014-baseline-inventory/tests/ and the index
+    PP-1014-baseline-inventory.md. With --check it writes nothing and exits 1
+    when any file differs, or an unlisted test file is present.
     Writes `API requests: 0` to stderr.
     """
     del context

@@ -13,10 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from tasks.shared.baseline_inventory.assembly import assemble
-from tasks.shared.ci_timing.baseline_inventory import (
-    TestReference,
-    write_inventory,
-)
+from tasks.shared.ci_timing.baseline_inventory import TestReference
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
 from tasks.shared.ci_timing.record import ExecutedTest, OperatingSystem
@@ -40,7 +37,10 @@ from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
 from tests.unit.tasks.shared.build_measurement.repositories import (
     GitRepository,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import runner_output
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    runner_output,
+    write_inventory,
+)
 
 BASELINE_MAIN_RUN = "11/1"
 PULL_REQUEST_RUN = "21/1"

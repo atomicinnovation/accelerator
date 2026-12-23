@@ -1,5 +1,8 @@
 import pytest
 
+from tasks.shared.baseline_inventory.errors import (
+    UnresolvableRunnerLabelsError,
+)
 from tasks.shared.baseline_inventory.workflow_jobs import (
     WorkflowJobSpec,
     WorkflowStepSpec,
@@ -79,6 +82,12 @@ jobs:
       matrix:
         profile: [dev]
     runs-on: ${{ matrix.os }}
+    steps: []
+  by-runner-axis:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
     steps: []
 """
 
@@ -191,3 +200,61 @@ def test_a_runs_on_naming_no_os_is_refused_naming_the_job(jobs, key, instance):
 def test_an_instance_the_job_lacks_has_no_os(jobs):
     with pytest.raises(ValueError, match="'Deploy'"):
         jobs["check-cli"].os_of("Deploy")
+
+
+@pytest.mark.parametrize(
+    ("key", "instance", "labels"),
+    [
+        ("check-cli", "Check cli", ("ubuntu-latest",)),
+        ("release", "Create release", ("macos-15-intel",)),
+        ("deploy-docs", "deploy-docs", ("self-hosted", "ubuntu-24.04-arm")),
+        (
+            "smoke-runtime",
+            "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+            ("macos-15-intel",),
+        ),
+        (
+            "check-measure-harness",
+            "Check measurement harness (macos-latest)",
+            ("macos-latest",),
+        ),
+        ("test-e2e", "Run E2E tests (ubuntu-latest)", ("ubuntu-24.04",)),
+        ("test-e2e", "Run E2E tests (macos-latest)", ("macos-latest",)),
+    ],
+)
+def test_an_instances_labels_are_resolved_from_its_runs_on(
+    jobs, key, instance, labels
+):
+    assert jobs[key].labels_of(instance) == labels
+
+
+@pytest.mark.parametrize(
+    ("key", "instance", "text"),
+    [
+        ("no-os-axis", "no-os-axis (dev)", "${{ matrix.os }}"),
+        (
+            "by-runner-axis",
+            "by-runner-axis (ubuntu-latest)",
+            "${{ matrix.runner }}",
+        ),
+    ],
+    ids=["matrix os over no os axis", "another expression"],
+)
+def test_a_runs_on_that_resolves_to_no_labels_is_refused_naming_it(
+    jobs, key, instance, text
+):
+    with pytest.raises(UnresolvableRunnerLabelsError) as refusal:
+        jobs[key].labels_of(instance)
+
+    assert f"'{key}'" in str(refusal.value)
+    assert text in str(refusal.value)
+
+
+def test_an_instance_the_job_lacks_has_no_labels(jobs):
+    with pytest.raises(ValueError, match="'Deploy'"):
+        jobs["check-cli"].labels_of("Deploy")
+
+
+def test_an_os_is_read_as_before_from_a_runs_on_with_no_labels(jobs):
+    with pytest.raises(UnreadableRunnerOsError, match="'by-runner-axis'"):
+        jobs["by-runner-axis"].os_of("by-runner-axis (ubuntu-latest)")

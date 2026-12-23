@@ -126,3 +126,7 @@ class MixedRunnerLabelsError(CiTimingRefusedError):
 
 class UnreadableCalibrationFileError(CiTimingRefusedError):
     pass
+
+
+class UnwritableBaselineInventoryError(CiTimingRefusedError):
+    pass

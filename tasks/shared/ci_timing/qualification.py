@@ -97,7 +97,7 @@ def judgement_of(
     return MergeTarget(_reported_names(workflow, judged_keys, api_names))
 
 
-def _cpu_reason(job: JobRecord) -> NonQualifyingReason | None:
+def macos_cpu_reason(job: JobRecord) -> NonQualifyingReason | None:
     if job.os != Reported(value=OperatingSystem.MACOS) or not job.ran:
         return None
     if job.cpu_count == Reported(value=QUALIFYING_MACOS_CPUS):
@@ -126,7 +126,7 @@ def _reasons(
             )
         if (
             judgement.judges(job)
-            and (cpu_reason := _cpu_reason(job)) is not None
+            and (cpu_reason := macos_cpu_reason(job)) is not None
         ):
             yield cpu_reason
     if required is None:

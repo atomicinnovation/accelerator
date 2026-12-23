@@ -5,6 +5,7 @@ from tasks.shared.ci_timing.qualification import (
     MergeTarget,
     WholeRun,
     judgement_of,
+    macos_cpu_reason,
     qualify,
     required_jobs,
 )
@@ -888,3 +889,42 @@ jobs:
             == speeds["Create prerelease"]
             == (NotReported(reason=NotReportedReason.NO_RUNNER_SPEED_LINE))
         )
+
+
+class TestTheMacosCpuReason:
+    @pytest.mark.parametrize(
+        ("job", "reason"),
+        [
+            (_macos(E2E_MACOS), None),
+            (
+                _macos(E2E_MACOS, Reported(value=5)),
+                _reason(NonQualifyingKind.MACOS_JOB_OFF_THREE_CPUS, E2E_MACOS),
+            ),
+            (
+                _macos(E2E_MACOS, NO_CPU_COUNT),
+                _reason(
+                    NonQualifyingKind.MACOS_CPU_COUNT_NOT_REPORTED, E2E_MACOS
+                ),
+            ),
+            (_macos(E2E_MACOS, Reported(value=5), ran=False), None),
+            (
+                _job(
+                    "Smoke (macos-15-intel)",
+                    os=OperatingSystem.MACOS_INTEL,
+                    cpus=Reported(value=4),
+                ),
+                None,
+            ),
+            (_job(UNIT), None),
+        ],
+        ids=[
+            "three cpus",
+            "five cpus",
+            "no count",
+            "did not run",
+            "intel",
+            "ubuntu",
+        ],
+    )
+    def test_it_judges_any_job_it_is_given(self, job, reason):
+        assert macos_cpu_reason(job) == reason

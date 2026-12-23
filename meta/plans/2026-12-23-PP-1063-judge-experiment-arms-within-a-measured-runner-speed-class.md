@@ -2888,3 +2888,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   repetitions are calibrated as given.
 - **Enforced at**: `tasks/ci_experiment/calibration_runs.py` — `runs=tuple(CalibrationRun(run_id, None) for run_id in run_ids),`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_offline_the_runs_named_are_read_with_no_landed_counts`
+
+### D32: A calibration's per-arm count is what the harness counts toward the target
+
+- **Decided in**: the merge of main after PP-1062
+- **Status**: active
+- **Alternatives**:
+  - count only the landed repetitions, `RepetitionTally.landed`
+  - rename `CalibrationRuns.landed` and `landed_per_arm` to PP-1062's
+    vocabulary in the merge
+- **Why**: PP-1062 split the harness's count into landed and pending, and
+  `ci-experiment:push` measures `--repetitions` against both. The total a
+  too-few-warm-yet result prints must exceed that count, or the push it
+  prints pushes nothing while repetitions are pending.
+- **Cost**: `CalibrationRuns.landed` and `landed_per_arm` still say
+  "landed" for a count that includes pending repetitions.
+- **Enforced at**: `tasks/ci_experiment/calibration_runs.py` — `landed[arm] = history.tally.toward_the_target`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_the_arms_landed_counts_are_the_harnesss_own`

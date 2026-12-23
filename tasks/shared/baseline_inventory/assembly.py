@@ -3,19 +3,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Self
 
+from tasks.shared.baseline_inventory.api_budget import (
+    BusiestHour,
+    busiest_hour,
+)
 from tasks.shared.baseline_inventory.checks import (
     CheckSources,
     baseline_checks,
 )
 from tasks.shared.baseline_inventory.choices import RecordedChoices
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.derived_runs import (
     DerivedRuns,
     attempt_time,
-    derive_runs,
     in_attempt_order,
-)
-from tasks.shared.baseline_inventory.errors import (
-    IncompleteRecordedChoicesError,
 )
 from tasks.shared.baseline_inventory.figures import (
     OffThreeCpuRun,
@@ -28,6 +29,23 @@ from tasks.shared.baseline_inventory.job_listings import (
     ScheduledWorkflowJobs,
     pipeline_jobs,
     scheduled_workflow_jobs,
+)
+from tasks.shared.baseline_inventory.overlaps import (
+    ContendingSpan,
+    contending_run_span,
+    overlapping,
+    set_run_span,
+)
+from tasks.shared.baseline_inventory.pull_requests import (
+    ImprovementPattern,
+    improvement_patterns,
+)
+from tasks.shared.baseline_inventory.saved_evidence import (
+    DateRange,
+    ListingRequest,
+    ListingScope,
+    SavedEvidence,
+    SavedFile,
 )
 from tasks.shared.baseline_inventory.tests_and_lanes import (
     IdentityInSomeLegs,
@@ -42,6 +60,7 @@ from tasks.shared.baseline_inventory.tests_and_lanes import (
     pipeline_only_lanes,
     refuse_unvouched_lanes,
 )
+from tasks.shared.baseline_inventory.window import BaselineWindow
 from tasks.shared.ci_timing.baseline_inventory import (
     AttemptId,
     BaselineInventory,
@@ -50,25 +69,47 @@ from tasks.shared.ci_timing.baseline_inventory import (
     Pipeline,
     PipelineInventory,
     attempt_id_of,
+    run_and_attempt,
 )
 from tasks.shared.ci_timing.record import CiRunRecord, RunEvent
 
-_PIPELINE_EVENTS = frozenset({RunEvent.PULL_REQUEST, RunEvent.PUSH})
+
+@dataclass(frozen=True, slots=True)
+class ListingSlice:
+    name: str
+    scope: ListingScope
+    created: DateRange
+    read_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PullRequestRunChecked:
+    run: AttemptId
+    pull_request: int | None
 
 
 @dataclass(frozen=True, slots=True)
 class InventoryInputs:
     choices: RecordedChoices
-    records: Mapping[AttemptId, CiRunRecord]
-    workflow_texts: Mapping[AttemptId, str]
+    copied_runs: CopiedRuns
+    evidence: SavedEvidence
+    window: BaselineWindow
     copy_digests: Mapping[AttemptId, str]
 
 
 @dataclass(frozen=True, slots=True)
 class InventoryIndex:
     choices: RecordedChoices
+    window: BaselineWindow
     attempt_times: Mapping[AttemptId, datetime]
+    contending_runs: tuple[ContendingSpan, ...]
+    overlapped_by: Mapping[AttemptId, tuple[ContendingSpan, ...]]
     copy_digests: Mapping[AttemptId, str]
+    listing_slices: tuple[ListingSlice, ...]
+    improvement_patterns: tuple[ImprovementPattern, ...]
+    pull_request_runs: tuple[PullRequestRunChecked, ...]
+    busiest_hour: BusiestHour | None
+    evidence_files: tuple[SavedFile, ...]
     jobs: Mapping[Pipeline, PipelineJobs]
     scheduled_workflow: ScheduledWorkflowJobs
     pipeline_only_lanes: Mapping[Pipeline, tuple[LaneKey, ...]]
@@ -85,30 +126,6 @@ class AssembledInventory:
     index: InventoryIndex
 
 
-def _refuse_runs_of_no_pipeline(the_set: Sequence[CiRunRecord]) -> None:
-    for run in the_set:
-        if run.event not in _PIPELINE_EVENTS:
-            raise IncompleteRecordedChoicesError(
-                f"run {attempt_id_of(run)} in the_set is a {run.event} run, "
-                f"of neither pipeline; leave it out of the_set, which holds "
-                f"only pull_request and push runs"
-            )
-
-
-def _refuse_pull_requests_with_no_evidence(
-    the_set: Sequence[CiRunRecord], choices: RecordedChoices
-) -> None:
-    evidenced = {evidence.run for evidence in choices.pull_request_evidence}
-    for run in the_set:
-        run_id = attempt_id_of(run)
-        if run.event is RunEvent.PULL_REQUEST and run_id not in evidenced:
-            raise IncompleteRecordedChoicesError(
-                f"run {run_id} in the_set is a pull-request run with no "
-                f"pull_request_evidence; record the evidence that its pull "
-                f"request merged"
-            )
-
-
 @dataclass(frozen=True, slots=True)
 class _NamedRuns:
     the_set: tuple[CiRunRecord, ...]
@@ -118,14 +135,13 @@ class _NamedRuns:
     @classmethod
     def of(cls, inputs: InventoryInputs) -> Self:
         choices = inputs.choices
+        records = inputs.copied_runs.records
         return cls(
-            the_set=in_attempt_order(
-                [inputs.records[run] for run in choices.the_set]
-            ),
+            the_set=in_attempt_order([records[run] for run in choices.the_set]),
             left_out=in_attempt_order(
-                [inputs.records[entry.run] for entry in choices.runs_left_out]
+                [records[entry.run] for entry in choices.runs_left_out]
             ),
-            runtime_pin_guard=inputs.records[choices.runtime_pin_guard_run],
+            runtime_pin_guard=records[choices.runtime_pin_guard_run],
         )
 
     def in_index_order(self) -> tuple[AttemptId, ...]:
@@ -141,6 +157,7 @@ def _check_sources(
     check_sources = {
         attempt_id_of(run) for run in derived.check_sources.values()
     }
+    workflow_texts = inputs.copied_runs.workflow_texts
     return CheckSources(
         check_sources=derived.check_sources,
         other_runs=tuple(
@@ -148,11 +165,9 @@ def _check_sources(
             for run in runs.the_set
             if attempt_id_of(run) not in check_sources
         ),
-        main_workflow=inputs.workflow_texts[
-            attempt_id_of(derived.baseline_main)
-        ],
+        main_workflow=workflow_texts[attempt_id_of(derived.baseline_main)],
         runtime_pin_guard=runs.runtime_pin_guard,
-        runtime_pin_guard_workflow=inputs.workflow_texts[
+        runtime_pin_guard_workflow=workflow_texts[
             attempt_id_of(runs.runtime_pin_guard)
         ],
     )
@@ -187,20 +202,99 @@ def _inventory(
     )
 
 
+def _contending_runs(inputs: InventoryInputs) -> tuple[ContendingSpan, ...]:
+    return tuple(
+        ContendingSpan(
+            contending,
+            contending_run_span(
+                inputs.evidence.contending_jobs[contending.run],
+                inputs.window.horizon_end,
+            ),
+        )
+        for contending in sorted(
+            inputs.choices.contending_runs,
+            key=lambda contending: run_and_attempt(contending.run),
+        )
+    )
+
+
+def _overlapped_by(
+    inputs: InventoryInputs,
+    runs: _NamedRuns,
+    contending: Sequence[ContendingSpan],
+) -> dict[AttemptId, tuple[ContendingSpan, ...]]:
+    set_jobs = inputs.copied_runs.set_jobs
+    return {
+        attempt_id_of(run): overlapping(
+            set_run_span(attempt_time(run), set_jobs[attempt_id_of(run)]),
+            contending,
+        )
+        for run in runs.the_set
+    }
+
+
+def _listing_slices(evidence: SavedEvidence) -> tuple[ListingSlice, ...]:
+    slices = []
+    for listing in evidence.listings.values():
+        if listing.read is None:
+            continue
+        request = ListingRequest.parse(listing.read.request)
+        slices.append(
+            ListingSlice(
+                name=listing.name,
+                scope=request.scope,
+                created=request.created,
+                read_at=listing.read.span.ended_at,
+            )
+        )
+    return tuple(sorted(slices, key=lambda each: each.name))
+
+
+def _pull_request_runs(
+    choices: RecordedChoices, runs: _NamedRuns
+) -> tuple[PullRequestRunChecked, ...]:
+    numbers = {
+        evidence.run: evidence.pull_request
+        for evidence in choices.pull_request_evidence
+    }
+    pull_request_runs = [
+        attempt_id_of(run)
+        for run in runs.the_set
+        if run.event is RunEvent.PULL_REQUEST
+    ]
+    return tuple(
+        PullRequestRunChecked(run, numbers.get(run))
+        for run in pull_request_runs
+    )
+
+
 def _index(
     inputs: InventoryInputs,
     runs: _NamedRuns,
     derived: DerivedRuns,
     sources: CheckSources,
 ) -> InventoryIndex:
+    contending = _contending_runs(inputs)
     return InventoryIndex(
         choices=inputs.choices,
+        window=inputs.window,
         attempt_times={
             attempt_id_of(run): attempt_time(run) for run in runs.the_set
         },
+        contending_runs=contending,
+        overlapped_by=_overlapped_by(inputs, runs, contending),
         copy_digests={
             run: inputs.copy_digests[run] for run in runs.in_index_order()
         },
+        listing_slices=_listing_slices(inputs.evidence),
+        improvement_patterns=improvement_patterns(
+            inputs.choices.children_checked
+        ),
+        pull_request_runs=_pull_request_runs(inputs.choices, runs),
+        busiest_hour=busiest_hour(inputs.choices.api_reads),
+        evidence_files=tuple(
+            sorted(inputs.evidence.files, key=lambda file: file.path)
+        ),
         jobs=pipeline_jobs(sources),
         scheduled_workflow=scheduled_workflow_jobs(sources),
         pipeline_only_lanes=pipeline_only_lanes(pipeline_lanes(runs.the_set)),
@@ -218,9 +312,7 @@ def _index(
 
 def assemble(inputs: InventoryInputs) -> AssembledInventory:
     runs = _NamedRuns.of(inputs)
-    _refuse_runs_of_no_pipeline(runs.the_set)
-    _refuse_pull_requests_with_no_evidence(runs.the_set, inputs.choices)
-    derived = derive_runs(runs.the_set)
+    derived = inputs.copied_runs.derived
     refuse_unvouched_lanes(runs.the_set, derived.lane_sources)
     sources = _check_sources(inputs, runs, derived)
     return AssembledInventory(

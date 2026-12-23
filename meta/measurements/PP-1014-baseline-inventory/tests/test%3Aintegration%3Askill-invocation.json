@@ -1,0 +1,1585 @@
+{
+  "leaf": "test:integration:skill-invocation",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_context_count_matches_the_injection_census"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_every_named_skill_exists"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_every_skill_with_a_config_site_contributes_a_command"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_instructions_count_matches_the_injection_census"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_nothing_is_declined"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::TestCorpusIntegrity::test_the_corpus_size_is_reported"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[agent composer --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[agent researcher --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[agent reviewer --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[agents --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill analyse-design-gaps --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill attach-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill attach-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill attach-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill comment-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill comment-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill comment-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill commit --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill conduct-spike --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-adr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-note --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill create-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill describe-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill extract-adrs --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill extract-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill implement-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill init-jira --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill init-linear --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill init-shortcut --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill inventory-design --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill list-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill refine-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill rekey-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill research-codebase --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill research-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill research-topic --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill respond-to-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill review-adr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill review-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill review-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill review-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill search-jira-issues --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill search-linear-issues --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill search-shortcut-stories --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill show-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill show-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill show-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill stress-test-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill stress-test-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill transition-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill transition-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill transition-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill update-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill update-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill update-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill update-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill validate-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[context --skill visualise --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[get research.topic.breadth --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[get research.topic.depth --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions analyse-design-gaps --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions attach-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions attach-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions attach-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions comment-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions comment-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions comment-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions commit --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions conduct-spike --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-adr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-note --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions create-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions describe-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions extract-adrs --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions extract-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions implement-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions init-jira --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions init-linear --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions init-shortcut --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions inventory-design --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions list-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions refine-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions rekey-work-items --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions research-codebase --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions research-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions research-topic --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions respond-to-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions review-adr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions review-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions review-pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions review-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions search-jira-issues --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions search-linear-issues --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions search-shortcut-stories --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions show-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions show-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions show-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions stress-test-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions stress-test-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions transition-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions transition-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions transition-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions update-jira-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions update-linear-issue --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions update-shortcut-story --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions update-work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions validate-plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[instructions visualise --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path decisions --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path global --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path notes --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path plans --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path prs --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path research_codebase --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path research_design_gaps --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path research_design_inventories --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path research_issues --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path research_topics --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path review_plans --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path review_prs --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path review_work --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path templates --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path tmp --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path validations --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[path work --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[paths --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[review plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[review pr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[review work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template adr --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template codebase-research --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template design-gap --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template design-inventory --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template note --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template plan --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template plan-review --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template pr-description --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template pr-review --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template rca --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template topic-research --kind brief --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template topic-research --kind manifest --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template topic-research --kind outline --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template topic-research --kind report --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template topic-research --kind synthesis --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template validation --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template work-item --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[template work-item-review --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[work id_pattern --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[work integration --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[work key --fail-safe]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}
