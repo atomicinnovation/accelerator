@@ -126,6 +126,7 @@ def _refusals() -> dict[type, object]:
         branches,
         budget,
         cache_quota,
+        calibration_runs,
         commands,
         generator,
         github_repository,
@@ -219,6 +220,7 @@ def _refusals() -> dict[type, object]:
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
         generator.CpuCountsNotReportedError("check-cli"),
+        generator.RunnerSpeedNotProbedError("check-cli"),
         generator.TimeoutSetByTheJobError("test-visual-regression", 20, 45),
         guard.GuardViolatedError(
             [
@@ -290,6 +292,9 @@ def _refusals() -> dict[type, object]:
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
         commands.WorkingCopyPipelineUnreadableError("missing"),
+        calibration_runs.NotAnAaExperimentError("b", "base", "candidate"),
+        calibration_runs.RunNotInExperimentError(7, "s", {8}),
+        calibration_runs.RunsRequiredOfflineError(),
         push.NoRoomToSaveError(
             cache_quota.RepositoryCacheUsage(251, 250), request
         ),

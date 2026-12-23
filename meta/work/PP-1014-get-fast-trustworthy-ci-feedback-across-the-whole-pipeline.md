@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-21T10:09:46+00:00"
+last_updated: "2026-12-23T02:11:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -260,8 +260,11 @@ The user decided which candidate gate changes go ahead:
   that every job reports its CPU count, so records can be stratified; that
   change merges before the baseline inventory is recorded.
 - **Stratification.** Comparisons are made within one OS and runner-size
-  stratum. Per-task timings and compile counts, which are less noisy than
-  job wall time, are preferred where they show the effect.
+  stratum and, within it, one runner speed class, set by a speed probe
+  that every experiment repetition and every measured `main.yml` job
+  runs, against a checked-in calibration (PP-1063). Per-task timings and
+  compile counts, which are less noisy than job wall time, are preferred
+  where they show the effect.
 - **Experiment harness.** A branch-only workflow, triggered by pushes to
   `ci-experiment/**`, that runs only the jobs under test, with a
   repetitions matrix and paired arms from the same base commit. Experiment
@@ -270,17 +273,24 @@ The user decided which candidate gate changes go ahead:
   secret-holding environment or references a release secret. A separate
   check pins that experiment workflows save caches only under their own
   key prefix.
-- **Decision rule.** A candidate is accepted when, with at least 5 runs per
-  arm in the same stratum, its median is below the baseline's minimum, no
-  lane's test count falls, and it causes no regression. A regression is
-  noise-aware, mirroring the acceptance rule: for a job, the candidate's
-  median above the baseline's maximum in the stratum; for a per-task
-  timing or a third-party crate compile count, a rise of more than 5% in
-  its median. Before merge, a regression rejects the candidate. After a
-  change merges, the next 8 qualifying runs are compared with its
-  prediction and with the 8 qualifying runs before the merge; a regression
+- **Decision rule.** Each speed class in which both arms have at least 5
+  runs is judged on its own; a class with fewer in either arm is reported
+  as too thin and never pooled. A candidate is accepted when at least one
+  class is judged, in every judged class its median is below the
+  baseline's minimum in that class, no lane's test count falls, no task
+  fails in any of its runs, and it causes no regression in any judged
+  class. A regression is noise-aware, mirroring the acceptance rule: for
+  a job, the candidate's median above the baseline's maximum in the
+  class; for a per-task timing or a third-party crate compile count, a
+  rise of more than 5% in its median in the class. Before merge, a
+  regression rejects the candidate. After a change merges, the next 8
+  qualifying runs are compared with its prediction and with the 8
+  qualifying runs before the merge, judged within class in the same way;
+  a regression
   against those earlier runs is recorded in the ledger as a post-merge
-  shortfall, and a revert is proposed to the user.
+  shortfall, and a revert is proposed to the user. PP-1017 alone is
+  judged within the stratum by the pooled rule from before PP-1063, as
+  PP-1063's calibration may depend on it; its ledger entry says so.
 - **Experiment ledger.** One document under `meta/` records every
   iteration of the improvement loop: the hypothesis, predicted saving and
   falsifier, the experiment run IDs, the decision and measured saving, and,
@@ -434,6 +444,12 @@ tool, inventory and harness. The harness in turn needs a writable cache.
   ledger. Refinement: the guard derives its secrets and
   environments from the real workflows, and each check is shown failing on
   a violating fixture.
+- PP-1063: Judge experiment arms within a measured runner speed class:
+  a speed probe in every experiment repetition and measured `main.yml`
+  job, a checked-in calibration, per-class comparison and per-class
+  top-up. Before PP-1022's option comparisons, the improvement loops and
+  every improvement but PP-1017 are decided by the rule; PP-1017 is not
+  blocked, as PP-1063's calibration may need it to restore warm caches.
 
 **Stage 1: tuning what exists.** Closes when stage 1's target holds or the
 user closes it below target.
@@ -759,6 +775,11 @@ target.
     every reader of the layout
   - the Actions budget, which the user will raise when needed, now
     recorded as a risk rather than a blocker
+
+- Stratified the decision rule by runner speed class, as the user
+  decided on 23 December 2026 after E1's ubuntu comparison (PP-1043) was
+  decided by which arm drew more slow runners. PP-1063 owns the
+  amendment and the probe, record and comparison that carry it out.
 
 ## References
 

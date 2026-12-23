@@ -248,6 +248,9 @@ class FakeRepository:
             )
         )
 
+    def local_history(self, slug: str, arm: Arm) -> PushedAttempts:
+        return FakeRepository.history(self, slug, arm)
+
     def push_attempts(self, attempts: Sequence[AttemptCommit]) -> None:
         self.pushes.append(list(attempts))
         if self.origin_hangs:

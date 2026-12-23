@@ -16,7 +16,7 @@ from tasks.shared.ci_timing.record import (
     WorkflowCriticalPath,
 )
 from tasks.shared.ci_timing.workflow import Workflow
-from tests.unit.tasks.shared.ci_timing.doubles import api_job
+from tests.unit.tasks.shared.ci_timing.doubles import api_job, api_step
 
 RUN_CREATED = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
 TARGET_CARRIED_OVER = NotReported(reason=NotReportedReason.TARGET_CARRIED_OVER)
@@ -576,3 +576,107 @@ def test_another_workflow_in_which_no_job_ran_has_no_path():
     assert record == WorkflowCriticalPath(
         path=NotReported(reason=NotReportedReason.NO_JOB_RAN)
     )
+
+
+def _probed_workflow(probe_command: str = "mise run host:runner-speed") -> str:
+    def job(key: str) -> str:
+        return f"""\
+  {key}:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe the runner's speed
+        run: {probe_command}
+      - run: mise run {key}
+"""
+
+    return (
+        "on: push\njobs:\n"
+        + job("a")
+        + job("b")
+        + "  gate: {runs-on: ubuntu-latest, needs: [a, b]}\n"
+    )
+
+
+def _probed_job(
+    job_id: int,
+    name: str,
+    *,
+    completed: float,
+    probe_minutes: float,
+    probe_conclusion: str = "success",
+) -> ApiJob:
+    return ApiJob.from_api(
+        api_job(
+            job_id,
+            name,
+            created_at=_stamp(0),
+            started_at=_stamp(0),
+            completed_at=_stamp(completed),
+            steps=[
+                api_step(
+                    1,
+                    "Probe the runner's speed",
+                    _stamp(0),
+                    _stamp(probe_minutes),
+                    conclusion=probe_conclusion,
+                ),
+                api_step(
+                    2,
+                    f"Run mise run {name}",
+                    _stamp(probe_minutes),
+                    _stamp(completed),
+                ),
+            ],
+        )
+    )
+
+
+def _gate() -> ApiJob:
+    return _job(3, "gate", created=40, started=40, completed=41)
+
+
+class TestTheProbeStep:
+    def test_a_path_jobs_probe_step_is_out_of_the_path(self):
+        jobs = [
+            _probed_job(1, "a", completed=30, probe_minutes=0.2),
+            _probed_job(2, "b", completed=10, probe_minutes=0.2),
+            _gate(),
+        ]
+
+        probed = _path_to("gate", _probed_workflow(), jobs)
+        unprobed = _path_to(
+            "gate", _probed_workflow("mise run host:renamed"), jobs
+        )
+
+        assert probed.jobs == unprobed.jobs == ("a", "gate")
+        assert probed.execution_seconds == unprobed.execution_seconds - 12
+
+    def test_a_skipped_probe_step_leaves_the_path_unchanged(self):
+        jobs = [
+            _probed_job(
+                1,
+                "a",
+                completed=30,
+                probe_minutes=0.2,
+                probe_conclusion="skipped",
+            ),
+            _probed_job(2, "b", completed=10, probe_minutes=0.2),
+            _gate(),
+        ]
+
+        assert (
+            _path_to("gate", _probed_workflow(), jobs).execution_seconds
+            == (30 + 1) * 60
+        )
+
+    def test_the_chain_is_chosen_by_its_probe_free_time(self):
+        jobs = [
+            _probed_job(1, "a", completed=30, probe_minutes=15),
+            _probed_job(2, "b", completed=20, probe_minutes=0),
+            _gate(),
+        ]
+
+        path = _path_to("gate", _probed_workflow(), jobs)
+
+        assert path.jobs == ("b", "gate")
+        assert path.execution_seconds == (20 + 1) * 60

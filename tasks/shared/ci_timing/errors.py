@@ -120,5 +120,17 @@ class ReferencesDoNotSumError(CiTimingRefusedError):
     pass
 
 
+class MixedRunnerLabelsError(CiTimingRefusedError):
+    pass
+
+
+class NoRepetitionInTheStratumError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableCalibrationFileError(CiTimingRefusedError):
+    pass
+
+
 class UnwritableBaselineInventoryError(CiTimingRefusedError):
     pass

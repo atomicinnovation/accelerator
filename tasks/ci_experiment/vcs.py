@@ -200,6 +200,9 @@ class JjExperimentRepository:
 
     def history(self, slug: str, arm: Arm) -> PushedAttempts:
         self._fetch(f"{EXPERIMENT_BRANCH_ROOT}{slug}/*")
+        return self.local_history(slug, arm)
+
+    def local_history(self, slug: str, arm: Arm) -> PushedAttempts:
         arm_root = PurePosixPath(EXPERIMENT_BRANCH_ROOT, slug, arm)
         listed = self._jj(
             "log",

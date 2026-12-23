@@ -57,6 +57,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -139,6 +143,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -232,6 +240,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -296,6 +308,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -355,6 +371,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Run build system checks
         run: mise run build-system:check
 
@@ -400,6 +420,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -478,6 +502,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -543,6 +571,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       # The RustSec advisory DB is fetched fresh each run (never cached stale)
       # so newly-disclosed advisories are caught; cargo-deny fails, not warns,
       # if the DB is unavailable.
@@ -579,6 +611,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       # The only nightly-consuming job. rust-cache keys on the toolchains
       # installed when it runs, so nightly must be installed before it.
@@ -678,6 +714,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -731,6 +771,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Run visualiser frontend checks
         run: mise run frontend:check
 
@@ -780,6 +824,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Record the digest-backend population
         run: command -v sha256sum || echo "sha256sum absent on this runner"
 
@@ -812,6 +860,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Run documentation site checks
         run: mise run docs:check
@@ -873,6 +925,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       # Fail fast and legibly if the trust anchors are still placeholders, before
       # the upstream verification hits a missing publisher key or the pin gate
@@ -952,6 +1008,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Download runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -1040,6 +1100,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -1224,6 +1288,10 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -1383,6 +1451,10 @@ jobs:
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 
       - name: Build documentation site
         run: mise run docs:build

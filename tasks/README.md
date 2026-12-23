@@ -703,8 +703,8 @@ lines say why each unit rebuilt.
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
 tool behind `measure:ci-run`, `measure:compare-ci`,
-`measure:check-ci-accuracy`, `measure:baseline-inventory` and
-`measure:check-coverage`. They are
+`measure:calibrate-speed`, `measure:check-ci-accuracy`,
+`measure:baseline-inventory` and `measure:check-coverage`. They are
 deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
@@ -961,11 +961,12 @@ to compare with the baseline):
 
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
 and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
-compares two sets of runs under the decision rule, and
+compares two sets of runs under the decision rule,
+`measure:calibrate-speed` calibrates a stratum's runner speed classes,
 `measure:check-ci-accuracy` checks the tool against the reference runs,
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory, and
 `measure:check-coverage` checks a set of runs still covers it. All
-five are operator-run on
+six are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1056,18 +1057,68 @@ under the default root even when the copy was read from another `--copies`
 root, or wherever `[--record <path>]` names. The record is an output for
 people and later tools, never an input: every reader rebuilds it from the
 copy. It holds, per job, the runner's OS and labels, the logical CPU count
-the job's log reports, its queue and execution times and conclusion; per
-step, its execution time and the workflow command it ran; and per mise task,
-the step that ran it, its `Finished in` time, its outcome, the distinct
-third-party crates it compiled (a `Compiling` line whose source is not under
-the checkout's `cli/`) and each cargo build it ran, timed by cargo's
-`Finished` line, with the workspace crates the build compiled. A value that
-applies but cannot be read is recorded as `not reported` with its reason,
-never dropped: a job whose log was not read records its tasks and lanes as
-not reported, not as none. A log line belongs to the
+the job's log reports, the runner speed the job's probe line reports (each
+part's figure, lowest and highest repeat, read only when the line's
+checksum is the pinned one), its queue and execution times and conclusion;
+per step, its execution time and the workflow command it ran; and per mise
+task, the step that ran it, its `Finished in` time, its outcome, the
+distinct third-party crates it compiled (a `Compiling` line whose source is
+not under the checkout's `cli/`) and each cargo build it ran, timed by
+cargo's `Finished` line, with the workspace crates the build compiled. A
+value that applies but cannot be read is recorded as `not reported` with its
+reason, never dropped: a job whose log was not read records its tasks and
+lanes as not reported, not as none. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
-past the step's end, and skipped steps receive none.
+past the step's end, and skipped steps receive none. A job's execution time
+runs from its start to its completion, less the probe step's duration (the
+steps whose command is `mise run host:runner-speed`; one that was skipped or
+has no timestamps counts nothing), and the critical path sums those
+probe-free times, so a probe never decides which chain is critical; the
+probe step stays among the job's steps, but the probe yields no task figure.
+The record is at `schema_version` 2. A change to the record's shape bumps its
+`schema_version`, adding a reason to the not-reported reasons included, and
+no older version is upgraded: the record is never an input, so a copy saved
+under an earlier version simply rebuilds at the current one, a copy saved
+before the probe reading every job's speed as not reported.
+
+**Runner speed probe.** `mise run host:runner-speed` times a fixed workload
+built into the task, reading nothing from the repository, a cache or the
+network, so it runs the same way locally as on a runner. It is the very
+next step of every `main.yml` job that runs `mise run host:cpu-counts`, and
+so of every experiment repetition job, which copies the job under test:
+
+```yaml
+- name: Probe the runner's speed
+  run: mise run host:runner-speed
+  timeout-minutes: 2
+```
+
+Like the CPU-count step, it needs only what mise's postinstall installs, and
+it is unconditional with no `continue-on-error`. The jobs that report their
+CPU count in the shell form, without mise, run no probe. Its all-core part
+runs one unit of
+iterated SHA-256 in each of a pool of worker processes, one per logical CPU,
+and times the pool's wall time: one warm-up repeat is discarded, and the
+figure is the median of the next five. It prints one line:
+
+```text
+runner speed: all-core 0.5103 s (lowest 0.4471 s, highest 0.5615 s); checksum a072f0b89bc11f33
+```
+
+Further parts repeat the `<part> <figure> s (lowest …, highest …)` group,
+separated by `; `, before the checksum. The checksum is taken over the unit
+digests the run produced, and every worker's digest must agree with the
+task's own, so it is the same on every runner whatever its CPU count. It is
+pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
+workload does. The probe never fails its step: a workload error, or a
+measurement still unfinished 60 s after the pool starts, prints
+`runner speed: not measured (<why>)` instead and exits 0, with every worker
+killed. The record reads that line as not reported because the probe did
+not measure, keeping the probe's `<why>`, apart from a log with no runner
+speed line at all. The step's `timeout-minutes: 2` is the backstop for a hang the task
+cannot catch, so a hung probe cannot hold a job for GitHub's 360-minute
+default.
 
 **Qualification.** A run qualifies when its required jobs (the jobs the
 `CI passed` gate needs) all finished, succeeding or failing, its macOS jobs
@@ -1229,6 +1280,95 @@ prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
 `tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
 refuses to print a text response holding escape sequences without
 `--allow-escape-sequences`; no request the tool makes returns one.
+
+##### Runner speed calibration
+
+`measure:calibrate-speed` reads an A/A experiment's repetitions and works
+out the runner speed classes of one stratum from their probe figures:
+
+```bash
+mise run measure:calibrate-speed -- --experiment <slug> \
+  [--run <run-ref>]... --os <os> [--cpus <n>] [--write] [--offline] \
+  [--copies <root>] [--signatures <path>] [--repository <owner>/<name>]
+```
+
+The experiment is an A/A experiment: the harness's own push with both arms
+at one commit, `--base X --candidate X`. The task resolves the slug's runs
+through the harness: its attempts are read with jj (fetched from `origin`,
+or as last fetched with `--offline`), and their settled runs through the
+`gh` login, as `ci-experiment:runs` reads them. Without `--run` every
+settled run of the slug is read, and the report lists them; `--run`
+narrows the set. Each run's record is rebuilt from its saved copy, as
+`measure:compare-ci` rebuilds it. `--offline` makes no request and needs
+`--run`, and since no run standings exist offline, the arms' counts toward
+the target (repetitions landed or pending) are unknown. Among its
+refusals are `UnknownSlugError` (a slug with no attempts),
+`InvalidStratumError` (a missing or invalid `--os` or `--cpus`),
+`NotAnAaExperimentError` (an attempt whose baseline and candidate differ),
+`RunNotInExperimentError` (a `--run` that is no settled run of the slug),
+`RunsRequiredOfflineError`, `NoRepetitionInTheStratumError` (no
+repetition of the stratum to consider, naming why any were left out),
+`MixedRunnerLabelsError` (usable repetitions that do not share one
+single runner label) and, under `--write`,
+`UnreadableCalibrationFileError`; a refusal exits 1.
+
+Only repetition jobs of the stratum that ran are considered, ordered by
+repetition number, baseline before candidate, and the first 40 are taken;
+later ones are listed as ignored, and those that did not run or that the
+stratum leaves out are listed apart. A considered repetition with no probe
+reading or no `test:integration:release-guard` `Finished in` figure is
+unusable: it is listed with every reason, and still holds its place among
+the 40. A usable repetition is warm when its rust-cache reading is reported,
+holds a restore, and every restore fully matched; any other is cold, and
+the report says which of the three it lacks. Only warm repetitions
+are grouped. Sorted by their release-guard figures, they split into speed
+groups wherever the next figure is more than 10% above the one before. A
+part's guard band is the widest spread (highest less lowest) of its
+repeats among the warm repetitions. A part separates the groups when its
+figures order them as the release-guard figures do and every adjacent gap
+is more than twice its guard band; with a guard band of 0, any positive
+gap separates. The classifying part is the separating part with the widest
+narrowest gap, ties going to the earlier part (all-core first). Classes are
+named fastest first: `one group`, or `fast` and `slow`, with `middle 1`,
+`middle 2` … between. A class's span is its observed span of classifying
+figures widened by the guard band on both sides. All arithmetic is exact.
+
+The result is one of five:
+
+- **holds**: a part separates the groups; the report names it and why.
+- **one group observed**: one speed group, classified by the all-core
+  part.
+- **fails**: no part separates the groups; the report gives each part's
+  overlap or shortfall, and a group order that does not match.
+- **too few warm yet**: fewer than 20 warm, with room left among the 40;
+  the report prints the `ci-experiment:push` command whose
+  `--repetitions` is the total each arm should reach: the larger arm's
+  count toward the target (repetitions landed or pending) plus half the
+  warm still needed, rounded up. Under `--offline` the counts are unknown,
+  so it prints no command and says to calibrate online for it.
+- **too cold**: 20 warm can no longer be reached within the first 40; the
+  report says to push a new A/A slug once the arms' rust caches are warm.
+
+Every result exits 0. Without `--write` the task writes nothing, and its
+last line says what `--write` would write. With `--write`, holds, and one
+group observed outside macOS, write the stratum's entry into
+`tasks/shared/ci_timing/runner_speed_calibration.toml`, replacing only that
+stratum's table, and the last line names what it replaced; any other
+result writes nothing and says why. The file holds `format_version = 1`
+and one `[[stratum]]` table per calibrated stratum (its OS, CPU count on
+macOS, runner label, probe checksum, outcome, classifying part and why,
+guard band, grouping task, experiment and runs) with a `[[stratum.class]]`
+table per class holding its name, observed span and class span. Seconds
+are decimal strings, so they reproduce exactly. The loader refuses unknown
+keys, a stratum named twice, a missing field, a malformed decimal and any
+`format_version` but 1: a change to the file's shape bumps
+`format_version`, and a file of another version is regenerated, never
+upgraded.
+
+**When to recalibrate.** Recalibrate when the runner label changes, when
+the probe workload or the pinned Python changes, and when GitHub announces
+a change to the runner image. Recalibrating is a deliberate commit of the
+file's entry with its ledger entry.
 
 ##### Baseline inventory
 
@@ -1829,6 +1969,17 @@ whose condition calls any status function (`success()`, `failure()`,
 implicit `success()` check, and refuses reusable workflows and local
 actions, whose code it cannot see.
 
+**The runner speed probe.** The generator refuses a job under test with
+`RunnerSpeedNotProbedError` unless the step straight after its CPU-count
+step runs `mise run host:runner-speed` in its one form: `name`, `run` and
+`timeout-minutes: 2`, with no `if:` and no `continue-on-error`. Without it,
+the job's repetitions could not be placed in a runner speed class. The job
+is read from the arm's own `main.yml`, so a slug begun from arms that predate
+the probe is refused on its next push; finish it from a workspace at its
+base, whose generator does not require the probe, or start a new slug. An
+experiment may name the same commit as `--base` and `--candidate`: such an
+A/A experiment measures the runners themselves.
+
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
 concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
 day, and 2 experiment runs in flight. Experiments pause while a real run has
@@ -1949,12 +2100,13 @@ push, or 2 waits in a row in which every run waited on completed with no
 repetition landed and one or more cancelled (a likely runner shortage). Re-run the
 same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
-unsupported job, OS or timeout, the trust boundary, a loosened `publish`
-policy, conflicting flags, an unknown slug, a run cancelled as a whole, a
-failed repetition, a missing `gh` or `jj`, a `gh` login that is missing or
-refused, any other 4xx answer, or a push `origin` refused. A gate's
-rejection exits 75 when every reason it named clears by waiting, and 1
-otherwise. A gate that failed without
+unsupported job, OS or timeout, a job under test that does not probe its
+runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened
+`publish` policy, conflicting flags, an unknown slug, a run cancelled as a
+whole, a failed repetition, a missing `gh` or `jj`, a `gh` login that is
+missing or refused, any other 4xx answer, or a push `origin` refused. A
+gate's rejection exits 75 when every reason it named clears by waiting, and
+1 otherwise. A gate that failed without
 naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
 be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before

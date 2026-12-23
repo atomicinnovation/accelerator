@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "atomicinnovation/accelerator",
   "run_id": 50686327383,
   "attempt": 1,
@@ -59,6 +59,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -235,6 +239,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 1159.0
@@ -354,6 +362,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -541,6 +553,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 988.0
@@ -671,6 +687,10 @@
       "cpu_count": {
         "standing": "reported",
         "value": 3
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -846,6 +866,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -1032,6 +1056,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -1252,6 +1280,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 452.0
@@ -1426,6 +1458,10 @@
       "cpu_count": {
         "standing": "reported",
         "value": 3
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -1624,6 +1660,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 512.0
@@ -1809,6 +1849,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -2029,6 +2073,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 1139.0
@@ -2159,6 +2207,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -2335,6 +2387,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 1070.0
@@ -2466,6 +2522,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 1147.0
@@ -2585,6 +2645,10 @@
       "cpu_count": {
         "standing": "reported",
         "value": 3
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -2716,6 +2780,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -2913,6 +2981,10 @@
       "cpu_count": {
         "standing": "reported",
         "value": 3
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -3133,6 +3205,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 218.0
@@ -3263,6 +3339,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -3395,6 +3475,10 @@
         "standing": "reported",
         "value": 3
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 2067.0
@@ -3525,6 +3609,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -3657,6 +3745,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 6.0
@@ -3743,6 +3835,10 @@
       "cpu_count": {
         "standing": "reported",
         "value": 3
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -4011,6 +4107,10 @@
         "ubuntu-latest"
       ],
       "cpu_count": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "runner_speed": {
         "standing": "not reported",
         "reason": "an environment approval is still pending"
       },

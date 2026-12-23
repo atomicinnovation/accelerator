@@ -8,6 +8,7 @@ from tasks.shared.build_measurement.timeline import (
     tasks_mise_reported_failing,
     transcripts,
 )
+from tasks.shared.ci_log_contract import RUNNER_SPEED_TASK
 from tasks.shared.ci_timing.cargo_builds import cargo_builds
 from tasks.shared.ci_timing.job_log import StepLines
 from tasks.shared.ci_timing.record import (
@@ -44,6 +45,8 @@ def _step_task_records(step: StepLines) -> Iterable[TaskRecord]:
     prefixed = lines_mise_prefixed(step.lines)
     failing = set(tasks_mise_reported_failing(prefixed))
     for task, transcript in transcripts(prefixed).items():
+        if task == RUNNER_SPEED_TASK:
+            continue
         yield TaskRecord(
             name=task,
             step=step.step.name,

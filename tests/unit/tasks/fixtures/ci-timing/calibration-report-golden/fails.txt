@@ -1,0 +1,37 @@
+Runner speed calibration of speed-calibration-ubuntu-1 in the ubuntu stratum
+Runs read:
+  1001 baseline
+  1002 candidate
+Considered repetitions: 20 of at most 40
+  1001/1 rep 1 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 1 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1001/1 rep 2 baseline: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1002/1 rep 2 candidate: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1001/1 rep 3 baseline: all-core 1.1 s (lowest 1.05 s, highest 1.15 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 3 candidate: all-core 1.1 s (lowest 1.05 s, highest 1.15 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1001/1 rep 4 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 4 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1001/1 rep 5 baseline: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1002/1 rep 5 candidate: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1001/1 rep 6 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 6 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1001/1 rep 7 baseline: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1002/1 rep 7 candidate: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1001/1 rep 8 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 8 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1001/1 rep 9 baseline: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1002/1 rep 9 candidate: all-core 1.05 s (lowest 1 s, highest 1.1 s); single-core 1.15 s (lowest 1.1 s, highest 1.2 s); memory 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 1000 s; warm; group 2
+  1001/1 rep 10 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+  1002/1 rep 10 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); single-core 1 s (lowest 0.95 s, highest 1.05 s); memory 2 s (lowest 1.95 s, highest 2.05 s); probe step 2.5 s; test:integration:release-guard 800 s; warm; group 1
+Warm repetitions: 20; cold repetitions: 0
+Parts:
+  all-core: guard band 0.1 s
+    group 1 to group 2: overlap 0.05 s
+  single-core: guard band 0.1 s
+    group 1 to group 2: gap 0.15 s, 1.50 guard bands: not more than twice the guard band (0.2 s), short by 0.05 s
+  memory: guard band 0.1 s
+    group 2 to group 1: gap 1 s, 10.00 guard bands
+    its figures order the groups group 2, group 1, not as test:integration:release-guard orders them: group 1, group 2
+Result: fails
+  no part separates the groups by more than 2 guard bands in test:integration:release-guard order
+--write would write nothing, because the result is fails

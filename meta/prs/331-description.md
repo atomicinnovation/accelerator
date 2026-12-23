@@ -128,7 +128,7 @@ polling makes the same requests as before
 - The review's two structural suggestions (building every printed push
   command in one place, and moving the repetition model out of
   `history.py`) are deferred to a low-priority follow-up under PP-1014,
-  `meta/work/drafts/draft-55azre-give-the-experiment-harness-s-command-spelling-and.md`,
+  `meta/work/PP-1064-give-the-experiment-harness-s-command-spelling-and.md`,
   not yet promoted to Linear (token timeouts).
 - PP-1062's work item no longer lists `blocks: work-item:PP-1063`, since
   PP-1063's item has not reached `main` and the corpus check refuses the

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-55azre"
+id: "PP-1064"
+external_id: "PP-1064"
+aliases: ["draft-55azre"]
 title: "Give the experiment harness's command spelling and repetition model homes of their own"
 date: "2026-12-23T04:35:47+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-23T04:35:47+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-55azre: Give the experiment harness's command spelling and repetition model homes of their own
+# PP-1064: Give the experiment harness's command spelling and repetition model homes of their own
 
 **Kind**: Task
 **Status**: Draft

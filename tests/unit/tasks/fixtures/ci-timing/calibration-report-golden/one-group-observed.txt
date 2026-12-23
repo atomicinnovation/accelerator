@@ -1,0 +1,33 @@
+Runner speed calibration of speed-calibration-ubuntu-1 in the ubuntu stratum
+Runs read:
+  1001 baseline
+  1002 candidate
+Considered repetitions: 20 of at most 40
+  1001/1 rep 1 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 1 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 2 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 2 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 3 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 3 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 4 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 4 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 5 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 5 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 6 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 6 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 7 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 7 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 8 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 8 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 9 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 9 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1001/1 rep 10 baseline: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+  1002/1 rep 10 candidate: all-core 1 s (lowest 0.95 s, highest 1.05 s); probe step 2.5 s; test:integration:release-guard 900 s; warm; one group
+Warm repetitions: 20; cold repetitions: 0
+Parts:
+  all-core: guard band 0.1 s
+Result: one group observed
+  classifying part: all-core
+  why: one group was observed, so the all-core part classifies
+  one group: observed 1 s to 1 s; class span 0.9 s to 1.1 s
+--write would write the ubuntu entry, one group observed (one group), to <calibration file>

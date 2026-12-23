@@ -1395,6 +1395,65 @@ class TestMeasureNamespaceDocs:
             "gh auth login",
             "gh auth status",
             "(HTTP 404)",
+            "the runner speed the job's probe line reports",
+            "`schema_version` 2",
+            "less the probe step's duration",
+            "the probe yields no task figure",
+            "A change to the record's shape bumps its `schema_version`",
+        ):
+            assert required in section, required
+
+    def test_runner_speed_probe_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run host:runner-speed",
+            "runner speed:",
+            "checksum",
+            "not measured",
+            "every `main.yml` job that runs `mise run host:cpu-counts`",
+            "every experiment repetition job",
+            "`timeout-minutes: 2`",
+            "`RunnerSpeedNotProbedError`",
+            "finish it from a workspace at its base",
+            "a job under test that does not probe its runner",
+        ):
+            assert required in section, required
+
+    def test_runner_speed_calibration_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:calibrate-speed -- --experiment <slug>",
+            "[--run <run-ref>]",
+            "--os <os> [--cpus <n>]",
+            "[--write]",
+            "[--offline]",
+            "runner_speed_calibration.toml",
+            "`format_version`",
+            "A/A experiment",
+            "`--base X --candidate X`",
+            "warm",
+            "10%",
+            "guard band",
+            "twice its guard band",
+            "holds",
+            "one group observed",
+            "fails",
+            "too cold",
+            "too few warm yet",
+            "Every result exits 0",
+            "a refusal exits 1",
+            "`NotAnAaExperimentError`",
+            "`RunNotInExperimentError`",
+            "`RunsRequiredOfflineError`",
+            "`UnknownSlugError`",
+            "`InvalidStratumError`",
+            "`NoRepetitionInTheStratumError`",
+            "`MixedRunnerLabelsError`",
+            "`UnreadableCalibrationFileError`",
+            "When to recalibrate",
+            "the pinned Python",
+            "with its ledger entry",
+            "All six",
         ):
             assert required in section, required
 

@@ -1,0 +1,57 @@
+Runner speed calibration of speed-calibration-ubuntu-1 in the ubuntu stratum
+Runs read:
+  1001 baseline
+  1002 candidate
+Considered repetitions: 40 of at most 40
+  1002/1 rep 1 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 2 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 3 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 3 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 4 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 4 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 5 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 5 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 6 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 6 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 7 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 7 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 8 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 8 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 9 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 9 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 10 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1002/1 rep 10 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
+  1001/1 rep 11 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 11 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 12 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 12 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 13 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 13 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 14 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 14 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 15 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 15 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 16 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 16 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 17 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 17 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 18 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 18 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 19 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 19 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 20 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 20 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1001/1 rep 21 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+  1002/1 rep 21 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; cold (a rust-cache restore did not fully match)
+Ignored repetitions, beyond the first 40:
+  1001/1 rep 22 baseline
+  1002/1 rep 22 candidate
+Repetitions that did not run:
+  1001/1 rep 1 baseline
+Repetitions the stratum leaves out:
+  1001/1 rep 2 baseline: the job did not complete
+Warm repetitions: 18; cold repetitions: 22
+Result: too cold
+  22 cold among 40 considered: 20 warm can no longer be reached within 40
+  this slug cannot calibrate: push a new A/A slug once the arms' rust caches are warm
+--write would write nothing, because the result is too cold

@@ -36,6 +36,16 @@ from typing import Protocol, Self
 
 from invoke import Context, Exit, task
 
+from tasks.ci_experiment.calibration_runs import (
+    CalibrationRuns,
+    live_calibration_ports,
+    local_attempt_history,
+    offline_calibration_runs,
+)
+from tasks.ci_experiment.calibration_runs import (
+    calibration_runs as experiment_calibration_runs,
+)
+from tasks.ci_experiment.refusals import ExperimentRefusedError
 from tasks.shared.baseline_coverage import wiring as baseline_coverage_wiring
 from tasks.shared.baseline_coverage.coverage import (
     CoverageSources,
@@ -102,6 +112,18 @@ from tasks.shared.ci_timing.baseline_inventory import (
     BaselineInventory,
     read_inventory,
 )
+from tasks.shared.ci_timing.calibration_file import (
+    RUNNER_SPEED_CALIBRATION_FILE,
+    write_calibration_entry,
+)
+from tasks.shared.ci_timing.calibration_report import (
+    RunRead,
+    calibration_report,
+    nothing_written_line,
+    would_write_line,
+    written_line,
+)
+from tasks.shared.ci_timing.comparison import Arm as ComparisonArm
 from tasks.shared.ci_timing.comparison import (
     Stratum,
     compare_arms,
@@ -132,6 +154,11 @@ from tasks.shared.ci_timing.record import (
     write_record,
 )
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
+from tasks.shared.ci_timing.speed_calibration import (
+    calibrate,
+    calibration_repetitions,
+    entry_of,
+)
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
@@ -4171,6 +4198,144 @@ def compare_ci(
             else arm_comparison_report(comparison),
             end="",
         )
+
+
+def _calibration_runs(
+    experiment: str, references: Sequence[RunReference], *, offline: bool
+) -> CalibrationRuns:
+    run_ids = [reference.run_id for reference in references]
+    try:
+        if offline:
+            return offline_calibration_runs(
+                experiment, local_attempt_history(), run_ids=run_ids
+            )
+        ports = live_calibration_ports()
+        return experiment_calibration_runs(
+            experiment,
+            attempt_branches=ports.attempt_branches,
+            run_tracker=ports.run_tracker,
+            now=ports.now,
+            narrowed_to=run_ids,
+        )
+    except ExperimentRefusedError as refusal:
+        raise Exit(str(refusal), code=1) from refusal
+
+
+def _runs_to_read(
+    runs: CalibrationRuns, references: Sequence[RunReference]
+) -> list[tuple[RunReference, RunRead]]:
+    arms = {run.run_id: run.arm for run in runs.runs}
+    named = references or [RunReference(run.run_id, None) for run in runs.runs]
+    return [
+        (
+            reference,
+            RunRead(
+                str(reference),
+                None
+                if arms.get(reference.run_id) is None
+                else ComparisonArm(str(arms[reference.run_id])),
+            ),
+        )
+        for reference in named
+    ]
+
+
+@task(
+    name="calibrate-speed",
+    iterable=["run"],
+    help={
+        "experiment": "Required. The A/A calibration experiment's slug.",
+        "run": (
+            "A run of the experiment to read: <run-id>, or "
+            "<run-id>/<attempt>. Repeat once per run. Without it, every "
+            "settled run of the experiment is read; with --offline it is "
+            "required."
+        ),
+        "os": "Required. The stratum's OS: ubuntu, macos or macos-intel.",
+        "cpus": "The stratum's runner CPU count; required with --os macos.",
+        "write": (
+            "Write the stratum's entry into "
+            "tasks/shared/ci_timing/runner_speed_calibration.toml when the "
+            "result has one."
+        ),
+        "offline": (
+            "Read the experiment's attempts as last fetched and the saved "
+            "copies only; make no request."
+        ),
+        "copies": _COPIES_HELP,
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def calibrate_speed(
+    context: Context,
+    experiment: str | None = None,
+    run: list[str] | None = None,
+    os: str | None = None,
+    cpus: str | None = None,
+    write: bool = False,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Calibrate a stratum's runner speed classes from an A/A experiment.
+
+    Resolves the experiment's runs through the harness, rebuilds each run's
+    record from its saved copy, fetching what a copy lacks unless
+    --offline, groups the warm repetitions by their release-guard time and
+    finds the probe part that separates the groups. Prints every
+    repetition, each part's guard band and gaps, and the result. Writes
+    the stratum's entry only with --write. Every result exits 0.
+    """
+    del context
+    with counted_refusals() as transport:
+        if experiment is None:
+            raise Exit("name the experiment with --experiment", code=1)
+        stratum = Stratum.parse(os, cpus)
+        references = [RunReference.parse(each) for each in run or ()]
+        runs = _calibration_runs(experiment, references, offline=offline)
+        source = _copy_source(copies)
+        failure_signatures = _signatures(signatures)
+        to_read = _runs_to_read(runs, references)
+        records = [
+            record_for(
+                repository,
+                reference,
+                transport,
+                source,
+                offline=offline,
+                signatures=failure_signatures,
+            )
+            for reference, _ in to_read
+        ]
+        result = calibrate(
+            calibration_repetitions(records, stratum),
+            None
+            if runs.toward_the_target is None
+            else {
+                ComparisonArm(str(arm)): count
+                for arm, count in runs.toward_the_target.items()
+            },
+        )
+        print(
+            calibration_report(
+                experiment, stratum, [read for _, read in to_read], result
+            ),
+            end="",
+        )
+        entry = entry_of(result, stratum, experiment)
+        path = RUNNER_SPEED_CALIBRATION_FILE
+        if not write:
+            print(would_write_line(entry, result, stratum, path))
+        elif entry is None:
+            print(nothing_written_line(result, stratum))
+        else:
+            replaced = write_calibration_entry(path, entry)
+            print(written_line(entry, path, replaced))
 
 
 @task(

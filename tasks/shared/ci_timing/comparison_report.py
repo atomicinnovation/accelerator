@@ -10,7 +10,6 @@ from tasks.shared.ci_timing.comparison import (
     Regression,
     RegressionKind,
     Spread,
-    Stratum,
 )
 
 _COMPARED_VALUES = MappingProxyType(
@@ -33,12 +32,6 @@ _COMPARED_VALUES = MappingProxyType(
         ),
     }
 )
-
-
-def _stratum(stratum: Stratum) -> str:
-    if stratum.cpus is None:
-        return str(stratum.os)
-    return f"{stratum.os} on {stratum.cpus} CPUs"
 
 
 def _spread(arm: str, spread: Spread | None) -> str:
@@ -99,7 +92,7 @@ def _section[T](
 
 
 def _lines(comparison: ArmComparison) -> Iterator[str]:
-    yield f"Stratum: {_stratum(comparison.stratum)}"
+    yield f"Stratum: {comparison.stratum}"
     yield f"Figure under test: {comparison.figure_under_test}"
     yield f"Baseline runs: {' '.join(comparison.baseline_runs)}"
     yield f"Candidate runs: {' '.join(comparison.candidate_runs)}"

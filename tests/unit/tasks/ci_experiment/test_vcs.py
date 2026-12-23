@@ -375,6 +375,27 @@ def test_history_sees_attempts_another_clone_pushed(experiment):
     ]
 
 
+def test_the_local_history_reads_only_what_was_fetched_before(experiment):
+    clone = experiment.tmp_path / "clone"
+    run(
+        ["jj", "git", "clone", "--no-colocate", str(experiment.origin), "c"],
+        experiment.tmp_path,
+    )
+    (experiment.tmp_path / "c").rename(clone)
+    JjExperimentRepository(clone, scratch=experiment.scratch).push_attempts(
+        [experiment.attempt(Arm.BASELINE)]
+    )
+
+    unfetched = experiment.repository.local_history(SLUG, Arm.BASELINE)
+    experiment.repository.history(SLUG, Arm.BASELINE)
+    fetched = experiment.repository.local_history(SLUG, Arm.BASELINE)
+
+    assert unfetched.attempts == ()
+    assert [attempt.branch.name for attempt in fetched.attempts] == [
+        "ci-experiment/aa-check/baseline/1"
+    ]
+
+
 def test_amending_the_candidate_leaves_pushed_attempts_where_they_are(
     experiment,
 ):

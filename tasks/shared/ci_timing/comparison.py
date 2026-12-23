@@ -2,7 +2,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from fractions import Fraction
-from typing import Literal, Self
+from typing import Literal, Self, override
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.build_measurement.timeline import TaskOutcome
@@ -131,6 +131,12 @@ class Stratum(RecordModel):
 
     def holds(self, job: JobRecord) -> bool:
         return job.os == Reported(value=self.os)
+
+    @override
+    def __str__(self) -> str:
+        if self.cpus is None:
+            return str(self.os)
+        return f"{self.os} on {self.cpus} CPUs"
 
 
 class Spread(RecordModel):

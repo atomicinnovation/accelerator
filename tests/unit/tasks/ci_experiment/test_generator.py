@@ -14,8 +14,10 @@ from tasks.ci_experiment.gate_job import (
     VERIFIED_MISE_ACTION_REF,
 )
 from tasks.ci_experiment.generator import (
+    PROBE_RUNNER_SPEED,
     CpuCountsNotReportedError,
     PublishingJobRefusedError,
+    RunnerSpeedNotProbedError,
     TimeoutSetByTheJobError,
     UnsupportedCacheStepError,
     UnsupportedJobError,
@@ -39,12 +41,18 @@ from tasks.ci_experiment.workflow import (
     Step,
     Workflow,
 )
+from tasks.shared.ci_log_contract import RUNNER_SPEED_COMMAND
 from tests.unit.tasks.cpu_count_report_rules import (
     REPORT_STEP_NAME,
     is_ci_experiment_workflow,
     jobs_with_the_wrong_cpu_count_form,
     jobs_without_an_early_cpu_count_report,
     reports_cpu_counts,
+)
+from tests.unit.tasks.runner_speed_probe_rules import (
+    jobs_probing_after_another_task,
+    jobs_without_a_runner_speed_probe,
+    probes_straight_after_reporting_cpu_counts,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -477,6 +485,96 @@ def test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused(
     assert CPU_COUNTS in str(refused.value)
 
 
+def _probe_index(steps: list[dict]) -> int:
+    return next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("run") == PROBE_RUNNER_SPEED
+    )
+
+
+def _drop_the_probe(steps: list[dict]) -> None:
+    steps.pop(_probe_index(steps))
+
+
+def _probe_after_the_cache_key_step(steps: list[dict]) -> None:
+    probe = steps.pop(_probe_index(steps))
+    cache_key = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("id") == "cache-pins"
+    )
+    steps.insert(cache_key + 1, probe)
+
+
+def _make_the_probe_conditional(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["if"] = "runner.os == 'Linux'"
+
+
+def _let_the_probe_fail(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["continue-on-error"] = True
+
+
+def _drop_the_probes_timeout(steps: list[dict]) -> None:
+    del steps[_probe_index(steps)]["timeout-minutes"]
+
+
+def _lengthen_the_probes_timeout(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["timeout-minutes"] = 10
+
+
+def _probe_before_reporting_cpu_counts(steps: list[dict]) -> None:
+    probe = steps.pop(_probe_index(steps))
+    steps.insert(0, probe)
+
+
+@pytest.mark.parametrize(
+    "unprobe",
+    [
+        _drop_the_probe,
+        _probe_after_the_cache_key_step,
+        _make_the_probe_conditional,
+        _let_the_probe_fail,
+        _drop_the_probes_timeout,
+        _lengthen_the_probes_timeout,
+        _probe_before_reporting_cpu_counts,
+    ],
+    ids=lambda unprobe: unprobe.__name__,
+)
+def test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused(
+    unprobe,
+):
+    document = copy.deepcopy(_main().document)
+    unprobe(document["jobs"]["check-cli"]["steps"])
+
+    with pytest.raises(RunnerSpeedNotProbedError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    message = str(refused.value)
+    assert "check-cli" in message
+    assert PROBE_RUNNER_SPEED in message
+    assert "timeout-minutes: 2" in message
+    assert "runner speed class" in message
+    assert "workspace at its base" not in message
+
+
+def test_a_slug_begun_before_the_probe_is_told_how_to_finish():
+    refusal = RunnerSpeedNotProbedError("check-cli").begun_before_the_probe(
+        "e1-check-cli"
+    )
+
+    message = str(refusal)
+    assert "check-cli" in message
+    assert "e1-check-cli" in message
+    assert "workspace at its base" in message
+    assert "new slug" in message
+
+
+def test_the_generator_runs_the_probe_the_contract_names():
+    assert PROBE_RUNNER_SPEED == RUNNER_SPEED_COMMAND
+
+
 def _every_generated_text() -> list[tuple[str, str]]:
     return [
         (
@@ -520,6 +618,20 @@ def test_every_generated_workflow_holds_to_the_cpu_count_report(text):
     assert jobs_without_an_early_cpu_count_report(document) == []
     assert jobs_with_the_wrong_cpu_count_form(document) == []
     assert reporting_steps == {REPORT_STEP_NAME}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [text for _, text in _GENERATED_TEXTS],
+    ids=[name for name, _ in _GENERATED_TEXTS],
+)
+def test_every_generated_workflow_probes_its_runner_after_its_cpu_counts(text):
+    document = yaml.safe_load(text)
+    (job_id,) = (job for job in document["jobs"] if job != GATE_JOB_ID)
+
+    assert jobs_without_a_runner_speed_probe(document) == []
+    assert jobs_probing_after_another_task(document) == []
+    assert probes_straight_after_reporting_cpu_counts(document["jobs"][job_id])
 
 
 def test_permissions_are_narrowed_to_what_each_job_needs():
