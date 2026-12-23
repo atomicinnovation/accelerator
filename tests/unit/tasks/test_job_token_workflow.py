@@ -5,13 +5,22 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tasks.ci_experiment.gate_job import VERIFIED_MISE_ACTION_REF
+from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
+from tasks.ci_experiment.gate_job import GATE_JOB_ID, VERIFIED_MISE_ACTION_REF
+from tasks.ci_experiment.generator import (
+    experiment_workflow,
+    oses_of,
+    supported_job_ids,
+)
 from tasks.ci_experiment.job_token import (
     JOB_TOKEN,
+    MISE_TOKEN_VARIABLE,
     job_token_withdrawal,
     withdraws_the_exported_job_token,
 )
-from tasks.ci_experiment.workflow import MISE_ACTION, Step
+from tasks.ci_experiment.run_plan import RepetitionRange
+from tasks.ci_experiment.workflow import MISE_ACTION, Step, Workflow
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.job_token_rules import (
     MAY_RUN,
@@ -38,6 +47,9 @@ INSTALL = "Install dependencies"
 REPORT = "Report the runner's CPU counts"
 PROBE = "Probe the runner's speed"
 WITHDRAWAL = "Withdraw mise's copy of the job token"
+GATE_MISE = "Install mise"
+GATE_TOOLS = "Install the gate's tools"
+GATE = "Run the experiment gate"
 MAIN_ONLY_JOB_TOKEN = (
     "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
 )
@@ -103,6 +115,47 @@ def _drop_the_withdrawal(document: Document, job: str) -> None:
     _steps(document, job).pop(_index_named(document, job, WITHDRAWAL))
 
 
+def _probe_design(
+    job: str, runner_os: str, policy: CachePolicy
+) -> ExperimentDesign:
+    return ExperimentDesign(
+        branch=ExperimentBranch("probe", Arm.BASELINE, 1),
+        job_id=job,
+        oses=(runner_os,),
+        repetitions=RepetitionRange(1, 5),
+        max_parallel=1,
+        timeout_minutes=None,
+        cache_policy=policy,
+    )
+
+
+def _generated_workflows() -> list[tuple[str, Document]]:
+    main = Workflow.load(MAIN_WORKFLOW.read_text())
+    return [
+        (
+            f"{job}-{runner_os}-{policy}",
+            experiment_workflow(
+                main, _probe_design(job, runner_os, policy)
+            ).document,
+        )
+        for job in supported_job_ids(main)
+        for runner_os in oses_of(main.jobs[job])
+        for policy in CachePolicy
+    ]
+
+
+def _generated_check_cli() -> Document:
+    main = Workflow.load(MAIN_WORKFLOW.read_text())
+    design = _probe_design(
+        "check-cli", "ubuntu-latest", CachePolicy.RESTORE_ONLY
+    )
+    return copy.deepcopy(experiment_workflow(main, design).document)
+
+
+def _gate_step(document: Document, name: str) -> dict:
+    return _step_named(document, GATE_JOB_ID, name)
+
+
 def _audited_mise_action() -> dict:
     return {
         "name": INSTALL,
@@ -124,7 +177,7 @@ def _a_step(name: str) -> dict:
 
 @pytest.fixture
 def compliant_main() -> Document:
-    return _compliant(_load(MAIN_WORKFLOW))
+    return _compliant_main()
 
 
 def test_the_job_token_audit_follows_the_verified_mise_action_ref():
@@ -135,11 +188,27 @@ def test_the_job_token_audit_follows_the_verified_mise_action_ref():
     )
 
 
+def _compliant_main() -> Document:
+    return _compliant(_load(MAIN_WORKFLOW))
+
+
+def _compliant_pin_guard() -> Document:
+    return _compliant(_load(PIN_GUARD_WORKFLOW))
+
+
+def _compliant_generated() -> Document:
+    compliant = _compliant(_generated_check_cli())
+    _gate_step(compliant, GATE_TOOLS)["env"][MISE_TOKEN_VARIABLE] = JOB_TOKEN
+    return compliant
+
+
 @pytest.mark.parametrize(
-    "path", [MAIN_WORKFLOW, PIN_GUARD_WORKFLOW], ids=lambda path: path.name
+    "compliant_base",
+    [_compliant_main, _compliant_pin_guard, _compliant_generated],
+    ids=["main", "pin-guard", "generated"],
 )
-def test_the_compliant_base_has_no_findings(path):
-    assert job_token_findings(_compliant(_load(path))) == []
+def test_the_compliant_base_has_no_findings(compliant_base):
+    assert job_token_findings(compliant_base()) == []
 
 
 @pytest.mark.parametrize(
@@ -582,7 +651,7 @@ def test_an_ignored_mise_config_is_not_reported(tmp_path):
 
 @pytest.fixture
 def compliant_pin_guard() -> Document:
-    return _compliant(_load(PIN_GUARD_WORKFLOW))
+    return _compliant_pin_guard()
 
 
 def _pin_guard_handed_an_empty_token(document: Document) -> None:
@@ -634,3 +703,109 @@ def test_pin_guard_fixture(compliant_pin_guard, mutate, expected):
     mutate(compliant_pin_guard)
 
     assert job_token_findings(compliant_pin_guard) == [expected]
+
+
+GENERATED_WORKFLOWS = _generated_workflows()
+
+
+@pytest.mark.parametrize(
+    "workflow",
+    [document for _, document in GENERATED_WORKFLOWS],
+    ids=[name for name, _ in GENERATED_WORKFLOWS],
+)
+def test_every_generated_workflow_hands_mise_the_token_and_withdraws_it(
+    workflow,
+):
+    assert job_token_findings(workflow) == []
+
+
+@pytest.fixture
+def compliant_generated() -> Document:
+    return _compliant_generated()
+
+
+def _gate_mise_handed_an_empty_token(document: Document) -> None:
+    _gate_step(document, GATE_MISE)["with"]["github_token"] = ""
+
+
+def _gate_mise_handed_the_token_on_main_only(document: Document) -> None:
+    _gate_step(document, GATE_MISE)["with"]["github_token"] = (
+        MAIN_ONLY_JOB_TOKEN
+    )
+
+
+def _gate_mise_without_the_token_input(document: Document) -> None:
+    del _gate_step(document, GATE_MISE)["with"]["github_token"]
+
+
+def _generated_without_a_withdrawal(document: Document) -> None:
+    _drop_the_withdrawal(document, "check-cli")
+
+
+def _the_gates_tools_also_running(command: str) -> Mutation:
+    def mutate(document: Document) -> None:
+        tools = _gate_step(document, GATE_TOOLS)
+        tools["run"] = f"{tools['run']}{command}\n"
+
+    return mutate
+
+
+def _the_gate_job_carrying_the_token(document: Document) -> None:
+    document["jobs"][GATE_JOB_ID]["env"] = {"MISE_GITHUB_TOKEN": JOB_TOKEN}
+
+
+GENERATED_FIXTURES = [
+    pytest.param(
+        _gate_mise_handed_an_empty_token,
+        Finding(_NOT_HANDED, GATE_JOB_ID, GATE_MISE),
+        id="generated-a-gate-mise-action-handed-an-empty-token",
+    ),
+    pytest.param(
+        _gate_mise_handed_the_token_on_main_only,
+        Finding(_NOT_HANDED, GATE_JOB_ID, GATE_MISE),
+        id="generated-a-gate-mise-action-handed-the-token-on-main-only",
+    ),
+    pytest.param(
+        _gate_mise_without_the_token_input,
+        Finding(_NOT_HANDED, GATE_JOB_ID, GATE_MISE),
+        id="generated-a-gate-mise-action-without-the-token-input",
+    ),
+    pytest.param(
+        _generated_without_a_withdrawal,
+        Finding(_READABLE, "check-cli", REPORT),
+        id="generated-no-withdrawal",
+    ),
+    pytest.param(
+        _the_gates_tools_also_running(
+            'echo "MISE_GITHUB_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"'
+        ),
+        Finding(_READABLE, GATE_JOB_ID, GATE_TOOLS),
+        id="generated-the-gates-tools-passing-the-token-on",
+    ),
+    pytest.param(
+        _the_gates_tools_also_running(
+            'echo "token=$MISE_GITHUB_TOKEN" >> "${GITHUB_OUTPUT}"'
+        ),
+        Finding(_READABLE, GATE_JOB_ID, GATE_TOOLS),
+        id="generated-the-gates-tools-writing-a-step-output",
+    ),
+    pytest.param(
+        _the_gates_tools_also_running(
+            'echo "GH_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"'
+        ),
+        Finding(_READABLE, GATE_JOB_ID, GATE_TOOLS),
+        id="generated-the-gates-tools-re-exporting-under-another-name",
+    ),
+    pytest.param(
+        _the_gate_job_carrying_the_token,
+        Finding(_READABLE, GATE_JOB_ID, GATE),
+        id="generated-the-gate-job-carrying-the-token",
+    ),
+]
+
+
+@pytest.mark.parametrize(("mutate", "expected"), GENERATED_FIXTURES)
+def test_generated_fixture(compliant_generated, mutate, expected):
+    mutate(compliant_generated)
+
+    assert job_token_findings(compliant_generated) == [expected]

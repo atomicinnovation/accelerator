@@ -11,7 +11,12 @@ from .cache_actions import (
 )
 from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
-from .job_token import installer_before
+from .job_token import (
+    WITHDRAWAL_STEP_NAME,
+    hands_mise_the_job_token,
+    installer_before,
+    withdraws_the_exported_job_token,
+)
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
 from .repetition_job import matrix_repetition_job_name
@@ -104,6 +109,16 @@ class RunnerSpeedNotProbedError(ChangeRequiredError):
         )
 
 
+class JobTokenNotWithdrawnError(ChangeRequiredError):
+    def __init__(self, job_id: str, install: Step) -> None:
+        super().__init__(
+            f"the job {job_id}'s step {install.name!r} hands mise the job "
+            f"token but is not followed straight away by "
+            f"{WITHDRAWAL_STEP_NAME!r}, so its later steps could read mise's "
+            "copy of the token"
+        )
+
+
 class TimeoutSetByTheJobError(ChangeRequiredError):
     def __init__(self, job_id: str, own: object, requested: int) -> None:
         super().__init__(
@@ -188,6 +203,8 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
         for probes in steps_after_reporting_cpu_counts
     ):
         raise RunnerSpeedNotProbedError(job_id)
+    for install in _installs_leaving_the_job_token_exported(job):
+        raise JobTokenNotWithdrawnError(job_id, install)
     _require_no_second_timeout(job, design.timeout_minutes)
 
 
@@ -208,6 +225,16 @@ def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:
         if installer_before(steps, index) is not None:
             probes = steps[index + 1] if index + 1 < len(steps) else None
             yield reports, probes
+
+
+def _installs_leaving_the_job_token_exported(job: Job) -> Iterator[Step]:
+    steps = job.steps
+    for index, install in enumerate(steps):
+        following = steps[index + 1 : index + 2]
+        if hands_mise_the_job_token(install) and not (
+            following and withdraws_the_exported_job_token(following[0])
+        ):
+            yield install
 
 
 def _reports_cpu_counts_once_its_tools_are_installed(reports: Step) -> bool:

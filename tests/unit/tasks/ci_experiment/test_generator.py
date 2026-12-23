@@ -16,6 +16,7 @@ from tasks.ci_experiment.gate_job import (
 from tasks.ci_experiment.generator import (
     PROBE_RUNNER_SPEED,
     CpuCountsNotReportedError,
+    JobTokenNotWithdrawnError,
     PublishingJobRefusedError,
     RunnerSpeedNotProbedError,
     TimeoutSetByTheJobError,
@@ -514,9 +515,20 @@ def test_a_job_installing_withdrawing_reporting_and_probing_is_generated():
     ]
 
 
+MAIN_ONLY_JOB_TOKEN = (
+    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
+)
+
+
+def _mise_install(steps: list[dict]) -> dict:
+    return next(step for step in steps if Step(step).action == MISE_ACTION)
+
+
 def test_an_arm_without_the_withdrawal_still_generates():
     document = copy.deepcopy(_main().document)
-    without_withdrawals(document["jobs"]["check-cli"]["steps"])
+    steps = document["jobs"]["check-cli"]["steps"]
+    without_withdrawals(steps)
+    _mise_install(steps)["with"]["github_token"] = MAIN_ONLY_JOB_TOKEN
 
     job = _job_under_test(
         _generated("check-cli", Workflow(document)), "check-cli"
@@ -527,6 +539,19 @@ def test_an_arm_without_the_withdrawal_still_generates():
         REPORT_STEP_NAME,
         "Probe the runner's speed",
     ]
+
+
+def test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused():
+    document = copy.deepcopy(_main().document)
+    without_withdrawals(document["jobs"]["check-cli"]["steps"])
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    message = str(refused.value)
+    assert "check-cli" in message
+    assert "Withdraw mise's copy of the job token" in message
 
 
 def _probe_index(steps: list[dict]) -> int:

@@ -1181,18 +1181,70 @@ passing.
 
 #### Automated Verification
 
-- [ ] Generated-workflow tests fail on the gate first, then pass:
+- [x] Generated-workflow tests fail on the gate first, then pass:
       `mise run test:unit:tasks --filter job_token`
-- [ ] ci-experiment tests pass:
+- [x] ci-experiment tests pass:
       `mise run test:unit:tasks --filter ci_experiment`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Render one experiment locally with
+- [x] Render one experiment locally with
       `mise run ci-experiment:generate -- --slug probe --arm baseline --attempt 1 --job check-cli --os ubuntu-latest`
       and read the gate: token input, withdrawal, own token on the tools
       step.
+
+#### Implementation notes
+
+- Red, in order. Holding the generated workflows turned
+  `test_every_generated_workflow_hands_mise_the_token_and_withdraws_it`
+  red on all 34 (13 jobs, their OSes, both cache policies), each with the
+  gate's `JOB_TOKEN_NOT_HANDED_TO_MISE` on "Install mise" and
+  `JOB_TOKEN_READABLE_OFF_MAIN` on "Install the gate's tools". The
+  compliant generated base and seven of the eight `GENERATED_FIXTURES`
+  passed from the start, since they mutate a compliant copy.
+- `generated-the-gates-tools-re-exporting-under-another-name` failed with
+  an extra `EXPORTED_COPY_WITHDRAWN_ON_MAIN`: `echo
+  "GH_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"` names the copy and
+  `GITHUB_ENV`, so the on-main rule took it for a withdrawal it could not
+  read. Reading the copy through `$MISE_GITHUB_TOKEN` or
+  `${MISE_GITHUB_TOKEN}` no longer counts as naming it there (D22);
+  `re_exports_the_token` still counts it, so the off-main finding stands.
+- `test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused`
+  failed to collect (`JobTokenNotWithdrawnError` missing), and with the
+  class in place but its `raise` disabled it failed on generation
+  succeeding. The refusal runs after the CPU-count and probe checks
+  (D21), so their refusal cases, which drop the withdrawal from a kept
+  job handed the token, still raise their own errors.
+  `test_every_refusal_class_is_exercised_by_the_exit_code_test` demanded
+  an instance of the new class in `test_commands.py`.
+- The closure test went red on the missing `job_token` module, and the
+  three new `test_gate_job.py` tests on the gate as it was; the gate edit
+  turned them green. It turned the compliant-fixture test, every guard
+  test reading `compliant.yml`, the gate simulator tests (the withdrawal
+  had no `$GITHUB_ENV` to write to) and both mise-action export tests
+  (the literal expression) red, as the plan said.
+- The guard breakages `the gate tools install moved to step {position}`
+  now move it to 3 (before "Install mise") and 6 (after the gate step):
+  with the withdrawal at 4, the old 5 was the tools step's own place.
+- `Runner` moved into `runner_expressions.py` with `in_runner` and
+  `as_the_runner_hands_it`, and gained `job_token` (D23), so
+  `test_gate_job.py` builds the same runner the simulator uses.
+- `_steps_before_the_gate` yields the mise-action step with the
+  environment it ran `mise install` with, its exports folded in (D24):
+  that is the environment "Install mise" left behind. The new
+  `test_the_gate_runs_without_mises_copy_of_the_job_token` failed first
+  on `Runner` having no `job_token`, and, with the gate's withdrawal
+  removed, on the gate step seeing the sentinel instead of `""`.
+- The rendered `check-cli` experiment's gate carries the token input, the
+  withdrawal straight after "Install mise", and the tools step's own
+  `MISE_GITHUB_TOKEN`; its kept job carries `main.yml`'s token and
+  withdrawal.
+- `mise run check` exited 0. `test_uv_resolves_through_the_gate_shims`
+  skips here, as before, because the sandbox cannot reach
+  `tuf-repo-cdn.sigstore.dev`.
+- The bare `mise run` exited 0 with no flaky re-run (`test:unit:tasks`
+  11185 passed, 1 skipped).
 
 ---
 
@@ -1713,3 +1765,78 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/ci_experiment/job_token.py` —
   `# noqa: S105 — an expression the runner resolves`
 - **Pinned by**: none (`mise run lint:build-system:check`)
+
+### D21: Refuse an arm that hands mise the job token without withdrawing it, after the measurement checks
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - insert the withdrawal into the kept job while generating
+  - refuse before the CPU-count and probe checks
+- **Why**: experiment branches get the confinement `main.yml` has, while
+  arms begun before this change, whose kept job hands mise only the
+  main-only token, still generate. Checking last keeps each measurement
+  refusal meaning what it says when an arm breaks both.
+- **Cost**: an arm missing both its probe and its withdrawal learns of the
+  withdrawal only after fixing the probe.
+- **Enforced at**:
+  - `tasks/ci_experiment/generator.py` —
+    `class JobTokenNotWithdrawnError(ChangeRequiredError):`
+  - `tasks/ci_experiment/job_token.py` —
+    `def hands_mise_the_job_token(step: Step) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused`,
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_an_arm_without_the_withdrawal_still_generates`
+
+### D22: On main, reading the exported copy is not naming it for a withdrawal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: expect both findings in
+  `generated-the-gates-tools-re-exporting-under-another-name`
+- **Why**: `echo "GH_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"` hands the
+  token on under another name; it cannot clear the copy, so reporting it
+  as a withdrawal on main is a false finding. Any other mention of the
+  copy beside `GITHUB_ENV` still counts against the step, as D19 chose.
+- **Cost**: one more regex beside `github_env_writes`.
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `def _names_the_copy_beyond_reading_it(step: Step) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-tools-re-exporting-under-another-name]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-withdrawal-on-main-the-reader-cannot-parse]`
+
+### D23: Keep the simulated runner with the runner's expressions, and leave out a step's own token when the job has none
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - keep `Runner` in `test_gate.py` and pass `as_the_runner_hands_it`
+    only the values it resolves
+  - resolve a missing job token to a literal `""` blank
+- **Why**: `test_gate_job.py` and the gate simulator resolve steps the
+  same way, so they share one `Runner`. A real job always has a token;
+  locally, where `GITHUB_TOKEN` is unset, leaving the entry out keeps the
+  network-reaching neighbours installing as they did before.
+- **Cost**: `test_gate_job.py` builds a runner whose `home` it never uses.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/runner_expressions.py` —
+  `def _without_the_missing_job_token(`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_runs_without_mises_copy_of_the_job_token`,
+  `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_mise_action_exports_no_github_token_when_the_job_has_none`
+
+### D24: The simulated mise-action step ran with its own exports
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: yield the environment before the action ran
+- **Why**: the action exports `MISE_GITHUB_TOKEN` into its own process
+  before running `mise install`, so the environment it ran with, and left
+  behind for the next step, holds the copy the withdrawal clears; the
+  simulator's run steps fold what they write to `$GITHUB_ENV` into the
+  environment after they run.
+- **Cost**: the mise-action's yielded environment differs in kind from a
+  run step's, which is the one it was handed.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/test_gate.py` —
+  `environ |= _written_to(github_env)`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_runs_without_mises_copy_of_the_job_token`

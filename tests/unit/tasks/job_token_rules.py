@@ -66,6 +66,7 @@ _STATUS_CHECK = re.compile(r"\b(?:always|success|failure|cancelled)\(\)")
 _COPY_ASSIGNMENT = re.compile(
     rf"\b{MISE_TOKEN_VARIABLE}=(?P<value>\"[^\"]*\"|'[^']*'|\S*)"
 )
+_EXPANSION_OF_THE_COPY = re.compile(rf"\$\{{?{MISE_TOKEN_VARIABLE}\b\}}?")
 _REF_COMPARISON = re.compile(
     r"^github\.ref\s*(?P<operator>==|!=)\s*'refs/heads/main'$"
 )
@@ -241,8 +242,15 @@ def may_write_an_empty_copy(step: Step) -> bool:
         assignment["value"].strip("\"'")
         for assignment in _COPY_ASSIGNMENT.finditer(step.run_text)
     ]
-    return _mentions_the_copy_and_github_env(step) and not (
+    return _names_the_copy_beyond_reading_it(step) and not (
         values and all(values)
+    )
+
+
+def _names_the_copy_beyond_reading_it(step: Step) -> bool:
+    beyond_reading = _EXPANSION_OF_THE_COPY.sub("", step.run_text)
+    return MISE_TOKEN_VARIABLE in beyond_reading and "GITHUB_ENV" in (
+        beyond_reading
     )
 
 

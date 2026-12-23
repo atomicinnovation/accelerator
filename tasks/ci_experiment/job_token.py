@@ -26,6 +26,11 @@ def withdraws_the_exported_job_token(step: Step) -> bool:
     } == job_token_withdrawal()
 
 
+def hands_mise_the_job_token(step: Step) -> bool:
+    given = " ".join(str(step.inputs.get("github_token") or "").split())
+    return step.action == MISE_ACTION and given == JOB_TOKEN
+
+
 def installer_before(steps: Sequence[Step], index: int) -> Step | None:
     if withdraws_the_exported_job_token(steps[index]):
         return None
