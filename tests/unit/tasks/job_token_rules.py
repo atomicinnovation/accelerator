@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pathspec
 
-from tasks.ci_experiment.job_token import JOB_TOKEN, MISE_TOKEN_VARIABLE
+from tasks.ci_experiment.job_token import (
+    JOB_TOKEN,
+    MISE_TOKEN_VARIABLE,
+    exports_a_token_off_main,
+    hands_mise_the_job_token,
+    normalised,
+)
 from tasks.ci_experiment.workflow import MISE_ACTION, Step
 from tests.unit.tasks.workflow_model import github_env_writes
 
@@ -150,7 +156,7 @@ class MiseInstall:
 
     @property
     def is_handed_the_job_token(self) -> bool:
-        return _normalised(self.step.inputs.get("github_token")) == JOB_TOKEN
+        return hands_mise_the_job_token(self.step)
 
     @property
     def inherits_a_job_token(self) -> bool:
@@ -164,7 +170,7 @@ class MiseInstall:
             yield index, step
 
     def first_exposure(self, run: Run) -> tuple[int, Step] | None:
-        copy_exported = True
+        copy_exported = exports_a_token_off_main(self.step)
         for index, step in self.later_steps():
             reach = run.reaches(step)
             if reach is SKIPPED:
@@ -191,7 +197,7 @@ def _own_token(step: Step) -> object:
 
 
 def _is_handed_its_own_token(step: Step) -> bool:
-    return _normalised(_own_token(step)) == JOB_TOKEN
+    return normalised(_own_token(step)) == JOB_TOKEN
 
 
 def is_exposed(step: Step, *, token_within_reach: bool) -> bool:
@@ -252,10 +258,6 @@ def _names_the_copy_beyond_reading_it(step: Step) -> bool:
     return MISE_TOKEN_VARIABLE in beyond_reading and "GITHUB_ENV" in (
         beyond_reading
     )
-
-
-def _normalised(value: object) -> str:
-    return " ".join(str(value or "").split())
 
 
 def _mise_installs(workflow: Mapping) -> Iterator[MiseInstall]:

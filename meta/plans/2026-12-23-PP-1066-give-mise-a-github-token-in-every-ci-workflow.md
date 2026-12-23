@@ -1889,3 +1889,30 @@ append-only; a changed decision is a new entry that supersedes the old.
   `environ |= _written_to(github_env)`
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_runs_without_mises_copy_of_the_job_token`
+
+### D25: Refuse an arm by whether its mise step exports a token off main, not by the token's spelling
+
+- **Decided in**: PR review
+- **Status**: active; supersedes D21's predicate, keeps its placement
+- **Alternatives**:
+  - accept only `${{ secrets.GITHUB_TOKEN }}` and the main-only expression
+    as `github_token` values, and refuse every other
+  - run `job_token_findings` over each generated workflow at generation
+    time
+- **Why**: D21 refused only an install handed exactly
+  `${{ secrets.GITHUB_TOKEN }}`, so an arm that left `github_token` out
+  (the action then uses `${{ github.token }}`), wrote
+  `${{ github.token }}`, or wrote the secret without its inner spaces
+  exported the job token on its attempt branch and still generated. Now
+  every mise-action step exports a token off `main` unless its input is
+  blank or the main-only expression, and each such step needs the
+  withdrawal straight after it. The generator and the invariant read the
+  same `exports_a_token_off_main` and `hands_mise_the_job_token`.
+- **Cost**: a slug begun from arms whose mise step leaves the input out is
+  refused on its next push and must start again under a new slug.
+- **Enforced at**: `tasks/ci_experiment/job_token.py` —
+  `def exports_a_token_off_main(step: Step) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_an_arm_leaving_mise_a_token_off_main_without_withdrawing_it_is_refused`,
+  `tests/unit/tasks/ci_experiment/test_job_token.py::test_mise_exports_a_token_off_main_unless_handed_none_there`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-mise-action-handed-the-token-on-main-only-and-not-withdrawn]`

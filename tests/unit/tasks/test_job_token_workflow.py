@@ -296,6 +296,13 @@ def _handed_the_token_on_main_only(document: Document) -> None:
     )
 
 
+def _handed_the_token_on_main_only_and_not_withdrawn(
+    document: Document,
+) -> None:
+    _handed_the_token_on_main_only(document)
+    _drop_the_withdrawal(document, "check-cli")
+
+
 def _without_the_token_input(document: Document) -> None:
     del _install(document, "check-cli")["with"]["github_token"]
 
@@ -442,6 +449,11 @@ MAIN_FIXTURES = [
         _handed_the_token_on_main_only,
         _one(_NOT_HANDED, "check-cli", INSTALL),
         id="main-a-mise-action-handed-the-token-on-main-only",
+    ),
+    pytest.param(
+        _handed_the_token_on_main_only_and_not_withdrawn,
+        _one(_NOT_HANDED, "check-cli", INSTALL),
+        id="main-a-mise-action-handed-the-token-on-main-only-and-not-withdrawn",
     ),
     pytest.param(
         _without_the_token_input,

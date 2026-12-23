@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,10 @@ from tasks.ci_experiment.guard import (
     GATE_JOB_ID,
     guard_findings,
     is_experiment_workflow,
+)
+from tasks.ci_experiment.job_token import (
+    MAIN_ONLY_JOB_TOKEN,
+    job_token_withdrawal,
 )
 from tasks.ci_experiment.refusals import ChangeRequiredError
 from tasks.ci_experiment.run_plan import RepetitionRange
@@ -515,11 +520,6 @@ def test_a_job_installing_withdrawing_reporting_and_probing_is_generated():
     ]
 
 
-MAIN_ONLY_JOB_TOKEN = (
-    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
-)
-
-
 def _mise_install(steps: list[dict]) -> dict:
     return next(step for step in steps if Step(step).action == MISE_ACTION)
 
@@ -552,6 +552,89 @@ def test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused():
     message = str(refused.value)
     assert "check-cli" in message
     assert "Withdraw mise's copy of the job token" in message
+
+
+def _hand_mise(given: str | None) -> Callable[[dict], None]:
+    def hand(install: dict) -> None:
+        inputs = install.setdefault("with", {})
+        inputs.pop("github_token", None)
+        if given is not None:
+            inputs["github_token"] = given
+
+    return hand
+
+
+_TOKENS_MISE_EXPORTS_OFF_MAIN = [
+    pytest.param(None, id="without-the-token-input"),
+    pytest.param("${{ github.token }}", id="the-default-token"),
+    pytest.param("${{secrets.GITHUB_TOKEN}}", id="the-job-token-unspaced"),
+]
+
+
+@pytest.mark.parametrize("given", _TOKENS_MISE_EXPORTS_OFF_MAIN)
+def test_an_arm_leaving_mise_a_token_off_main_without_withdrawing_it_is_refused(
+    given,
+):
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    without_withdrawals(steps)
+    _hand_mise(given)(_mise_install(steps))
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install dependencies" in str(refused.value)
+
+
+@pytest.mark.parametrize("given", _TOKENS_MISE_EXPORTS_OFF_MAIN)
+def test_an_arm_withdrawing_whatever_token_mise_exports_is_generated(given):
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    _hand_mise(given)(_mise_install(steps))
+
+    _generated("check-cli", Workflow(document))
+
+
+def _a_second_install(name: str) -> dict:
+    return {
+        **_mise_install(_main().jobs["check-cli"].definition["steps"]),
+        "name": name,
+    }
+
+
+def test_an_arm_ending_on_an_install_it_does_not_withdraw_is_refused():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps.append(_a_second_install("Install the last tools"))
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install the last tools" in str(refused.value)
+
+
+def test_an_arm_with_a_second_install_it_does_not_withdraw_is_refused():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps[-1:-1] = [
+        _a_second_install("Install more tools"),
+        {"name": "Use them", "run": "true"},
+    ]
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install more tools" in str(refused.value)
+
+
+def test_an_arm_withdrawing_after_each_install_is_generated():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps.extend(
+        [_a_second_install("Install the last tools"), job_token_withdrawal()]
+    )
+
+    _generated("check-cli", Workflow(document))
 
 
 def _probe_index(steps: list[dict]) -> int:

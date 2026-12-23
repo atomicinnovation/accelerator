@@ -1,6 +1,10 @@
 import pytest
 
 from tasks.ci_experiment.job_token import (
+    JOB_TOKEN,
+    MAIN_ONLY_JOB_TOKEN,
+    exports_a_token_off_main,
+    hands_mise_the_job_token,
     installer_before,
     job_token_withdrawal,
     withdraws_the_exported_job_token,
@@ -142,3 +146,83 @@ def test_a_step_after_mises_withdrawal_has_its_tools_installed():
 )
 def test_a_step_without_mise_just_before_it_has_no_installer(steps, index):
     assert installer_before(steps, index) is None
+
+
+def _mise_given(**inputs: object) -> Step:
+    return Step({**MISE, "with": inputs})
+
+
+@pytest.mark.parametrize(
+    "install",
+    [
+        pytest.param(Step(MISE), id="without-the-token-input"),
+        pytest.param(_mise_given(github_token=None), id="a-null-token"),
+        pytest.param(
+            _mise_given(github_token="${{ github.token }}"),
+            id="the-default-token",
+        ),
+        pytest.param(
+            _mise_given(github_token="${{secrets.GITHUB_TOKEN}}"),
+            id="the-job-token-without-spaces",
+        ),
+        pytest.param(_mise_given(github_token=JOB_TOKEN), id="the-job-token"),
+        pytest.param(
+            _mise_given(github_token="${{ secrets.RELEASE_TOKEN }}"),
+            id="another-secret",
+        ),
+    ],
+)
+def test_mise_exports_a_token_off_main_unless_handed_none_there(install):
+    assert exports_a_token_off_main(install)
+
+
+@pytest.mark.parametrize(
+    "install",
+    [
+        pytest.param(_mise_given(github_token=""), id="a-blank-token"),
+        pytest.param(
+            _mise_given(github_token=MAIN_ONLY_JOB_TOKEN),
+            id="the-main-only-token",
+        ),
+        pytest.param(
+            _mise_given(github_token=f"  {MAIN_ONLY_JOB_TOKEN}\n"),
+            id="the-main-only-token-with-surrounding-space",
+        ),
+    ],
+)
+def test_mise_handed_no_token_off_main_exports_none_there(install):
+    assert not exports_a_token_off_main(install)
+
+
+def test_a_step_other_than_mise_exports_no_token():
+    assert not exports_a_token_off_main(Step(REPORT))
+
+
+@pytest.mark.parametrize(
+    "given",
+    [JOB_TOKEN, "${{  secrets.GITHUB_TOKEN  }}", f"{JOB_TOKEN}\n"],
+)
+def test_mise_handed_the_job_token_in_any_spacing_is_recognised(given):
+    assert hands_mise_the_job_token(_mise_given(github_token=given))
+
+
+@pytest.mark.parametrize(
+    "install",
+    [
+        pytest.param(Step(MISE), id="without-the-token-input"),
+        pytest.param(
+            _mise_given(github_token="${{ github.token }}"),
+            id="the-default-token",
+        ),
+        pytest.param(
+            _mise_given(github_token=MAIN_ONLY_JOB_TOKEN),
+            id="the-main-only-token",
+        ),
+        pytest.param(
+            Step({**REPORT, "with": {"github_token": JOB_TOKEN}}),
+            id="a-step-other-than-mise",
+        ),
+    ],
+)
+def test_mise_not_handed_the_job_token_is_not_recognised(install):
+    assert not hands_mise_the_job_token(install)

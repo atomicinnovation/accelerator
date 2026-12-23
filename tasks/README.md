@@ -1980,6 +1980,16 @@ base, whose generator does not require the probe, or start a new slug. An
 experiment may name the same commit as `--base` and `--candidate`: such an
 A/A experiment measures the runners themselves.
 
+**The job token's withdrawal.** The generator refuses a job under test with
+`JobTokenNotWithdrawnError` when one of its `jdx/mise-action` steps leaves
+mise a GitHub token off `main` and the step straight after it is not
+"Withdraw mise's copy of the job token". Only a `github_token` that is
+blank, or blank off `main` (`${{ github.ref == 'refs/heads/main' &&
+secrets.GITHUB_TOKEN || '' }}`), needs no withdrawal. Any other value is
+refused, and so is a step that leaves the input out, since the action then
+falls back to `${{ github.token }}`. A slug begun from arms whose mise step
+leaves the input out is refused on its next push: start a new slug.
+
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
 concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
 day, and 2 experiment runs in flight. Experiments pause while a real run has

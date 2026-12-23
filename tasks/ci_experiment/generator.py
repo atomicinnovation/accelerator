@@ -13,7 +13,7 @@ from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
 from .job_token import (
     WITHDRAWAL_STEP_NAME,
-    hands_mise_the_job_token,
+    exports_a_token_off_main,
     installer_before,
     withdraws_the_exported_job_token,
 )
@@ -112,8 +112,8 @@ class RunnerSpeedNotProbedError(ChangeRequiredError):
 class JobTokenNotWithdrawnError(ChangeRequiredError):
     def __init__(self, job_id: str, install: Step) -> None:
         super().__init__(
-            f"the job {job_id}'s step {install.name!r} hands mise the job "
-            f"token but is not followed straight away by "
+            f"the job {job_id}'s step {install.name!r} leaves mise a GitHub "
+            f"token off main but is not followed straight away by "
             f"{WITHDRAWAL_STEP_NAME!r}, so its later steps could read mise's "
             "copy of the token"
         )
@@ -203,7 +203,8 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
         for probes in steps_after_reporting_cpu_counts
     ):
         raise RunnerSpeedNotProbedError(job_id)
-    for install in _installs_leaving_the_job_token_exported(job):
+    install = next(_installs_leaving_a_token_exported_off_main(job), None)
+    if install is not None:
         raise JobTokenNotWithdrawnError(job_id, install)
     _require_no_second_timeout(job, design.timeout_minutes)
 
@@ -227,11 +228,11 @@ def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:
             yield reports, probes
 
 
-def _installs_leaving_the_job_token_exported(job: Job) -> Iterator[Step]:
+def _installs_leaving_a_token_exported_off_main(job: Job) -> Iterator[Step]:
     steps = job.steps
     for index, install in enumerate(steps):
         following = steps[index + 1 : index + 2]
-        if hands_mise_the_job_token(install) and not (
+        if exports_a_token_off_main(install) and not (
             following and withdraws_the_exported_job_token(following[0])
         ):
             yield install
