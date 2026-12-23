@@ -43,9 +43,7 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -53,6 +51,12 @@ jobs:
           # toolchain-cache namespace.
           cache_key_prefix: mise-test-unit-${{ matrix.os }}-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -132,14 +136,18 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -229,13 +237,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -297,13 +309,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -360,13 +376,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -406,9 +426,7 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -417,6 +435,12 @@ jobs:
           # this change to repopulate it under the relocated RUSTUP_HOME.
           cache_key_prefix: mise-server-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -488,9 +512,7 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -498,6 +520,12 @@ jobs:
           # so jobs never share a toolchain-cache namespace.
           cache_key_prefix: mise-cli-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -559,14 +587,18 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           cache_key_prefix: mise-supply-chain-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -600,14 +632,18 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           cache_key_prefix: mise-architecture-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -701,15 +737,19 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           # Own toolchain-cache namespace, distinct from every other cargo job.
           cache_key_prefix: mise-attribution-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -760,13 +800,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -812,14 +856,18 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           cache_key_prefix: mise-measure-v1
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -850,13 +898,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -915,13 +967,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -998,13 +1054,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -1090,13 +1150,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -1277,13 +1341,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
@@ -1441,13 +1509,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
-          github_token: >-
-            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
-            || '' }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts

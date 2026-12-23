@@ -1,0 +1,570 @@
+import copy
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tasks.ci_experiment.gate_job import VERIFIED_MISE_ACTION_REF
+from tasks.ci_experiment.job_token import (
+    JOB_TOKEN,
+    job_token_withdrawal,
+    withdraws_the_exported_job_token,
+)
+from tasks.ci_experiment.workflow import MISE_ACTION, Step
+from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.job_token_rules import (
+    MAY_RUN,
+    OFF_MAIN_AFTER_A_FAILED_INSTALL,
+    OFF_MAIN_AFTER_AN_INSTALL,
+    ON_MAIN_AFTER_A_FAILED_INSTALL,
+    ON_MAIN_AFTER_AN_INSTALL,
+    RUNS,
+    SKIPPED,
+    TOKEN_EXPORTS_AUDITED_AT,
+    TOKEN_EXPORTS_AUDITED_WITH_MISE,
+    Finding,
+    Rule,
+    job_token_findings,
+    mise_configs_reexporting_the_job_token,
+    workflows_held_to_the_job_token_rules,
+)
+
+WORKFLOWS = REPO_ROOT / ".github/workflows"
+MAIN_WORKFLOW = WORKFLOWS / "main.yml"
+INSTALL = "Install dependencies"
+REPORT = "Report the runner's CPU counts"
+PROBE = "Probe the runner's speed"
+WITHDRAWAL = "Withdraw mise's copy of the job token"
+MAIN_ONLY_JOB_TOKEN = (
+    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
+)
+
+type Document = dict
+type Steps = list[dict]
+type Mutation = Callable[[Document], None]
+
+
+def _load(path: Path) -> Document:
+    return yaml.safe_load(path.read_text())
+
+
+def _is_mise_action(step: dict) -> bool:
+    return Step(step).action == MISE_ACTION
+
+
+def _compliant(document: Document) -> Document:
+    compliant = copy.deepcopy(document)
+    for job in compliant["jobs"].values():
+        steps = job.get("steps") or []
+        for index in reversed(range(len(steps))):
+            if not _is_mise_action(steps[index]):
+                continue
+            steps[index].setdefault("with", {})["github_token"] = JOB_TOKEN
+            following = steps[index + 1] if index + 1 < len(steps) else None
+            if following is None or not withdraws_the_exported_job_token(
+                Step(following)
+            ):
+                steps.insert(index + 1, job_token_withdrawal())
+    return compliant
+
+
+def _steps(document: Document, job: str) -> Steps:
+    return document["jobs"][job]["steps"]
+
+
+def _index_named(document: Document, job: str, name: str) -> int:
+    return next(
+        index
+        for index, step in enumerate(_steps(document, job))
+        if step.get("name") == name
+    )
+
+
+def _step_named(document: Document, job: str, name: str) -> dict:
+    return _steps(document, job)[_index_named(document, job, name)]
+
+
+def _install(document: Document, job: str) -> dict:
+    return next(step for step in _steps(document, job) if _is_mise_action(step))
+
+
+def _withdrawal(document: Document, job: str) -> dict:
+    return _step_named(document, job, WITHDRAWAL)
+
+
+def _insert_after(document: Document, job: str, name: str, step: dict) -> None:
+    _steps(document, job).insert(_index_named(document, job, name) + 1, step)
+
+
+def _drop_the_withdrawal(document: Document, job: str) -> None:
+    _steps(document, job).pop(_index_named(document, job, WITHDRAWAL))
+
+
+def _audited_mise_action() -> dict:
+    return {
+        "name": INSTALL,
+        "uses": f"{MISE_ACTION}@{TOKEN_EXPORTS_AUDITED_AT}",
+        "with": {
+            "github_token": JOB_TOKEN,
+            "version": next(iter(TOKEN_EXPORTS_AUDITED_WITH_MISE)),
+        },
+    }
+
+
+def _a_workflow_of(*steps: dict) -> Document:
+    return {"on": "push", "jobs": {"build": {"steps": list(steps)}}}
+
+
+def _a_step(name: str) -> dict:
+    return {"name": name, "run": "true"}
+
+
+@pytest.fixture
+def compliant_main() -> Document:
+    return _compliant(_load(MAIN_WORKFLOW))
+
+
+def test_the_job_token_audit_follows_the_verified_mise_action_ref():
+    assert TOKEN_EXPORTS_AUDITED_AT == VERIFIED_MISE_ACTION_REF, (
+        f"{MISE_ACTION} moved to {VERIFIED_MISE_ACTION_REF}: re-read the "
+        "variables it exports to $GITHUB_ENV for the job token before moving "
+        "TOKEN_EXPORTS_AUDITED_AT"
+    )
+
+
+@pytest.mark.parametrize("path", [MAIN_WORKFLOW], ids=lambda path: path.name)
+def test_the_compliant_base_has_no_findings(path):
+    assert job_token_findings(_compliant(_load(path))) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    workflows_held_to_the_job_token_rules(WORKFLOWS),
+    ids=lambda path: path.name,
+)
+def test_every_held_workflow_hands_mise_the_job_token_and_withdraws_it_off_main(
+    path,
+):
+    assert job_token_findings(_load(path)) == []
+
+
+_EVERY_RUN = (
+    OFF_MAIN_AFTER_AN_INSTALL,
+    OFF_MAIN_AFTER_A_FAILED_INSTALL,
+    ON_MAIN_AFTER_AN_INSTALL,
+    ON_MAIN_AFTER_A_FAILED_INSTALL,
+)
+_CANONICAL = "always() && github.ref != 'refs/heads/main'"
+
+
+@pytest.mark.parametrize(
+    ("condition", "reached"),
+    [
+        pytest.param(None, (RUNS, SKIPPED, RUNS, SKIPPED), id="no-condition"),
+        pytest.param("always()", (RUNS, RUNS, RUNS, RUNS), id="always"),
+        pytest.param(
+            _CANONICAL, (RUNS, RUNS, SKIPPED, SKIPPED), id="off-main-always"
+        ),
+        pytest.param(
+            f"${{{{ {_CANONICAL} }}}}",
+            (RUNS, RUNS, SKIPPED, SKIPPED),
+            id="off-main-always-wrapped",
+        ),
+        pytest.param("failure()", (SKIPPED, RUNS, SKIPPED, RUNS), id="failure"),
+        pytest.param(
+            "cancelled()",
+            (SKIPPED, MAY_RUN, SKIPPED, MAY_RUN),
+            id="cancelled",
+        ),
+        pytest.param(
+            "github.ref == 'refs/heads/main'",
+            (SKIPPED, SKIPPED, RUNS, SKIPPED),
+            id="on-main",
+        ),
+        pytest.param(
+            "always() || github.ref == 'refs/heads/main'",
+            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            id="a-disjunction",
+        ),
+        pytest.param(
+            "!cancelled()",
+            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            id="a-negation",
+        ),
+        pytest.param(
+            "always() && runner.os == 'Linux'",
+            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            id="an-unknown-term",
+        ),
+    ],
+)
+def test_a_run_values_each_condition_form(condition, reached):
+    step = Step(
+        {"run": "true", **({} if condition is None else {"if": condition})}
+    )
+
+    assert tuple(run.reaches(step) for run in _EVERY_RUN) == reached
+
+
+def _handed_an_empty_token(document: Document) -> None:
+    _install(document, "test-e2e")["with"]["github_token"] = ""
+
+
+def _handed_the_token_on_main_only(document: Document) -> None:
+    _install(document, "check-cli")["with"]["github_token"] = (
+        MAIN_ONLY_JOB_TOKEN
+    )
+
+
+def _without_the_token_input(document: Document) -> None:
+    del _install(document, "check-cli")["with"]["github_token"]
+
+
+def _at_another_ref(document: Document) -> None:
+    _install(document, "check-cli")["uses"] = f"{MISE_ACTION}@v3"
+
+
+def _with_another_mise(document: Document) -> None:
+    _install(document, "check-cli")["with"]["version"] = "2026.11.1"
+
+
+def _an_action_handed_the_token(document: Document) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        WITHDRAWAL,
+        {
+            "name": "Use the token",
+            "uses": "actions/github-script@v7",
+            "env": {"MISE_GITHUB_TOKEN": JOB_TOKEN},
+        },
+    )
+
+
+def _no_withdrawal(document: Document) -> None:
+    _drop_the_withdrawal(document, "check-cli")
+
+
+def _a_step_before_the_withdrawal(document: Document) -> None:
+    _insert_after(document, "check-cli", INSTALL, _a_step("Set up the runner"))
+
+
+def _a_withdrawal_skipped_after_a_failed_install(document: Document) -> None:
+    _withdrawal(document, "check-cli")["if"] = "github.ref != 'refs/heads/main'"
+    _insert_after(
+        document,
+        "check-cli",
+        WITHDRAWAL,
+        {**_a_step("Print the annotations early"), "if": "always()"},
+    )
+
+
+def _a_withdrawal_without_its_own_blank(document: Document) -> None:
+    del _withdrawal(document, "check-cli")["env"]
+
+
+def _a_withdrawal_writing_a_value(document: Document) -> None:
+    _withdrawal(document, "check-cli")["run"] = (
+        'echo MISE_GITHUB_TOKEN=leaked >> "$GITHUB_ENV"'
+    )
+
+
+def _a_withdrawal_only_after_a_failure(document: Document) -> None:
+    _withdrawal(document, "check-cli")["if"] = (
+        "failure() && github.ref != 'refs/heads/main'"
+    )
+
+
+def _a_withdrawal_that_may_not_run(document: Document) -> None:
+    _withdrawal(document, "check-cli")["if"] = (
+        "always() && github.ref != 'refs/heads/main' && runner.os == 'Linux'"
+    )
+
+
+def _a_later_step_re_exporting_the_token(document: Document) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        REPORT,
+        {
+            "name": "Re-export",
+            "env": {"T": JOB_TOKEN},
+            "run": 'echo MISE_GITHUB_TOKEN=$T >> "${GITHUB_ENV}"',
+        },
+    )
+
+
+def _a_step_re_reading_the_copy(document: Document) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        INSTALL,
+        {
+            "name": "Re-read the copy",
+            "env": {"MISE_GITHUB_TOKEN": "${{ env.MISE_GITHUB_TOKEN }}"},
+            "run": "true",
+        },
+    )
+
+
+def _the_workflow_carrying_the_token(document: Document) -> None:
+    document["env"] = {"MISE_GITHUB_TOKEN": JOB_TOKEN}
+
+
+def _a_withdrawal_that_runs_on_main(document: Document) -> None:
+    _withdrawal(document, "check-cli")["if"] = "always()"
+
+
+def _a_withdrawal_on_main_the_reader_cannot_parse(document: Document) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        REPORT,
+        {
+            "name": "Withdraw through tee",
+            "if": "github.ref == 'refs/heads/main'",
+            "run": 'echo MISE_GITHUB_TOKEN= | tee -a "$GITHUB_ENV"',
+        },
+    )
+
+
+def _jobs_installing_with_mise(document: Document) -> list[str]:
+    return [
+        name
+        for name, job in document["jobs"].items()
+        if any(_is_mise_action(step) for step in job.get("steps") or [])
+    ]
+
+
+def _every_mise_job_exposing_its_report() -> list[Finding]:
+    return [
+        Finding(Rule.JOB_TOKEN_READABLE_OFF_MAIN, job, REPORT)
+        for job in _jobs_installing_with_mise(_load(MAIN_WORKFLOW))
+    ]
+
+
+def _one(rule: Rule, job: str, step: str) -> Callable[[], list[Finding]]:
+    return lambda: [Finding(rule, job, step)]
+
+
+_NOT_HANDED = Rule.JOB_TOKEN_NOT_HANDED_TO_MISE
+_NOT_AUDITED = Rule.MISE_ACTION_NOT_AUDITED
+_READABLE = Rule.JOB_TOKEN_READABLE_OFF_MAIN
+_ON_MAIN = Rule.EXPORTED_COPY_WITHDRAWN_ON_MAIN
+
+MAIN_FIXTURES = [
+    pytest.param(
+        _handed_an_empty_token,
+        _one(_NOT_HANDED, "test-e2e", INSTALL),
+        id="main-a-mise-action-handed-an-empty-token",
+    ),
+    pytest.param(
+        _handed_the_token_on_main_only,
+        _one(_NOT_HANDED, "check-cli", INSTALL),
+        id="main-a-mise-action-handed-the-token-on-main-only",
+    ),
+    pytest.param(
+        _without_the_token_input,
+        _one(_NOT_HANDED, "check-cli", INSTALL),
+        id="main-a-mise-action-without-the-token-input",
+    ),
+    pytest.param(
+        _at_another_ref,
+        _one(_NOT_AUDITED, "check-cli", INSTALL),
+        id="main-a-mise-action-at-another-ref",
+    ),
+    pytest.param(
+        _with_another_mise,
+        _one(_NOT_AUDITED, "check-cli", INSTALL),
+        id="main-a-mise-action-with-another-mise",
+    ),
+    pytest.param(
+        _an_action_handed_the_token,
+        _one(_READABLE, "check-cli", "Use the token"),
+        id="main-an-action-handed-the-token",
+    ),
+    pytest.param(
+        _no_withdrawal,
+        _one(_READABLE, "check-cli", REPORT),
+        id="main-no-withdrawal",
+    ),
+    pytest.param(
+        _a_step_before_the_withdrawal,
+        _one(_READABLE, "check-cli", "Set up the runner"),
+        id="main-a-step-before-the-withdrawal",
+    ),
+    pytest.param(
+        _a_withdrawal_skipped_after_a_failed_install,
+        _one(_READABLE, "check-cli", "Print the annotations early"),
+        id="main-a-withdrawal-skipped-after-a-failed-install",
+    ),
+    pytest.param(
+        _a_withdrawal_without_its_own_blank,
+        _one(_READABLE, "check-cli", WITHDRAWAL),
+        id="main-a-withdrawal-without-its-own-blank",
+    ),
+    pytest.param(
+        _a_withdrawal_writing_a_value,
+        _one(_READABLE, "check-cli", WITHDRAWAL),
+        id="main-a-withdrawal-writing-a-value",
+    ),
+    pytest.param(
+        _a_withdrawal_only_after_a_failure,
+        _one(_READABLE, "check-cli", REPORT),
+        id="main-a-withdrawal-only-after-a-failure",
+    ),
+    pytest.param(
+        _a_withdrawal_that_may_not_run,
+        _one(_READABLE, "check-cli", REPORT),
+        id="main-a-withdrawal-that-may-not-run",
+    ),
+    pytest.param(
+        _a_later_step_re_exporting_the_token,
+        _one(_READABLE, "check-cli", "Re-export"),
+        id="main-a-later-step-re-exporting-the-token",
+    ),
+    pytest.param(
+        _a_step_re_reading_the_copy,
+        _one(_READABLE, "check-cli", "Re-read the copy"),
+        id="main-a-step-re-reading-the-copy",
+    ),
+    pytest.param(
+        _the_workflow_carrying_the_token,
+        _every_mise_job_exposing_its_report,
+        id="main-the-workflow-carrying-the-token",
+    ),
+    pytest.param(
+        _a_withdrawal_that_runs_on_main,
+        _one(_ON_MAIN, "check-cli", WITHDRAWAL),
+        id="main-a-withdrawal-that-runs-on-main",
+    ),
+    pytest.param(
+        _a_withdrawal_on_main_the_reader_cannot_parse,
+        _one(_ON_MAIN, "check-cli", "Withdraw through tee"),
+        id="main-a-withdrawal-on-main-the-reader-cannot-parse",
+    ),
+]
+
+
+@pytest.mark.parametrize(("mutate", "expected"), MAIN_FIXTURES)
+def test_main_fixture(compliant_main, mutate, expected):
+    mutate(compliant_main)
+
+    assert job_token_findings(compliant_main) == expected()
+
+
+def test_the_workflow_carrying_the_token_reaches_every_mise_job():
+    assert len(_every_mise_job_exposing_its_report()) == 18
+
+
+def test_each_exposure_is_attributed_to_the_nearest_install():
+    workflow = _a_workflow_of(
+        _audited_mise_action(),
+        job_token_withdrawal(),
+        _a_step("Build"),
+        _audited_mise_action(),
+        _a_step("Test"),
+    )
+
+    assert job_token_findings(workflow) == [
+        Finding(Rule.JOB_TOKEN_READABLE_OFF_MAIN, "build", "Test")
+    ]
+
+
+def test_the_walk_stops_at_the_next_install():
+    workflow = _a_workflow_of(
+        _audited_mise_action(),
+        _audited_mise_action(),
+        job_token_withdrawal(),
+        _a_step(REPORT),
+    )
+
+    assert job_token_findings(workflow) == []
+
+
+def test_the_sign_steps_own_blanks_are_not_a_withdrawal_on_main(
+    compliant_main,
+):
+    _drop_the_withdrawal(compliant_main, "prerelease")
+
+    assert [
+        finding
+        for finding in job_token_findings(compliant_main)
+        if finding.rule is Rule.EXPORTED_COPY_WITHDRAWN_ON_MAIN
+    ] == []
+
+
+def test_a_step_handed_its_own_token_is_not_exposed(compliant_main):
+    _drop_the_withdrawal(compliant_main, "check-cli")
+    _step_named(compliant_main, "check-cli", REPORT)["env"] = {
+        "MISE_GITHUB_TOKEN": JOB_TOKEN
+    }
+
+    assert job_token_findings(compliant_main) == [
+        Finding(Rule.JOB_TOKEN_READABLE_OFF_MAIN, "check-cli", PROBE)
+    ]
+
+
+def test_a_step_skipped_off_main_is_not_exposed(compliant_main):
+    _drop_the_withdrawal(compliant_main, "check-cli")
+    steps = _steps(compliant_main, "check-cli")
+    for step in steps[_index_named(compliant_main, "check-cli", INSTALL) + 1 :]:
+        step["if"] = "github.ref == 'refs/heads/main'"
+
+    assert job_token_findings(compliant_main) == []
+
+
+def test_no_mise_config_reexports_the_job_token():
+    assert mise_configs_reexporting_the_job_token(REPO_ROOT) == []
+
+
+_CONFIG_LOCATIONS = ["mise.toml", ".config/mise/config.toml"]
+_REEXPORTING_CONFIGS = {
+    "a-token-mention": '[env]\nTOKEN = "{{ env.GITHUB_TOKEN }}"\n',
+    "a-sourced-script": '[env]\n_.source = "./token.sh"\n',
+    "a-loaded-file": '[env]\n_.file = ".env"\n',
+    "a-sourced-script-in-table-form": '[env._]\nsource = "./token.sh"\n',
+}
+_HARMLESS_CONFIGS = {
+    "a-python-venv": '[env]\n_.python.venv = { path = ".venv" }\n',
+    "a-plain-variable": '[env]\nEDITOR = "vi"\n',
+}
+
+
+def _write_config(root: Path, location: str, text: str) -> Path:
+    path = root / location
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+@pytest.mark.parametrize("location", _CONFIG_LOCATIONS)
+@pytest.mark.parametrize(
+    "text", _REEXPORTING_CONFIGS.values(), ids=_REEXPORTING_CONFIGS.keys()
+)
+def test_a_mise_config_reexporting_the_job_token_is_reported(
+    tmp_path, location, text
+):
+    config = _write_config(tmp_path, location, text)
+
+    assert mise_configs_reexporting_the_job_token(tmp_path) == [config]
+
+
+@pytest.mark.parametrize("location", _CONFIG_LOCATIONS)
+@pytest.mark.parametrize(
+    "text", _HARMLESS_CONFIGS.values(), ids=_HARMLESS_CONFIGS.keys()
+)
+def test_a_harmless_mise_config_is_not_reported(tmp_path, location, text):
+    _write_config(tmp_path, location, text)
+
+    assert mise_configs_reexporting_the_job_token(tmp_path) == []
+
+
+def test_an_ignored_mise_config_is_not_reported(tmp_path):
+    (tmp_path / ".gitignore").write_text("mise.local.toml\n")
+    _write_config(
+        tmp_path, "mise.local.toml", _REEXPORTING_CONFIGS["a-token-mention"]
+    )
+
+    assert mise_configs_reexporting_the_job_token(tmp_path) == []

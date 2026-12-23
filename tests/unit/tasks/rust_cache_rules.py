@@ -109,9 +109,6 @@ class Rule(StrEnum):
         "a step running the cargo guard lacks the job token on main, or "
         "carries it off main"
     )
-    MISE_TOKEN_NOT_MAIN_ONLY = (
-        "mise-action exports the job token on runs outside main"
-    )
     JOB_TOKEN_BESIDE_SIGNING_SECRET = (
         "a step carrying the signing secret holds or can receive the job token"
     )
@@ -193,7 +190,6 @@ def rust_cache_findings(
         *_checkout_findings(workflow),
         *(finding for job in jobs for finding in _job_token_findings(job)),
         *_annotation_findings(workflow, jobs),
-        *_mise_token_findings(workflow),
         *_signing_secret_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
@@ -375,19 +371,6 @@ def _annotation_findings(
 
 def _annotates(job: Mapping) -> bool:
     return any(reaches_annotate(task) for task in tasks_reached_by(job))
-
-
-def _mise_token_findings(workflow: Mapping) -> Iterator[Finding]:
-    for name, job in workflow["jobs"].items():
-        for step in steps_of(job):
-            if not step.get("uses", "").startswith(MISE_ACTION):
-                continue
-            token = (step.get("with") or {}).get("github_token")
-            if not _is_main_only_job_token(token):
-                yield Finding(
-                    Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-                    f"{name}: mise-action's github_token is {token!r}",
-                )
 
 
 def _signing_secret_findings(workflow: Mapping) -> Iterator[Finding]:

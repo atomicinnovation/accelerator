@@ -204,24 +204,6 @@ def _job_token_on_every_ref(wf, repository, tmp_path) -> Broken:
     return wf, repository
 
 
-def _mise_action_inputs(wf: Workflow, job: str) -> dict:
-    index = index_of_step_using(wf["jobs"][job], MISE_ACTION)
-    assert index is not None
-    return wf["jobs"][job]["steps"][index]["with"]
-
-
-def _mise_token_left_to_its_default(wf, repository, tmp_path) -> Broken:
-    del _mise_action_inputs(wf, "check-cli")["github_token"]
-    return wf, repository
-
-
-def _mise_token_on_every_ref(wf, repository, tmp_path) -> Broken:
-    _mise_action_inputs(wf, "test-e2e")["github_token"] = (
-        "${{ secrets.GITHUB_TOKEN }}"
-    )
-    return wf, repository
-
-
 def _job_token_beside_the_signing_secret(wf, repository, tmp_path) -> Broken:
     _step_named(wf, "prerelease", "Sign prerelease")["env"]["GH_TOKEN"] = (
         "${{ secrets.GITHUB_TOKEN }}"
@@ -425,16 +407,6 @@ RULE_FIXTURES = [
         _job_token_on_every_ref,
         Rule.GUARD_WITHOUT_JOB_TOKEN,
         id="a-step-running-the-guard-with-the-token-on-every-ref",
-    ),
-    pytest.param(
-        _mise_token_left_to_its_default,
-        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-        id="a-mise-action-left-to-its-default-token",
-    ),
-    pytest.param(
-        _mise_token_on_every_ref,
-        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-        id="a-mise-action-given-the-token-on-every-ref",
     ),
     pytest.param(
         _job_token_beside_the_signing_secret,

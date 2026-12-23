@@ -3,6 +3,7 @@ from typing import Any
 
 from .workflow import MISE_ACTION, Step
 
+JOB_TOKEN = "${{ secrets.GITHUB_TOKEN }}"  # noqa: S105 — an expression the runner resolves
 MISE_TOKEN_VARIABLE = "MISE_GITHUB_TOKEN"  # noqa: S105 — a variable name, not a credential
 WITHDRAWAL_STEP_NAME = "Withdraw mise's copy of the job token"
 OFF_MAIN_EVEN_AFTER_A_FAILURE = "always() && github.ref != 'refs/heads/main'"

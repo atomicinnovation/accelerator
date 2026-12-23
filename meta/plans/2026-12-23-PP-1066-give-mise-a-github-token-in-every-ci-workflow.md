@@ -849,23 +849,71 @@ The workflow edit turns
 
 #### Automated Verification
 
-- [ ] The compliant-base test, the `Run` test and each `MAIN_FIXTURES`
+- [x] The compliant-base test, the `Run` test and each `MAIN_FIXTURES`
       case fail first because the rules do not exist, then pass one by one
       as the rules grow; the held-workflow test stays red on the
       main-only token until the workflow edit:
       `mise run test:unit:tasks --filter job_token`
-- [ ] After the workflow edit, `rust_cache` tests fail until the old rule
+- [x] After the workflow edit, `rust_cache` tests fail until the old rule
       is removed, then pass: `mise run test:unit:tasks --filter rust_cache`
-- [ ] CPU-count and generator tests pass against the new `main.yml`:
+- [x] CPU-count and generator tests pass against the new `main.yml`:
       `mise run test:unit:tasks --filter "cpu_count or generator"`
-- [ ] `mise run check` exits 0 (actionlint over the new steps included)
-- [ ] `mise run` exits 0
+- [x] `mise run check` exits 0 (actionlint over the new steps included)
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `rg -c 'jdx/mise-action@' .github/workflows/main.yml` and
+- [x] `rg -c 'jdx/mise-action@' .github/workflows/main.yml` and
       `rg -c "Withdraw mise's copy of the job token" .github/workflows/main.yml`
       both print 18.
+
+#### Implementation notes
+
+- Red, in order. With the tests written, the file failed to collect
+  (`ImportError: cannot import name 'JOB_TOKEN'`), then
+  (`tests.unit.tasks.job_token_rules` missing). With `Rule`, `Run` and
+  the audit and token checks in place, the `Run` cases, the compliant base
+  and the five token and audit fixtures passed; every walk fixture, the
+  two synthetic-job tests, the own-token test and every config case failed.
+  The off-main walk turned the walk fixtures green; the on-main rule the
+  withdrawal-on-main fixture; the config scan the config cases. The
+  held-workflow test stayed red throughout with exactly the 36 findings
+  predicted (one `JOB_TOKEN_NOT_HANDED_TO_MISE` and one
+  `JOB_TOKEN_READABLE_OFF_MAIN` naming the report, per job) until the
+  `main.yml` edit. That edit turned
+  `test_the_workflow_and_tasks_break_no_rust_cache_rule` red with 18
+  `MISE_TOKEN_NOT_MAIN_ONLY` findings, and every
+  `test_each_fixture_reports_only_the_rule_it_breaks` case with it; the
+  rule's removal turned them green (636 passed over `job_token or
+  rust_cache or cpu_count or generator`).
+- The plan's on-main rule, as written, also reported
+  `main-a-later-step-re-exporting-the-token`'s `Re-export` step as a
+  withdrawal on main, because `github_env_writes` cannot read
+  `"${GITHUB_ENV}"`. An unreadable write now counts as a withdrawal on
+  main only when an assignment to `MISE_GITHUB_TOKEN` in it may be empty
+  (D19), pinned by the new
+  `main-a-withdrawal-on-main-the-reader-cannot-parse` fixture (a `tee -a`
+  withdrawal confined to main), which failed with the branch disabled.
+- The mise config scan honours the root `.gitignore` rather than
+  `jj file list` (D18): CI checks out with git and has no jj repository,
+  and `tasks/shared/sources.py` already chose a gitignore-honouring walk
+  for the same reason.
+- `Run.reaches` returns a `Reach` (`RUNS`, `MAY_RUN`, `SKIPPED`); the four
+  runs are the module constants `OFF_MAIN_AFTER_AN_INSTALL`,
+  `OFF_MAIN_AFTER_A_FAILED_INSTALL`, `ON_MAIN_AFTER_AN_INSTALL` and
+  `ON_MAIN_AFTER_A_FAILED_INSTALL`. *Exposed* is `is_exposed`, the
+  disjunction of `reads_the_exported_copy`, `re_exports_the_token` and
+  `passes_its_own_token_on`.
+- The audit pin is
+  `test_the_job_token_audit_follows_the_verified_mise_action_ref`, and
+  `test_the_workflow_carrying_the_token_reaches_every_mise_job` keeps the
+  workflow-env fixture's expected list from going vacuous.
+- `JOB_TOKEN` joined `job_token.py` here, with its own `# noqa: S105`
+  (D20).
+- `mise run check` exited 0, and the bare `mise run` exited 0 with no
+  flaky re-run (`test:unit:tasks` 11129 passed, 1 skipped). Both counts
+  in `main.yml` are 18. The baseline inventory `--check` against the
+  sealed copies still passes.
 
 ---
 
@@ -1594,4 +1642,55 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one suppression comment.
 - **Enforced at**: `tasks/ci_experiment/job_token.py` —
   `# noqa: S105 — a variable name, not a credential`
+- **Pinned by**: none (`mise run lint:build-system:check`)
+
+### D18: Find the mise configs through the root `.gitignore`, not `jj file list`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list tracked files with `jj file list`, as the plan
+  said
+- **Why**: CI checks out with git and has no jj repository, and `git
+  ls-files` is blind inside a jj workspace; `tasks/shared/sources.py`
+  already honours the root `.gitignore` for the same reason, which keeps a
+  developer's ignored `mise.local.toml` out.
+- **Cost**: an untracked config that the root `.gitignore` does not
+  ignore is scanned too, and a nested `.gitignore` is not honoured.
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `def _mise_configs_not_ignored(root: Path) -> list[Path]:`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_an_ignored_mise_config_is_not_reported`
+
+### D19: On main, count an unreadable write as a withdrawal only when it may write an empty copy
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - count every write `github_env_writes` cannot read as a withdrawal on
+    main, as the plan said
+  - expect both findings in `main-a-later-step-re-exporting-the-token`
+- **Why**: a step writing `MISE_GITHUB_TOKEN=$T` to `"${GITHUB_ENV}"`
+  hands the token on; reporting it as a withdrawal on main is a false
+  finding. Uncertainty still counts against the step: a write whose
+  assignment is empty, quoted empty, or not spelled out at all is
+  reported.
+- **Cost**: the rule reads assignments with one more regex beside
+  `github_env_writes`.
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `def may_write_an_empty_copy(step: Step) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-later-step-re-exporting-the-token]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-withdrawal-on-main-the-reader-cannot-parse]`
+
+### D20: Suppress S105 on the job token expression rather than rename it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a name without "token"
+- **Why**: `JOB_TOKEN` is the plan's domain name for
+  `secrets.GITHUB_TOKEN`; the value is an expression the runner resolves,
+  not a credential, as D17 found for the variable name.
+- **Cost**: one suppression comment.
+- **Enforced at**: `tasks/ci_experiment/job_token.py` —
+  `# noqa: S105 — an expression the runner resolves`
 - **Pinned by**: none (`mise run lint:build-system:check`)
