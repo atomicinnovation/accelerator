@@ -1,0 +1,243 @@
+---
+type: "plan-review"
+id: "2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran-review-1"
+title: "Plan Review: Count a Repetition as Landed Only When Its Job Ran Implementation Plan"
+date: "2026-12-23T01:37:33+00:00"
+author: "Toby Clemson"
+producer: "review-plan"
+status: "complete"
+target: "plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran"
+reviewer: "Toby Clemson"
+verdict: "REVISE"
+lenses: ["architecture", "code-quality", "test-coverage", "correctness", "usability", "documentation", "performance"]
+review_number: 1
+review_pass: 1
+tags: []
+last_updated: "2026-12-23T01:37:33+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+## Plan Review: Count a Repetition as Landed Only When Its Job Ran Implementation Plan
+
+**Verdict:** REVISE
+
+The plan is sound in its core logic and keeps its responsibilities well apart:
+`RunTracker` only carries jobs, `history.py` alone judges, and one judgement
+feeds the counts, the refusal and the output. It also catches the hard
+ordering hazards: refusing before `_require_landed`, and not counting an
+awaited attempt twice. What held it back was the operator-facing surface and
+the tests for the planner's own decisions. The refusal's advice was a dead
+end and blamed the candidate even for a baseline failure. Several README
+sentences contradicted the plan's own code. The central judgement was one
+dense function. And decisions 7 and the `_settle` ordering had no test that
+would fail if they were implemented wrongly.
+
+### Cross-Cutting Themes
+
+- **The failed-repetition refusal's guidance** (flagged by: documentation,
+  usability) — "fix the task or start a new slug" cannot work, because the
+  failed job stays in the slug's history. The message also says the
+  candidate is ruled out even when the baseline failed, and it omits the
+  run id.
+- **`jobs=None` carries several meanings** (flagged by: architecture,
+  code-quality) — it stands for a successful run, an unread in-flight run and
+  a run that failed to start. Nothing stops a history being built from the
+  waiter's reads.
+- **Where the job name lives** (flagged by: architecture, code-quality) —
+  putting it in `generator.py` couples the counting model to workflow
+  generation and loosens the type to `int | str`.
+- **The double-count fix is spread across call sites** (flagged by:
+  architecture, code-quality) — the starting count leaves out the awaited
+  attempts in `_push_step`, and `_settle` adds them back.
+- **The stated request cost** (flagged by: documentation, performance,
+  correctness) — the push was said to read gate reasons, `startup_failure`
+  was not excluded, and paging was left out.
+
+### Tradeoff Analysis
+
+- **Usability vs decision 1's terse output**: usability wanted pending
+  repetitions shown apart from the landed ones. Decision 1 fixes the shape
+  of the line. The fix keeps "landed" and adds `(<k> pending)` only when
+  some are pending, so the decision stands.
+
+### Findings
+
+#### Critical
+
+None.
+
+#### Major
+
+- 🟡 **Documentation / Usability**: Refusal remedy says "fix the task or start a new slug", but fixing the task cannot unblock the slug
+  **Location**: Phase 1, Section 3 and Section 8
+  The failed job stays in the slug's recorded history, so every later push of the slug refuses.
+- 🟡 **Usability**: Refusal blames the candidate even when the failed repetition is in the baseline arm
+  **Location**: Phase 1, Section 3; criterion 8
+  The text "a failed task rules the candidate out" points the operator at the wrong commit.
+- 🟡 **Documentation**: New `--repetitions` definition drops the attempt-level exclusions of decision 5
+  **Location**: Phase 2, Section 5
+  A cancelled run with a successful job would read as landed.
+- 🟡 **Documentation**: API-cost wording says building a push's history reads gate reasons
+  **Location**: Phase 2, Section 5
+  Only `runs` reads gate reasons. A `startup_failure` run makes no jobs request.
+- 🟡 **Code Quality**: `AttemptRepetitions.judged` concentrates too many branches and precedence rules in one function
+  **Location**: Phase 2, Section 2
+  The precedence chain should read as decision 2, in a per-repetition value object.
+- 🟡 **Test Coverage**: No test that a failed job in an in-flight run refuses the push
+  **Location**: Phase 2, Section 4 (decision 7)
+  Only completed runs were seeded with failures.
+- 🟡 **Test Coverage**: No test for the order of the checks in `_settle` for a waited-on cancelled run
+  **Location**: Phase 1, Sections 4 and 7
+  Criterion 7 seeded the run in the recorded history, so `_settle`'s ordering was never exercised.
+
+#### Minor
+
+- 🔵 **Architecture / Code Quality**: `repetition_job_name` in `generator.py` couples judgement to workflow generation and loosens the type
+  **Location**: Phase 1, Section 1
+- 🔵 **Architecture / Code Quality**: `jobs=None` mixes "not needed" with "not read"
+  **Location**: Phase 1, Section 2 / Phase 2, Section 1
+- 🔵 **Architecture**: Recorded attempts are judged against today's job-name format
+  **Location**: Implementation Approach
+- 🔵 **Code Quality / Architecture**: The double-count fix is split across `_push_step` and `_settle`
+  **Location**: Phase 2, Section 3
+- 🔵 **Code Quality**: Outcomes are partial for not-landed attempts; `job` meaningless on landed outcomes
+  **Location**: Phase 1, Section 3 and Phase 2, Section 2
+- 🔵 **Code Quality**: The plan does not say how `run_for` and `run_listed_for` share code
+  **Location**: Phase 2, Section 1
+- 🔵 **Code Quality**: The `RunScript.repetitions` default of `{}` fails when the dataclass is defined
+  **Location**: Phase 1, Section 5
+- 🔵 **Test Coverage**: No test that several failed repetitions are all listed
+  **Location**: Phase 1, Section 7 (decision 8)
+- 🔵 **Test Coverage**: No test that other job conclusions are treated like `cancelled`
+  **Location**: Phase 2, Section 2 (decision 6)
+- 🔵 **Test Coverage**: No test separates "first OS in the plan's order" from other orderings
+  **Location**: Phase 2, Section 2
+- 🔵 **Test Coverage**: The waiter's use of `run_listed_for` is guarded only indirectly
+  **Location**: Phase 2, Section 1
+- 🔵 **Test Coverage**: No history-level test that a `success` job in an in-flight run is settled
+  **Location**: Phase 2, Section 2 (criterion 14)
+- 🔵 **Test Coverage**: The new `repetition_job` fake may lose the job durations the budget tests rely on
+  **Location**: Phase 1, Section 5
+- 🔵 **Correctness**: A job not marked completed in a completed run counts as landing for good
+  **Location**: Phase 2, Section 2
+- 🔵 **Correctness**: The alternating loop keeps pushing top-ups while runners stay short
+  **Location**: Implementation Approach / criterion 17
+- 🔵 **Correctness**: Phase 1 does not say what `judged` does when there is no run
+  **Location**: Phase 1, Section 3
+- 🔵 **Correctness**: Phase 1's progress line counts a failed repetition as landed before refusing
+  **Location**: Phase 1, Section 4
+- 🔵 **Documentation**: The `runs` README says every attempt with an unlanded repetition gets detail, but rejected or cancelled attempts get none
+  **Location**: Phase 3, Section 5
+- 🔵 **Documentation**: The Phase 1 README overclaims "in any run" before in-flight jobs are read
+  **Location**: Phase 1, Section 8
+- 🔵 **Usability**: The refusal omits the run id that the refusals beside it carry
+  **Location**: Phase 1, Section 3
+- 🔵 **Usability**: `runs` does not say that pushes of the slug are now blocked
+  **Location**: Phase 3, Section 2
+- 🔵 **Usability**: "N of M repetitions landed" silently includes pending repetitions
+  **Location**: Phase 3, Section 2
+- 🔵 **Usability**: Unusual conclusions are reported as `cancelled`, contradicting GitHub's page
+  **Location**: Decision 6
+- 🔵 **Performance**: The stated cost leaves out paging of large in-flight runs
+  **Location**: Performance Considerations; Phase 2, Section 5
+- 🔵 **Performance**: The judgement is recomputed on every access, with a linear job lookup
+  **Location**: Phase 1, Section 3 and Phase 2, Section 2
+
+#### Suggestions
+
+- 🔵 **Architecture / Code Quality**: `judged` takes a run and a standing (allowing mismatches), and its signature changes between phases
+  **Location**: Phase 2, Section 2
+- 🔵 **Documentation**: The "stops ... naming the command that resumes it" sentence does not fit a refusal that cannot be resumed
+  **Location**: Phase 1, Section 8
+- 🔵 **Usability**: A refusal on an in-flight failure leaves the run consuming runners
+  **Location**: Decision 7
+- 🔵 **Test Coverage**: Some new `RunTracker` contract details have no assertion
+  **Location**: Phase 2, Section 1
+- 🔵 **Correctness**: Reading until a short page costs an extra request when the job count is a multiple of 100
+  **Location**: Phase 1, Section 2; Phase 2, Section 5
+- 🔵 **Performance**: Completed runs are re-read on every alternating push step
+  **Location**: Phase 1, Section 2
+
+### Strengths
+
+- ✅ Functional core and imperative shell are kept: `RunTracker` carries plain jobs, and all judging is pure in `history.py`.
+- ✅ One judgement feeds `ArmHistory`, `_settle`, the refusal and `runs`, which removes today's duplicated `GATE_PASSED` sum.
+- ✅ Expected job names are looked up rather than parsed, so an unexpanded matrix name can never be mistaken for a repetition.
+- ✅ Decisions 3 and 4 keep polling and the waiter's listing at one request each, guarded by the existing request-count tests.
+- ✅ The plan spots the double count in `AwaitingRuns.landed` and the `RunCancelledError` ordering hazard before implementation.
+- ✅ Every deliberate change to an existing test is named, with its recalculated expectation.
+- ✅ The Context-table fixture replays the real E1 incident.
+- ✅ The phases add one safe capability each and are ordered so each can merge on its own.
+
+### Recommended Changes
+
+1. **Reword the refusal** (addresses: the remedy, the candidate blame, the missing run id, the in-flight note): the slug can no longer be pushed, so fix the task and then start a new slug; give the reason by arm; put the run id on each line; and for an in-flight run, add `gh run cancel <id>`.
+2. **Fix the README and docstring wording** (addresses: the `--repetitions` exclusions, the API cost, the `runs` detail, the Phase 1 overclaim, the resumable sentence, paging).
+3. **Restructure the judgement** (addresses: `judged` complexity, partial outcomes, `jobs=None`, the signature, recomputation): a `RepetitionJobs` value object, `RunJobs` indexed by name, `judged`/`unlisted` constructors fixed from Phase 1, `ATTEMPT_NOT_LANDED`, `InFlightJobsNotReadError`, and judging once in `ArmHistory.of`.
+4. **Add the missing tests** (addresses: every test-coverage finding).
+5. **Settle the edge cases** (addresses: correctness): a job not completed in a completed run counts as `cancelled`, the loop's termination is stated and tested, Phase 1 says what happens with no run, and in Phase 1 the refusal comes before the progress lines.
+6. **Clean up the structure** (addresses: the name module, the shared-code step, the double count, the `RunScript` default, the fake's durations, the name contract, the re-read follow-up).
+
+## Per-Lens Results
+
+### Architecture
+
+**Summary**: Responsibilities are kept clearly apart, with one judgement model. The structural risks are small: the counting model's dependency on the generator, `jobs=None` carrying two meanings, judging against today's name format, and an `ArmHistory` method that serves only the push.
+
+**Findings**: minor (high): the job name in `generator.py`, where the established pattern is a `gate_job.py`-style module. Minor (medium): `jobs=None` leaves the history-read rule unenforced. Minor (medium): the job-name format is a contract with pushed history. Suggestion (medium): `settled_repetitions_besides` exists only for the push. Suggestion (low): `judged` takes both a run and a standing.
+
+### Code Quality
+
+**Summary**: The split is clean and the duplicated sum goes. The main risk was `judged` packing every rule into one function. Smaller issues: hidden meanings of `None`, coupling to the generator, run_for and run_listed_for code sharing left unspecified, and a mutable dataclass default.
+
+**Findings**: major (medium): `judged` complexity. Minor: partial outcomes and a meaningless `job` field; `jobs=None`'s meanings; the name in the generator; a likely flag argument between `run_for` and `run_listed_for`; the `RunScript` default of `{}`; the double-count invariant split across `_push_step` and `_settle`. Suggestion: `judged`'s signature changing between phases.
+
+### Test Coverage
+
+**Summary**: Strong criterion-to-test mapping and well-reasoned deliberate changes. The gaps were in the planner's decisions and in ordering rules.
+
+**Findings**: major (high): no in-flight failure refusal test; no `_settle` ordering test. Minor: several failed repetitions; other conclusions; first OS in plan order; the waiter's `run_listed_for` guarded only indirectly; an in-flight `success` job settled; the fake's durations. Suggestion: contract assertions for `run_listed_for` and for in-flight state.
+
+### Correctness
+
+**Summary**: The logic holds, and the ordering and double-count hazards are handled. The remaining issues were edge cases.
+
+**Findings**: minor (low): a job not completed in a completed run stays landing for good. Minor (medium): the alternation loop has no stated bound under a steady shortage; Phase 1's `judged` with no run; Phase 1's progress count before the refusal. Suggestion: an extra page at multiples of 100.
+
+### Usability
+
+**Summary**: Additive, quiet output with clear reason tokens. The new refusal's guidance and context were the weak point.
+
+**Findings**: major (high): the dead-end remedy; blaming the candidate for a baseline failure. Minor: the missing run id; `runs` silent on the blocked slug; "landed" includes pending; raw conclusions hidden. Suggestion: the in-flight run keeps using runners.
+
+### Documentation
+
+**Summary**: Each phase updates the documentation in step, but some of the specified wording contradicted the plan's code.
+
+**Findings**: major (high): the `--repetitions` exclusions; the API cost wording. Major (medium): the remedy. Minor: the `runs` detail rule; Phase 1's "in any run". Suggestion: the resumable-stop sentence.
+
+### Performance
+
+**Summary**: Careful about the cost that matters, which is API requests. What remained was small.
+
+**Findings**: minor: in-flight paging missing from the stated cost; recomputation and linear lookup. Suggestion: completed runs re-read on every alternation step.
+
+## Plan Changes After Pass 1
+
+Every finding was addressed in the plan:
+
+- The refusal's wording, its arm-specific reasons, the run id, the in-flight note and the absence of landed counts are recorded as decision 9.
+- The README `--repetitions`, Failed repetitions (Phase 1 limited to completed runs, widened in Phase 2), API-requests and `runs` paragraphs and the `runs` docstring are rewritten; the resumable-stop sentence is kept apart.
+- A new `repetition_job.py` holds an `int`-typed `repetition_job_name` and a matrix variant. The format is pinned as a contract with pushed history (decision 10).
+- `RunJobs` indexes jobs by name. The judgement is split into a `RepetitionJobs` value object with named queries, and `AttemptRepetitions.judged(branch, plan, run)` / `unlisted(...)` keep the same signatures from Phase 1. There is one outcome per repetition, with `ATTEMPT_NOT_LANDED`. `job` and `conclusion` appear only on reasoned outcomes. `InFlightJobsNotReadError` enforces decision 3. Repetitions are judged once, in `ArmHistory.of`.
+- `run_for` = `_with_in_flight_jobs(_classified(...))`; no flag is passed.
+- `AwaitingRuns` and `PushedAlternating` carry `settled_besides_awaited` from one `_settled_besides`, and `_settle` substitutes `judged.settled`.
+- `_settle` reads as named steps: judge, refuse, report, `_require_landed`. In Phase 1 the refusal now comes before the progress lines.
+- A job not completed in a completed run is `cancelled` with its raw status (decision 11). The alternation's end under a steady shortage is stated and tested (decision 12). Raw conclusions are printed beside the reason (decision 6). Pending repetitions are shown as `(<k> pending)`, and `runs` ends with a line saying the push refuses the slug.
+- The `RunScript` default uses `field(default_factory=dict)`, and the fake keeps job durations.
+- New tests: in-flight failure refusal; `_settle` ordering for a cancelled run waited on; several failures; other conclusions; plan order; the waiter barred from `run_for`; in-flight `success` settled; in-flight state kept; `run_listed_for` matching `run_for`; in-flight paging; no-run judgement; the alternation ending at exit 75.
+- Remembering completed runs across push steps is recorded under What We're NOT Doing as a follow-up.
+
+---
+*Review generated by /accelerator:review-plan*

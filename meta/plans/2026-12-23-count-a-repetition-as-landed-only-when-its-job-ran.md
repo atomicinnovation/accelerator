@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1052", "work-item:PP-1015", "work-item:PP-1043", "pla
 tags: ["build-system", "ci", "experiments"]
 revision: "58e8d8ea1ae9de92fd0ce0dbc480c95d417ffb6c"
 repository: "accelerator"
-last_updated: "2026-12-23T01:26:10+00:00"
+last_updated: "2026-12-23T01:37:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -60,22 +60,36 @@ It is delivered in three phases, each independently mergeable:
   `"<branch> run <id> <state>; landed repetitions: ..."`, and
   `_require_landed` (`push.py:446-466`) refuses a cancelled, failed-to-start
   or rejected run.
+- `AwaitingRuns.landed` (`push.py:248-252`) and `PushedAlternating.landed`
+  (`push.py:371`) both start from `settled_repetitions` of the histories the
+  step was built from; `_settle` adds the awaited runs to that start.
 - `runs_with` (`tasks/ci_experiment/commands.py:382-407`) prints one line
-  per attempt and a total per arm from `ArmHistory.landed_repetitions`.
+  per attempt and a total per arm from `ArmHistory.landed_repetitions`;
+  `_run_line` (`commands.py:410`) reads a rejected attempt's gate reasons.
+  A push's history never reads gate reasons.
 - The repetition job name is written by `name_by_repetition`
   (`tasks/ci_experiment/generator.py:248-262`) as
   `<slug> / <arm> / ${{ matrix.os }} / rep ${{ matrix.rep }}`; GitHub expands
   it to `<slug> / <arm> / <os> / rep <n>`. When the gate fails, the matrix
-  is listed as one `skipped` job with the unexpanded name.
+  is listed as one `skipped` job with the unexpanded name. The gate job's
+  name is shared by the generator and `RunTracker` through its own module,
+  `gate_job.py`; the matrix axis names live in `run_plan.py`.
 - A plan carries the same repetition numbers on every OS
   (`ExperimentRunPlan.os_counts`, `run_plan.py:65`), so a repetition number
   has one job per OS.
 - The waiter (`RunWaiter`, `tasks/ci_experiment/schedule.py:109-170`) polls
   `run_status` every 30 s, and calls `run_for` both while waiting for a
   pushed attempt's run to be listed and when it does not yet know a run id.
-- The fakes (`tests/unit/tasks/ci_experiment/push_world.py:291-409`) name
-  every scripted repetition job `"a job"` with conclusion `success`, and
-  `FakeGitHub.start_run` seeds only the gate job.
+- The alternating loop (`push_experiment`, `push.py:216-228`) repeats
+  push step and settle until a step pushes nothing or refuses; the hourly
+  request limit (`API_REQUEST_LIMIT = 1000`, a rolling hour,
+  `api_requests.py:16`) refuses with exit 75 when reached.
+- The fakes (`tests/unit/tasks/ci_experiment/push_world.py:291-409`) give
+  every scripted repetition job no name, conclusion `success`, and a
+  `started_at`/`completed_at` span of `REPETITION_DURATION` that the macOS
+  job-hours budget (`budget.py:272-287`) reads; `RunScript` is a plain
+  (non-frozen) dataclass, and `FakeGitHub.start_run` seeds only the gate
+  job.
 - Refusals choose their exit code by class (`commands.refused`,
   `commands.py:166-171`); `test_every_refusal_class_is_exercised_by_the_exit_code_test`
   (`tests/unit/tasks/ci_experiment/test_commands.py:255-256`) requires an
@@ -89,18 +103,22 @@ It is delivered in three phases, each independently mergeable:
 - `ArmHistory.landed_repetitions` and `settled_repetitions` sum per
   repetition, and `_settle` takes its counts from the same judgement.
 - Any repetition job concluded `failure` or `timed_out`, in any arm and any
-  run (cancelled runs included), makes `ci-experiment:push` (dry run or not)
-  refuse with exit 1 naming the attempt branch, the repetition and the job.
+  run (cancelled and in-flight runs included), makes `ci-experiment:push`
+  (dry run or not) refuse with exit 1, naming for each failed repetition the
+  attempt branch, its run, the repetition and the job, and saying that the
+  slug can no longer be pushed.
 - `ci-experiment:runs` keeps PP-1052's line format for an attempt whose
   repetitions all landed, and appends the attempt's landed count and each
   repetition that did not land, with its reason (`cancelled`, `failed`,
-  `skipped`, `missing`) and job, only when one did not.
+  `skipped`, `missing`) and job, only when one did not. When a repetition
+  failed it ends by saying the push refuses this slug.
 - The alternating push's progress line after waiting on a run states the
   gate outcome, the corrected landed counts and, when any did not land,
   each repetition that did not with its reason.
 - Repetition jobs of an in-flight run are read only when a history is built
-  (`run_for`), never on a poll; the `runs` docstring and the README state the
-  per-attempt request cost, and a test pins it.
+  (`run_for`), never on a poll or while the waiter lists a fresh run; the
+  `runs` docstring and the README state the request cost, and a test pins
+  it.
 - `tasks/README.md` states the new definition of a landed repetition, the
   failed-repetition refusal and its exit code.
 
@@ -111,7 +129,9 @@ live read-only check against `e1-release-guard-macos`, and finally
 ### Key Discoveries:
 
 - `_gate_job_of` stops at the gate's page; reading every page costs no extra
-  request for a run under 100 jobs (`runs.py:251-267`).
+  request for a run under 100 jobs (`runs.py:251-267`). Reading until a page
+  shorter than 100 costs one extra, empty page for a run of exactly 100 or
+  200 jobs.
 - A completed `success` run needs no listing: every job succeeded, so every
   repetition is landed and settled (`runs.py:226-229`).
 - `next_first_repetition` (`history.py:161-166`) is the highest repetition
@@ -123,16 +143,19 @@ live read-only check against `e1-release-guard-macos`, and finally
 - `AwaitingRuns.landed` is each arm's `settled_repetitions` from the history
   that found the awaited attempts in flight (`push.py:248-252`). Once a
   success job in an in-flight run counts as settled, adding the completed
-  run's landed repetitions in `_settle` would count it twice; the awaited
+  run's settled repetitions in `_settle` would count it twice; the awaited
   attempts must be left out of that starting count.
 - `test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
   and `test_one_request_past_the_limit_pushes_nothing`
   (`tests/unit/tasks/ci_experiment/test_push.py:397-420`) assume listing a
   freshly pushed pair's runs costs exactly 2 requests; the waiter's
-  `run_for` calls therefore must not read an in-flight run's jobs.
+  listing calls therefore must not read an in-flight run's jobs.
 - PP-1052's real-jj fixture (`jj_experiment.py:248-273`) seeds `success`
   runs only, so its counts are untouched; its `runs` lines stay exact once
   detail is printed only for an attempt with a repetition that did not land.
+- A slug's base and candidate are fixed by its recorded history, and the
+  failed job stays in that history, so once a repetition fails no later push
+  of the slug can succeed.
 
 ## What We're NOT Doing
 
@@ -147,20 +170,30 @@ live read-only check against `e1-release-guard-macos`, and finally
   field in the job record directly to show it is ignored.
 - Renaming `AttemptRunState.GATE_PASSED`: after this change it means what it
   says (the run completed, was not cancelled, and its gate passed).
+- Deriving each attempt's job names from its recorded workflow
+  (decision 10).
+- Remembering completed runs between the alternating loop's push steps:
+  each step re-reads every attempt's run, as today, and now every page of a
+  completed run that did not succeed. A follow-up work item will measure the
+  requests per step on a long macOS alternation and decide whether to
+  memoise completed runs within one `ci-experiment:push`.
 
 ## Implementation Approach
 
 `RunTracker` stays the only reader of GitHub's JSON: it carries the run's
-listed jobs on `AttemptRun` as plain `RunJob` values (name, status,
-conclusion), or `None` when it did not read them. `history.py` stays the
-only place that judges: it knows each attempt's plan, so it looks up each
-expected job by `repetition_job_name(branch, os, n)` and judges every
-repetition into a `RepetitionOutcome`. An unexpanded matrix name is never
-looked up, so it needs no parser. `ArmHistory`, `_settle`, `runs_with` and
-the refusal all read the same `AttemptRepetitions`.
+listed jobs on `AttemptRun` as a `RunJobs` value (plain `RunJob`s indexed by
+name), or `None` when it did not read them. `history.py` stays the only
+place that judges: it knows each attempt's plan, so it gathers each
+repetition's expected jobs by `repetition_job_name(branch, os, n)` into a
+`RepetitionJobs` value and judges it into a `RepetitionOutcome`. An
+unexpanded matrix name is never looked up, so it needs no parser. Each
+attempt's `AttemptRepetitions` is judged once, when `ArmHistory.of` builds
+the attempt, and `ArmHistory`, `_settle`, `runs_with` and the refusal all
+read it.
 
 Each acceptance criterion is a failing test written first. Tests assert
-counts, repetition numbers, job names and reason tokens, not wording.
+counts, repetition numbers, run ids, job names and reason tokens, not
+wording.
 
 ## Decision Log
 
@@ -195,18 +228,50 @@ counts, repetition numbers, job names and reason tokens, not wording.
 5. **Attempts that did not land (planner).** An attempt whose gate rejected
    it, whose run was cancelled or failed to start, or whose run was never
    listed lands none of its repetitions, as today, even if one of its jobs
-   succeeded. Its jobs are still judged, but only to find a failed one.
+   succeeded. Its jobs are still judged, but only to find a failed one; its
+   other repetitions are `attempt not landed`, which `runs` does not list
+   because the run's status already says it.
 6. **Other job conclusions (planner).** A completed repetition job with a
    conclusion other than `success`, `failure`, `timed_out`, `cancelled` or
    `skipped` (`neutral`, `stale`, `action_required`; not seen for these
    jobs) is treated like `cancelled`: not landed, owed again, no refusal.
+   Its outcome keeps the raw conclusion, which `runs` and the progress line
+   print beside the reason (`rep 2 cancelled [action_required] (...)`) so
+   the output never contradicts GitHub's page.
 7. **A failed job in an in-flight run (planner).** Once `run_for` reads an
    in-flight run's jobs, a job already concluded `failure` refuses the next
    push step rather than waiting for the run to complete: a failed task is
-   final, and refusing sooner pushes nothing that would be wasted.
+   final, and refusing sooner pushes nothing that would be wasted. The
+   refusal says the run is still in progress and that `gh run cancel <id>`
+   stops it.
 8. **Several failed repetitions (planner).** The refusal lists every failed
-   repetition found, one per line, each naming its attempt branch, the
-   repetition number and the job.
+   repetition found, one per line, each naming its attempt branch, run id,
+   repetition number and job.
+9. **The refusal's guidance (planner).** The refusal says the slug can no
+   longer be pushed, because its failed job stays in its history: fix the
+   task, then start a new slug. Its reason follows the failed arm: a failed
+   candidate task rules the candidate out; a failed baseline task leaves the
+   experiment without a valid baseline. It carries no landed counts, unlike
+   the resumable refusals, because no count changes what the operator does
+   next.
+10. **The job name is a contract with pushed history (planner).** Recorded
+    attempts are judged against `repetition_job_name` as the code writes it
+    today. Changing that format would make every earlier attempt's
+    repetitions `missing`, so the format is pinned by a test whose name says
+    so, and changing it needs a migration of in-flight experiments.
+11. **A job not completed in a completed run (planner).** GitHub can list a
+    job as `queued` or `pending` in a run that has completed (after a
+    cancel). Such a job never ran: it is treated as decision 6, not landed
+    and owed again, with reason `cancelled` and its raw status. Only an
+    in-flight run's unfinished or unlisted jobs are pending.
+12. **The alternation under a steady runner shortage (planner).** With
+    cancelled repetitions owed again, an alternating push facing a lasting
+    macOS shortage pushes one repetition per cycle and sees it cancelled.
+    The loop ends when the hourly request limit refuses (exit 75), or the
+    macOS budget gate refuses; each cycle's progress line names the
+    cancelled repetition, so the operator can stop it sooner. A test pins
+    that it ends at the request limit. A stop after several consecutive
+    shortages is left to a follow-up if operators need it.
 
 ## Phase 1: Refuse a Push That Finds a Failed Repetition
 
@@ -221,31 +286,40 @@ on. Counting is unchanged in this phase.
 
 #### 1. The repetition job's name in one place
 
-**File**: `tasks/ci_experiment/generator.py`
-**Changes**: Add `repetition_job_name` and build `name_by_repetition` from
-it, passing the matrix expressions.
+**File**: `tasks/ci_experiment/repetition_job.py` (new), and
+`tasks/ci_experiment/generator.py`
+**Changes**: A module beside `gate_job.py` that the generator (which writes
+the name) and `history.py` (which looks it up) both import, so the counting
+model does not depend on workflow generation.
 
 ```python
 def repetition_job_name(
-    branch: ExperimentBranch, os: str, repetition: int | str
+    branch: ExperimentBranch, os: str, repetition: int
 ) -> str:
+    return _named(branch, os, str(repetition))
+
+
+def matrix_repetition_job_name(branch: ExperimentBranch) -> str:
+    return _named(
+        branch,
+        f"${{{{ matrix.{OS_AXIS} }}}}",
+        f"${{{{ matrix.{REPETITION_AXIS} }}}}",
+    )
+
+
+def _named(branch: ExperimentBranch, os: str, repetition: str) -> str:
     return f"{branch.slug} / {branch.arm} / {os} / rep {repetition}"
 ```
 
-```python
-job["name"] = repetition_job_name(
-    branch,
-    f"${{{{ matrix.{OS_AXIS} }}}}",
-    f"${{{{ matrix.{REPETITION_AXIS} }}}}",
-)
-```
+`name_by_repetition` sets `job["name"] = matrix_repetition_job_name(branch)`.
 
-**Tests** (`tests/unit/tasks/ci_experiment/test_generator.py`): red first, a
-test that `repetition_job_name(ExperimentBranch("e1-release-guard-macos",
+**Tests** (`tests/unit/tasks/ci_experiment/test_repetition_job.py`), red
+first: `test_a_repetition_job_is_named_as_pushed_history_records_it`:
+`repetition_job_name(ExperimentBranch("e1-release-guard-macos",
 Arm.BASELINE, 3), "macos-latest", 3)` is
 `"e1-release-guard-macos / baseline / macos-latest / rep 3"`.
-`test_each_job_is_named_for_its_attempt_and_repetition` (`:384`) stays
-unchanged and guards the refactor.
+`test_each_job_is_named_for_its_attempt_and_repetition`
+(`test_generator.py:384`) stays unchanged and guards the refactor.
 
 #### 2. Carry a completed run's jobs on `AttemptRun`
 
@@ -253,8 +327,10 @@ unchanged and guards the refactor.
 **Changes**:
 
 - Add `RunJob` (frozen: `name: str`, `status: str`, `conclusion: str | None`)
-  and `AttemptRun.jobs: tuple[RunJob, ...] | None = None`, `None` meaning
-  "not read", with `job_named(name) -> RunJob | None`.
+  and `RunJobs` (frozen: `by_name: Mapping[str, RunJob]`, built by
+  `RunJobs.of(jobs)`, with `named(name) -> RunJob | None`), so a lookup is
+  one dictionary read. `AttemptRun.jobs: RunJobs | None = None`, `None`
+  meaning "not read".
 - Replace `_gate_job_of` with `_jobs_of(run_id)`, which reads every page of
   the listing (stopping on a page shorter than `PAGE_SIZE`) and returns the
   records with the endpoint of the page each came from (for `_id_of`'s error
@@ -265,7 +341,8 @@ unchanged and guards the refactor.
 **Tests** (`tests/unit/tasks/ci_experiment/test_runs.py`), red first:
 
 - A completed `failure` run's `AttemptRun.jobs` holds its gate and its
-  repetition job, with their names, statuses and conclusions.
+  repetition job, with their names, statuses and conclusions, found by
+  `named`.
 - A jobs listing of 100 jobs on page 1 (the gate among them) and one on
   page 2 is read in full: three calls, and the page-2 job is carried.
 - A completed `success` run carries `jobs is None` (one call, as
@@ -281,34 +358,50 @@ unchanged and guards the refactor.
 - `RepetitionStanding(StrEnum)` with `FAILED = "failed"` (it grows in
   Phase 2).
 - `RepetitionOutcome` (frozen: `branch: ExperimentBranch`,
-  `repetition: int`, `standing: RepetitionStanding`, `job: str`).
+  `run_id: int | None`, `run_in_flight: bool`, `repetition: int`,
+  `standing: RepetitionStanding`, `job: str | None`,
+  `conclusion: str | None`).
+- `RepetitionJobs` (frozen): one repetition's expected jobs, a tuple of
+  `(name, RunJob | None)` in the plan's OS order, with `failed_job` (the
+  first whose conclusion is in `FAILED_CONCLUSIONS`). It grows the other
+  queries in Phase 2.
 - `AttemptRepetitions` (frozen: `outcomes: tuple[RepetitionOutcome, ...]`)
-  with `judged(branch, plan, run)` and `failed`. For each repetition
-  number of the plan, and each OS of `plan.os_counts` in order, it looks up
-  `run.job_named(repetition_job_name(branch, os, n))`; a job whose
-  conclusion is in `FAILED_CONCLUSIONS` makes that repetition `FAILED`,
-  naming that job. Runs with `jobs is None` have no failed repetition.
-- `ArmAttempt.repetitions` (property) and `ArmHistory.failed_repetitions`.
+  with two constructors, whose signatures do not change in Phase 2:
+  `judged(branch, plan, run: AttemptRun)` for a listed run, and
+  `unlisted(branch, plan, *, pending: bool)` for an attempt with no run. In
+  this phase `judged` yields a `FAILED` outcome, naming the failed job, for
+  each repetition whose `RepetitionJobs.failed_job` is set, and nothing
+  else; a run with `jobs is None` and `unlisted` yield no outcomes. `failed`
+  gives the failed outcomes.
+- `ArmAttempt` gains a `repetitions: AttemptRepetitions` field, judged once
+  in `ArmHistory.of`. `ArmHistory.failed_repetitions` gathers them.
 - `FailedRepetitionError(ChangeRequiredError)` built from the failed
-  outcomes. Its message says a failed task rules the candidate out so
-  nothing is pushed, that the task must be fixed or a new slug started, and
-  lists each failed repetition as
-  `<branch> repetition <n>: <job>`.
+  outcomes. It says the slug can no longer be pushed: every later push of it
+  refuses, so fix the task, then start a new slug. It gives the reason per
+  arm that failed: for the candidate, a failed task rules the candidate out;
+  for the baseline, the base's task failed, so the experiment has no valid
+  baseline. It lists each failed repetition as
+  `<branch> run <id> repetition <n>: <job>`, adding, for a run still in
+  flight, that it is still in progress and `gh run cancel <id>` stops it
+  (reached once Phase 2 reads in-flight runs' jobs).
 - `require_no_failed_repetition(outcomes: Iterable[RepetitionOutcome])`,
   raising it when any are given.
 
 **Tests** (`tests/unit/tasks/ci_experiment/test_history.py`), red first,
-building `ArmHistory.of` from `AttemptRun`s with `RunJob`s:
+building `ArmHistory.of` from `AttemptRun`s with `RunJobs`:
 
 - A `failure` job for repetition 3 makes `failed_repetitions` name
-  repetition 3, the attempt's branch and the job name; so does
+  repetition 3, the attempt's branch, its run id and the job name; so does
   `timed_out`.
+- Two failed repetitions in one attempt give two outcomes.
 - `cancelled`, `skipped` and a missing job give no failed repetition.
 - Two-OS plan (`macos-latest` and `ubuntu-latest`): `success` on macOS and
   `failure` on Ubuntu gives a failed repetition naming the Ubuntu job;
   `queued` on macOS and `failure` on Ubuntu is failed too.
 - A run concluded `cancelled` (state `CANCELLED`) whose repetition 2 job
   failed gives a failed repetition.
+- An attempt pushed under 5 minutes ago with no run, and one never listed,
+  give no failed repetition (and no error).
 
 #### 4. Refuse in the push
 
@@ -319,11 +412,14 @@ building `ArmHistory.of` from `AttemptRun`s with `RunJob`s:
   `AwaitingRuns` return, call `require_no_failed_repetition` over both
   arms' `failed_repetitions`, so it covers a dry run, both arms and the
   recorded history, and pushes nothing.
-- In `_settle`, after the progress lines and before `_require_landed`,
-  judge each awaited run with
-  `AttemptRepetitions.judged(awaited.branch, awaited.plan, run)` and call
-  `require_no_failed_repetition` over their failed outcomes, so a cancelled
-  run's failed repetition is named rather than `RunCancelledError`.
+- `_settle` reads as named steps in this order: wait for the runs, judge
+  each awaited run with `AttemptRepetitions.judged(awaited.branch,
+  awaited.plan, run)`, `require_no_failed_repetition` over their failed
+  outcomes, report the progress lines, then `_require_landed`. Refusing
+  before reporting keeps a landed count that this phase still works out per
+  attempt off the line just before the refusal; refusing before
+  `_require_landed` names a cancelled run's failed repetition rather than
+  raising `RunCancelledError`.
 
 #### 5. Fakes that name and vary repetition jobs
 
@@ -331,15 +427,22 @@ building `ArmHistory.of` from `AttemptRun`s with `RunJob`s:
 **Changes**:
 
 - `repetition_job(branch, os, repetition, *, job_id, status="completed",
-  conclusion="success", at)`: a `job_record` named by
-  `repetition_job_name`.
-- `RunScript.repetitions: Mapping[int, str] = {}`: the conclusion of each
-  repetition's jobs on every OS, `success` for any not named.
+  conclusion="success", started_at, completed_at)`: a `job_record` named by
+  `repetition_job_name`, keeping the start and completion times the budget
+  reads.
+- `RunScript.repetitions: Mapping[int, str] =
+  dataclasses.field(default_factory=dict)`: the conclusion of each named
+  repetition's jobs on every OS; `RunScript.other_repetitions: str =
+  "success"` for any not named.
 - `_repetitions_of` yields one `repetition_job` per OS and repetition number
-  of the plan, with the scripted conclusions, so its jobs carry real names.
+  of the plan, with the scripted conclusions and the same
+  `REPETITION_DURATION` span as today.
 - `FakeGitHub.start_run(..., repetition_jobs: Sequence[dict] = ())` appends
   the given jobs after the gate job (seeding a jobs list even when there is
   no gate, for in-flight runs in Phase 2).
+
+The budget tests' macOS job-hour readings stay unchanged, which shows the
+fake still spans each job.
 
 #### 6. The exit-code guard
 
@@ -357,17 +460,27 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
   3–4, run `failure`, gate `success`, rep 3 `failure`, rep 4 `success`);
   `--repetitions 5`, with and without `--dry-run`, parametrised over
   `failure` and `timed_out`: exit 1, nothing pushed, the message contains
-  `ci-experiment/aa-check-cli/candidate/2`, `repetition 3` and the job name
-  `aa-check-cli / candidate / ubuntu-latest / rep 3`.
-- Criterion 7: a run concluded `cancelled`, gate `success`, rep 2 `failure`:
-  exit 1 naming that attempt, repetition 2 and its job.
+  `ci-experiment/aa-check-cli/candidate/2`, the run id, `repetition 3` and
+  the job name `aa-check-cli / candidate / ubuntu-latest / rep 3`.
+- Criterion 7: a recorded run concluded `cancelled`, gate `success`, rep 2
+  `failure`: exit 1 naming that attempt, repetition 2 and its job.
+- Criterion 7 while waiting: `_at_peak(world)`, `world.default_script =
+  RunScript()`, candidate/1 scripted `RunScript(conclusion="cancelled",
+  repetitions={1: "failure"})`; `_macos_request()`: exit 1, the message
+  names `repetition 1` and `... / candidate / macos-latest / rep 1`, which
+  `RunCancelledError` never names.
 - Criterion 8: baseline attempt with a failed rep 1 at its target, candidate
-  short; `--repetitions 5`: exit 1 naming the baseline job; nothing pushed.
+  short; `--repetitions 5`: exit 1 naming the baseline job; the message
+  contains `no valid baseline` and not `rules the candidate out`; nothing
+  pushed.
 - Criterion 9: `_at_peak(world)`, `world.default_script = RunScript()`,
   candidate/1 scripted `RunScript(conclusion="failure",
   repetitions={1: "failure"})`; `_macos_request()`: exit 1, two pushes only
-  (baseline/1 and candidate/1), the message names candidate/1,
+  (baseline/1 and candidate/1), the message names candidate/1, its run id,
   repetition 1 and `... / candidate / macos-latest / rep 1`.
+- Several failed: a failed rep in each arm's recorded history: exit 1, the
+  message names both branches, both run ids, both repetitions and both
+  jobs.
 - No refusal for cancelled or skipped: a history whose only non-success
   repetition jobs are `cancelled` (seeded with and without a
   `runner_name` key) and `skipped` plans a `WouldPush` on a dry run.
@@ -379,14 +492,19 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 **File**: `tasks/README.md`
 **Changes**:
 
-- In the paragraph after the alternation example (`:1661-1663`), add that
-  the push also stops on a failed repetition.
+- After the paragraph following the alternation example (`:1661-1663`),
+  whose stops name a command that resumes them, add its own sentence: the
+  push also stops for good on a failed repetition (see **Failed
+  repetitions**).
 - Add a **Failed repetitions** paragraph near **Exit codes**: any
   repetition job concluded `failure` or `timed_out`, in either arm and in
-  any run, cancelled runs included, makes every `ci-experiment:push`,
-  dry runs included, refuse with exit 1 naming the attempt, repetition and
-  job; a failed task rules the candidate out, so fix the task or start a new
-  slug; `ci-experiment:runs` does not refuse.
+  any completed run, cancelled runs included, makes every
+  `ci-experiment:push`, dry runs included, refuse with exit 1 naming the
+  attempt, its run, the repetition and the job. The slug can no longer be
+  pushed, because the failed job stays in its history: fix the task, then
+  start a new slug. A failed candidate task rules the candidate out; a
+  failed baseline task leaves the experiment without a valid baseline.
+  `ci-experiment:runs` does not refuse.
 - Add "a failed repetition" to the exit-1 list (`:1710-1713`).
 
 ### Success Criteria:
@@ -394,7 +512,7 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 #### Automated Verification:
 
 - [ ] The new tests fail before the production change and pass after:
-      `mise run test:unit:tasks --filter "test_generator or test_runs or test_history or test_push or test_commands"`
+      `mise run test:unit:tasks --filter "test_repetition_job or test_generator or test_runs or test_history or test_push or test_commands"`
 - [ ] All task unit tests pass, PP-1052's included:
       `mise run test:unit:tasks`
 - [ ] Format, lint and types pass: `mise run build-system:check`
@@ -405,10 +523,10 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 - [ ] Read-only: `gh api "repos/atomicinnovation/accelerator/actions/runs/51145425368/jobs" --jq '.jobs[].name'`
       lists `e1-release-guard-macos / baseline / macos-latest / rep 3`,
       exactly what `repetition_job_name` gives for that attempt.
-- [ ] The refusal message, printed from the criterion-6 test's refusal,
-      names the attempt, the repetition
-      and the job and tells the operator to fix the task or start a new
-      slug.
+- [ ] The refusal message, printed from the criterion-6 and criterion-8
+      tests' refusals, names the attempt, its run, the repetition and the
+      job, says the slug can no longer be pushed, tells the operator to fix
+      the task and start a new slug, and gives the right arm's reason.
 - [ ] `tasks/README.md` renders the new paragraph and exit-code entry.
 
 ---
@@ -419,8 +537,8 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 
 Judge every repetition as landed, landing, or not landed with a reason,
 and sum the arm's counts per repetition. Read an in-flight run's jobs when a
-history is built, never when polling. `_settle` takes its counts from the
-same judgement.
+history is built, never when polling or listing a fresh run. `_settle` takes
+its counts from the same judgement.
 
 ### Changes Required:
 
@@ -429,27 +547,37 @@ same judgement.
 **Files**: `tasks/ci_experiment/runs.py`, `tasks/ci_experiment/schedule.py`
 **Changes**:
 
-- `RunTracker.run_for(branch)` lists the jobs of an in-flight run as well
-  (its `AttemptRun.jobs` holds them; `state` stays `IN_FLIGHT`).
-- New `RunTracker.run_listed_for(branch)`: the same listing, but an
-  in-flight run carries `jobs=None` and costs no jobs request. A completed
-  run is classified exactly as by `run_for`.
-- `run_status` is unchanged: an in-flight run costs one request and carries
-  `jobs=None`.
+- `_latest_listed_run(branch)` lists the branch's latest run;
+  `_classified` never reads an in-flight run's jobs; a named step,
+  `_with_in_flight_jobs(run)`, reads them. `run_for` is
+  `_with_in_flight_jobs(_classified(_latest_listed_run(branch)))`;
+  `run_listed_for(branch)` and `run_status` skip that last step, so no flag
+  is passed through `_classified`.
+- An in-flight run read by `run_for` keeps `state = IN_FLIGHT` whatever its
+  listed gate concluded.
 - `RunTracking` gains `run_listed_for`; `RunWaiter.wait_until_listed` and
   `_current_run` call it instead of `run_for`.
 - `ScriptedTracker` (`tests/unit/tasks/ci_experiment/test_schedule.py:163`)
-  gains `run_listed_for`, delegating to its `run_for`.
+  gains `run_listed_for`, delegating to its scripted runs, and its `run_for`
+  raises, so a waiter that reads a history-style run fails its tests.
 
-**Tests** (`test_runs.py`), red first:
+**Tests** (`test_runs.py`, `test_schedule.py`), red first:
 
-- An in-flight run read by `run_for` carries its listed jobs: two calls.
+- An in-flight run read by `run_for` carries its listed jobs: two calls;
+  parametrised over a listed gate concluded `success` and `failure`, its
+  state stays `IN_FLIGHT`.
+- An in-flight run whose jobs listing has 100 jobs on page 1 and one on
+  page 2, read by `run_for`, makes three calls and carries the page-2 job.
 - An in-flight run read by `run_listed_for`, or by `run_status`, makes
   exactly one call and carries `jobs is None`.
+- A completed `failure` run read by `run_listed_for` has the same state and
+  jobs as by `run_for`, in two calls.
+- The waiter's listing and polling tests pass with `ScriptedTracker.run_for`
+  raising.
 - **Deliberate change**: the `queued` and `in_progress` rows of
   `test_a_run_needing_no_jobs_listing_is_classified_from_the_run_alone`
   (`test_runs.py:228-247`) encode "an in-flight run needs no jobs listing";
-  they move to the two tests above. The completed rows stay.
+  they move to the tests above. The completed rows stay.
 
 #### 2. Judge each repetition
 
@@ -457,30 +585,37 @@ same judgement.
 **Changes**:
 
 - `RepetitionStanding` gains `LANDED = "landed"`, `LANDING = "landing"`,
-  `CANCELLED = "cancelled"`, `SKIPPED = "skipped"`, `MISSING = "missing"`,
-  with `counts` (`LANDED` or `LANDING`) and `settled` (`LANDED`).
+  `CANCELLED = "cancelled"`, `SKIPPED = "skipped"`, `MISSING = "missing"`
+  and `ATTEMPT_NOT_LANDED = "attempt not landed"`, with `counts` (`LANDED`
+  or `LANDING`), `settled` (`LANDED`) and `reasoned` (`CANCELLED`,
+  `FAILED`, `SKIPPED`, `MISSING`). A `RepetitionOutcome` names its job and
+  conclusion only when it is reasoned.
 - Extract `run_standing(run: AttemptRun) -> AttemptStanding` from
   `standing_of` (which keeps its signature and delegates for a listed run).
-- `AttemptRepetitions.judged(branch, plan, run, standing)` judges each
-  repetition number *n* of the plan:
-  - `standing` is `NOT_LANDED`: only a failed job yields an outcome
-    (`FAILED`); no repetition counts.
-  - `run is None` (pending) or `run.jobs is None`: every repetition is
-    `LANDED` when `standing` is `LANDED` (a `success` run), else `LANDING`.
-  - Otherwise, over the jobs for *n* on each OS in plan order: any in
-    `FAILED_CONCLUSIONS` → `FAILED`; else any not `completed`, or absent
-    from an in-flight run → `LANDING`; else all `success` → `LANDED`; else
-    the first OS whose job did not succeed decides: `skipped` → `SKIPPED`,
-    absent from a completed run → `MISSING`, any other conclusion →
-    `CANCELLED`. The outcome names the deciding job (its expected name when
-    absent; the first OS's job when all succeeded or all pending).
-- `AttemptRepetitions.landed`, `settled` (counts) and `not_landed` (the
-  outcomes with a reason: `CANCELLED`, `FAILED`, `SKIPPED`, `MISSING`).
-- `ArmAttempt.repetitions` passes its standing.
-  `ArmHistory.landed_repetitions` and `settled_repetitions` sum
+- `RepetitionJobs` gains `run_in_flight`, and the queries `pending` (in an
+  in-flight run, a job absent or not `completed`), `all_succeeded` and
+  `first_unsuccessful` (the first, in plan order, absent or not `success`),
+  and `judged(repetition) -> RepetitionOutcome`, which reads as decision 2
+  in order: `failed_job` → `FAILED`; else `pending` → `LANDING`; else
+  `all_succeeded` → `LANDED`; else `first_unsuccessful` decides: `skipped`
+  → `SKIPPED`, absent → `MISSING`, any other conclusion, or a status other
+  than `completed` (decision 11) → `CANCELLED` with its raw conclusion or
+  status.
+- `AttemptRepetitions` now yields one outcome per repetition number:
+  - `judged(branch, plan, run)` takes the standing from `run_standing(run)`.
+    `NOT_LANDED`: each repetition is `FAILED` when its `failed_job` is set,
+    else `ATTEMPT_NOT_LANDED`. A run with `jobs is None`: every repetition
+    is `LANDED` when the standing is `LANDED` (a `success` run); for an
+    in-flight run it raises `InFlightJobsNotReadError`, so a history can only
+    be built from `run_for`. Otherwise each repetition's `RepetitionJobs`
+    judges it.
+  - `unlisted(branch, plan, pending=True)` is `LANDING` for every
+    repetition, `pending=False` is `ATTEMPT_NOT_LANDED`.
+- `AttemptRepetitions.landed`, `settled`, `pending` (counts) and
+  `not_landed` (every reasoned outcome, `FAILED` included, in repetition
+  order).
+- `ArmHistory.landed_repetitions` and `settled_repetitions` sum
   `attempt.repetitions.landed` / `.settled`.
-- `ArmHistory.settled_repetitions_besides(branches: Collection[ExperimentBranch])`:
-  `settled_repetitions` leaving out the given attempts.
 
 **Tests** (`test_history.py`), red first, the first direct `ArmHistory` tests:
 
@@ -499,33 +634,45 @@ same judgement.
 - Criterion 13: in-flight run, gate passed, jobs listing lacks rep 2: rep 2
   counts landed, not settled.
 - Criterion 14: in-flight run, rep 1 `queued`, rep 2 `in_progress`, rep 3
-  `cancelled`: landed 2, settled 0.
+  `cancelled`, rep 4 `success`: landed 3, settled 1.
+- Decision 7: in-flight run, rep 1 `failure`, rep 2 `queued`: rep 1 is
+  `FAILED` (failure wins over the run being in flight).
 - Criterion 15: no run, pushed under 5 minutes ago: landed = carried,
   settled 0 (passes before and after).
 - Criterion 16: completed `success` run, `jobs is None`: landed and settled
   = carried.
+- An in-flight run with `jobs is None` raises `InFlightJobsNotReadError`.
 - `skipped` and a missing job in a completed run: not landed, reasons
   `skipped` and `missing`.
-- A rejected attempt with a `success` repetition job lands nothing.
+- Decision 6, parametrised over `neutral`, `stale` and `action_required`:
+  landed 0, reason `cancelled`, the raw conclusion kept, no failed
+  repetition.
+- Decision 11: a `queued` job in a completed run: landed 0, reason
+  `cancelled`, status `queued` kept.
+- A rejected attempt with a `success` repetition job lands nothing; its
+  outcomes are `ATTEMPT_NOT_LANDED`.
 - Two-OS plan: both `success` → landed and settled; macOS `success`,
   Ubuntu `queued` → landed, not settled; macOS `cancelled`, Ubuntu
   `success` → not landed with reason `cancelled` naming the macOS job;
   Ubuntu job absent from a completed run → `missing`.
-- `settled_repetitions_besides` leaves out an in-flight attempt's settled
-  repetitions.
+- Plan order: a plan listing `ubuntu-latest` before `macos-latest`, Ubuntu
+  `skipped` and macOS `cancelled`: reason `skipped`, naming the Ubuntu job.
 
 #### 3. The push counts from the same judgement
 
 **File**: `tasks/ci_experiment/push.py`
 **Changes**:
 
-- `_push_step` builds `AwaitingRuns` with
-  `histories[arm].settled_repetitions_besides(awaited branches)`.
-- `_settle` adds `judged.landed` of each awaited run, where
-  `judged = AttemptRepetitions.judged(awaited.branch, awaited.plan, run,
-  run_standing(run))`, computed once and reused by the Phase 1 failure
-  check; the `AttemptRunState.GATE_PASSED` sum is removed. The progress line
-  format is unchanged in this phase.
+- `AwaitingRuns` and `PushedAlternating` rename `landed` to
+  `settled_besides_awaited`, built by one function,
+  `_settled_besides(histories, awaited)`, which sums each arm's settled
+  repetitions over the attempts not awaited. `_push_step` and
+  `_pushed_alternating` both call it (for the alternating step the awaited
+  attempt is not yet in the history, so it leaves out nothing).
+- `_settle` works its counts out by substitution: `settled_besides_awaited`
+  plus each awaited run's `judged.settled`, with `judged` computed once and
+  reused by the Phase 1 failure check; the `AttemptRunState.GATE_PASSED` sum
+  is removed. The progress line format is unchanged in this phase.
 
 #### 4. Push and `runs` tests (red first)
 
@@ -540,10 +687,19 @@ same judgement.
   and `skipped` repetitions not landed → a `WouldPush` with the top-up.
 - Two-OS: an attempt on two OSes whose macOS rep 1 was `cancelled` and
   Ubuntu rep 1 succeeded is topped up with rep 2 on a dry run.
+- Decision 7: a macOS attempt in flight (status `in_progress`) seeded with
+  rep 1 `failure` and rep 2 `in_progress`: a dry run and a real push both
+  exit 1, push nothing, and name the branch, its run id, repetition 1, the
+  job and `gh run cancel`.
 - Counted once while awaited: a macOS attempt in flight carrying reps 1–2,
   with rep 1's job already `success` and rep 2 `in_progress`, scripted to
   complete with both `success`; after the push waits on it, its progress
   line reports `baseline 2`, not 3.
+- Decision 12: `_at_peak(world)`, `world.default_script =
+  RunScript(conclusion="failure", other_repetitions="cancelled")`, requests
+  seeded close to the limit with `_seed_requests`; `_macos_request()` pushes
+  at least two attempts, each progress line names a `cancelled` repetition,
+  and the push ends with exit 75 naming the request limit.
 - Criterion 18 (totals): the 13 attempts of the work item's Context table,
   seeded on `macos-latest` with slug `e1-release-guard-macos`, each one
   repetition numbered as its attempt; gate-failed runs seeded with the
@@ -574,19 +730,26 @@ same judgement.
 **Changes**:
 
 - README `--repetitions` (`:1580-1587`): a landed repetition is one whose
-  every job (one per OS) concluded `success`, or which is pending: its
-  attempt was pushed under 5 minutes ago and has no run listed yet, or one
-  of its jobs is queued or in progress, or its run is in flight and the job
-  is not yet listed. A repetition whose jobs were cancelled, skipped or
+  attempt's run was not rejected by its gate, cancelled or failed to start,
+  and whose every job (one per OS) concluded `success`, or which is
+  pending: its attempt was pushed under 5 minutes ago and has no run listed
+  yet, or its run is in flight and one of its jobs is queued, in progress
+  or not yet listed. A repetition whose jobs were cancelled, skipped or
   missing from a completed run is owed again; a failed one refuses.
-- README **API requests** (`:1694-1700`): building an arm's history, for a
-  push or `ci-experiment:runs`, costs one request per attempt, one more per
-  100 jobs of each run that is in flight or did not succeed, and one more
-  for each rejected attempt's gate reasons; polling a run costs one request.
+- README **Failed repetitions**: "any completed run" becomes "any run,
+  in flight or completed, cancelled runs included"; a refusal for a run
+  still in flight says `gh run cancel <id>` stops it.
+- README **API requests** (`:1694-1700`): a push's history costs one
+  request per attempt, and one per page of up to 100 jobs for each run in
+  flight or completed with a conclusion other than `success` or
+  `startup_failure` (pages are read until one holds fewer than 100, so a
+  run of exactly 100 jobs costs two); `ci-experiment:runs` costs the same
+  plus one for each rejected attempt's gate reasons; polling a run, and
+  listing a freshly pushed run, cost one request each.
 - `runs` docstring (`commands.py:339-346`): "Networked: reads GitHub with
-  the gh login: one request per attempt, one more for the jobs of each run
-  in flight or not succeeded, and one for each rejected attempt's gate
-  reasons."
+  the gh login: one request per attempt, one per page of up to 100 jobs of
+  each run in flight or completed other than success or startup_failure,
+  and one for each rejected attempt's gate reasons."
 
 ### Success Criteria:
 
@@ -613,8 +776,8 @@ same judgement.
       2026-12-23, unless more have run since). This reads GitHub with GET
       requests only and fetches the experiment bookmarks into the local jj
       repository.
-- [ ] The README's `--repetitions` and API-request paragraphs read
-      correctly against the code.
+- [ ] The README's `--repetitions`, Failed repetitions and API-request
+      paragraphs read correctly against the code.
 
 ---
 
@@ -632,18 +795,24 @@ one did not. Then the live experiment is checked.
 
 **File**: `tasks/ci_experiment/history.py`
 **Changes**: `RepetitionOutcome.described` gives
-`rep <n> <reason> (<job>)`, and `AttemptRepetitions.not_landed_described`
-gives `not landed: ` followed by each, comma-separated, or `None` when every
-repetition landed or is landing.
+`rep <n> <reason> (<job>)`, with the raw conclusion or status in brackets
+after the reason when it is not the reason itself
+(`rep 2 cancelled [action_required] (<job>)`), and
+`AttemptRepetitions.not_landed_described` gives `not landed: ` followed by
+each reasoned outcome, comma-separated, or `None` when there is none.
 
 #### 2. `ci-experiment:runs`
 
 **File**: `tasks/ci_experiment/commands.py`
 **Changes**: `runs_with` builds the `ArmHistory` before the attempt lines and
-reads each `ArmAttempt`; an attempt with any repetition not landed gets
-`; <landed> of <carried> repetitions landed; not landed: ...` appended to
-its unchanged line. An attempt whose repetitions all landed (or are
-landing) keeps PP-1052's line exactly. It never refuses.
+reads each `ArmAttempt`; an attempt with a reasoned outcome gets
+`; <landed> of <carried> repetitions landed` appended to its unchanged
+line, then `(<pending> pending)` when any of the landed are still pending,
+then `; not landed: ...`. An attempt with no reasoned outcome (all landed
+or landing, or not landed with its attempt) keeps PP-1052's line exactly.
+When any outcome is `FAILED`, the output ends, after the totals, with
+`ci-experiment:push refuses this slug: a repetition failed`. It never
+refuses.
 
 #### 3. The push's progress line
 
@@ -663,11 +832,17 @@ gate outcome stays in `<state>` (`gate passed`, `rejected by its gate`,
   `aa-check-cli / baseline / ubuntu-latest / rep 1`; the total is
   `baseline: 0 landed repetitions`.
 - Criterion 2 (runs part): as 1 with a runner name on the job: same tokens.
-- Criterion 10: the criterion-6 history: `runs_with` returns (exit 0) and
-  the attempt line names `rep 3`, `failed` and its job.
+- Criterion 10: the criterion-6 history: `runs_with` returns (exit 0), the
+  attempt line names `rep 3`, `failed` and its job, and the output ends with
+  the line naming `refuses`.
 - Criterion 12: a `skipped` repetition job, and a completed run missing
   repetition 2's job: the line names `skipped` and `missing` with the
   repetition numbers.
+- Pending detail: an in-flight attempt, reps 1–4, rep 1 `success`, rep 2
+  `queued`, rep 3 `in_progress`, rep 4 `cancelled`: the line contains
+  `3 of 4`, `2 pending` and `rep 4 cancelled`.
+- Decision 6: an `action_required` repetition job: the line contains
+  `cancelled` and `action_required`.
 - Criterion 17: `_at_peak`, `_macos_request(repetitions=1)`, baseline/1
   scripted `RunScript(conclusion="failure", repetitions={1: "cancelled"})`:
   the progress line for baseline/1 contains `gate passed`, `baseline 0`,
@@ -688,11 +863,16 @@ gate outcome stays in `<state>` (`gate passed`, `rejected by its gate`,
 #### 5. README
 
 **File**: `tasks/README.md`
-**Changes**: `ci-experiment:runs` (`:1588-1590`): for an attempt with a
-repetition that did not land, the line adds how many landed and each that
-did not, with its reason (`cancelled`, `failed`, `skipped`, `missing`) and
-job; each arm's total is its landed repetitions. In the macOS alternation
-paragraph, each line after a run names the repetitions that did not land.
+**Changes**: `ci-experiment:runs` (`:1588-1590`): for an attempt whose run
+passed its gate or is in flight and has a repetition that did not land, the
+line adds how many landed (and how many of those are still pending) and
+each that did not, with its reason (`cancelled`, `failed`, `skipped`,
+`missing`) and job; a rejected, cancelled or failed-to-start attempt lands
+none of its repetitions, as its run status says, and its line names only a
+repetition that failed. When a repetition failed, the output ends by saying
+the push refuses the slug. Each arm's total is its landed repetitions. In
+the macOS alternation paragraph, each line after a run names the
+repetitions that did not land.
 
 ### Success Criteria:
 
@@ -731,15 +911,21 @@ nothing. No experiment push is made.
 
 ### Unit Tests:
 
-- `test_runs.py`: job reading (all pages, in-flight via `run_for` only),
-  request counts per read.
-- `test_history.py`: every repetition standing, single- and two-OS, landed
-  and settled sums, failed repetitions, `settled_repetitions_besides`.
-- `test_push.py`: refusals (recorded, dry run, waited-on, cancelled run,
-  other arm, two-OS), top-ups after cancelled or skipped repetitions, the
-  alternating progress line and the counted-once case.
-- `test_commands.py`: `runs` lines and totals, the Context-table fixture,
-  the request cost, the exit-code guard.
+- `test_repetition_job.py`: the job-name contract.
+- `test_runs.py`: job reading (all pages, completed and in-flight via
+  `run_for` only), request counts per read, `run_listed_for` matching
+  `run_for` for completed runs, in-flight state kept whatever the gate.
+- `test_history.py`: every repetition standing, single- and two-OS, plan
+  order, other conclusions and statuses, landed and settled sums, failed
+  repetitions (several, in-flight, cancelled runs), runs with no jobs read.
+- `test_schedule.py`: the waiter never calls `run_for`.
+- `test_push.py`: refusals (recorded, dry run, waited-on, cancelled run
+  waited on, in flight, other arm, several, two-OS), top-ups after cancelled
+  or skipped repetitions, the alternating progress line, the counted-once
+  case, and the end of an alternation under a steady shortage.
+- `test_commands.py`: `runs` lines and totals, pending and raw-conclusion
+  detail, the refusal note, the Context-table fixture, the request cost, the
+  exit-code guard.
 
 ### Integration Tests:
 
@@ -758,10 +944,16 @@ nothing. No experiment push is made.
 
 ## Performance Considerations
 
-- No extra request for a run under 100 jobs that is completed and did not
-  succeed: the listing already read for the gate is read in full.
-- One extra request per in-flight attempt when a history is built; none per
-  poll, and none when the waiter lists a freshly pushed run.
+- No extra request for a completed run under 100 jobs that did not
+  succeed: the listing already read for the gate is read in full. A run of
+  exactly 100 or 200 jobs costs one more, empty page.
+- One extra request per page of up to 100 jobs for each in-flight attempt
+  when a history is built; none per poll, and none when the waiter lists a
+  freshly pushed run.
+- Each attempt's repetitions are judged once, when the history is built,
+  and each expected job is found by one dictionary lookup.
+- Each push step of an alternation still re-reads every attempt's run (see
+  What We're NOT Doing).
 
 ## Migration Notes
 
