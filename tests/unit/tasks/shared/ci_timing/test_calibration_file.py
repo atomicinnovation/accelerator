@@ -36,6 +36,7 @@ from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
 
 UBUNTU = Stratum(os=OperatingSystem.UBUNTU, cpus=None)
 MACOS = Stratum(os=OperatingSystem.MACOS, cpus=3)
+MACOS_INTEL = Stratum(os=OperatingSystem.MACOS_INTEL, cpus=None)
 
 
 def _entry(
@@ -250,20 +251,24 @@ class TestEntryOf:
         assert entry.outcome is CalibrationOutcome.ONE_GROUP_OBSERVED
         assert [each.name for each in entry.classes] == ["one group"]
 
-    def test_one_group_observed_on_macos_yields_nothing(self):
+    @pytest.mark.parametrize(
+        ("stratum", "label"),
+        [(MACOS, "macos-latest"), (MACOS_INTEL, "macos-15-intel")],
+    )
+    def test_one_group_observed_on_macos_yields_nothing(self, stratum, label):
         jobs = [
             repetition_job(
                 number,
-                os=OperatingSystem.MACOS,
-                cpus=3,
-                labels=("macos-latest",),
+                os=stratum.os,
+                cpus=stratum.cpus,
+                labels=(label,),
             )
             for number in range(1, 21)
         ]
-        result = _result(jobs, MACOS)
+        result = _result(jobs, stratum)
         assert isinstance(result, OneGroupObserved)
 
-        assert entry_of(result, MACOS, SLUG) is None
+        assert entry_of(result, stratum, SLUG) is None
 
     def test_fails_yields_nothing(self):
         result = _result(draw({800.0: [1.0] * 10, 1000.0: [1.1] * 10}))
