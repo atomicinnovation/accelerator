@@ -1771,11 +1771,16 @@ pass: a run concludes `success` only when every repetition job did.
   named, then each arm's landed repetitions and how many are pending. For
   an attempt whose run passed its gate or is in flight and has a
   repetition that did not land, the line adds how many landed and how many
-  are pending, and each that did not land, with its reason (`cancelled`, `failed`, `skipped`,
-  `missing`) and job. A rejected, cancelled or failed-to-start attempt
-  lands none of its repetitions, as its run status says, and its line
-  names only a repetition that failed. When a repetition failed, the
-  output ends by saying the push refuses the slug.
+  are pending, and each that did not land, with its reason (`cancelled`,
+  `failed`, `skipped`, `missing`) and job. `cancelled` also covers any
+  other unsuccessful conclusion, such as `neutral` or `action_required`,
+  and a job a completed run left unfinished; when what GitHub showed
+  differs from the reason, it follows in brackets, as in
+  `rep 2 cancelled [action_required]`. A rejected, cancelled or
+  failed-to-start attempt lands none of its repetitions, as its run status
+  says, and its line names only a repetition that failed. When a
+  repetition failed, the output ends by saying the push refuses the slug,
+  and that the next step is to fix the task and start a new slug.
 - **`ci-experiment:quota`** deletes cache entries under the experiments'
   key prefix, `ci-experiment-`, least recently used first (the oldest
   created among ties), until they total at most 20 × 10^9 bytes. It prints
@@ -1917,7 +1922,13 @@ once it has completed with a conclusion other than `success` or
 cancelled runs included, makes every `ci-experiment:push`, dry runs
 included, refuse with exit 1, naming the attempt, its run, the repetition
 and the job; for a run still in flight it adds that `gh run cancel <id>`
-stops it. The slug
+stops it. A push already waiting on a run reads no jobs while the run is
+in flight, so it sees a failure in the middle of a run only once the run
+completes; a new push, or `ci-experiment:runs`, reads the jobs of a run in
+flight and sees it sooner. An attempt pushed by an older harness may still
+let its repetition jobs continue on error: its run can then conclude
+`success` with a repetition failed, and since the jobs of a successful run
+are not read, that failure goes unseen. The slug
 can no longer be pushed, because the failed job stays in its history: fix
 the task, then start a new slug; the refusal ends with the first-push
 command for one. That command keeps the recorded base and puts

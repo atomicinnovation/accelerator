@@ -858,7 +858,11 @@ def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug(
     (failed,) = [line for line in lines if line.startswith(second.name)]
     assert "rep 3 failed" in failed
     assert "aa-check-cli / candidate / ubuntu-latest / rep 3" in failed
-    assert "refuses" in lines[-1]
+    assert lines[-1] == (
+        "ci-experiment:push refuses this slug: a repetition failed; fix the "
+        "task, then start a new slug with the command the push's refusal "
+        "ends with"
+    )
 
 
 def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole(

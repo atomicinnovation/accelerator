@@ -422,7 +422,9 @@ def runs_with(
 
 
 PUSH_REFUSES_A_FAILED_SLUG = (
-    "ci-experiment:push refuses this slug: a repetition failed"
+    "ci-experiment:push refuses this slug: a repetition failed; fix the "
+    "task, then start a new slug with the command the push's refusal ends "
+    "with"
 )
 
 
