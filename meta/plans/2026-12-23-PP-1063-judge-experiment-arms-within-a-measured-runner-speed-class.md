@@ -1511,13 +1511,13 @@ Preconditions:
       spans that do not meet, "one group observed" has exactly one class
       named `one group`, and an ubuntu entry exists (decision 33):
       `mise run test:unit:tasks --filter "calibration_file or committed_calibration"`
-- [ ] The ledger template test passes with the new entry:
+- [x] The ledger template test passes with the new entry:
       `mise run test:unit:tasks --filter experiment_ledger`
 - [ ] Full suite passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] The ledger entry carries, for every repetition: its run ID, its probe
+- [x] The ledger entry carries, for every repetition: its run ID, its probe
       figures with their lowest and highest, its release-guard figure,
       whether it was warm, and its group. It also carries each part's guard
       band, the outcome, and (on "holds") the classifying part and why.
@@ -1527,6 +1527,29 @@ Preconditions:
       the guard band. On "one group observed", the file has one class.
 - [ ] The macOS check is recorded as passed, or as pending with its
       follow-up item.
+
+#### Implementation notes:
+
+- The first experiment, `speed-calibration-ubuntu-1`, ran on 2026-12-23
+  (UTC): 10 warm repetitions per arm of `test-integration` on
+  `ubuntu-latest`, base and candidate `1258340c` (D37), runs 51436053438
+  and 51436053999, every repetition succeeded and every probe line carried
+  the pinned checksum.
+- Its result is **fails**. The release guard split the 20 repetitions into
+  two groups (12 from 734.93 to 950.09 s, 8 from 1100.7 to 1206.81 s). The
+  all-core figures order them as the release guard does and do not
+  interleave (0.5664 to 0.9715 s, then 1.0205 to 1.4125 s), but their gap,
+  0.049 s, is 0.17 guard bands against a guard band of 0.2905 s, short by
+  0.532 s of twice it. The ledger records it under "Runner speed
+  calibrations"; nothing was written to the calibration file.
+- The probe step took 7 to 14 s; 8 of the 20 steps exceeded the 10 s the
+  plan budgets, all in the slower group or near it.
+- Work stopped at the fails result, by the coordinator's instruction to
+  report rather than adapt the design: the first-experiment fails path
+  (single-core and memory parts, a re-pinned checksum, the second
+  experiment) is not started, and the macOS live check is deferred with
+  it. The automated test over the committed file applies only on "holds"
+  or "one group observed", so it was written red and then removed.
 
 ---
 
@@ -2997,3 +3020,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none; `warm` remains a property for every reader of it.
 - **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def _coldness(cache: Reading[RustCache]) -> Coldness | None:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_a_cache_reading_with_no_restore_is_cold`
+
+### D37: The ubuntu calibration's arms sit on the merge of PR #332, not on `main@origin`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - push both arms from `main@origin`, then the `[skip ci]` version bump
+    after the merge
+- **Why**: the merge of PR #332 (`1258340c`) is the commit `main`'s run
+  51356904161 measured and restored its Rust cache entries on; the version
+  bump after it changed `cli/Cargo.lock` and ran no CI, so no `main` run
+  has vouched for its caches. The harness admits any base on `main@origin`.
+- **Cost**: none; the bump changes no probe, task or test.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### speed-calibration-ubuntu-1:`
+- **Pinned by**: none; a live experiment's base is recorded in its ledger
+  entry
