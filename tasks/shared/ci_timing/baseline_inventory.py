@@ -12,7 +12,6 @@ from typing import Annotated, ClassVar, Final, Literal, Self, override
 from pydantic import (
     BaseModel,
     Field,
-    PrivateAttr,
     StringConstraints,
     ValidationError,
     model_validator,
@@ -669,15 +668,12 @@ class BaselineInventory(RecordModel):
     pipelines: tuple[PipelineInventory, ...]
     checks: tuple[BaselineCheck, ...]
 
-    _references: tuple[SourcedReference, ...] = PrivateAttr()
-
     @model_validator(mode="after")
     def holds_its_invariants(self) -> Self:
         _refuse_repeated_lanes(self)
         _refuse_tests_off_their_lanes(self)
         _refuse_repeated_oses(self)
         _refuse_malformed_oses(self)
-        self._references = _derived_references(self)  # pyrefly: ignore[read-only]
         _refuse_unknown_runs(self)
         _refuse_split_tests(self)
         _refuse_miscounted_lanes(self)
@@ -686,7 +682,7 @@ class BaselineInventory(RecordModel):
         return self
 
     def references(self) -> tuple[SourcedReference, ...]:
-        return self._references
+        return _derived_references(self)
 
     def tests_of(self, lane: LaneKey) -> tuple[BaselineTest, ...]:
         return tuple(

@@ -1792,10 +1792,25 @@ class TestReadingTheInventory:
             _sourced(TASKS, a.test, MACOS, OLDER_MAIN_RUN),
         )
 
-    def test_the_references_are_derived_once(self):
+    def test_a_copy_with_other_lanes_derives_its_references_from_them(self):
+        example = example_inventory()
+        lanes = _replaced(
+            example.lanes,
+            2,
+            example.lanes[2].model_copy(update={"source": OLDER_MAIN_RUN}),
+        )
+        a = example.tests[1]
+
+        references = example.model_copy(update={"lanes": lanes}).references()
+
+        assert references[2] == _sourced(TASKS, a.test, MACOS, OLDER_MAIN_RUN)
+
+    def test_a_copy_with_other_tests_derives_its_references_from_them(self):
         example = example_inventory()
 
-        assert example.references() is example.references()
+        copied = example.model_copy(update={"tests": example.tests[:1]})
+
+        assert len(copied.references()) == 1
 
     def test_a_lanes_tests_are_those_with_its_leaf_on_its_os(self):
         example = example_inventory()
