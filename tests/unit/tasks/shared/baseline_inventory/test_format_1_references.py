@@ -1,8 +1,6 @@
 import tomllib
 from typing import Final
 
-import pytest
-
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     read_inventory,
@@ -32,10 +30,6 @@ def test_the_fixtures_references_are_its_format_1_references():
     )
 
 
-@pytest.mark.skipif(
-    not COMMITTED_INVENTORY.exists(),
-    reason="no baseline inventory is committed under meta/measurements/",
-)
 def test_the_committed_inventorys_references_are_its_format_1_references():
     pinned = tomllib.loads(FORMAT_1_PINS.read_text())["real"]
     references = read_inventory(COMMITTED_INVENTORY).references()

@@ -128,10 +128,6 @@ class TestAFullDocument:
 
         assert read_choices(path) == _parsed(choices_document())
 
-    @pytest.mark.skipif(
-        not COMMITTED_CHOICES.exists(),
-        reason="no recorded choices are committed under meta/measurements/",
-    )
     def test_the_committed_choices_are_readable(self):
         assert isinstance(read_choices(COMMITTED_CHOICES), RecordedChoices)
 

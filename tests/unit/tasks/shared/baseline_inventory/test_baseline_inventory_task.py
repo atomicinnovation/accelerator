@@ -362,19 +362,11 @@ class TestRegeneration:
             assembled.inventory
         )
 
-    @pytest.mark.skipif(
-        not COMMITTED_INVENTORY.exists(),
-        reason="no baseline inventory is committed under meta/measurements/",
-    )
     def test_the_committed_inventory_is_readable(self):
         assert isinstance(
             read_inventory(COMMITTED_INVENTORY), BaselineInventory
         )
 
-    @pytest.mark.skipif(
-        not COMMITTED_INVENTORY.exists(),
-        reason="no baseline inventory is committed under meta/measurements/",
-    )
     def test_the_committed_test_directory_holds_only_listed_files(self):
         document = InventoryDocument.model_validate_json(
             COMMITTED_INVENTORY.read_bytes()
