@@ -555,7 +555,7 @@ Each run was read with `gh api repos/atomicinnovation/accelerator/actions/runs/<
 - `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md` and
   `meta/measurements/PP-1014-experiment-ledger.md`: E1 and its ledger, where
   the over-count was found.
-- `meta/reviews/work/draft-aeztay-count-a-repetition-as-landed-only-when-its-job-ran-review-1.md`:
+- `meta/reviews/work/PP-1062-count-a-repetition-as-landed-only-when-its-job-ran-review-1.md`:
   the review of this work item.
 - No ADR covers the experiment harness.
 
