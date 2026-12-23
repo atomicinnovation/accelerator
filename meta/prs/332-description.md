@@ -14,7 +14,7 @@ pr_number: 332
 tags: ["build-system", "ci", "measurement", "experiments"]
 revision: "9f5837fd738762d2dc64432d8794010e3a3975e3"
 repository: "accelerator"
-last_updated: "2026-12-23T11:25:53+00:00"
+last_updated: "2026-12-23T14:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -60,7 +60,9 @@ classes from the saved records of an A/A experiment.
 
 - `JobRecord.runner_speed` reads the probe line. A line whose checksum
   differs from the pinned one, and a missing line, each read as not
-  reported, with a named reason.
+  reported, with a named reason. A probe that printed
+  `not measured (<why>)` reads as not reported because the probe did not
+  measure, and keeps the probe's why.
 - **The CI run record moves to version 2.** Saved version 1 `record.json`
   files are not upgraded: rebuild them from their copies with
   `measure:ci-run --offline`. The fixtures are rebuilt to match.
@@ -92,8 +94,8 @@ classes from the saved records of an A/A experiment.
   makes no requests and requires `--run`.
 - The domain (`tasks/shared/ci_timing/speed_calibration.py`):
   - It considers the first 40 repetitions that ran. A repetition is warm
-    only when its rust-cache reading is reported and every restore fully
-    matched.
+    only when its rust-cache reading is reported, holds a restore, and
+    every restore fully matched; a cold one says which of these it lacks.
   - It splits the warm repetitions into speed groups wherever the
     `test:integration:release-guard` time rises by more than 10%.
   - It picks the probe part that orders the groups the same way the
@@ -101,8 +103,10 @@ classes from the saved records of an A/A experiment.
     guard band.
 - There are five results: holds, one group observed, fails, too few warm
   yet (which prints the `ci-experiment:push` command that tops the
-  experiment up) and too cold. Every result exits 0, and a refusal exits
-  1.
+  experiment up) and too cold (which says to start a new A/A slug once
+  the caches are warm). Every result exits 0, and a refusal exits 1. A
+  stratum with no repetition to consider is refused, since no push could
+  help it.
 - `--write` records a holds result, or a one-group-observed result outside
   macOS, in `tasks/shared/ci_timing/runner_speed_calibration.toml`
   (`calibration_file.py`). A write replaces only that stratum's table. This
@@ -118,12 +122,44 @@ classes from the saved records of an A/A experiment.
 
 ### Meta
 
-- The PP-1063 research, plan (with its decision log, D1 to D32) and plan
+- The PP-1063 research, plan (with its decision log, D1 to D36) and plan
   reviews.
+- The first review of this PR (`meta/reviews/prs/332-review-1.md`), and a
+  draft follow-up work item for the structural findings it deferred.
+- PP-1063 is marked in progress.
 - PP-1063 now blocks the other CI improvement items. PP-1017 stays
   judgeable by the epic's pooled rule.
 - Records of the PP-1062, PP-1063, PP-1027 and PP-1049 pushes to Linear,
   and of PP-1064's promotion to Linear.
+
+## Response to the first review
+
+Every inline comment was fixed:
+
+- A probe that printed `not measured (<why>)` now reads as its own
+  not-reported reason, `PROBE_DID_NOT_MEASURE`, carrying the why (D33).
+- A stratum with no repetition to consider is refused with
+  `NoRepetitionInTheStratumError`, not reported as too few warm yet (D34).
+- The single-label-set refusal and the multi-part classifying rationale
+  are tested. Pinning the rationale exposed two wording faults, now fixed.
+- The live harness wiring moved to `tasks/ci_experiment/live_harness.py`,
+  and `--offline` builds only the local attempt history, so
+  `AttemptBranches` no longer carries `local_history` (D35).
+- The README synopsis, help text and list of refusals match the task.
+- A macOS one-group result says why nothing would be written.
+- A cold repetition names why it is cold, too cold names a next step, and
+  a cache reading with no restore counts as cold (D36).
+
+Of the lower-priority findings, these were fixed: the duplicated stratum
+text, the outcome names spelled out again, the all-core part written in
+two places, the duplicated probe-step test, the double walk of a job's
+setups, the macos-intel no-entry test, the offline too-few-warm-yet
+README bullet and the probe check's pass criterion in the ledger. The
+structural ones (the value types' module, the probe-free subtraction in
+two places, the `str()` arm bridge in `tasks/measure.py`,
+`RunnerSpeedNotProbedError` naming its arm and revision, and the
+repetition types' repeated fields) are captured as one low-priority
+follow-up work item under PP-1014.
 
 ## Context
 
