@@ -401,7 +401,7 @@ def parse_choices(text: str, *, source: Path) -> RecordedChoices:
         problems = "\n".join(_problem(each) for each in error.errors())
         raise UnreadableRecordedChoicesError(
             f"{source} is not readable recorded choices:\n{problems}\n"
-            f"; {_REMEDY}"
+            f"{_REMEDY}"
         ) from error
 
 

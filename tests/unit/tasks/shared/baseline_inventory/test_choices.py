@@ -215,7 +215,14 @@ class TestAnUnreadableDocument:
         message = _unreadable(format_version=1)
 
         assert message.startswith(str(SOURCE))
-        assert "; correct the recorded choices" in message
+        assert "correct the recorded choices" in message
+
+    def test_the_remedy_follows_the_problems_on_a_line_of_its_own(self):
+        message = _unreadable(format_version=1)
+
+        assert message.splitlines()[-1].startswith(
+            "correct the recorded choices"
+        )
 
     def test_a_missing_file_is_refused_naming_it(self, tmp_path):
         path = tmp_path / CHOICES_FILE_NAME
