@@ -5,7 +5,7 @@ title: "Count a Repetition as Landed Only When Its Job Ran Implementation Plan"
 date: "2026-12-23T01:26:10+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1062"
 parent: "work-item:PP-1062"
 derived_from: ["codebase-research:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran"]
