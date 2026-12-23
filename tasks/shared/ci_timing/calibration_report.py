@@ -7,6 +7,7 @@ from typing import Protocol
 
 from tasks.shared.ci_timing.calibration_file import (
     CalibrationEntry,
+    CalibrationOutcome,
     ReplacedEntry,
     decimal_text,
 )
@@ -42,11 +43,11 @@ class RunRead:
 def result_name(result: CalibrationResult) -> str:
     match result:
         case Holds():
-            return "holds"
+            return CalibrationOutcome.HOLDS
         case OneGroupObserved():
-            return "one group observed"
+            return CalibrationOutcome.ONE_GROUP_OBSERVED
         case Fails():
-            return "fails"
+            return CalibrationOutcome.FAILS
         case TooFewWarmYet():
             return "too few warm yet"
         case TooCold():

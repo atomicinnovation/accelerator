@@ -46,6 +46,7 @@ MINIMUM_WARM_REPETITIONS: Final = 20
 SPEED_GROUP_GAP: Final = Fraction(1, 10)
 SEPARATION_IN_GUARD_BANDS: Final = 2
 _MACOS = frozenset({OperatingSystem.MACOS, OperatingSystem.MACOS_INTEL})
+ONE_GROUP_CLASSIFYING_PART: Final = ProbePart.ALL_CORE
 
 
 @unique
@@ -461,7 +462,7 @@ class OneGroupObserved:
 
     @property
     def classifying_part(self) -> ProbePart:
-        return ProbePart.ALL_CORE
+        return ONE_GROUP_CLASSIFYING_PART
 
     @property
     def why(self) -> str:
@@ -564,11 +565,11 @@ def _judged(
     warm = selection.warm
     groups = speed_groups(warm)
     if len(groups) == 1:
-        band = guard_band(ProbePart.ALL_CORE, warm)
+        band = guard_band(ONE_GROUP_CLASSIFYING_PART, warm)
         return OneGroupObserved(
             selection=selection,
             guard_band=band,
-            classes=_classes(groups, ProbePart.ALL_CORE, band),
+            classes=_classes(groups, ONE_GROUP_CLASSIFYING_PART, band),
         )
     separations = tuple(
         part_separation(part, groups, warm) for part in _parts(warm)
