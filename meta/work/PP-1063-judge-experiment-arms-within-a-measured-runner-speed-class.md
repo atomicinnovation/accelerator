@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1062"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1034", "work-item:PP-1046", "work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1050", "work-item:PP-1052", "work-item:PP-1017"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-23T02:11:02+00:00"
+last_updated: "2026-12-23T02:27:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -117,12 +117,19 @@ judges, as distinct from a probe figure.
 ### 1. The runner-speed probe
 
 - Every repetition job of an experiment workflow, and every `main.yml`
-  job that runs the CPU-count step (every `main.yml` job since PP-1045;
-  "measured `main.yml` jobs" below), runs the probe as its own step,
+  job that runs `mise run host:cpu-counts` (18 jobs today; "measured
+  `main.yml` jobs" below), runs the probe as its own step,
   straight after the CPU-count step and before any other `mise run`
   task. The generator refuses a job under test without it, as it does
   for the CPU-count step, and a workflow invariant pins this for every
   workflow with a `ci-experiment/**` push trigger and for `main.yml`.
+  The three jobs that report their CPU count in the shell form, without
+  mise (`ci-passed`, `approve-release`, `deploy-docs`), run no probe.
+- The probe never fails its step, and so never fails a `main.yml` job, on
+  a healthy runner: a probe that cannot measure prints a line that is not
+  the contract line and exits 0, the job's speed is recorded as not
+  reported, the run's qualification under PP-1050 is unaffected, and
+  comparisons leave the job out as speed not reported.
 - The probe is deterministic: it does the same fixed work on every run,
   with no input from the repository's sources, the cache or the network,
   so its time depends only on the runner. Each of its parts repeats its
@@ -160,12 +167,17 @@ judges, as distinct from a probe figure.
   lowest and highest of its repeats, as reported or not reported, with
   the reason, as it does the CPU count. A calibration's guard band can
   therefore be computed from saved records alone.
-- The record's schema version rises. Records saved before the probe stay
-  readable, and their jobs read as speed not reported.
+- The record's schema version rises. Records are always rebuilt from
+  saved run copies, so a copy saved before the probe rebuilds at the new
+  version with every job's speed not reported; a saved `record.json` is
+  not upgraded.
 - The probe never counts as work under test, in experiment and measured
   `main.yml` jobs alike: it gives no task figure, and its step's duration
   is taken out of the job's execution time and out of any critical path
-  the job lies on, in both arms.
+  the job lies on, in both arms. A job's execution time keeps today's
+  span, from the job's start to its completion as GitHub's API reports
+  them, less the probe step's duration; a critical path's job execution
+  is taken the same way.
 
 ### 3. Speed classes and their calibration
 
@@ -204,7 +216,9 @@ judges, as distinct from a probe figure.
 - The ubuntu stratum is calibrated in this item from a calibration
   experiment that runs the probe and `test:integration:release-guard`
   with the workload that ships, until at least 20 warm repetitions have
-  landed.
+  landed. A calibration experiment is an A/A experiment on the existing
+  harness: both arms are pushed from the same commit, and their
+  repetitions are pooled.
 - A repetition is **warm** when every Rust cache restore its job makes
   matches its key in full, as the record reports it, and **cold**
   otherwise. A cold release-guard figure measures the cache miss as well
@@ -308,7 +322,10 @@ judges, as distinct from a probe figure.
   - **within noise** otherwise, including when one judged class accepts
     and another is within noise
 - The test-count guard and the failed-task guard read every run of the
-  stratum, whatever its class, since neither depends on runner speed.
+  stratum, whatever its class, since neither depends on runner speed. A
+  run whose jobs are left out for speed (not reported, unclassified or
+  uncalibrated) still counts toward both, and no speed reason removes a
+  lane from the test-count guard.
 - A regression is judged within the class, as today's rule judges it
   within the stratum: for a job, the candidate's median above the
   baseline's maximum in the class; for a per-task timing or a
@@ -412,12 +429,16 @@ are the epic's; the third is how this item applies its post-merge rule:
       each part's figure, lowest and highest are recorded as reported;
       given one whose checksum differs from the pinned value, then the
       job's speed is recorded as not reported, with that reason.
-- [ ] Given a record saved before this item, then it is read, with every
-      job's speed not reported; given a new record, then its schema
-      version is one higher than today's.
+- [ ] Given a run copy saved before this item, then its record rebuilds
+      with every job's speed not reported; given a new record, then its
+      schema version is one higher than today's.
+- [ ] Given a probe whose workload fails, then `mise run
+      host:runner-speed` exits 0 without a contract line, the job's speed
+      is recorded as not reported, and a fixture `main` run of such jobs
+      still qualifies.
 - [ ] Given a fixture run whose job has a 12 s probe step, then the job's
-      execution time is 12 s less than its elapsed time from first step
-      to last, the critical path through the job is 12 s shorter than the
+      execution time is 12 s less than its span from the job's API start
+      to its completion, the critical path through the job is 12 s shorter than the
       same path with the probe step counted, and no task figure names the
       probe.
 - [ ] Given fixture calibration records of 20 warm repetitions, then
@@ -511,7 +532,10 @@ are the epic's; the third is how this item applies its post-merge rule:
       the baseline's lowest in the stratum, which lies in the slow
       class, then the verdict is rejected; given one below the
       fast-class baseline's lowest but not below the stratum's lowest,
-      then the test-count guard does not reject it. Given a job with no
+      then the test-count guard does not reject it. Given a candidate run
+      left out as speed not reported, unclassified or uncalibrated whose
+      lane test count is below the baseline's lowest in the stratum, then
+      the verdict is rejected. Given a job with no
       probe line, then it is listed as left out with the reason speed
       not reported.
 - [ ] Given before-merge and after-merge `main.yml` records whose probe
@@ -597,6 +621,11 @@ are the epic's; the third is how this item applies its post-merge rule:
   gains PP-1063 when PP-1062 merges, as it lives in another workspace
   until then; whoever moves this item to in progress checks the edge.
 - Ordering:
+  - Only the top-up (Requirement 5) reads PP-1062's per-repetition
+    outcomes; it is built after PP-1062 merges, and everything else
+    proceeds without it. Harness and generator changes merge to `main`
+    before a live calibration experiment uses them, as the harness's
+    trust boundary requires.
   - PP-1043's findings and ledger entry, which this item's fixtures and
     ledger entry build on, merge first; otherwise this item's ledger
     entry is rebased onto PP-1043's once it merges.
@@ -765,6 +794,14 @@ are the epic's; the third is how this item applies its post-merge rule:
   - One group observed keeps one class rather than passing vacuously.
   - Counting a repetition cancelled without running is PP-1062's fix,
     which this item depends on rather than repeats.
+- Decided by the coordinator when planning, 23 December 2026: the probe
+  runs in exactly the `main.yml` jobs running `mise run host:cpu-counts`;
+  older records are rebuilt from copies, with no upgrade of a saved
+  record; execution time keeps its API span less the probe step; the
+  calibration experiment is A/A on the existing harness; the probe never
+  fails a `main.yml` job on a healthy runner; the test-count guard reads
+  the whole stratum whatever the speed class; only the top-up waits for
+  PP-1062 to merge.
 
 ## References
 
