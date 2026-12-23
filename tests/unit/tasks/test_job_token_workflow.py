@@ -391,6 +391,21 @@ def _a_later_step_re_exporting_the_token(document: Document) -> None:
     )
 
 
+def _a_later_step_re_exporting_the_token_through_tee(
+    document: Document,
+) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        REPORT,
+        {
+            "name": "Re-export through tee",
+            "env": {"T": JOB_TOKEN},
+            "run": 'echo MISE_GITHUB_TOKEN=$T | tee -a "$GITHUB_ENV"',
+        },
+    )
+
+
 def _a_step_re_reading_the_copy(document: Document) -> None:
     _insert_after(
         document,
@@ -548,6 +563,11 @@ MAIN_FIXTURES = [
         _a_later_step_re_exporting_the_token,
         _one(_READABLE, "check-cli", "Re-export"),
         id="main-a-later-step-re-exporting-the-token",
+    ),
+    pytest.param(
+        _a_later_step_re_exporting_the_token_through_tee,
+        _one(_READABLE, "check-cli", "Re-export through tee"),
+        id="main-a-later-step-re-exporting-the-token-through-tee",
     ),
     pytest.param(
         _a_step_re_reading_the_copy,
