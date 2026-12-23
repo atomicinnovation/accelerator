@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
-last_updated: "2026-12-23T01:26:10+00:00"
+last_updated: "2026-12-23T01:48:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -228,6 +228,10 @@ being topped up:
   repetition in such a run refuses too.
 - The refusal identifies the attempt by its arm and attempt number (as
   in its bookmark `ci-experiment/<slug>/<arm>/<n>`).
+- The refusal gives the reason by the arm that failed: a failed
+  candidate task rules the candidate out; a failed baseline task leaves
+  the experiment without a valid baseline. Either way the slug can no
+  longer be pushed: fix the task, then start a new slug.
 
 ### Out of scope
 
@@ -236,8 +240,9 @@ being topped up:
 - Changing the gate job, the 5-minute run-listing patience or the budget
   limits.
 - Any way to override the failed-repetition refusal (for example, a
-  flag to accept or retry a failed repetition); the operator fixes the
-  task or starts a new experiment slug.
+  flag to accept or retry a failed repetition); the slug can no longer
+  be pushed, so the operator fixes the task, then starts a new
+  experiment slug.
 - Correcting the E1 ledger's macOS counts, which the PP-1043 operator
   records by hand.
 

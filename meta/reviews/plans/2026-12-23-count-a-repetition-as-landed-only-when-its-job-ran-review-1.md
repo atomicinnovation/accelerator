@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "usability", "documentation", "performance"]
 review_number: 1
-review_pass: 1
+review_pass: 2
 tags: []
-last_updated: "2026-12-23T01:37:33+00:00"
+last_updated: "2026-12-23T01:48:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -238,6 +238,101 @@ Every finding was addressed in the plan:
 - The `RunScript` default uses `field(default_factory=dict)`, and the fake keeps job durations.
 - New tests: in-flight failure refusal; `_settle` ordering for a cancelled run waited on; several failures; other conclusions; plan order; the waiter barred from `run_for`; in-flight `success` settled; in-flight state kept; `run_listed_for` matching `run_for`; in-flight paging; no-run judgement; the alternation ending at exit 75.
 - Remembering completed runs across push steps is recorded under What We're NOT Doing as a follow-up.
+
+
+## Re-Review (Pass 2) — 2026-12-23T01:48:52+00:00
+
+**Verdict:** COMMENT
+
+All seven lenses were re-run, since each had findings in pass 1. After
+deduplication there are no critical findings, 1 major, 14 minor and 5
+suggestions. One major is below the threshold of 3, so the verdict is
+COMMENT.
+
+### Previously Identified Issues
+
+- 🟡 **Documentation / Usability**: The refusal remedy could never unblock the slug — Resolved
+- 🟡 **Usability**: The refusal blamed the candidate for a baseline failure — Resolved
+- 🟡 **Documentation**: `--repetitions` dropped decision 5's exclusions — Resolved
+- 🟡 **Documentation**: The API-cost wording said a push reads gate reasons — Resolved
+- 🟡 **Code Quality**: `judged` concentrated too many branches — Resolved
+- 🟡 **Test Coverage**: No in-flight failure refusal test — Resolved
+- 🟡 **Test Coverage**: No `_settle` ordering test — Resolved
+- 🔵 **Architecture / Code Quality**: `jobs=None` meanings — Partially resolved (`InFlightJobsNotReadError` enforces the dangerous case; `None` still covers successful and failed-to-start runs)
+- 🔵 All other pass-1 minor findings and suggestions (architecture, code quality, test coverage, correctness, usability, documentation, performance) — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Test Coverage / Correctness**: The progress-line tests are split across the wrong phases — Phase 2's decision-12 test asserted `cancelled` detail that only Phase 3 adds, and nothing in Phase 2 pinned `_settle`'s switch from the gate-passed sum to the judged sum.
+- 🔵 **Documentation / Correctness**: The README said polling and listing a run cost one request each, contradicting the plan's own test for a completed `failure` run.
+- 🔵 **Documentation**: The `--repetitions` sentence "re-running any push of a slug resumes it" was not updated.
+- 🔵 **Documentation**: The work item still carried the replaced remedy and the candidate-only reason.
+- 🔵 **Performance / Usability**: Ending a shortage-bound alternation at the request limit spends the shared hourly budget, the exit-75 advice repeats the loop, and the README still says a cancelled run stops it.
+- 🔵 **Architecture / Code Quality**: `AttemptStanding.LANDED` no longer means landed; `AttemptStanding.counts` is left dead.
+- 🔵 **Architecture / Code Quality**: The kind of error `InFlightJobsNotReadError` is goes unstated.
+- 🔵 **Code Quality**: `RepetitionOutcome.conclusion` also holds a status.
+- 🔵 **Code Quality**: "Landing" and "pending" name the same repetition state.
+- 🔵 **Code Quality**: `unlisted(..., pending: bool)` is a flag argument that repeats the patience rule.
+- 🔵 **Code Quality**: Each outcome repeats attempt-level data, and its fields are filled by convention.
+- 🔵 **Test Coverage**: Criterion 9 passes even if `_settle` never refuses.
+- 🔵 **Test Coverage**: The decision-12 test has a loose assertion and a hand-calibrated seed.
+- 🔵 **Correctness**: The `success`-run shortcut ignores a job-level `continue-on-error` or `if:` on the job under test.
+- 🔵 **Correctness**: `judged` did not say what a `NOT_LANDED` run with no jobs read gives.
+- 🔵 Suggestions: the refusal could print the command that starts a new slug (usability); the two `judged` methods differ, and `RepetitionJobs.judged` lacks the attempt identity (code quality); `_jobs_of` returns (record, endpoint) pairs (code quality); the counted-once test is labelled red-first but passes before the change, and its script wiring is unstated (test coverage); no `runs` test for a cancelled run with a failed repetition (test coverage).
+
+### Assessment
+
+The plan is now in good shape: every pass-1 major is resolved, and the one
+new major is about which phase a test sits in, not about design. Every
+pass-2 finding was then addressed in the plan, as listed below. Because
+the iteration stops at COMMENT, these last edits have not been re-reviewed.
+
+### Plan Changes After Pass 2
+
+- Phase 2's decision-12 test now asserts only the counts and the
+  request-limit refusal (exit 75, not a budget refusal), with a seed derived
+  from a rehearsal and an exact push count. A new Phase 2 test pins
+  `baseline 0` on the progress line after a gate-passed run with a
+  cancelled repetition. The `cancelled`/job tokens moved to Phase 3.
+- Criterion 9 also asserts that no progress line was printed for
+  candidate/1's run. The counted-once test is labelled a guard, with its
+  completion scripted through `world.github.scripts`. A `runs` test covers
+  a cancelled run with a failed repetition: only `; not landed: ...`, with
+  no count.
+- Decision 12 now states the spent shared budget, and the Phase 3 README
+  sentence tells the operator not to re-run until runners are available. The
+  follow-up covers the shortage case.
+- Decision 13: the generator removes job-level `continue-on-error` and `if:`
+  from the job under test, so a `success` run means every repetition job
+  succeeded. Phase 1 §1a has a generator test for it.
+- Decision 14: `AttemptStanding` stays as the run's settlement, because
+  renaming its members would rewrite tests that PP-1052 touched.
+  `AttemptStanding.counts` is deleted.
+- Decision 15 and `ExperimentSettings.new_slug_command`: the refusal ends
+  with the first-push command for a new slug. A test asserts its `--job` and
+  `--os` tokens.
+- `RepetitionStanding.LANDING` became `PENDING`, the one word for a
+  repetition that counts but has not settled.
+- `RepetitionOutcome` is now `(repetition, standing, job: RepetitionJob |
+  None)`, built through `reasoned`/`unreasoned`, with `RepetitionJob(name,
+  observed)`. The attempt identity (branch, run id, in flight) lives once on
+  `AttemptRepetitions`, and `ArmHistory.failed_attempts` replaces
+  `failed_repetitions`.
+- `unlisted(pending=...)` became `awaiting_listing` and `never_listed`,
+  chosen from the `AttemptStanding` already worked out.
+  `RepetitionJobs.judged` became `verdict()`.
+- `InFlightJobsNotReadError` subclasses `RuntimeError`, outside the refusals
+  and `_refusals()`.
+- A `NOT_LANDED` run with no jobs read gives every repetition
+  `ATTEMPT_NOT_LANDED`; a `startup_failure` test row covers it.
+- `_jobs_of` checks the gate's id on the page where it is found and returns
+  the `RunJobs` and the gate id.
+- README: the polling and listing cost now includes completed non-success
+  runs; the `--repetitions` resume sentence names the failed-repetition
+  exception and the newly resumable cases; "a run is cancelled" became "a
+  run is cancelled as a whole".
+- The work item is amended for decision 9 (the slug cannot be pushed, fix
+  then start a new slug, a reason for each arm).
 
 ---
 *Review generated by /accelerator:review-plan*
