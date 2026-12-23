@@ -463,6 +463,21 @@ def _a_checkout_persisting_credentials_on_main_only(
     checkout["if"] = "github.ref == 'refs/heads/main'"
 
 
+def _a_write_on_main_from_a_variable_that_may_be_empty(
+    document: Document,
+) -> None:
+    _insert_after(
+        document,
+        "check-cli",
+        REPORT,
+        {
+            "name": "Write the copy from another variable",
+            "if": "github.ref == 'refs/heads/main'",
+            "run": 'echo MISE_GITHUB_TOKEN=$OTHER >> "$GITHUB_ENV"',
+        },
+    )
+
+
 def _jobs_installing_with_mise(document: Document) -> list[str]:
     return [
         name
@@ -613,6 +628,11 @@ MAIN_FIXTURES = [
         _a_withdrawal_on_main_the_reader_cannot_parse,
         _one(_ON_MAIN, "check-cli", "Withdraw through tee"),
         id="main-a-withdrawal-on-main-the-reader-cannot-parse",
+    ),
+    pytest.param(
+        _a_write_on_main_from_a_variable_that_may_be_empty,
+        _one(_ON_MAIN, "check-cli", "Write the copy from another variable"),
+        id="main-a-write-on-main-from-a-variable-that-may-be-empty",
     ),
 ]
 

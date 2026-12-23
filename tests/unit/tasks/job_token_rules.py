@@ -82,6 +82,7 @@ _STATUS_CHECK = re.compile(
 _COPY_ASSIGNMENT = re.compile(
     rf"\b{MISE_TOKEN_VARIABLE}=(?P<value>\"[^\"]*\"|'[^']*'|\S*)"
 )
+_SHELL_VARIABLE = re.compile(r"^\$\{?(?P<name>[A-Za-z_][A-Za-z0-9_]*)\}?$")
 _EXPANSION_OF_THE_COPY = re.compile(rf"\$\{{?{MISE_TOKEN_VARIABLE}\b\}}?")
 _REF_COMPARISON = re.compile(
     r"^github\.ref\s*(?P<operator>==|!=)\s*'refs/heads/main'$"
@@ -260,15 +261,26 @@ def writes_an_empty_copy(step: Step) -> bool:
 
 
 def may_write_an_empty_copy(step: Step) -> bool:
-    if MISE_TOKEN_VARIABLE in github_env_writes(step.definition):
-        return writes_an_empty_copy(step)
+    writes = github_env_writes(step.definition)
+    environment = step.definition.get("env") or {}
+    if MISE_TOKEN_VARIABLE in writes:
+        return _may_be_empty(writes[MISE_TOKEN_VARIABLE], environment)
     values = [
         assignment["value"].strip("\"'")
         for assignment in _COPY_ASSIGNMENT.finditer(step.run_text)
     ]
     return _names_the_copy_beyond_reading_it(step) and not (
-        values and all(values)
+        values
+        and not any(_may_be_empty(value, environment) for value in values)
     )
+
+
+def _may_be_empty(value: str, environment: Mapping) -> bool:
+    variable = _SHELL_VARIABLE.match(value)
+    if variable is None:
+        return value == ""
+    name = variable["name"]
+    return name != MISE_TOKEN_VARIABLE and not environment.get(name)
 
 
 def _names_the_copy_beyond_reading_it(step: Step) -> bool:
