@@ -188,6 +188,26 @@ def _refusals() -> dict[type, object]:
         branches.InvalidAttemptError(0),
         branches.NotAnExperimentBranchError("main"),
         history.RepeatedAttemptError(branch),
+        history.FailedRepetitionError(
+            [
+                history.AttemptRepetitions(
+                    branch=branch,
+                    run_id=7,
+                    run_in_flight=False,
+                    outcomes=(
+                        history.RepetitionOutcome.reasoned(
+                            1,
+                            history.RepetitionStanding.FAILED,
+                            history.RepetitionJob(
+                                "s / baseline / macos-latest / rep 1",
+                                "failure",
+                            ),
+                        ),
+                    ),
+                )
+            ],
+            "start again",
+        ),
         github_repository.NotAGitHubRemoteError("x"),
         generator.PublishingJobRefusedError("release", "release"),
         generator.UnsupportedJobError("ci-passed", "needs all", ["check-cli"]),
@@ -226,6 +246,7 @@ def _refusals() -> dict[type, object]:
                 awaited=(),
                 landed={},
                 attempts_remain=True,
+                start_again="start again",
                 pending_because="the limit",
             ),
             request,

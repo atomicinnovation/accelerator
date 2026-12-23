@@ -14,6 +14,7 @@ from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
+from .repetition_job import matrix_repetition_job_name
 from .run_plan import OS_AXIS, REPETITION_AXIS
 from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
 
@@ -23,6 +24,7 @@ JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
 DEFAULT_TIMEOUT_MINUTES = 60
 TIMEOUT_KEY = "timeout-minutes"
+EXCUSES_TO_SKIP_OR_FAIL = ("if", "continue-on-error")
 
 type Rewrite = Callable[[Workflow], Workflow]
 type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
@@ -30,12 +32,10 @@ type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
 _JOB_READING_ORDER = (
     "name",
     "needs",
-    "if",
     "strategy",
     "runs-on",
     "timeout-minutes",
     "permissions",
-    "continue-on-error",
     "env",
 )
 
@@ -121,6 +121,7 @@ def experiment_workflow(
     _require_testable(arm_pipeline, design)
     rewrites: Sequence[Rewrite] = (
         keep_only_job(design.job_id),
+        run_unconditionally_and_required_to_pass,
         trigger_on_experiment_pushes,
         repeat_over(design),
         name_by_repetition(design.branch),
@@ -221,6 +222,16 @@ def keep_only_job(job_id: str) -> Rewrite:
     return rewrite
 
 
+def _drop_excuses_to_skip_or_fail(job: dict[str, Any]) -> None:
+    for key in EXCUSES_TO_SKIP_OR_FAIL:
+        job.pop(key, None)
+
+
+run_unconditionally_and_required_to_pass = _rewriting_the_job(
+    _drop_excuses_to_skip_or_fail
+)
+
+
 def trigger_on_experiment_pushes(workflow: Workflow) -> Workflow:
     return Workflow(
         {
@@ -249,10 +260,7 @@ def name_by_repetition(branch: ExperimentBranch) -> Rewrite:
     def rewrite(workflow: Workflow) -> Workflow:
         document = copy.deepcopy(workflow.document)
         _, job = _the_job(document)
-        job["name"] = (
-            f"{branch.slug} / {branch.arm} / ${{{{ matrix.{OS_AXIS} }}}} / "
-            f"rep ${{{{ matrix.{REPETITION_AXIS} }}}}"
-        )
+        job["name"] = matrix_repetition_job_name(branch)
         return Workflow(
             {
                 "name": document.pop("name"),

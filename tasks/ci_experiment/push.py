@@ -24,13 +24,19 @@ from .cache_quota import (
     trim_to_quota,
 )
 from .design import (
+    PUSH_COMMAND,
     CachePolicy,
     ExperimentDesign,
     ExperimentSettings,
     default_max_parallel,
 )
 from .generator import experiment_workflow
-from .history import ArmHistory, ExperimentRecord
+from .history import (
+    ArmHistory,
+    AttemptRepetitions,
+    ExperimentRecord,
+    require_no_failed_repetition,
+)
 from .progress import Progress
 from .publish_policy import PublishPolicy
 from .push_lock import held_push_lock
@@ -58,7 +64,6 @@ from .workflow import UnreadableWorkflowError, Workflow
 
 DEFAULT_REPETITIONS = 5
 PIPELINE_PATH = ".github/workflows/main.yml"
-PUSH_COMMAND = "mise run ci-experiment:push --"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -159,6 +164,7 @@ class PushedAlternating:
     awaited: tuple[AwaitedAttempt, ...]
     landed: Mapping[Arm, int]
     attempts_remain: bool
+    start_again: str
     pending_because: str | None = None
 
 
@@ -166,6 +172,7 @@ class PushedAlternating:
 class AwaitingRuns:
     awaited: tuple[AwaitedAttempt, ...]
     landed: Mapping[Arm, int]
+    start_again: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -244,11 +251,21 @@ def _locked_push_step(
 def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     histories = {arm: _history_of(request.slug, arm, ports) for arm in Arm}
     settings = _settings(request, histories, ports.revisions)
+    start_again = settings.new_slug_command(request.repetitions)
+    require_no_failed_repetition(
+        (
+            attempt
+            for history in histories.values()
+            for attempt in history.failed_attempts
+        ),
+        start_again,
+    )
     awaited = _awaited_before_macos_pushes(histories, settings)
     if awaited and not request.dry_run:
         return AwaitingRuns(
             awaited,
             {arm: histories[arm].settled_repetitions for arm in Arm},
+            start_again,
         )
     landed = {arm: histories[arm].landed_repetitions for arm in Arm}
     paired = tuple(
@@ -292,7 +309,9 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
             ports.progress.report(line)
     if schedule is Schedule.PAIRED:
         return _pushed_paired(request, attempts, ports)
-    return _pushed_alternating(request, attempts[0], histories, ports)
+    return _pushed_alternating(
+        request, attempts[0], histories, start_again, ports
+    )
 
 
 def _cache_usage_for(
@@ -363,6 +382,7 @@ def _pushed_alternating(
     request: ExperimentRequest,
     attempt: AttemptCommit,
     histories: Mapping[Arm, ArmHistory],
+    start_again: str,
     ports: ExperimentPorts,
 ) -> PushedAlternating:
     pushed_at, runs, pending_because = _push_and_list(
@@ -392,6 +412,7 @@ def _pushed_alternating(
         ),
         landed=landed,
         attempts_remain=lacking > len(repetitions.repetitions),
+        start_again=start_again,
         pending_because=pending_because,
     )
 
@@ -425,21 +446,51 @@ def _settle(
     ports: ExperimentPorts,
 ) -> None:
     runs = waiter.wait_until_complete(step.awaited, request.short_form)
+    require_no_failed_repetition(_judged(step.awaited, runs), step.start_again)
+    landed = _landed_after(step, runs)
+    _report_settled(step.awaited, runs, landed, ports)
+    for awaited in step.awaited:
+        _require_landed(
+            runs[awaited.branch], awaited.branch, landed, request, ports
+        )
+
+
+def _judged(
+    awaited: Sequence[AwaitedAttempt],
+    runs: Mapping[ExperimentBranch, AttemptRun],
+) -> tuple[AttemptRepetitions, ...]:
+    return tuple(
+        AttemptRepetitions.judged(
+            attempt.branch, attempt.plan, runs[attempt.branch]
+        )
+        for attempt in awaited
+    )
+
+
+def _landed_after(
+    step: PushedAlternating | AwaitingRuns,
+    runs: Mapping[ExperimentBranch, AttemptRun],
+) -> dict[Arm, int]:
     landed = dict(step.landed)
     for awaited in step.awaited:
         if runs[awaited.branch].state is AttemptRunState.GATE_PASSED:
             landed[awaited.branch.arm] += len(
                 awaited.plan.repetitions.repetitions
             )
-    for awaited in step.awaited:
-        run = runs[awaited.branch]
+    return landed
+
+
+def _report_settled(
+    awaited: Sequence[AwaitedAttempt],
+    runs: Mapping[ExperimentBranch, AttemptRun],
+    landed: Mapping[Arm, int],
+    ports: ExperimentPorts,
+) -> None:
+    for attempt in awaited:
+        run = runs[attempt.branch]
         ports.progress.report(
-            f"{awaited.branch.name} run {run.id} {run.state}; landed "
+            f"{attempt.branch.name} run {run.id} {run.state}; landed "
             f"repetitions: {landed_counts(landed)}"
-        )
-    for awaited in step.awaited:
-        _require_landed(
-            runs[awaited.branch], awaited.branch, landed, request, ports
         )
 
 

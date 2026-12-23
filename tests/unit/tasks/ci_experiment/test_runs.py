@@ -16,6 +16,7 @@ from tasks.ci_experiment.runs import (
     AttemptRunState,
     GateReachedNoVerdictError,
     GateReasons,
+    RunJob,
     RunTracker,
     attempt_rejected,
 )
@@ -258,12 +259,15 @@ def _gate(conclusion: str) -> dict:
     )
 
 
+REPETITION_NAME = "aa-check / candidate / ubuntu-latest / rep 6"
+
+
 def _repetition(conclusion: str) -> dict:
     return job_record(
         "completed",
         ["ubuntu-latest"],
         NOW,
-        name="aa-check / candidate / ubuntu-latest / rep 6",
+        name=REPETITION_NAME,
         job_id=GATE_JOB + 1,
         conclusion=conclusion,
     )
@@ -299,6 +303,64 @@ def test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate(
     assert run is not None
     assert run.state is state
     assert len(api.calls) == 2
+
+
+def test_a_completed_run_that_did_not_succeed_carries_its_jobs():
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", "failure")],
+        jobs={77: [_gate("success"), _repetition("cancelled")]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.jobs is not None
+    assert run.jobs.named(GATE_NAME) == RunJob(
+        GATE_NAME, "completed", "success"
+    )
+    assert run.jobs.named(REPETITION_NAME) == RunJob(
+        REPETITION_NAME, "completed", "cancelled"
+    )
+
+
+def _numbered_repetition(number: int) -> dict:
+    return job_record(
+        "completed",
+        ["ubuntu-latest"],
+        NOW,
+        name=f"aa-check / candidate / ubuntu-latest / rep {number}",
+        job_id=GATE_JOB + number,
+        conclusion="success",
+    )
+
+
+def test_every_page_of_a_runs_jobs_is_read():
+    first_page = [
+        _gate("success"),
+        *(_numbered_repetition(number) for number in range(1, 100)),
+    ]
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", "failure")],
+        jobs={77: [*first_page, _numbered_repetition(100)]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.jobs is not None
+    assert run.jobs.named("aa-check / candidate / ubuntu-latest / rep 100")
+    assert run.gate_job_id == GATE_JOB
+    assert len(api.calls) == 3
+
+
+def test_a_successful_run_carries_no_jobs():
+    api = _listing(_attempt_run("completed", "success"))
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.jobs is None
+    assert len(api.calls) == 1
 
 
 def test_a_rejected_run_names_its_gate_job():

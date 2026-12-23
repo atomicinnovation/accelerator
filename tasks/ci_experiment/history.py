@@ -1,5 +1,5 @@
 import dataclasses
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum, unique
 from typing import Self
@@ -7,10 +7,18 @@ from typing import Self
 from .branches import Arm, ExperimentBranch
 from .design import CachePolicy, ExperimentSettings
 from .refusals import ChangeRequiredError
+from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan, RepetitionRange
-from .runs import AttemptRun, AttemptRunState
+from .runs import AttemptRun, AttemptRunState, RunJob
 
 RUN_LISTING_PATIENCE = timedelta(minutes=5)
+FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})
+WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
+    Arm.BASELINE: (
+        "the base's task failed, so the experiment has no valid baseline"
+    ),
+    Arm.CANDIDATE: "a failed candidate task rules the candidate out",
+}
 
 _TRAILERS = {
     "Experiment-Base": "base",
@@ -94,11 +102,159 @@ class AttemptStanding(StrEnum):
         return self is not AttemptStanding.NOT_LANDED
 
 
+@unique
+class RepetitionStanding(StrEnum):
+    FAILED = "failed"
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionJob:
+    name: str
+    observed: str
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionOutcome:
+    repetition: int
+    standing: RepetitionStanding
+    job: RepetitionJob | None
+
+    @classmethod
+    def reasoned(
+        cls, repetition: int, standing: RepetitionStanding, job: RepetitionJob
+    ) -> Self:
+        return cls(repetition, standing, job)
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionJobs:
+    expected: tuple[tuple[str, RunJob | None], ...]
+
+    @classmethod
+    def of(
+        cls,
+        branch: ExperimentBranch,
+        plan: ExperimentRunPlan,
+        repetition: int,
+        run: AttemptRun,
+    ) -> Self:
+        names = (
+            repetition_job_name(branch, os, repetition) for os in plan.os_counts
+        )
+        listed = run.jobs
+        return cls(
+            tuple(
+                (name, None if listed is None else listed.named(name))
+                for name in names
+            )
+        )
+
+    @property
+    def failed_job(self) -> RepetitionJob | None:
+        for name, job in self.expected:
+            if job is not None and job.conclusion in FAILED_CONCLUSIONS:
+                return RepetitionJob(name, str(job.conclusion))
+        return None
+
+
+@dataclasses.dataclass(frozen=True)
+class AttemptRepetitions:
+    branch: ExperimentBranch
+    run_id: int | None
+    run_in_flight: bool
+    outcomes: tuple[RepetitionOutcome, ...]
+
+    @classmethod
+    def judged(
+        cls, branch: ExperimentBranch, plan: ExperimentRunPlan, run: AttemptRun
+    ) -> Self:
+        outcomes: list[RepetitionOutcome] = []
+        for repetition in plan.repetitions.repetitions:
+            jobs = RepetitionJobs.of(branch, plan, repetition, run)
+            if (failed := jobs.failed_job) is not None:
+                outcomes.append(
+                    RepetitionOutcome.reasoned(
+                        repetition, RepetitionStanding.FAILED, failed
+                    )
+                )
+        in_flight = run.state is AttemptRunState.IN_FLIGHT
+        return cls(branch, run.id, in_flight, tuple(outcomes))
+
+    @classmethod
+    def awaiting_listing(cls, branch: ExperimentBranch) -> Self:
+        return cls._unlisted(branch)
+
+    @classmethod
+    def never_listed(cls, branch: ExperimentBranch) -> Self:
+        return cls._unlisted(branch)
+
+    @classmethod
+    def _unlisted(cls, branch: ExperimentBranch) -> Self:
+        return cls(branch=branch, run_id=None, run_in_flight=False, outcomes=())
+
+    @property
+    def failed(self) -> tuple[RepetitionOutcome, ...]:
+        return tuple(
+            outcome
+            for outcome in self.outcomes
+            if outcome.standing is RepetitionStanding.FAILED
+        )
+
+
+class FailedRepetitionError(ChangeRequiredError):
+    def __init__(
+        self, attempts: Sequence[AttemptRepetitions], start_again: str
+    ) -> None:
+        slug = attempts[0].branch.slug
+        failed_arms = {attempt.branch.arm for attempt in attempts}
+        reasons = "; ".join(
+            WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT[arm]
+            for arm in Arm
+            if arm in failed_arms
+        )
+        failures = "".join(
+            f"\n{_failure_line(attempt, outcome)}"
+            for attempt in attempts
+            for outcome in attempt.failed
+        )
+        super().__init__(
+            f"a repetition of {slug} failed: {reasons}. The slug can no "
+            "longer be pushed, because the failed job stays in its history "
+            f"and every later push of it refuses:{failures}\n"
+            f"fix the task, then start a new slug: {start_again}"
+        )
+
+
+def _failure_line(
+    attempt: AttemptRepetitions, outcome: RepetitionOutcome
+) -> str:
+    job = "" if outcome.job is None else outcome.job.name
+    line = (
+        f"{attempt.branch.name} run {attempt.run_id} repetition "
+        f"{outcome.repetition}: {job}"
+    )
+    if attempt.run_in_flight:
+        line += (
+            f" (the run is still in progress; gh run cancel "
+            f"{attempt.run_id} stops it)"
+        )
+    return line
+
+
+def require_no_failed_repetition(
+    attempts: Iterable[AttemptRepetitions], start_again: str
+) -> None:
+    failed = [attempt for attempt in attempts if attempt.failed]
+    if failed:
+        raise FailedRepetitionError(failed, start_again)
+
+
 @dataclasses.dataclass(frozen=True)
 class ArmAttempt:
     pushed: PushedAttempt
     run: AttemptRun | None
     standing: AttemptStanding
+    repetitions: AttemptRepetitions
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,13 +273,17 @@ class ArmHistory:
         return cls(
             arm,
             tuple(
-                ArmAttempt(
-                    attempt,
-                    runs.get(attempt.branch),
-                    standing_of(attempt, runs.get(attempt.branch), now),
-                )
+                _arm_attempt(attempt, runs.get(attempt.branch), now)
                 for attempt in pushed.attempts
             ),
+        )
+
+    @property
+    def failed_attempts(self) -> tuple[AttemptRepetitions, ...]:
+        return tuple(
+            attempt.repetitions
+            for attempt in self.attempts
+            if attempt.repetitions.failed
         )
 
     @property
@@ -193,6 +353,25 @@ class ArmHistory:
     def next_repetition(self) -> RepetitionRange:
         first = self.next_first_repetition
         return RepetitionRange(first, first)
+
+
+def _arm_attempt(
+    attempt: PushedAttempt, run: AttemptRun | None, now: datetime
+) -> ArmAttempt:
+    standing = standing_of(attempt, run, now)
+    return ArmAttempt(
+        attempt, run, standing, _repetitions_of(attempt, run, standing)
+    )
+
+
+def _repetitions_of(
+    attempt: PushedAttempt, run: AttemptRun | None, standing: AttemptStanding
+) -> AttemptRepetitions:
+    if run is not None:
+        return AttemptRepetitions.judged(attempt.branch, attempt.plan, run)
+    if standing is AttemptStanding.PENDING:
+        return AttemptRepetitions.awaiting_listing(attempt.branch)
+    return AttemptRepetitions.never_listed(attempt.branch)
 
 
 def standing_of(

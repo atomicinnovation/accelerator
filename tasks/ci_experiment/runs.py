@@ -1,9 +1,9 @@
 import dataclasses
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum, unique
-from typing import Any
+from typing import Any, Self
 from urllib.parse import urlencode
 
 from .actions_state import COMPLETED, PAGE_SIZE, PUSH_EVENT
@@ -35,12 +35,32 @@ class AttemptRunState(StrEnum):
 
 
 @dataclasses.dataclass(frozen=True)
+class RunJob:
+    name: str
+    status: str
+    conclusion: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class RunJobs:
+    by_name: Mapping[str, RunJob]
+
+    @classmethod
+    def of(cls, jobs: Iterable[RunJob]) -> Self:
+        return cls({job.name: job for job in jobs})
+
+    def named(self, name: str) -> RunJob | None:
+        return self.by_name.get(name)
+
+
+@dataclasses.dataclass(frozen=True)
 class AttemptRun:
     id: int
     status: str
     conclusion: str | None
     state: AttemptRunState
     gate_job_id: int | None = None
+    jobs: RunJobs | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -231,27 +251,29 @@ class RunTracker:
             return dataclasses.replace(
                 attempt, state=AttemptRunState.FAILED_TO_START
             )
-        found = self._gate_job_of(branch, run_id)
-        if found is None:
+        jobs, gate_id = self._jobs_of(branch, run_id)
+        attempt = dataclasses.replace(attempt, jobs=jobs)
+        gate = jobs.named(gate_job_name(branch))
+        if gate is None:
             return dataclasses.replace(
                 attempt, state=AttemptRunState.FAILED_TO_START
             )
-        gate, listing = found
-        gate_id = _id_of(gate, listing)
         if conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
-        elif gate.get("conclusion") == SUCCESS:
+        elif gate.conclusion == SUCCESS:
             state = AttemptRunState.GATE_PASSED
-        elif gate.get("conclusion") == CANCELLED:
+        elif gate.conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
         else:
             state = AttemptRunState.REJECTED
         return dataclasses.replace(attempt, state=state, gate_job_id=gate_id)
 
-    def _gate_job_of(
+    def _jobs_of(
         self, branch: ExperimentBranch, run_id: int
-    ) -> tuple[Mapping[str, Any], str] | None:
-        name = gate_job_name(branch)
+    ) -> tuple[RunJobs, int | None]:
+        gate_name = gate_job_name(branch)
+        listed: list[RunJob] = []
+        gate_id = None
         page = 1
         while True:
             query = urlencode({"per_page": PAGE_SIZE, "page": page})
@@ -259,11 +281,12 @@ class RunTracker:
                 f"repos/{self._repository}/actions/runs/{run_id}/jobs?{query}"
             )
             jobs = _listed(self._read(endpoint), "jobs", endpoint)
-            gate = next((job for job in jobs if job.get("name") == name), None)
-            if gate is not None:
-                return gate, endpoint
+            for job in jobs:
+                if job.get("name") == gate_name:
+                    gate_id = _id_of(job, endpoint)
+                listed.append(_run_job(job))
             if len(jobs) < PAGE_SIZE:
-                return None
+                return RunJobs.of(listed), gate_id
             page += 1
 
     def _read(self, endpoint: str) -> object:
@@ -285,6 +308,15 @@ def _listed(
     if not all(isinstance(record, Mapping) for record in listed):
         raise GhRequestFailedError(endpoint, f"its {key} are not all objects")
     return listed
+
+
+def _run_job(record: Mapping[str, Any]) -> RunJob:
+    conclusion = record.get("conclusion")
+    return RunJob(
+        name=str(record.get("name")),
+        status=str(record.get("status")),
+        conclusion=None if conclusion is None else str(conclusion),
+    )
 
 
 def _id_of(record: Mapping[str, Any], endpoint: str) -> int:

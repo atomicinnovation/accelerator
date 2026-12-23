@@ -608,23 +608,23 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 
 #### Automated Verification:
 
-- [ ] The new tests fail before the production change and pass after:
+- [x] The new tests fail before the production change and pass after:
       `mise run test:unit:tasks --filter "test_repetition_job or test_generator or test_runs or test_history or test_push or test_commands"`
-- [ ] All task unit tests pass, PP-1052's included:
+- [x] All task unit tests pass, PP-1052's included:
       `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
-- [ ] The full local CI mirror exits 0: `mise run`
+- [x] Format, lint and types pass: `mise run build-system:check`
+- [x] The full local CI mirror exits 0: `mise run`
 
 #### Manual Verification:
 
-- [ ] Read-only: `gh api "repos/atomicinnovation/accelerator/actions/runs/51145425368/jobs" --jq '.jobs[].name'`
+- [x] Read-only: `gh api "repos/atomicinnovation/accelerator/actions/runs/51145425368/jobs" --jq '.jobs[].name'`
       lists `e1-release-guard-macos / baseline / macos-latest / rep 3`,
       exactly what `repetition_job_name` gives for that attempt.
-- [ ] The refusal message, printed from the criterion-6 and criterion-8
+- [x] The refusal message, printed from the criterion-6 and criterion-8
       tests' refusals, names the attempt, its run, the repetition and the
       job, says the slug can no longer be pushed, tells the operator to fix
       the task and start a new slug, and gives the right arm's reason.
-- [ ] `tasks/README.md` renders the new paragraph and exit-code entry.
+- [x] `tasks/README.md` renders the new paragraph and exit-code entry.
 
 ---
 
@@ -1214,3 +1214,137 @@ PP-1043 operator and any other in-flight experiment's operator.
 - Counting: `tasks/ci_experiment/history.py:97-209`
 - Settling: `tasks/ci_experiment/push.py:244-295`, `:421-466`
 - Fakes: `tests/unit/tasks/ci_experiment/push_world.py:291-409`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: The repetition job's name is a contract with pushed history
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: derive each attempt's job names from its recorded
+  workflow
+- **Why**: recorded attempts are judged by looking their jobs up by name,
+  so the generator and the history must share one definition of it.
+- **Cost**: changing the format makes every earlier attempt's repetitions
+  unfindable, so it needs a migration of in-flight experiments.
+- **Enforced at**:
+  - `tasks/ci_experiment/repetition_job.py` — `def repetition_job_name(`
+  - `tasks/ci_experiment/generator.py` — `job["name"] = matrix_repetition_job_name(branch)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_repetition_job.py::test_a_repetition_job_is_named_as_pushed_history_records_it`
+
+### D2: The job under test runs unconditionally and must pass
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the job's own `if:` and `continue-on-error`, and
+  read a successful run's jobs too
+- **Why**: a run concluding `success` must mean every repetition job
+  succeeded, so that a successful run needs no jobs listing.
+- **Cost**: an experiment cannot measure a job as it runs with its own
+  condition or tolerated failure.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `EXCUSES_TO_SKIP_OR_FAIL = ("if", "continue-on-error")`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_the_job_under_test_runs_unconditionally_and_must_pass`
+
+### D3: Read every page of a completed run's jobs unless it succeeded
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stop at the page holding the gate job, as before
+- **Why**: the repetition jobs decide whether a repetition failed, and they
+  can sit on any page; a run under 100 jobs costs no extra request.
+- **Cost**: a run of exactly 100 or 200 jobs costs one more, empty page.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `def _jobs_of(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_runs.py::test_every_page_of_a_runs_jobs_is_read`
+  - `tests/unit/tasks/ci_experiment/test_runs.py::test_a_successful_run_carries_no_jobs`
+
+### D4: A failed repetition refuses every push of the slug
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - top the failed repetition up like a cancelled one
+  - refuse only the arm that failed
+- **Why**: a failed task is never a timing sample and rules a candidate
+  out; topping it up would hide the failure. A `failure` or `timed_out` on
+  any OS of a repetition fails it, in any run, a cancelled run included,
+  and the refusal covers dry runs and both arms.
+- **Cost**: no override: the operator must fix the task and start a new
+  slug.
+- **Enforced at**:
+  - `tasks/ci_experiment/history.py` — `FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})`
+  - `tasks/ci_experiment/push.py` — `start_again = settings.new_slug_command(request.repetitions)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_failed_repetition_in_the_history_refuses_the_push`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_cancelled_run_with_a_failed_repetition_refuses_the_push`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_failed_baseline_repetition_refuses_a_push_for_the_candidate`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_repetitions_cancelled_or_skipped_refuse_nothing`
+  - `tests/unit/tasks/ci_experiment/test_history.py::test_a_repetition_failed_on_any_os_failed`
+
+### D5: A waited-on run's failed repetition refuses before anything else
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report the progress line, or raise the run's own
+  cancellation refusal, first
+- **Why**: a cancelled run's failed repetition would otherwise be reported
+  only as a cancelled run, and a progress line would show a landed count
+  this phase still works out per attempt.
+- **Cost**: no progress line is printed for a run with a failed
+  repetition.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `_judged(step.awaited, runs), step.start_again`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_waited_on_cancelled_run_names_its_failed_repetition`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_repetition_failing_in_an_awaited_run_stops_the_alternation`
+
+### D6: The refusal gives the failed arm's reason and how to start again
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: one reason for either arm; no start-again command
+- **Why**: a failed candidate task rules the candidate out, while a failed
+  baseline task leaves no valid baseline; following the README's
+  convention, the refusal ends with the command that moves the operator
+  on, the first push of a new slug with every recorded setting.
+- **Cost**: the operator still picks the new slug's name.
+- **Enforced at**:
+  - `tasks/ci_experiment/history.py` — `WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {`
+  - `tasks/ci_experiment/design.py` — `def new_slug_command(self, repetitions: int) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_history.py::test_a_failed_baseline_task_leaves_no_valid_baseline`
+  - `tests/unit/tasks/ci_experiment/test_history.py::test_a_failed_candidate_task_rules_the_candidate_out`
+  - `tests/unit/tasks/ci_experiment/test_design.py::test_a_new_slug_is_started_with_every_recorded_setting`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_the_failed_repetition_refusal_shows_how_to_start_a_new_slug`
+
+### D7: The push command's prefix lives beside the experiment settings
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - build the start-again command in `push.py`
+  - pass the prefix into `new_slug_command`
+- **Why**: the plan puts `new_slug_command` on `ExperimentSettings` in
+  `design.py`, which `push.py` imports, so the prefix moves there to avoid
+  an import cycle.
+- **Cost**: `push.py` imports its own command's prefix from `design.py`.
+- **Enforced at**: `tasks/ci_experiment/design.py` — `PUSH_COMMAND = "mise run ci-experiment:push --"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_design.py::test_a_new_slug_is_started_with_every_recorded_setting`
+
+### D8: Phase 1 builds only what its tests use
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: give `awaiting_listing` and `never_listed` the `plan`
+  parameter now and add `RepetitionOutcome.unreasoned`, as the plan
+  sketches, so their signatures do not change in Phase 2
+- **Why**: in this phase neither constructor reads the plan and no outcome
+  is unreasoned; the unused parameter fails ruff's `ARG003`, and code no
+  test demands breaks the TDD rule.
+- **Cost**: Phase 2 adds `plan` to both constructors and adds
+  `unreasoned`, touching their callers.
+- **Enforced at**: `tasks/ci_experiment/history.py` — `def awaiting_listing(cls, branch: ExperimentBranch) -> Self:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_history.py::test_an_attempt_with_no_run_has_no_failed_repetition`
