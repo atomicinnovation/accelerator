@@ -1404,7 +1404,8 @@ In `test_measure.py`:
   refusals in its exit-code test.
 - `live_harness()` (repository, origin, request record and counted `gh`)
   is the piece extracted from `_live_ports`, which uses it;
-  `live_calibration_ports()` builds on it.
+  `live_calibration_ports()` builds on it. It lives in
+  `tasks/ci_experiment/live_harness.py` (decision D35).
 - `experiment_jobs.repetition_number` reads a repetition's number from its
   job name. `PartSeparation` keeps the group order its figures give
   (`group_order`), so the report can show an order that does not match.
@@ -2959,3 +2960,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond one more named refusal.
 - **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `_require_a_repetition_to_consider(repetitions, stratum)`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestAStratumWithNoRepetitionToConsider`
+
+### D35: The live harness wiring has a module of its own, and offline builds only the local history
+
+- **Decided in**: the response to the first review of PR #332
+- **Status**: active; amends D27's placement of `live_harness()`
+- **Alternatives**:
+  - keep `LiveHarness` and `live_harness()` in `calibration_runs.py`
+  - keep building the live calibration ports offline and take their
+    repository
+- **Why**: `commands.py` wires push and runs through `live_harness()`, so
+  its home in the calibration module made the harness's own commands
+  depend on calibration. Offline, building the live ports constructed a
+  `RunTracker` and an API request record that were never used, and forced
+  `AttemptBranches` to carry `local_history`; `local_attempt_history()`
+  builds only the repository behind the narrow `LocalAttemptHistory` port.
+- **Cost**: one more module in `tasks/ci_experiment/`.
+- **Enforced at**:
+  - `tasks/ci_experiment/live_harness.py` — `def live_harness() -> LiveHarness:`
+  - `tasks/ci_experiment/calibration_runs.py` — `def local_attempt_history() -> LocalAttemptHistory:`
+- **Pinned by**: `tests/unit/tasks/test_calibrate_speed_task.py::test_offline_no_networked_port_is_built`

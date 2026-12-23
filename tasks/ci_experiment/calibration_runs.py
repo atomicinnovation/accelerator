@@ -5,11 +5,9 @@ from typing import Protocol
 
 from tasks.shared.paths import REPO_ROOT
 
-from .api_requests import ApiRequestRecord, CountedGh
 from .branches import Arm
-from .gh import run_gh
-from .github_repository import GitHubRepository
 from .history import ArmHistory, AttemptStanding, PushedAttempts
+from .live_harness import live_harness
 from .push import UnknownSlugError
 from .refusals import ChangeRequiredError
 from .runs import RunTracker
@@ -69,19 +67,8 @@ class CalibrationPorts:
     now: Callable[[], datetime]
 
 
-@dataclasses.dataclass(frozen=True)
-class LiveHarness:
-    repository: JjExperimentRepository
-    github: GitHubRepository
-    request_record: ApiRequestRecord
-    gh: CountedGh
-
-
-def live_harness() -> LiveHarness:
-    repository = JjExperimentRepository(REPO_ROOT)
-    github = repository.origin()
-    record = ApiRequestRecord.of(github)
-    return LiveHarness(repository, github, record, CountedGh(record, run_gh))
+def local_attempt_history() -> LocalAttemptHistory:
+    return JjExperimentRepository(REPO_ROOT)
 
 
 def live_calibration_ports() -> CalibrationPorts:

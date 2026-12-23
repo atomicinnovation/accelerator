@@ -17,7 +17,6 @@ from .cache_quota import (
     quota_report,
     trim_to_quota,
 )
-from .calibration_runs import live_harness
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
 from .history import (
@@ -26,6 +25,7 @@ from .history import (
     AttemptStanding,
     RepetitionTally,
 )
+from .live_harness import live_harness
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
 from .push import (

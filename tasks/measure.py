@@ -39,6 +39,7 @@ from invoke import Context, Exit, task
 from tasks.ci_experiment.calibration_runs import (
     CalibrationRuns,
     live_calibration_ports,
+    local_attempt_history,
     offline_calibration_runs,
 )
 from tasks.ci_experiment.calibration_runs import (
@@ -4206,9 +4207,7 @@ def _calibration_runs(
     try:
         if offline:
             return offline_calibration_runs(
-                experiment,
-                live_calibration_ports().attempt_branches,
-                run_ids=run_ids,
+                experiment, local_attempt_history(), run_ids=run_ids
             )
         ports = live_calibration_ports()
         return experiment_calibration_runs(

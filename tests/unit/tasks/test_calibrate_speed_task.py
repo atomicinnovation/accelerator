@@ -76,6 +76,11 @@ class Calibration:
                 now=ports.now,
             ),
         )
+        monkeypatch.setattr(
+            measure_module,
+            "local_attempt_history",
+            lambda: self.world.repository,
+        )
         monkeypatch.setattr(measure_module, "record_for", self._record_for)
         monkeypatch.setattr(
             measure_module, "RUNNER_SPEED_CALIBRATION_FILE", self.path
@@ -359,6 +364,19 @@ def test_offline_the_runs_named_are_read_from_saved_copies(calibration, capsys):
     assert [each["offline"] for each in made.read] == [True, True]
     assert made.world.request_count() == 0
     assert "  1001/1\n  1002/1\n" in capsys.readouterr().out
+
+
+def test_offline_no_networked_port_is_built(calibration, monkeypatch):
+    made = calibration("holds")
+
+    def networked_ports():
+        raise AssertionError("offline built the networked ports")
+
+    monkeypatch.setattr(
+        measure_module, "live_calibration_ports", networked_ports
+    )
+
+    made.calibrate(offline=True, run=["1001/1", "1002/1"])
 
 
 def test_offline_too_few_warm_yet_prints_no_push_command(calibration, capsys):
