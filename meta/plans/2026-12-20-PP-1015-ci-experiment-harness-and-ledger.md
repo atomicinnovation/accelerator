@@ -13,7 +13,7 @@ relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "5329463c51ca8e9c3a87878b85ba66f77ecddd7e"
 repository: "accelerator"
-last_updated: "2026-12-23T00:44:12+00:00"
+last_updated: "2026-12-23T01:39:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1840,9 +1840,11 @@ pushes to `main`, approves an environment or runs a release job.
     budget: a saving experiment's entries all carry `ci-experiment-` keys,
     then `ci-experiment:quota` leaves the prefix within 20 GB. Otherwise
     record in the ledger that this live check moves to the first of PP-1017,
-    PP-1016 and PP-1028 to opt in to saving. With the repository's caches
-    at about 236 GB of the 250 GB limit, a saving push is refused (D89)
-    until PP-1017, or another tidy-up, frees at least 20 GB.
+    PP-1016 and PP-1028 to opt in to saving. D89 refuses a saving push
+    unless the repository's cache usage plus the 20 × 10^9-byte quota is
+    within the 250 GB limit; on 2026-12-23 the usage was 266.7 × 10^9
+    bytes, so PP-1017, or another tidy-up, must free about 36.7 × 10^9
+    bytes first.
 
 ### Success Criteria
 
@@ -3231,7 +3233,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   reports the reading and whether a saving push would be admitted.
 - **Cost**: at decision time the repository held 236.1 × 10^9 bytes of a
   250 GB limit, so no saving experiment is admitted until PP-1017, or
-  another tidy-up, frees at least 20 GB; Phase 9 step 10 waits with it.
+  another tidy-up, brings the usage to 230 × 10^9 bytes or less; Phase 9
+  step 10 waits with it.
 - **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`
 
@@ -3439,12 +3442,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: reuse the plan's `aa-check-cli`, or `aa2-check-cli`
 - **Why**: both earlier slugs hold failed-closed attempts whose ledger
   history would mix with the A/A's; a fresh slug keeps the A/A's arms to
-  the runs that ran end to end, and steps 5–7 follow it with
-  `aa3-check-cli`, `aa3-changed-step` and `aa3-direct-write`.
+  the runs that ran end to end, and steps 5–8 follow it with
+  `aa3-check-cli`, `aa3-changed-step`, `aa3-direct-write` and
+  `aa3-direct-macos`.
 - **Cost**: the plan's step 5 command names `aa-check-cli`; the ledger
   names the slug actually used.
-- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `- **Experiment slug**: `aa3-check-cli``
-- **Pinned by**: the ledger's `aa3-check-cli` iteration
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### aa3-check-cli: A/A run of`
+- **Pinned by**: none; a record of the slugs the live run used
 
 ### D99: The A/A is judged on the job figure named by slug and OS
 
@@ -3458,4 +3462,4 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: each experiment's figure names its slug, so the same job's
   figures are not compared across experiments by name.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--candidate 50869223385 --os ubuntu --figure "job:aa3-check-cli /`
-- **Pinned by**: the ledger's `aa3-check-cli` iteration
+- **Pinned by**: none; a record of the figure the A/A was judged on
