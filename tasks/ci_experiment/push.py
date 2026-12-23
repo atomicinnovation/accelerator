@@ -29,7 +29,7 @@ from .design import (
     ExperimentSettings,
     default_max_parallel,
 )
-from .generator import experiment_workflow
+from .generator import RunnerSpeedNotProbedError, experiment_workflow
 from .history import ArmHistory, ExperimentRecord
 from .progress import Progress
 from .publish_policy import PublishPolicy
@@ -251,11 +251,7 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
             {arm: histories[arm].settled_repetitions for arm in Arm},
         )
     landed = {arm: histories[arm].landed_repetitions for arm in Arm}
-    paired = tuple(
-        attempt
-        for arm in request.named_arms
-        if (attempt := _next_attempt(request, histories[arm], settings, ports))
-    )
+    paired = _next_attempts(request, histories, settings, ports)
     if not paired:
         return NothingToPush(request, landed)
     require_admissible(paired, settings, ports.revisions)
@@ -536,6 +532,28 @@ def _first_settings(
 
 def _cache_policy_requested(request: ExperimentRequest) -> CachePolicy | None:
     return CachePolicy.SAVE_UNDER_PREFIX if request.save_caches else None
+
+
+def _next_attempts(
+    request: ExperimentRequest,
+    histories: Mapping[Arm, ArmHistory],
+    settings: ExperimentSettings,
+    ports: ExperimentPorts,
+) -> tuple[AttemptCommit, ...]:
+    try:
+        return tuple(
+            attempt
+            for arm in request.named_arms
+            if (
+                attempt := _next_attempt(
+                    request, histories[arm], settings, ports
+                )
+            )
+        )
+    except RunnerSpeedNotProbedError as refusal:
+        if not any(history.attempts for history in histories.values()):
+            raise
+        raise refusal.begun_before_the_probe(request.slug) from refusal
 
 
 def _next_attempt(

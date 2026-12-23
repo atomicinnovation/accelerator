@@ -15,7 +15,7 @@ from tasks.ci_experiment.commands import push_with
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
-from tasks.ci_experiment.generator import cache_policy_of
+from tasks.ci_experiment.generator import PROBE_RUNNER_SPEED, cache_policy_of
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.push import (
@@ -44,6 +44,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     MAIN_TEXT,
     MARKER_STEP,
     NOW,
+    PIPELINE_PATH,
     PUBLISH,
     PUBLISH_POLICIES,
     RecordedProgress,
@@ -548,6 +549,65 @@ def test_re_running_a_completed_first_push_pushes_nothing(world):
     assert "baseline 5" in report
     assert "candidate 5" in report
     assert "--repetitions" in report
+
+
+def _unprobed_pipeline() -> str:
+    document = copy.deepcopy(Workflow.load(candidate_pipeline()).document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps[:] = [step for step in steps if step.get("run") != PROBE_RUNNER_SPEED]
+    return Workflow(document).dump()
+
+
+def test_a_first_push_of_arms_that_do_not_probe_is_refused(world):
+    world.repository.child(
+        "unprobed", "candidate", {PIPELINE_PATH: _unprobed_pipeline()}
+    )
+
+    refusal = _refusal(_first_push(candidate="unprobed"), world)
+
+    assert refusal.code == 1
+    assert PROBE_RUNNER_SPEED in str(refusal.message)
+    assert "workspace at its base" not in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_topping_up_a_slug_begun_before_the_probe_says_how_to_finish_it(
+    world,
+):
+    world.repository.child(
+        "unprobed", "candidate", {PIPELINE_PATH: _unprobed_pipeline()}
+    )
+    _seed_attempt(world, _branch(Arm.BASELINE), 1, 5)
+    _seed_attempt(world, _branch(Arm.CANDIDATE), 1, 5, tree_from="unprobed")
+
+    refusal = _refusal(
+        ExperimentRequest(slug=SLUG, arms=(Arm.CANDIDATE,), repetitions=6),
+        world,
+    )
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert PROBE_RUNNER_SPEED in message
+    assert SLUG in message
+    assert "workspace at its base" in message
+    assert "new slug" in message
+    assert world.repository.pushes == []
+
+
+def test_an_experiment_with_identical_arms_is_accepted(world):
+    push_with(_first_push(candidate="base"), world.ports())
+
+    (push,) = world.repository.pushes
+    baseline, candidate = push
+    assert baseline.tree_from == candidate.tree_from == "base"
+    assert baseline.record.baseline == candidate.record.candidate == "base"
+    assert _job_steps(baseline) == _job_steps(candidate)
+
+
+def _job_steps(attempt) -> list:
+    return Workflow.load(attempt.workflow).document["jobs"]["check-cli"][
+        "steps"
+    ]
 
 
 def test_a_moved_base_is_a_conflict_offering_both_ways_forward(world):

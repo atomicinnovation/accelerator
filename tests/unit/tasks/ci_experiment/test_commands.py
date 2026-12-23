@@ -194,6 +194,7 @@ def _refusals() -> dict[type, object]:
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
         generator.CpuCountsNotReportedError("check-cli"),
+        generator.RunnerSpeedNotProbedError("check-cli"),
         generator.TimeoutSetByTheJobError("test-visual-regression", 20, 45),
         guard.GuardViolatedError(
             [

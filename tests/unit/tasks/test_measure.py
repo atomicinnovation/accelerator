@@ -1410,6 +1410,12 @@ class TestMeasureNamespaceDocs:
             "runner speed:",
             "checksum",
             "not measured",
+            "every `main.yml` job that runs `mise run host:cpu-counts`",
+            "every experiment repetition job",
+            "`timeout-minutes: 2`",
+            "`RunnerSpeedNotProbedError`",
+            "finish it from a workspace at its base",
+            "a job under test that does not probe its runner",
         ):
             assert required in section, required
 

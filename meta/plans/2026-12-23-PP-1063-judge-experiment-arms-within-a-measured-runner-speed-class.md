@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "wor
 tags: ["build-system", "ci", "measurement", "experiments"]
 revision: "14d935d9c31978583808014e667fd818363bd2df"
 repository: "accelerator"
-last_updated: "2026-12-23T04:05:00+00:00"
+last_updated: "2026-12-23T04:36:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -922,9 +922,17 @@ still passes.
 - [x] Baseline inventory digest tests pass unchanged: `mise run test:unit:tasks --filter TestTheFormatDigests`
       (`--filter format_digest` selects no test, so the lane refuses it)
 - [ ] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
-      (not run to a verdict in the implementing workspace: it holds no saved
-      copies, so every reference reads `UNREADABLE ... no saved copy`; run it
-      where the reference copies are saved)
+      (not run to a verdict: no copy of any of the 27 reference runs that
+      `tasks/shared/ci_timing/reference_figures.toml` names, 44266399827
+      to 49881498629, is on the implementing machine. The workspace has no
+      `.accelerator-measure/ci/`, `~/.local/share/accelerator/ci-copies/`
+      holds only the main runs 50686327383, 50708091811, 50710528049 and
+      50716900970, and the sealed `pp-1014-baseline/copies` root holds none
+      of them. The copies would come from a fresh online
+      `measure:check-ci-accuracy` run, which saves them under
+      `.accelerator-measure/ci/`, or from a preserved root given with
+      `--offline --copies <root>`; their logs expire from mid-February to
+      mid-March 2027)
 - [x] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
       (`mise run --continue-on-error` fails only on
@@ -943,8 +951,15 @@ still passes.
       `runner_speed`. The same copy given a 5 s probe step and a probe line
       in `Check build system` reads that job's speed as reported, its
       execution 5 s shorter, and every other job's unchanged.)
-- [ ] Whoever holds the baseline copies reruns `measure:baseline-inventory
+- [x] Whoever holds the baseline copies reruns `measure:baseline-inventory
       --check` and confirms the committed inventory still regenerates.
+      (The committed inventory is on `main@origin` (PR #329), which this
+      branch predates, so the check ran on a throwaway merge of the working
+      copy with `main@origin`, abandoned afterwards, against the sealed
+      copies at `~/.local/share/accelerator/pp-1014-baseline/copies`, offline,
+      with HTTP proxies pointed at a closed port and a dummy token: it
+      exited 0, checked every inventory file, and printed `API requests: 0`
+      at record version 2. The inventory does not move.)
 
 ---
 
@@ -1059,10 +1074,14 @@ build-docs), add the one form of decision 29:
 
 #### Automated Verification:
 
-- [ ] Generator and invariant tests pass: `mise run test:unit:tasks --filter "generator or runner_speed_probe or cpu_count_report"`
-- [ ] Harness command tests pass: `mise run test:unit:tasks --filter test_commands`
-- [ ] Read-only CI checks pass: `mise run check`
+- [x] Generator and invariant tests pass: `mise run test:unit:tasks --filter "generator or runner_speed_probe or cpu_count_report"`
+- [x] Harness command tests pass: `mise run test:unit:tasks --filter test_commands`
+- [x] Read-only CI checks pass: `mise run check`
 - [ ] Full suite passes: `mise run`
+      (`mise run --continue-on-error` fails only on
+      `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
+      the `blocked_by` PP-1062 dangling reference, as in Phase 2;
+      `test:unit:cli` without that test passes, 8847 tests)
 
 #### Manual Verification:
 
@@ -1075,6 +1094,13 @@ build-docs), add the one form of decision 29:
 - [ ] The run qualifies under PP-1050 (`Qualification.qualifying`).
 - [ ] `mise run ci-experiment:push -- --dry-run ...` for one supported job
       shows the probe step in the generated repetition job.
+      (Before merge, offline: `ci-experiment:generate` for `check-cli` and
+      `test-integration` on ubuntu and `test-unit` on macOS puts the probe,
+      with `timeout-minutes: 2`, straight after the repetition job's
+      CPU-count step, and the gate job keeps its shell-form report with no
+      probe. Comparing `main.yml` before and after, job by job, shows that
+      the 18 jobs gained only the probe step after `host:cpu-counts`, and
+      that `ci-passed`, `approve-release` and `deploy-docs` are untouched.)
 
 ---
 
@@ -2543,3 +2569,79 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond the one name.
 - **Enforced at**: `tasks/shared/ci_timing/task_records.py` — `if task == RUNNER_SPEED_TASK:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_reading.py::TestAJobThatProbedItsRunner::test_the_probe_yields_no_task_figure_and_the_cpu_report_still_does`
+
+### D15: Exactly the jobs reporting their CPU count through mise probe, and the invariant pins it by rule
+
+- **Decided in**: plan (planning decision 1)
+- **Status**: active
+- **Alternatives**:
+  - probe in the shell-form jobs too
+  - pin the list or count of probed jobs
+- **Why**: the probe is a `mise run` task, so it can run only where mise is
+  installed, and experiments copy the job under test from `main.yml`, so a
+  rule over every held workflow covers both; a rule, not a count, lets an
+  item adding a probed job pass.
+- **Cost**: the three shell-form jobs never have a speed reading.
+- **Enforced at**:
+  - `tests/unit/tasks/runner_speed_probe_rules.py` — `def jobs_held_to_the_runner_speed_probe(workflow: Mapping) -> list[str]:`
+  - `tests/unit/tasks/runner_speed_probe_rules.py` — `def jobs_without_a_runner_speed_probe(workflow: Mapping) -> list[str]:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_runner_speed_probe_workflow.py::test_every_job_reporting_cpu_counts_with_mise_probes_straight_after`
+  - `tests/unit/tasks/test_runner_speed_probe_workflow.py::test_the_jobs_probing_are_exactly_those_reporting_cpu_counts_with_mise`
+
+### D16: The probe has one form: only `name`, `run` and `timeout-minutes: 2`, straight after the CPU-count step
+
+- **Decided in**: plan (planning decisions 5 and 29)
+- **Status**: active
+- **Alternatives**:
+  - `continue-on-error: true` on the probe step
+  - no step timeout, relying on the task's own deadline
+  - check `if:` and `continue-on-error` one key at a time
+- **Why**: one form keeps the generator and the invariant to one rule; the
+  step timeout bounds a hang the task cannot catch. Requiring exactly the
+  three keys refuses every other key, so no condition, `continue-on-error`
+  or other setting can slip past.
+- **Cost**: a probe step given any further key, an `env:` say, is refused.
+- **Enforced at**:
+  - `tasks/ci_experiment/generator.py` — `_PROBE_STEP_KEYS = frozenset({"name", "run", TIMEOUT_KEY})`
+  - `tasks/ci_experiment/generator.py` — `raise RunnerSpeedNotProbedError(job_id)`
+  - `tests/unit/tasks/runner_speed_probe_rules.py` — `PROBE_STEP_KEYS = frozenset({"name", "run", "timeout-minutes"})`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused`
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_every_generated_workflow_probes_its_runner_after_its_cpu_counts`
+  - `tests/unit/tasks/test_runner_speed_probe_workflow.py::test_the_probe_rule_rejects_known_bad_shapes`
+
+### D17: The CPU-count refusal is decided before the probe's
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one refusal naming both steps
+- **Why**: the probe is placed relative to the CPU-count step, so a job
+  without that step cannot be told where its probe belongs; each refusal
+  then names the one step to fix.
+- **Cost**: a probe placed between `jdx/mise-action` and the CPU-count step
+  is refused as a missing CPU-count report, not as a misplaced probe; the
+  "probe before the CPU-count step" refusal test places it before the
+  tools are installed instead.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused`
+
+### D18: Push adds the advice for a slug begun before the probe when either arm has pushed
+
+- **Decided in**: implementation (refining planning decision 30)
+- **Status**: active
+- **Alternatives**:
+  - the generator takes the slug's history and words the refusal itself
+  - judge by the arm being topped up alone
+- **Why**: only push knows the slug's history, and the generator stays a
+  pure function of the pipeline and the design; a slug whose baseline
+  alone was pushed is already begun, so its candidate's first push gets
+  the advice too.
+- **Cost**: the advice is a second construction of the refusal, through
+  `begun_before_the_probe`.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `raise refusal.begun_before_the_probe(request.slug) from refusal`
+  - `tasks/ci_experiment/generator.py` — `def begun_before_the_probe(self, slug: str) -> Self:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_topping_up_a_slug_begun_before_the_probe_says_how_to_finish_it`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_first_push_of_arms_that_do_not_probe_is_refused`

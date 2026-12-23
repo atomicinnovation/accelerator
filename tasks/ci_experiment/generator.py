@@ -1,7 +1,6 @@
 import copy
-import itertools
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Self
 
 from .branches import EXPERIMENT_BRANCH_ROOT, PUSH, ExperimentBranch
 from .cache_actions import (
@@ -19,6 +18,8 @@ from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
 
 WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
+PROBE_RUNNER_SPEED = "mise run host:runner-speed"
+PROBE_TIMEOUT_MINUTES = 2
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
 DEFAULT_TIMEOUT_MINUTES = 60
@@ -26,6 +27,8 @@ TIMEOUT_KEY = "timeout-minutes"
 
 type Rewrite = Callable[[Workflow], Workflow]
 type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
+
+_PROBE_STEP_KEYS = frozenset({"name", "run", TIMEOUT_KEY})
 
 _JOB_READING_ORDER = (
     "name",
@@ -78,6 +81,25 @@ class CpuCountsNotReportedError(ChangeRequiredError):
             f"the job {job_id} does not run {REPORT_CPU_COUNTS!r}, "
             "unconditionally, straight after installing its tools, so its "
             "repetitions could not be told apart by their runners' CPU counts"
+        )
+
+
+class RunnerSpeedNotProbedError(ChangeRequiredError):
+    def __init__(self, job_id: str, advice: str = "") -> None:
+        self.job_id = job_id
+        super().__init__(
+            f"the job {job_id} does not run {PROBE_RUNNER_SPEED!r}, "
+            f"unconditionally, with {TIMEOUT_KEY}: {PROBE_TIMEOUT_MINUTES}, "
+            "straight after its CPU-count step, so its repetitions could not "
+            f"be placed in a runner speed class{advice}"
+        )
+
+    def begun_before_the_probe(self, slug: str) -> Self:
+        return type(self)(
+            self.job_id,
+            f"; the slug {slug} was begun from arms that do not probe their "
+            "runners, so finish it from a workspace at its base, whose "
+            "generator does not require the probe, or start a new slug",
         )
 
 
@@ -152,8 +174,17 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     for os in design.oses:
         if os not in oses_of(job):
             raise UnsupportedOsError(job_id, os, oses_of(job))
-    if not _reports_cpu_counts_once_its_tools_are_installed(job):
+    if not any(
+        _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
+        for installs, reports, _ in _measured_setups(job)
+    ):
         raise CpuCountsNotReportedError(job_id)
+    if not any(
+        _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
+        and _probes_runner_speed_after_reporting_cpu_counts(probes)
+        for installs, reports, probes in _measured_setups(job)
+    ):
+        raise RunnerSpeedNotProbedError(job_id)
     _require_no_second_timeout(job, design.timeout_minutes)
 
 
@@ -163,14 +194,30 @@ def _require_no_second_timeout(job: Job, requested: int | None) -> None:
         raise TimeoutSetByTheJobError(job.id, own, requested)
 
 
-def _reports_cpu_counts_once_its_tools_are_installed(job: Job) -> bool:
+def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:
     steps = job.steps
-    return any(
+    return zip(steps, steps[1:], (*steps[2:], None), strict=False)
+
+
+def _reports_cpu_counts_once_its_tools_are_installed(
+    installs: Step, reports: Step
+) -> bool:
+    return (
         installs.action == MISE_ACTION
         and reports.run_text.strip() == REPORT_CPU_COUNTS
         and reports.condition is None
         and not reports.continues_on_error
-        for installs, reports in itertools.pairwise(steps)
+    )
+
+
+def _probes_runner_speed_after_reporting_cpu_counts(
+    probes: Step | None,
+) -> bool:
+    return (
+        probes is not None
+        and probes.run_text.strip() == PROBE_RUNNER_SPEED
+        and probes.definition.get(TIMEOUT_KEY) == PROBE_TIMEOUT_MINUTES
+        and set(probes.definition) == _PROBE_STEP_KEYS
     )
 
 

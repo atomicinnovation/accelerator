@@ -1083,9 +1083,20 @@ before the probe reading every job's speed as not reported.
 
 **Runner speed probe.** `mise run host:runner-speed` times a fixed workload
 built into the task, reading nothing from the repository, a cache or the
-network, so it runs the same way locally as on a runner. It is built to
-follow a job's CPU-count step, `mise run host:cpu-counts`, and like it needs
-only what mise's postinstall installs. Its all-core part runs one unit of
+network, so it runs the same way locally as on a runner. It is the very
+next step of every `main.yml` job that runs `mise run host:cpu-counts`, and
+so of every experiment repetition job, which copies the job under test:
+
+```yaml
+- name: Probe the runner's speed
+  run: mise run host:runner-speed
+  timeout-minutes: 2
+```
+
+Like the CPU-count step, it needs only what mise's postinstall installs, and
+it is unconditional with no `continue-on-error`. The jobs that report their
+CPU count in the shell form, without mise, run no probe. Its all-core part
+runs one unit of
 iterated SHA-256 in each of a pool of worker processes, one per logical CPU,
 and times the pool's wall time: one warm-up repeat is discarded, and the
 figure is the median of the next five. It prints one line:
@@ -1102,7 +1113,9 @@ pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
 workload does. The probe never fails its step: a workload error, or a
 measurement still unfinished 60 s after the pool starts, prints
 `runner speed: not measured (<why>)` instead and exits 0, with every worker
-killed.
+killed. The step's `timeout-minutes: 2` is the backstop for a hang the task
+cannot catch, so a hung probe cannot hold a job for GitHub's 360-minute
+default.
 
 **Qualification.** A run qualifies when its required jobs (the jobs the
 `CI passed` gate needs) all finished, succeeding or failing, its macOS jobs
@@ -1671,6 +1684,17 @@ whose condition calls any status function (`success()`, `failure()`,
 implicit `success()` check, and refuses reusable workflows and local
 actions, whose code it cannot see.
 
+**The runner speed probe.** The generator refuses a job under test with
+`RunnerSpeedNotProbedError` unless the step straight after its CPU-count
+step runs `mise run host:runner-speed` in its one form: `name`, `run` and
+`timeout-minutes: 2`, with no `if:` and no `continue-on-error`. Without it,
+the job's repetitions could not be placed in a runner speed class. The job
+is read from the arm's own `main.yml`, so a slug begun from arms that predate
+the probe is refused on its next push; finish it from a workspace at its
+base, whose generator does not require the probe, or start a new slug. An
+experiment may name the same commit as `--base` and `--candidate`: such an
+A/A experiment measures the runners themselves.
+
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
 concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
 day, and 2 experiment runs in flight. Experiments pause while a real run has
@@ -1741,7 +1765,8 @@ limit or a 5xx answer, an origin jj could not reach or that gave no answer
 within 5 minutes, a run not listed or not complete in time, or a partial
 push. Re-run the same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
-unsupported job, OS or timeout, the trust boundary, a loosened `publish`
+unsupported job, OS or timeout, a job under test that does not probe its
+runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened `publish`
 policy, conflicting flags, an unknown slug, a cancelled run, a missing `gh`
 or `jj`, a `gh` login that is missing or refused, any other 4xx answer, or
 a push `origin` refused. A gate's rejection exits 75 when every reason it
