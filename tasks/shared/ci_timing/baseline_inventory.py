@@ -197,24 +197,6 @@ def leaf_file_name(leaf: str) -> str:
     return name
 
 
-def leaf_of_file_name(name: str) -> str:
-    def refuse(why: str) -> UnreadableBaselineInventoryError:
-        return UnreadableBaselineInventoryError(
-            f"{name!r} is not a leaf's test file name: {why}; "
-            f"{_LEAF_FILE_NAME_RULE}"
-        )
-
-    if not name.endswith(_LEAF_FILE_SUFFIX):
-        raise refuse(f"it does not end in {_LEAF_FILE_SUFFIX}")
-    leaf = _decoded(name.removesuffix(_LEAF_FILE_SUFFIX), refuse=refuse)
-    _refuse_non_canonical(name, _canonical_file_name(leaf), refuse=refuse)
-    if not leaf:
-        raise refuse("it names no leaf")
-    if not _is_nameable(name):
-        raise refuse(f"it is longer than {MAXIMUM_LEAF_FILE_NAME_BYTES} bytes")
-    return leaf
-
-
 def _fields(text: str) -> list[str]:
     return text.split(_SEPARATOR)
 

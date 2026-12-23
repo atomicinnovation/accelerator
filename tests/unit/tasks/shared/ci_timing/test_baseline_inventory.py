@@ -40,7 +40,6 @@ from tasks.shared.ci_timing.baseline_inventory import (
     inventory_texts,
     lane_references_of,
     leaf_file_name,
-    leaf_of_file_name,
     leaf_tests_directory,
     read_inventory,
     run_and_attempt,
@@ -238,14 +237,6 @@ class TestTheReferenceTextForm:
         assert TestReference.model_validate_json(completed.stdout) == reference
 
 
-FIXTURE_LEAVES = tuple(
-    dict.fromkeys(
-        lane.lane.leaf
-        for lane in read_inventory(
-            EXPECTED_INVENTORY / INVENTORY_FILE_NAME
-        ).lanes
-    )
-)
 ESCAPED_LEAVES = (
     ("Upper", "%55pper.json"),
     ("a.b", "a%2Eb.json"),
@@ -267,17 +258,6 @@ def _swept_leaves() -> list[str]:
     return single + pairs
 
 
-def _case_variants(name: str) -> set[str]:
-    variants = {""}
-    for character in name:
-        variants = {
-            variant + case
-            for variant in variants
-            for case in {character.lower(), character.upper()}
-        }
-    return variants
-
-
 class TestALeafsTestFileName:
     def test_a_leafs_colons_are_escaped(self):
         assert leaf_file_name("test:unit:tasks") == "test%3Aunit%3Atasks.json"
@@ -292,52 +272,13 @@ class TestALeafsTestFileName:
         assert leaf_file_name(leaf) == name
 
     @pytest.mark.parametrize(
-        "leaf",
-        [
-            "test:unit:tasks",
-            *(leaf for leaf, _ in ESCAPED_LEAVES),
-            *FIXTURE_LEAVES,
-            LONGEST_LEAF,
-        ],
-        ids=repr,
-    )
-    def test_a_leaf_reads_back_from_its_file_name(self, leaf):
-        assert leaf_of_file_name(leaf_file_name(leaf)) == leaf
-
-    @pytest.mark.parametrize(
-        "name",
-        [
-            pytest.param("test%3Aunit", id="no .json suffix"),
-            pytest.param("test%3aunit.json", id="lower-case hex"),
-            pytest.param("%61.json", id="an escaped kept character"),
-            pytest.param("test:unit.json", id="an unescaped colon"),
-            pytest.param("Test.json", id="an unescaped upper-case letter"),
-            pytest.param("test%3.json", id="a broken escape"),
-            pytest.param("test%G1.json", id="a non-hex escape"),
-            pytest.param("%FF.json", id="escapes that are not UTF-8"),
-            pytest.param(".json", id="no leaf"),
-        ],
-    )
-    def test_a_name_the_writer_would_not_give_is_refused(self, name):
-        with pytest.raises(UnreadableBaselineInventoryError) as refused:
-            leaf_of_file_name(name)
-
-        assert repr(name) in str(refused.value)
-        assert _LEAF_FILE_NAME_RULE in str(refused.value)
-
-    def test_a_refusal_names_the_canonical_form(self):
-        with pytest.raises(
-            UnreadableBaselineInventoryError,
-            match=r"its canonical form is 'test%3Aunit\.json'",
-        ):
-            leaf_of_file_name("test%3aunit.json")
-
-    @pytest.mark.parametrize(
         "leaf", ["", "a" * (len(LONGEST_LEAF) + 1), "é" * 84]
     )
     def test_a_leaf_that_cannot_be_named_is_refused(self, leaf):
-        with pytest.raises(UnwritableBaselineInventoryError, match="; "):
+        with pytest.raises(UnwritableBaselineInventoryError) as refused:
             leaf_file_name(leaf)
+
+        assert f"; {_LEAF_FILE_NAME_RULE}" in str(refused.value)
 
     def test_a_name_at_the_limit_can_be_written_atomically(self, tmp_path):
         name = leaf_file_name(LONGEST_LEAF)
@@ -350,20 +291,12 @@ class TestALeafsTestFileName:
     def test_leaves_differing_in_case_have_names_differing_in_case(self):
         assert leaf_file_name("A").lower() != leaf_file_name("a").lower()
 
-    def test_every_other_case_variant_of_a_name_is_refused(self):
-        name = leaf_file_name("a:b")
-
-        for variant in _case_variants(name) - {name}:
-            with pytest.raises(UnreadableBaselineInventoryError):
-                leaf_of_file_name(variant)
-
-    def test_every_swept_leaf_reads_back_from_a_distinct_portable_name(self):
+    def test_every_swept_leaf_has_a_distinct_portable_name(self):
         leaves = [leaf for leaf in _swept_leaves() if leaf]
         names = [leaf_file_name(leaf) for leaf in leaves]
 
-        for leaf, name in zip(leaves, names, strict=True):
+        for name in names:
             assert re.fullmatch(r"([a-z0-9-]|%[0-9A-F]{2})+\.json", name)
-            assert leaf_of_file_name(name) == leaf
         assert len({name.lower() for name in names}) == len(leaves)
 
 
@@ -1201,6 +1134,20 @@ def _listing_a_leaf_no_lane_lists(path: Path) -> Callable[[dict], None]:
     return edit
 
 
+def _listed_out_of_leaf_order(document: dict) -> None:
+    document["test_files"].reverse()
+
+
+def _renaming_visualiser_to_a_leaf_no_file_can_name(document: dict) -> None:
+    unnameable = VISUALISER + "x" * MAXIMUM_LEAF_FILE_NAME_BYTES
+    for lane in document["lanes"]:
+        if lane["lane"]["leaf"] == VISUALISER:
+            lane["lane"]["leaf"] = unnameable
+    for entry in document["test_files"]:
+        if entry["leaf"] == VISUALISER:
+            entry["leaf"] = unnameable
+
+
 def _filed_as(file: str) -> Callable[[dict], None]:
     def edit(document: dict) -> None:
         [entry] = [e for e in document["test_files"] if e["leaf"] == TASKS]
@@ -1511,11 +1458,21 @@ class TestTheStoredInventory:
             (lambda path: _listed_twice, "more than once"),
             (lambda path: _listed_without_tasks, f"no test file for {TASKS}"),
             (_listing_a_leaf_no_lane_lists, "a leaf no lane lists"),
+            (
+                lambda path: _listed_out_of_leaf_order,
+                "does not list its test files in leaf order",
+            ),
+            (
+                lambda path: _renaming_visualiser_to_a_leaf_no_file_can_name,
+                "lists a test file for a leaf that cannot name one",
+            ),
         ],
         ids=[
             "a leaf listed twice",
             "a lane's leaf with no entry",
             "an entry for a leaf no lane lists",
+            "entries out of leaf order",
+            "an entry for a leaf no file can name",
         ],
     )
     def test_a_test_file_listing_out_of_step_with_the_lanes_is_refused(
