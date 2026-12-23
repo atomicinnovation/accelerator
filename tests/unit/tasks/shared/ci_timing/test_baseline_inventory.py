@@ -1382,6 +1382,16 @@ class TestTheStoredInventory:
 
         assert str(path) in str(refused.value)
 
+    def test_an_unreadable_file_is_refused_naming_its_path_once(
+        self, tmp_path
+    ):
+        path = tmp_path / "PP-1014-baseline-inventory.json"
+
+        with pytest.raises(UnreadableBaselineInventoryError) as refused:
+            read_inventory(path)
+
+        assert str(refused.value).count(str(path)) == 1
+
     def test_a_missing_test_file_is_refused_naming_it(self, tmp_path):
         path = _written(tmp_path)
         test_file = _test_file_of(path, TASKS)

@@ -1034,8 +1034,9 @@ def _first_error(error: ValidationError) -> str:
 
 
 def _inventory_document(path: Path) -> InventoryDocument:
+    content = _read_bytes(path)
     try:
-        return InventoryDocument.model_validate_json(_read_bytes(path))
+        return InventoryDocument.model_validate_json(content)
     except ValidationError as error:
         first = error.errors()[0]
         if _is_a_later_format(first):
