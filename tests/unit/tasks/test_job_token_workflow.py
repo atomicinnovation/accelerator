@@ -131,15 +131,10 @@ def _probe_design(
     )
 
 
-def _generated_workflows() -> list[tuple[str, Document]]:
+def _generated_designs() -> list[ExperimentDesign]:
     main = Workflow.load(MAIN_WORKFLOW.read_text())
     return [
-        (
-            f"{job}-{runner_os}-{policy}",
-            experiment_workflow(
-                main, _probe_design(job, runner_os, policy)
-            ).document,
-        )
+        _probe_design(job, runner_os, policy)
         for job in supported_job_ids(main)
         for runner_os in oses_of(main.jobs[job])
         for policy in CachePolicy
@@ -796,18 +791,19 @@ def test_pin_guard_fixture(compliant_pin_guard, mutate, expected):
     assert job_token_findings(compliant_pin_guard) == [expected]
 
 
-GENERATED_WORKFLOWS = _generated_workflows()
-
-
 @pytest.mark.parametrize(
-    "workflow",
-    [document for _, document in GENERATED_WORKFLOWS],
-    ids=[name for name, _ in GENERATED_WORKFLOWS],
+    "design",
+    _generated_designs(),
+    ids=lambda design: (
+        f"{design.job_id}-{design.oses[0]}-{design.cache_policy}"
+    ),
 )
 def test_every_generated_workflow_hands_mise_the_token_and_withdraws_it(
-    workflow,
+    design,
 ):
-    assert job_token_findings(workflow) == []
+    main = Workflow.load(MAIN_WORKFLOW.read_text())
+
+    assert job_token_findings(experiment_workflow(main, design).document) == []
 
 
 @pytest.fixture
