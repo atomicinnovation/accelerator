@@ -1258,6 +1258,22 @@ root holds the saved evidence, each answer as GitHub gave it and
 | `<run-id>/attempt-<n>/` | `measure:ci-run <run-id>/<attempt>` |
 | `reads/api-reads.jsonl` | none: one API read a line |
 
+The committed inventory's copies root is not in the repository. The
+operator who recorded the baseline keeps it in a baseline directory
+outside any checkout, with a `SHA256SUMS` of its files, beside the
+operator script `pp-1014-baseline.sh` that gathered it. The script makes
+every read and logs it in the read log: `save_listing` saves a listing
+slice, `save_pull_request <n>` a pull request, `save_contending_jobs` a
+contending run's jobs page, and `fetch_run` then `copy_fetched_run` a run
+copy. `seal` makes the root read-only, the sealed root that the task reads
+and that a damaged or lost file is restored from. A remedy that asks for a
+new save runs `reopen`, and `reopen_run <id>` for a run already saved, to
+open the reopened root, makes the save through the script, then runs
+`seal` again. GitHub keeps a run's logs for about 90 days, so the GitHub
+originals of the committed inventory's copies expire from about late
+March 2027; after that, the sealed root is the only source the inventory
+regenerates from.
+
 A listing slice's API path carries its scope, every workflow
 (`actions/runs`) or one (`actions/workflows/<file>/runs`), and its
 `created=<from>..<to>` dates, which the task reads from the slice's read.
