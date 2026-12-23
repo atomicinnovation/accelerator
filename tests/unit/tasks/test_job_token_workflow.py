@@ -27,11 +27,13 @@ from tests.unit.tasks.job_token_rules import (
     Rule,
     job_token_findings,
     mise_configs_reexporting_the_job_token,
-    workflows_held_to_the_job_token_rules,
 )
+from tests.unit.tasks.workflow_model import workflow_paths
 
 WORKFLOWS = REPO_ROOT / ".github/workflows"
 MAIN_WORKFLOW = WORKFLOWS / "main.yml"
+PIN_GUARD_WORKFLOW = WORKFLOWS / "runtime-pin-guard.yml"
+HELD_WORKFLOWS = workflow_paths(WORKFLOWS)
 INSTALL = "Install dependencies"
 REPORT = "Report the runner's CPU counts"
 PROBE = "Probe the runner's speed"
@@ -133,20 +135,28 @@ def test_the_job_token_audit_follows_the_verified_mise_action_ref():
     )
 
 
-@pytest.mark.parametrize("path", [MAIN_WORKFLOW], ids=lambda path: path.name)
+@pytest.mark.parametrize(
+    "path", [MAIN_WORKFLOW, PIN_GUARD_WORKFLOW], ids=lambda path: path.name
+)
 def test_the_compliant_base_has_no_findings(path):
     assert job_token_findings(_compliant(_load(path))) == []
 
 
 @pytest.mark.parametrize(
     "path",
-    workflows_held_to_the_job_token_rules(WORKFLOWS),
+    HELD_WORKFLOWS,
     ids=lambda path: path.name,
 )
 def test_every_held_workflow_hands_mise_the_job_token_and_withdraws_it_off_main(
     path,
 ):
     assert job_token_findings(_load(path)) == []
+
+
+def test_every_workflow_file_is_held():
+    held = {path.name for path in HELD_WORKFLOWS}
+
+    assert {MAIN_WORKFLOW.name, PIN_GUARD_WORKFLOW.name} <= held
 
 
 _EVERY_RUN = (
@@ -568,3 +578,59 @@ def test_an_ignored_mise_config_is_not_reported(tmp_path):
     )
 
     assert mise_configs_reexporting_the_job_token(tmp_path) == []
+
+
+@pytest.fixture
+def compliant_pin_guard() -> Document:
+    return _compliant(_load(PIN_GUARD_WORKFLOW))
+
+
+def _pin_guard_handed_an_empty_token(document: Document) -> None:
+    _install(document, "guard-pins")["with"]["github_token"] = ""
+
+
+def _pin_guard_handed_the_token_on_main_only(document: Document) -> None:
+    _install(document, "guard-pins")["with"]["github_token"] = (
+        MAIN_ONLY_JOB_TOKEN
+    )
+
+
+def _pin_guard_without_the_token_input(document: Document) -> None:
+    del _install(document, "guard-pins")["with"]["github_token"]
+
+
+def _pin_guard_without_a_withdrawal(document: Document) -> None:
+    _drop_the_withdrawal(document, "guard-pins")
+
+
+GUARD_PINS = "Guard the vendored runtime pins"
+
+PIN_GUARD_FIXTURES = [
+    pytest.param(
+        _pin_guard_handed_an_empty_token,
+        Finding(_NOT_HANDED, "guard-pins", INSTALL),
+        id="pin-guard-a-mise-action-handed-an-empty-token",
+    ),
+    pytest.param(
+        _pin_guard_handed_the_token_on_main_only,
+        Finding(_NOT_HANDED, "guard-pins", INSTALL),
+        id="pin-guard-a-mise-action-handed-the-token-on-main-only",
+    ),
+    pytest.param(
+        _pin_guard_without_the_token_input,
+        Finding(_NOT_HANDED, "guard-pins", INSTALL),
+        id="pin-guard-a-mise-action-without-the-token-input",
+    ),
+    pytest.param(
+        _pin_guard_without_a_withdrawal,
+        Finding(_READABLE, "guard-pins", GUARD_PINS),
+        id="pin-guard-no-withdrawal",
+    ),
+]
+
+
+@pytest.mark.parametrize(("mutate", "expected"), PIN_GUARD_FIXTURES)
+def test_pin_guard_fixture(compliant_pin_guard, mutate, expected):
+    mutate(compliant_pin_guard)
+
+    assert job_token_findings(compliant_pin_guard) == [expected]

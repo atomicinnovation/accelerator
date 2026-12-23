@@ -34,10 +34,17 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           install: true
           cache: true
           experimental: true
+
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
 
       - name: Guard the vendored runtime pins
         run: >-

@@ -985,15 +985,34 @@ unchanged. The `run:` holds no `${{`, as
 
 #### Automated Verification
 
-- [ ] The held-workflow test fails on `runtime-pin-guard.yml` first, then
+- [x] The held-workflow test fails on `runtime-pin-guard.yml` first, then
       passes: `mise run test:unit:tasks --filter job_token`
-- [ ] Pin-guard workflow tests pass:
+- [x] Pin-guard workflow tests pass:
       `mise run test:unit:tasks --filter vendor_pin_guard_workflow`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None before merge; the post-merge scheduled-run check is in Phase 7.
+- [x] None before merge; the post-merge scheduled-run check is in Phase 7.
+
+#### Implementation notes
+
+- Red, in order. `test_every_workflow_file_is_held` failed while the held
+  set was `main.yml` alone; the compliant pin-guard base and the four
+  `PIN_GUARD_FIXTURES` passed from the start, since they mutate a
+  compliant copy. Holding every workflow turned the held-workflow test red
+  on `runtime-pin-guard.yml` with exactly the two predicted findings:
+  `JOB_TOKEN_NOT_HANDED_TO_MISE` on "Install dependencies" and
+  `JOB_TOKEN_READABLE_OFF_MAIN` naming "Guard the vendored runtime pins".
+  The workflow edit turned it green (95 passed over `job_token or
+  vendor_pin_guard_workflow`).
+- The refactor removed `workflows_held_to_the_job_token_rules`; the test
+  module's `HELD_WORKFLOWS = workflow_paths(WORKFLOWS)` parametrises the
+  held-workflow test, and `test_every_workflow_file_is_held` asserts both
+  file names are in it.
+- `mise run check` exited 0, and the bare `mise run` exited 0 with no
+  flaky re-run (`test:unit:tasks` 11136 passed, 1 skipped). The baseline
+  inventory `--check` against the sealed copies exited 0.
 
 ---
 

@@ -318,7 +318,3 @@ def _reexports_the_job_token(text: str) -> bool:
         for table in tables
         for directive in _ENV_LOADING_DIRECTIVES
     )
-
-
-def workflows_held_to_the_job_token_rules(directory: Path) -> list[Path]:
-    return [directory / "main.yml"]
