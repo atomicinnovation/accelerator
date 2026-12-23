@@ -22,6 +22,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbeDidNotMeasure,
     ProbePartFigure,
     PullRequestCriticalPath,
     Qualification,
@@ -222,6 +223,17 @@ def example_record() -> CiRunRecord:
 
 def test_a_record_round_trips_through_its_text():
     record = example_record()
+
+    assert parse_record(record_text(record), source=EXAMPLE) == record
+
+
+def test_a_probe_that_did_not_measure_round_trips_with_its_why():
+    record = example_record()
+    [first, *rest] = record.jobs
+    unmeasured = first.model_copy(
+        update={"runner_speed": ProbeDidNotMeasure(why="timed out after 60 s")}
+    )
+    record = record.model_copy(update={"jobs": (unmeasured, *rest)})
 
     assert parse_record(record_text(record), source=EXAMPLE) == record
 

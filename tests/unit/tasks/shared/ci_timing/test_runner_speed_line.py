@@ -5,6 +5,7 @@ from tasks.shared.ci_timing.job_log import read_job_log
 from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
+    ProbeDidNotMeasure,
     ProbePartFigure,
     Reported,
     RunnerSpeed,
@@ -13,6 +14,7 @@ from tasks.shared.ci_timing.runner_speed_line import runner_speed_reading
 from tasks.shared.runner_speed_probe import (
     PartMeasurement,
     ProbeMeasurement,
+    not_measured_line,
     probe_line,
 )
 
@@ -127,10 +129,34 @@ def test_a_line_whose_checksum_differs_from_the_pinned_one_is_not_reported():
     )
 
 
-def test_a_probe_that_did_not_measure_gives_no_runner_speed_line():
+def test_a_probe_that_did_not_measure_is_not_reported_saying_why():
     line = PREFIX + "runner speed: not measured (timed out after 60 s)"
 
-    assert runner_speed_reading(_lines(line)) == NO_LINE
+    assert runner_speed_reading(_lines(line)) == ProbeDidNotMeasure(
+        why="timed out after 60 s"
+    )
+
+
+def test_a_why_holding_brackets_is_read_whole():
+    line = "runner speed: not measured (worker 2's digest (0a1b) differs)"
+
+    assert runner_speed_reading(_lines(line)) == ProbeDidNotMeasure(
+        why="worker 2's digest (0a1b) differs"
+    )
+
+
+def test_the_probes_own_not_measured_line_reads_back_to_its_why():
+    line = PREFIX + not_measured_line(TimeoutError("timed out after 60 s"))
+
+    assert runner_speed_reading(_lines(line)) == ProbeDidNotMeasure(
+        why="timed out after 60 s"
+    )
+
+
+def test_a_probe_that_did_not_measure_names_its_why_in_its_reason():
+    assert str(ProbeDidNotMeasure(why="timed out after 60 s")) == (
+        "the runner speed probe did not measure: timed out after 60 s"
+    )
 
 
 def test_a_log_without_the_line_gives_no_runner_speed_line():

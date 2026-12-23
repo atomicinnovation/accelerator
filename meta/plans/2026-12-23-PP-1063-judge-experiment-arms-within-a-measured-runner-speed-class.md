@@ -237,10 +237,10 @@ group observed". Phase 7 starts only after PP-1062 merges.
    repetitions. The work item is amended.
 5. **Probe safety on `main` (coordinator).** The probe step never fails a
    job on a healthy runner. The task wraps the workload, and on any error
-   prints `runner speed: not measured (<why>)` and exits 0. That line does
-   not match the contract, so the reader records speed not reported with
-   the reason `NO_RUNNER_SPEED_LINE` ("the job's log has no runner speed
-   line"). The step stays unconditional, with no `continue-on-error`,
+   prints `runner speed: not measured (<why>)` and exits 0. The reader
+   records speed not reported with the reason `PROBE_DID_NOT_MEASURE`,
+   keeping the probe's `<why>` (decision D33 superseded the original
+   reading of the line as `NO_RUNNER_SPEED_LINE`). The step stays unconditional, with no `continue-on-error`,
    matching the CPU-count step (PP-1045 D4), so the generator and the
    invariant need one form. PP-1050's qualification reads job conclusions,
    so it is unaffected. Such a job is left out of comparisons as speed not
@@ -2918,3 +2918,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   that later fail to land; the next calibration then asks again.
 - **Enforced at**: `tasks/ci_experiment/calibration_runs.py` — `toward_the_target[arm] = history.tally.toward_the_target`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_the_arms_counts_toward_the_target_are_the_harnesss_own`
+
+### D33: A probe that did not measure is not reported with its own reason and the probe's why
+
+- **Decided in**: the response to the first review of PR #332
+- **Status**: active; supersedes coordinator decision 5's reading of the
+  `not measured` line as `NO_RUNNER_SPEED_LINE`
+- **Alternatives**:
+  - keep one reason, `NO_RUNNER_SPEED_LINE`, for a log with no line and a
+    probe that printed `not measured (<why>)`
+  - add an optional detail to every `NotReported`
+  - give the case a standing of its own beside `reported` and
+    `not reported`
+- **Why**: the `not measured` line is the probe's only way to say why it
+  failed, and reading it as no line made a probe that ran and timed out
+  look like a job saved before the probe existed. The record moves to
+  version 2 in this PR, so a new reason costs no further version. The
+  reading stays `not reported`, under the new reason
+  `PROBE_DID_NOT_MEASURE`, and carries the probe's `why`; only the runner
+  speed field admits it, so no other reading changes shape.
+- **Cost**: the runner speed field is a smart union rather than the
+  discriminated `Reading`, and `NotReportedReason` gains a third probe
+  reason.
+- **Enforced at**: `tasks/shared/ci_timing/runner_speed_line.py` — `return ProbeDidNotMeasure(why=not_measured["why"])`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_runner_speed_line.py::test_a_probe_that_did_not_measure_is_not_reported_saying_why`

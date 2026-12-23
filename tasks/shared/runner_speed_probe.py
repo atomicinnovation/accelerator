@@ -12,7 +12,11 @@ from typing import Final, Protocol, Self
 
 import psutil
 
-from tasks.shared.ci_log_contract import RUNNER_SPEED, ProbePart
+from tasks.shared.ci_log_contract import (
+    RUNNER_SPEED,
+    ProbePart,
+    runner_speed_not_measured_line,
+)
 
 SHIPPED_WORKLOAD: Final = (ProbePart.ALL_CORE,)
 REPEATS: Final = 5
@@ -192,6 +196,4 @@ def probe_line(measurement: ProbeMeasurement) -> str:
 
 
 def not_measured_line(error: Exception) -> str:
-    return (
-        f"{RUNNER_SPEED}: not measured ({str(error) or type(error).__name__})"
-    )
+    return runner_speed_not_measured_line(str(error) or type(error).__name__)

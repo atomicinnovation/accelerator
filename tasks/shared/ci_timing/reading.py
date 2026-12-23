@@ -38,7 +38,7 @@ from tasks.shared.ci_timing.record import (
     Reading,
     Reported,
     RunEvent,
-    RunnerSpeed,
+    RunnerSpeedReading,
     RustCache,
     StepRecord,
     TaskRecord,
@@ -118,7 +118,7 @@ def _logged_step(
 @dataclass(frozen=True, slots=True)
 class _LogReadings:
     cpu_count: Reading[int]
-    runner_speed: Reading[RunnerSpeed]
+    runner_speed: RunnerSpeedReading
     rust_cache: Reading[RustCache]
     failure: Reading[FailureAttribution]
     tasks: Reading[tuple[TaskRecord, ...]]

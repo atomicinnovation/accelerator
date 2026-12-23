@@ -5,10 +5,11 @@ from tasks.shared.build_measurement.timeline import ANSI_CSI, StampedLine
 from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
+    ProbeDidNotMeasure,
     ProbePartFigure,
-    Reading,
     Reported,
     RunnerSpeed,
+    RunnerSpeedReading,
 )
 
 
@@ -24,11 +25,17 @@ def _part_figures(parts: str) -> tuple[ProbePartFigure, ...]:
     )
 
 
-def runner_speed_reading(lines: Iterable[StampedLine]) -> Reading[RunnerSpeed]:
+def runner_speed_reading(
+    lines: Iterable[StampedLine],
+) -> RunnerSpeedReading:
     for line in lines:
-        reported = ci_log_contract.RUNNER_SPEED_LINE.search(
-            ANSI_CSI.sub("", line.text)
+        text = ANSI_CSI.sub("", line.text)
+        not_measured = ci_log_contract.RUNNER_SPEED_NOT_MEASURED_LINE.search(
+            text
         )
+        if not_measured is not None:
+            return ProbeDidNotMeasure(why=not_measured["why"])
+        reported = ci_log_contract.RUNNER_SPEED_LINE.search(text)
         if reported is None:
             continue
         if reported["checksum"] != ci_log_contract.PINNED_CHECKSUM:

@@ -9,6 +9,7 @@ from tasks.shared.ci_timing.record import (
     JobConclusion,
     NotReportedReason,
     OperatingSystem,
+    ProbeDidNotMeasure,
 )
 from tasks.shared.ci_timing.speed_calibration import (
     NO_GROUPING_FIGURE,
@@ -201,6 +202,17 @@ class TestCalibrationRepetitions:
 
         assert isinstance(unusable, UnusableRepetition)
         assert unusable.reasons == (NotReportedReason.NO_RUNNER_SPEED_LINE,)
+
+    def test_a_repetition_whose_probe_did_not_measure_is_unusable_saying_why(
+        self,
+    ):
+        did_not_measure = ProbeDidNotMeasure(why="timed out after 60 s")
+        [unusable] = _repetitions(
+            [repetition_job(1, speed=did_not_measure)]
+        ).considered
+
+        assert isinstance(unusable, UnusableRepetition)
+        assert unusable.reasons == (did_not_measure,)
 
     def test_a_repetition_without_a_grouping_figure_is_unusable(self):
         [unusable] = _repetitions(

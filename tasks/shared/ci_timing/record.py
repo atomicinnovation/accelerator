@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Annotated, Final, Literal
+from typing import Annotated, Final, Literal, override
 
 from pydantic import Field, ValidationError
 
@@ -32,6 +32,7 @@ class NotReportedReason(StrEnum):
     NO_JOB_LOG = "the attempt's logs archive holds no log for the job"
     NO_CPU_COUNT_LINE = "the job's log has no logical CPUs line"
     NO_RUNNER_SPEED_LINE = "the job's log has no runner speed line"
+    PROBE_DID_NOT_MEASURE = "the runner speed probe did not measure"
     RUNNER_SPEED_CHECKSUM_DIFFERS = (
         "the runner speed line's checksum differs from the probe's pinned "
         "checksum"
@@ -245,13 +246,31 @@ class RunnerSpeed(RecordModel):
     parts: tuple[ProbePartFigure, ...]
 
 
+class ProbeDidNotMeasure(RecordModel):
+    standing: Literal["not reported"] = "not reported"
+    reason: Literal[NotReportedReason.PROBE_DID_NOT_MEASURE] = (
+        NotReportedReason.PROBE_DID_NOT_MEASURE
+    )
+    why: str
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.reason}: {self.why}"
+
+
+type RunnerSpeedReading = Annotated[
+    Reported[RunnerSpeed] | ProbeDidNotMeasure | NotReported,
+    Field(union_mode="smart"),
+]
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
     os: Reading[OperatingSystem]
     runner_labels: tuple[str, ...]
     cpu_count: Reading[int]
-    runner_speed: Reading[RunnerSpeed]
+    runner_speed: RunnerSpeedReading
     queue_seconds: Reading[float]
     queue_split: Reading[QueueSplit] | None
     execution_seconds: Reading[float]

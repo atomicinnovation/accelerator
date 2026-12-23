@@ -134,7 +134,7 @@ def _considered(
                 repetition, groups.get((repetition.run, repetition.job))
             )
         else:
-            reasons = "; ".join(repetition.reasons)
+            reasons = "; ".join(str(each) for each in repetition.reasons)
             yield f"{_place(repetition)}: unusable: {reasons}"
 
 

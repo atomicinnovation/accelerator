@@ -27,8 +27,10 @@ from tasks.shared.ci_timing.experiment_jobs import (
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobRecord,
+    NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbeDidNotMeasure,
     Reading,
     Reported,
     RunnerSpeed,
@@ -52,7 +54,9 @@ class GroupingFigureMissing(StrEnum):
 
 NO_GROUPING_FIGURE: Final = GroupingFigureMissing.NO_GROUPING_FIGURE
 
-type UnusableReason = NotReportedReason | GroupingFigureMissing
+type UnusableReason = (
+    NotReportedReason | ProbeDidNotMeasure | GroupingFigureMissing
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,8 +181,13 @@ def _considered(
             probe_step_seconds=_probe_step_seconds(job),
         )
     reasons: list[UnusableReason] = []
-    if not isinstance(job.runner_speed, Reported):
-        reasons.append(job.runner_speed.reason)
+    match job.runner_speed:
+        case ProbeDidNotMeasure():
+            reasons.append(job.runner_speed)
+        case NotReported(reason=reason):
+            reasons.append(reason)
+        case Reported():
+            pass
     if grouping is None:
         reasons.append(NO_GROUPING_FIGURE)
     return UnusableRepetition(run, job.name, repetition, arm, tuple(reasons))

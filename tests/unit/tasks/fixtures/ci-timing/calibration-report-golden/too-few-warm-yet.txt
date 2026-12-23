@@ -4,7 +4,7 @@ Runs read:
   1002 candidate
 Considered repetitions: 30 of at most 40
   1001/1 rep 1 baseline: unusable: the job's log has no runner speed line; the job reports no Finished in figure for test:integration:release-guard
-  1002/1 rep 1 candidate: unusable: the job reports no Finished in figure for test:integration:release-guard
+  1002/1 rep 1 candidate: unusable: the runner speed probe did not measure: timed out after 60 s; the job reports no Finished in figure for test:integration:release-guard
   1001/1 rep 2 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
   1002/1 rep 2 candidate: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm
   1001/1 rep 3 baseline: all-core 1 s (lowest 1 s, highest 1 s); probe step 2.5 s; test:integration:release-guard 900 s; warm

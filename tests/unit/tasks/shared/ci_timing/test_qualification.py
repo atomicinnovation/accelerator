@@ -19,6 +19,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbeDidNotMeasure,
     Qualification,
     Reading,
     Reported,
@@ -881,13 +882,13 @@ jobs:
             qualifying=True, reasons=()
         )
 
-    def test_the_probed_jobs_speed_is_not_reported(self, record):
+    def test_the_probed_jobs_speed_is_not_reported_saying_why(self, record):
         speeds = {job.name: job.runner_speed for job in record.jobs}
 
         assert (
             speeds["Check cli"]
             == speeds["Create prerelease"]
-            == (NotReported(reason=NotReportedReason.NO_RUNNER_SPEED_LINE))
+            == ProbeDidNotMeasure(why="timed out after 60 s")
         )
 
 

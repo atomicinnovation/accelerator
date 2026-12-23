@@ -1114,7 +1114,9 @@ pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
 workload does. The probe never fails its step: a workload error, or a
 measurement still unfinished 60 s after the pool starts, prints
 `runner speed: not measured (<why>)` instead and exits 0, with every worker
-killed. The step's `timeout-minutes: 2` is the backstop for a hang the task
+killed. The record reads that line as not reported because the probe did
+not measure, keeping the probe's `<why>`, apart from a log with no runner
+speed line at all. The step's `timeout-minutes: 2` is the backstop for a hang the task
 cannot catch, so a hung probe cannot hold a job for GitHub's 360-minute
 default.
 

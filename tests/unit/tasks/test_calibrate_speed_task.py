@@ -17,7 +17,11 @@ from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.calibration_file import load_calibration_file
 from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.copy_source import CopySource
-from tasks.shared.ci_timing.record import JobConclusion, OperatingSystem
+from tasks.shared.ci_timing.record import (
+    JobConclusion,
+    OperatingSystem,
+    ProbeDidNotMeasure,
+)
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.ci_experiment.push_world import (
     NOW,
@@ -161,7 +165,12 @@ def _fails():
 def _too_few_warm_yet():
     return [
         unprobed_job(1, "baseline", release_guard=None),
-        repetition_job(1, "candidate", release_guard=None),
+        repetition_job(
+            1,
+            "candidate",
+            release_guard=None,
+            speed=ProbeDidNotMeasure(why="timed out after 60 s"),
+        ),
         *(
             repetition_job(number, arm, warm=number <= 8)
             for number in range(2, 16)

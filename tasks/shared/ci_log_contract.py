@@ -45,3 +45,10 @@ RUNNER_SPEED_LINE: Final = re.compile(
     rf"(?:; {_part_group(captured=False)})*)"
     r"; checksum (?P<checksum>[0-9a-f]{16})"
 )
+RUNNER_SPEED_NOT_MEASURED_LINE: Final = re.compile(
+    rf"{re.escape(RUNNER_SPEED)}: not measured \((?P<why>.*)\)\s*$"
+)
+
+
+def runner_speed_not_measured_line(why: str) -> str:
+    return f"{RUNNER_SPEED}: not measured ({why})"
