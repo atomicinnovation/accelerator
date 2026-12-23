@@ -1856,7 +1856,7 @@ pushes to `main`, approves an environment or runs a release job.
 - [x] Steps 1–9 each observed as described, with run IDs noted in the
       ledger entry. Step 8 was observed on 2026-12-22 in run 50948930316.
 - [x] Step 10 done, or its deferral recorded.
-- [ ] PP-1015 moved to done (a separate step closes the work item).
+- [x] PP-1015 moved to done (a separate step closes the work item).
 
 ---
 
