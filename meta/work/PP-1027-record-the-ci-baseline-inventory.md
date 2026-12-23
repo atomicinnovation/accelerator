@@ -7,7 +7,7 @@ title: "Record the CI baseline inventory"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-23T00:00:15+00:00"
+last_updated: "2026-12-23T00:06:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1027: Record the CI baseline inventory
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
