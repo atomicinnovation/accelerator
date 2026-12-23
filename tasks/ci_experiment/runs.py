@@ -1,4 +1,5 @@
 import dataclasses
+import functools
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -53,14 +54,38 @@ class RunJobs:
         return self.by_name.get(name)
 
 
+@unique
+class JobsNotRead(StrEnum):
+    RUN_SUCCEEDED = "the run succeeded, so every job did"
+    RUN_FAILED_TO_START = "the run started no job"
+
+
 @dataclasses.dataclass(frozen=True)
 class AttemptRun:
     id: int
     status: str
     conclusion: str | None
     state: AttemptRunState
+    jobs: RunJobs | JobsNotRead
     gate_job_id: int | None = None
-    jobs: RunJobs | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class InFlightRun:
+    id: int
+    status: str
+
+    def with_jobs(self, jobs: RunJobs) -> AttemptRun:
+        return AttemptRun(
+            id=self.id,
+            status=self.status,
+            conclusion=None,
+            state=AttemptRunState.IN_FLIGHT,
+            jobs=jobs,
+        )
+
+
+type PolledRun = InFlightRun | AttemptRun
 
 
 @dataclasses.dataclass(frozen=True)
@@ -177,16 +202,19 @@ class RunTracker:
 
     def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
         run = self.run_listed_for(branch)
-        return None if run is None else self._with_in_flight_jobs(branch, run)
+        if isinstance(run, InFlightRun):
+            jobs, _ = self._jobs_of(branch, run.id)
+            return run.with_jobs(jobs)
+        return run
 
-    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+    def run_listed_for(self, branch: ExperimentBranch) -> PolledRun | None:
         listed = self._latest_listed_run(branch)
         if listed is None:
             return None
         run, endpoint = listed
         return self._classified(branch, run, endpoint)
 
-    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> PolledRun:
         endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
         run = self._read(endpoint)
         if not isinstance(run, Mapping):
@@ -214,14 +242,6 @@ class RunTracker:
         if not runs:
             return None
         return max(runs, key=lambda run: _id_of(run, endpoint)), endpoint
-
-    def _with_in_flight_jobs(
-        self, branch: ExperimentBranch, run: AttemptRun
-    ) -> AttemptRun:
-        if run.state is not AttemptRunState.IN_FLIGHT:
-            return run
-        jobs, _ = self._jobs_of(branch, run.id)
-        return dataclasses.replace(run, jobs=jobs)
 
     def gate_reasons(self, gate_job_id: int) -> GateReasons:
         endpoint = (
@@ -251,33 +271,29 @@ class RunTracker:
 
     def _classified(
         self, branch: ExperimentBranch, run: Mapping[str, Any], endpoint: str
-    ) -> AttemptRun:
+    ) -> PolledRun:
         run_id = _id_of(run, endpoint)
         status = str(run.get("status"))
-        conclusion = run.get("conclusion")
-        attempt = AttemptRun(
-            id=run_id,
-            status=status,
-            conclusion=None if conclusion is None else str(conclusion),
-            state=AttemptRunState.IN_FLIGHT,
-        )
         if status != COMPLETED:
-            return attempt
+            return InFlightRun(run_id, status)
+        listed_conclusion = run.get("conclusion")
+        conclusion = (
+            None if listed_conclusion is None else str(listed_conclusion)
+        )
+        completed = functools.partial(AttemptRun, run_id, status, conclusion)
         if conclusion == SUCCESS:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.GATE_PASSED
+            return completed(
+                AttemptRunState.GATE_PASSED, JobsNotRead.RUN_SUCCEEDED
             )
         if conclusion == STARTUP_FAILURE:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.FAILED_TO_START
+            return completed(
+                AttemptRunState.FAILED_TO_START,
+                JobsNotRead.RUN_FAILED_TO_START,
             )
         jobs, gate_id = self._jobs_of(branch, run_id)
-        attempt = dataclasses.replace(attempt, jobs=jobs)
         gate = jobs.named(gate_job_name(branch))
         if gate is None:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.FAILED_TO_START
-            )
+            return completed(AttemptRunState.FAILED_TO_START, jobs)
         if conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
         elif gate.conclusion == SUCCESS:
@@ -286,7 +302,7 @@ class RunTracker:
             state = AttemptRunState.CANCELLED
         else:
             state = AttemptRunState.REJECTED
-        return dataclasses.replace(attempt, state=state, gate_job_id=gate_id)
+        return completed(state, jobs, gate_id)
 
     def _jobs_of(
         self, branch: ExperimentBranch, run_id: int

@@ -16,7 +16,14 @@ from .design import CachePolicy, ExperimentSettings
 from .refusals import ChangeRequiredError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan, RepetitionRange
-from .runs import SUCCESS, AttemptRun, AttemptRunState, RunJob
+from .runs import (
+    SUCCESS,
+    AttemptRun,
+    AttemptRunState,
+    JobsNotRead,
+    RunJob,
+    RunJobs,
+)
 
 RUN_LISTING_PATIENCE = timedelta(minutes=5)
 FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})
@@ -36,14 +43,6 @@ _TRAILERS = {
     "Experiment-Baseline": "baseline",
     "Experiment-Candidate": "candidate",
 }
-
-
-class InFlightJobsNotReadError(RuntimeError):
-    def __init__(self, branch: ExperimentBranch, run: AttemptRun) -> None:
-        super().__init__(
-            f"run {run.id} of {branch.name} is in flight but its jobs were "
-            "not read, so its repetitions cannot be judged"
-        )
 
 
 class RepeatedAttemptError(ChangeRequiredError):
@@ -213,16 +212,13 @@ class RepetitionJobs:
         plan: ExperimentRunPlan,
         repetition: int,
         run: AttemptRun,
+        jobs: RunJobs,
     ) -> Self:
         names = (
             repetition_job_name(branch, os, repetition) for os in plan.os_counts
         )
-        listed = run.jobs
         return cls(
-            tuple(
-                (name, None if listed is None else listed.named(name))
-                for name in names
-            ),
+            tuple((name, jobs.named(name)) for name in names),
             run.state is AttemptRunState.IN_FLIGHT,
         )
 
@@ -370,18 +366,21 @@ class AttemptRepetitions:
 def _judge_of(
     branch: ExperimentBranch, plan: ExperimentRunPlan, run: AttemptRun
 ) -> Callable[[int], RepetitionVerdict]:
-    standing = run_standing(run)
-    if standing is AttemptStanding.NOT_LANDED:
-        return lambda repetition: _failed_or_not_landed(
-            RepetitionJobs.of(branch, plan, repetition, run)
-        )
-    if run.jobs is None:
-        if standing is AttemptStanding.LANDING:
-            raise InFlightJobsNotReadError(branch, run)
-        return lambda _: (RepetitionStanding.LANDED, None)
-    return lambda repetition: RepetitionJobs.of(
-        branch, plan, repetition, run
-    ).verdict()
+    match run.jobs:
+        case JobsNotRead.RUN_SUCCEEDED:
+            return lambda _: (RepetitionStanding.LANDED, None)
+        case JobsNotRead.RUN_FAILED_TO_START:
+            return lambda _: (RepetitionStanding.ATTEMPT_NOT_LANDED, None)
+        case RunJobs() as jobs if (
+            run_standing(run) is AttemptStanding.NOT_LANDED
+        ):
+            return lambda repetition: _failed_or_not_landed(
+                RepetitionJobs.of(branch, plan, repetition, run, jobs)
+            )
+        case RunJobs() as jobs:
+            return lambda repetition: RepetitionJobs.of(
+                branch, plan, repetition, run, jobs
+            ).verdict()
 
 
 def _failed_or_not_landed(jobs: RepetitionJobs) -> RepetitionVerdict:

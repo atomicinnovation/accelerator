@@ -12,7 +12,6 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     FailedRepetitionError,
-    InFlightJobsNotReadError,
     PushedAttempt,
     PushedAttempts,
     RepeatedAttemptError,
@@ -25,6 +24,7 @@ from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
     AttemptRun,
     AttemptRunState,
+    JobsNotRead,
     RunJob,
     RunJobs,
 )
@@ -47,7 +47,13 @@ ATTEMPT = PushedAttempt(
 
 
 def _run(state: AttemptRunState) -> AttemptRun:
-    return AttemptRun(id=1, status="completed", conclusion=None, state=state)
+    return AttemptRun(
+        id=1,
+        status="completed",
+        conclusion=None,
+        state=state,
+        jobs=RunJobs.of(()),
+    )
 
 
 def test_run_listing_patience_is_five_minutes():
@@ -370,12 +376,23 @@ def _in_flight(*jobs: RunJob) -> AttemptRun:
     )
 
 
-def _unread(state: AttemptRunState, conclusion: str) -> AttemptRun:
+def _succeeded() -> AttemptRun:
     return AttemptRun(
         id=RUN_ID,
-        status="completed" if conclusion else "in_progress",
-        conclusion=conclusion or None,
-        state=state,
+        status="completed",
+        conclusion="success",
+        state=AttemptRunState.GATE_PASSED,
+        jobs=JobsNotRead.RUN_SUCCEEDED,
+    )
+
+
+def _failed_to_start() -> AttemptRun:
+    return AttemptRun(
+        id=RUN_ID,
+        status="completed",
+        conclusion="startup_failure",
+        state=AttemptRunState.FAILED_TO_START,
+        jobs=JobsNotRead.RUN_FAILED_TO_START,
     )
 
 
@@ -485,22 +502,13 @@ def test_an_attempt_whose_run_was_never_listed_lands_nothing():
 
 
 def test_a_successful_run_lands_every_repetition():
-    history = _history(
-        _attempt(), _unread(AttemptRunState.GATE_PASSED, "success")
-    )
+    history = _history(_attempt(), _succeeded())
 
     assert _counts(history) == (5, 0)
 
 
-def test_a_history_cannot_judge_a_run_in_flight_whose_jobs_were_not_read():
-    with pytest.raises(InFlightJobsNotReadError):
-        _history(_attempt(), _unread(AttemptRunState.IN_FLIGHT, ""))
-
-
 def test_a_run_that_failed_to_start_lands_nothing_and_fails_nothing():
-    history = _history(
-        _attempt(), _unread(AttemptRunState.FAILED_TO_START, "startup_failure")
-    )
+    history = _history(_attempt(), _failed_to_start())
 
     assert _counts(history) == (0, 0)
     assert history.failed_attempts == ()
@@ -651,9 +659,7 @@ def _all(conclusion: str) -> Callable[[PushedAttempt], AttemptRun]:
         ),
         (_all("skipped"), False),
         (
-            lambda _: _unread(
-                AttemptRunState.FAILED_TO_START, "startup_failure"
-            ),
+            lambda _: _failed_to_start(),
             False,
         ),
         (

@@ -12,7 +12,7 @@ from .budget import BudgetGate, BudgetLimit
 from .history import RUN_LISTING_PATIENCE, ArmAttempt
 from .refusals import TransientRefusalError
 from .run_plan import ExperimentRunPlan
-from .runs import AttemptRun, AttemptRunState, GateReasons
+from .runs import AttemptRun, GateReasons, InFlightRun, PolledRun
 
 POLL_INTERVAL = timedelta(seconds=30)
 OVERDUE_GRACE = timedelta(minutes=30)
@@ -36,7 +36,7 @@ class RunNotFoundError(TransientRefusalError):
 
 class RunOverdueError(TransientRefusalError):
     def __init__(
-        self, run: AttemptRun, attempt: AwaitedAttempt, resume: str
+        self, run: InFlightRun, attempt: AwaitedAttempt, resume: str
     ) -> None:
         minutes = int(attempt.allowance.total_seconds() // 60)
         super().__init__(
@@ -50,10 +50,10 @@ class RunOverdueError(TransientRefusalError):
 
 class RunTracking(Protocol):
     def run_for(self, branch: ExperimentBranch) -> AttemptRun | None: ...
-    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None: ...
+    def run_listed_for(self, branch: ExperimentBranch) -> PolledRun | None: ...
     def run_status(
         self, branch: ExperimentBranch, run_id: int
-    ) -> AttemptRun: ...
+    ) -> PolledRun: ...
     def gate_reasons(self, gate_job_id: int) -> GateReasons: ...
 
 
@@ -127,8 +127,8 @@ class RunWaiter:
         branches: Sequence[ExperimentBranch],
         pushed_at: datetime,
         resume: str,
-    ) -> dict[ExperimentBranch, AttemptRun]:
-        listed: dict[ExperimentBranch, AttemptRun] = {}
+    ) -> dict[ExperimentBranch, PolledRun]:
+        listed: dict[ExperimentBranch, PolledRun] = {}
         while True:
             for branch in branches:
                 if branch not in listed and (
@@ -156,7 +156,7 @@ class RunWaiter:
                 if run is None:
                     continue
                 watched[index] = dataclasses.replace(attempt, run_id=run.id)
-                if run.state is not AttemptRunState.IN_FLIGHT:
+                if isinstance(run, AttemptRun):
                     completed[attempt.branch] = run
                 elif self._now() - attempt.pushed_at > attempt.allowance:
                     raise RunOverdueError(run, attempt, resume)
@@ -164,7 +164,7 @@ class RunWaiter:
 
     def _current_run(
         self, attempt: AwaitedAttempt, resume: str
-    ) -> AttemptRun | None:
+    ) -> PolledRun | None:
         if attempt.run_id is not None:
             return self._tracker.run_status(attempt.branch, attempt.run_id)
         run = self._tracker.run_listed_for(attempt.branch)

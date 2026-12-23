@@ -157,8 +157,13 @@ def _refusals() -> dict[type, object]:
     )
     unreadable = REPO_ROOT / "pyproject.toml"
     moment = datetime(2026, 12, 20, tzinfo=UTC)
+    in_flight = runs.InFlightRun(7, "in_progress")
     run = runs.AttemptRun(
-        7, "in_progress", None, runs.AttemptRunState.IN_FLIGHT
+        7,
+        "completed",
+        "cancelled",
+        runs.AttemptRunState.CANCELLED,
+        runs.RunJobs.of(()),
     )
     plan = run_plan.ExperimentRunPlan(
         job_id="test-unit",
@@ -234,8 +239,8 @@ def _refusals() -> dict[type, object]:
         vcs.AttemptUnreadableError("b", "no record"),
         schedule.RunNotFoundError([branch], "resume"),
         schedule.RunOverdueError(
-            run,
-            schedule.AwaitedAttempt(branch, moment, plan, run.id),
+            in_flight,
+            schedule.AwaitedAttempt(branch, moment, plan, in_flight.id),
             "resume",
         ),
         runs.RunCancelledError(run, branch, "resume"),

@@ -11,7 +11,13 @@ from tasks.ci_experiment.actions_state import (
 )
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
-from tasks.ci_experiment.runs import AttemptRun, AttemptRunState
+from tasks.ci_experiment.runs import (
+    AttemptRun,
+    AttemptRunState,
+    InFlightRun,
+    PolledRun,
+    RunJobs,
+)
 from tasks.ci_experiment.schedule import (
     AwaitedAttempt,
     RunNotFoundError,
@@ -180,7 +186,7 @@ class ScriptedTracker:
     def _elapsed(self) -> timedelta:
         return self._time.now() - NOW
 
-    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+    def run_listed_for(self, branch: ExperimentBranch) -> PolledRun | None:
         if self._listed_after is None or self._elapsed() < self._listed_after:
             return None
         return self.run_status(branch, 7)
@@ -190,16 +196,16 @@ class ScriptedTracker:
             f"the waiter read {branch.name}'s run as a history does"
         )
 
-    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> PolledRun:
         self.statuses_read += 1
         if (
             self._completes_after is not None
             and self._elapsed() >= self._completes_after
         ):
-            return AttemptRun(run_id, "completed", "success", self._state)
-        return AttemptRun(
-            run_id, "in_progress", None, AttemptRunState.IN_FLIGHT
-        )
+            return AttemptRun(
+                run_id, "completed", "success", self._state, RunJobs.of(())
+            )
+        return InFlightRun(run_id, "in_progress")
 
     def gate_reasons(self, gate_job_id: int):
         raise NotImplementedError

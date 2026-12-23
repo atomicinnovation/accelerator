@@ -49,6 +49,7 @@ from .runs import (
     AttemptRun,
     AttemptRunState,
     GateReachedNoVerdictError,
+    PolledRun,
     RunCancelledError,
     RunFailedToStartError,
     attempt_rejected,
@@ -158,7 +159,7 @@ class ExperimentPorts:
 @dataclasses.dataclass(frozen=True)
 class PushedPaired:
     attempts: tuple[AttemptCommit, ...]
-    runs: Mapping[ExperimentBranch, AttemptRun]
+    runs: Mapping[ExperimentBranch, PolledRun]
     pending_because: str | None = None
 
 
@@ -503,7 +504,7 @@ def _push_and_list(
     request: ExperimentRequest,
     attempts: tuple[AttemptCommit, ...],
     ports: ExperimentPorts,
-) -> tuple[datetime, dict[ExperimentBranch, AttemptRun], str | None]:
+) -> tuple[datetime, dict[ExperimentBranch, PolledRun], str | None]:
     pushed_at = ports.now()
     try:
         ports.attempt_branches.push_attempts(attempts)
