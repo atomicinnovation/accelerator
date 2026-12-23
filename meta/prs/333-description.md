@@ -14,7 +14,7 @@ pr_number: 333
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "11cc2ed3856a216e160ecb452f85160718ccf443"
 repository: "accelerator"
-last_updated: "2026-12-23T22:47:47+00:00"
+last_updated: "2026-12-23T23:25:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -148,10 +148,12 @@ signal, the response and a one-change rollback.
       job and OS), rendered here and in a throwaway workspace at
       `main@origin`.
 - [x] `mise.toml` is unchanged.
-- [ ] This PR's own run: `github_token: ***` in every mise-action step,
-      no "No MISE_GITHUB_TOKEN provided" line, no 403 from
-      `api.github.com`, and `MISE_GITHUB_TOKEN` blank or absent in every
-      later step's `env:`.
+- [x] This PR's own run (51457043287): `github_token: ***` in all 15
+      mise-action steps that ran, no "No MISE_GITHUB_TOKEN provided" or
+      "making unauthenticated requests" line, no 403 from
+      `api.github.com`, every withdrawal step ran, and `MISE_GITHUB_TOKEN`
+      blank or absent in every later step's `env:`.
+- [x] The bare `mise run` exited 0 on the final change.
 - [ ] After merge: the first `Main` push run skips every withdrawal step,
       and the next scheduled runtime-pin guard run (never dispatched)
       shows the token and no unauthenticated-request warning.
