@@ -1292,7 +1292,13 @@ and the inventory file last, so a write cut short leaves digests that
 refuse the half-written files; then any other file in the test directory,
 but names starting with `.`, is removed. Reading checks every listed test
 file against its digest, and reads no other. A copy of the inventory keeps
-its file name and its `<stem>/tests/` directory beside it.
+its file name and its `<stem>/tests/` directory beside it. Some test files
+are larger than jj's default `snapshot.max-new-file-size` of 2 MiB, and jj
+does not snapshot a new file over that limit but only warns of it, so a
+regenerated inventory committed without the option can leave a test file
+behind, which a fresh checkout then refuses. Run every jj command that
+snapshots the regenerated files with
+`--config snapshot.max-new-file-size=32MiB`.
 
 The recorded choices are written by hand, and
 `tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
