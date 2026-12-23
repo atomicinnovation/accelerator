@@ -123,8 +123,7 @@ or replace both with `none` after the colon.
   every repetition because mise prints no "Finished in" line for it
 - **Pull request**: none
 - **Post-merge comparison**: not merged
-- **Status**: open until Phase 9 step 8 (a direct push during a real macOS
-  job) is observed and added here
+- **Status**: complete
 
 Two earlier attempts failed closed in the gate with `uv: command not
 found` before any repetition ran: `aa-check-cli` (runs 50765005041 and
@@ -132,7 +131,7 @@ found` before any repetition ran: `aa-check-cli` (runs 50765005041 and
 #320 and #322 fixed the gate; `aa3-check-cli` is the first attempt to run
 end to end.
 
-PP-1015 Phase 9 observations, all on 2026-12-21 (UTC):
+PP-1015 Phase 9 observations, on 2026-12-21 (UTC) except step 8's:
 
 - Step 1, A/A on ubuntu: before the push, `gh cache list --ref
   refs/heads/main --key v0-rust` listed `check-cli`'s `main` entry
@@ -168,9 +167,14 @@ PP-1015 Phase 9 observations, all on 2026-12-21 (UTC):
   After the top-up, `ci-experiment:runs` lists `candidate/2` twice and
   counts 7 landed candidate repetitions, not 6, and the same push's dry
   run agrees: the history read counts the attempt once for its `@origin`
-  bookmark and again for the `@git` bookmark jj keeps after the push
-  forgets the local one. The over-count can only make a later top-up push
-  fewer repetitions than it should.
+  bookmark and again for a stray `@git` bookmark. A plain push leaves no
+  `@git` bookmark; this one was left by a race, in which another jj
+  process's `jj log` imported git's refs while the push was still running
+  and adopted the pushed ref before the harness forgot its local bookmark
+  ([PP-1052](../work/PP-1052-count-a-topped-up-attempt-once-whatever-bookmarks-name-it.md),
+  PR #325). The harness now names attempts only from bookmarks on
+  `origin`, so it counts the attempt once. The over-count could only have
+  made a later top-up push fewer repetitions than it should.
 - Step 6, changed step: `ci-experiment:push -- --slug aa3-changed-step
   --base main@origin --candidate 144a261a --job check-build-system --os
   ubuntu-latest --repetitions 1`, whose candidate adds a "Mark the
@@ -192,12 +196,30 @@ PP-1015 Phase 9 observations, all on 2026-12-21 (UTC):
   omitted.
   The gate failing is the result step 7 expects: the guard refused the
   grant before any repetition ran.
+- Step 8, direct push while a pull-request run has a macOS job queued
+  or running, refused by the gate: observed as the plan describes. The
+  attempt `ci-experiment/aa3-direct-macos/candidate/1` (commit `56b76f87`,
+  a generated one-repetition `check-build-system` workflow on
+  `ubuntu-latest`) was pushed directly, outside `ci-experiment:push`, at
+  01:54 UTC on 2026-12-22, while pull-request run 50948251182
+  (`PP-1053-clear-the-parse5-advisory`) had its three macOS jobs queued or
+  running (integration tests running from 01:50:36, unit tests queued
+  until 01:55:36, E2E tests running). Run 50948930316 concluded
+  `failure`: its gate job (157283203391) failed at 01:54:59 with the
+  annotation `REAL_MACOS_JOB: a real run has a macOS job queued or
+  running: 3 against a limit of 0 real macOS jobs queued or running`
+  (and, alongside it, `REAL_JOB_QUEUED: 4m18s against a limit of 3m00s
+  queued`), and its only repetition job (`aa3-direct-macos / candidate /
+  ubuntu-latest / rep 1`, 157283460086) was skipped, so nothing ran
+  under the experiment. `RunTracker.gate_reasons(157283203391)` returns
+  both limits, `BudgetLimit.REAL_MACOS_JOB` with detail `3 against a
+  limit of 0 real macOS jobs queued or running` and
+  `BudgetLimit.REAL_JOB_QUEUED`, both transient, none omitted, so
+  `ci-experiment:push` would read the refusal as a budget wait (exit 75).
 - Step 9, ledger: this iteration records the A/A run IDs per arm and steps
   2–7's observations. `measure:ci-run` read runs 50869219661, 50869223385
   and 50872900408 into records, and the comparison above was re-run at
   23:40 with the same verdict.
-- Step 8, direct push during a real macOS job: deferred until a
-  pull-request run has a macOS job queued or running.
 - Step 10, opt-in saving: deferred. The repository's caches are at about
   236 GB of the 250 GB limit, so a saving push is refused (D89) until
   PP-1017, or another tidy-up, frees at least 20 GB. This live check moves

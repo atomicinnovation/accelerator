@@ -13,7 +13,7 @@ relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "5329463c51ca8e9c3a87878b85ba66f77ecddd7e"
 repository: "accelerator"
-last_updated: "2026-12-20T18:37:36+00:00"
+last_updated: "2026-12-23T00:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1859,9 +1859,8 @@ pushes to `main`, approves an environment or runs a release job.
 
 #### Manual Verification
 
-- [ ] Steps 1–9 each observed as described, with run IDs noted in the
-      ledger entry. Steps 1–7 and 9 are; step 8 waits for a pull-request
-      run with a macOS job queued or running.
+- [x] Steps 1–9 each observed as described, with run IDs noted in the
+      ledger entry. Step 8 was observed on 2026-12-22 in run 50948930316.
 - [x] Step 10 done, or its deferral recorded.
 - [ ] PP-1015 moved to done.
 
