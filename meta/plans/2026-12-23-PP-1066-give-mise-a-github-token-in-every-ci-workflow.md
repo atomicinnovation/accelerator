@@ -282,13 +282,13 @@ No code changes.
 
 #### Automated Verification
 
-- [ ] `mise run` exits 0 on the rebased base.
+- [x] `mise run` exits 0 on the rebased base.
 
 #### Manual Verification
 
-- [ ] `jj log -r 'main@origin & ::@'` shows `main@origin` as an ancestor;
+- [x] `jj log -r 'main@origin & ::@'` shows `main@origin` as an ancestor;
       no conflicts remain (`jj st`).
-- [ ] An empty `MISE_GITHUB_TOKEN` behaves as none for mise `2026.10.8`:
+- [x] An empty `MISE_GITHUB_TOKEN` behaves as none for mise `2026.10.8`:
       in an environment like CI's later steps,
       `env -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_API_TOKEN HOME="$SCRATCH/home" MISE_GITHUB_TOKEN= MISE_LOG_LEVEL=debug mise ls-remote "ubi:jedisct1/minisign[exe=minisign]"`
       lists versions and its debug log shows no `Authorization` header,
@@ -297,9 +297,43 @@ No code changes.
       later steps off main will run with the copy set empty, not unset.
       The on-main sign steps' own blanks are the offline evidence. If it
       does not, stop and report before Phase 3.
-- [ ] `main`'s push run for the #332 merge has finished, so its new mise
+- [x] `main`'s push run for the #332 merge has finished, so its new mise
       cache key is saved before this change's first PR run: #332's
       `mise.toml` change sent every cache cold, the budget's worst case.
+
+#### Implementation notes
+
+- `main@origin` had moved on to `0d70dc60` (`Bump version to
+  1.24.0-pre.137 [skip ci]`), which has #332 (`1258340c`) as an
+  ancestor; the stack was rebased onto it. Only the work-item capture
+  commit touched `.accelerator/state/integrations/linear/last-sync.json`;
+  its conflict was resolved with the coordinator's three-way JSON merge
+  (base `af9ddf00`, ours the original capture commit, theirs
+  `main@origin`), which kept `main`'s entries and added only
+  `/items/PP-1066`. The descendants resolved with it.
+- The first `mise run` on the rebased base failed only in
+  `test_mise.py::test_a_pytest_lane_s_filter_example_selects_a_test_in_it`,
+  whose `--collect-only` picked up Phase 2's test files written while the
+  run was in flight. Those were set aside in their own change and the run
+  repeated on a clean working copy: exit 0 (`test:unit:tasks` 11046
+  passed, 1 skipped).
+- The probe needed `MISE_USE_VERSIONS_HOST=false`: without it
+  `ls-remote` lists `ubi:` releases from `mise-versions.jdx.dev` and
+  never reaches `api.github.com`, so neither token is sent. mise
+  `2026.10.8`'s debug and trace logs print no request headers, so the
+  `Authorization` header cannot be read from them; the evidence is the
+  response instead. With `MISE_GITHUB_TOKEN=` (empty) the request to
+  `api.github.com/repos/jedisct1/minisign/releases` returned `200 OK` and
+  listed 12 versions; with `MISE_GITHUB_TOKEN=sentinel` the same request
+  returned `401 Unauthorized` ("Bad credentials", with mise's hint that
+  the token in `MISE_GITHUB_TOKEN` was rejected). So mise sends a
+  non-empty `MISE_GITHUB_TOKEN` and treats an empty one as none. Each run
+  used a fresh scratch `HOME`; no raw log was kept.
+- `main`'s push run for the #332 merge (51356904161) has finished every
+  mise-action job: all succeeded except "Check measurement harness
+  (macos-latest)", which was cancelled; only "Approve release" waits on
+  its environment. The macOS mise cache key is saved by the other macOS
+  jobs of that run.
 
 ---
 
@@ -1082,9 +1116,9 @@ edited; only statuses and the anchors that followed moved code change.
   threat model: off `main` the token stays readable inside the
   mise-action step itself (`mise install`, the `postinstall` `uv sync`,
   the evaluation of `mise env`), so code a pull request changes and that
-  runs there can copy it on under another name; this is accepted because
-  same-repository authors already have write access and fork pull
-  requests get a read-only token. The withdrawal guards against
+  runs there can copy it on under another name; the user explicitly
+  accepted this (D14), because same-repository authors already have
+  write access and fork pull requests get a read-only token. The withdrawal guards against
   accidental exposure in every later step, sign steps included, not
   against hostile code inside the install; on `main` the exposure is
   unchanged.
@@ -1455,4 +1489,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the first phase changes no code; it only rebases and confirms
   the base is green.
 - **Enforced at**: none in code; Phase 1
+- **Pinned by**: none
+
+### D14: Accept that the job token is readable inside the mise-action step off main
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - keep the main-only token and live with the unauthenticated limit
+  - install the tools in a step that carries no pull-request code
+- **Why**: the user explicitly accepted that, off `main`, code running
+  inside the mise-action step itself (the `postinstall` `uv sync`, the
+  evaluation of `mise env`) can read the job token. Same-repository pull
+  request authors already have write access, and fork pull requests get
+  a read-only token; the withdrawal step guards every later step.
+- **Cost**: code a pull request changes and that runs inside the
+  mise-action step can copy the token on under another name for the rest
+  of that step.
+- **Enforced at**: none in code; requirement 2 of the work item and
+  Phase 6's note on PP-1039's Decision 14 record it
 - **Pinned by**: none

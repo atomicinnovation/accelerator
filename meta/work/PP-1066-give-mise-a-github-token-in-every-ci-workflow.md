@@ -128,7 +128,9 @@ Terms used below:
    on to later steps. Inside the mise-action step itself the token stays
    readable by everything that step runs, including mise's `postinstall`
    hook (`uv sync`) and the evaluation of `mise env`; this requirement
-   accepts that.
+   accepts that. The user accepted it explicitly: same-repository pull
+   request authors already have write access, fork pull requests get a
+   read-only token, and the clearing step guards every later step.
 3. Runs on `main` keep today's job-long exported copy: nothing withdraws
    it on `main`. Confining it there too is out of scope.
 4. The sign steps keep their guarantee that the job token never sits
