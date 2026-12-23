@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-qxnmja"
+id: "PP-1065"
+external_id: "PP-1065"
+aliases: ["draft-qxnmja"]
 title: "Tidy the runner speed calibration's structural seams"
 date: "2026-12-23T12:00:49+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-23T12:00:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-qxnmja: Tidy the runner speed calibration's structural seams
+# PP-1065: Tidy the runner speed calibration's structural seams
 
 **Kind**: Task
 **Status**: Draft
