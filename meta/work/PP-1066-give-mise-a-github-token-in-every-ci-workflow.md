@@ -7,7 +7,7 @@ title: "Give mise a GitHub token in every CI workflow"
 date: "2026-12-23T13:40:01+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -20,7 +20,7 @@ schema_version: 1
 # PP-1066: Give mise a GitHub token in every CI workflow
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -175,11 +175,11 @@ Terms used below:
 
 ## Acceptance Criteria
 
-- [ ] **Exported variables recorded**: Given the implementation plan, when
+- [x] **Exported variables recorded**: Given the implementation plan, when
   it is read, then it lists every variable the pinned mise-action writes
   to `$GITHUB_ENV` carrying the job token, read from the action's source
   at the pinned commit.
-- [ ] **Rate-limit budget recorded**: Given the implementation plan, when
+- [x] **Rate-limit budget recorded**: Given the implementation plan, when
   it is read, then it estimates the authenticated GitHub API requests one
   pull-request run and one `main` run make with the job token (mise
   installs plus PP-1039's cache guard); records the busiest hour of runs
@@ -189,12 +189,12 @@ Terms used below:
   hour had been cold, break-even at about 13 fully cold pull-request runs
   an hour); and notes that a change to `mise.toml` makes every cache
   cold. No historical cold-run rate is mined.
-- [ ] **PR-run authentication check**: Given the change's own pull
+- [x] **PR-run authentication check**: Given the change's own pull
   request, when its CI run completes, then each mise-action step's logged
   inputs show `github_token` as `***`; no step of any job it runs logs "No
   MISE_GITHUB_TOKEN provided" or "making unauthenticated requests"; and
   none fails with a 403 from `api.github.com`.
-- [ ] **PR-run `env:` listing check**: Given the change's own pull request
+- [x] **PR-run `env:` listing check**: Given the change's own pull request
   run, when the `env:` listing in the log of every step after each
   mise-action step is read, the clearing step included, then
   `MISE_GITHUB_TOKEN` is absent or blank in every job the run executes.
@@ -211,16 +211,17 @@ Terms used below:
   and `--open-issues` is hard-coded), so it would act outside the
   repository. The generated ci-experiment workflows do not run on the
   pull request; for them the invariant's fixtures are the evidence.
-- [ ] **Invariant passes**: Given every mise-action step in
+  Open until after merge: it reads the next scheduled run on `main`.
+- [x] **Invariant passes**: Given every mise-action step in
   `.github/workflows/*.yml` and in the workflow generated for every
   `main.yml` job the generator supports, when the invariant test runs,
   then it passes.
-- [ ] **Token fixtures**: Given a separate copy of `main.yml`, of
+- [x] **Token fixtures**: Given a separate copy of `main.yml`, of
   `runtime-pin-guard.yml` and of a generated ci-experiment workflow for
   each mutation of one mise-action step — token left empty; token made
   main-only; input removed — when the invariant test runs over each copy,
   then it fails naming that job and step (nine fixtures).
-- [ ] **Confinement fixtures**: Given a separate copy of `main.yml` for
+- [x] **Confinement fixtures**: Given a separate copy of `main.yml` for
   each of these regressions, when the invariant test runs over it, then it
   fails naming the job and step that can read the exported copy off
   `main`: (a) no clearing step; (b) a step inserted between the
@@ -234,49 +235,49 @@ Terms used below:
   the `if: always()` step for (c), and the clearing step for (d) and (e).
   Regression (a) also has a copy of `runtime-pin-guard.yml` and of a
   generated ci-experiment workflow, each failing the same way.
-- [ ] **`main` fixture**: Given a copy of `main.yml` whose clearing step
+- [x] **`main` fixture**: Given a copy of `main.yml` whose clearing step
   also runs on `main`, when the invariant test runs over it, then it fails
   naming that job and step; and the sign steps' own `env:` blanks do not
   make the invariant fail.
-- [ ] **Gate's own token**: Given the generated ci-experiment workflow,
+- [x] **Gate's own token**: Given the generated ci-experiment workflow,
   when the invariant runs over it, then it passes with "Install the
   gate's tools" taking its own
   `MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`; and, given a copy in
   which that step writes the token to `$GITHUB_ENV`, and a copy in which
   the gate job's own `env:` carries it, the invariant fails naming the
   step that passes it on or can read it.
-- [ ] **CPU-count checks step over the clearing step**: Given `main.yml`
+- [x] **CPU-count checks step over the clearing step**: Given `main.yml`
   and the generated ci-experiment workflows, when the CPU-count report
   checks and the generator run, then they accept the clearing step
   between the mise-action step and the report; given a copy with any
   other step there, a second clearing step, or a clearing step out of
   its recognised form, both still fail for that job; and given an arm
   without the clearing step, the generator still generates.
-- [ ] **Old rule removed**: Given the change, when the test suite is read,
+- [x] **Old rule removed**: Given the change, when the test suite is read,
   then `rust_cache_rules.py` no longer defines `MISE_TOKEN_NOT_MAIN_ONLY`
   and neither fixture `a-mise-action-given-the-token-on-every-ref` nor
   `a-mise-action-left-to-its-default-token` exists.
-- [ ] **Sign steps**: Given the workflows after the change, when the
+- [x] **Sign steps**: Given the workflows after the change, when the
   `JOB_TOKEN_BESIDE_SIGNING_SECRET` check runs, then it passes, and its
   negative case (`_job_token_beside_the_signing_secret`) still fails
   naming the sign step.
-- [ ] **Permissions unchanged**: Given every workflow file, and the
+- [x] **Permissions unchanged**: Given every workflow file, and the
   workflow generated for every supported `main.yml` job, before and after
   the change, when their `permissions:` blocks at workflow and job level
   are compared, then none grants a scope it did not grant before.
-- [ ] **Job work unchanged**: Given the same workflows before and after
+- [x] **Job work unchanged**: Given the same workflows before and after
   the change, with the mise-action `github_token` inputs, the token `env:`
   entries and the clearing steps removed from both, when they are
   compared, then the jobs, steps, commands, matrices and cache-key
   expressions are identical, and `mise.toml` is unchanged.
-- [ ] **D45 updated**: Given PP-1039's plan, when D45 is read, then it
+- [x] **D45 updated**: Given PP-1039's plan, when D45 is read, then it
   records its mise-action half as superseded by PP-1066 and its cache
   guard `GH_TOKEN` half as still in force, and no longer cites
   `MISE_TOKEN_NOT_MAIN_ONLY` or `a-mise-action-given-the-token-on-every-ref`;
   and no other decision there says a pull-request run's mise-action step
   carries no token; and the D44/D45 threat-model text records that off
   `main` the token stays readable inside the mise-action step itself.
-- [ ] **Full run**: Given the change, when `mise run` runs locally, then
+- [x] **Full run**: Given the change, when `mise run` runs locally, then
   it exits 0.
 
 ## Open Questions
