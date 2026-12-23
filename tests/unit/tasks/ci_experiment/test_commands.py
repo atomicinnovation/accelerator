@@ -206,7 +206,7 @@ def _refusals() -> dict[type, object]:
                     ),
                 )
             ],
-            "start again",
+            lambda failed: "start again",
         ),
         github_repository.NotAGitHubRemoteError("x"),
         generator.PublishingJobRefusedError("release", "release"),
@@ -246,7 +246,7 @@ def _refusals() -> dict[type, object]:
                 awaited=(),
                 settled_besides_awaited={},
                 attempts_remain=True,
-                start_again="start again",
+                start_again=lambda failed: "start again",
                 pending_because="the limit",
             ),
             request,

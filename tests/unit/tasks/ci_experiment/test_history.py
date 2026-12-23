@@ -1,5 +1,5 @@
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -123,9 +123,14 @@ def test_pushed_attempts_hold_each_attempt_branch_once():
 MACOS = "macos-latest"
 UBUNTU = "ubuntu-latest"
 RUN_ID = 51145425368
-START_AGAIN = "mise run ci-experiment:push -- --slug <new-slug>"
 LATER = PUSHED_AT + timedelta(hours=1)
 FIVE_REPETITIONS = RepetitionRange(1, 5)
+
+
+def _start_again(failed: Collection[Arm]) -> str:
+    return "start again after a failed " + " and ".join(
+        arm for arm in Arm if arm in failed
+    )
 
 
 def _attempt(
@@ -284,7 +289,7 @@ def test_an_attempt_with_no_run_has_no_failed_repetition(since_the_push):
     history = _history(_attempt(), None, PUSHED_AT + since_the_push)
 
     assert history.failed_attempts == ()
-    require_no_failed_repetition(history.failed_attempts, START_AGAIN)
+    require_no_failed_repetition(history.failed_attempts, _start_again)
 
 
 def _refused_over(*histories: ArmHistory) -> str:
@@ -295,7 +300,7 @@ def _refused_over(*histories: ArmHistory) -> str:
                 for history in histories
                 for attempt in history.failed_attempts
             ],
-            START_AGAIN,
+            _start_again,
         )
     return str(refused.value)
 
@@ -313,7 +318,7 @@ def test_a_failed_baseline_task_leaves_no_valid_baseline():
         f"{attempt.branch.name} run {RUN_ID} repetition 1: "
         "aa-check / baseline / ubuntu-latest / rep 1"
     ) in message
-    assert message.endswith(START_AGAIN)
+    assert message.endswith("start again after a failed baseline")
 
 
 def test_a_failed_candidate_task_rules_the_candidate_out():
@@ -324,6 +329,7 @@ def test_a_failed_candidate_task_rules_the_candidate_out():
 
     assert "rules the candidate out" in message
     assert "no valid baseline" not in message
+    assert message.endswith("start again after a failed candidate")
 
 
 def test_a_failure_in_a_run_in_flight_says_how_to_stop_it():

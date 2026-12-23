@@ -158,6 +158,11 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     _require_no_second_timeout(job, design.timeout_minutes)
 
 
+def sets_its_own_timeout(pipeline: Workflow, job_id: str) -> bool:
+    job = pipeline.jobs.get(job_id)
+    return job is not None and TIMEOUT_KEY in job.definition
+
+
 def _require_no_second_timeout(job: Job, requested: int | None) -> None:
     own = job.definition.get(TIMEOUT_KEY)
     if own is not None and requested is not None and own != requested:

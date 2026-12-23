@@ -1913,8 +1913,13 @@ and the job; for a run still in flight it adds that `gh run cancel <id>`
 stops it. The slug
 can no longer be pushed, because the failed job stays in its history: fix
 the task, then start a new slug; the refusal ends with the first-push
-command for one. A failed candidate task rules the candidate out; a failed
-baseline task leaves the experiment without a valid baseline.
+command for one. That command keeps the recorded base and puts
+`<fixed-candidate>` where the fixed candidate goes, or, when the baseline
+failed, `<fixed-base>` and `<candidate-on-fixed-base>`; it passes
+`--timeout-minutes` only when the job sets no timeout of its own, since a
+fix may change one the job sets. A failed candidate task rules the
+candidate out; a failed baseline task leaves the experiment without a
+valid baseline.
 `ci-experiment:runs` does not refuse.
 
 **Exit codes.** A refusal that clears by waiting exits 75: a budget limit,

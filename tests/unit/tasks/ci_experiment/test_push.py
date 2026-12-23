@@ -44,6 +44,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     MAIN_TEXT,
     MARKER_STEP,
     NOW,
+    PIPELINE_PATH,
     PUBLISH,
     PUBLISH_POLICIES,
     RecordedProgress,
@@ -1835,9 +1836,40 @@ def test_the_failed_repetition_refusal_shows_how_to_start_a_new_slug(world):
     refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
 
     start_again = str(refusal.message).splitlines()[-1]
-    assert "--slug <new-slug>" in start_again
-    assert "--job check-cli" in start_again
-    assert "--os ubuntu-latest" in start_again
+    assert start_again == (
+        "fix the task, then start a new slug: mise run ci-experiment:push -- "
+        "--slug <new-slug> --base base --candidate <fixed-candidate> "
+        "--job check-cli --os ubuntu-latest --timeout-minutes 60 "
+        "--repetitions 5"
+    )
+
+
+def _with_check_cli_timeout(pipeline: str, minutes: int) -> str:
+    document = copy.deepcopy(Workflow.load(pipeline).document)
+    document["jobs"]["check-cli"]["timeout-minutes"] = minutes
+    return Workflow(document).dump()
+
+
+def test_a_new_slug_leaves_out_a_timeout_the_job_sets_itself(world):
+    for revision in ("base", "candidate"):
+        files = world.repository.commits[revision].files
+        files[PIPELINE_PATH] = _with_check_cli_timeout(files[PIPELINE_PATH], 20)
+    branch = _branch(Arm.CANDIDATE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        2,
+        conclusion="failure",
+        timeout_minutes=20,
+        repetition_jobs=_repetitions(branch, {1: "failure", 2: "success"}),
+    )
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    start_again = str(refusal.message).splitlines()[-1]
+    assert "--candidate <fixed-candidate>" in start_again
+    assert "--timeout-minutes" not in start_again
 
 
 def test_a_cancelled_run_with_a_failed_repetition_refuses_the_push(world):
@@ -1897,6 +1929,9 @@ def test_a_failed_baseline_repetition_refuses_a_push_for_the_candidate(world):
     assert "aa-check-cli / baseline / ubuntu-latest / rep 1" in message
     assert "no valid baseline" in message
     assert "rules the candidate out" not in message
+    assert "--base <fixed-base> --candidate <candidate-on-fixed-base>" in (
+        message
+    )
     assert world.repository.pushes == []
 
 
@@ -1951,6 +1986,8 @@ def test_every_failed_repetition_is_named(world):
         assert f"aa-check-cli / {arm} / ubuntu-latest / rep {repetition}" in (
             message
         )
+    assert "no valid baseline" in message
+    assert "rules the candidate out" in message
 
 
 def test_repetitions_cancelled_or_skipped_refuse_nothing(world):

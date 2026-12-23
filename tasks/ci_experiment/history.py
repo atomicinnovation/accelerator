@@ -1,5 +1,11 @@
 import dataclasses
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import datetime, timedelta
 from enum import StrEnum, unique
 from typing import Self
@@ -22,6 +28,8 @@ WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
     ),
     Arm.CANDIDATE: "a failed candidate task rules the candidate out",
 }
+
+type StartAgain = Callable[[Collection[Arm]], str]
 
 _TRAILERS = {
     "Experiment-Base": "base",
@@ -377,7 +385,7 @@ def _outcome(repetition: int, verdict: RepetitionVerdict) -> RepetitionOutcome:
 
 class FailedRepetitionError(ChangeRequiredError):
     def __init__(
-        self, attempts: Sequence[AttemptRepetitions], start_again: str
+        self, attempts: Sequence[AttemptRepetitions], start_again: StartAgain
     ) -> None:
         slug = attempts[0].branch.slug
         failed_arms = {attempt.branch.arm for attempt in attempts}
@@ -395,7 +403,8 @@ class FailedRepetitionError(ChangeRequiredError):
             f"a repetition of {slug} failed: {reasons}. The slug can no "
             "longer be pushed, because the failed job stays in its history "
             f"and every later push of it refuses:{failures}\n"
-            f"fix the task, then start a new slug: {start_again}"
+            "fix the task, then start a new slug: "
+            f"{start_again(failed_arms)}"
         )
 
 
@@ -416,7 +425,7 @@ def _failure_line(
 
 
 def require_no_failed_repetition(
-    attempts: Iterable[AttemptRepetitions], start_again: str
+    attempts: Iterable[AttemptRepetitions], start_again: StartAgain
 ) -> None:
     failed = [attempt for attempt in attempts if attempt.failed]
     if failed:

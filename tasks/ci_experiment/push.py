@@ -1,6 +1,6 @@
 import dataclasses
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Self
 
@@ -31,11 +31,12 @@ from .design import (
     ExperimentSettings,
     default_max_parallel,
 )
-from .generator import experiment_workflow
+from .generator import experiment_workflow, sets_its_own_timeout
 from .history import (
     ArmHistory,
     AttemptRepetitions,
     ExperimentRecord,
+    StartAgain,
     require_no_failed_repetition,
 )
 from .progress import Progress
@@ -166,7 +167,7 @@ class PushedAlternating:
     awaited: tuple[AwaitedAttempt, ...]
     settled_besides_awaited: Mapping[Arm, int]
     attempts_remain: bool
-    start_again: str
+    start_again: StartAgain
     pending_because: str | None = None
 
 
@@ -174,7 +175,7 @@ class PushedAlternating:
 class AwaitingRuns:
     awaited: tuple[AwaitedAttempt, ...]
     settled_besides_awaited: Mapping[Arm, int]
-    start_again: str
+    start_again: StartAgain
 
 
 @dataclasses.dataclass(frozen=True)
@@ -302,7 +303,7 @@ def _locked_push_step(
 def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     histories = {arm: _history_of(request.slug, arm, ports) for arm in Arm}
     settings = _settings(request, histories, ports.revisions)
-    start_again = settings.new_slug_command(request.repetitions)
+    start_again = _start_again(settings, request, ports.revisions)
     require_no_failed_repetition(
         (
             attempt
@@ -360,6 +361,33 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
         return _pushed_paired(request, attempts, ports)
     return _pushed_alternating(
         request, attempts[0], histories, start_again, ports
+    )
+
+
+def _start_again(
+    settings: ExperimentSettings,
+    request: ExperimentRequest,
+    revisions: Revisions,
+) -> StartAgain:
+    def command(failed: Collection[Arm]) -> str:
+        repeatable = (
+            dataclasses.replace(settings, timeout_minutes=None)
+            if _the_job_sets_its_own_timeout(settings, revisions)
+            else settings
+        )
+        return repeatable.new_slug_command(request.repetitions, failed)
+
+    return command
+
+
+def _the_job_sets_its_own_timeout(
+    settings: ExperimentSettings, revisions: Revisions
+) -> bool:
+    return any(
+        sets_its_own_timeout(
+            _pipeline_at(settings.revision_of(arm), revisions), settings.job_id
+        )
+        for arm in Arm
     )
 
 
@@ -431,7 +459,7 @@ def _pushed_alternating(
     request: ExperimentRequest,
     attempt: AttemptCommit,
     histories: Mapping[Arm, ArmHistory],
-    start_again: str,
+    start_again: StartAgain,
     ports: ExperimentPorts,
 ) -> PushedAlternating:
     pushed_at, runs, pending_because = _push_and_list(
