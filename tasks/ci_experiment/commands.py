@@ -21,7 +21,7 @@ from .cache_quota import (
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
 from .gh import run_gh
-from .history import ArmHistory
+from .history import ArmAttempt, ArmHistory, AttemptStanding
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
 from .push import (
@@ -394,23 +394,50 @@ def runs_with(
 ) -> str:
     lines: list[str] = []
     landed: list[str] = []
+    a_repetition_failed = False
     for arm in Arm:
         pushed = attempt_branches.history(slug, arm)
         listed = {
             attempt.branch: run_tracker.run_for(attempt.branch)
             for attempt in pushed.attempts
         }
-        for attempt in pushed.attempts:
-            repetitions = attempt.plan.repetitions
-            line = (
-                f"{attempt.branch.name} reps "
-                f"{repetitions.first}-{repetitions.last}"
-            )
-            run = listed[attempt.branch]
-            lines.append(f"{line} {_run_line(run, run_tracker)}")
         history = ArmHistory.of(arm, pushed, listed, now())
+        lines.extend(
+            _attempt_line(attempt, run_tracker) for attempt in history.attempts
+        )
         landed.append(f"{arm}: {history.landed_repetitions} landed repetitions")
-    return "\n".join([*lines, *landed])
+        a_repetition_failed |= bool(history.failed_attempts)
+    refusal = [PUSH_REFUSES_A_FAILED_SLUG] if a_repetition_failed else []
+    return "\n".join([*lines, *landed, *refusal])
+
+
+PUSH_REFUSES_A_FAILED_SLUG = (
+    "ci-experiment:push refuses this slug: a repetition failed"
+)
+
+
+def _attempt_line(attempt: ArmAttempt, run_tracker: RunTracking) -> str:
+    repetitions = attempt.pushed.plan.repetitions
+    return (
+        f"{attempt.pushed.branch.name} reps "
+        f"{repetitions.first}-{repetitions.last} "
+        f"{_run_line(attempt.run, run_tracker)}"
+        f"{_not_landed_detail(attempt)}"
+    )
+
+
+def _not_landed_detail(attempt: ArmAttempt) -> str:
+    judged = attempt.repetitions
+    not_landed = judged.not_landed_described
+    if not_landed is None:
+        return ""
+    if attempt.standing is AttemptStanding.NOT_LANDED:
+        return f"; {not_landed}"
+    pending = f" ({judged.pending} pending)" if judged.pending else ""
+    return (
+        f"; {judged.landed} of {len(judged.outcomes)} repetitions landed"
+        f"{pending}; {not_landed}"
+    )
 
 
 def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:

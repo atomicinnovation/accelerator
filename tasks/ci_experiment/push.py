@@ -499,7 +499,7 @@ def _settle(
     judged = _judged(step.awaited, runs)
     require_no_failed_repetition(judged, step.start_again)
     settled = _settled_after(step, judged)
-    _report_settled(step.awaited, runs, settled, ports)
+    _report_settled(judged, runs, settled, ports)
     for awaited in step.awaited:
         _require_landed(
             runs[awaited.branch], awaited.branch, settled, request, ports
@@ -544,16 +544,18 @@ def _settled_after(
 
 
 def _report_settled(
-    awaited: Sequence[AwaitedAttempt],
+    judged: Sequence[AttemptRepetitions],
     runs: Mapping[ExperimentBranch, AttemptRun],
     landed: Mapping[Arm, int],
     ports: ExperimentPorts,
 ) -> None:
-    for attempt in awaited:
+    for attempt in judged:
         run = runs[attempt.branch]
+        not_landed = attempt.not_landed_described
         ports.progress.report(
             f"{attempt.branch.name} run {run.id} {run.state}; landed "
             f"repetitions: {landed_counts(landed)}"
+            f"{'' if not_landed is None else f'; {not_landed}'}"
         )
 
 

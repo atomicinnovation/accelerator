@@ -500,12 +500,18 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         now=world.time.now,
     ).splitlines()
 
+    candidate_1 = lines.pop(2)
+    assert candidate_1.startswith(
+        "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
+        "failure; 3 of 5 repetitions landed; not landed: "
+    )
+    for repetition, reason in ((4, "cancelled"), (5, "missing")):
+        job = f"aa-check-cli / candidate / ubuntu-latest / rep {repetition}"
+        assert f"rep {repetition} {reason} ({job})" in candidate_1
     assert lines == [
         "ci-experiment/aa-check-cli/baseline/1 reps 1-5 1001 completed success",
         "ci-experiment/aa-check-cli/baseline/2 reps 6-7 1002 completed "
         "failure DAILY_RUNS",
-        "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
-        "failure",
         "ci-experiment/aa-check-cli/candidate/2 reps 6-7 1004 completed "
         "failure NO_VERDICT",
         "ci-experiment/aa-check-cli/candidate/3 reps 8-9 no run yet",
@@ -738,3 +744,243 @@ def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
 
     listings, jobs_listings, gate_reasons = 4, 2, 1
     assert world.request_count() == listings + jobs_listings + gate_reasons
+
+
+def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+    from datetime import timedelta
+
+    from tasks.ci_experiment.gate_job import gate_job_name
+    from tests.unit.tasks.ci_experiment.push_world import (
+        NOW,
+        World,
+        generated_workflow,
+    )
+
+    world = World(tmp_path)
+    for attempt in attempts:
+        branch = attempt["branch"]
+        first, last = attempt["repetitions"]
+        commit = world.seed(
+            branch,
+            generated_workflow(
+                branch, first, last, **attempt.get("design", {})
+            ),
+            pushed_at=NOW - timedelta(hours=1),
+        )
+        world.github.start_run(
+            branch.name,
+            commit,
+            status=attempt.get("status", "completed"),
+            conclusion=attempt.get("conclusion", "failure"),
+            gate_conclusion="success",
+            gate_name=gate_job_name(branch),
+            repetition_jobs=attempt["jobs"],
+        )
+    return _runs_of(world, "aa-check-cli")
+
+
+def _repetition_jobs(branch, jobs, *, os="ubuntu-latest", **extra):
+    from tests.unit.tasks.ci_experiment.push_world import repetition_job
+
+    return [
+        repetition_job(
+            branch,
+            os,
+            repetition,
+            job_id=repetition * 10 + len(os),
+            status=status,
+            conclusion=conclusion,
+        )
+        | extra
+        for repetition, (status, conclusion) in jobs.items()
+    ]
+
+
+def _branch(arm: str, attempt: int = 1):
+    from tasks.ci_experiment.branches import Arm, ExperimentBranch
+
+    return ExperimentBranch("aa-check-cli", Arm(arm), attempt)
+
+
+CANCELLED = ("completed", "cancelled")
+SUCCEEDED = ("completed", "success")
+FAILED = ("completed", "failure")
+
+
+@pytest.mark.parametrize(
+    "runner", [{}, {"runner_name": "GitHub Actions 7"}], ids=["none", "named"]
+)
+def test_runs_names_a_repetition_cancelled_though_its_gate_passed(
+    tmp_path, runner
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "jobs": _repetition_jobs(baseline, {1: CANCELLED}, **runner),
+        },
+    )
+
+    assert "0 of 1" in lines[0]
+    assert "rep 1 cancelled" in lines[0]
+    assert "aa-check-cli / baseline / ubuntu-latest / rep 1" in lines[0]
+    assert "baseline: 0 landed repetitions" in lines
+
+
+def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug(
+    tmp_path,
+):
+    first, second = _branch("candidate", 1), _branch("candidate", 2)
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": first,
+            "repetitions": (1, 2),
+            "conclusion": "success",
+            "jobs": _repetition_jobs(first, {1: SUCCEEDED, 2: SUCCEEDED}),
+        },
+        {
+            "branch": second,
+            "repetitions": (3, 4),
+            "jobs": _repetition_jobs(second, {3: FAILED, 4: SUCCEEDED}),
+        },
+    )
+
+    (failed,) = [line for line in lines if line.startswith(second.name)]
+    assert "rep 3 failed" in failed
+    assert "aa-check-cli / candidate / ubuntu-latest / rep 3" in failed
+    assert "refuses" in lines[-1]
+
+
+def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 2),
+            "conclusion": "cancelled",
+            "jobs": _repetition_jobs(baseline, {1: CANCELLED, 2: FAILED}),
+        },
+    )
+
+    assert "rep 2 failed" in lines[0]
+    assert "aa-check-cli / baseline / ubuntu-latest / rep 2" in lines[0]
+    assert "rep 1" not in lines[0]
+    assert " of " not in lines[0]
+    assert "refuses" in lines[-1]
+
+
+def test_runs_names_a_repetition_skipped_or_missing_from_its_run(tmp_path):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 3),
+            "jobs": _repetition_jobs(
+                baseline, {1: ("completed", "skipped"), 3: SUCCEEDED}
+            ),
+        },
+    )
+
+    assert "1 of 3" in lines[0]
+    assert "rep 1 skipped" in lines[0]
+    assert "rep 2 missing" in lines[0]
+    assert all("refuses" not in line for line in lines)
+
+
+def test_runs_counts_the_landed_repetitions_still_pending(tmp_path):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 4),
+            "status": "in_progress",
+            "jobs": _repetition_jobs(
+                baseline,
+                {
+                    1: SUCCEEDED,
+                    2: ("queued", None),
+                    3: ("in_progress", None),
+                    4: CANCELLED,
+                },
+            ),
+        },
+    )
+
+    assert "3 of 4" in lines[0]
+    assert "2 pending" in lines[0]
+    assert "rep 4 cancelled" in lines[0]
+
+
+def test_runs_shows_the_conclusion_github_gave_a_job_owed_as_cancelled(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "jobs": _repetition_jobs(
+                baseline, {1: ("completed", "action_required")}
+            ),
+        },
+    )
+
+    assert "rep 1 cancelled [action_required]" in lines[0]
+
+
+def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "design": {
+                "job": "test-unit",
+                "oses": ("macos-latest", "ubuntu-latest"),
+            },
+            "jobs": [
+                *_repetition_jobs(baseline, {1: CANCELLED}, os="macos-latest"),
+                *_repetition_jobs(baseline, {1: SUCCEEDED}),
+            ],
+        },
+    )
+
+    assert "rep 1 cancelled" in lines[0]
+    assert "aa-check-cli / baseline / macos-latest / rep 1" in lines[0]
+    assert "ubuntu-latest / rep 1" not in lines[0]
+
+
+def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
+    lines = _runs_of(_e1_world(tmp_path), "e1-release-guard-macos")
+
+    for arm, attempts in E1_HISTORY.items():
+        for number, (_, gate, repetition) in enumerate(attempts, start=1):
+            branch = f"ci-experiment/e1-release-guard-macos/{arm}/{number} "
+            (line,) = [line for line in lines if line.startswith(branch)]
+            if gate == "success" and repetition == "cancelled":
+                assert f"rep {number} cancelled" in line
+                assert (
+                    f"e1-release-guard-macos / {arm} / macos-latest / "
+                    f"rep {number}"
+                ) in line
+            else:
+                assert ";" not in line

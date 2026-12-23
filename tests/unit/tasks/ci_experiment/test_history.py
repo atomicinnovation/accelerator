@@ -686,3 +686,45 @@ def test_an_attempt_is_lost_to_cancellation_when_its_completed_run_landed_none(
     (judged,) = _history(attempt, run(attempt)).attempts
 
     assert judged.repetitions.lost_to_cancellation is lost
+
+
+def test_an_attempt_describes_each_repetition_not_landed_in_order():
+    attempt = _attempt(repetitions=RepetitionRange(1, 4))
+    run = _completed(
+        _job(attempt, 1, "success"),
+        _job(attempt, 2, "action_required"),
+        _job(attempt, 4, "skipped"),
+    )
+
+    (judged,) = _history(attempt, run).attempts
+
+    assert judged.repetitions.not_landed_described == (
+        f"not landed: rep 2 cancelled [action_required] ({_name(attempt, 2)})"
+        f", rep 3 missing ({_name(attempt, 3)})"
+        f", rep 4 skipped ({_name(attempt, 4)})"
+    )
+
+
+def test_an_attempt_whose_repetitions_all_landed_describes_none():
+    attempt = _attempt(repetitions=RepetitionRange(1, 2))
+    run = _in_flight(
+        _job(attempt, 1, "success"), _job(attempt, 2, None, status="queued")
+    )
+
+    (judged,) = _history(attempt, run).attempts
+
+    assert judged.repetitions.not_landed_described is None
+
+
+def test_an_attempt_counts_its_repetitions_still_pending():
+    attempt = _attempt(repetitions=RepetitionRange(1, 4))
+    run = _in_flight(
+        _job(attempt, 1, "success"),
+        _job(attempt, 2, None, status="queued"),
+        _job(attempt, 3, None, status="in_progress"),
+        _job(attempt, 4, "cancelled"),
+    )
+
+    (judged,) = _history(attempt, run).attempts
+
+    assert judged.repetitions.pending == 2

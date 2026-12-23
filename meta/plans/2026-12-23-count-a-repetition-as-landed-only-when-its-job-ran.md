@@ -996,13 +996,13 @@ runner shortage before the push stops for it.
 
 #### Automated Verification:
 
-- [ ] The new tests fail before the production change and pass after:
+- [x] The new tests fail before the production change and pass after:
       `mise run test:unit:tasks --filter "test_history or test_push or test_commands"`
-- [ ] PP-1052's `runs` test passes unchanged:
+- [x] PP-1052's `runs` test passes unchanged:
       `mise run test:unit:tasks --filter test_runs_lists_a_top_up_also_named_on_git_once`
-- [ ] All task unit tests pass: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
-- [ ] The full local CI mirror exits 0: `mise run`
+- [x] All task unit tests pass: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
+- [x] The full local CI mirror exits 0: `mise run`
 
 #### Manual Verification:
 
@@ -1010,18 +1010,24 @@ All GitHub access here is read-only: `gh api` / `gh run view` GET requests,
 `ci-experiment:runs`, and a push `--dry-run`, which reads and pushes
 nothing. No experiment push is made.
 
-- [ ] Re-tally per arm the runs of `e1-release-guard-macos` whose repetition
+- [x] Re-tally per arm the runs of `e1-release-guard-macos` whose repetition
       job concluded `success` (as in Phase 2).
-- [ ] `mise run ci-experiment:runs -- --slug e1-release-guard-macos`
+- [x] `mise run ci-experiment:runs -- --slug e1-release-guard-macos`
       reports exactly those totals, lists each cancelled repetition with
       `cancelled` and its job, and prints no detail for gate-rejected
       attempts.
-- [ ] `mise run ci-experiment:push -- --slug e1-release-guard-macos
+- [x] `mise run ci-experiment:push -- --slug e1-release-guard-macos
       --repetitions 5 --dry-run` plans 5 minus the landed count for each
       arm, or refuses with exit 1 naming the job if a repetition has since
       failed.
-- [ ] If the experiment no longer exists, record that the Context-table
-      fixture test (criterion 18) stands in for this check.
+- [x] If the experiment no longer exists, record that the Context-table
+      fixture test (criterion 18) stands in for this check. It still
+      exists: on 2026-12-23 its 13 runs tallied baseline 1 (rep 1) and
+      candidate 2 (reps 2 and 6); `runs` reported exactly those totals,
+      named the 8 cancelled repetitions with their jobs and printed no
+      detail for the two gate-rejected attempts. The dry run, at peak,
+      planned one alternating attempt, `baseline/8` carrying rep 8, the arm
+      further behind, rather than both arms' shortfall at once.
 
 ---
 
@@ -1531,3 +1537,48 @@ The plan's own decisions, which the phases cite as "decision 1" to
 - **Cost**: Phase 3 adds `pending` and `not_landed`.
 - **Enforced at**: `tasks/ci_experiment/history.py` — `def cancelled(self) -> tuple[RepetitionOutcome, ...]:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_history.py::test_a_repetition_in_flight_is_pending_until_done_but_not_once_cancelled`
+
+### D20: `runs` adds detail only for an attempt with a repetition not landed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give every attempt line its landed count
+- **Why**: an attempt whose repetitions all landed keeps PP-1052's line
+  exactly, so its tests stand unchanged; an attempt that did not land as a
+  whole names only a failed repetition, since its run status already says
+  none landed.
+- **Cost**: the line's shape varies with what happened to the attempt.
+- **Enforced at**:
+  - `tasks/ci_experiment/commands.py` — `def _not_landed_detail(attempt: ArmAttempt) -> str:`
+  - `tasks/ci_experiment/history.py` — `def not_landed_described(self) -> str | None:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_top_up_also_named_on_git_once`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_each_attempt_then_each_arms_landed_repetitions`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_counts_the_landed_repetitions_still_pending`
+
+### D21: `runs` notes, without refusing, that the push refuses a failed slug
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse `runs` too, or say nothing
+- **Why**: `runs` is how an operator inspects a slug, including one that
+  can no longer be pushed, so it reports and warns rather than refusing.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/commands.py` — `PUSH_REFUSES_A_FAILED_SLUG = (`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug`
+
+### D22: The line after a run names its repetitions not landed as `runs` does
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the progress line to the gate outcome and counts
+- **Why**: a `cancelled` line warns of a possible runner shortage before
+  the push stops for it, in the same words the shortage refusal and `runs`
+  use.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `not_landed = attempt.not_landed_described`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_the_line_after_a_run_names_each_repetition_that_did_not_land`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_each_line_of_a_runner_shortage_names_its_cancelled_repetition`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_the_line_after_a_run_whose_repetitions_all_landed_names_none`

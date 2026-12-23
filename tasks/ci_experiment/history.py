@@ -306,6 +306,24 @@ class AttemptRepetitions:
         return sum(outcome.standing.settled for outcome in self.outcomes)
 
     @property
+    def pending(self) -> int:
+        return len(self._standing(RepetitionStanding.PENDING))
+
+    @property
+    def not_landed(self) -> tuple[RepetitionOutcome, ...]:
+        return tuple(
+            outcome for outcome in self.outcomes if outcome.standing.reasoned
+        )
+
+    @property
+    def not_landed_described(self) -> str | None:
+        if not self.not_landed:
+            return None
+        return "not landed: " + ", ".join(
+            outcome.described for outcome in self.not_landed
+        )
+
+    @property
     def cancelled(self) -> tuple[RepetitionOutcome, ...]:
         return self._standing(RepetitionStanding.CANCELLED)
 

@@ -1596,7 +1596,14 @@ pass: a run concludes `success` only when every repetition job did.
   against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
   status and, for a run its gate rejected, the rule or limit the gate
-  named, then each arm's landed repetitions.
+  named, then each arm's landed repetitions. For an attempt whose run
+  passed its gate or is in flight and has a repetition that did not land,
+  the line adds how many landed (and how many of those are still pending)
+  and each that did not, with its reason (`cancelled`, `failed`, `skipped`,
+  `missing`) and job. A rejected, cancelled or failed-to-start attempt
+  lands none of its repetitions, as its run status says, and its line
+  names only a repetition that failed. When a repetition failed, the
+  output ends by saying the push refuses the slug.
 - **`ci-experiment:quota`** deletes cache entries under the experiments'
   key prefix, `ci-experiment-`, least recently used first (the oldest
   created among ties), until they total at most 20 × 10^9 bytes. It prints
@@ -1681,6 +1688,9 @@ every `ci-experiment` command and every other reader of the token shares.
 Re-run it once the repository's queued jobs have cleared (`gh run list
 --status queued`); a re-run starts the count afresh, so it stops again
 after at most 2 more such attempts.
+Each line after a run names the repetitions that did not land, with
+their reasons and jobs, so a `cancelled` line warns of a possible runner
+shortage before the push stops for it.
 
 It also stops for good on a failed repetition (see **Failed repetitions**).
 

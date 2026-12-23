@@ -2297,3 +2297,53 @@ def test_a_runner_shortage_counts_only_attempts_in_a_row(world):
     assert _attempt(Arm.CANDIDATE, 1).name in message
     assert _attempt(Arm.CANDIDATE, 2).name in message
     assert _attempt(Arm.BASELINE, 1).name not in message
+
+
+def test_the_line_after_a_run_names_each_repetition_that_did_not_land(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    baseline = _attempt(Arm.BASELINE, 1)
+    world.run_scripts[baseline.name] = RunScript(
+        conclusion="failure", repetitions={1: "cancelled"}
+    )
+    progress = RecordedProgress()
+
+    push_with(_macos_request(repetitions=1), world.ports(progress))
+
+    run_id = runs_listed_for(world.github)[baseline.name]
+    (settled,) = _settled_lines(progress, run_id)
+    assert settled.endswith(
+        "gate passed; landed repetitions: baseline 0, candidate 0; "
+        "not landed: rep 1 cancelled "
+        "(aa-test-unit / baseline / macos-latest / rep 1)"
+    )
+
+
+def test_the_line_after_a_run_whose_repetitions_all_landed_names_none(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    progress = RecordedProgress()
+
+    push_with(_macos_request(repetitions=1), world.ports(progress))
+
+    settled = [line for line in progress.lines if " run " in line]
+    assert settled
+    assert all("not landed" not in line for line in settled)
+
+
+def test_each_line_of_a_runner_shortage_names_its_cancelled_repetition(world):
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+    progress = RecordedProgress()
+
+    _refusal_with(_macos_request(), world, progress)
+
+    runs = runs_listed_for(world.github)
+    for number in (1, 2):
+        (settled,) = _settled_lines(
+            progress, runs[_attempt(Arm.BASELINE, number).name]
+        )
+        assert (
+            f"rep {number} cancelled "
+            f"(aa-test-unit / baseline / macos-latest / rep {number})"
+        ) in settled
