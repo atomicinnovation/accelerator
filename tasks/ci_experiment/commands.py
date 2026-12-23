@@ -305,12 +305,16 @@ def push(
     """Push an experiment's attempts until each arm reaches its target.
 
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
-    any push of a slug pushes only what its arms still lack. A macOS job
-    whose pair does not fit the budget alternates single-repetition
-    attempts, waiting for each run, so run it in the background. A macOS
-    push that waits on runs stops, exiting 75, after 2 attempts in a row
-    land nothing because their jobs were cancelled, most likely for want of
-    a runner; re-run it once the repository's queued jobs have cleared.
+    any push of a slug pushes only what its arms still lack, unless a
+    repetition failed: then every push of the slug, dry runs included,
+    refuses, naming the command that starts a new slug. A macOS job whose
+    pair does not fit the budget alternates single-repetition attempts,
+    waiting for each run, so run it in the background. A macOS push stops,
+    exiting 75, after 2 waits in a row in which every run waited on
+    completed with no repetition landed and one or more cancelled, most
+    likely for want of a runner; one wait can hold an attempt of each arm,
+    so up to 3 attempts can be lost first. Re-run it once the repository's
+    queued jobs have cleared.
 
     Examples:
         mise run ci-experiment:push -- --slug aa-check-cli --base main@origin

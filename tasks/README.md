@@ -1853,14 +1853,17 @@ nohup mise run ci-experiment:push -- --slug aa-test-unit \
 It stops, naming the reasons and the command that resumes it, when a gate
 rejects an attempt or a run is cancelled as a whole, and every poll counts
 against the API-request limit. A repetition cancelled for want of a runner
-does not by itself stop the push: it is owed again. But after 2 attempts in
-a row whose runs completed with no repetition landed and one or more
-cancelled, the push stops with exit 75, naming the likely runner shortage
-and each cancelled job, rather than spend the hour's API requests, which
-every `ci-experiment` command and every other reader of the token shares.
-Re-run it once the repository's queued jobs have cleared (`gh run list
---status queued`); a re-run starts the count afresh, so it stops again
-after at most 2 more such attempts.
+does not by itself stop the push: it is owed again. But after 2 waits in a
+row in which every run waited on completed with no repetition landed and
+one or more cancelled, the push stops with exit 75, naming the likely
+runner shortage and each cancelled job, rather than spend the hour's API
+requests, which every `ci-experiment` command and every other reader of
+the token shares. The count is of waits, not attempts: a push that finds
+an attempt of each arm in flight waits on both at once, so up to 3
+attempts, each spending one of the day's experiment runs, can be lost
+before it stops. Re-run it once the repository's queued jobs have cleared
+(`gh run list --status queued`); a re-run starts the count afresh, so it
+stops again after 2 more such waits.
 Each line after a run names the repetitions that did not land, with
 their reasons and jobs, so a `cancelled` line warns of a possible runner
 shortage before the push stops for it.
@@ -1931,8 +1934,8 @@ the request limit, too little room under the repository's cache limit for
 a saving push, a GitHub read that timed out, met a network failure, a rate
 limit or a 5xx answer, an origin jj could not reach or that gave no answer
 within 5 minutes, a run not listed or not complete in time, a partial
-push, or 2 attempts in a row whose runs completed with no repetition
-landed and their jobs cancelled (a likely runner shortage). Re-run the
+push, or 2 waits in a row in which every run waited on completed with no
+repetition landed and one or more cancelled (a likely runner shortage). Re-run the
 same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
 unsupported job, OS or timeout, the trust boundary, a loosened `publish`

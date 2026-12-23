@@ -68,6 +68,7 @@ from .workflow import UnreadableWorkflowError, Workflow
 
 DEFAULT_REPETITIONS = 5
 CANCELLED_WAITS_BEFORE_STOPPING = 2
+ATTEMPTS_LOST_BEFORE_STOPPING = len(Arm) + CANCELLED_WAITS_BEFORE_STOPPING - 1
 PIPELINE_PATH = ".github/workflows/main.yml"
 
 
@@ -243,26 +244,23 @@ class RunnerShortageError(TransientRefusalError):
     def __init__(
         self, streak: CancellationStreak, request: ExperimentRequest
     ) -> None:
-        branches = ", ".join(attempt.branch.name for attempt in streak.attempts)
         cancelled = "".join(
             f"\n{attempt.branch.name} run {attempt.run_id}: {outcome.described}"
             for attempt in streak.attempts
             for outcome in attempt.cancelled
         )
         super().__init__(
-            f"a likely runner shortage: the runs of {branches}, waited on "
-            f"{len(streak.waits)} times in a row, completed, but none of "
-            "their repetitions landed, and the ones listed were cancelled, "
-            "most likely because no runner took them. The push stops rather "
-            "than spend the hour's API requests pushing the owed repetitions "
-            f"again under new numbers:{cancelled}\n"
-            "runners are back once the repository's queued jobs have cleared "
-            "(gh run list --status queued); a re-run starts the count afresh "
-            "and stops again after at most "
-            f"{CANCELLED_WAITS_BEFORE_STOPPING} more such attempts, each "
-            "spending one of the day's experiment runs; once runners are "
-            f"available, re-running continues the experiment: "
-            f"{request.short_form}"
+            f"a likely runner shortage: in {len(streak.waits)} waits in a "
+            "row, every run waited on completed with none of its repetitions "
+            "landed and one or more cancelled, most likely because no runner "
+            "took them, so the push stops rather than spend the hour's API "
+            "requests pushing the owed repetitions again under new numbers:"
+            f"{cancelled}\n"
+            "once gh run list --status queued is clear, run: "
+            f"{request.short_form} (it stops again after "
+            f"{CANCELLED_WAITS_BEFORE_STOPPING} more such waits, which can "
+            f"lose up to {ATTEMPTS_LOST_BEFORE_STOPPING} attempts, each "
+            "spending one of the day's experiment runs)"
         )
 
 

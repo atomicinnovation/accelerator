@@ -2294,6 +2294,32 @@ def test_a_runner_shortage_bounds_the_requests_a_push_makes(tmp_path):
     assert world.request_count() == API_REQUEST_LIMIT
 
 
+def test_a_runner_shortage_refusal_reads_as_a_summary_jobs_and_one_action(
+    world,
+):
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+
+    refusal = _refusal(_macos_request(), world)
+
+    summary, *cancelled, action = str(refusal.message).splitlines()
+    assert summary.startswith(
+        "a likely runner shortage: in 2 waits in a row, every run waited on "
+        "completed with none of its repetitions landed and one or more "
+        "cancelled"
+    )
+    assert [line.split(" run ")[0] for line in cancelled] == [
+        _attempt(Arm.BASELINE, 1).name,
+        _attempt(Arm.BASELINE, 2).name,
+    ]
+    assert action == (
+        "once gh run list --status queued is clear, run: "
+        f"{_macos_request().short_form} (it stops again after 2 more such "
+        "waits, which can lose up to 3 attempts, each spending one of the "
+        "day's experiment runs)"
+    )
+
+
 def test_a_runner_shortage_counts_one_wait_as_one(world):
     _at_peak(world)
     world.default_script = RUNNER_SHORTAGE
