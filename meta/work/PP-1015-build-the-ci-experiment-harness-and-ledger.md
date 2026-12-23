@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1039"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-20T17:26:19+00:00"
+last_updated: "2026-12-23T01:39:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -253,7 +253,7 @@ Two hazards shape the harness:
       attempt, then the jobs API shows the arms overlapping in
       time: neither arm's last repetition finishes before the other arm's
       first repetition starts.
-      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 2: both gates admitted on attempt 1; baseline repetitions 18:27:44–18:32:26 and candidate 18:27:35–18:31:37 overlap.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 2: no real run was queued or in progress (every other run had completed by 15:28:45 and none was created while the arms ran); each arm's `ci-experiment.yml` sets `max-parallel: 2`; both gates admitted on attempt 1; baseline repetitions 18:27:44–18:32:26 and candidate 18:27:35–18:31:37 overlap.
 - [x] Given an arm whose runs give fewer than 5 runs in the judged
       stratum, when the arm is topped up, then a further attempt runs on
       the same arm tree with repetitions numbered on from the arm's last,
@@ -264,7 +264,7 @@ Two hazards shape the harness:
       `<slug> / <arm> / gate / attempt <a>`, no two jobs in the experiment
       share a name, and every job's log, the gate's included, carries its
       runner's CPU count.
-      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 3: all 12 job names follow the formats with none repeated, and every repetition's and gate's log reports its CPU count.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 3: the 12 attempt-1 jobs and the top-up's 2 (gate attempt 2 and rep 6) follow the formats with none of the 14 repeated, and every repetition's and gate's log, the top-up's included, reports its CPU count. The repetition format is shown for repetitions that ran: one skipped behind a failed gate keeps its unexpanded matrix name, `<slug> / <arm> / ${{ matrix.os }} / rep ${{ matrix.rep }}` (steps 7 and 8).
 - [x] For every job the harness can test, the restore keys in the
       experiment workflow it produces equal the keys `main.yml` computes
       for the same job and commit.
@@ -277,7 +277,7 @@ Two hazards shape the harness:
       *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, steps 1 and 4: `check-cli`'s `main` entry was listed before the push, every repetition restored the listed rust-cache and mise-action `main` keys without saving, and no entry exists on any attempt's ref.
 - [ ] Given an experiment that opts in to saving, then every entry its
       runs saved has a key under the experiments' prefix.
-      *Pending*: Owned by the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at its first saving experiment (Phase 9 step 10, deferred in the ledger; caches at about 236 GB of 250 GB refuse a saving push until 20 GB is freed).
+      *Pending*: Owned by the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at its first saving experiment (Phase 9 step 10, deferred in the ledger). D89 admits a saving push only while cache usage plus the 20 × 10^9-byte quota is within the 250 GB limit; on 2026-12-23 usage was 266,683,214,668 bytes, so about 36.7 × 10^9 bytes must be freed first.
 - [x] Given a faked listing of experiment cache entries totalling more
       than 20 GB, when the quota command runs, then the least recently
       used experiment entries are deleted until the total is within 20 GB,
