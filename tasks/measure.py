@@ -4244,14 +4244,14 @@ def _runs_to_read(
     name="calibrate-speed",
     iterable=["run"],
     help={
-        "experiment": "The A/A calibration experiment's slug.",
+        "experiment": "Required. The A/A calibration experiment's slug.",
         "run": (
             "A run of the experiment to read: <run-id>, or "
             "<run-id>/<attempt>. Repeat once per run. Without it, every "
             "settled run of the experiment is read; with --offline it is "
             "required."
         ),
-        "os": "The stratum's OS: ubuntu, macos or macos-intel.",
+        "os": "Required. The stratum's OS: ubuntu, macos or macos-intel.",
         "cpus": "The stratum's runner CPU count; required with --os macos.",
         "write": (
             "Write the stratum's entry into "

@@ -1288,7 +1288,7 @@ out the runner speed classes of one stratum from their probe figures:
 
 ```bash
 mise run measure:calibrate-speed -- --experiment <slug> \
-  [--run <run-ref>]... [--os <os>] [--cpus <n>] [--write] [--offline] \
+  [--run <run-ref>]... --os <os> [--cpus <n>] [--write] [--offline] \
   [--copies <root>] [--signatures <path>] [--repository <owner>/<name>]
 ```
 
@@ -1301,10 +1301,16 @@ settled run of the slug is read, and the report lists them; `--run`
 narrows the set. Each run's record is rebuilt from its saved copy, as
 `measure:compare-ci` rebuilds it. `--offline` makes no request and needs
 `--run`, and since no run standings exist offline, the arms' counts toward
-the target (repetitions landed or pending) are unknown. Its named refusals are `NotAnAaExperimentError` (an attempt
-whose baseline and candidate differ), `RunNotInExperimentError` (a `--run`
-that is no settled run of the slug), `RunsRequiredOfflineError` and
-mixed runner labels among the usable repetitions; a refusal exits 1.
+the target (repetitions landed or pending) are unknown. Among its
+refusals are `UnknownSlugError` (a slug with no attempts),
+`InvalidStratumError` (a missing or invalid `--os` or `--cpus`),
+`NotAnAaExperimentError` (an attempt whose baseline and candidate differ),
+`RunNotInExperimentError` (a `--run` that is no settled run of the slug),
+`RunsRequiredOfflineError`, `NoRepetitionInTheStratumError` (no
+repetition of the stratum to consider, naming why any were left out),
+`MixedRunnerLabelsError` (usable repetitions that do not share one
+single runner label) and, under `--write`,
+`UnreadableCalibrationFileError`; a refusal exits 1.
 
 Only repetition jobs of the stratum that ran are considered, ordered by
 repetition number, baseline before candidate, and the first 40 are taken;
@@ -1337,7 +1343,8 @@ The result is one of five:
   the report prints the `ci-experiment:push` command whose
   `--repetitions` is the total each arm should reach: the larger arm's
   count toward the target (repetitions landed or pending) plus half the
-  warm still needed, rounded up.
+  warm still needed, rounded up. Under `--offline` the counts are unknown,
+  so it prints no command and says to calibrate online for it.
 - **too cold**: 20 warm can no longer be reached within the first 40.
 
 Every result exits 0. Without `--write` the task writes nothing, and its
