@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1052", "work-item:PP-1015", "work-item:PP-1043", "pla
 tags: ["build-system", "ci", "experiments"]
 revision: "58e8d8ea1ae9de92fd0ce0dbc480c95d417ffb6c"
 repository: "accelerator"
-last_updated: "2026-12-23T01:48:52+00:00"
+last_updated: "2026-12-23T01:57:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,7 +38,8 @@ It is delivered in three phases, each independently mergeable:
 
 1. Refuse a push that finds a failed repetition (safe on its own: it only
    adds a refusal).
-2. Count landed repetitions by their own jobs (the core fix).
+2. Count landed repetitions by their own jobs (the core fix), and stop an
+   alternating push that a lasting runner shortage keeps cancelling.
 3. Name each repetition that did not land, in `runs` and in the push's
    progress lines, then check the live experiment.
 
@@ -115,6 +116,11 @@ It is delivered in three phases, each independently mergeable:
 - The alternating push's progress line after waiting on a run states the
   gate outcome, the corrected landed counts and, when any did not land,
   each repetition that did not with its reason.
+- A push that waits on 2 attempts in a row whose runs completed with no
+  repetition landed and one or more cancelled stops with exit 75, naming the
+  likely runner shortage, each cancelled repetition's attempt, run and job,
+  and the command that resumes it, rather than running on until the hourly
+  request limit refuses.
 - Repetition jobs of an in-flight run are read only when a history is built
   (`run_for`), never on a poll or while the waiter lists a fresh run; the
   `runs` docstring and the README state the request cost, and a test pins
@@ -156,6 +162,11 @@ live read-only check against `e1-release-guard-macos`, and finally
 - A slug's base and candidate are fixed by its recorded history, and the
   failed job stays in that history, so once a repetition fails no later push
   of the slug can succeed.
+- `alternating_arm` (`schedule.py:83-85`) picks the arm with fewer landed
+  repetitions, baseline on a tie. Under a shortage neither arm lands, so
+  the alternation pushes baseline/1, then baseline/2 carrying repetition 2
+  (a top-up never reuses a number), and so on: the shortage stop's test
+  expects two baseline attempts.
 - The generator keeps a job-level `continue-on-error` or `if:` on the job
   under test (`generator.py:30-40` only orders the keys), so today a run can
   conclude `success` with a repetition job failed or skipped (decision 13).
@@ -177,11 +188,8 @@ live read-only check against `e1-release-guard-macos`, and finally
   (decision 10).
 - Remembering completed runs between the alternating loop's push steps:
   each step re-reads every attempt's run, as today, and now every page of a
-  completed run that did not succeed. A follow-up work item will measure the
-  requests per step on a long macOS alternation, a lasting runner shortage
-  included (decision 12), and decide between memoising completed runs within
-  one `ci-experiment:push` and stopping after consecutive cancelled
-  repetitions.
+  completed run that did not succeed. Under a lasting runner shortage the
+  stop of decision 12 bounds how many steps a push takes.
 
 ## Implementation Approach
 
@@ -269,27 +277,49 @@ wording.
     cancel). Such a job never ran: it is treated as decision 6, not landed
     and owed again, with reason `cancelled` and its raw status. Only an
     in-flight run's unfinished or unlisted jobs are pending.
-12. **The alternation under a steady runner shortage (planner).** With
-    cancelled repetitions owed again, an alternating push facing a lasting
-    macOS shortage pushes one repetition per cycle and sees it cancelled.
-    The loop ends when the hourly request limit refuses (exit 75), or the
-    macOS budget gate refuses; each cycle's progress line names the
-    cancelled repetition, so the operator can stop it sooner. A test pins
-    that it ends at the request limit. Ending there spends the repository's
-    shared hourly request budget, so every `ci-experiment` command for it,
-    `runs` included, refuses for up to an hour; the README says so and tells
-    the operator not to re-run until runners are available. The follow-up in
-    What We're NOT Doing measures this case and decides between memoising
-    completed runs and stopping after consecutive cancelled repetitions.
-13. **A `success` run means every repetition job succeeded (planner).** A
+12. **The alternation stops under a lasting runner shortage
+    (coordinator).** With cancelled repetitions owed again, an alternating
+    push facing a lasting macOS shortage would push one repetition per cycle,
+    see it cancelled, and run on until the hourly request limit refused. That
+    spends the shared hour's API budget, which every `ci-experiment` command
+    for the repository and every other reader of the token draws on. So the
+    push stops itself instead. An attempt it waited on whose run completed,
+    landed no repetition and had at least one cancelled is *lost to
+    cancellation*. After 2 such waits in a row (under alternation, 2
+    attempts; `CANCELLED_WAITS_BEFORE_STOPPING`), the push stops with
+    `RunnerShortageError` (exit 75). The message names the likely runner
+    shortage, lists each cancelled repetition's attempt, run and job, and
+    ends with the command that resumes the push once runners are available.
+    Any other attempt the push waits on resets the count. The attempts one
+    wait settles (several when a macOS push awaits in-flight attempts of
+    both arms) ran side by side, so they count as one: lost only if every
+    one of them is lost, and the streak counts waits, not attempts. Under
+    alternation each wait is one attempt. Why 2: one
+    cancelled attempt can be a single lost runner, which the next attempt
+    rides over. A second in a row was pushed only after the first's run had
+    finished, so the shortage has outlasted a whole run. Every further
+    attempt would push baseline's owed repetition again under a new number:
+    `alternating_arm` picks baseline on a tie, and neither arm lands. It would also re-read
+    every attempt's run. The harness judges a job by its conclusion alone,
+    so it cannot tell a job cancelled before a runner took it from one
+    cancelled mid-run; the message says the shortage is likely, not
+    certain. The count covers only the attempts one `ci-experiment:push`
+    waits on, so a re-run starts it afresh, and the request limit remains
+    the backstop. A test pins that a shortage-bound push stops within the
+    requests two waits cost, where without the stop the request limit
+    would refuse it.
+13. **A `success` run means every repetition job succeeded (planner;
+    accepted by the coordinator).** A
     successful run's jobs are not read, which holds only if the job under
     test cannot succeed its run while a repetition fails or is skipped. A
     job-level `continue-on-error` or `if:` on the job under test breaks
     that, and the generator keeps both today. The generator removes both
     keys from the job under test (the experiment measures the job run
     unconditionally and required to pass), so the shortcut is true by
-    construction.
-14. **`AttemptStanding` stays as the run's settlement (planner).** Renaming
+    construction. The coordinator accepted this: it stops a run concluding
+    `success` from hiding a failed or skipped repetition.
+14. **`AttemptStanding` stays as the run's settlement (planner; accepted by
+    the coordinator).** Renaming
     its members would rewrite tests PP-1052 touched, which this item keeps
     intact. After Phase 2 it no longer answers whether a repetition landed:
     only `AttemptRepetitions` does, and `AttemptStanding.counts` is deleted.
@@ -605,7 +635,8 @@ plus `repetition_jobs`, `_refusal` and `world.repository.pushes`:
 Judge every repetition as landed, landing, or not landed with a reason,
 and sum the arm's counts per repetition. Read an in-flight run's jobs when a
 history is built, never when polling or listing a fresh run. `_settle` takes
-its counts from the same judgement.
+its counts from the same judgement, and the push stops after 2 attempts in a
+row lost to cancellation (decision 12).
 
 ### Changes Required:
 
@@ -689,9 +720,11 @@ its counts from the same judgement.
 - `InFlightJobsNotReadError` subclasses `RuntimeError`, outside the refusal
   classes: it marks a defect in the harness, surfaces with a traceback, and
   is not listed in `_refusals()`.
-- `AttemptRepetitions.landed`, `settled`, `pending` (counts) and
+- `AttemptRepetitions.landed`, `settled`, `pending` (counts),
   `not_landed` (every reasoned outcome, `FAILED` included, in repetition
-  order).
+  order), `cancelled` (the `CANCELLED` outcomes) and
+  `lost_to_cancellation`: the run completed (`run_in_flight` false), none
+  of its repetitions landed, and one or more were cancelled.
 - `ArmHistory.landed_repetitions` and `settled_repetitions` sum
   `attempt.repetitions.landed` / `.settled`.
 
@@ -737,6 +770,13 @@ its counts from the same judgement.
   Ubuntu job absent from a completed run → `missing`.
 - Plan order: a plan listing `ubuntu-latest` before `macos-latest`, Ubuntu
   `skipped` and macOS `cancelled`: reason `skipped`, naming the Ubuntu job.
+- `test_an_attempt_is_lost_to_cancellation_only_when_its_run_completed_landing_nothing`,
+  parametrised: a completed run with every repetition `cancelled`
+  is; so is one with rep 1 `cancelled` and rep 2 `skipped`. Not lost: one
+  rep `success` and one `cancelled`; every rep `skipped`; a `startup_failure`
+  run; a run cancelled as a whole (its outcomes are `ATTEMPT_NOT_LANDED`);
+  an in-flight run with rep 1 `cancelled` and rep 2 `queued`. Lost too,
+  as decision 6 treats it as cancelled: every rep `action_required`.
 
 #### 3. The push counts from the same judgement
 
@@ -753,6 +793,37 @@ its counts from the same judgement.
   plus each awaited run's `judged.settled`, with `judged` computed once and
   reused by the Phase 1 failure check; the `AttemptRunState.GATE_PASSED` sum
   is removed. The progress line format is unchanged in this phase.
+- `_settle` returns the awaited attempts' `AttemptRepetitions`, in the
+  order it awaited them, once `_require_landed` has passed for each.
+- `CancellationStreak` (frozen: `waits: tuple[tuple[AttemptRepetitions,
+  ...], ...]`, empty to begin with): `after(settled)` takes the attempts
+  one `_settle` settled as one wait, extending the streak when every one of
+  them was lost to cancellation and starting it afresh otherwise;
+  `require_runners(request)` raises `RunnerShortageError` once the streak
+  holds `CANCELLED_WAITS_BEFORE_STOPPING = 2` waits or more.
+- `push_experiment` holds the streak across its loop: after each `_settle`,
+  `streak = streak.after(settled)`, then `streak.require_runners(request)`.
+  The check comes after `_settle` has reported the progress lines and
+  passed `_require_landed`, so the operator sees the last run's line. A
+  run cancelled as a whole, rejected or failed to start never joins the
+  streak (its outcomes are `ATTEMPT_NOT_LANDED`), so its own refusal is
+  unaffected.
+- `RunnerShortageError(TransientRefusalError)`, built from the streak's
+  attempts and the request. Its lead sentence names every branch in the
+  streak and how many waits in a row it spans: their
+  runs completed, but none of their repetitions landed, and the ones listed
+  were cancelled, most likely because no runner took them. It says the push
+  stops rather than spend the hour's API requests pushing the owed
+  repetitions again under new numbers. It lists one line per cancelled repetition,
+  `<branch> run <id>: rep <n> cancelled (<job>)`, adding the observed
+  conclusion or status in brackets when it is not `cancelled` (decision 6),
+  so it matches the progress lines Phase 3 prints. It says how to tell
+  runners are back (the repository's queued jobs have cleared:
+  `gh run list --status queued`), and that a re-run starts the count afresh
+  and stops again after at most 2 more such attempts, each spending one of
+  the day's experiment runs. It ends, like `RunCancelledError` and
+  `AlternationPausedError`, with "once runners are available, re-running
+  continues the experiment: " and `request.short_form`.
 
 #### 4. Push and `runs` tests (red first)
 
@@ -783,16 +854,44 @@ its counts from the same judgement.
   baseline/1 scripted `RunScript(conclusion="failure",
   repetitions={1: "cancelled"})`: the progress line for baseline/1 reports
   `baseline 0` (the current `GATE_PASSED` sum gives 1).
-- Decision 12: `_at_peak(world)`, `world.default_script =
-  RunScript(conclusion="failure", other_repetitions="cancelled")`. A
-  rehearsal of the same world with no seeded requests counts the requests
-  of the first push step and of each alternation cycle, as
-  `_requests_a_first_push_makes` does; requests are then seeded with
-  `_seed_requests` so the limit falls in the third cycle. `_macos_request()`
-  pushes exactly the attempts the rehearsal predicts, every progress line
-  reports each arm's landed count as 0, and the refusal is the request-limit
-  refusal (exit 75, `at most 1000 GitHub API requests`), not a budget
-  refusal.
+- Decision 12, `test_a_runner_shortage_stops_the_alternation_after_two_attempts`:
+  `_at_peak(world)`, `world.default_script
+  = RunScript(conclusion="failure", other_repetitions="cancelled")`;
+  `_macos_request()` exits 75 having pushed exactly baseline/1 carrying
+  `RepetitionRange(1, 1)` and baseline/2 carrying `RepetitionRange(2, 2)`.
+  The message contains both branches, both run ids,
+  `... / baseline / macos-latest / rep 1` and `... / rep 2`, and
+  `_macos_request().short_form`. It does not contain
+  `at most 1000 GitHub API requests`. A progress line was reported for
+  baseline/2's run id before the refusal, and every line naming
+  `landed repetitions` reports `baseline 0, candidate 0`.
+- Decision 12, `test_a_runner_shortage_bounds_the_requests_a_push_makes`:
+  a rehearsal of the shortage world counts the requests a push makes up to
+  its shortage stop, as `_requests_a_first_push_makes` does. A fresh world
+  facing the same shortage is seeded with `_seed_requests` so that exactly
+  those requests fit under `API_REQUEST_LIMIT`, and any further one would
+  cross it. `_macos_request()` stops with the shortage refusal (exit 75,
+  not `at most 1000 GitHub API requests`), and the record holds exactly
+  `API_REQUEST_LIMIT` requests. It is red before the change: with no stop,
+  the third push step's history read reaches the limit and the request
+  limit refuses.
+- Decision 12, `test_a_runner_shortage_counts_one_wait_as_one`: two
+  in-flight macOS attempts, baseline/1 and candidate/1, are seeded, and
+  `world.github.scripts` completes both runs with every repetition
+  `cancelled`. The push awaits both in one wait, pushes baseline/2 (the
+  shortage script), and stops once it is lost too: exactly one push, and
+  the refusal names baseline/1, candidate/1 and baseline/2. Counted per
+  attempt, it would stop before pushing anything.
+- Decision 12, `test_a_runner_shortage_counts_only_attempts_in_a_row`:
+  `world.run_scripts` scripts baseline/1
+  `RunScript(conclusion="failure", other_repetitions="cancelled")` and
+  baseline/2 `RunScript()` (it lands), and `world.default_script` is the
+  shortage script for every later attempt. The push exits 75 after
+  four pushes (baseline/1, baseline/2, candidate/1, candidate/2), naming
+  candidate/1 and candidate/2 and not baseline/1.
+- The exit-code guard: `_refusals()` gains a `push.RunnerShortageError`
+  instance with expected code 75, so
+  `test_every_refusal_class_is_exercised_by_the_exit_code_test` fails first.
 - Criterion 18 (totals): the 13 attempts of the work item's Context table,
   seeded on `macos-latest` with slug `e1-release-guard-macos`, each one
   repetition numbered as its attempt; gate-failed runs seeded with the
@@ -843,6 +942,29 @@ its counts from the same judgement.
   listing a freshly pushed run, cost one request while the run is in
   flight, plus one per page of up to 100 jobs once it has completed with a
   conclusion other than `success` or `startup_failure`.
+- README macOS alternation, the paragraph after the example
+  (`:1663-1665`): "a run is cancelled" becomes "a run is cancelled as a
+  whole". A sentence adds that a repetition cancelled for want of a runner
+  does not by itself stop the push: it is owed again. But after 2 attempts
+  in a row whose runs completed with no repetition landed and one or more
+  cancelled, the push stops with exit 75, naming the likely runner shortage
+  and each cancelled job, rather than spend the hour's API requests, which
+  every `ci-experiment` command and every other reader of the token
+  shares. Re-run it once the repository's queued jobs have cleared
+  (`gh run list --status queued`); a re-run starts the count afresh, so it
+  stops again after at most 2 more such attempts.
+- README **Exit codes** (`:1702-1708`): the exit-75 list gains "2 attempts
+  in a row whose runs completed with no repetition landed and their jobs
+  cancelled (a likely runner shortage)"; the exit-1 list's "a cancelled
+  run" becomes "a run cancelled as a whole". Beside the `NO_VERDICT`
+  caveat: "A runner-shortage stop also exits 75, but each re-run pushes up
+  to 2 more attempts while the shortage lasts; do not retry it in a
+  loop."
+- `push` docstring (`commands.py:299-304`): after "so run it in the
+  background", add "A macOS push that waits on runs stops, exiting 75,
+  after 2 attempts in a row land nothing because their jobs were
+  cancelled, most likely for want of a runner; re-run it once the
+  repository's queued jobs have cleared."
 - `runs` docstring (`commands.py:339-346`): "Networked: reads GitHub with
   the gh login: one request per attempt, one per page of up to 100 jobs of
   each run in flight or completed other than success or startup_failure,
@@ -856,6 +978,9 @@ its counts from the same judgement.
       `mise run test:unit:tasks --filter "test_runs or test_history or test_push or test_commands or test_schedule"`
 - [ ] The polling request-count test passes unchanged:
       `mise run test:unit:tasks --filter test_polling_counts_every_request_until_the_hours_limit`
+- [ ] The shortage stop's tests, the bounded request count among them,
+      fail before the change and pass after:
+      `mise run test:unit:tasks --filter "shortage or lost_to_cancellation"`
 - [ ] PP-1052's tests pass unchanged:
       `mise run test:unit:tasks --filter "named_on_git or test_vcs"`
 - [ ] All task unit tests pass: `mise run test:unit:tasks`
@@ -873,8 +998,16 @@ its counts from the same judgement.
       2026-12-23, unless more have run since). This reads GitHub with GET
       requests only and fetches the experiment bookmarks into the local jj
       repository.
-- [ ] The README's `--repetitions`, Failed repetitions and API-request
-      paragraphs read correctly against the code.
+- [ ] The README's `--repetitions`, Failed repetitions, API-request,
+      macOS alternation and exit-code paragraphs, and the `push` and `runs`
+      docstrings, read correctly against the code.
+- [ ] The shortage refusal, printed from
+      `test_a_runner_shortage_stops_the_alternation_after_two_attempts`,
+      names both branches and the likely runner shortage, each cancelled
+      repetition's attempt, run and job, says how to tell runners are back
+      and that a re-run stops again after at most 2 more such attempts,
+      reads as distinct from a run cancelled as a whole, and ends with
+      "re-running continues the experiment:" and the command.
 
 ---
 
@@ -937,8 +1070,8 @@ gate outcome stays in `<state>` (`gate passed`, `rejected by its gate`,
 - A cancelled run with a failed repetition (criterion 7's history): the
   line names `rep 2 failed` and its job, names no other repetition, carries
   no `of` count, and the output ends with the line naming `refuses`.
-- Decision 12: the Phase 2 steady-shortage world: each progress line after a
-  run names a `cancelled` repetition and its job.
+- Decision 12: the Phase 2 shortage world: both progress lines before the
+  stop name the `cancelled` repetition and its job.
 - Criterion 12: a `skipped` repetition job, and a completed run missing
   repetition 2's job: the line names `skipped` and `missing` with the
   repetition numbers.
@@ -976,14 +1109,8 @@ none of its repetitions, as its run status says, and its line names only a
 repetition that failed. When a repetition failed, the output ends by saying
 the push refuses the slug. Each arm's total is its landed repetitions. In
 the macOS alternation paragraph, each line after a run names the
-repetitions that did not land. The paragraph's "a run is cancelled" becomes
-"a run is cancelled as a whole", and a sentence adds that a repetition
-cancelled for want of a runner does not stop the alternation: it is owed
-again, so under a lasting shortage the push runs on until the request limit
-(exit 75) or the macOS budget refuses, which leaves the hour's request
-budget spent for every `ci-experiment` command. Repeated `cancelled` lines
-before such an exit mean a runner shortage: stop the push, and do not
-re-run until runners are available.
+repetitions that did not land, so a `cancelled` line warns of a possible
+runner shortage before the push stops for it.
 
 ### Success Criteria:
 
@@ -1027,7 +1154,8 @@ nothing. No experiment push is made.
 - `test_runs.py`: job reading (all pages, completed and in-flight via
   `run_for` only), request counts per read, `run_listed_for` matching
   `run_for` for completed runs, in-flight state kept whatever the gate.
-- `test_history.py`: every repetition standing, single- and two-OS, plan
+- `test_history.py`: every repetition standing, which attempts are lost
+  to cancellation, single- and two-OS, plan
   order, other conclusions and statuses, landed and settled sums, failed
   repetitions (several, in-flight, cancelled runs), runs with no jobs read.
 - `test_schedule.py`: the waiter never calls `run_for`.
@@ -1035,7 +1163,8 @@ nothing. No experiment push is made.
   waited on, in flight, other arm, several, two-OS, the start-again
   command), top-ups after cancelled
   or skipped repetitions, the alternating progress line, the counted-once
-  case, and the end of an alternation under a steady shortage.
+  case, and the runner-shortage stop: after 2 attempts in a row, only in
+  a row, with a request count that does not grow with the target.
 - `test_commands.py`: `runs` lines and totals, pending and raw-conclusion
   detail, the refusal note, the Context-table fixture, the request cost, the
   exit-code guard.
@@ -1066,7 +1195,9 @@ nothing. No experiment push is made.
 - Each attempt's repetitions are judged once, when the history is built,
   and each expected job is found by one dictionary lookup.
 - Each push step of an alternation still re-reads every attempt's run (see
-  What We're NOT Doing).
+  What We're NOT Doing). Under a lasting runner shortage the push stops
+  after 2 attempts lost to cancellation, so it makes a bounded number of
+  steps rather than spending the hour's 1,000 requests.
 
 ## Migration Notes
 
