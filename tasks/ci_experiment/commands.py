@@ -21,7 +21,12 @@ from .cache_quota import (
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
 from .gh import run_gh
-from .history import ArmHistory
+from .history import (
+    ArmAttempt,
+    ArmHistory,
+    AttemptStanding,
+    RepetitionTally,
+)
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
 from .push import (
@@ -208,13 +213,13 @@ def report_of(outcome: PushOutcome) -> str:
                 f"pushed {_described(attempt)}\nits run counts as pending "
                 f"until it is listed; listing it stopped: {reason}"
             )
-        case NothingToPush(request=request, landed=landed):
-            counts = ", ".join(f"{arm} {landed[arm]}" for arm in Arm)
+        case NothingToPush(request=request, tallies=tallies):
+            counts = ", ".join(f"{arm} {tallies[arm].described}" for arm in Arm)
             raised = request.short_form_toward(request.repetitions + 1)
             return (
                 f"every arm named meets the target of {request.repetitions} "
-                f"landed repetitions ({counts}); to add more, raise "
-                f"--repetitions: {raised}"
+                f"repetitions landed or pending ({counts}); to add more, "
+                f"raise --repetitions: {raised}"
             )
         case WouldPush(
             attempts=attempts,
@@ -266,7 +271,8 @@ def _described(attempt: AttemptCommit) -> str:
         "slug": "The experiment's slug: lower-case words joined by hyphens.",
         "arm": "baseline or candidate; repeat for both (the default).",
         "repetitions": (
-            "Landed repetitions each arm named should reach (default 5)."
+            "Repetitions, landed or pending, each arm named should reach "
+            "(default 5)."
         ),
         "base": "The main commit both arms sit on (first push only).",
         "candidate": "The revision the candidate arm measures (first push).",
@@ -299,9 +305,16 @@ def push(
     """Push an experiment's attempts until each arm reaches its target.
 
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
-    any push of a slug pushes only what its arms still lack. A macOS job
-    whose pair does not fit the budget alternates single-repetition
-    attempts, waiting for each run, so run it in the background.
+    any push of a slug pushes only what its arms still lack, unless a
+    repetition failed: then every push of the slug, dry runs included,
+    refuses, naming the command that starts a new slug. A macOS job whose
+    pair does not fit the budget alternates single-repetition attempts,
+    waiting for each run, so run it in the background. A macOS push stops,
+    exiting 75, after 2 waits in a row in which every run waited on
+    completed with no repetition landed and one or more cancelled, most
+    likely for want of a runner; one wait can hold an attempt of each arm,
+    so up to 3 attempts can be lost first. Re-run it once the repository's
+    queued jobs have cleared.
 
     Examples:
         mise run ci-experiment:push -- --slug aa-check-cli --base main@origin
@@ -338,7 +351,10 @@ def push(
 def runs(context: Context, slug: str | None = None) -> None:
     """List an experiment's attempts, their runs and landed repetitions.
 
-    Networked: reads GitHub with the gh login, one request per attempt.
+    Networked: reads GitHub with the gh login: one request per attempt,
+    one per page of up to 100 jobs of each run in flight or completed other
+    than success or startup_failure, and one for each rejected attempt's
+    gate reasons.
 
     Example:
         mise run ci-experiment:runs -- --slug aa-check-cli
@@ -387,24 +403,56 @@ def runs_with(
     now: Callable[[], datetime],
 ) -> str:
     lines: list[str] = []
-    landed: list[str] = []
+    tallies: list[str] = []
+    a_repetition_failed = False
     for arm in Arm:
         pushed = attempt_branches.history(slug, arm)
         listed = {
             attempt.branch: run_tracker.run_for(attempt.branch)
             for attempt in pushed.attempts
         }
-        for attempt in pushed.attempts:
-            repetitions = attempt.plan.repetitions
-            line = (
-                f"{attempt.branch.name} reps "
-                f"{repetitions.first}-{repetitions.last}"
-            )
-            run = listed[attempt.branch]
-            lines.append(f"{line} {_run_line(run, run_tracker)}")
         history = ArmHistory.of(arm, pushed, listed, now())
-        landed.append(f"{arm}: {history.landed_repetitions} landed repetitions")
-    return "\n".join([*lines, *landed])
+        lines.extend(
+            _attempt_line(attempt, run_tracker) for attempt in history.attempts
+        )
+        tallies.append(f"{arm}: {_arm_tally(history.tally)}")
+        a_repetition_failed |= bool(history.failed_attempts)
+    refusal = [PUSH_REFUSES_A_FAILED_SLUG] if a_repetition_failed else []
+    return "\n".join([*lines, *tallies, *refusal])
+
+
+PUSH_REFUSES_A_FAILED_SLUG = (
+    "ci-experiment:push refuses this slug: a repetition failed; fix the "
+    "task, then start a new slug with the command the push's refusal ends "
+    "with"
+)
+
+
+def _arm_tally(tally: RepetitionTally) -> str:
+    return f"{tally.landed} landed repetitions{tally.pending_clause}"
+
+
+def _attempt_line(attempt: ArmAttempt, run_tracker: RunTracking) -> str:
+    repetitions = attempt.pushed.plan.repetitions
+    return (
+        f"{attempt.pushed.branch.name} reps "
+        f"{repetitions.first}-{repetitions.last} "
+        f"{_run_line(attempt.run, run_tracker)}"
+        f"{_not_landed_detail(attempt)}"
+    )
+
+
+def _not_landed_detail(attempt: ArmAttempt) -> str:
+    judged = attempt.repetitions
+    if not judged.not_landed_with_reasons:
+        return ""
+    if attempt.standing is AttemptStanding.NOT_LANDED:
+        return judged.not_landed_clause
+    tally = judged.tally
+    return (
+        f"; {tally.landed} of {len(judged.outcomes)} repetitions landed"
+        f"{tally.pending_clause}{judged.not_landed_clause}"
+    )
 
 
 def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:

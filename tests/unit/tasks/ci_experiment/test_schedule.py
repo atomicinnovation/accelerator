@@ -11,7 +11,13 @@ from tasks.ci_experiment.actions_state import (
 )
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
-from tasks.ci_experiment.runs import AttemptRun, AttemptRunState
+from tasks.ci_experiment.runs import (
+    AttemptRun,
+    AttemptRunState,
+    InFlightRun,
+    PolledRun,
+    RunJobs,
+)
 from tasks.ci_experiment.schedule import (
     AwaitedAttempt,
     RunNotFoundError,
@@ -148,7 +154,7 @@ def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
 
 
 @pytest.mark.parametrize(
-    ("landed", "lacking", "arm"),
+    ("toward_the_target", "lacking", "arm"),
     [
         ({Arm.BASELINE: 0, Arm.CANDIDATE: 0}, set(Arm), Arm.BASELINE),
         ({Arm.BASELINE: 3, Arm.CANDIDATE: 2}, set(Arm), Arm.CANDIDATE),
@@ -156,8 +162,10 @@ def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
         ({Arm.BASELINE: 1, Arm.CANDIDATE: 4}, {Arm.CANDIDATE}, Arm.CANDIDATE),
     ],
 )
-def test_the_arm_with_fewer_landed_repetitions_goes_first(landed, lacking, arm):
-    assert alternating_arm(landed, lacking) is arm
+def test_the_arm_with_fewer_repetitions_landed_or_pending_goes_first(
+    toward_the_target, lacking, arm
+):
+    assert alternating_arm(toward_the_target, lacking) is arm
 
 
 class ScriptedTracker:
@@ -178,21 +186,26 @@ class ScriptedTracker:
     def _elapsed(self) -> timedelta:
         return self._time.now() - NOW
 
-    def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+    def run_listed_for(self, branch: ExperimentBranch) -> PolledRun | None:
         if self._listed_after is None or self._elapsed() < self._listed_after:
             return None
         return self.run_status(branch, 7)
 
-    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
+    def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+        raise AssertionError(
+            f"the waiter read {branch.name}'s run as a history does"
+        )
+
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> PolledRun:
         self.statuses_read += 1
         if (
             self._completes_after is not None
             and self._elapsed() >= self._completes_after
         ):
-            return AttemptRun(run_id, "completed", "success", self._state)
-        return AttemptRun(
-            run_id, "in_progress", None, AttemptRunState.IN_FLIGHT
-        )
+            return AttemptRun(
+                run_id, "completed", "success", self._state, RunJobs.of(())
+            )
+        return InFlightRun(run_id, "in_progress")
 
     def gate_reasons(self, gate_job_id: int):
         raise NotImplementedError

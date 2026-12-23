@@ -157,8 +157,13 @@ def _refusals() -> dict[type, object]:
     )
     unreadable = REPO_ROOT / "pyproject.toml"
     moment = datetime(2026, 12, 20, tzinfo=UTC)
+    in_flight = runs.InFlightRun(7, "in_progress")
     run = runs.AttemptRun(
-        7, "in_progress", None, runs.AttemptRunState.IN_FLIGHT
+        7,
+        "completed",
+        "cancelled",
+        runs.AttemptRunState.CANCELLED,
+        runs.RunJobs.of(()),
     )
     plan = run_plan.ExperimentRunPlan(
         job_id="test-unit",
@@ -188,6 +193,26 @@ def _refusals() -> dict[type, object]:
         branches.InvalidAttemptError(0),
         branches.NotAnExperimentBranchError("main"),
         history.RepeatedAttemptError(branch),
+        history.FailedRepetitionError(
+            [
+                history.AttemptRepetitions(
+                    branch=branch,
+                    run_id=7,
+                    run_in_flight=False,
+                    outcomes=(
+                        history.ReasonedOutcome(
+                            1,
+                            history.RepetitionStanding.FAILED,
+                            history.RepetitionJob(
+                                "s / baseline / macos-latest / rep 1",
+                                "failure",
+                            ),
+                        ),
+                    ),
+                )
+            ],
+            lambda failed: "start again",
+        ),
         github_repository.NotAGitHubRemoteError("x"),
         generator.PublishingJobRefusedError("release", "release"),
         generator.UnsupportedJobError("ci-passed", "needs all", ["check-cli"]),
@@ -214,8 +239,8 @@ def _refusals() -> dict[type, object]:
         vcs.AttemptUnreadableError("b", "no record"),
         schedule.RunNotFoundError([branch], "resume"),
         schedule.RunOverdueError(
-            run,
-            schedule.AwaitedAttempt(branch, moment, plan, run.id),
+            in_flight,
+            schedule.AwaitedAttempt(branch, moment, plan, in_flight.id),
             "resume",
         ),
         runs.RunCancelledError(run, branch, "resume"),
@@ -224,9 +249,35 @@ def _refusals() -> dict[type, object]:
             push.PushedAlternating(
                 attempt=attempt,
                 awaited=(),
-                landed={},
+                landed_besides_awaited={},
                 attempts_remain=True,
+                start_again=lambda failed: "start again",
                 pending_because="the limit",
+            ),
+            request,
+        ),
+        push.RunnerShortageError(
+            push.CancellationStreak(
+                (
+                    (
+                        history.AttemptRepetitions(
+                            branch=branch,
+                            run_id=7,
+                            run_in_flight=False,
+                            outcomes=(
+                                history.ReasonedOutcome(
+                                    1,
+                                    history.RepetitionStanding.CANCELLED,
+                                    history.RepetitionJob(
+                                        "s / baseline / macos-latest / rep 1",
+                                        "cancelled",
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+                * 2
             ),
             request,
         ),
@@ -370,9 +421,26 @@ def _runs_world(tmp_path):
         NOW,
         World,
         generated_workflow,
+        repetition_job,
     )
 
     world = World(tmp_path)
+    candidate = ExperimentBranch("aa-check-cli", Arm.CANDIDATE, 1)
+    candidate_jobs = [
+        repetition_job(
+            candidate,
+            "ubuntu-latest",
+            repetition,
+            job_id=repetition,
+            conclusion=conclusion,
+        )
+        for repetition, conclusion in (
+            (1, "success"),
+            (2, "success"),
+            (3, "success"),
+            (4, "cancelled"),
+        )
+    ]
     attempts = [
         (Arm.BASELINE, 1, (1, 5), {"conclusion": "success"}),
         (Arm.BASELINE, 2, (6, 7), {"conclusion": "failure", "gate": "failure"}),
@@ -380,7 +448,11 @@ def _runs_world(tmp_path):
             Arm.CANDIDATE,
             1,
             (1, 5),
-            {"conclusion": "failure", "gate": "success"},
+            {
+                "conclusion": "failure",
+                "gate": "success",
+                "repetitions": candidate_jobs,
+            },
         ),
         (
             Arm.CANDIDATE,
@@ -405,6 +477,7 @@ def _runs_world(tmp_path):
                 conclusion=run["conclusion"],
                 gate_conclusion=run.get("gate"),
                 gate_name=gate_job_name(branch),
+                repetition_jobs=run.get("repetitions", ()),
             )
     return world
 
@@ -432,17 +505,23 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         now=world.time.now,
     ).splitlines()
 
+    candidate_1 = lines.pop(2)
+    assert candidate_1.startswith(
+        "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
+        "failure; 3 of 5 repetitions landed; not landed: "
+    )
+    for repetition, reason in ((4, "cancelled"), (5, "missing")):
+        job = f"aa-check-cli / candidate / ubuntu-latest / rep {repetition}"
+        assert f"rep {repetition} {reason} ({job})" in candidate_1
     assert lines == [
         "ci-experiment/aa-check-cli/baseline/1 reps 1-5 1001 completed success",
         "ci-experiment/aa-check-cli/baseline/2 reps 6-7 1002 completed "
         "failure DAILY_RUNS",
-        "ci-experiment/aa-check-cli/candidate/1 reps 1-5 1003 completed "
-        "failure",
         "ci-experiment/aa-check-cli/candidate/2 reps 6-7 1004 completed "
         "failure NO_VERDICT",
         "ci-experiment/aa-check-cli/candidate/3 reps 8-9 no run yet",
         "baseline: 5 landed repetitions",
-        "candidate: 7 landed repetitions",
+        "candidate: 3 landed repetitions and 2 pending",
     ]
     assert world.request_count() == 5 + 3 + 2
 
@@ -522,3 +601,419 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
             dry_run=True,
         )
     ]
+
+
+E1_HISTORY = {
+    "baseline": [
+        ("success", "success", "success"),
+        ("failure", "failure", "skipped"),
+        *[("failure", "success", "cancelled")] * 5,
+    ],
+    "candidate": [
+        ("failure", "failure", "skipped"),
+        ("success", "success", "success"),
+        *[("failure", "success", "cancelled")] * 3,
+        ("success", "success", "success"),
+    ],
+}
+
+
+def _e1_world(tmp_path):
+    from datetime import timedelta
+
+    from tasks.ci_experiment.branches import Arm, ExperimentBranch
+    from tasks.ci_experiment.gate_job import gate_job_name
+    from tasks.ci_experiment.repetition_job import matrix_repetition_job_name
+    from tests.unit.tasks.ci_experiment.actions_api import job_record
+    from tests.unit.tasks.ci_experiment.push_world import (
+        NOW,
+        World,
+        generated_workflow,
+        repetition_job,
+    )
+
+    world = World(tmp_path)
+    for arm, attempts in E1_HISTORY.items():
+        for number, (conclusion, gate, repetition) in enumerate(
+            attempts, start=1
+        ):
+            branch = ExperimentBranch(
+                "e1-release-guard-macos", Arm(arm), number
+            )
+            commit = world.seed(
+                branch,
+                generated_workflow(
+                    branch,
+                    number,
+                    number,
+                    job="test-unit",
+                    oses=("macos-latest",),
+                    max_parallel=1,
+                    timeout_minutes=15,
+                ),
+                pushed_at=NOW - timedelta(hours=10),
+            )
+            job = (
+                job_record(
+                    "completed",
+                    [],
+                    NOW,
+                    name=matrix_repetition_job_name(branch),
+                    job_id=number,
+                    conclusion=repetition,
+                )
+                if gate == "failure"
+                else repetition_job(
+                    branch,
+                    "macos-latest",
+                    number,
+                    job_id=number,
+                    conclusion=repetition,
+                )
+            )
+            world.github.start_run(
+                branch.name,
+                commit,
+                status="completed",
+                conclusion=conclusion,
+                created_at=NOW - timedelta(hours=10),
+                gate_conclusion=gate,
+                gate_name=gate_job_name(branch),
+                repetition_jobs=[job],
+            )
+    return world
+
+
+def _runs_of(world, slug: str) -> list[str]:
+    from tasks.ci_experiment.commands import runs_with
+
+    return runs_with(
+        slug,
+        attempt_branches=world.repository,
+        run_tracker=world.ports().run_tracker,
+        now=world.time.now,
+    ).splitlines()
+
+
+def test_runs_counts_only_the_repetitions_of_the_e1_experiment_that_ran(
+    tmp_path,
+):
+    lines = _runs_of(_e1_world(tmp_path), "e1-release-guard-macos")
+
+    assert lines[-2:] == [
+        "baseline: 1 landed repetitions",
+        "candidate: 2 landed repetitions",
+    ]
+
+
+def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
+    from datetime import timedelta
+
+    from tasks.ci_experiment.branches import Arm, ExperimentBranch
+    from tasks.ci_experiment.gate_job import gate_job_name
+    from tests.unit.tasks.ci_experiment.push_world import (
+        NOW,
+        World,
+        generated_workflow,
+    )
+
+    world = World(tmp_path)
+    attempts = [
+        (Arm.BASELINE, 1, {"status": "completed", "conclusion": "success"}),
+        (
+            Arm.BASELINE,
+            2,
+            {"status": "completed", "conclusion": "failure", "gate": "failure"},
+        ),
+        (Arm.CANDIDATE, 1, {"status": "in_progress", "conclusion": "success"}),
+        (Arm.CANDIDATE, 2, None),
+    ]
+    for arm, number, run in attempts:
+        branch = ExperimentBranch("aa-check-cli", arm, number)
+        commit = world.seed(
+            branch,
+            generated_workflow(branch, number, number),
+            pushed_at=NOW - timedelta(minutes=1),
+        )
+        if run is not None:
+            world.github.start_run(
+                branch.name,
+                commit,
+                status=run["status"],
+                conclusion=run["conclusion"],
+                gate_conclusion=run.get("gate"),
+                gate_name=gate_job_name(branch),
+            )
+
+    _runs_of(world, "aa-check-cli")
+
+    listings, jobs_listings, gate_reasons = 4, 2, 1
+    assert world.request_count() == listings + jobs_listings + gate_reasons
+
+
+def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+    from datetime import timedelta
+
+    from tasks.ci_experiment.gate_job import gate_job_name
+    from tests.unit.tasks.ci_experiment.push_world import (
+        NOW,
+        World,
+        generated_workflow,
+    )
+
+    world = World(tmp_path)
+    for attempt in attempts:
+        branch = attempt["branch"]
+        first, last = attempt["repetitions"]
+        commit = world.seed(
+            branch,
+            generated_workflow(
+                branch, first, last, **attempt.get("design", {})
+            ),
+            pushed_at=NOW - timedelta(hours=1),
+        )
+        world.github.start_run(
+            branch.name,
+            commit,
+            status=attempt.get("status", "completed"),
+            conclusion=attempt.get("conclusion", "failure"),
+            gate_conclusion="success",
+            gate_name=gate_job_name(branch),
+            repetition_jobs=attempt["jobs"],
+        )
+    return _runs_of(world, "aa-check-cli")
+
+
+def _repetition_jobs(branch, jobs, *, os="ubuntu-latest", **extra):
+    from tests.unit.tasks.ci_experiment.push_world import repetition_job
+
+    return [
+        repetition_job(
+            branch,
+            os,
+            repetition,
+            job_id=repetition * 10 + len(os),
+            status=status,
+            conclusion=conclusion,
+        )
+        | extra
+        for repetition, (status, conclusion) in jobs.items()
+    ]
+
+
+def _branch(arm: str, attempt: int = 1):
+    from tasks.ci_experiment.branches import Arm, ExperimentBranch
+
+    return ExperimentBranch("aa-check-cli", Arm(arm), attempt)
+
+
+CANCELLED = ("completed", "cancelled")
+SUCCEEDED = ("completed", "success")
+FAILED = ("completed", "failure")
+
+
+@pytest.mark.parametrize(
+    "runner", [{}, {"runner_name": "GitHub Actions 7"}], ids=["none", "named"]
+)
+def test_runs_names_a_repetition_cancelled_though_its_gate_passed(
+    tmp_path, runner
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "jobs": _repetition_jobs(baseline, {1: CANCELLED}, **runner),
+        },
+    )
+
+    assert "0 of 1" in lines[0]
+    assert "rep 1 cancelled" in lines[0]
+    assert "aa-check-cli / baseline / ubuntu-latest / rep 1" in lines[0]
+    assert "baseline: 0 landed repetitions" in lines
+
+
+def test_runs_names_a_failed_repetition_and_that_the_push_refuses_the_slug(
+    tmp_path,
+):
+    first, second = _branch("candidate", 1), _branch("candidate", 2)
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": first,
+            "repetitions": (1, 2),
+            "conclusion": "success",
+            "jobs": _repetition_jobs(first, {1: SUCCEEDED, 2: SUCCEEDED}),
+        },
+        {
+            "branch": second,
+            "repetitions": (3, 4),
+            "jobs": _repetition_jobs(second, {3: FAILED, 4: SUCCEEDED}),
+        },
+    )
+
+    (failed,) = [line for line in lines if line.startswith(second.name)]
+    assert "rep 3 failed" in failed
+    assert "aa-check-cli / candidate / ubuntu-latest / rep 3" in failed
+    assert lines[-1] == (
+        "ci-experiment:push refuses this slug: a repetition failed; fix the "
+        "task, then start a new slug with the command the push's refusal "
+        "ends with"
+    )
+
+
+def test_runs_names_only_the_failed_repetition_of_a_run_cancelled_whole(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 2),
+            "conclusion": "cancelled",
+            "jobs": _repetition_jobs(baseline, {1: CANCELLED, 2: FAILED}),
+        },
+    )
+
+    assert "rep 2 failed" in lines[0]
+    assert "aa-check-cli / baseline / ubuntu-latest / rep 2" in lines[0]
+    assert "rep 1" not in lines[0]
+    assert " of " not in lines[0]
+    assert "refuses" in lines[-1]
+
+
+def test_runs_names_a_repetition_skipped_or_missing_from_its_run(tmp_path):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 3),
+            "jobs": _repetition_jobs(
+                baseline, {1: ("completed", "skipped"), 3: SUCCEEDED}
+            ),
+        },
+    )
+
+    assert "1 of 3" in lines[0]
+    assert "rep 1 skipped" in lines[0]
+    assert "rep 2 missing" in lines[0]
+    assert all("refuses" not in line for line in lines)
+
+
+def test_runs_counts_the_pending_repetitions_apart_from_the_landed(tmp_path):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 4),
+            "status": "in_progress",
+            "jobs": _repetition_jobs(
+                baseline,
+                {
+                    1: SUCCEEDED,
+                    2: ("queued", None),
+                    3: ("in_progress", None),
+                    4: CANCELLED,
+                },
+            ),
+        },
+    )
+
+    assert "; 1 of 4 repetitions landed and 2 pending; " in lines[0]
+    assert lines[-2] == "baseline: 1 landed repetitions and 2 pending"
+    assert "rep 4 cancelled" in lines[0]
+
+
+def test_runs_shows_the_conclusion_github_gave_a_job_owed_as_cancelled(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "jobs": _repetition_jobs(
+                baseline, {1: ("completed", "action_required")}
+            ),
+        },
+    )
+
+    assert "rep 1 cancelled [action_required]" in lines[0]
+
+
+def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled(
+    tmp_path,
+):
+    baseline = _branch("baseline")
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        {
+            "branch": baseline,
+            "repetitions": (1, 1),
+            "design": {
+                "job": "test-unit",
+                "oses": ("macos-latest", "ubuntu-latest"),
+            },
+            "jobs": [
+                *_repetition_jobs(baseline, {1: CANCELLED}, os="macos-latest"),
+                *_repetition_jobs(baseline, {1: SUCCEEDED}),
+            ],
+        },
+    )
+
+    assert "rep 1 cancelled" in lines[0]
+    assert "aa-check-cli / baseline / macos-latest / rep 1" in lines[0]
+    assert "ubuntu-latest / rep 1" not in lines[0]
+
+
+def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
+    lines = _runs_of(_e1_world(tmp_path), "e1-release-guard-macos")
+
+    for arm, attempts in E1_HISTORY.items():
+        for number, (_, gate, repetition) in enumerate(attempts, start=1):
+            branch = f"ci-experiment/e1-release-guard-macos/{arm}/{number} "
+            (line,) = [line for line in lines if line.startswith(branch)]
+            if gate == "success" and repetition == "cancelled":
+                assert f"rep {number} cancelled" in line
+                assert (
+                    f"e1-release-guard-macos / {arm} / macos-latest / "
+                    f"rep {number}"
+                ) in line
+            else:
+                assert ";" not in line
+
+
+def test_nothing_to_push_counts_the_pending_repetitions_apart():
+    from tasks.ci_experiment.branches import Arm
+    from tasks.ci_experiment.commands import report_of
+    from tasks.ci_experiment.history import RepetitionTally
+    from tasks.ci_experiment.push import ExperimentRequest, NothingToPush
+
+    report = report_of(
+        NothingToPush(
+            ExperimentRequest(slug="aa-check-cli", repetitions=5),
+            {
+                Arm.BASELINE: RepetitionTally(landed=5, pending=0),
+                Arm.CANDIDATE: RepetitionTally(landed=3, pending=2),
+            },
+        )
+    )
+
+    assert report == (
+        "every arm named meets the target of 5 repetitions landed or "
+        "pending (baseline 5 landed, candidate 3 landed and 2 pending); to "
+        "add more, raise --repetitions: mise run ci-experiment:push -- "
+        "--slug aa-check-cli --repetitions 6"
+    )

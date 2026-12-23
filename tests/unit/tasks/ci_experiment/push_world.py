@@ -26,6 +26,7 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
+from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
@@ -288,6 +289,29 @@ class FakeRepository:
         return [attempt.branch.name for push in self.pushes for attempt in push]
 
 
+def repetition_job(
+    branch: ExperimentBranch,
+    os: str,
+    repetition: int,
+    *,
+    job_id: int,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    started_at: datetime | None = None,
+    completed_at: datetime | None = None,
+) -> dict[str, object]:
+    return job_record(
+        status,
+        [os],
+        started_at or NOW,
+        started_at=started_at,
+        completed_at=completed_at,
+        name=repetition_job_name(branch, os, repetition),
+        job_id=job_id,
+        conclusion=conclusion,
+    )
+
+
 @dataclasses.dataclass
 class RunScript:
     """How a run progresses as its status is read, one read at a time."""
@@ -296,6 +320,11 @@ class RunScript:
     conclusion: str = "success"
     gate: str = "success"
     annotations: Sequence[dict[str, object]] = ()
+    repetitions: Mapping[int, str] = dataclasses.field(default_factory=dict)
+    other_repetitions: str = "success"
+
+    def conclusion_of(self, repetition: int) -> str:
+        return self.repetitions.get(repetition, self.other_repetitions)
 
 
 class FakeGitHub(FakeActionsApi):
@@ -349,43 +378,46 @@ class FakeGitHub(FakeActionsApi):
         run["conclusion"] = script.conclusion
         run["updated_at"] = stamp(self.time.now())
         gate_job_id = run_id * 10
+        branch = ExperimentBranch.parse(str(run["head_branch"]))
         self.jobs[run_id] = [
             job_record(
                 "completed",
                 ["ubuntu-latest"],
                 self.time.now(),
-                name=gate_job_name(
-                    ExperimentBranch.parse(str(run["head_branch"]))
-                ),
+                name=gate_job_name(branch),
                 job_id=gate_job_id,
                 conclusion=script.gate,
             ),
-            *self._repetitions_of(run, gate_job_id),
+            *self._repetitions_of(run, branch, gate_job_id, script),
         ]
         self.annotations[gate_job_id] = list(script.annotations)
 
     def _repetitions_of(
-        self, run: dict[str, object], gate_job_id: int
+        self,
+        run: dict[str, object],
+        branch: ExperimentBranch,
+        gate_job_id: int,
+        script: RunScript,
     ) -> list[dict[str, object]]:
         plan = ExperimentRunPlan.of(
             Workflow.load(self.workflows[str(run["head_sha"])])
         )
         started = self.time.now() - REPETITION_DURATION
         return [
-            job_record(
-                "completed",
-                [os],
-                started,
+            repetition_job(
+                branch,
+                os,
+                repetition,
+                job_id=gate_job_id + index,
+                conclusion=script.conclusion_of(repetition),
                 started_at=started,
                 completed_at=self.time.now(),
-                job_id=gate_job_id + index,
-                conclusion="success",
             )
-            for index, os in enumerate(
+            for index, (os, repetition) in enumerate(
                 (
-                    os
-                    for os, count in plan.os_counts.items()
-                    for _ in range(count)
+                    (os, repetition)
+                    for os in plan.os_counts
+                    for repetition in plan.repetitions.repetitions
                 ),
                 start=1,
             )
@@ -401,6 +433,7 @@ class FakeGitHub(FakeActionsApi):
         created_at: datetime = NOW,
         gate_conclusion: str | None = None,
         gate_name: str | None = None,
+        repetition_jobs: Sequence[dict[str, object]] = (),
     ) -> int:
         self.next_run_id += 1
         run_id = self.next_run_id
@@ -409,8 +442,10 @@ class FakeGitHub(FakeActionsApi):
         )
         run["head_sha"] = commit
         self.runs.append(run)
-        if gate_conclusion is not None:
-            self.jobs[run_id] = [
+        gate = (
+            []
+            if gate_conclusion is None
+            else [
                 job_record(
                     "completed",
                     ["ubuntu-latest"],
@@ -420,6 +455,9 @@ class FakeGitHub(FakeActionsApi):
                     conclusion=gate_conclusion,
                 )
             ]
+        )
+        if gate or repetition_jobs:
+            self.jobs[run_id] = [*gate, *repetition_jobs]
         return run_id
 
 
