@@ -1,15 +1,18 @@
+import hashlib
 import shlex
 import string
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, ClassVar, Final, Literal, Self, override
 
 from pydantic import (
+    BaseModel,
     Field,
+    PrivateAttr,
     StringConstraints,
     ValidationError,
     model_validator,
@@ -27,6 +30,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableCheckKeyError,
     UnreadableRunnerOsError,
     UnreadableTestReferenceError,
+    UnwritableBaselineInventoryError,
 )
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
@@ -42,10 +46,12 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
     TaskRecord,
 )
-from tasks.shared.files import atomic_write_text
+from tasks.shared.files import atomic_write_bytes
 
-INVENTORY_FORMAT_VERSION: Final = 1
+INVENTORY_FORMAT_VERSION: Final = 2
 INVENTORY_FILE_NAME: Final = "PP-1014-baseline-inventory.json"
+TEST_FILES_DIRECTORY: Final = "tests"
+MAXIMUM_LEAF_FILE_NAME_BYTES: Final = 251
 
 type AttemptId = Annotated[
     str, StringConstraints(pattern=r"^[1-9]\d*/[1-9]\d*$")
@@ -54,6 +60,15 @@ type AttemptId = Annotated[
 type CommitSha = Annotated[
     str, StringConstraints(pattern=f"^{COMMIT_SHA_PATTERN}$")
 ]
+
+
+type Sha256Digest = Annotated[
+    str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")
+]
+
+
+def sha256_digest(content: bytes) -> Sha256Digest:
+    return f"sha256:{hashlib.sha256(content).hexdigest()}"
 
 
 def attempt_id(run_id: int, attempt: int) -> AttemptId:
@@ -105,16 +120,18 @@ def _must_escape(character: str) -> bool:
     )
 
 
-def escaped_field(field: str) -> str:
+def escaped_field(
+    field: str, *, must_escape: Callable[[str], bool] = _must_escape
+) -> str:
     return "".join(
         "".join(f"%{byte:02X}" for byte in character.encode())
-        if _must_escape(character)
+        if must_escape(character)
         else character
         for character in field
     )
 
 
-def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
+def _decoded(field: str, *, refuse: Callable[[str], Exception]) -> str:
     decoded = bytearray()
     position = 0
     while position < len(field):
@@ -128,12 +145,57 @@ def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
         decoded.append(int(digits, 16))
         position += 3
     try:
-        text = decoded.decode()
+        return decoded.decode()
     except UnicodeDecodeError as error:
         raise refuse("its escapes are not UTF-8") from error
-    if escaped_field(text) != field:
-        raise refuse(f"its canonical form is {escaped_field(text)!r}")
+
+
+def _refuse_non_canonical(
+    form: str, canonical: str, *, refuse: Callable[[str], Exception]
+) -> None:
+    if canonical != form:
+        raise refuse(f"its canonical form is {canonical!r}")
+
+
+def _unescaped(field: str, *, refuse: Callable[[str], Exception]) -> str:
+    text = _decoded(field, refuse=refuse)
+    _refuse_non_canonical(field, escaped_field(text), refuse=refuse)
     return text
+
+
+_LEAF_FILE_SUFFIX = ".json"
+_KEPT_IN_A_FILE_NAME = frozenset(string.ascii_lowercase + string.digits + "-")
+_LEAF_FILE_NAME_RULE = (
+    "a leaf's test file is named for the leaf's UTF-8 bytes, with every "
+    "byte other than a lower-case ASCII letter, a digit or a hyphen "
+    "percent-encoded in uppercase hex, then .json"
+)
+
+
+def _must_escape_in_a_file_name(character: str) -> bool:
+    return character not in _KEPT_IN_A_FILE_NAME
+
+
+def _is_nameable(name: str) -> bool:
+    return len(name.encode()) <= MAXIMUM_LEAF_FILE_NAME_BYTES
+
+
+def _canonical_file_name(leaf: str) -> str:
+    return (
+        escaped_field(leaf, must_escape=_must_escape_in_a_file_name)
+        + _LEAF_FILE_SUFFIX
+    )
+
+
+def leaf_file_name(leaf: str) -> str:
+    name = _canonical_file_name(leaf)
+    if not leaf or not _is_nameable(name):
+        raise UnwritableBaselineInventoryError(
+            f"leaf {leaf!r} cannot name a test file: a name is at most "
+            f"{MAXIMUM_LEAF_FILE_NAME_BYTES} bytes and names a leaf; "
+            f"{_LEAF_FILE_NAME_RULE}"
+        )
+    return name
 
 
 def _fields(text: str) -> list[str]:
@@ -207,7 +269,12 @@ class BaselineTest(RecordModel):
     leaf: str
     test: ExecutedTest
     oses: tuple[OperatingSystem, ...]
-    references: tuple[SourcedReference, ...]
+
+    def references_on_each_os(self) -> tuple[TestReference, ...]:
+        return tuple(
+            TestReference(leaf=self.leaf, os=os, test=self.test)
+            for os in self.oses
+        )
 
 
 class InventoryRun(RecordModel):
@@ -224,8 +291,12 @@ class LaneKey(RecordModel):
 _OS_ORDER: Final = {os: position for position, os in enumerate(OperatingSystem)}
 
 
+def os_order(os: OperatingSystem) -> int:
+    return _OS_ORDER[os]
+
+
 def lane_order(lane: LaneKey) -> tuple[str, int]:
-    return (lane.leaf, _OS_ORDER[lane.os])
+    return (lane.leaf, os_order(lane.os))
 
 
 class BaselineLane(RecordModel):
@@ -570,8 +641,23 @@ def _repeated[T](items: Iterable[T]) -> list[T]:
     return [item for item, seen in Counter(items).items() if seen > 1]
 
 
+@dataclass(slots=True)
+class _DerivedReferences:
+    derived_from: tuple[object, object] | None = None
+    references: tuple[SourcedReference, ...] = field(default=())
+
+    def of(self, inventory: BaselineInventory) -> tuple[SourcedReference, ...]:
+        source = (inventory.tests, inventory.lanes)
+        if self.derived_from is None or any(
+            held is not current
+            for held, current in zip(self.derived_from, source, strict=True)
+        ):
+            self.references = _derived_references(inventory)
+            self.derived_from = source
+        return self.references
+
+
 class BaselineInventory(RecordModel):
-    format_version: Literal[1] = INVENTORY_FORMAT_VERSION
     baseline_commit: CommitSha
     baseline_main_run: AttemptId
     runs: tuple[InventoryRun, ...]
@@ -581,19 +667,25 @@ class BaselineInventory(RecordModel):
     pipelines: tuple[PipelineInventory, ...]
     checks: tuple[BaselineCheck, ...]
 
+    _derived: _DerivedReferences = PrivateAttr(
+        default_factory=_DerivedReferences
+    )
+
     @model_validator(mode="after")
     def holds_its_invariants(self) -> Self:
+        _refuse_repeated_lanes(self)
+        _refuse_tests_off_their_lanes(self)
+        _refuse_repeated_oses(self)
+        _refuse_malformed_oses(self)
         _refuse_unknown_runs(self)
-        _refuse_duplicate_references(self)
-        _refuse_references_that_do_not_sum(self)
+        _refuse_split_tests(self)
+        _refuse_miscounted_lanes(self)
         _refuse_malformed_pipelines(self)
         _refuse_malformed_checks(self)
         return self
 
     def references(self) -> tuple[SourcedReference, ...]:
-        return tuple(
-            reference for test in self.tests for reference in test.references
-        )
+        return self._derived.of(self)
 
     def tests_of(self, lane: LaneKey) -> tuple[BaselineTest, ...]:
         return tuple(
@@ -631,10 +723,6 @@ def _refuse_unknown_runs(inventory: BaselineInventory) -> None:
     named = [
         ("the baseline main run", inventory.baseline_main_run),
         *(
-            (f"the run of reference {sourced.reference.text}", sourced.run)
-            for sourced in inventory.references()
-        ),
-        *(
             (f"the source of lane {_lane_text(lane.lane)}", lane.source)
             for lane in inventory.lanes
         ),
@@ -664,17 +752,6 @@ def _lane_text(lane: LaneKey) -> str:
     return f"{lane.leaf} on {lane.os}"
 
 
-def _refuse_duplicate_references(inventory: BaselineInventory) -> None:
-    repeated = _repeated(
-        sourced.reference for sourced in inventory.references()
-    )
-    if repeated:
-        raise DuplicateReferenceError(
-            f"the inventory lists reference {repeated[0].text} more than "
-            f"once; {_REGENERATE}"
-        )
-
-
 def _does_not_sum(why: str) -> ReferencesDoNotSumError:
     return ReferencesDoNotSumError(f"{why}; {_REGENERATE}")
 
@@ -687,6 +764,53 @@ def _refuse_repeated_lanes(inventory: BaselineInventory) -> None:
         )
 
 
+def _refuse_tests_off_their_lanes(inventory: BaselineInventory) -> None:
+    lanes = {lane.lane for lane in inventory.lanes}
+    for test in inventory.tests:
+        for reference in test.references_on_each_os():
+            if LaneKey(leaf=reference.leaf, os=reference.os) not in lanes:
+                raise _does_not_sum(
+                    f"reference {reference.text} belongs to no listed lane"
+                )
+
+
+def _refuse_repeated_oses(inventory: BaselineInventory) -> None:
+    for test in inventory.tests:
+        repeated = _repeated(test.references_on_each_os())
+        if repeated:
+            raise DuplicateReferenceError(
+                f"the inventory lists reference {repeated[0].text} more "
+                f"than once; {_REGENERATE}"
+            )
+
+
+def _refuse_malformed_oses(inventory: BaselineInventory) -> None:
+    for test in inventory.tests:
+        if not test.oses:
+            raise _malformed(
+                f"test {test.test.name!r} of {test.leaf} lists no OS"
+            )
+        if list(test.oses) != sorted(test.oses, key=os_order):
+            raise _malformed(
+                f"test {test.test.name!r} of {test.leaf} lists OSes "
+                f"{list(test.oses)}, out of their order"
+            )
+
+
+def _derived_references(
+    inventory: BaselineInventory,
+) -> tuple[SourcedReference, ...]:
+    sources = {lane.lane: lane.source for lane in inventory.lanes}
+    return tuple(
+        SourcedReference(
+            reference=reference,
+            run=sources[LaneKey(leaf=reference.leaf, os=reference.os)],
+        )
+        for test in inventory.tests
+        for reference in test.references_on_each_os()
+    )
+
+
 def _refuse_split_tests(inventory: BaselineInventory) -> None:
     repeated = _repeated((test.leaf, test.test) for test in inventory.tests)
     if repeated:
@@ -694,40 +818,6 @@ def _refuse_split_tests(inventory: BaselineInventory) -> None:
         raise _does_not_sum(
             f"test {test.name!r} of {leaf} is listed more than once"
         )
-
-
-def _refuse_references_outside_their_test(test: BaselineTest) -> None:
-    for sourced in test.references:
-        reference = sourced.reference
-        if (reference.leaf, reference.test) != (test.leaf, test.test):
-            raise _does_not_sum(
-                f"reference {reference.text} is listed under another "
-                f"test, {test.test.name!r} of {test.leaf}"
-            )
-    oses = tuple(sourced.reference.os for sourced in test.references)
-    if test.oses != oses:
-        raise _does_not_sum(
-            f"test {test.test.name!r} of {test.leaf} lists OSes "
-            f"{list(test.oses)}, but its references are on {list(oses)}"
-        )
-
-
-def _refuse_references_outside_their_lane(
-    inventory: BaselineInventory,
-) -> None:
-    lanes = {lane.lane: lane for lane in inventory.lanes}
-    for sourced in inventory.references():
-        reference = sourced.reference
-        lane = lanes.get(LaneKey(leaf=reference.leaf, os=reference.os))
-        if lane is None:
-            raise _does_not_sum(
-                f"reference {reference.text} belongs to no listed lane"
-            )
-        if sourced.run != lane.source:
-            raise _does_not_sum(
-                f"reference {reference.text} comes from run "
-                f"{sourced.run}, not its lane's source {lane.source}"
-            )
 
 
 def _refuse_miscounted_lanes(inventory: BaselineInventory) -> None:
@@ -742,15 +832,6 @@ def _refuse_miscounted_lanes(inventory: BaselineInventory) -> None:
                 f"{lane.baseline_count} tests, but holds "
                 f"{counts[lane.lane]} references"
             )
-
-
-def _refuse_references_that_do_not_sum(inventory: BaselineInventory) -> None:
-    _refuse_repeated_lanes(inventory)
-    _refuse_split_tests(inventory)
-    for test in inventory.tests:
-        _refuse_references_outside_their_test(test)
-    _refuse_references_outside_their_lane(inventory)
-    _refuse_miscounted_lanes(inventory)
 
 
 def _malformed(why: str) -> UnreadableBaselineInventoryError:
@@ -781,8 +862,165 @@ def _refuse_malformed_checks(inventory: BaselineInventory) -> None:
         raise _malformed(f"check {repeated[0]} is listed more than once")
 
 
-def inventory_text(inventory: BaselineInventory) -> str:
-    return inventory.model_dump_json(indent=2) + "\n"
+class LeafTest(RecordModel):
+    test: ExecutedTest
+    oses: tuple[OperatingSystem, ...]
+
+
+class LeafTestsDocument(RecordModel):
+    leaf: str
+    tests: tuple[LeafTest, ...]
+
+
+class LeafTestFile(RecordModel):
+    leaf: str
+    file: str
+    digest: Sha256Digest
+
+
+class InventoryDocument(RecordModel):
+    format_version: Literal[2] = INVENTORY_FORMAT_VERSION
+    baseline_commit: CommitSha
+    baseline_main_run: AttemptId
+    runs: tuple[InventoryRun, ...]
+    runtime_pin_guard_run: InventoryRun
+    test_files: tuple[LeafTestFile, ...]
+    lanes: tuple[BaselineLane, ...]
+    pipelines: tuple[PipelineInventory, ...]
+    checks: tuple[BaselineCheck, ...]
+
+    @model_validator(mode="after")
+    def lists_one_test_file_for_each_leaf_its_lanes_list(self) -> Self:
+        leaves = [entry.leaf for entry in self.test_files]
+        repeated = _repeated(leaves)
+        if repeated:
+            raise _malformed(
+                f"it lists the test file of {repeated[0]} more than once"
+            )
+        if leaves != sorted(leaves):
+            raise _malformed("it does not list its test files in leaf order")
+        laned = {lane.lane.leaf for lane in self.lanes}
+        unlisted = sorted(laned - set(leaves))
+        if unlisted:
+            raise _malformed(
+                f"it lists no test file for {unlisted[0]}, a leaf its lanes "
+                f"list"
+            )
+        unlaned = sorted(set(leaves) - laned)
+        if unlaned:
+            raise _malformed(
+                f"it lists a test file for {unlaned[0]}, a leaf no lane lists"
+            )
+        return self
+
+
+def leaf_tests_directory(inventory_name: str) -> PurePosixPath:
+    return PurePosixPath(PurePosixPath(inventory_name).stem) / (
+        TEST_FILES_DIRECTORY
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class InventoryTexts:
+    inventory: bytes
+    test_files: Mapping[PurePosixPath, bytes]
+    inventory_name: str
+
+    def in_writing_order(self) -> Iterator[tuple[PurePosixPath, bytes]]:
+        yield from self.test_files.items()
+        yield PurePosixPath(self.inventory_name), self.inventory
+
+
+def _stored(document: BaseModel) -> bytes:
+    return (document.model_dump_json(indent=2) + "\n").encode()
+
+
+def _refuse_tests_out_of_leaf_order(inventory: BaselineInventory) -> None:
+    leaves = [test.leaf for test in inventory.tests]
+    if leaves != sorted(leaves):
+        raise UnwritableBaselineInventoryError(
+            "the inventory's tests are not grouped by leaf in leaf order, so "
+            "its test files would not read back in its order; sort them by "
+            "leaf before writing the inventory"
+        )
+
+
+def _leaf_tests(inventory: BaselineInventory, leaf: str) -> LeafTestsDocument:
+    return LeafTestsDocument(
+        leaf=leaf,
+        tests=tuple(
+            LeafTest(test=test.test, oses=test.oses)
+            for test in inventory.tests
+            if test.leaf == leaf
+        ),
+    )
+
+
+def inventory_texts(
+    inventory: BaselineInventory, *, name: str
+) -> InventoryTexts:
+    _refuse_tests_out_of_leaf_order(inventory)
+    leaves = sorted(
+        {lane.lane.leaf for lane in inventory.lanes}
+        | {test.leaf for test in inventory.tests}
+    )
+    test_files = {
+        leaf_tests_directory(name) / leaf_file_name(leaf): _stored(
+            _leaf_tests(inventory, leaf)
+        )
+        for leaf in leaves
+    }
+    document = InventoryDocument.model_construct(
+        baseline_commit=inventory.baseline_commit,
+        baseline_main_run=inventory.baseline_main_run,
+        runs=inventory.runs,
+        runtime_pin_guard_run=inventory.runtime_pin_guard_run,
+        test_files=tuple(
+            LeafTestFile(
+                leaf=leaf, file=file.as_posix(), digest=sha256_digest(content)
+            )
+            for leaf, (file, content) in zip(
+                leaves, test_files.items(), strict=True
+            )
+        ),
+        lanes=inventory.lanes,
+        pipelines=inventory.pipelines,
+        checks=inventory.checks,
+    )
+    return InventoryTexts(
+        inventory=_stored(document), test_files=test_files, inventory_name=name
+    )
+
+
+def _test_directory(texts: InventoryTexts, inventory_path: Path) -> Path:
+    return inventory_path.parent / leaf_tests_directory(texts.inventory_name)
+
+
+def stray_test_files(
+    texts: InventoryTexts, inventory_path: Path
+) -> tuple[Path, ...]:
+    directory = _test_directory(texts, inventory_path)
+    if not directory.is_dir():
+        return ()
+    listed = {inventory_path.parent / file for file in texts.test_files}
+    return tuple(
+        sorted(
+            entry
+            for entry in directory.iterdir()
+            if not entry.name.startswith(".")
+            and not entry.is_symlink()
+            and entry.is_file()
+            and entry not in listed
+        )
+    )
+
+
+def write_inventory_texts(texts: InventoryTexts, inventory_path: Path) -> None:
+    _test_directory(texts, inventory_path).mkdir(parents=True, exist_ok=True)
+    for relative, content in texts.in_writing_order():
+        atomic_write_bytes(inventory_path.parent / relative, content)
+    for stray in stray_test_files(texts, inventory_path):
+        stray.unlink()
 
 
 def _is_a_later_format(error: ErrorDetails) -> bool:
@@ -795,35 +1033,101 @@ def _is_a_later_format(error: ErrorDetails) -> bool:
     )
 
 
-def parse_inventory(text: str, *, source: Path) -> BaselineInventory:
+def _read_bytes(path: Path) -> bytes:
     try:
-        return BaselineInventory.model_validate_json(text)
-    except ValidationError as error:
-        first = error.errors()[0]
-        if _is_a_later_format(first):
-            raise UnreadableBaselineInventoryError(
-                f"{source} is in inventory format {first['input']}, newer "
-                f"than format {INVENTORY_FORMAT_VERSION}, the latest this "
-                f"checkout reads; read it with a checkout that reads format "
-                f"{first['input']}"
-            ) from error
-        location = ".".join(str(part) for part in first["loc"]) or "inventory"
-        raise UnreadableBaselineInventoryError(
-            f"{source} is not a readable baseline inventory: {location}: "
-            f"{first['msg']}; {_REGENERATE}"
-        ) from error
-
-
-def write_inventory(inventory: BaselineInventory, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, inventory_text(inventory))
-
-
-def read_inventory(path: Path) -> BaselineInventory:
-    try:
-        text = path.read_text()
+        return path.read_bytes()
     except OSError as error:
         raise UnreadableBaselineInventoryError(
             f"{path} could not be read: {error.strerror}; {_REGENERATE}"
         ) from error
-    return parse_inventory(text, source=path)
+
+
+def _first_error(error: ValidationError) -> str:
+    first = error.errors()[0]
+    location = ".".join(str(part) for part in first["loc"]) or "document"
+    return f"{location}: {first['msg']}"
+
+
+def _inventory_document(path: Path) -> InventoryDocument:
+    content = _read_bytes(path)
+    try:
+        return InventoryDocument.model_validate_json(content)
+    except ValidationError as error:
+        first = error.errors()[0]
+        if _is_a_later_format(first):
+            raise UnreadableBaselineInventoryError(
+                f"{path} is in inventory format {first['input']}, newer "
+                f"than format {INVENTORY_FORMAT_VERSION}, the latest this "
+                f"checkout reads; read it with a checkout that reads format "
+                f"{first['input']}"
+            ) from error
+        raise UnreadableBaselineInventoryError(
+            f"{path} is not a readable baseline inventory: "
+            f"{_first_error(error)}; {_REGENERATE}"
+        ) from error
+    except UnreadableBaselineInventoryError as error:
+        raise UnreadableBaselineInventoryError(
+            f"{path} is not a readable baseline inventory: {error}"
+        ) from error
+
+
+def _expected_test_file(path: Path, entry: LeafTestFile) -> PurePosixPath:
+    try:
+        return leaf_tests_directory(path.name) / leaf_file_name(entry.leaf)
+    except UnwritableBaselineInventoryError as error:
+        raise UnreadableBaselineInventoryError(
+            f"{path} lists a test file for a leaf that cannot name one: "
+            f"{error}; {_REGENERATE}"
+        ) from error
+
+
+def _leaf_tests_of(path: Path, entry: LeafTestFile) -> tuple[BaselineTest, ...]:
+    expected = _expected_test_file(path, entry)
+    if entry.file != expected.as_posix():
+        raise UnreadableBaselineInventoryError(
+            f"{path} lists {entry.file!r} as the test file of {entry.leaf}, "
+            f"not {expected.as_posix()!r}: an inventory's test files sit "
+            f"under <its stem>/{TEST_FILES_DIRECTORY}/ beside it, so a copy "
+            f"of the inventory keeps its file name and its test directory; "
+            f"{_REGENERATE}"
+        )
+    test_file = path.parent / expected
+    content = _read_bytes(test_file)
+    if sha256_digest(content) != entry.digest:
+        raise UnreadableBaselineInventoryError(
+            f"{test_file} does not match its digest in {path}; {_REGENERATE}"
+        )
+    try:
+        document = LeafTestsDocument.model_validate_json(content)
+    except ValidationError as error:
+        raise UnreadableBaselineInventoryError(
+            f"{test_file} is not a readable test file: "
+            f"{_first_error(error)}; {_REGENERATE}"
+        ) from error
+    if document.leaf != entry.leaf:
+        raise UnreadableBaselineInventoryError(
+            f"{test_file} holds the tests of {document.leaf}, not "
+            f"{entry.leaf}; {_REGENERATE}"
+        )
+    return tuple(
+        BaselineTest(leaf=entry.leaf, test=test.test, oses=test.oses)
+        for test in document.tests
+    )
+
+
+def read_inventory(path: Path) -> BaselineInventory:
+    document = _inventory_document(path)
+    return BaselineInventory(
+        baseline_commit=document.baseline_commit,
+        baseline_main_run=document.baseline_main_run,
+        runs=document.runs,
+        runtime_pin_guard_run=document.runtime_pin_guard_run,
+        tests=tuple(
+            test
+            for entry in document.test_files
+            for test in _leaf_tests_of(path, entry)
+        ),
+        lanes=document.lanes,
+        pipelines=document.pipelines,
+        checks=document.checks,
+    )

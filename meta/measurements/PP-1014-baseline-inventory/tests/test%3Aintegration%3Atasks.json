@@ -1,0 +1,905 @@
+{
+  "leaf": "test:integration:tasks",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_frontend_dist_freshness.py::test_a_change_whose_build_failed_is_built_again"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_frontend_dist_freshness.py::test_a_change_whose_exchange_failed_is_built_again"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_frontend_dist_freshness.py::test_a_publish_with_nothing_changed_is_skipped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_frontend_dist_freshness.py::test_a_source_saved_during_the_build_reruns_the_next_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestBuilderSeams::test_subbinary_reverifies_defaults_to_todays_asset_set"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestBuilderSeams::test_subbinary_reverifies_yields_one_item_per_token_per_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestBuilderSeams::test_subbinary_uploads_defaults_to_todays_asset_set"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestBuilderSeams::test_subbinary_uploads_pairs_each_asset_with_its_signature"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestBuilderSeams::test_the_dispatched_registry_holds_all_sub_binary_tokens"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestCreateRelease::test_malformed_version_raises_before_run"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestCreateRelease::test_prerelease_version_adds_prerelease_flag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestCreateRelease::test_stable_version_no_prerelease_flag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestCreateRelease::test_uses_v_prefixed_draft_tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadAndVerify::test_hash_mismatch_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadAndVerify::test_matching_hash_passes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadAndVerify::test_temp_file_cleaned_up_on_failure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadAndVerify::test_temp_file_cleaned_up_on_success"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadAndVerify::test_timeout_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadReleaseAsset::test_non_zero_exit_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestDownloadReleaseAsset::test_success_writes_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_empty_string_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_incomplete_version_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_none_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_pre_suffix_returns_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_pre_with_build_metadata_returns_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_rc_suffix_returns_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestIsPreReleaseVersion::test_stable_returns_false"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestReverifyViaShim::test_accepts_a_committed_key_signature"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestReverifyViaShim::test_rejects_a_non_committed_key_signature"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_a_generic_failure_raises_an_annotation_on_the_job"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_a_reverify_failure_raises_an_annotation_on_the_job"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_generic_error_preserves_the_draft_and_never_deletes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_includes_subbinary_assets_when_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_launcher_reverify_failure_preserves_draft"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_missing_asset_raises_before_upload"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_no_path_deletes_a_published_tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_publishes_once_after_all_reverify"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_rerun_after_preserved_draft_succeeds"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_reverifies_every_tree_archive_and_attestation"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_skipped_tree_artifacts_upload_and_reverify_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_subbinary_reverify_failure_preserves_draft"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadAndVerifyRelease::test_uploads_every_asset_with_clobber"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestUploadReleaseAsset::test_runs_gh_release_upload"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestVerifyReleaseAsset::test_hash_mismatch_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_github.py::TestVerifyReleaseAsset::test_matching_hash_passes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_mise_freshness.py::test_a_build_with_nothing_changed_is_skipped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_mise_freshness.py::test_a_failed_build_reruns_though_an_earlier_one_left_a_stamp"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_mise_freshness.py::test_a_saved_source_reruns_the_build"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_mise_freshness.py::test_a_source_saved_during_the_build_reruns_the_next_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_mise_freshness.py::test_an_output_without_its_stamp_reruns_the_build"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestAssembledPinGate::test_a_mismatched_archive_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestAssembledPinGate::test_a_partial_assembly_fails_closed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestAssembledPinGate::test_matching_archives_pass"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestAssembledPinGate::test_no_staged_archives_is_a_no_op"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_fires_on_a_debug_archive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_fires_on_a_materialised_secret"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_fires_on_a_staged_binary"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_lists_untracked_files_individually"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_passes_on_the_version_bump_changes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLeakedArtifactGuard::test_publish_runs_the_guard_before_commit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLocalDevGuards::test_prerelease_composes_prepare_sign_finalise"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLocalDevGuards::test_prerelease_raises_under_ci"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLocalDevGuards::test_release_raises_under_ci"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestLocalDevGuards::test_release_runs_every_step"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseFinalise::test_commits_before_upload"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseFinalise::test_publish_calls_unified_upload"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_asserts_the_staged_launchers_were_built_from_head"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_calls_configure_and_pull"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_cross_compile_happens_after_version_bump"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_cross_compiles_launcher_and_server"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_stages_the_attribution_artefact"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseSign::test_fails_closed_when_secret_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseSign::test_signs_and_collects_tree_artifacts_when_staged"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseSign::test_signs_and_emits_manifest_under_secret_context"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestPrereleaseSign::test_skips_tree_artifacts_when_unstaged"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestRefuseUnderCi::test_empty_string_treated_as_unset"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestRefuseUnderCi::test_raises_when_ci_set_to_1"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestRefuseUnderCi::test_raises_when_github_actions_set"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestRefuseUnderCi::test_silent_outside_ci"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestReleasePrepare::test_asserts_the_staged_launchers_were_built_from_head"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestReleasePrepare::test_stages_the_attribution_artefact"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_complete_artifact_cross_product_passes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_divergent_token_set_raises[binaries0]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_divergent_token_set_raises[binaries1]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_divergent_token_set_raises[binaries2]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_partial_artifact_set_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_a_stale_cut_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_an_absent_manifest_raises"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::TestStagedManifestGuard::test_passes_when_the_manifest_agrees"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/tasks/test_release.py::test_the_archive_ignore_rule_matches_a_nested_bin_tree"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

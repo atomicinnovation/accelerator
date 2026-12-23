@@ -12,6 +12,22 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from tasks.shared.baseline_inventory.choices import ApiRead
+from tasks.shared.baseline_inventory.saved_evidence import (
+    MAIN_RUNS,
+    READ_LOG,
+    DateRange,
+    ListingRequest,
+    ListingScope,
+    SavedEvidence,
+    SavedListing,
+    contending_jobs_path,
+    listing_path,
+    pull_request_commits_path,
+    pull_request_path,
+    read_listing,
+)
+from tasks.shared.ci_timing.baseline_inventory import AttemptId
 from tasks.shared.ci_timing.concurrency_wait import HolderWindow, WaitingJob
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
@@ -345,4 +361,190 @@ def recorded(run: SavedRun, root: Path) -> CiRunRecord:
         CopySource(root, writable=False),
         offline=True,
         signatures=SIGNATURES,
+    )
+
+
+def saved_contending_jobs(
+    root: Path, run: AttemptId, pages: Sequence[Sequence[dict]]
+) -> Path:
+    """Writes `run`'s jobs pages as `gh api --paginate --slurp` saves them."""
+    path = root / contending_jobs_path(run)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            [{"total_count": len(jobs), "jobs": list(jobs)} for jobs in pages]
+        )
+    )
+    return path
+
+
+def listed_run(
+    run_id: int,
+    *,
+    attempt: int = 1,
+    path: str = WORKFLOW_PATH,
+    head_branch: str | None = "main",
+    head_sha: str = HEAD_SHA,
+    event: str = "push",
+    pull_requests: Sequence[int] = (),
+    created_at: str = "2026-12-16T17:14:50Z",
+    run_started_at: str | None = None,
+    updated_at: str | None = None,
+) -> dict:
+    """One entry of a listing's `workflow_runs`, as GitHub lists it."""
+    started = run_started_at or created_at
+    return {
+        "id": run_id,
+        "name": "Main",
+        "run_attempt": attempt,
+        "path": path,
+        "head_branch": head_branch,
+        "head_sha": head_sha,
+        "event": event,
+        "status": "completed",
+        "pull_requests": [{"number": number} for number in pull_requests],
+        "created_at": created_at,
+        "run_started_at": started,
+        "updated_at": updated_at or started,
+    }
+
+
+def saved_listing(
+    root: Path,
+    name: str,
+    runs: Sequence[dict],
+    *,
+    page_size: int = 100,
+    total_count: int | None = None,
+) -> Path:
+    """Writes `runs` as `gh api --paginate --slurp` saves a listing."""
+    pages = [
+        runs[start : start + page_size]
+        for start in range(0, max(len(runs), 1), page_size)
+    ]
+    path = root / listing_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "total_count": len(runs)
+                    if total_count is None
+                    else total_count,
+                    "workflow_runs": list(page),
+                }
+                for page in pages
+            ]
+        )
+    )
+    return path
+
+
+@dataclass(frozen=True)
+class SavedCommit:
+    sha: str
+    message: str
+
+
+@dataclass(frozen=True)
+class SavedPullRequest:
+    number: int
+    head_branch: str
+    commits: Sequence[Sequence[SavedCommit]]
+    title: str = "Report the lanes"
+    body: str | None = "Reports each lane."
+    merged_at: str | None = None
+    merge_commit: str | None = None
+
+
+def saved_pull_request(root: Path, pull_request: SavedPullRequest) -> Path:
+    """Writes a pull request and its commit pages as the operator saves them."""
+    pull = root / pull_request_path(pull_request.number)
+    pull.parent.mkdir(parents=True, exist_ok=True)
+    pull.write_text(
+        json.dumps(
+            {
+                "number": pull_request.number,
+                "title": pull_request.title,
+                "body": pull_request.body,
+                "head": {"ref": pull_request.head_branch, "sha": "f" * 40},
+                "merged_at": pull_request.merged_at,
+                "merge_commit_sha": pull_request.merge_commit,
+            }
+        )
+    )
+    (root / pull_request_commits_path(pull_request.number)).write_text(
+        json.dumps(
+            [
+                [
+                    {"sha": commit.sha, "commit": {"message": commit.message}}
+                    for commit in page
+                ]
+                for page in pull_request.commits
+            ]
+        )
+    )
+    return pull.parent
+
+
+def saved_read_log(root: Path, reads: Sequence[dict]) -> Path:
+    """Writes the read log, one `ApiRead` per line, as the script appends it."""
+    path = root / READ_LOG
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(f"{json.dumps(read)}\n" for read in reads))
+    return path
+
+
+def saved_evidence(**fields) -> SavedEvidence:
+    return SavedEvidence(
+        **(
+            {
+                "contending_jobs": {},
+                "listings": {},
+                "pull_requests": {},
+                "read_log": (),
+                "copies": {},
+                "files": (),
+            }
+            | fields
+        )
+    )
+
+
+def loaded_listing(
+    root: Path,
+    name: str,
+    runs: Sequence[dict],
+    *,
+    scope: ListingScope = MAIN_RUNS,
+    created: tuple[str, str] = ("2026-11-01", "2026-12-31"),
+    read_end: str = "2026-12-22T00:00:00Z",
+) -> SavedListing:
+    """A listing saved under `root` and loaded with its one read."""
+    path = saved_listing(root, name, runs)
+    pages = read_listing(path)
+    request = ListingRequest(
+        name,
+        "atomic/accelerator",
+        scope,
+        DateRange(*(datetime.fromisoformat(day).date() for day in created)),
+    )
+    return SavedListing(
+        name=name,
+        path=path,
+        runs=pages.runs,
+        total_counts=pages.total_counts,
+        read=ApiRead.model_validate_json(
+            json.dumps(
+                {
+                    "span": {"started_at": read_end, "ended_at": read_end},
+                    "request": request.render(),
+                    "outcome": "succeeded",
+                    "requests_made": len(pages.total_counts),
+                    "counted_by": "pages",
+                    "fetched": None,
+                    "detail": None,
+                }
+            )
+        ),
     )

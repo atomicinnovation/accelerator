@@ -1,5 +1,6 @@
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 from tasks.shared.ci_timing.baseline_inventory import (
     BaselineCheck,
@@ -16,7 +17,6 @@ from tasks.shared.ci_timing.baseline_inventory import (
     PipelineLane,
     PipelineVenue,
     ScheduledWorkflowVenue,
-    SourcedReference,
     TestReference,
 )
 from tasks.shared.ci_timing.record import (
@@ -50,25 +50,32 @@ def lane_key(leaf: str, os: OperatingSystem) -> LaneKey:
     return LaneKey(leaf=leaf, os=os)
 
 
+@dataclass(frozen=True, slots=True)
+class SourcedTest:
+    test: BaselineTest
+    source: str
+
+
 def baseline_test(
     leaf: str,
     name: str,
     *oses: OperatingSystem,
     source: str = BASELINE_MAIN_RUN,
-) -> BaselineTest:
-    test = ExecutedTest(pass_label=None, name=name)
-    return BaselineTest(
-        leaf=leaf,
-        test=test,
-        oses=oses,
-        references=tuple(
-            SourcedReference(
-                reference=TestReference(leaf=leaf, os=os, test=test),
-                run=source,
-            )
-            for os in oses
+) -> SourcedTest:
+    return SourcedTest(
+        test=BaselineTest(
+            leaf=leaf,
+            test=ExecutedTest(pass_label=None, name=name),
+            oses=oses,
         ),
+        source=source,
     )
+
+
+def _sourced(test: SourcedTest | BaselineTest) -> SourcedTest:
+    if isinstance(test, SourcedTest):
+        return test
+    return SourcedTest(test=test, source=BASELINE_MAIN_RUN)
 
 
 def baseline_check(
@@ -105,14 +112,19 @@ DEFAULT_TESTS = (
 )
 
 
-def _lanes_of(tests: Iterable[BaselineTest]) -> tuple[BaselineLane, ...]:
-    references = [s for test in tests for s in test.references]
-    counts = Counter(
-        lane_key(s.reference.leaf, s.reference.os) for s in references
-    )
-    sources = {
-        lane_key(s.reference.leaf, s.reference.os): s.run for s in references
-    }
+def _lanes_of(tests: Iterable[SourcedTest]) -> tuple[BaselineLane, ...]:
+    counts: Counter[LaneKey] = Counter()
+    sources: dict[LaneKey, str] = {}
+    for sourced in tests:
+        for os in sourced.test.oses:
+            lane = lane_key(sourced.test.leaf, os)
+            counts[lane] += 1
+            if sources.setdefault(lane, sourced.source) != sourced.source:
+                message = (
+                    f"lane {lane.leaf} on {lane.os} is given two sources, "
+                    f"{sources[lane]} and {sourced.source}"
+                )
+                raise ValueError(message)
     return tuple(
         BaselineLane(lane=lane, baseline_count=count, source=sources[lane])
         for lane, count in counts.items()
@@ -144,13 +156,14 @@ def _runs(
 
 def inventory(
     *,
-    tests: Sequence[BaselineTest] = DEFAULT_TESTS,
+    tests: Sequence[SourcedTest | BaselineTest] = DEFAULT_TESTS,
     pipelines: Mapping[Pipeline, Iterable[LaneKey]] | None = None,
     checks: Sequence[BaselineCheck] = (),
     runs: Sequence[InventoryRun] = (),
     ran_only_in: Mapping[LaneKey, Sequence[str]] | None = None,
 ) -> BaselineInventory:
-    lanes = _lanes_of(tests)
+    sourced = [_sourced(test) for test in tests]
+    lanes = _lanes_of(sourced)
     pipeline_lanes = pipelines or {
         pipeline: [lane.lane for lane in lanes] for pipeline in Pipeline
     }
@@ -167,7 +180,7 @@ def inventory(
             event=RunEvent.SCHEDULE,
             commit=BASELINE_COMMIT,
         ),
-        tests=tuple(tests),
+        tests=tuple(each.test for each in sourced),
         lanes=lanes,
         pipelines=tuple(
             PipelineInventory(

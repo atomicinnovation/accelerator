@@ -1,0 +1,15 @@
+{
+  "leaf": "test:integration:fixture-size",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test:integration:fixture-size"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

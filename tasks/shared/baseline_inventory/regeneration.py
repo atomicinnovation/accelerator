@@ -1,35 +1,55 @@
 import shlex
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from tasks.shared.baseline_inventory.ancestry import (
-    CommitAncestry,
-    confirm_ancestry,
+from tasks.shared.baseline_inventory.ancestry import CommitAncestry
+from tasks.shared.baseline_inventory.assembly import (
+    AssembledInventory,
+    InventoryInputs,
+    assemble,
 )
-from tasks.shared.baseline_inventory.assembly import InventoryInputs, assemble
-from tasks.shared.baseline_inventory.choices import read_choices
+from tasks.shared.baseline_inventory.choices import (
+    RecordedChoices,
+    read_choices,
+)
+from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.copy_digest import copy_digest
-from tasks.shared.baseline_inventory.errors import StaleBaselineInventoryError
+from tasks.shared.baseline_inventory.errors import (
+    BaselineInventoryRefusedError,
+    StaleBaselineInventoryError,
+    UnreadableJobOsError,
+    UnrecordableBaselineInventoryError,
+)
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
     index_document,
 )
+from tasks.shared.baseline_inventory.saved_evidence import read_saved_evidence
+from tasks.shared.baseline_inventory.verification import (
+    refuse_unvouched_inputs,
+    refuse_unvouched_runs,
+)
+from tasks.shared.baseline_inventory.window import BaselineWindow
 from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     AttemptId,
     BaselineInventory,
-    inventory_text,
+    InventoryTexts,
+    inventory_texts,
     run_and_attempt,
-    write_inventory,
+    stray_test_files,
+    write_inventory_texts,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import (
+    CiTimingRefusedError,
+    UnreadableRunnerOsError,
+)
 from tasks.shared.ci_timing.failures import Signatures
-from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.run_copy import RunCopy
-from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.transport import ApiTransport
-from tasks.shared.files import atomic_write_text
+from tasks.shared.files import atomic_write_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,15 +62,42 @@ class InventorySources:
 @dataclass(frozen=True, slots=True)
 class InventoryFiles:
     inventory: BaselineInventory
-    index: str
+    stored: InventoryTexts
+    index: bytes
 
-    def texts(self) -> Iterator[tuple[str, str]]:
-        yield INVENTORY_FILE_NAME, inventory_text(self.inventory)
-        yield INDEX_FILE_NAME, self.index
+    def texts(self) -> Iterator[tuple[PurePosixPath, bytes]]:
+        yield from self.stored.in_writing_order()
+        yield PurePosixPath(INDEX_FILE_NAME), self.index
 
 
-def _address(repository: str, run: AttemptId) -> RunAddress:
-    return RunAddress(repository, *run_and_attempt(run))
+def _copy_digests(
+    choices: RecordedChoices, copies: CopySource
+) -> dict[AttemptId, str]:
+    return {
+        run: copy_digest(copies.attempt_directory(*run_and_attempt(run)))
+        for run in sorted(choices.accounted_runs, key=run_and_attempt)
+    }
+
+
+def _assembled(inputs: InventoryInputs) -> AssembledInventory:
+    try:
+        return assemble(inputs)
+    except UnreadableRunnerOsError as error:
+        raise UnreadableJobOsError(str(error)) from error
+
+
+@contextmanager
+def _refused_with_a_remedy() -> Iterator[None]:
+    try:
+        yield
+    except BaselineInventoryRefusedError:
+        raise
+    except CiTimingRefusedError as error:
+        raise UnrecordableBaselineInventoryError(
+            f"the saved copies and recorded choices build an inventory that "
+            f"cannot be recorded: {error}; no edit to the choices or copies "
+            f"closes this, so raise it as a bug"
+        ) from error
 
 
 def inventory_files(
@@ -58,57 +105,44 @@ def inventory_files(
     transport: ApiTransport,
     ancestry: CommitAncestry,
 ) -> InventoryFiles:
+    with _refused_with_a_remedy():
+        return _recorded_inventory_files(sources, transport, ancestry)
+
+
+def _recorded_inventory_files(
+    sources: InventorySources,
+    transport: ApiTransport,
+    ancestry: CommitAncestry,
+) -> InventoryFiles:
     choices = read_choices(sources.choices)
-    addresses = {
-        run: _address(choices.repository, run)
-        for run in sorted(choices.accounted_runs)
-    }
-    records = {
-        run: record_for(
-            address.repository,
-            RunReference(address.run_id, address.attempt),
-            transport,
-            sources.copies,
-            offline=True,
-            signatures=sources.signatures,
-        )
-        for run, address in addresses.items()
-    }
-    confirm_ancestry(
-        choices,
-        {run: record.head_sha for run, record in records.items()},
-        ancestry,
+    evidence = read_saved_evidence(sources.copies.root, choices)
+    refuse_unvouched_inputs(choices, evidence)
+    copied_runs = CopiedRuns.read(
+        choices, sources.copies, sources.signatures, transport, ancestry
     )
-    assembled = assemble(
+    window = BaselineWindow.of(choices, copied_runs)
+    refuse_unvouched_runs(choices, evidence, copied_runs, window)
+    assembled = _assembled(
         InventoryInputs(
             choices=choices,
-            records=records,
-            workflow_texts={
-                run: RunCopy.open(address, sources.copies).workflow_text
-                for run, address in addresses.items()
-            },
-            copy_digests={
-                run: copy_digest(
-                    sources.copies.attempt_directory(
-                        address.run_id, address.attempt
-                    )
-                )
-                for run, address in addresses.items()
-            },
+            copied_runs=copied_runs,
+            evidence=evidence,
+            window=window,
+            copy_digests=_copy_digests(choices, sources.copies),
         )
     )
     return InventoryFiles(
-        inventory=assembled.inventory, index=index_document(assembled)
+        inventory=assembled.inventory,
+        stored=inventory_texts(assembled.inventory, name=INVENTORY_FILE_NAME),
+        index=index_document(assembled).encode(),
     )
 
 
 def write_inventory_files(files: InventoryFiles, directory: Path) -> None:
-    inventory = directory / INVENTORY_FILE_NAME
-    write_inventory(files.inventory, inventory)
-    print(f"Wrote {inventory}")
-    index = directory / INDEX_FILE_NAME
-    atomic_write_text(index, files.index)
-    print(f"Wrote {index}")
+    write_inventory_texts(files.stored, directory / INVENTORY_FILE_NAME)
+    atomic_write_bytes(directory / INDEX_FILE_NAME, files.index)
+    for relative, _ in files.texts():
+        print(f"Wrote {directory / relative}")
 
 
 def _written(path: Path) -> bytes | None:
@@ -135,18 +169,30 @@ def _regeneration_command(sources: InventorySources, directory: Path) -> str:
     )
 
 
+def _regenerate(sources: InventorySources, directory: Path) -> str:
+    return (
+        f"run {_regeneration_command(sources, directory)} and commit every "
+        f"file it writes"
+    )
+
+
 def check_inventory_files(
     files: InventoryFiles, sources: InventorySources, directory: Path
 ) -> None:
-    for name, text in files.texts():
-        path = directory / name
+    for relative, content in files.texts():
+        path = directory / relative
         written = _written(path)
-        if written != text.encode():
+        if written != content:
             state = "is missing" if written is None else "is stale"
             raise StaleBaselineInventoryError(
                 f"{path} {state}: it is not what the saved copies and "
-                f"recorded choices regenerate; run "
-                f"{_regeneration_command(sources, directory)} and commit "
-                f"both files"
+                f"recorded choices regenerate; "
+                f"{_regenerate(sources, directory)}"
             )
         print(f"Checked {path}")
+    strays = stray_test_files(files.stored, directory / INVENTORY_FILE_NAME)
+    if strays:
+        raise StaleBaselineInventoryError(
+            f"{strays[0]} is not a test file the regenerated inventory "
+            f"lists; {_regenerate(sources, directory)}"
+        )

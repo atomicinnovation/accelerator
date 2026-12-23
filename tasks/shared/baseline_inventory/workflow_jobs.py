@@ -3,6 +3,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from tasks.shared.baseline_inventory.errors import (
+    UnresolvableRunnerLabelsError,
+)
 from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
 from tasks.shared.ci_timing.reading import operating_system_of
 from tasks.shared.ci_timing.record import NotReported, OperatingSystem
@@ -14,6 +17,11 @@ from tasks.shared.ci_timing.workflow import (
 )
 
 _MATRIX_OS = re.compile(r"^\$\{\{\s*matrix\.os\s*\}\}$")
+_MATRIX_OS_SUBSTITUTED = re.compile(
+    r"^\$\{\{\s*matrix\.os\s*==\s*'(?P<os>[^']+)'\s*&&\s*"
+    r"'(?P<substitute>[^']+)'\s*\|\|\s*matrix\.os\s*\}\}$"
+)
+_EXPRESSION = "${{"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +57,36 @@ class WorkflowJobSpec:
                 f"runs-on label, or ${{{{ matrix.os }}}} over literal labels"
             )
         return os.value
+
+    def labels_of(self, instance: str) -> tuple[str, ...]:
+        combination = self._combination_of(instance)
+        if isinstance(self.runs_on, str):
+            return (self._resolved_label(self.runs_on, combination),)
+        return tuple(
+            self._resolved_label(str(label), combination)
+            for label in self.runs_on
+        )
+
+    def _resolved_label(
+        self, runs_on: str, combination: Mapping[str, Any]
+    ) -> str:
+        if _EXPRESSION not in runs_on:
+            return runs_on
+        os = combination.get("os")
+        if os is not None and _MATRIX_OS.match(runs_on):
+            return str(os)
+        if os is not None and (
+            substituted := _MATRIX_OS_SUBSTITUTED.match(runs_on)
+        ):
+            if str(os) == substituted["os"]:
+                return substituted["substitute"]
+            return str(os)
+        raise UnresolvableRunnerLabelsError(
+            f"job {self.key!r} takes its runner labels from runs-on "
+            f"{runs_on!r}, which resolves to no labels for its combination "
+            f"{dict(combination)}; raise a bug for the inventory to "
+            f"resolve it"
+        )
 
     def _combination_of(self, instance: str) -> Mapping[str, Any]:
         for candidate in self.instances:

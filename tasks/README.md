@@ -1233,7 +1233,8 @@ refuses to print a text response holding escape sequences without
 ##### Baseline inventory
 
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
-`PP-1014-baseline-inventory.json` and its index
+the inventory file `PP-1014-baseline-inventory.json`, its test files under
+`PP-1014-baseline-inventory/tests/` and its index
 `PP-1014-baseline-inventory.md`, from saved copies and the operator's
 recorded choices:
 
@@ -1244,30 +1245,194 @@ mise run measure:baseline-inventory [-- [--copies <root>] \
 
 It reads three things. The copies root (default `.accelerator-measure/ci/`)
 is always read read-only and offline, so a run absent from it, or an
-incomplete copy, is refused rather than fetched. The recorded choices
+incomplete copy, is refused rather than fetched. Beside the run copies the
+root holds the saved evidence, each answer as GitHub gave it and
+`gh api --paginate --slurp` saved it, and the read log:
+
+| Saved file | The `request` of its read |
+|---|---|
+| `listings/<name>.json` | `listing <name> <API path>` |
+| `pull-requests/<n>/pull.json` | `pull request <n>` |
+| `pull-requests/<n>/commits.json` | `pull request <n> commits` |
+| `contending-runs/<run-id>/attempt-<n>/jobs.json` | `jobs of <run-id>/<n>` |
+| `<run-id>/attempt-<n>/` | `measure:ci-run <run-id>/<attempt>` |
+| `reads/api-reads.jsonl` | none: one API read a line |
+
+The committed inventory's copies root is not in the repository. The
+operator who recorded the baseline keeps it in a baseline directory
+outside any checkout, with a `SHA256SUMS` of its files, beside the
+operator script `pp-1014-baseline.sh` that gathered it. The script makes
+every read and logs it in the read log: `save_listing` saves a listing
+slice, `save_pull_request <n>` a pull request, `save_contending_jobs` a
+contending run's jobs page, and `fetch_run` then `copy_fetched_run` a run
+copy. `seal` makes the root read-only, the sealed root that the task reads
+and that a damaged or lost file is restored from. A remedy that asks for a
+new save runs `reopen`, and `reopen_run <id>` for a run already saved, to
+open the reopened root, makes the save through the script, then runs
+`seal` again. GitHub keeps a run's logs for about 90 days, so the GitHub
+originals of the committed inventory's copies expire from about late
+March 2027; after that, the sealed root is the only source the inventory
+regenerates from.
+
+A listing slice's API path carries its scope, every workflow
+(`actions/runs`) or one (`actions/workflows/<file>/runs`), and its
+`created=<from>..<to>` dates, which the task reads from the slice's read.
+The recorded choices
 (default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
-`format_version` 1) name the runs in the set, the runs left out, the
+`format_version` 2) name the runs in the set, the runs left out, the
 `runtime-pin-guard.yml` run and every fact the operator recorded about
 them. Git, or jj, is read for the ancestry check: a recorded containment is
 refused when both commits are in the checkout and the history contradicts
 it, and used as recorded otherwise. The task runs offline and always
-reports `API requests: 0`. Both files are written to `--output` (default
+reports `API requests: 0`. Every file is written to `--output` (default
 `meta/measurements/`). With `--check` it writes nothing, and exits 1
-naming the first file that is missing or differs from what it would write.
+naming the first file that is missing or differs from what it would write,
+or an unlisted test file in the test directory.
+
+The inventory is stored in inventory format version 2, which holds each
+baseline test once. The inventory file holds the `format_version`, the
+baseline commit and `main` run, the runs, the `runtime-pin-guard.yml` run,
+the lanes, the pipelines, the checks and `test_files`: for every leaf the
+lanes list, sorted by leaf, the `leaf`, the `file` that holds its tests,
+relative to the inventory file, and that file's `digest`, as
+`sha256:<hex>` of its bytes. Each test file,
+`<inventory file's stem>/tests/<name>.json`, holds one leaf's tests, each
+named once with the OSes it ran on; a leaf whose lanes hold no test still
+has one. A test file's name is the leaf's UTF-8 bytes with every byte other
+than a lower-case ASCII letter, a digit or a hyphen percent-encoded in
+uppercase hex, then `.json`, so `test:unit:tasks` is stored as
+`test%3Aunit%3Atasks.json`. A test's per-OS references are not stored:
+each is derived from the lane sources, the test on each of its OSes
+sourced from that lane's `source` run. The test files are written first
+and the inventory file last, so a write cut short leaves digests that
+refuse the half-written files; then any other file in the test directory,
+but names starting with `.`, is removed. Reading checks every listed test
+file against its digest, and reads no other. A copy of the inventory keeps
+its file name and its `<stem>/tests/` directory beside it. Some test files
+are larger than jj's default `snapshot.max-new-file-size` of 2 MiB, and jj
+does not snapshot a new file over that limit but only warns of it, so a
+regenerated inventory committed without the option can leave a test file
+behind, which a fresh checkout then refuses. Run every jj command that
+snapshots the regenerated files with
+`--config snapshot.max-new-file-size=32MiB`.
 
 The recorded choices are written by hand, and
 `tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
 example. `the_set` lists the runs the inventory is built from, each as
 `<run-id>/<attempt>`; `runs_left_out` lists each run left out with the
-`window_rule` that left it out; `runtime_pin_guard_run` names the
-`runtime-pin-guard.yml` run. The rest records what the operator checked:
-the `cut_off` and `first_improvement_merge`, the `children_checked`, every
-`api_reads` request made while choosing the runs, the
-`pull_request_evidence` that each pull-request run's pull request merged,
-the `contract_fixes` and `contract_bugs` found, the `overlaps` with other
-runs, and the `ancestry` of each run against the named `ancestry_markers`.
-Each run is named once, in exactly one of `the_set`, `runs_left_out` and
-`runtime_pin_guard_run`.
+`reason` that left it out: one of the five window rules
+(`before-opening-marker`, `after-first-improvement-merge`,
+`after-the-cut-off`, `experiment-branch`,
+`pull-request-names-an-improvement`), `does-not-qualify`,
+`superseded-scheduled-run` or `unverifiable-pull-request-head`;
+`runtime_pin_guard_run` names the
+`runtime-pin-guard.yml` run. `window_opening` names the run and the merged
+marker that open the window, and the window starts at that run's attempt
+time. The rest records what the operator checked: the `cut_off`; the
+`listing`, with the time it was `taken_at`, the listing `files` read and
+the `contending_workflows`; the `first_improvement_merge`; the
+`children_checked`, with each improvement's number and pull request; every
+`api_reads` request, with its `span`, its `requests_made`, how they were
+`counted_by` (`tool`, `pages`, `single-request`, `rate-limit` or
+`copy-manifest`) and the run it `fetched`; the `pull_request_evidence`
+that each pull-request run's pull request merged; the `contract_fixes` and
+`contract_bugs` found; the `contending_runs`, each an experiment, probe or
+harness run; and the `ancestry` of each run against the named
+`ancestry_markers`. A marker is `merged`, with its commit and `merged_at`,
+or `not merged`, with when that was checked, and a run never contains a
+marker that is not merged. Which contending runs overlapped each run in
+the set is derived, not recorded: a run in the set spans from its attempt
+time to its last job's completion, and a contending run from its first
+job's creation to its last job's completion, or to the set's last job
+completion while any of its jobs is unfinished. Each run is named once, in
+exactly one of `the_set`, `runs_left_out` and `runtime_pin_guard_run`, and
+every run a succeeded read fetched is named.
+
+Every refusal ends with what to do next, then `(remedy: <kind>)`, where the
+kind is one of four: `choices`, correct the recorded choices; `evidence`,
+gather what the task reads but lacks, a saved copy or evidence file or the
+repository's history; `regenerate`, run the task without `--check` and
+commit its output; `stop`, a gap no edit closes, to raise as a bug or
+report to the coordinator before recording goes on.
+
+Before it builds any record, the task refuses choices whose checks are
+stale: the `children_checked`, and every `not merged` marker, must have
+been checked at or after the cut-off. It refuses an opening marker other
+than the latest contract fix's, when any contract fix is recorded. Once
+the records are built, it refuses:
+
+- a run of the wrong workflow: every run in the set, and every run left
+  out but as `superseded-scheduled-run`, must be a
+  `.github/workflows/main.yml` run, and the scheduled run and every
+  `superseded-scheduled-run` a `.github/workflows/runtime-pin-guard.yml`
+  run;
+- a run in the set that does not qualify for the baseline. It must
+  qualify as `measure:ci-run` judges it, and every `macos-latest` job
+  that ran, judged or not, ran on 3 CPUs, with its CPU count reported;
+  the Intel class is outside the rule. `measure:ci-run`'s own
+  qualification is unchanged. A run may be left out as
+  `does-not-qualify` only when it does not qualify for the baseline;
+- a run in the set outside the window. The window opens at the opening
+  run's attempt time, and nothing in the set may start before it. Every
+  run in the set must contain the opening marker, and must have started
+  before the first improvement merged;
+- a `cut_off` other than the latest attempt time in the set, printing
+  the one to record;
+- a change of runners: each job instance's labels, resolved from its
+  `runs-on` (a literal, `${{ matrix.os }}`, or
+  `${{ matrix.os == '<a>' && '<b>' || matrix.os }}`), must be the same
+  in every set run's workflow as in the baseline `main` run's workflow,
+  and every job that ran must have run on them. A `runs-on` that
+  resolves to no labels stops the inventory.
+
+It also checks the saved evidence. Before any record is built, every copy
+and saved file must have exactly one succeeded read naming it in the read
+log, and `api_reads` must hold every line of the read log, unchanged. The
+one exception is a `copy-manifest` read, which counts a copy whose fetch
+the log does not hold: at most one for each such copy, counting its saved
+responses plus 2. No hour, of any 60 minutes, may hold more than 1,000
+requests among `api_reads`. Each listing slice must hold every run its
+`total_count` says, and at most 1,000, and `listing.taken_at` must be the
+latest end among the reads of the slices `listing.files` names. The
+`first_improvement_merge`, and the standing of each marker named for an
+improvement, must agree with the improvement merges the saved pull
+requests show, each read at or after the cut-off. Once the records are
+built, it refuses:
+
+- a listing slice of a repository other than the recorded `repository`,
+  a listing slice whose runs lie outside its scope or dates, a scope
+  whose slices leave a required day uncovered (`main.yml` from 30 days
+  before the window to the cut-off, every workflow to the set's last job
+  completion, `runtime-pin-guard.yml` from 2 days before the window to
+  the baseline `main` run), and a slice read before the set's last job
+  completed;
+- every listed attempt of `main.yml` the window requires but has no copy,
+  and every such attempt copied but in no list;
+- an earlier push run on `main` that already contains the opening marker;
+- a scheduled run other than the latest `runtime-pin-guard.yml` run
+  created before the baseline `main` run, and a `superseded-scheduled-run`
+  that no `runtime-pin-guard.yml` slice lists;
+- a pull-request run in the set, or one left out as
+  `pull-request-names-an-improvement` or `unverifiable-pull-request-head`,
+  whose pull request is not its own: its listed number, when the listing
+  gives one, and the head branch of the saved pull request must be the
+  run's;
+- a pull-request run in the set whose head commit its saved pull request's
+  commits no longer hold, since whether that commit names an improvement
+  cannot be checked; it is left out as `unverifiable-pull-request-head`,
+  which is refused when the commits do hold the head;
+- a pull-request run in the set whose saved pull request's title, body,
+  head branch or any commit message names an improvement other than [1]
+  and [2], as `PP-NNNN` or `[n]`;
+- a contending run listed between the window's start and the set's last
+  job completion, on a `ci-experiment/` branch or of a
+  `contending_workflows` workflow, with an attempt whose jobs page is not
+  saved, or saved but not in `contending_runs`;
+- a run left out for a window rule its evidence does not confirm.
+
+The index lists the listing slices, the improvement patterns each
+pull-request run was checked for, the busiest hour, and each saved
+evidence file's digest.
 
 The regeneration fixture under
 `tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
@@ -1287,8 +1452,10 @@ mise run measure:baseline-inventory -- \
 
 `format-digests.toml` pins each released format by a digest that depends
 on the format alone, never on the fixture's data. The inventory's digest is
-the SHA-256 of `BaselineInventory.model_json_schema()`, serialised with
-sorted keys. The index's digest is the SHA-256 of the index
+the SHA-256 of the schemas of its two stored documents,
+`InventoryDocument` and `LeafTestsDocument`, and of the test files' layout,
+the paths a probe inventory gives a few fixed leaves, serialised together
+with sorted keys. The index's digest is the SHA-256 of the index
 `index_format_probe.py` renders from the synthetic runs of the assembly
 tests. A refresh of the fixture's copies or choices therefore changes
 neither. When a digest test fails, the format changed: bump
@@ -1327,7 +1494,9 @@ fetching what its copy under `.accelerator-measure/ci/` lacks unless
 `--offline`, or from a preserved copies root with `--copies`, which is never
 written to. The inventory (default
 `meta/measurements/PP-1014-baseline-inventory.json`) is read only through
-the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`.
+the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`,
+with the test files beside it. An inventory given with `--inventory` keeps
+its file name, and its `<stem>/tests/` directory sits beside it.
 The experiment ledger (default
 `meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
 under its `## Gate changes` section. The checkout's history (default the

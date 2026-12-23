@@ -5,7 +5,7 @@ title: "Check Coverage Against the Baseline Inventory Implementation Plan"
 date: "2026-12-21T11:59:22+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1049"
 parent: "work-item:PP-1049"
 derived_from: ["codebase-research:2026-12-21-PP-1049-coverage-check-against-the-baseline-inventory"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1027", "work-item:PP-1020", "wor
 tags: ["build-system", "ci", "measurement", "confidence", "baseline-inventory", "coverage"]
 revision: "9827e6a3fc87854cc56d815a6a5fbfe8370f30ab"
 repository: "accelerator"
-last_updated: "2026-12-21T11:59:22+00:00"
+last_updated: "2026-12-23T00:07:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1872,16 +1872,19 @@ run = "invoke measure.check-coverage"
       backing repository's `.git`, and a read-only
       `jj --ignore-working-copy log -r 'present(…)'` answers. Both clones
       were deleted.)
-- [ ] Once PP-1027 has committed the real inventory, and within about
+- [x] Once PP-1027 has committed the real inventory, and within about
       90 days of its earliest baseline run (or from PP-1029's preserved
       copies with `--copies`), run
       `mise run measure:check-coverage -- --run <baseline main> --run <each other lane source run> --run <each check source run> --run <the runtime-pin-guard.yml run>`
       with no path arguments: no missing reference, no missing check,
       no fallen lane, each not-run check listed as not run at the
       baseline, exit 0. This is the work item's first acceptance
-      criterion, and waits on PP-1027 recording the real inventory. It
-      is shown today only against the synthetic baseline set, by
-      `TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`.
+      criterion. (Run on 2026-12-23 against PP-1027's committed
+      inventory, format 2, offline from the operator's sealed copies:
+      `--run 50716900970/1 --run 51046993132/7 --run 50624496037/1`,
+      every source run the inventory names, reported `Coverage: holds`,
+      the `release:` checks as not run at the baseline,
+      `API requests: 0`, and exited 0.)
 
 ---
 

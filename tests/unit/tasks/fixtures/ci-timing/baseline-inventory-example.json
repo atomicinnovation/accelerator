@@ -1,5 +1,5 @@
 {
-  "format_version": 1,
+  "format_version": 2,
   "baseline_commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b",
   "baseline_main_run": "48501144593/2",
   "runs": [
@@ -24,134 +24,21 @@
     "event": "schedule",
     "commit": "3f2a9c41d07e5b8a6c1d2e3f4a5b6c7d8e9f0a1b"
   },
-  "tests": [
+  "test_files": [
     {
       "leaf": "test:e2e:visualiser:docker",
-      "test": {
-        "pass_label": null,
-        "name": "library.spec.ts › lists the documents"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:e2e:visualiser:docker",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "library.spec.ts › lists the documents"
-            }
-          },
-          "run": "48612077190/1"
-        }
-      ]
+      "file": "baseline-inventory-example/tests/test%3Ae2e%3Avisualiser%3Adocker.json",
+      "digest": "sha256:e71132dbaddf0850cd8d0eb47e382ebde0213295526255db9c6cf31e19429d7f"
     },
     {
       "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "tests/x.py::test_a[b c]"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "tests/x.py::test_a[b c]"
-            }
-          },
-          "run": "48501144593/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "tests/x.py::test_a[b c]"
-            }
-          },
-          "run": "48501144593/2"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "tests/x.py::test_b"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "tests/x.py::test_b"
-            }
-          },
-          "run": "48501144593/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "tests/x.py::test_b"
-            }
-          },
-          "run": "48501144593/2"
-        }
-      ]
+      "file": "baseline-inventory-example/tests/test%3Aunit%3Atasks.json",
+      "digest": "sha256:7bc039ab093aaf73ad1da2c3fbab0b77288d7c1d5e5721cfeb5787d50d2fe95f"
     },
     {
       "leaf": "test:unit:visualiser",
-      "test": {
-        "pass_label": "embed-dist",
-        "name": "src/a.rs tests::b"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:visualiser",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": "embed-dist",
-              "name": "src/a.rs tests::b"
-            }
-          },
-          "run": "48501144593/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:visualiser",
-            "os": "macos",
-            "test": {
-              "pass_label": "embed-dist",
-              "name": "src/a.rs tests::b"
-            }
-          },
-          "run": "48501144593/2"
-        }
-      ]
+      "file": "baseline-inventory-example/tests/test%3Aunit%3Avisualiser.json",
+      "digest": "sha256:b1cb151a7233611e119249a7043b55bbb2b93a695ea649216914efa52aa9b724"
     }
   ],
   "lanes": [

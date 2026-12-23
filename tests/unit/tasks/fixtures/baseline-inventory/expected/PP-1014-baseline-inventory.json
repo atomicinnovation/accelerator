@@ -1,20 +1,20 @@
 {
-  "format_version": 1,
+  "format_version": 2,
   "baseline_commit": "1111111111111111111111111111111111111111",
-  "baseline_main_run": "101/2",
+  "baseline_main_run": "103/2",
   "runs": [
+    {
+      "run": "101/1",
+      "event": "push",
+      "commit": "3333333333333333333333333333333333333333"
+    },
     {
       "run": "102/1",
       "event": "pull_request",
       "commit": "2222222222222222222222222222222222222222"
     },
     {
-      "run": "103/1",
-      "event": "push",
-      "commit": "3333333333333333333333333333333333333333"
-    },
-    {
-      "run": "101/2",
+      "run": "103/2",
       "event": "push",
       "commit": "1111111111111111111111111111111111111111"
     },
@@ -34,353 +34,31 @@
     "event": "schedule",
     "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   },
-  "tests": [
+  "test_files": [
     {
       "leaf": "test:e2e:visualiser:docker",
-      "test": {
-        "pass_label": null,
-        "name": "[chromium] › e2e/lane.spec.js › a lane › a failing test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:e2e:visualiser:docker",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "[chromium] › e2e/lane.spec.js › a lane › a failing test"
-            }
-          },
-          "run": "103/1"
-        }
-      ]
-    },
-    {
-      "leaf": "test:e2e:visualiser:docker",
-      "test": {
-        "pass_label": null,
-        "name": "[chromium] › e2e/lane.spec.js › a lane › a flaky test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:e2e:visualiser:docker",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "[chromium] › e2e/lane.spec.js › a lane › a flaky test"
-            }
-          },
-          "run": "103/1"
-        }
-      ]
-    },
-    {
-      "leaf": "test:e2e:visualiser:docker",
-      "test": {
-        "pass_label": null,
-        "name": "[chromium] › e2e/lane.spec.js › a lane › a passing test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:e2e:visualiser:docker",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "[chromium] › e2e/lane.spec.js › a lane › a passing test"
-            }
-          },
-          "run": "103/1"
-        }
-      ]
+      "file": "PP-1014-baseline-inventory/tests/test%3Ae2e%3Avisualiser%3Adocker.json",
+      "digest": "sha256:f4cf71e336fd1696bf3213953f9ea411c311a9ae19323a695b7d5280bdab3d7e"
     },
     {
       "leaf": "test:integration:measure",
-      "test": {
-        "pass_label": null,
-        "name": "test:integration:measure"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:integration:measure",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "test:integration:measure"
-            }
-          },
-          "run": "101/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:integration:measure",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "test:integration:measure"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Ameasure.json",
+      "digest": "sha256:7e97011e010e12646cff2b61f1a7d3af02ceb149a42f7bcd2989a8d708ebd23e"
     },
     {
       "leaf": "test:unit:cli",
-      "test": {
-        "pass_label": null,
-        "name": "lanes tests::a_failing_test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:cli",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "lanes tests::a_failing_test"
-            }
-          },
-          "run": "106/1"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:cli",
-      "test": {
-        "pass_label": null,
-        "name": "lanes tests::a_flaky_test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:cli",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "lanes tests::a_flaky_test"
-            }
-          },
-          "run": "106/1"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:cli",
-      "test": {
-        "pass_label": null,
-        "name": "lanes tests::a_passing_test"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:cli",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "lanes tests::a_passing_test"
-            }
-          },
-          "run": "106/1"
-        }
-      ]
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Acli.json",
+      "digest": "sha256:1a190b81b68416a22684eba7ea9b15161306a83fc340baa19f8b1741925db97d"
     },
     {
       "leaf": "test:unit:frontend",
-      "test": {
-        "pass_label": null,
-        "name": "src/lane.test.ts > a lane > fails"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:frontend",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "src/lane.test.ts > a lane > fails"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:frontend",
-      "test": {
-        "pass_label": null,
-        "name": "src/lane.test.ts > a lane > passes"
-      },
-      "oses": [
-        "ubuntu"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:frontend",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "src/lane.test.ts > a lane > passes"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json",
+      "digest": "sha256:389c06374d9c451e3ac045a3d855b135602c64fcdee97e9ae87f05a8bb831257"
     },
     {
       "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "test_lane.py::test_a_failing_test"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_failing_test"
-            }
-          },
-          "run": "101/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_failing_test"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "test_lane.py::test_a_macos_only_test"
-      },
-      "oses": [
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_macos_only_test"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "test_lane.py::test_a_passing_test[1]"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_passing_test[1]"
-            }
-          },
-          "run": "101/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_passing_test[1]"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
-    },
-    {
-      "leaf": "test:unit:tasks",
-      "test": {
-        "pass_label": null,
-        "name": "test_lane.py::test_a_passing_test[2]"
-      },
-      "oses": [
-        "ubuntu",
-        "macos"
-      ],
-      "references": [
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "ubuntu",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_passing_test[2]"
-            }
-          },
-          "run": "101/2"
-        },
-        {
-          "reference": {
-            "leaf": "test:unit:tasks",
-            "os": "macos",
-            "test": {
-              "pass_label": null,
-              "name": "test_lane.py::test_a_passing_test[2]"
-            }
-          },
-          "run": "101/2"
-        }
-      ]
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Atasks.json",
+      "digest": "sha256:b163848ad92d80cdad66462e12859c80f01acb4cf3e3868821bf0ecbae2caf3d"
     }
   ],
   "lanes": [
@@ -390,7 +68,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 3,
-      "source": "103/1"
+      "source": "101/1"
     },
     {
       "lane": {
@@ -398,7 +76,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 1,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -406,7 +84,7 @@
         "os": "macos"
       },
       "baseline_count": 1,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -422,7 +100,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 2,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -430,7 +108,7 @@
         "os": "ubuntu"
       },
       "baseline_count": 3,
-      "source": "101/2"
+      "source": "103/2"
     },
     {
       "lane": {
@@ -438,7 +116,7 @@
         "os": "macos"
       },
       "baseline_count": 4,
-      "source": "101/2"
+      "source": "103/2"
     }
   ],
   "pipelines": [
@@ -485,7 +163,7 @@
     },
     {
       "pipeline": "push to main",
-      "check_source": "101/2",
+      "check_source": "103/2",
       "lanes": [
         {
           "lane": {
@@ -493,7 +171,7 @@
             "os": "ubuntu"
           },
           "ran_only_in": [
-            "103/1"
+            "101/1"
           ]
         },
         {
@@ -509,8 +187,8 @@
             "os": "macos"
           },
           "ran_only_in": [
-            "103/1",
-            "101/2"
+            "101/1",
+            "103/2"
           ]
         },
         {

@@ -9,12 +9,12 @@ status: "complete"
 target: "work-item:PP-1027"
 work_item_id: "PP-1027"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 9
+review_pass: 10
 tags: []
-last_updated: "2026-12-21T10:06:07+00:00"
+last_updated: "2026-12-21T10:14:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -604,3 +604,65 @@ scope split, is a design decision returned to the coordinator. Across
 nine passes each round of fixes has drawn new major findings, mostly
 on wording added to answer the round before, so the review is stopped
 here with the item left at `draft`.
+
+## Re-Review (Pass 10) — 2026-12-21
+
+**Verdict:** COMMENT
+
+All five lenses, run fresh on the item as split: the model and generator
+now belong to PP-1051, and this item only records the baseline with its
+task.
+
+### Previously Identified Issues
+
+- 🟡 **Scope**: module and generator bundled with the recording —
+  Resolved (split into PP-1051)
+- 🟡 Pass 9 testability, clarity and dependency majors — Resolved, or
+  moved with the generator to PP-1051
+
+### New Issues Introduced
+
+- 🟡 **Testability**: the overlap record had no defined set of runs to
+  check against, so "none did" could not be checked (fixed: those runs
+  are every run on a `ci-experiment/` branch and of a workflow PP-1043,
+  PP-1015's harness or PP-1034 added, as the listing showed them, listed
+  in the index with their spans)
+- 🔵 **Scope**: the 5-CPU section criterion re-checked generator output
+  that PP-1051 owns (fixed: criterion removed; the third criterion still
+  requires those runs to be listed as left out)
+- 🔵 **Completeness / Testability**: the need for a baseline `main` run
+  with a successful `check-measure-harness` job had no criterion (fixed:
+  added to the fourth criterion)
+
+Open minors, left as they are:
+
+- 🔵 **Clarity / Completeness / Dependency**: PP-1050 is a blocker that
+  appears only in the prose; it can go into `blocked_by` once the item
+  exists. No owner is named for raising it.
+- 🔵 **Dependency**: PP-1049's own `blocked_by` still names PP-1027 and
+  not PP-1051, which contradicts "its build waits only on PP-1051"; this
+  needs fixing in PP-1049.
+- 🔵 **Dependency**: PP-1029's baseline part has no tracked edge if
+  PP-1029 closes first.
+- 🔵 **Clarity**: the set and the cut-off are defined in terms of each
+  other; "run" is used where "attempt" is meant (5-CPU rule, overlap
+  spans, scheduled run); epic terms ("decision rule", "arm", bracketed
+  numbers) are used before they are defined.
+- 🔵 **Clarity / Testability**: the first and the regeneration criteria
+  are dense, and the first bundles about ten checks; the runner-label
+  requirement and its criterion compare at different points (cut-off
+  against baseline commit, and jobs no run executed).
+- 🔵 **Testability**: the listing that completeness is judged against is
+  recorded by time only, not by content; "with its published prerelease"
+  names no evidence beyond qualification.
+- 🔵 **Scope / Completeness**: no time-box on the wait for qualifying
+  runs, which 21 items depend on; the Assumptions section is thin; the
+  other-item updates are tied to an item that finishes late; the audit
+  records (API reads, overlaps) add to the operator's work.
+
+### Assessment
+
+One major finding, fixed. With no critical finding and fewer majors than
+the threshold, the verdict is COMMENT. The item converged once the
+generator moved out, and is set to `ready`, with the minors above left
+open.
