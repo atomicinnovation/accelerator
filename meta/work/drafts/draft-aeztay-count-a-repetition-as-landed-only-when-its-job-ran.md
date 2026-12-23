@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
-last_updated: "2026-12-23T00:38:43+00:00"
+last_updated: "2026-12-23T01:26:10+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -173,13 +173,21 @@ A repetition's standing follows its own repetition job, not the gate:
   number, as for a rejected attempt today.
 - An attempt can land some of its repetitions and not others; the arm's
   counts are summed per repetition, not per attempt.
+- When the plan runs on several OSes, a repetition number has one job per
+  OS. Repetition *n* is landed and settled only when every OS's job for
+  *n* concluded `success`; it is pending (landed, not settled) while any of
+  them is queued or in progress or not yet listed in an in-flight run; a
+  `failure` or `timed_out` on any OS refuses the push (see Failed
+  repetitions); otherwise it is not landed and owed again, with the reason
+  of the first OS, in the plan's order, whose job did not succeed.
 - A repetition is judged by its job's conclusion alone, never by
   whether a runner name is present.
-- `ci-experiment:runs` shows, for each attempt whose gate passed, how
-  many of its repetitions landed and lists each that did not with its
-  reason: `cancelled`, `failed` (for `failure` or `timed_out`),
-  `skipped`, or `missing` (absent from a completed run). The arm totals
-  are landed repetitions, as defined above.
+- `ci-experiment:runs` keeps its current line for an attempt whose
+  repetitions all landed. Only when a repetition of an attempt did not land
+  does that attempt's line add how many of its repetitions landed and list
+  each that did not with its reason: `cancelled`, `failed` (for `failure`
+  or `timed_out`), `skipped`, or `missing` (absent from a completed run).
+  The arm totals are landed repetitions, as defined above.
 - `ci-experiment:push`, after waiting on a run, reports the run's gate
   outcome and its landed repetitions separately: the progress line
   states whether the gate passed, gives each arm's landed count by the
@@ -325,6 +333,19 @@ being topped up:
       `push` tests over a real `JjExperimentRepository` with an `@git`
       bookmark) passes unchanged, so an attempt named by several remote
       bookmarks is still counted once.
+- [ ] Given a plan on `macos-latest` and `ubuntu-latest`, then repetition
+      *n* is landed and settled only when both its jobs concluded
+      `success`; it is landed but not settled while either is queued or in
+      progress; it is not landed, with the reason `cancelled`, when one was
+      cancelled and the other succeeded; and a `failure` on either refuses
+      `ci-experiment:push`.
+- [ ] Repetition jobs of an in-flight run are read when an arm's history is
+      built, never while the push polls a run every 30 seconds:
+      `test_polling_counts_every_request_until_the_hours_limit` passes
+      unchanged, and a test pins the request cost of `ci-experiment:runs`
+      (one per attempt, one more for the jobs of each run in flight or not
+      succeeded, one more for each rejected attempt's gate reasons), which
+      the `runs` docstring and the README's API-request paragraph state.
 - [ ] `tasks/README.md` states the new definition of a landed repetition
       where it describes `--repetitions` and `ci-experiment:runs`.
 - [ ] A manual check against the live experiment `e1-release-guard-macos`:
@@ -341,7 +362,12 @@ being topped up:
 ## Open Questions
 
 None. Whether a failed repetition should stop the push was decided on
-2026-12-23: it refuses (see Failed repetitions).
+2026-12-23: it refuses (see Failed repetitions). Three questions raised by
+the codebase research were settled on 2026-12-23: `ci-experiment:runs`
+adds per-repetition detail only when a repetition did not land; on a
+multi-OS plan a repetition lands only when every OS's job succeeded; and
+in-flight runs' jobs are read only when a history is built, never when
+polling.
 
 ## Dependencies
 
@@ -365,7 +391,8 @@ None. Whether a failed repetition should stop the push was decided on
 - A repetition job's conclusion is the only signal of whether it
   produced a timing sample; the harness need not read the job's logs or
   timings to decide it landed.
-- Each repetition is one job named `<slug> / <arm> / <os> / rep <n>`, as
+- Each repetition has one job per OS of the plan, named
+  `<slug> / <arm> / <os> / rep <n>`, as
   `name_by_repetition` in `tasks/ci_experiment/generator.py` writes it,
   so a job can be matched to its repetition by name. When the gate
   fails, GitHub lists the repetition matrix as a single `skipped` job
@@ -384,6 +411,11 @@ None. Whether a failed repetition should stop the push was decided on
   jobs, so reading them adds no request for a run that is not `success`.
   A run whose conclusion is `success` has every job succeeded and can
   still be classified without the listing.
+- The pending criteria need the jobs of an in-flight run, which today
+  cost nothing extra. They are read only when an arm's history is built
+  (`RunTracker.run_for`), costing one more request per in-flight attempt,
+  and never on the 30-second poll (`run_status`) or while waiting for a
+  freshly pushed run to be listed (decided on 2026-12-23).
 - The attempt's standing could carry the repetitions that landed rather
   than a single state, so that `ArmHistory` sums per repetition; `_settle`
   in `push.py` should derive its counts from the same place instead of
