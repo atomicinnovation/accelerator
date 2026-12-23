@@ -1318,8 +1318,9 @@ later ones are listed as ignored, and those that did not run or that the
 stratum leaves out are listed apart. A considered repetition with no probe
 reading or no `test:integration:release-guard` `Finished in` figure is
 unusable: it is listed with every reason, and still holds its place among
-the 40. A usable repetition is warm when its rust-cache reading is reported
-and every restore fully matched; any other is cold. Only warm repetitions
+the 40. A usable repetition is warm when its rust-cache reading is reported,
+holds a restore, and every restore fully matched; any other is cold, and
+the report says which of the three it lacks. Only warm repetitions
 are grouped. Sorted by their release-guard figures, they split into speed
 groups wherever the next figure is more than 10% above the one before. A
 part's guard band is the widest spread (highest less lowest) of its
@@ -1345,7 +1346,8 @@ The result is one of five:
   count toward the target (repetitions landed or pending) plus half the
   warm still needed, rounded up. Under `--offline` the counts are unknown,
   so it prints no command and says to calibrate online for it.
-- **too cold**: 20 warm can no longer be reached within the first 40.
+- **too cold**: 20 warm can no longer be reached within the first 40; the
+  report says to push a new A/A slug once the arms' rust caches are warm.
 
 Every result exits 0. Without `--write` the task writes nothing, and its
 last line says what `--write` would write. With `--write`, holds, and one

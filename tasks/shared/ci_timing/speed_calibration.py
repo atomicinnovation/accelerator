@@ -62,6 +62,13 @@ type UnusableReason = (
 )
 
 
+@unique
+class Coldness(StrEnum):
+    RUST_CACHE_NOT_REPORTED = "rust-cache not reported"
+    NO_RESTORE = "no rust-cache restore read"
+    RESTORE_NOT_FULLY_MATCHED = "a rust-cache restore did not fully match"
+
+
 @dataclass(frozen=True, slots=True)
 class PartReading:
     part: ProbePart
@@ -80,11 +87,15 @@ class UsableRepetition:
     job: str
     repetition: int
     arm: Arm
-    warm: bool
+    cold_because: Coldness | None
     grouping_seconds: Fraction
     runner_labels: tuple[str, ...]
     speed: tuple[PartReading, ...]
     probe_step_seconds: Fraction
+
+    @property
+    def warm(self) -> bool:
+        return self.cold_because is None
 
     def reading(self, part: ProbePart) -> PartReading:
         return next(each for each in self.speed if each.part is part)
@@ -126,10 +137,14 @@ class CalibrationRepetitions:
     left_out: tuple[LeftOutRepetition, ...]
 
 
-def _is_warm(cache: Reading[RustCache]) -> bool:
-    return isinstance(cache, Reported) and all(
-        restore.full_match for restore in cache.value.restores
-    )
+def _coldness(cache: Reading[RustCache]) -> Coldness | None:
+    if not isinstance(cache, Reported):
+        return Coldness.RUST_CACHE_NOT_REPORTED
+    if not cache.value.restores:
+        return Coldness.NO_RESTORE
+    if not all(restore.full_match for restore in cache.value.restores):
+        return Coldness.RESTORE_NOT_FULLY_MATCHED
+    return None
 
 
 def _grouping_seconds(job: JobRecord) -> Fraction | None:
@@ -177,7 +192,7 @@ def _considered(
             job=job.name,
             repetition=repetition,
             arm=arm,
-            warm=_is_warm(job.rust_cache),
+            cold_because=_coldness(job.rust_cache),
             grouping_seconds=grouping,
             runner_labels=job.runner_labels,
             speed=_readings(job.runner_speed.value),

@@ -13,9 +13,12 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
     ProbeDidNotMeasure,
+    Reported,
+    RustCache,
 )
 from tasks.shared.ci_timing.speed_calibration import (
     NO_GROUPING_FIGURE,
+    Coldness,
     Fails,
     Holds,
     Interleaved,
@@ -270,6 +273,31 @@ class TestCalibrationRepetitions:
         [usable] = _usable([repetition_job(1, warm=warm)])
 
         assert usable.warm is expected
+
+    @pytest.mark.parametrize(
+        ("warm", "cold_because"),
+        [
+            (True, None),
+            (False, Coldness.RESTORE_NOT_FULLY_MATCHED),
+            (None, Coldness.RUST_CACHE_NOT_REPORTED),
+        ],
+    )
+    def test_a_cold_repetition_says_why_it_is_cold(self, warm, cold_because):
+        [usable] = _usable([repetition_job(1, warm=warm)])
+
+        assert usable.cold_because is cold_because
+
+    def test_a_cache_reading_with_no_restore_is_cold(self):
+        job = repetition_job(1).model_copy(
+            update={
+                "rust_cache": Reported(value=RustCache(restores=(), saved=True))
+            }
+        )
+
+        [usable] = _usable([job])
+
+        assert usable.cold_because is Coldness.NO_RESTORE
+        assert not usable.warm
 
 
 class TestAStratumWithNoRepetitionToConsider:

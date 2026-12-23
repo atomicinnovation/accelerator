@@ -106,7 +106,11 @@ def _usable(repetition: UsableRepetition, group: str | None) -> str:
         f"{_seconds(reading.lowest)}, highest {_seconds(reading.highest)})"
         for reading in repetition.speed
     )
-    warmth = "warm" if repetition.warm else "cold"
+    warmth = (
+        "warm"
+        if repetition.cold_because is None
+        else f"cold ({repetition.cold_because})"
+    )
     placed = f"; {group}" if group else ""
     return (
         f"{_place(repetition)}: {parts}; probe step "
@@ -256,6 +260,10 @@ def _outcome(result: CalibrationResult, experiment: str) -> Iterator[str]:
                 f"{len(selection.considered)} considered: "
                 f"{MINIMUM_WARM_REPETITIONS} warm can no longer be reached "
                 f"within {MAXIMUM_CALIBRATION_REPETITIONS}"
+            )
+            yield (
+                "  this slug cannot calibrate: push a new A/A slug once the "
+                "arms' rust caches are warm"
             )
 
 

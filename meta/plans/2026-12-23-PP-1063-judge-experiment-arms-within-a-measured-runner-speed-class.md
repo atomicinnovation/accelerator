@@ -2980,3 +2980,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/ci_experiment/live_harness.py` — `def live_harness() -> LiveHarness:`
   - `tasks/ci_experiment/calibration_runs.py` — `def local_attempt_history() -> LocalAttemptHistory:`
 - **Pinned by**: `tests/unit/tasks/test_calibrate_speed_task.py::test_offline_no_networked_port_is_built`
+
+### D36: A cold repetition names why it is cold, and a cache reading with no restore is cold
+
+- **Decided in**: the response to the first review of PR #332
+- **Status**: active; amends D19
+- **Alternatives**:
+  - keep a bare `warm` flag, and count a reported cache with no restore as
+    warm because every one of no restores fully matched
+- **Why**: a too-cold or too-few-warm-yet result sent the operator to each
+  run's record to learn why repetitions were cold. A usable repetition now
+  holds `cold_because`: rust-cache not reported, no restore read, or a
+  restore that did not fully match. A reading with saves but no parsed
+  restore shows nothing was restored, so it is cold rather than warm by an
+  empty `all()`.
+- **Cost**: none; `warm` remains a property for every reader of it.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def _coldness(cache: Reading[RustCache]) -> Coldness | None:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_a_cache_reading_with_no_restore_is_cold`
