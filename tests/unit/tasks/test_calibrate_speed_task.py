@@ -301,6 +301,39 @@ def test_with_write_a_result_without_an_entry_writes_nothing(
     assert last == f"--write: nothing written, because the result is {result}"
 
 
+def _one_macos_group():
+    return _paired([(900.0, 1.0)] * 10, os=OperatingSystem.MACOS, cpus=3)
+
+
+def test_on_macos_one_group_observed_would_write_nothing_saying_why(
+    calibration, capsys
+):
+    made = calibration("one-group-observed").holding(_one_macos_group())
+
+    made.calibrate(os="macos", cpus="3")
+
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last == (
+        "--write would write nothing, because one group observed is not "
+        "recorded for a macos stratum"
+    )
+
+
+def test_with_write_on_macos_one_group_observed_says_why_nothing_was_written(
+    calibration, capsys
+):
+    made = calibration("one-group-observed").holding(_one_macos_group())
+
+    made.calibrate(os="macos", cpus="3", write=True)
+
+    assert not made.path.exists()
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last == (
+        "--write: nothing written, because one group observed is not "
+        "recorded for a macos stratum"
+    )
+
+
 def test_with_write_over_an_entry_names_what_it_replaced(calibration, capsys):
     made = calibration("holds")
     made.calibrate(write=True)

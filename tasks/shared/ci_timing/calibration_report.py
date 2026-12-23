@@ -286,13 +286,24 @@ def _entry_text(entry: CalibrationEntry) -> str:
     return f"{entry.outcome} ({', '.join(entry.class_names)})"
 
 
+def _why_no_entry(result: CalibrationResult, stratum: Stratum) -> str:
+    if isinstance(result, OneGroupObserved):
+        return (
+            f"{result_name(result)} is not recorded for a {stratum.os} stratum"
+        )
+    return f"the result is {result_name(result)}"
+
+
 def would_write_line(
-    entry: CalibrationEntry | None, result: CalibrationResult, path: Path
+    entry: CalibrationEntry | None,
+    result: CalibrationResult,
+    stratum: Stratum,
+    path: Path,
 ) -> str:
     if entry is None:
         return (
-            f"--write would write nothing, because the result is "
-            f"{result_name(result)}"
+            f"--write would write nothing, because "
+            f"{_why_no_entry(result, stratum)}"
         )
     return (
         f"--write would write the {entry.stratum} entry, "
@@ -315,7 +326,5 @@ def written_line(
     )
 
 
-def nothing_written_line(result: CalibrationResult) -> str:
-    return (
-        f"--write: nothing written, because the result is {result_name(result)}"
-    )
+def nothing_written_line(result: CalibrationResult, stratum: Stratum) -> str:
+    return f"--write: nothing written, because {_why_no_entry(result, stratum)}"

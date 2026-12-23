@@ -4330,9 +4330,9 @@ def calibrate_speed(
         entry = entry_of(result, stratum, experiment)
         path = RUNNER_SPEED_CALIBRATION_FILE
         if not write:
-            print(would_write_line(entry, result, path))
+            print(would_write_line(entry, result, stratum, path))
         elif entry is None:
-            print(nothing_written_line(result))
+            print(nothing_written_line(result, stratum))
         else:
             replaced = write_calibration_entry(path, entry)
             print(written_line(entry, path, replaced))
