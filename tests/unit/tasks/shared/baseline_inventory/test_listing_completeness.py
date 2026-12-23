@@ -68,11 +68,12 @@ def _slice(
     runs=(),
     *,
     read_end: datetime = FRESH,
+    repository: str = REPOSITORY,
     **listing,
 ) -> SavedListing:
     path = saved_listing(root, name, list(runs), **listing)
     pages = read_listing(path)
-    request = ListingRequest(name, REPOSITORY, scope, DateRange(first, last))
+    request = ListingRequest(name, repository, scope, DateRange(first, last))
     return SavedListing(
         name=name,
         path=path,
@@ -348,6 +349,27 @@ class TestUncoveredListingRanges:
 
         assert "run 8" in str(refused.value)
 
+
+    def test_a_slice_of_another_repository_is_refused_naming_both(
+        self, tmp_path
+    ):
+        listings = _whole_listing(tmp_path)
+        listings["main-runs-1"] = _slice(
+            tmp_path,
+            "main-runs-1",
+            MAIN_RUNS,
+            date(2026, 11, 18),
+            date(2026, 12, 20),
+            repository="a-fork/accelerator",
+        )
+
+        with pytest.raises(UncoveredListingRangeError) as refused:
+            _covered(listings)
+
+        message = str(refused.value)
+        assert str(listings["main-runs-1"].path) in message
+        assert "a-fork/accelerator" in message
+        assert REPOSITORY in message
 
     def test_a_slice_no_read_names_is_refused_when_checked_alone(
         self, tmp_path

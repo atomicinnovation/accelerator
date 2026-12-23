@@ -1377,7 +1377,8 @@ improvement, must agree with the improvement merges the saved pull
 requests show, each read at or after the cut-off. Once the records are
 built, it refuses:
 
-- a listing slice whose runs lie outside its scope or dates, a scope
+- a listing slice of a repository other than the recorded `repository`,
+  a listing slice whose runs lie outside its scope or dates, a scope
   whose slices leave a required day uncovered (`main.yml` from 30 days
   before the window to the cut-off, every workflow to the set's last job
   completion, `runtime-pin-guard.yml` from 2 days before the window to

@@ -80,8 +80,20 @@ def _request_of(listing: SavedListing) -> ListingRequest:
     return ListingRequest.parse(listing.read.request)
 
 
-def _refuse_runs_outside_their_slice(listing: SavedListing) -> None:
-    request = _request_of(listing)
+def _refuse_slices_of_another_repository(
+    listing: SavedListing, request: ListingRequest, repository: str
+) -> None:
+    if request.repository != repository:
+        raise UncoveredListingRangeError(
+            f"the listing {listing.path} lists the runs of "
+            f"{request.repository}, not of {repository}, the recorded "
+            f"repository, so it covers none of its dates; {_SAVE_AGAIN}"
+        )
+
+
+def _refuse_runs_outside_their_slice(
+    listing: SavedListing, request: ListingRequest
+) -> None:
     for run in listing.runs:
         created = utc_day(run.created_at)
         if not request.created.holds(created):
@@ -105,8 +117,12 @@ def refuse_uncovered_listing_ranges(
 ) -> None:
     requests = []
     for listing in evidence.listings.values():
-        _refuse_runs_outside_their_slice(listing)
-        requests.append(_request_of(listing))
+        request = _request_of(listing)
+        _refuse_slices_of_another_repository(
+            listing, request, choices.repository
+        )
+        _refuse_runs_outside_their_slice(listing, request)
+        requests.append(request)
     for scope in REQUIRED_SCOPES:
         required = window.required_listing_dates(scope)
         if required is None:
