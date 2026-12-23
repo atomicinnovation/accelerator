@@ -299,6 +299,50 @@ def test_a_run_no_named_listing_holds_is_unattributed(tmp_path):
     assert "no listing" in str(refused.value)
 
 
+@pytest.mark.parametrize(
+    ("check", "choices", "run"),
+    [
+        (
+            refuse_unverifiable_pull_request_heads,
+            _choices(evidence=[]),
+            PULL_REQUEST_RUN,
+        ),
+        (
+            refuse_unverifiable_pull_request_heads,
+            _choices(
+                left_out_red_as="unverifiable-pull-request-head",
+                evidence=[
+                    {
+                        "run": PULL_REQUEST_RUN,
+                        "pull_request": 250,
+                        "evidence": "e",
+                    }
+                ],
+            ),
+            LEFT_OUT_RED,
+        ),
+        (
+            refuse_improvements_named_in_pull_requests,
+            _choices(evidence=[]),
+            PULL_REQUEST_RUN,
+        ),
+    ],
+    ids=[
+        "an unverifiable head of a set run",
+        "an unverifiable head of a run left out",
+        "an improvement named for a set run",
+    ],
+)
+def test_a_check_run_alone_refuses_a_run_with_no_pull_request_evidence(
+    tmp_path, check, choices, run
+):
+    with pytest.raises(UnattributedPullRequestRunError) as refused:
+        _check(check, tmp_path, choices)
+
+    assert f"run {run}" in str(refused.value)
+    assert "has no pull_request_evidence" in str(refused.value)
+
+
 class TestTheImprovementPatterns:
     def test_they_are_each_improvement_but_the_first_and_second(self):
         assert [pattern.text for pattern in improvement_patterns(CHILDREN)] == [

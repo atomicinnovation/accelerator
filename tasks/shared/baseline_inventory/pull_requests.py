@@ -104,6 +104,9 @@ def _evidence_of(
     return None
 
 
+_IN_THE_SET: Final = "a pull-request run in the_set"
+
+
 def _set_pull_request_runs(
     choices: RecordedChoices, copied_runs: CopiedRuns
 ) -> list[AttemptId]:
@@ -118,10 +121,22 @@ def _attributed_runs(
     choices: RecordedChoices, copied_runs: CopiedRuns
 ) -> Iterator[tuple[AttemptId, str]]:
     for run in _set_pull_request_runs(choices, copied_runs):
-        yield run, "a pull-request run in the_set"
+        yield run, _IN_THE_SET
     for left_out in choices.runs_left_out:
         if left_out.reason in _ATTRIBUTED_WHEN_LEFT_OUT:
             yield left_out.run, f"left out as {left_out.reason}"
+
+
+def _recorded_evidence_of(
+    choices: RecordedChoices, run: AttemptId, place: str
+) -> PullRequestEvidence:
+    recorded = _evidence_of(choices, run)
+    if recorded is None:
+        raise UnattributedPullRequestRunError(
+            f"run {run}, {place}, has no pull_request_evidence; record the "
+            f"pull request whose saved head branch is the run's"
+        )
+    return recorded
 
 
 def _refuse_unattributed(
@@ -130,12 +145,7 @@ def _refuse_unattributed(
     choices: RecordedChoices,
     evidence: SavedEvidence,
 ) -> None:
-    recorded = _evidence_of(choices, run)
-    if recorded is None:
-        raise UnattributedPullRequestRunError(
-            f"run {run}, {place}, has no pull_request_evidence; record the "
-            f"pull request whose saved head branch is the run's"
-        )
+    recorded = _recorded_evidence_of(choices, run, place)
     listed = evidence.listed_runs().get(run_and_attempt(run)[0])
     if listed is None:
         raise UnattributedPullRequestRunError(
@@ -175,12 +185,12 @@ def refuse_unattributed_pull_request_runs(
 
 
 def _saved_pull_request_of(
-    choices: RecordedChoices, evidence: SavedEvidence, run: AttemptId
+    choices: RecordedChoices,
+    evidence: SavedEvidence,
+    run: AttemptId,
+    place: str,
 ) -> PullRequest:
-    recorded = _evidence_of(choices, run)
-    if recorded is None:
-        message = f"run {run} has no pull_request_evidence"
-        raise ValueError(message)
+    recorded = _recorded_evidence_of(choices, run, place)
     return evidence.pull_requests[recorded.pull_request].pull_request
 
 
@@ -192,7 +202,7 @@ def refuse_unverifiable_pull_request_heads(
 ) -> None:
     for run in _set_pull_request_runs(choices, copied_runs):
         head = copied_runs.records[run].head_sha
-        saved = _saved_pull_request_of(choices, evidence, run)
+        saved = _saved_pull_request_of(choices, evidence, run, _IN_THE_SET)
         if not saved.holds_commit(head):
             raise UnverifiablePullRequestHeadError(
                 f"run {run} in the_set ran on head commit {head}, which the "
@@ -206,7 +216,9 @@ def refuse_unverifiable_pull_request_heads(
         if left_out.reason is not LeftOutReason.UNVERIFIABLE_PULL_REQUEST_HEAD:
             continue
         head = copied_runs.records[left_out.run].head_sha
-        saved = _saved_pull_request_of(choices, evidence, left_out.run)
+        saved = _saved_pull_request_of(
+            choices, evidence, left_out.run, f"left out as {left_out.reason}"
+        )
         if saved.holds_commit(head):
             raise UnconfirmedUnverifiableHeadError(
                 f"run {left_out.run} is left out as {left_out.reason}, but "
@@ -224,7 +236,7 @@ def refuse_improvements_named_in_pull_requests(
 ) -> None:
     patterns = improvement_patterns(choices.children_checked)
     for run in _set_pull_request_runs(choices, copied_runs):
-        saved = _saved_pull_request_of(choices, evidence, run)
+        saved = _saved_pull_request_of(choices, evidence, run, _IN_THE_SET)
         match = names_an_improvement(saved, patterns)
         if match is not None:
             raise ImprovementNamedInPullRequestError(

@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from tasks.shared.baseline_inventory.errors import (
     MisrecordedListingTimeError,
     StaleListingError,
     UncoveredListingRangeError,
+    UnloggedEvidenceError,
 )
 from tasks.shared.baseline_inventory.listing_completeness import (
     refuse_incomplete_listings,
@@ -345,6 +347,18 @@ class TestUncoveredListingRanges:
             _covered(listings)
 
         assert "run 8" in str(refused.value)
+
+
+    def test_a_slice_no_read_names_is_refused_when_checked_alone(
+        self, tmp_path
+    ):
+        listings = _whole_listing(tmp_path)
+        listings["main-runs-1"] = replace(listings["main-runs-1"], read=None)
+
+        with pytest.raises(UnloggedEvidenceError) as refused:
+            _covered(listings)
+
+        assert str(listings["main-runs-1"].path) in str(refused.value)
 
 
 class TestStaleListings:

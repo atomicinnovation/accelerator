@@ -10,6 +10,7 @@ from tasks.shared.baseline_inventory.errors import (
     MisrecordedListingTimeError,
     StaleListingError,
     UncoveredListingRangeError,
+    UnloggedEvidenceError,
 )
 from tasks.shared.baseline_inventory.saved_evidence import (
     EVERY_WORKFLOW,
@@ -71,8 +72,11 @@ def refuse_misrecorded_listing_time(
 
 def _request_of(listing: SavedListing) -> ListingRequest:
     if listing.read is None:
-        message = f"the listing {listing.path} has no read"
-        raise ValueError(message)
+        raise UnloggedEvidenceError(
+            f"the listing {listing.path} is named by no succeeded read, so "
+            f"its request cannot be known; every saved file is read once, "
+            f"through the operator script, which logs the read"
+        )
     return ListingRequest.parse(listing.read.request)
 
 
