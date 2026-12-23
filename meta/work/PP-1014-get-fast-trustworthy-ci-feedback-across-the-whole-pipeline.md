@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-21T10:09:46+00:00"
+last_updated: "2026-12-23T01:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -260,7 +260,8 @@ The user decided which candidate gate changes go ahead:
   that every job reports its CPU count, so records can be stratified; that
   change merges before the baseline inventory is recorded.
 - **Stratification.** Comparisons are made within one OS and runner-size
-  stratum. Per-task timings and compile counts, which are less noisy than
+  stratum and, within it, one runner speed class, set by a speed probe
+  every experiment repetition runs (PP-1063). Per-task timings and compile counts, which are less noisy than
   job wall time, are preferred where they show the effect.
 - **Experiment harness.** A branch-only workflow, triggered by pushes to
   `ci-experiment/**`, that runs only the jobs under test, with a
@@ -270,13 +271,16 @@ The user decided which candidate gate changes go ahead:
   secret-holding environment or references a release secret. A separate
   check pins that experiment workflows save caches only under their own
   key prefix.
-- **Decision rule.** A candidate is accepted when, with at least 5 runs per
-  arm in the same stratum, its median is below the baseline's minimum, no
-  lane's test count falls, and it causes no regression. A regression is
-  noise-aware, mirroring the acceptance rule: for a job, the candidate's
-  median above the baseline's maximum in the stratum; for a per-task
-  timing or a third-party crate compile count, a rise of more than 5% in
-  its median. Before merge, a regression rejects the candidate. After a
+- **Decision rule.** Each speed class in which both arms have at least 5
+  runs is judged on its own; a class with fewer in either arm is reported
+  as too thin and never pooled. A candidate is accepted when at least one
+  class is judged, in every judged class its median is below the
+  baseline's minimum in that class, no lane's test count falls, no task
+  fails in any of its runs, and it causes no regression in any judged
+  class. A regression is noise-aware, mirroring the acceptance rule: for
+  a job, the candidate's median above the baseline's maximum in the
+  class; for a per-task timing or a third-party crate compile count, a
+  rise of more than 5% in its median in the class. Before merge, a regression rejects the candidate. After a
   change merges, the next 8 qualifying runs are compared with its
   prediction and with the 8 qualifying runs before the merge; a regression
   against those earlier runs is recorded in the ledger as a post-merge
@@ -759,6 +763,11 @@ target.
     every reader of the layout
   - the Actions budget, which the user will raise when needed, now
     recorded as a risk rather than a blocker
+
+- Stratified the decision rule by runner speed class, as the user
+  decided on 23 December 2026 after E1's ubuntu comparison (PP-1043) was
+  decided by which arm drew more slow runners. PP-1063 owns the
+  amendment and the probe, record and comparison that carry it out.
 
 ## References
 
