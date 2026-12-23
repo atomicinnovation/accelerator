@@ -2,6 +2,7 @@ import dataclasses
 import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
+from typing import Self
 
 from tasks.shared.clock import Clock
 
@@ -63,6 +64,7 @@ from .vcs import AttemptBranches, AttemptCommit, PartialPushError, Revisions
 from .workflow import UnreadableWorkflowError, Workflow
 
 DEFAULT_REPETITIONS = 5
+CANCELLED_WAITS_BEFORE_STOPPING = 2
 PIPELINE_PATH = ".github/workflows/main.yml"
 
 
@@ -162,7 +164,7 @@ class PushedPaired:
 class PushedAlternating:
     attempt: AttemptCommit
     awaited: tuple[AwaitedAttempt, ...]
-    landed: Mapping[Arm, int]
+    settled_besides_awaited: Mapping[Arm, int]
     attempts_remain: bool
     start_again: str
     pending_because: str | None = None
@@ -171,7 +173,7 @@ class PushedAlternating:
 @dataclasses.dataclass(frozen=True)
 class AwaitingRuns:
     awaited: tuple[AwaitedAttempt, ...]
-    landed: Mapping[Arm, int]
+    settled_besides_awaited: Mapping[Arm, int]
     start_again: str
 
 
@@ -216,6 +218,53 @@ class AlternationPausedError(TransientRefusalError):
         )
 
 
+@dataclasses.dataclass(frozen=True)
+class CancellationStreak:
+    waits: tuple[tuple[AttemptRepetitions, ...], ...] = ()
+
+    def after(self, settled: Sequence[AttemptRepetitions]) -> Self:
+        if settled and all(attempt.lost_to_cancellation for attempt in settled):
+            return dataclasses.replace(
+                self, waits=(*self.waits, tuple(settled))
+            )
+        return dataclasses.replace(self, waits=())
+
+    def require_runners(self, request: ExperimentRequest) -> None:
+        if len(self.waits) >= CANCELLED_WAITS_BEFORE_STOPPING:
+            raise RunnerShortageError(self, request)
+
+    @property
+    def attempts(self) -> tuple[AttemptRepetitions, ...]:
+        return tuple(attempt for wait in self.waits for attempt in wait)
+
+
+class RunnerShortageError(TransientRefusalError):
+    def __init__(
+        self, streak: CancellationStreak, request: ExperimentRequest
+    ) -> None:
+        branches = ", ".join(attempt.branch.name for attempt in streak.attempts)
+        cancelled = "".join(
+            f"\n{attempt.branch.name} run {attempt.run_id}: {outcome.described}"
+            for attempt in streak.attempts
+            for outcome in attempt.cancelled
+        )
+        super().__init__(
+            f"a likely runner shortage: the runs of {branches}, waited on "
+            f"{len(streak.waits)} times in a row, completed, but none of "
+            "their repetitions landed, and the ones listed were cancelled, "
+            "most likely because no runner took them. The push stops rather "
+            "than spend the hour's API requests pushing the owed repetitions "
+            f"again under new numbers:{cancelled}\n"
+            "runners are back once the repository's queued jobs have cleared "
+            "(gh run list --status queued); a re-run starts the count afresh "
+            "and stops again after at most "
+            f"{CANCELLED_WAITS_BEFORE_STOPPING} more such attempts, each "
+            "spending one of the day's experiment runs; once runners are "
+            f"available, re-running continues the experiment: "
+            f"{request.short_form}"
+        )
+
+
 type PushOutcome = PushedPaired | PushedAlternating | NothingToPush | WouldPush
 type PushStep = PushOutcome | AwaitingRuns
 
@@ -224,6 +273,7 @@ def push_experiment(
     request: ExperimentRequest, ports: ExperimentPorts
 ) -> PushOutcome:
     waiter = RunWaiter(ports.run_tracker, ports.clock, ports.now)
+    streak = CancellationStreak()
     while True:
         step = _locked_push_step(request, ports)
         if isinstance(step, PushedAlternating) and step.pending_because:
@@ -232,7 +282,8 @@ def push_experiment(
             return step
         if not isinstance(step, PushedAlternating | AwaitingRuns):
             return step
-        _settle(step, waiter, request, ports)
+        streak = streak.after(_settle(step, waiter, request, ports))
+        streak.require_runners(request)
 
 
 def _locked_push_step(
@@ -263,9 +314,7 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     awaited = _awaited_before_macos_pushes(histories, settings)
     if awaited and not request.dry_run:
         return AwaitingRuns(
-            awaited,
-            {arm: histories[arm].settled_repetitions for arm in Arm},
-            start_again,
+            awaited, _settled_besides(histories, awaited), start_again
         )
     landed = {arm: histories[arm].landed_repetitions for arm in Arm}
     paired = tuple(
@@ -388,7 +437,16 @@ def _pushed_alternating(
     pushed_at, runs, pending_because = _push_and_list(
         request, (attempt,), ports
     )
-    landed = {arm: histories[arm].settled_repetitions for arm in Arm}
+    run = runs.get(attempt.branch)
+    awaited = (
+        AwaitedAttempt(
+            attempt.branch,
+            pushed_at,
+            plan_of(attempt),
+            run.id if run else None,
+        ),
+    )
+    settled = _settled_besides(histories, awaited)
     lacking = sum(
         histories[arm].lacking_toward(request.repetitions)
         for arm in request.named_arms
@@ -397,20 +455,12 @@ def _pushed_alternating(
     ports.progress.report(
         f"pushed {attempt.branch.name} reps "
         f"{repetitions.first}-{repetitions.last}; landed repetitions: "
-        f"{landed_counts(landed)}"
+        f"{landed_counts(settled)}"
     )
-    run = runs.get(attempt.branch)
     return PushedAlternating(
         attempt=attempt,
-        awaited=(
-            AwaitedAttempt(
-                attempt.branch,
-                pushed_at,
-                plan_of(attempt),
-                run.id if run else None,
-            ),
-        ),
-        landed=landed,
+        awaited=awaited,
+        settled_besides_awaited=settled,
         attempts_remain=lacking > len(repetitions.repetitions),
         start_again=start_again,
         pending_because=pending_because,
@@ -444,15 +494,17 @@ def _settle(
     waiter: RunWaiter,
     request: ExperimentRequest,
     ports: ExperimentPorts,
-) -> None:
+) -> tuple[AttemptRepetitions, ...]:
     runs = waiter.wait_until_complete(step.awaited, request.short_form)
-    require_no_failed_repetition(_judged(step.awaited, runs), step.start_again)
-    landed = _landed_after(step, runs)
-    _report_settled(step.awaited, runs, landed, ports)
+    judged = _judged(step.awaited, runs)
+    require_no_failed_repetition(judged, step.start_again)
+    settled = _settled_after(step, judged)
+    _report_settled(step.awaited, runs, settled, ports)
     for awaited in step.awaited:
         _require_landed(
-            runs[awaited.branch], awaited.branch, landed, request, ports
+            runs[awaited.branch], awaited.branch, settled, request, ports
         )
+    return judged
 
 
 def _judged(
@@ -467,17 +519,28 @@ def _judged(
     )
 
 
-def _landed_after(
-    step: PushedAlternating | AwaitingRuns,
-    runs: Mapping[ExperimentBranch, AttemptRun],
+def _settled_besides(
+    histories: Mapping[Arm, ArmHistory], awaited: Sequence[AwaitedAttempt]
 ) -> dict[Arm, int]:
-    landed = dict(step.landed)
-    for awaited in step.awaited:
-        if runs[awaited.branch].state is AttemptRunState.GATE_PASSED:
-            landed[awaited.branch.arm] += len(
-                awaited.plan.repetitions.repetitions
-            )
-    return landed
+    awaited_branches = {attempt.branch for attempt in awaited}
+    return {
+        arm: sum(
+            attempt.repetitions.settled
+            for attempt in histories[arm].attempts
+            if attempt.pushed.branch not in awaited_branches
+        )
+        for arm in Arm
+    }
+
+
+def _settled_after(
+    step: PushedAlternating | AwaitingRuns,
+    judged: Sequence[AttemptRepetitions],
+) -> dict[Arm, int]:
+    settled = dict(step.settled_besides_awaited)
+    for attempt in judged:
+        settled[attempt.branch.arm] += attempt.settled
+    return settled
 
 
 def _report_settled(

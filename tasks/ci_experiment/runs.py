@@ -176,6 +176,26 @@ class RunTracker:
         self._run = run
 
     def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+        run = self.run_listed_for(branch)
+        return None if run is None else self._with_in_flight_jobs(branch, run)
+
+    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+        listed = self._latest_listed_run(branch)
+        if listed is None:
+            return None
+        run, endpoint = listed
+        return self._classified(branch, run, endpoint)
+
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
+        endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
+        run = self._read(endpoint)
+        if not isinstance(run, Mapping):
+            raise GhRequestFailedError(endpoint, "its answer is not a run")
+        return self._classified(branch, run, endpoint)
+
+    def _latest_listed_run(
+        self, branch: ExperimentBranch
+    ) -> tuple[Mapping[str, Any], str] | None:
         query = urlencode(
             {
                 "branch": branch.name,
@@ -193,15 +213,15 @@ class RunTracker:
         ]
         if not runs:
             return None
-        run = max(runs, key=lambda run: _id_of(run, endpoint))
-        return self._classified(branch, run, endpoint)
+        return max(runs, key=lambda run: _id_of(run, endpoint)), endpoint
 
-    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
-        endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
-        run = self._read(endpoint)
-        if not isinstance(run, Mapping):
-            raise GhRequestFailedError(endpoint, "its answer is not a run")
-        return self._classified(branch, run, endpoint)
+    def _with_in_flight_jobs(
+        self, branch: ExperimentBranch, run: AttemptRun
+    ) -> AttemptRun:
+        if run.state is not AttemptRunState.IN_FLIGHT:
+            return run
+        jobs, _ = self._jobs_of(branch, run.id)
+        return dataclasses.replace(run, jobs=jobs)
 
     def gate_reasons(self, gate_job_id: int) -> GateReasons:
         endpoint = (

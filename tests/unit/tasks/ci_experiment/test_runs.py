@@ -229,8 +229,6 @@ def test_another_workflows_run_on_the_branch_is_not_the_attempts():
 @pytest.mark.parametrize(
     ("status", "conclusion", "state"),
     [
-        ("queued", "success", AttemptRunState.IN_FLIGHT),
-        ("in_progress", "success", AttemptRunState.IN_FLIGHT),
         ("completed", "success", AttemptRunState.GATE_PASSED),
         ("completed", "startup_failure", AttemptRunState.FAILED_TO_START),
     ],
@@ -291,7 +289,7 @@ def _repetition(conclusion: str) -> dict:
         ("failure", [], AttemptRunState.FAILED_TO_START),
     ],
 )
-def test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate(
+def test_an_unsuccessful_run_is_classified_by_its_gate_and_carries_its_jobs(
     conclusion, jobs, state
 ):
     api = FakeActionsApi(
@@ -302,6 +300,8 @@ def test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate(
 
     assert run is not None
     assert run.state is state
+    assert run.jobs is not None
+    assert set(run.jobs.by_name) == {job["name"] for job in jobs}
     assert len(api.calls) == 2
 
 
@@ -361,6 +361,77 @@ def test_a_successful_run_carries_no_jobs():
     assert run is not None
     assert run.jobs is None
     assert len(api.calls) == 1
+
+
+@pytest.mark.parametrize("gate", ["success", "failure"])
+def test_an_in_flight_run_read_for_a_history_carries_its_listed_jobs(gate):
+    api = FakeActionsApi(
+        runs=[_attempt_run("in_progress")],
+        jobs={77: [_gate(gate), _repetition("cancelled")]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.state is AttemptRunState.IN_FLIGHT
+    assert run.jobs is not None
+    assert run.jobs.named(REPETITION_NAME) == RunJob(
+        REPETITION_NAME, "completed", "cancelled"
+    )
+    assert len(api.calls) == 2
+
+
+def test_every_page_of_an_in_flight_runs_jobs_is_read_for_a_history():
+    first_page = [
+        _gate("success"),
+        *(_numbered_repetition(number) for number in range(1, 100)),
+    ]
+    api = FakeActionsApi(
+        runs=[_attempt_run("in_progress")],
+        jobs={77: [*first_page, _numbered_repetition(100)]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.jobs is not None
+    assert run.jobs.named("aa-check / candidate / ubuntu-latest / rep 100")
+    assert len(api.calls) == 3
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda tracker: tracker.run_listed_for(BRANCH),
+        lambda tracker: tracker.run_status(BRANCH, 77),
+    ],
+    ids=["listed", "polled"],
+)
+def test_an_in_flight_run_listed_or_polled_reads_no_jobs(read):
+    api = FakeActionsApi(
+        runs=[_attempt_run("in_progress")],
+        jobs={77: [_gate("success"), _repetition("cancelled")]},
+    )
+
+    run = read(_tracker(api))
+
+    assert run.state is AttemptRunState.IN_FLIGHT
+    assert run.jobs is None
+    assert len(api.calls) == 1
+
+
+def test_a_completed_run_listed_reads_as_it_does_for_a_history():
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", "failure")],
+        jobs={77: [_gate("success"), _repetition("cancelled")]},
+    )
+    tracker = _tracker(api)
+
+    listed = tracker.run_listed_for(BRANCH)
+    calls_to_list = len(api.calls)
+
+    assert listed == tracker.run_for(BRANCH)
+    assert calls_to_list == 2
 
 
 def test_a_rejected_run_names_its_gate_job():

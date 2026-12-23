@@ -1,4 +1,5 @@
 import dataclasses
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,6 +12,7 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     FailedRepetitionError,
+    InFlightJobsNotReadError,
     PushedAttempt,
     PushedAttempts,
     RepeatedAttemptError,
@@ -98,19 +100,6 @@ def test_a_listed_run_decides_even_within_the_listing_patience():
         standing_of(ATTEMPT, _run(AttemptRunState.REJECTED), PUSHED_AT)
         is AttemptStanding.NOT_LANDED
     )
-
-
-@pytest.mark.parametrize(
-    ("standing", "counts"),
-    [
-        (AttemptStanding.LANDED, True),
-        (AttemptStanding.LANDING, True),
-        (AttemptStanding.PENDING, True),
-        (AttemptStanding.NOT_LANDED, False),
-    ],
-)
-def test_only_an_attempt_that_did_not_land_goes_uncounted(standing, counts):
-    assert standing.counts is counts
 
 
 def test_pushed_attempts_refuse_an_attempt_branch_named_twice():
@@ -363,3 +352,337 @@ def test_a_completed_run_needs_no_cancel():
     history = _history(attempt, _completed(_job(attempt, 1, "failure")))
 
     assert "gh run cancel" not in _refused_over(history)
+
+
+def _in_flight(*jobs: RunJob) -> AttemptRun:
+    return AttemptRun(
+        id=RUN_ID,
+        status="in_progress",
+        conclusion=None,
+        state=AttemptRunState.IN_FLIGHT,
+        jobs=RunJobs.of(jobs),
+    )
+
+
+def _unread(state: AttemptRunState, conclusion: str) -> AttemptRun:
+    return AttemptRun(
+        id=RUN_ID,
+        status="completed" if conclusion else "in_progress",
+        conclusion=conclusion or None,
+        state=state,
+    )
+
+
+def _counts(history: ArmHistory) -> tuple[int, int]:
+    return history.landed_repetitions, history.settled_repetitions
+
+
+def _outcomes(
+    history: ArmHistory,
+) -> list[tuple[int, RepetitionStanding, str | None, str | None]]:
+    return [
+        (
+            outcome.repetition,
+            outcome.standing,
+            None if outcome.job is None else outcome.job.name,
+            None if outcome.job is None else outcome.job.observed,
+        )
+        for attempt in history.attempts
+        for outcome in attempt.repetitions.outcomes
+    ]
+
+
+def _not_landed(
+    history: ArmHistory,
+) -> list[tuple[int, RepetitionStanding, str | None, str | None]]:
+    return [outcome for outcome in _outcomes(history) if outcome[1].reasoned]
+
+
+def _name(attempt: PushedAttempt, repetition: int, os: str = UBUNTU) -> str:
+    return repetition_job_name(attempt.branch, os, repetition)
+
+
+def test_a_repetition_lands_only_when_its_own_job_succeeded():
+    attempt = _attempt()
+    run = _completed(
+        _job(attempt, 1, "success"),
+        *(
+            _job(attempt, repetition, "cancelled")
+            for repetition in (2, 3, 4, 5)
+        ),
+    )
+
+    assert _counts(_history(attempt, run)) == (1, 1)
+
+
+def test_a_failed_repetition_does_not_land_though_the_gate_passed():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1))
+
+    history = _history(attempt, _completed(_job(attempt, 1, "failure")))
+
+    assert _counts(history) == (0, 0)
+
+
+def test_a_repetition_not_yet_listed_in_a_run_in_flight_is_pending():
+    attempt = _attempt(repetitions=RepetitionRange(1, 2))
+
+    history = _history(attempt, _in_flight(_job(attempt, 1, "success")))
+
+    assert _counts(history) == (2, 1)
+    assert [standing for _, standing, _, _ in _outcomes(history)] == [
+        RepetitionStanding.LANDED,
+        RepetitionStanding.PENDING,
+    ]
+
+
+def test_a_repetition_in_flight_is_pending_until_done_but_not_once_cancelled():
+    attempt = _attempt(repetitions=RepetitionRange(1, 4))
+    run = _in_flight(
+        _job(attempt, 1, None, status="queued"),
+        _job(attempt, 2, None, status="in_progress"),
+        _job(attempt, 3, "cancelled"),
+        _job(attempt, 4, "success"),
+    )
+
+    history = _history(attempt, run)
+
+    assert _counts(history) == (3, 1)
+    assert _not_landed(history) == [
+        (3, RepetitionStanding.CANCELLED, _name(attempt, 3), "cancelled")
+    ]
+
+
+def test_a_failure_in_flight_is_failed_rather_than_pending():
+    attempt = _attempt(repetitions=RepetitionRange(1, 2))
+    run = _in_flight(
+        _job(attempt, 1, "failure"), _job(attempt, 2, None, status="queued")
+    )
+
+    assert [
+        standing for _, standing, _, _ in _outcomes(_history(attempt, run))
+    ] == [RepetitionStanding.FAILED, RepetitionStanding.PENDING]
+
+
+def test_an_attempt_awaiting_its_runs_listing_counts_but_has_not_settled():
+    history = _history(_attempt(), None, PUSHED_AT + timedelta(minutes=1))
+
+    assert _counts(history) == (5, 0)
+
+
+def test_an_attempt_whose_run_was_never_listed_lands_nothing():
+    history = _history(_attempt(), None, LATER)
+
+    assert _counts(history) == (0, 0)
+    assert {standing for _, standing, _, _ in _outcomes(history)} == {
+        RepetitionStanding.ATTEMPT_NOT_LANDED
+    }
+
+
+def test_a_successful_run_lands_and_settles_every_repetition():
+    history = _history(
+        _attempt(), _unread(AttemptRunState.GATE_PASSED, "success")
+    )
+
+    assert _counts(history) == (5, 5)
+
+
+def test_a_history_cannot_judge_a_run_in_flight_whose_jobs_were_not_read():
+    with pytest.raises(InFlightJobsNotReadError):
+        _history(_attempt(), _unread(AttemptRunState.IN_FLIGHT, ""))
+
+
+def test_a_run_that_failed_to_start_lands_nothing_and_fails_nothing():
+    history = _history(
+        _attempt(), _unread(AttemptRunState.FAILED_TO_START, "startup_failure")
+    )
+
+    assert _counts(history) == (0, 0)
+    assert history.failed_attempts == ()
+    assert {standing for _, standing, _, _ in _outcomes(history)} == {
+        RepetitionStanding.ATTEMPT_NOT_LANDED
+    }
+
+
+def test_a_repetition_skipped_or_missing_from_a_completed_run_is_owed():
+    attempt = _attempt(repetitions=RepetitionRange(1, 2))
+
+    history = _history(attempt, _completed(_job(attempt, 1, "skipped")))
+
+    assert _counts(history) == (0, 0)
+    assert _not_landed(history) == [
+        (1, RepetitionStanding.SKIPPED, _name(attempt, 1), "skipped"),
+        (2, RepetitionStanding.MISSING, _name(attempt, 2), "missing"),
+    ]
+
+
+@pytest.mark.parametrize("conclusion", ["neutral", "stale", "action_required"])
+def test_any_other_conclusion_is_owed_as_cancelled_keeping_what_github_showed(
+    conclusion,
+):
+    attempt = _attempt(repetitions=RepetitionRange(1, 1))
+
+    history = _history(attempt, _completed(_job(attempt, 1, conclusion)))
+
+    assert _counts(history) == (0, 0)
+    assert _not_landed(history) == [
+        (1, RepetitionStanding.CANCELLED, _name(attempt, 1), conclusion)
+    ]
+    assert history.failed_attempts == ()
+
+
+def test_a_job_never_finished_in_a_completed_run_is_owed_as_cancelled():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1))
+
+    history = _history(
+        attempt, _completed(_job(attempt, 1, None, status="queued"))
+    )
+
+    assert _counts(history) == (0, 0)
+    assert _not_landed(history) == [
+        (1, RepetitionStanding.CANCELLED, _name(attempt, 1), "queued")
+    ]
+
+
+def test_a_rejected_attempt_lands_nothing_though_a_repetition_succeeded():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1))
+    run = _completed(
+        _job(attempt, 1, "success"), state=AttemptRunState.REJECTED
+    )
+
+    history = _history(attempt, run)
+
+    assert _counts(history) == (0, 0)
+    assert _outcomes(history) == [
+        (1, RepetitionStanding.ATTEMPT_NOT_LANDED, None, None)
+    ]
+
+
+def _two_os_attempt(*oses: str) -> PushedAttempt:
+    return _attempt(repetitions=RepetitionRange(1, 1), oses=oses)
+
+
+@pytest.mark.parametrize(
+    ("macos", "ubuntu", "counts"),
+    [
+        (("completed", "success"), ("completed", "success"), (1, 1)),
+        (("completed", "success"), ("queued", None), (1, 0)),
+    ],
+    ids=["both succeeded", "one queued"],
+)
+def test_a_repetition_on_two_oses_settles_only_when_both_jobs_succeeded(
+    macos, ubuntu, counts
+):
+    attempt = _two_os_attempt(MACOS, UBUNTU)
+    run = _in_flight(
+        _job(attempt, 1, macos[1], os=MACOS, status=macos[0]),
+        _job(attempt, 1, ubuntu[1], os=UBUNTU, status=ubuntu[0]),
+    )
+
+    assert _counts(_history(attempt, run)) == counts
+
+
+def test_a_repetition_cancelled_on_one_of_two_oses_is_owed_naming_that_job():
+    attempt = _two_os_attempt(MACOS, UBUNTU)
+    run = _completed(
+        _job(attempt, 1, "cancelled", os=MACOS),
+        _job(attempt, 1, "success", os=UBUNTU),
+    )
+
+    history = _history(attempt, run)
+
+    assert _counts(history) == (0, 0)
+    assert _not_landed(history) == [
+        (1, RepetitionStanding.CANCELLED, _name(attempt, 1, MACOS), "cancelled")
+    ]
+
+
+def test_a_repetition_missing_on_one_of_two_oses_is_missing():
+    attempt = _two_os_attempt(MACOS, UBUNTU)
+
+    history = _history(
+        attempt, _completed(_job(attempt, 1, "success", os=MACOS))
+    )
+
+    assert _not_landed(history) == [
+        (1, RepetitionStanding.MISSING, _name(attempt, 1, UBUNTU), "missing")
+    ]
+
+
+def test_the_first_os_in_the_plans_order_gives_the_reason():
+    attempt = _two_os_attempt(UBUNTU, MACOS)
+    run = _completed(
+        _job(attempt, 1, "skipped", os=UBUNTU),
+        _job(attempt, 1, "cancelled", os=MACOS),
+    )
+
+    assert _not_landed(_history(attempt, run)) == [
+        (1, RepetitionStanding.SKIPPED, _name(attempt, 1, UBUNTU), "skipped")
+    ]
+
+
+def _all(conclusion: str) -> Callable[[PushedAttempt], AttemptRun]:
+    return lambda attempt: _completed(
+        _job(attempt, 1, conclusion), _job(attempt, 2, conclusion)
+    )
+
+
+@pytest.mark.parametrize(
+    ("run", "lost"),
+    [
+        (_all("cancelled"), True),
+        (
+            lambda attempt: _completed(
+                _job(attempt, 1, "cancelled"), _job(attempt, 2, "skipped")
+            ),
+            True,
+        ),
+        (_all("action_required"), True),
+        (
+            lambda attempt: _completed(
+                _job(attempt, 1, "success"), _job(attempt, 2, "cancelled")
+            ),
+            False,
+        ),
+        (_all("skipped"), False),
+        (
+            lambda _: _unread(
+                AttemptRunState.FAILED_TO_START, "startup_failure"
+            ),
+            False,
+        ),
+        (
+            lambda attempt: _completed(
+                _job(attempt, 1, "cancelled"),
+                _job(attempt, 2, "cancelled"),
+                conclusion="cancelled",
+                state=AttemptRunState.CANCELLED,
+            ),
+            False,
+        ),
+        (
+            lambda attempt: _in_flight(
+                _job(attempt, 1, "cancelled"),
+                _job(attempt, 2, None, status="queued"),
+            ),
+            False,
+        ),
+    ],
+    ids=[
+        "every repetition cancelled",
+        "cancelled and skipped",
+        "every repetition action_required",
+        "one landed",
+        "every repetition skipped",
+        "failed to start",
+        "cancelled as a whole",
+        "in flight",
+    ],
+)
+def test_an_attempt_is_lost_to_cancellation_when_its_completed_run_landed_none(
+    run, lost
+):
+    attempt = _attempt(repetitions=RepetitionRange(1, 2))
+
+    (judged,) = _history(attempt, run(attempt)).attempts
+
+    assert judged.repetitions.lost_to_cancellation is lost

@@ -1580,12 +1580,18 @@ pass: a run concludes `success` only when every repetition job did.
   ```
 
   `--repetitions` is always a per-arm target of *landed* repetitions
-  (default 5): those whose run is in flight, whose attempt was pushed under
-  5 minutes ago and has no run listed yet, or whose run passed its gate. A
-  push pushes only what each named arm lacks, so re-running any push of a
-  slug resumes it after an interruption, a rejected attempt or a partial
-  pair, unless a repetition failed (see **Failed repetitions**); a
-  repetition number is never reused. `--dry-run` reads everything,
+  (default 5). A repetition is landed when its attempt's run was not
+  rejected by its gate, cancelled as a whole or failed to start, and every
+  job of the repetition (one per OS) concluded `success`; or when it is
+  pending: its attempt was pushed under 5 minutes ago and has no run listed
+  yet, or its run is in flight and one of its jobs is queued, in progress
+  or not yet listed. A repetition whose jobs were cancelled, skipped or
+  missing from a completed run is owed again; a failed one refuses (see
+  **Failed repetitions**). A push pushes only what each named arm lacks, so
+  re-running any push of a slug resumes it after an interruption, a
+  rejected attempt, a partial pair, or a repetition cancelled, skipped or
+  missing from its run, unless a repetition failed; a repetition number is
+  never reused. `--dry-run` reads everything,
   pushes nothing, and prints each attempt it would push with the headroom
   against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
@@ -1665,8 +1671,16 @@ nohup mise run ci-experiment:push -- --slug aa-test-unit \
 ```
 
 It stops, naming the reasons and the command that resumes it, when a gate
-rejects an attempt or a run is cancelled, and every poll counts against the
-API-request limit.
+rejects an attempt or a run is cancelled as a whole, and every poll counts
+against the API-request limit. A repetition cancelled for want of a runner
+does not by itself stop the push: it is owed again. But after 2 attempts in
+a row whose runs completed with no repetition landed and one or more
+cancelled, the push stops with exit 75, naming the likely runner shortage
+and each cancelled job, rather than spend the hour's API requests, which
+every `ci-experiment` command and every other reader of the token shares.
+Re-run it once the repository's queued jobs have cleared (`gh run list
+--status queued`); a re-run starts the count afresh, so it stops again
+after at most 2 more such attempts.
 
 It also stops for good on a failed repetition (see **Failed repetitions**).
 
@@ -1702,12 +1716,22 @@ hour, counted in a record every workspace on the machine shares, at
 One push runs at a time per repository, under a lock beside the record; a
 second command reports that it is waiting for the lock. A push whose run
 listing reaches the limit still exits 0: its attempts were pushed and count
-as pending.
+as pending. A push's history costs one request per attempt, and one per
+page of up to 100 jobs for each run in flight or completed with a
+conclusion other than `success` or `startup_failure` (pages are read until
+one holds fewer than 100, so a run of exactly 100 jobs costs two);
+`ci-experiment:runs` costs the same plus one for each rejected attempt's
+gate reasons. Polling a run, and listing a freshly pushed run, cost one
+request while the run is in flight, plus one per page of up to 100 jobs
+once it has completed with a conclusion other than `success` or
+`startup_failure`.
 
 **Failed repetitions.** Any repetition job concluded `failure` or
-`timed_out`, in either arm and in any completed run, cancelled runs
-included, makes every `ci-experiment:push`, dry runs included, refuse with
-exit 1, naming the attempt, its run, the repetition and the job. The slug
+`timed_out`, in either arm and in any run, in flight or completed,
+cancelled runs included, makes every `ci-experiment:push`, dry runs
+included, refuse with exit 1, naming the attempt, its run, the repetition
+and the job; for a run still in flight it adds that `gh run cancel <id>`
+stops it. The slug
 can no longer be pushed, because the failed job stays in its history: fix
 the task, then start a new slug; the refusal ends with the first-push
 command for one. A failed candidate task rules the candidate out; a failed
@@ -1718,19 +1742,23 @@ baseline task leaves the experiment without a valid baseline.
 the request limit, too little room under the repository's cache limit for
 a saving push, a GitHub read that timed out, met a network failure, a rate
 limit or a 5xx answer, an origin jj could not reach or that gave no answer
-within 5 minutes, a run not listed or not complete in time, or a partial
-push. Re-run the same command later; a refusal that can name a narrower
+within 5 minutes, a run not listed or not complete in time, a partial
+push, or 2 attempts in a row whose runs completed with no repetition
+landed and their jobs cancelled (a likely runner shortage). Re-run the
+same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
 unsupported job, OS or timeout, the trust boundary, a loosened `publish`
-policy, conflicting flags, an unknown slug, a cancelled run, a failed
-repetition, a missing `gh` or `jj`, a `gh` login that is missing or
+policy, conflicting flags, an unknown slug, a run cancelled as a whole, a
+failed repetition, a missing `gh` or `jj`, a `gh` login that is missing or
 refused, any other 4xx answer, or a push `origin` refused. A gate's
 rejection exits 75 when every reason it named clears by waiting, and 1
 otherwise. A gate that failed without
 naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
 be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before
-re-running, and do not leave a retry loop pushing through it. A dry run
+re-running, and do not leave a retry loop pushing through it. A
+runner-shortage stop also exits 75, but each re-run pushes up to 2 more
+attempts while the shortage lasts; do not retry it in a loop. A dry run
 exits 0 even when it
 marks a limit breached, since it reports headroom.
 

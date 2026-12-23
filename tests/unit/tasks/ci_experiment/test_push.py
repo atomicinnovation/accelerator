@@ -966,7 +966,10 @@ LANDING_STATES = [
     (timedelta(hours=2), {"conclusion": "failure", "gate": "failure"}),
     (timedelta(hours=2), {"conclusion": "cancelled", "gate": "success"}),
     (timedelta(hours=2), {"conclusion": "startup_failure"}),
-    (timedelta(hours=2), {"conclusion": "failure", "gate": "success"}),
+    (
+        timedelta(hours=2),
+        {"conclusion": "failure", "gate": "success", "repetition": "cancelled"},
+    ),
 ]
 
 
@@ -989,6 +992,11 @@ def test_landed_repetitions_follow_each_attempts_run(world):
                 created_at=NOW - pushed_ago,
                 gate_conclusion=run.get("gate"),
                 gate_name=gate_job_name(branch),
+                repetition_jobs=_repetitions(
+                    branch, dict.fromkeys([attempt], run["repetition"])
+                )
+                if "repetition" in run
+                else (),
             )
 
     outcome = push_experiment(
@@ -1003,7 +1011,7 @@ def test_landed_repetitions_follow_each_attempts_run(world):
     assert attempt.branch == _branch(Arm.CANDIDATE, 8)
     assert ExperimentRunPlan.of(
         Workflow.load(attempt.workflow)
-    ).repetitions == RepetitionRange(8, 11)
+    ).repetitions == RepetitionRange(8, 12)
 
 
 def test_a_top_up_also_named_on_git_is_counted_once_in_planning(
@@ -1347,6 +1355,7 @@ def _seed_in_flight(
     script: RunScript,
     *,
     pushed_ago: timedelta = timedelta(minutes=2),
+    repetition_jobs: Sequence[dict] = (),
 ) -> None:
     pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
     commit = world.seed(
@@ -1357,7 +1366,11 @@ def _seed_in_flight(
         pushed_at=NOW - pushed_ago,
     )
     run_id = world.github.start_run(
-        branch.name, commit, status="in_progress", created_at=NOW - pushed_ago
+        branch.name,
+        commit,
+        status="in_progress",
+        created_at=NOW - pushed_ago,
+        repetition_jobs=repetition_jobs,
     )
     world.github.scripts[run_id] = script
 
@@ -1988,3 +2001,299 @@ def test_a_repetition_failed_on_one_of_two_oses_refuses_the_push(world):
     message = str(refusal.message)
     assert "aa-check-cli / baseline / ubuntu-latest / rep 1" in message
     assert "macos-latest / rep 1" not in message
+
+
+def _planned_repetitions(outcome: object) -> list[tuple[str, RepetitionRange]]:
+    assert isinstance(outcome, WouldPush)
+    return [
+        (attempt.branch.name, plan_of(attempt).repetitions)
+        for attempt in outcome.attempts
+    ]
+
+
+def _dry_run(world: World, **changes) -> object:
+    fields = {"slug": SLUG, "dry_run": True} | changes
+    return push_experiment(ExperimentRequest(**fields), world.ports())
+
+
+def test_a_repetition_cancelled_after_a_runner_took_it_is_topped_up(world):
+    branch = _branch(Arm.BASELINE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        1,
+        conclusion="failure",
+        repetition_jobs=_repetitions(
+            branch, {1: "cancelled"}, runner_name="GitHub Actions 7"
+        ),
+    )
+
+    outcome = _dry_run(world, arms=(Arm.BASELINE,), repetitions=1)
+
+    assert _planned_repetitions(outcome) == [
+        (_branch(Arm.BASELINE, 2).name, RepetitionRange(2, 2))
+    ]
+
+
+def test_an_arm_with_one_of_five_repetitions_run_is_topped_up_by_four(world):
+    branch = _branch(Arm.BASELINE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        5,
+        conclusion="failure",
+        repetition_jobs=_repetitions(
+            branch, {1: "success"} | dict.fromkeys(range(2, 6), "cancelled")
+        ),
+    )
+
+    outcome = _dry_run(world, arms=(Arm.BASELINE,), repetitions=5)
+
+    assert _planned_repetitions(outcome) == [
+        (_branch(Arm.BASELINE, 2).name, RepetitionRange(6, 9))
+    ]
+
+
+def test_repetitions_cancelled_or_skipped_are_topped_up(world):
+    branch = _branch(Arm.CANDIDATE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        4,
+        conclusion="failure",
+        repetition_jobs=[
+            *_repetitions(branch, {1: "cancelled"}, runner_name="mac-1"),
+            *_repetitions(branch, {2: "cancelled", 3: "skipped"}),
+            *_repetitions(branch, {4: "success"}),
+        ],
+    )
+
+    outcome = _dry_run(world, arms=(Arm.CANDIDATE,), repetitions=5)
+
+    assert _planned_repetitions(outcome) == [
+        (_branch(Arm.CANDIDATE, 2).name, RepetitionRange(5, 8))
+    ]
+
+
+def test_a_repetition_cancelled_on_one_of_two_oses_is_topped_up(world):
+    branch = _branch(Arm.BASELINE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        1,
+        conclusion="failure",
+        job="test-unit",
+        oses=("macos-latest", "ubuntu-latest"),
+        repetition_jobs=[
+            *_repetitions(branch, {1: "cancelled"}, os="macos-latest"),
+            *_repetitions(branch, {1: "success"}, os="ubuntu-latest"),
+        ],
+    )
+
+    outcome = _dry_run(world, arms=(Arm.BASELINE,), repetitions=1)
+
+    assert _planned_repetitions(outcome) == [
+        (_branch(Arm.BASELINE, 2).name, RepetitionRange(2, 2))
+    ]
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["push", "dry run"])
+def test_a_repetition_failed_in_a_run_still_in_flight_refuses_the_push(
+    world, dry_run
+):
+    branch = _attempt(Arm.BASELINE, 1)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        2,
+        status="in_progress",
+        repetition_jobs=[
+            repetition_job(
+                branch, "macos-latest", 1, job_id=11, conclusion="failure"
+            ),
+            repetition_job(
+                branch,
+                "macos-latest",
+                2,
+                job_id=12,
+                status="in_progress",
+                conclusion=None,
+            ),
+        ],
+        **MACOS_DESIGN,
+    )
+    run_id = runs_listed_for(world.github)[branch.name]
+
+    refusal = _refusal(_macos_request(dry_run=dry_run), world)
+
+    assert refusal.code == 1
+    assert world.repository.pushes == []
+    message = str(refusal.message)
+    assert branch.name in message
+    assert str(run_id) in message
+    assert "repetition 1" in message
+    assert "aa-test-unit / baseline / macos-latest / rep 1" in message
+    assert f"gh run cancel {run_id}" in message
+
+
+def _settled_lines(progress: RecordedProgress, run_id: int) -> list[str]:
+    return [line for line in progress.lines if f" run {run_id} " in line]
+
+
+def test_an_awaited_attempt_is_counted_once_when_its_run_completes(world):
+    branch = _attempt(Arm.BASELINE, 1)
+    _seed_in_flight(
+        world,
+        branch,
+        1,
+        2,
+        RunScript(),
+        repetition_jobs=[
+            repetition_job(branch, "macos-latest", 1, job_id=11),
+            repetition_job(
+                branch,
+                "macos-latest",
+                2,
+                job_id=12,
+                status="in_progress",
+                conclusion=None,
+            ),
+        ],
+    )
+    run_id = runs_listed_for(world.github)[branch.name]
+    progress = RecordedProgress()
+
+    push_experiment(_macos_request(repetitions=2), world.ports(progress))
+
+    (settled,) = _settled_lines(progress, run_id)
+    assert "baseline 2," in settled
+
+
+def test_a_repetition_cancelled_in_an_awaited_run_is_not_counted(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    baseline = _attempt(Arm.BASELINE, 1)
+    world.run_scripts[baseline.name] = RunScript(
+        conclusion="failure", repetitions={1: "cancelled"}
+    )
+    progress = RecordedProgress()
+
+    push_with(_macos_request(repetitions=1), world.ports(progress))
+
+    run_id = runs_listed_for(world.github)[baseline.name]
+    (settled,) = _settled_lines(progress, run_id)
+    assert "gate passed" in settled
+    assert "baseline 0," in settled
+    assert _pushed(world)[1] == (
+        _attempt(Arm.BASELINE, 2).name,
+        RepetitionRange(2, 2),
+    )
+
+
+RUNNER_SHORTAGE = RunScript(conclusion="failure", other_repetitions="cancelled")
+
+
+def test_a_runner_shortage_stops_the_alternation_after_two_attempts(world):
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+    progress = RecordedProgress()
+
+    refusal = _refusal_with(_macos_request(), world, progress)
+
+    assert refusal.code == 75
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2)
+    )
+    runs = runs_listed_for(world.github)
+    message = str(refusal.message)
+    for number in (1, 2):
+        branch = _attempt(Arm.BASELINE, number)
+        assert branch.name in message
+        assert str(runs[branch.name]) in message
+        assert f"aa-test-unit / baseline / macos-latest / rep {number}" in (
+            message
+        )
+    assert _macos_request().short_form in message
+    assert "at most 1000 GitHub API requests" not in message
+    assert _settled_lines(progress, runs[_attempt(Arm.BASELINE, 2).name])
+    counted = [line for line in progress.lines if "landed repetitions" in line]
+    assert counted
+    assert all("baseline 0, candidate 0" in line for line in counted)
+
+
+def _refusal_with(
+    request: ExperimentRequest, world: World, progress: RecordedProgress
+) -> Exit:
+    with pytest.raises(Exit) as refused:
+        push_with(request, world.ports(progress))
+    return refused.value
+
+
+def _shortage_world(path) -> World:
+    world = World(path)
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+    return world
+
+
+def test_a_runner_shortage_bounds_the_requests_a_push_makes(tmp_path):
+    rehearsal = _shortage_world(tmp_path / "rehearsal")
+    with pytest.raises(Exit):
+        push_with(_macos_request(), rehearsal.ports())
+    up_to_the_stop = rehearsal.request_count()
+    world = _shortage_world(tmp_path / "facing the limit")
+    _seed_requests(world, API_REQUEST_LIMIT - up_to_the_stop)
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert "at most 1000 GitHub API requests" not in str(refusal.message)
+    assert "runner" in str(refusal.message)
+    assert world.request_count() == API_REQUEST_LIMIT
+
+
+def test_a_runner_shortage_counts_one_wait_as_one(world):
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+    for arm in Arm:
+        _seed_in_flight(
+            world, _attempt(arm, 1), 1, 1, copy.copy(RUNNER_SHORTAGE)
+        )
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert _pushed(world) == _alternating((Arm.BASELINE, 2, 2))
+    message = str(refusal.message)
+    for branch in (
+        _attempt(Arm.BASELINE, 1),
+        _attempt(Arm.CANDIDATE, 1),
+        _attempt(Arm.BASELINE, 2),
+    ):
+        assert branch.name in message
+
+
+def test_a_runner_shortage_counts_only_attempts_in_a_row(world):
+    _at_peak(world)
+    world.default_script = RUNNER_SHORTAGE
+    world.run_scripts[_attempt(Arm.BASELINE, 1).name] = RUNNER_SHORTAGE
+    world.run_scripts[_attempt(Arm.BASELINE, 2).name] = RunScript()
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1),
+        (Arm.BASELINE, 2, 2),
+        (Arm.CANDIDATE, 1, 1),
+        (Arm.CANDIDATE, 2, 2),
+    )
+    message = str(refusal.message)
+    assert _attempt(Arm.CANDIDATE, 1).name in message
+    assert _attempt(Arm.CANDIDATE, 2).name in message
+    assert _attempt(Arm.BASELINE, 1).name not in message

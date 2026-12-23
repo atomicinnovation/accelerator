@@ -301,7 +301,10 @@ def push(
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
     any push of a slug pushes only what its arms still lack. A macOS job
     whose pair does not fit the budget alternates single-repetition
-    attempts, waiting for each run, so run it in the background.
+    attempts, waiting for each run, so run it in the background. A macOS
+    push that waits on runs stops, exiting 75, after 2 attempts in a row
+    land nothing because their jobs were cancelled, most likely for want of
+    a runner; re-run it once the repository's queued jobs have cleared.
 
     Examples:
         mise run ci-experiment:push -- --slug aa-check-cli --base main@origin
@@ -338,7 +341,10 @@ def push(
 def runs(context: Context, slug: str | None = None) -> None:
     """List an experiment's attempts, their runs and landed repetitions.
 
-    Networked: reads GitHub with the gh login, one request per attempt.
+    Networked: reads GitHub with the gh login: one request per attempt,
+    one per page of up to 100 jobs of each run in flight or completed other
+    than success or startup_failure, and one for each rejected attempt's
+    gate reasons.
 
     Example:
         mise run ci-experiment:runs -- --slug aa-check-cli

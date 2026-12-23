@@ -178,10 +178,15 @@ class ScriptedTracker:
     def _elapsed(self) -> timedelta:
         return self._time.now() - NOW
 
-    def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None:
         if self._listed_after is None or self._elapsed() < self._listed_after:
             return None
         return self.run_status(branch, 7)
+
+    def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+        raise AssertionError(
+            f"the waiter read {branch.name}'s run as a history does"
+        )
 
     def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
         self.statuses_read += 1

@@ -50,6 +50,7 @@ class RunOverdueError(TransientRefusalError):
 
 class RunTracking(Protocol):
     def run_for(self, branch: ExperimentBranch) -> AttemptRun | None: ...
+    def run_listed_for(self, branch: ExperimentBranch) -> AttemptRun | None: ...
     def run_status(
         self, branch: ExperimentBranch, run_id: int
     ) -> AttemptRun: ...
@@ -127,7 +128,7 @@ class RunWaiter:
         while True:
             for branch in branches:
                 if branch not in listed and (
-                    run := self._tracker.run_for(branch)
+                    run := self._tracker.run_listed_for(branch)
                 ):
                     listed[branch] = run
             unlisted = [branch for branch in branches if branch not in listed]
@@ -162,7 +163,7 @@ class RunWaiter:
     ) -> AttemptRun | None:
         if attempt.run_id is not None:
             return self._tracker.run_status(attempt.branch, attempt.run_id)
-        run = self._tracker.run_for(attempt.branch)
+        run = self._tracker.run_listed_for(attempt.branch)
         if run is None and (
             self._now() - attempt.pushed_at >= RUN_LISTING_PATIENCE
         ):
