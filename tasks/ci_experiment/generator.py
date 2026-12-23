@@ -175,15 +175,16 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     for os in design.oses:
         if os not in oses_of(job):
             raise UnsupportedOsError(job_id, os, oses_of(job))
-    if not any(
-        _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
-        for installs, reports, _ in _measured_setups(job)
-    ):
+    steps_after_reporting_cpu_counts = [
+        probes
+        for installs, reports, probes in _measured_setups(job)
+        if _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
+    ]
+    if not steps_after_reporting_cpu_counts:
         raise CpuCountsNotReportedError(job_id)
     if not any(
-        _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
-        and _probes_runner_speed_after_reporting_cpu_counts(probes)
-        for installs, reports, probes in _measured_setups(job)
+        _probes_runner_speed_after_reporting_cpu_counts(probes)
+        for probes in steps_after_reporting_cpu_counts
     ):
         raise RunnerSpeedNotProbedError(job_id)
     _require_no_second_timeout(job, design.timeout_minutes)

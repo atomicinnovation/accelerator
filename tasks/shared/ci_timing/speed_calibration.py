@@ -6,11 +6,7 @@ from itertools import pairwise
 from math import ceil
 from typing import Final
 
-from tasks.shared.ci_log_contract import (
-    PINNED_CHECKSUM,
-    RUNNER_SPEED_COMMAND,
-    ProbePart,
-)
+from tasks.shared.ci_log_contract import PINNED_CHECKSUM, ProbePart
 from tasks.shared.ci_timing.calibration_file import (
     CalibrationEntry,
     CalibrationOutcome,
@@ -27,6 +23,7 @@ from tasks.shared.ci_timing.experiment_jobs import (
     repetition_arm,
     repetition_number,
 )
+from tasks.shared.ci_timing.probe_step import runs_the_probe
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobRecord,
@@ -164,7 +161,7 @@ def _probe_step_seconds(job: JobRecord) -> Fraction:
         (
             exactly(step.execution_seconds.value)
             for step in job.steps
-            if step.command == Reported(value=RUNNER_SPEED_COMMAND)
+            if runs_the_probe(step.command)
             and isinstance(step.execution_seconds, Reported)
         ),
         start=Fraction(0),
