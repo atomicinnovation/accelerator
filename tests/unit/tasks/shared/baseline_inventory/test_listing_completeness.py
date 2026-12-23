@@ -349,7 +349,6 @@ class TestUncoveredListingRanges:
 
         assert "run 8" in str(refused.value)
 
-
     def test_a_slice_of_another_repository_is_refused_naming_both(
         self, tmp_path
     ):

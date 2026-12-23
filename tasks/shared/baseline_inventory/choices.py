@@ -400,8 +400,7 @@ def parse_choices(text: str, *, source: Path) -> RecordedChoices:
     except ValidationError as error:
         problems = "\n".join(_problem(each) for each in error.errors())
         raise UnreadableRecordedChoicesError(
-            f"{source} is not readable recorded choices:\n{problems}\n"
-            f"{_REMEDY}"
+            f"{source} is not readable recorded choices:\n{problems}\n{_REMEDY}"
         ) from error
 
 

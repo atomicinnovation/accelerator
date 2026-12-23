@@ -11,7 +11,6 @@ import pytest
 
 import tasks.shared.ci_timing.baseline_inventory as baseline_inventory_module
 from tasks.shared.ci_timing.baseline_inventory import (
-    INVENTORY_FILE_NAME,
     INVENTORY_FORMAT_VERSION,
     MAXIMUM_LEAF_FILE_NAME_BYTES,
     BaselineCheck,
@@ -72,9 +71,6 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.files import atomic_write_bytes
 from tasks.shared.paths import REPO_ROOT
-from tests.unit.tasks.shared.baseline_inventory.inventory_fixture import (
-    EXPECTED as EXPECTED_INVENTORY,
-)
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     run_record,
@@ -1382,9 +1378,7 @@ class TestTheStoredInventory:
 
         assert str(path) in str(refused.value)
 
-    def test_an_unreadable_file_is_refused_naming_its_path_once(
-        self, tmp_path
-    ):
+    def test_an_unreadable_file_is_refused_naming_its_path_once(self, tmp_path):
         path = tmp_path / "PP-1014-baseline-inventory.json"
 
         with pytest.raises(UnreadableBaselineInventoryError) as refused:
