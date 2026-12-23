@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-23T00:44:12+00:00"
+last_updated: "2026-12-23T01:39:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -19,7 +19,8 @@ schema_version: 1
 This validation supersedes the `partial` one of 2026-12-20, which passed
 phases 1–8 (with mutation checks closing two task-body test gaps) and left
 the plan open for Phase 9's post-merge live checks. Those checks are now
-recorded, so the plan is done.
+recorded, so the plan is done. The earlier report's verification and
+mutation results are carried forward below.
 
 ### Implementation Status
 
@@ -44,14 +45,19 @@ Phase 9 by step, as recorded in the ledger's `aa3-check-cli` iteration
 | 9. Ledger | iteration recorded, decision rejected (within noise) | — |
 | 10. Opt-in saving | deferred | — |
 
-Step 10 is owned elsewhere: with the repository's caches at about 236 GB
-of the 250 GB limit a saving push is refused (D89), so the live check
-moves to the first of PP-1017, PP-1016 and PP-1028 to opt in to saving.
-The ledger records the deferral and the owners.
+Step 10 is owned elsewhere: D89 refuses a saving push unless the
+repository's cache usage plus the 20 × 10^9-byte quota is within the
+250 GB limit. On 2026-12-23 the usage was 266,683,214,668 bytes, so about
+36.7 × 10^9 bytes must be freed before a saving push is admitted, and the
+live check moves to the first of PP-1017, PP-1016 and PP-1028 to opt in
+to saving. The ledger records the deferral and the owners.
 
 The A/A comparison and decision, owned by PP-1043's agent once PP-1020
 can produce it, is also recorded: `measure:compare-ci` gave "within
-noise" and the rule did not accept the A/A candidate.
+noise" and the rule did not accept the A/A candidate: no false
+acceptance was observed in this one A/A sample, which cannot by itself
+show the rule has no bias. The candidate's job median was 15 s below the
+baseline's (79 against 94 s), a gap the rule judged noise.
 
 ### Automated Verification Results
 
@@ -59,22 +65,58 @@ noise" and the rule did not accept the A/A candidate.
   2026-12-23, 876 s, with no retried test and the visualiser fixtures
   unchanged
 
+### Carried forward from the 2026-12-20 validation
+
+✓ `mise run test:unit:tasks --filter "ci_experiment"` (796 tests)
+✓ `mise run build-system:check`
+✓ Bare `mise run` (full local CI mirror) exits 0, with the fixes below
+
+Mutation checks, for the TDD gap Phase 8 reported. Each mutation was
+applied, the covering tests run, and the code restored.
+
+| Mutation | Result |
+|---|---|
+| `vcs.py` reads every pushed attempt as restore-only | `test_history_reads_a_saving_attempt_as_saving` fails on its assertion |
+| `vcs.py` reads every pushed attempt as saving | `test_history_reads_pushed_attempts_with_their_plans_and_records` fails on its assertion |
+| `quota`'s `dry_run` loses its default | `test_every_task_value_is_an_option` fails |
+| `quota`'s `dry_run` loses its help text | `test_every_task_parameter_has_help_text` fails |
+| `quota` task ignores `--dry-run` (always deletes) | **survived** — fixed |
+| `push` task ignores `--save-caches` | **survived** — fixed |
+| `_live_ports` omits the experiment caches | survived — accepted (composition root) |
+
+Fixes:
+
+- `test_cache_quota.py::test_the_quota_task_deletes_only_when_not_a_dry_run`
+  drives the `quota` task body against a fake cache API; it now fails when
+  the task drops `--dry-run` (a dry run would have deleted entries).
+- `test_commands.py::test_the_push_task_passes_every_flag_on_to_the_experiment`
+  drives the `push` task body and compares the whole `ExperimentRequest`;
+  it fails when `--save-caches`, `--dry-run` or `--os` is dropped.
+
+`_live_ports` is the composition root over the real jj repository and
+`gh` login; none of its ports is unit-tested, and Phase 8's manual
+`ci-experiment:quota -- --dry-run` against the real repository exercised
+this wiring. No other test is flagged as never seen red in the plan's
+Decision Log or phase notes.
+
 ### Code Review Findings
 
 #### Matches Plan:
 
 - Every Phase 9 step has its observation and run IDs in the ledger
   iteration, under the owners and moments of the plan's table.
-- Besides the merge of `main`, the stack changes only `meta/` (the ledger
-  and the plan); no harness code changed after its merge.
+- No code under `tasks/` or the workflows changed after the harness
+  merged: besides the merge of `main`, the stack touches only `meta/`
+  documents and the Linear sync state.
 - D98 (the fresh `aa3-check-cli` slug) and D99 (the figure named by slug
   and OS) record the two places the live run departs from the plan's
   literal commands.
 
 #### Deviations from Plan:
 
-- Steps 1, 5, 6 and 7 ran under `aa3-*` slugs rather than the plan's
-  `aa-check-cli` (D98).
+- Steps 1, 5, 6, 7 and 8 ran under `aa3-*` slugs (`aa3-check-cli`,
+  `aa3-changed-step`, `aa3-direct-write` and `aa3-direct-macos`) rather
+  than the plan's `aa-check-cli` (D98).
 - The top-up's double count found in step 5 was fixed under its own work
   item, PP-1052 (PR #325), not in this plan.
 
@@ -91,7 +133,7 @@ noise" and the rule did not accept the A/A candidate.
 #### Potential Issues:
 
 - A newly found harness defect: a repetition that never ran is counted as
-  landed. It is being captured as its own bug work item and does not
+  landed. It is captured as its own bug work item, PP-1062, and does not
   reopen PP-1015; it bears on later top-ups' repetition counts, not on any
   Phase 9 observation recorded here.
 
@@ -103,7 +145,6 @@ noise" and the rule did not accept the A/A candidate.
 
 ### Recommendations:
 
-- Close PP-1015; the plan's "PP-1015 moved to done" box is left to that
-  step.
-- Capture the "never-ran repetition counted as landed" bug before the next
-  top-up relies on the landed count.
+- PP-1015 is closed in the same pull request, which ticks the plan's
+  "PP-1015 moved to done" box.
+- Fix PP-1062 before the next top-up relies on the landed count.
