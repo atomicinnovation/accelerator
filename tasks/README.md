@@ -703,8 +703,8 @@ lines say why each unit rebuilt.
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
 tool behind `measure:ci-run`, `measure:compare-ci`,
-`measure:check-ci-accuracy`, `measure:baseline-inventory` and
-`measure:check-coverage`. They are
+`measure:calibrate-speed`, `measure:check-ci-accuracy`,
+`measure:baseline-inventory` and `measure:check-coverage`. They are
 deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
@@ -961,11 +961,12 @@ to compare with the baseline):
 
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
 and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
-compares two sets of runs under the decision rule, and
+compares two sets of runs under the decision rule,
+`measure:calibrate-speed` calibrates a stratum's runner speed classes,
 `measure:check-ci-accuracy` checks the tool against the reference runs,
 `measure:baseline-inventory` regenerates the PP-1014 baseline inventory, and
 `measure:check-coverage` checks a set of runs still covers it. All
-five are operator-run on
+six are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1277,6 +1278,85 @@ prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
 `tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
 refuses to print a text response holding escape sequences without
 `--allow-escape-sequences`; no request the tool makes returns one.
+
+##### Runner speed calibration
+
+`measure:calibrate-speed` reads an A/A experiment's repetitions and works
+out the runner speed classes of one stratum from their probe figures:
+
+```bash
+mise run measure:calibrate-speed -- --experiment <slug> \
+  [--run <run-ref>]... [--os <os>] [--cpus <n>] [--write] [--offline] \
+  [--copies <root>] [--signatures <path>] [--repository <owner>/<name>]
+```
+
+The experiment is an A/A experiment: the harness's own push with both arms
+at one commit, `--base X --candidate X`. The task resolves the slug's runs
+through the harness: its attempts are read with jj (fetched from `origin`,
+or as last fetched with `--offline`), and their settled runs through the
+`gh` login, as `ci-experiment:runs` reads them. Without `--run` every
+settled run of the slug is read, and the report lists them; `--run`
+narrows the set. Each run's record is rebuilt from its saved copy, as
+`measure:compare-ci` rebuilds it. `--offline` makes no request and needs
+`--run`, and since no run standings exist offline, the arms' landed counts
+are unknown. Its named refusals are `NotAnAaExperimentError` (an attempt
+whose baseline and candidate differ), `RunNotInExperimentError` (a `--run`
+that is no settled run of the slug), `RunsRequiredOfflineError` and
+mixed runner labels among the usable repetitions; a refusal exits 1.
+
+Only repetition jobs of the stratum that ran are considered, ordered by
+repetition number, baseline before candidate, and the first 40 are taken;
+later ones are listed as ignored, and those that did not run or that the
+stratum leaves out are listed apart. A considered repetition with no probe
+reading or no `test:integration:release-guard` `Finished in` figure is
+unusable: it is listed with every reason, and still holds its place among
+the 40. A usable repetition is warm when its rust-cache reading is reported
+and every restore fully matched; any other is cold. Only warm repetitions
+are grouped. Sorted by their release-guard figures, they split into speed
+groups wherever the next figure is more than 10% above the one before. A
+part's guard band is the widest spread (highest less lowest) of its
+repeats among the warm repetitions. A part separates the groups when its
+figures order them as the release-guard figures do and every adjacent gap
+is more than twice its guard band; with a guard band of 0, any positive
+gap separates. The classifying part is the separating part with the widest
+narrowest gap, ties going to the earlier part (all-core first). Classes are
+named fastest first: `one group`, or `fast` and `slow`, with `middle 1`,
+`middle 2` … between. A class's span is its observed span of classifying
+figures widened by the guard band on both sides. All arithmetic is exact.
+
+The result is one of five:
+
+- **holds**: a part separates the groups; the report names it and why.
+- **one group observed**: one speed group, classified by the all-core
+  part.
+- **fails**: no part separates the groups; the report gives each part's
+  overlap or shortfall, and a group order that does not match.
+- **too few warm yet**: fewer than 20 warm, with room left among the 40;
+  the report prints the `ci-experiment:push` command whose
+  `--repetitions` is the total each arm should reach: the larger arm's
+  landed count plus half the warm still needed, rounded up.
+- **too cold**: 20 warm can no longer be reached within the first 40.
+
+Every result exits 0. Without `--write` the task writes nothing, and its
+last line says what `--write` would write. With `--write`, holds, and one
+group observed outside macOS, write the stratum's entry into
+`tasks/shared/ci_timing/runner_speed_calibration.toml`, replacing only that
+stratum's table, and the last line names what it replaced; any other
+result writes nothing and says why. The file holds `format_version = 1`
+and one `[[stratum]]` table per calibrated stratum (its OS, CPU count on
+macOS, runner label, probe checksum, outcome, classifying part and why,
+guard band, grouping task, experiment and runs) with a `[[stratum.class]]`
+table per class holding its name, observed span and class span. Seconds
+are decimal strings, so they reproduce exactly. The loader refuses unknown
+keys, a stratum named twice, a missing field, a malformed decimal and any
+`format_version` but 1: a change to the file's shape bumps
+`format_version`, and a file of another version is regenerated, never
+upgraded.
+
+**When to recalibrate.** Recalibrate when the runner label changes, when
+the probe workload or the pinned Python changes, and when GitHub announces
+a change to the runner image. Recalibrating is a deliberate commit of the
+file's entry with its ledger entry.
 
 ##### Baseline inventory
 

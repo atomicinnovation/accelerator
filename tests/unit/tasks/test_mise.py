@@ -288,6 +288,7 @@ def test_the_measure_module_is_reached_by_at_least_one_task(mise):
         "measure:test-durations",
         "measure:ci-run",
         "measure:compare-ci",
+        "measure:calibrate-speed",
         "measure:check-ci-accuracy",
         "measure:baseline-inventory",
         "measure:check-coverage",

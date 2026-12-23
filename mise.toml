@@ -510,6 +510,11 @@ description = "Compare a baseline and a candidate set of GitHub Actions runs wit
 depends = ["deps:install:python"]
 run = "invoke measure.compare-ci"
 
+[tasks."measure:calibrate-speed"]
+description = "Calibrate a stratum's runner speed classes from an A/A experiment's saved records, writing the calibration file only with --write (network unless --offline, gh auth, jj)"
+depends = ["deps:install:python"]
+run = "invoke measure.calibrate-speed"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or any
 # workflow: an operator-run check of the CI timing tool against the reference
 # runs, read over the network with a `gh` login unless --offline.

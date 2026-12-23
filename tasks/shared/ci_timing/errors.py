@@ -118,3 +118,11 @@ class DuplicateReferenceError(CiTimingRefusedError):
 
 class ReferencesDoNotSumError(CiTimingRefusedError):
     pass
+
+
+class MixedRunnerLabelsError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableCalibrationFileError(CiTimingRefusedError):
+    pass

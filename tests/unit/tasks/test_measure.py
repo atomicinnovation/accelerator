@@ -1419,6 +1419,40 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_runner_speed_calibration_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:calibrate-speed -- --experiment <slug>",
+            "[--run <run-ref>]",
+            "[--os <os>] [--cpus <n>]",
+            "[--write]",
+            "[--offline]",
+            "runner_speed_calibration.toml",
+            "`format_version`",
+            "A/A experiment",
+            "`--base X --candidate X`",
+            "warm",
+            "10%",
+            "guard band",
+            "twice its guard band",
+            "holds",
+            "one group observed",
+            "fails",
+            "too cold",
+            "too few warm yet",
+            "Every result exits 0",
+            "a refusal exits 1",
+            "`NotAnAaExperimentError`",
+            "`RunNotInExperimentError`",
+            "`RunsRequiredOfflineError`",
+            "mixed runner labels",
+            "When to recalibrate",
+            "the pinned Python",
+            "with its ledger entry",
+            "All six",
+        ):
+            assert required in section, required
+
     def test_failure_attribution_is_documented(self):
         section = _measure_prose()
         for required in (

@@ -1360,17 +1360,53 @@ In `test_measure.py`:
 
 #### Automated Verification:
 
-- [ ] Calibration tests pass: `mise run test:unit:tasks --filter "speed_calibration or calibration_file or calibrate_speed"`
-- [ ] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Calibration tests pass: `mise run test:unit:tasks --filter "speed_calibration or calibration_file or calibrate_speed"`
+- [x] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
+- [x] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
+      (`mise run --continue-on-error` fails only on
+      `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
+      the `blocked_by` PP-1062 dangling reference, as in Phases 2 and 3;
+      `test:unit:cli` without that test passes, 8847 tests, and
+      `test:unit:tasks` passes, 10367 tests)
 
 #### Manual Verification:
 
-- [ ] `mise run measure:calibrate-speed -- --help` lists every argument with
+- [x] `mise run measure:calibrate-speed -- --help` lists every argument with
       help.
-- [ ] Run against E1's slug, it refuses with `NotAnAaExperimentError` and
+- [x] Run against E1's slug, it refuses with `NotAnAaExperimentError` and
       exits 1, because E1's arms differ.
+      (Run offline, `--experiment e1-release-guard-ubuntu --os ubuntu
+      --offline --run 1`, reading the attempts as last fetched, so no jj
+      fetch or `gh` request reached GitHub; the online run fetches from
+      `origin` first, and was not made.)
+
+#### Implementation notes:
+
+- The task's tests live in `tests/unit/tasks/test_calibrate_speed_task.py`,
+  not `test_measure.py`, so the `calibrate_speed` filter selects them. They
+  read records through a monkeypatched `record_for`, as `compare-ci`'s
+  verdict tests do, and pin the arguments it is given (repository, copies
+  source, `--offline`, signatures), rather than building saved copies of
+  generated experiment workflows. The report goldens replace the
+  monkeypatched calibration file's path with `<calibration file>`.
+- `calibration_runs` takes `now` and `narrowed_to` beside its two ports;
+  `offline_calibration_runs` reads through a `LocalAttemptHistory` port and
+  raises `RunsRequiredOfflineError` itself. A slug with no attempts is
+  refused with the harness's `UnknownSlugError`. Its tests are in
+  `tests/unit/tasks/ci_experiment/test_calibration_runs.py`, which the
+  filter above does not select; `test_commands.py` lists the three new
+  refusals in its exit-code test.
+- `live_harness()` (repository, origin, request record and counted `gh`)
+  is the piece extracted from `_live_ports`, which uses it;
+  `live_calibration_ports()` builds on it.
+- `experiment_jobs.repetition_number` reads a repetition's number from its
+  job name. `PartSeparation` keeps the group order its figures give
+  (`group_order`), so the report can show an order that does not match.
+- An unusable repetition is listed inline among the considered ones, with
+  every reason. Fails names its groups `group 1`, `group 2` …, fastest
+  first by release-guard figure.
+- Decision Log entries D19 to D31 record this phase.
 
 ---
 
@@ -2645,3 +2681,210 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_push.py::test_topping_up_a_slug_begun_before_the_probe_says_how_to_finish_it`
   - `tests/unit/tasks/ci_experiment/test_push.py::test_a_first_push_of_arms_that_do_not_probe_is_refused`
+
+### D19: A repetition is warm only when its rust-cache reading is reported and every restore fully matched
+
+- **Decided in**: plan (planning decision 14)
+- **Status**: active
+- **Alternatives**: count a repetition whose cache reading is not reported
+  as warm
+- **Why**: the record cannot vouch for a cache it did not read, and a cold
+  repetition's release-guard time says nothing about the runner's speed.
+- **Cost**: a repetition whose log lost its rust-cache lines is never
+  grouped.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def _is_warm(cache: Reading[RustCache]) -> bool:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_a_repetition_is_warm_only_when_every_restore_fully_matched`
+
+### D20: The first 40 repetitions that ran are considered, by repetition number then baseline first
+
+- **Decided in**: plan (planning decision 15)
+- **Status**: active
+- **Alternatives**:
+  - consider every repetition that ran
+  - leave unusable repetitions out of the 40
+- **Why**: a fixed, ordered window makes "too cold" decidable and the
+  calibration reproducible from the same runs; an unusable repetition
+  still spent a place, so it cannot be traded for a later warm one.
+- **Cost**: repetitions beyond the 40 are wasted, and listed as ignored.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_calibration.py` — `MAXIMUM_CALIBRATION_REPETITIONS: Final = 40`
+  - `tasks/shared/ci_timing/speed_calibration.py` — `key=lambda each: (each.repetition, _arm_order(each.arm)),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_the_41st_and_later_are_ignored_and_listed`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_an_unusable_repetition_keeps_its_place_among_the_40`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_a_repetition_that_did_not_run_takes_no_place`
+
+### D21: Speed groups split where the release-guard time rises more than 10%
+
+- **Decided in**: plan (planning decisions 15 and 17)
+- **Status**: active
+- **Alternatives**: cluster on the probe figures themselves
+- **Why**: the release-guard time is the figure E1 showed splitting, so
+  grouping on it and asking a probe part to reproduce the split tests the
+  probe against what it must predict.
+- **Cost**: a calibration needs a release-guard task in the job under
+  test.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `if gap <= previous * SPEED_GROUP_GAP:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestSpeedGroups::test_a_gap_of_exactly_ten_percent_stays_one_group`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestSpeedGroups::test_a_gap_one_step_above_ten_percent_splits`
+
+### D22: A part separates when it orders the groups as the release guard does and every gap exceeds twice its guard band
+
+- **Decided in**: plan (planning decision 17)
+- **Status**: active
+- **Alternatives**:
+  - any positive gap
+  - judge the gaps in release-guard order, so a reordering shows only as
+    an overlap
+- **Why**: twice the guard band leaves room for a repeat's own spread on
+  either side of a class span; judging gaps in the part's own order lets a
+  report say the order differs, which an overlap would hide.
+- **Cost**: a part with a zero guard band separates on any positive gap.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_calibration.py` — `def separates(self) -> bool:`
+  - `tasks/shared/ci_timing/speed_calibration.py` — `key=lambda each: (_ranking(each), -list(ProbePart).index(each.part)),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_a_gap_of_exactly_twice_the_guard_band_fails`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_three_groups_ordered_differently_by_their_figures_fail`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTheClassifyingPart::test_on_an_equal_multiple_all_core_classifies`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTheClassifyingPart::test_two_parts_with_zero_bands_that_separate_pick_all_core`
+
+### D23: Too few warm yet asks for the larger arm's landed count plus half the warm still needed
+
+- **Decided in**: plan (planning decision 16)
+- **Status**: active
+- **Alternatives**: ask for the warm still needed per arm on top of the
+  target given
+- **Why**: the push target is a total per arm as the harness counts
+  landed repetitions, so it always exceeds what has landed and the
+  printed push always pushes.
+- **Cost**: cold repetitions among the new ones can need a second round.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `else max(landed_per_arm.values(), default=0) + ceil(warm_needed / 2),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTooFewWarm::test_too_few_warm_yet_asks_for_half_the_warm_needed_more_per_arm`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTooFewWarm::test_the_target_exceeds_what_has_landed_when_some_did_not_run`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestTooFewWarm::test_fewer_places_left_than_warm_needed_is_too_cold_at_once`
+
+### D24: Classes are named fastest first
+
+- **Decided in**: plan (planning decision 18)
+- **Status**: active
+- **Alternatives**: number the classes
+- **Why**: `fast` and `slow` read as what they are in a report and a
+  ledger, and a middle is numbered only when there is more than one.
+- **Cost**: a recalibration that finds another class renames the middle
+  ones.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def class_names(count: int) -> tuple[str, ...]:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_three_groups_that_separate_are_fast_middle_and_slow`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_four_classes_number_their_middles`
+
+### D25: The calibration file holds decimal strings at one format version, and a write replaces only its stratum's table
+
+- **Decided in**: plan (planning decision 19)
+- **Status**: active
+- **Alternatives**:
+  - TOML floats
+  - an upgrade path for older format versions
+- **Why**: decimal strings make the exact comparisons reproduce from the
+  file; the file is regenerated by a calibration, so it never needs
+  upgrading.
+- **Cost**: a shape change means recalibrating every stratum in it.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/calibration_file.py` — `CALIBRATION_FORMAT_VERSION: Final = 1`
+  - `tasks/shared/ci_timing/calibration_file.py` — `strata[position] = _entry_table(entry)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestWritingAndLoading::test_writing_then_loading_round_trips_exact_decimals`
+  - `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestWritingAndLoading::test_writing_one_stratum_keeps_anothers_table`
+  - `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestRefusals::test_a_malformed_file_is_refused_naming_it`
+
+### D26: Only holds, and one group observed outside macOS, yield an entry
+
+- **Decided in**: plan (planning decision 16)
+- **Status**: active
+- **Alternatives**: write every outcome, marking the failed ones
+- **Why**: `write_calibration_entry` accepts only a `CalibrationEntry`,
+  so nothing a comparison could misapply can be written; macOS strata stay
+  one class.
+- **Cost**: a failed calibration lives only in the ledger.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `case OneGroupObserved() if stratum.os not in _MACOS:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestEntryOf::test_one_group_observed_on_macos_yields_nothing`
+  - `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestEntryOf::test_fails_yields_nothing`
+  - `tests/unit/tasks/test_calibrate_speed_task.py::test_with_write_a_result_without_an_entry_writes_nothing`
+
+### D27: The calibration's runs are resolved by the harness's own read side
+
+- **Decided in**: plan (planning decision 15)
+- **Status**: active
+- **Alternatives**:
+  - name every run with `--run`
+  - have the task read jj and `gh` itself
+- **Why**: the slug's attempts, trailers and run standings already have
+  one reader in the harness; the A/A check and the landed counts then
+  agree with what `ci-experiment:push` counts.
+- **Cost**: `tasks/measure.py` gains an import edge into the harness.
+- **Enforced at**:
+  - `tasks/ci_experiment/calibration_runs.py` — `if attempt.record.baseline != attempt.record.candidate:`
+  - `tasks/ci_experiment/vcs.py` — `return self.local_history(slug, arm)`
+  - `tasks/ci_experiment/commands.py` — `harness = live_harness()`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_every_settled_run_of_the_slug_is_read_with_its_arm`
+  - `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_attempts_of_different_commits_are_no_aa_experiment`
+  - `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_offline_the_attempts_are_read_without_fetching`
+  - `tests/unit/tasks/ci_experiment/test_vcs.py::test_the_local_history_reads_only_what_was_fetched_before`
+
+### D28: `calibrate` takes no stratum, and `entry_of` takes the experiment's slug
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - `calibrate(repetitions, stratum, landed_per_arm)` as planned, with the
+    stratum unused
+  - carry the slug inside the result
+- **Why**: no rule of the calibration depends on the stratum once its
+  repetitions are chosen, and only the written entry needs the slug.
+- **Cost**: `entry_of`'s signature differs from the plan's.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def entry_of(`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestEntryOf::test_holds_yields_its_entry`
+
+### D29: `CalibrationOutcome` and `Span` live with the file's model
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: define them in `speed_calibration.py`, as planned
+- **Why**: `speed_calibration.py` builds a `CalibrationEntry`, so it
+  imports the file's module; defining the outcome and the span there too
+  would make the import circular.
+- **Cost**: a reader looks for the outcomes in the file's module.
+- **Enforced at**: `tasks/shared/ci_timing/calibration_file.py` — `class CalibrationOutcome(StrEnum):`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestWritingAndLoading::test_replacing_an_entry_returns_what_it_replaced`
+
+### D30: `tasks/measure.py` imports the harness's refusal base beside `calibration_runs`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - one edge, with `calibration_runs` re-exporting the refusal base
+  - convert every harness refusal inside `calibration_runs`
+- **Why**: the jj and `gh` reads behind `calibration_runs` raise the
+  harness's own refusals, and catching their base is the one honest way to
+  exit 1 on each; a re-export would hide the edge it pretends to remove.
+- **Cost**: two import edges into the harness instead of one.
+- **Enforced at**: `tasks/measure.py` — `from tasks.ci_experiment.refusals import ExperimentRefusedError`
+- **Pinned by**: `tests/unit/tasks/test_calibrate_speed_task.py::test_measure_reaches_the_harness_only_through_its_calibration_runs`
+
+### D31: Offline, a run's arm comes only from its repetition jobs' names
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse an offline `--run` whose repetitions name
+  another slug
+- **Why**: offline there are no run standings to map a run to an arm, and
+  every repetition job names its arm; the runs read are listed without
+  one.
+- **Cost**: offline, a `--run` of another experiment is not refused; its
+  repetitions are calibrated as given.
+- **Enforced at**: `tasks/ci_experiment/calibration_runs.py` — `runs=tuple(CalibrationRun(run_id, None) for run_id in run_ids),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_calibration_runs.py::test_offline_the_runs_named_are_read_with_no_landed_counts`

@@ -9,7 +9,6 @@ from tasks.shared.paths import REPO_ROOT
 
 from .actions_state import GhActions
 from .admission import plan_of
-from .api_requests import ApiRequestRecord, CountedGh
 from .branches import Arm, ExperimentBranch
 from .budget import hours_and_minutes
 from .cache_quota import (
@@ -18,9 +17,9 @@ from .cache_quota import (
     quota_report,
     trim_to_quota,
 )
+from .calibration_runs import live_harness
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
-from .gh import run_gh
 from .history import ArmHistory
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
@@ -47,7 +46,7 @@ from .runs import (
     RunTracker,
 )
 from .schedule import RunTracking
-from .vcs import AttemptBranches, AttemptCommit, JjExperimentRepository
+from .vcs import AttemptBranches, AttemptCommit
 from .wall_clock import utc_now
 from .workflow import UnreadableWorkflowError, Workflow
 
@@ -358,21 +357,19 @@ def runs(context: Context, slug: str | None = None) -> None:
 
 
 def _live_ports() -> ExperimentPorts:
-    repository = JjExperimentRepository(REPO_ROOT)
     try:
-        github = repository.origin()
+        harness = live_harness()
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
-    record = ApiRequestRecord.of(github)
-    counted = CountedGh(record, run_gh)
+    github, counted = str(harness.github), harness.gh
     return ExperimentPorts(
-        revisions=repository,
-        attempt_branches=repository,
-        actions=GhActions(str(github), counted),
-        run_tracker=RunTracker(str(github), counted),
-        publish_policy=GhPublishPolicy(str(github), counted),
-        experiment_caches=GhExperimentCaches(str(github), counted),
-        request_record=record,
+        revisions=harness.repository,
+        attempt_branches=harness.repository,
+        actions=GhActions(github, counted),
+        run_tracker=RunTracker(github, counted),
+        publish_policy=GhPublishPolicy(github, counted),
+        experiment_caches=GhExperimentCaches(github, counted),
+        request_record=harness.request_record,
         progress=PrintedProgress(),
         now=utc_now,
         clock=Clock(),

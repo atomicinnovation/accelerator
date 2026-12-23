@@ -47,6 +47,27 @@ FIELDS_BY_KIND = {
         "Reason",
         "User decision",
     ],
+    "Runner speed calibration": [
+        "Stratum and runner label",
+        "Probe checksum",
+        "Experiment slug",
+        "Base commit",
+        "Run IDs per arm",
+        "Repetitions",
+        "Cold count",
+        "Guard band per part",
+        "Result",
+        "Classifying part and why",
+        "Status",
+    ],
+    "Runner speed probe check": [
+        "OS label",
+        "Runner CPU count",
+        "Experiment slug",
+        "Run IDs",
+        "Repetitions",
+        "Status",
+    ],
 }
 
 GATE_CHANGE_SYNTAX_WORDS = {
@@ -69,6 +90,8 @@ RECORD_SECTIONS = [
     "Gate changes",
     "Closures below target",
     "Abandoned children",
+    "Runner speed calibrations",
+    "Runner speed probe checks",
 ]
 
 
@@ -121,3 +144,48 @@ def test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms():
     for field in ("Baseline checks removed", "Baseline checks moved"):
         check = _example_tokens(field)[0]
         assert CheckKey.parse(check).text == check
+
+
+def test_the_opening_paragraph_names_every_kind_of_entry():
+    opening = " ".join(LEDGER.read_text().split("\n## ", 1)[0].lower().split())
+    for kind in ("runner speed calibration", "runner speed probe check"):
+        assert kind in opening, kind
+
+
+def _template_field(kind: str, field: str) -> str:
+    template = ledger_templates()[kind]
+    start = template.index(f"- **{field}**:")
+    end = template.find("\n- **", start + 1)
+    return " ".join(template[start : end if end != -1 else None].split())
+
+
+def test_a_calibration_records_an_outcome_or_too_cold_never_too_few_warm():
+    result = _template_field("Runner speed calibration", "Result")
+    for named in ("holds", "one group observed", "fails", "too cold"):
+        assert named in result, named
+    assert "too few warm yet is never recorded" in result
+    assert "fell short" in result
+
+
+def test_a_calibration_tabulates_each_repetition():
+    repetitions = _template_field("Runner speed calibration", "Repetitions")
+    for column in (
+        "run ID",
+        "probe figures",
+        "lowest",
+        "highest",
+        "release-guard",
+        "warm",
+        "group",
+    ):
+        assert column in repetitions, column
+
+
+def test_a_probe_check_records_each_repetitions_checksum_and_step_time():
+    repetitions = _template_field("Runner speed probe check", "Repetitions")
+    assert "checksum" in repetitions
+    assert "probe step time" in repetitions
+    status = _template_field("Runner speed probe check", "Status")
+    assert "passed" in status
+    assert "pending" in status
+    assert "follow-up" in status

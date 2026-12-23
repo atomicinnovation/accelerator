@@ -20,6 +20,7 @@ from tasks.shared.ci_timing.experiment_jobs import (
     is_experiment_gate,
     repetition_arm,
     repetition_figure,
+    repetition_number,
 )
 from tasks.shared.paths import REPO_ROOT
 
@@ -74,6 +75,19 @@ class TestRepetitionArm:
     )
     def test_any_other_job_names_no_arm(self, name):
         assert repetition_arm(name) is None
+
+
+class TestRepetitionNumber:
+    def test_a_repetition_names_its_number(self):
+        name = "release-guard / baseline / ubuntu-latest / rep 12"
+
+        assert repetition_number(name) == 12
+
+    @pytest.mark.parametrize(
+        "name", ["Run unit tests (macos-latest)", GENERATED_GATE_NAME]
+    )
+    def test_any_other_job_has_no_number(self, name):
+        assert repetition_number(name) is None
 
 
 class TestExperimentGate:
