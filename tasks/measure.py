@@ -4250,7 +4250,8 @@ def _inventory_sources(
         ),
         "check": (
             "Write nothing; fail if the files in --output differ from "
-            "what would be written."
+            "what would be written, or if an unlisted test file is in "
+            "the test directory."
         ),
     },
 )

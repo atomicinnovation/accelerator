@@ -490,6 +490,12 @@ class TestRegeneration:
         measurements = tmp_path / MEASUREMENTS_RELATIVE
         assert all(path.exists() for path in _written_files(measurements))
 
+    def test_the_check_help_names_both_ways_a_check_fails(self):
+        help_text = baseline_inventory_task.help["check"]
+
+        assert "differ from what would be written" in help_text
+        assert "unlisted test file" in help_text
+
     def test_its_flags_are_parsed(self):
         context = ParserContext(
             name="measure.baseline-inventory",
