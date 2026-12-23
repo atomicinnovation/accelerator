@@ -5,7 +5,7 @@ title: "CI Experiment Harness and Ledger Implementation Plan"
 date: "2026-12-20T17:34:29+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1015"
 parent: "work-item:PP-1015"
 derived_from: ["codebase-research:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"]
@@ -13,7 +13,7 @@ relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "5329463c51ca8e9c3a87878b85ba66f77ecddd7e"
 repository: "accelerator"
-last_updated: "2026-12-23T00:30:00+00:00"
+last_updated: "2026-12-23T00:44:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1789,12 +1789,6 @@ pushes to `main`, approves an environment or runs a release job.
    found`, so every repetition was skipped. The gate's `mise.toml` was
    outside the only directory mise trusted, under an unpinned mise (D90);
    `runs` reported the crash as "no reason" (D91).
-   The second live attempt (runs 50794145018 and 50794144508) failed the
-   same way: the pinned mise downloaded and passed its checksum, but
-   `mise install` reported every tool installed and `mise ls` listed none.
-   The action wrote its `mise_toml` input into the checkout, not the gate's
-   directory where it ran mise, so the gate now writes its own tool config
-   and installs from it (D96).
    The second attempt, after PR #320 (slug `aa2-check-cli`, base and
    candidate `6646e813`, runs 50794145018 baseline and 50794144508
    candidate, pushed 2026-12-21T11:47:57Z) also failed closed: both gate
@@ -1807,11 +1801,12 @@ pushes to `main`, approves an environment or runs a release job.
    working directory, the checkout (`writeFile('mise.toml', toml)` in
    `src/index.ts`), not to `working_directory`, so the gate directory
    `/home/runner/work/_temp/gate` that mise runs in and trusts holds no
-   `mise.toml`. Steps 2–7 and 9 were not run.
+   `mise.toml`, so the gate now writes its own tool config and installs
+   from it (D96). Steps 2–7 and 9 were not run.
    The third attempt, after PR #322 (slug `aa3-check-cli`, base and
    candidate `7b7fb0f6`, runs 50869219661 baseline and 50869223385
-   candidate), ran end to end; steps 1–7 and 9 are recorded in the
-   ledger's `aa3-check-cli` iteration (D98, D99).
+   candidate), ran end to end; steps 1–9 are recorded in the ledger's
+   `aa3-check-cli` iteration (D98, D99), step 8 on 2026-12-22.
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -1853,16 +1848,15 @@ pushes to `main`, approves an environment or runs a release job.
 
 #### Automated Verification
 
-- [ ] Full local CI mirror passes after the ledger entry: `mise run`
-      Not yet run after the `aa3-check-cli` entry, which changes only
-      `meta/`.
+- [x] Full local CI mirror passes after the ledger entry: `mise run`
+      Passed on 2026-12-23 after steps 1–9 were recorded.
 
 #### Manual Verification
 
 - [x] Steps 1–9 each observed as described, with run IDs noted in the
       ledger entry. Step 8 was observed on 2026-12-22 in run 50948930316.
 - [x] Step 10 done, or its deferral recorded.
-- [ ] PP-1015 moved to done.
+- [ ] PP-1015 moved to done (a separate step closes the work item).
 
 ---
 

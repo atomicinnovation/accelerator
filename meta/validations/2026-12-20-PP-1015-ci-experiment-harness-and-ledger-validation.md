@@ -2,133 +2,108 @@
 type: "plan-validation"
 id: "2026-12-20-PP-1015-ci-experiment-harness-and-ledger-validation"
 title: "Validation Report: CI Experiment Harness and Ledger Implementation Plan"
-date: "2026-12-20T22:07:34+00:00"
+date: "2026-12-23T00:44:12+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-20T22:07:34+00:00"
+last_updated: "2026-12-23T00:44:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 ## Validation Report: CI Experiment Harness and Ledger Implementation Plan
 
-The result is `partial` only because Phase 9 is, by design, a post-merge
-step owned by PP-1043's agent. Everything this item's pull request delivers
-(phases 1–8) is implemented and green; the plan stays open until Phase 9's
-live checks are recorded.
+This validation supersedes the `partial` one of 2026-12-20, which passed
+phases 1–8 (with mutation checks closing two task-body test gaps) and left
+the plan open for Phase 9's post-merge live checks. Those checks are now
+recorded, so the plan is done.
 
 ### Implementation Status
 
-✓ Phase 1: Workflow model and experiment guard - Fully implemented
-✓ Phase 2: Restore-only generator, the guard in the test suite, and the
-  gate job - Fully implemented
-✓ Phase 3: Experiment ledger - Fully implemented
-✓ Phase 4: Budget gate - Fully implemented
-✓ Phase 5: Shared API-request record - Fully implemented
-✓ Phase 6: Push command for paired arms, top-ups and retries - Fully
-  implemented
-✓ Phase 7: macOS alternation - Fully implemented
-✓ Phase 8: Quota command and opt-in saving - Fully implemented (task-body
-  test gap closed during validation, below)
-⏳ Phase 9: Live verification and the A/A iteration - Post-merge by design;
-  correctly specified (see below)
+✓ Phases 1–8 - Fully implemented, merged in PRs #316, #320 and #322, with
+  PP-1052's fix to the top-up count in PR #325
+✓ Phase 9: Live verification and the A/A iteration - Steps 1–9 observed
+  and recorded; step 10 deferred, as the plan allows, with its owner
 
-One commit per phase sits on `main@origin`; every phase 1–8 success
-criterion is ticked, and the remaining unticked boxes are Phase 9's.
+Phase 9 by step, as recorded in the ledger's `aa3-check-cli` iteration
+(`meta/measurements/PP-1014-experiment-ledger.md`):
+
+| Step | Observed | Run IDs |
+|---|---|---|
+| 1. A/A on ubuntu | 2026-12-21, after two failed-closed attempts fixed by PRs #320 and #322 | 50869219661, 50869223385 |
+| 2. Shape and overlap | 2026-12-21; at most 4 repetitions in progress | as step 1 |
+| 3. Names and CPU counts | 2026-12-21 | as step 1 |
+| 4. Restore without save | 2026-12-21; no entry on any attempt's ref | as step 1 |
+| 5. Top-up | 2026-12-21; rep 6 only, baseline not re-run | 50872900408 |
+| 6. Changed step | 2026-12-21 | 50871088433, 50871087817 |
+| 7. Direct push with `actions: write` | 2026-12-21; `CAN_WRITE_OTHER_CACHES` read back | 50873464441 |
+| 8. Direct push during a real macOS job | 2026-12-22; `REAL_MACOS_JOB` read back | 50948930316 |
+| 9. Ledger | iteration recorded, decision rejected (within noise) | — |
+| 10. Opt-in saving | deferred | — |
+
+Step 10 is owned elsewhere: with the repository's caches at about 236 GB
+of the 250 GB limit a saving push is refused (D89), so the live check
+moves to the first of PP-1017, PP-1016 and PP-1028 to opt in to saving.
+The ledger records the deferral and the owners.
+
+The A/A comparison and decision, owned by PP-1043's agent once PP-1020
+can produce it, is also recorded: `measure:compare-ci` gave "within
+noise" and the rule did not accept the A/A candidate.
 
 ### Automated Verification Results
 
-✓ `mise run test:unit:tasks --filter "ci_experiment"` (796 tests)
-✓ `mise run build-system:check`
-✓ Bare `mise run` (full local CI mirror) exits 0, with the fixes below
-
-### Mutation checks (TDD gap reported by Phase 8)
-
-Each mutation was applied, the covering tests run, and the code restored.
-
-| Mutation | Result |
-|---|---|
-| `vcs.py` reads every pushed attempt as restore-only | `test_history_reads_a_saving_attempt_as_saving` fails on its assertion |
-| `vcs.py` reads every pushed attempt as saving | `test_history_reads_pushed_attempts_with_their_plans_and_records` fails on its assertion |
-| `quota`'s `dry_run` loses its default | `test_every_task_value_is_an_option` fails |
-| `quota`'s `dry_run` loses its help text | `test_every_task_parameter_has_help_text` fails |
-| `quota` task ignores `--dry-run` (always deletes) | **survived** — fixed |
-| `push` task ignores `--save-caches` | **survived** — fixed |
-| `_live_ports` omits the experiment caches | survived — accepted (composition root) |
-
-Fixes:
-
-- `test_cache_quota.py::test_the_quota_task_deletes_only_when_not_a_dry_run`
-  drives the `quota` task body against a fake cache API; it now fails when
-  the task drops `--dry-run` (a dry run would have deleted entries).
-- `test_commands.py::test_the_push_task_passes_every_flag_on_to_the_experiment`
-  drives the `push` task body and compares the whole `ExperimentRequest`;
-  it fails when `--save-caches`, `--dry-run` or `--os` is dropped.
-
-`_live_ports` is the composition root over the real jj repository and
-`gh` login; none of its ports is unit-tested, and Phase 8's manual
-`ci-experiment:quota -- --dry-run` against the real repository exercised
-this wiring. No other test is flagged as never seen red in the plan's
-Decision Log or phase notes.
+✓ Bare `mise run` (full local CI mirror) exits 0 on the first run on
+  2026-12-23, 876 s, with no retried test and the visualiser fixtures
+  unchanged
 
 ### Code Review Findings
 
 #### Matches Plan:
 
-- `tasks/ci_experiment/` is the self-contained package of Decision 1; the
-  four `ci-experiment:*` tasks are in `mise.toml` and the networked three
-  are kept out of the `check` and `default` closures by `test_mise.py`.
-- The ledger `meta/measurements/PP-1014-experiment-ledger.md` opens with the
-  four templates, pinned by `test_experiment_ledger.py`.
-- The cache-policy read-back (D68), saving prefixes (D67), trim-after-
-  admission (D70), eviction order (D71) and 404 handling (D72) each have a
-  pinning test.
-- No comments in the new production or test code.
+- Every Phase 9 step has its observation and run IDs in the ledger
+  iteration, under the owners and moments of the plan's table.
+- Besides the merge of `main`, the stack changes only `meta/` (the ledger
+  and the plan); no harness code changed after its merge.
+- D98 (the fresh `aa3-check-cli` slug) and D99 (the figure named by slug
+  and OS) record the two places the live run departs from the plan's
+  literal commands.
 
 #### Deviations from Plan:
 
-- Decision 3 (one job under test per experiment) narrows the work item, and
-  is recorded in both the plan and the work item's Drafting Notes.
-- The Decision Log records implementation-time decisions (D66, D68, D73,
-  D74 among them), each with its enforcement site and pinning test.
+- Steps 1, 5, 6 and 7 ran under `aa3-*` slugs rather than the plan's
+  `aa-check-cli` (D98).
+- The top-up's double count found in step 5 was fixed under its own work
+  item, PP-1052 (PR #325), not in this plan.
+
+#### Fixes made during this validation:
+
+- The plan's step 1 described the second failed attempt twice; the two
+  paragraphs are merged, and the closing line now says steps 1–9 are
+  recorded.
+- The ledger's step 9 bullet said it recorded steps 2–7; it now names
+  step 8, added on 2026-12-22.
+- The plan's "Full local CI mirror passes" box is ticked, and its status
+  set to `done`.
 
 #### Potential Issues:
 
-- The task bodies were untested before this validation (fixed above).
-
-### Phase 9 specification
-
-Every live acceptance criterion in the work item maps to a Phase 9 step
-with an owner and a moment:
-
-- shape, no `Main` run, overlap, concurrency ≤ 5 → steps 1–2;
-- names and CPU counts → step 3; restore without save → steps 1 and 4;
-- top-up → step 5; changed step → step 6;
-- direct push with `actions: write` → step 7; direct push during a real
-  macOS job → step 8, at the first pull-request macOS job after merge;
-- A/A recorded as the first iteration → step 9;
-- opt-in saving → step 10, or its deferral to the first of PP-1017,
-  PP-1016 and PP-1028 to save.
-
-The done-definitions agree: the work item stays open until the live
-criteria are met, with the saving check and the A/A decision allowed to
-follow closure; the plan moves PP-1015 to done once steps 1–9 are recorded
-and step 10 is done or deferred.
-
-One gap was fixed in the plan: step 9 recorded "steps 2–8's observations"
-in the ledger entry at a moment (before PP-1043's first experiment) that
-can precede step 8's own moment. Step 9 now records steps 2–7 and adds
-step 8's observation when it runs, with PP-1015 open until then.
+- A newly found harness defect: a repetition that never ran is counted as
+  landed. It is being captured as its own bug work item and does not
+  reopen PP-1015; it bears on later top-ups' repetition counts, not on any
+  Phase 9 observation recorded here.
 
 ### Manual Testing Required:
 
-1. Phase 9's live steps, by PP-1043's agent after merge and the confirming
-   prerelease after PR #301.
+1. Step 10, opt-in saving, by the first of PP-1017, PP-1016 and PP-1028
+   to save: a saving experiment's entries all carry `ci-experiment-` keys,
+   then `ci-experiment:quota` leaves the prefix within 20 GB.
 
 ### Recommendations:
 
-- Merge phases 1–8; leave the plan's status open until Phase 9 is recorded.
+- Close PP-1015; the plan's "PP-1015 moved to done" box is left to that
+  step.
+- Capture the "never-ran repetition counted as landed" bug before the next
+  top-up relies on the landed count.

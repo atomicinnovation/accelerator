@@ -217,7 +217,7 @@ PP-1015 Phase 9 observations, on 2026-12-21 (UTC) except step 8's:
   `BudgetLimit.REAL_JOB_QUEUED`, both transient, none omitted, so
   `ci-experiment:push` would read the refusal as a budget wait (exit 75).
 - Step 9, ledger: this iteration records the A/A run IDs per arm and steps
-  2–7's observations. `measure:ci-run` read runs 50869219661, 50869223385
+  2–8's observations, step 8's added when it ran on 2026-12-22. `measure:ci-run` read runs 50869219661, 50869223385
   and 50872900408 into records, and the comparison above was re-run at
   23:40 with the same verdict.
 - Step 10, opt-in saving: deferred. The repository's caches are at about
