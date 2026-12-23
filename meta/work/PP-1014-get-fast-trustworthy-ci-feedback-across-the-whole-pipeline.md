@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-23T01:40:00+00:00"
+last_updated: "2026-12-23T02:11:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -288,7 +288,9 @@ The user decided which candidate gate changes go ahead:
   qualifying runs before the merge, judged within class in the same way;
   a regression
   against those earlier runs is recorded in the ledger as a post-merge
-  shortfall, and a revert is proposed to the user.
+  shortfall, and a revert is proposed to the user. PP-1017 alone is
+  judged within the stratum by the pooled rule from before PP-1063, as
+  PP-1063's calibration may depend on it; its ledger entry says so.
 - **Experiment ledger.** One document under `meta/` records every
   iteration of the improvement loop: the hypothesis, predicted saving and
   falsifier, the experiment run IDs, the decision and measured saving, and,
@@ -445,8 +447,9 @@ tool, inventory and harness. The harness in turn needs a writable cache.
 - PP-1063: Judge experiment arms within a measured runner speed class:
   a speed probe in every experiment repetition and measured `main.yml`
   job, a checked-in calibration, per-class comparison and per-class
-  top-up. Before PP-1022's option comparisons and the improvement loops
-  are decided by the rule.
+  top-up. Before PP-1022's option comparisons, the improvement loops and
+  every improvement but PP-1017 are decided by the rule; PP-1017 is not
+  blocked, as PP-1063's calibration may need it to restore warm caches.
 
 **Stage 1: tuning what exists.** Closes when stage 1's target holds or the
 user closes it below target.

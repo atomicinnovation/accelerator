@@ -11,12 +11,12 @@ status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1022", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036"]
+blocks: ["work-item:PP-1022", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036", "work-item:PP-1024", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1018", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019"]
 blocked_by: ["work-item:PP-1062"]
-relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1034", "work-item:PP-1046", "work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1050", "work-item:PP-1052", "work-item:PP-1017", "work-item:PP-1024", "work-item:PP-1028", "work-item:PP-1030"]
+relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1034", "work-item:PP-1046", "work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1050", "work-item:PP-1052", "work-item:PP-1017"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-23T02:00:39+00:00"
+last_updated: "2026-12-23T02:11:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -266,8 +266,8 @@ judges, as distinct from a probe figure.
   - a follow-up work item under PP-1014 owns finding a probe that
     separates the groups and building the classes, per-class comparison
     and top-up on it, citing the ledger entry;
-  - PP-1022, PP-1038, PP-1025, PP-1032 and PP-1036 each gain that
-    follow-up in `blocked_by`, beside PP-1063, since the epic's rule
+  - every item in this item's `blocks` gains that follow-up in
+    `blocked_by`, beside PP-1063, since the epic's rule
     still requires stratification by speed class, and the epic's child
     list names it;
   - no calibration file, classes, per-class comparison or top-up are
@@ -559,8 +559,8 @@ are the epic's; the third is how this item applies its post-merge rule:
       fails, then its ledger entry says which parts were tried and by how
       much each fell short; a follow-up work
       item under PP-1014 owns finding a working probe and cites the
-      entry; PP-1022, PP-1038, PP-1025, PP-1032 and PP-1036 list the
-      follow-up in `blocked_by`, and PP-1014's child list names it; no
+      entry; every item in this item's `blocks` lists the follow-up in
+      `blocked_by`, and PP-1014's child list names it; no
       calibration file, class, per-class comparison or top-up is built;
       and `tasks/README.md` documents the probe and its figures.
 
@@ -579,16 +579,21 @@ are the epic's; the third is how this item applies its post-merge rule:
 - Blocks: PP-1022, whose option comparisons on ubuntu are exposed to the
   runner draw E1 met, and the stage and merge-to-release improvement
   loops (PP-1038, PP-1025, PP-1032, PP-1036), whose candidates are
-  decided by the rule. PP-1021, PP-1041, PP-1031, PP-1016 and PP-1018
-  wait for it through PP-1022. Other improvements judged under the rule
-  are deliberately not blocked by this item: stage 1's PP-1017,
-  PP-1024, PP-1028, PP-1030 and PP-1040, and the stage 2 and 3
-  improvements, can run their experiments before it lands. Those
-  experiments are judged within the stratum by the pooled rule, as
-  today, and their ledger entries say so, so that a verdict a runner
-  draw may have decided can be re-checked. If the calibration fails,
-  the five items this one blocks are also blocked by its follow-up item
-  (Requirement 3). PP-1062's own `blocks`
+  decided by the rule. By the user's decision of 23 December 2026
+  ("option B"), every improvement under the epic is judged by this
+  item's per-class rule, so it blocks them too: stage 1's PP-1024,
+  PP-1028 and PP-1030; stage 2's PP-1040, PP-1016 and PP-1031; stage
+  3's PP-1018; and merge to release's PP-1026, PP-1042, PP-1023,
+  PP-1035 and PP-1019. PP-1021 and PP-1041 wait for it through PP-1022.
+  The one exception is stage 1's PP-1017, the cache hygiene fix: this
+  item's calibration may need PP-1017 to bring `main`'s Rust cache
+  entries back (Calibration preconditions), so blocking it would
+  deadlock the two. PP-1017's experiment is judged within the stratum by
+  the epic's pooled rule from before this item, and its ledger entry
+  says so, so that a verdict a runner draw may have decided can be
+  re-checked. If the calibration fails, every item this one blocks is
+  also blocked by its follow-up item (Requirement 3). PP-1062's own
+  `blocks`
   gains PP-1063 when PP-1062 merges, as it lives in another workspace
   until then; whoever moves this item to in progress checks the edge.
 - Ordering:
@@ -608,9 +613,9 @@ are the epic's; the third is how this item applies its post-merge rule:
   - Items in flight that add a `main.yml` job running the CPU-count
     step, or move that step, inherit the probe's workflow invariant once
     this item merges. Among them, stage 1's PP-1017, PP-1024, PP-1028
-    and PP-1030 change `main.yml` jobs and are judged under the rule. One
-    merged before the probe is judged after its merge by today's rule,
-    having no probe-bearing runs. One merged after it, before 5
+    and PP-1030 change `main.yml` jobs. PP-1017, if merged before the
+    probe, is judged after its merge by the pooled rule, having no
+    probe-bearing runs. Any of them merged after the probe, before 5
     probe-bearing runs per class build up, has its post-merge classes
     recorded too thin, as Requirement 6 says.
   - If PP-1043's E1 is still collecting repetitions when this item's
@@ -771,10 +776,11 @@ are the epic's; the third is how this item applies its post-merge rule:
   "Measurement approach"
 - Blocker: `meta/work/PP-1062-count-a-repetition-as-landed-only-when-its-job-ran.md`,
   in another workspace until it merges
-- Blocks: PP-1022, PP-1025, PP-1032, PP-1036, PP-1038
-- Related: PP-1015, PP-1017, PP-1020, PP-1024, PP-1027, PP-1028, PP-1029,
-  PP-1030, PP-1034, PP-1043, PP-1045, PP-1046, PP-1049, PP-1050, PP-1051,
-  PP-1052
+- Blocks: PP-1016, PP-1018, PP-1019, PP-1022, PP-1023, PP-1024, PP-1025,
+  PP-1026, PP-1028, PP-1030, PP-1031, PP-1032, PP-1035, PP-1036, PP-1038,
+  PP-1040, PP-1042
+- Related: PP-1015, PP-1017, PP-1020, PP-1027, PP-1029, PP-1034, PP-1043,
+  PP-1045, PP-1046, PP-1049, PP-1050, PP-1051, PP-1052
 - Code: `tasks/shared/ci_timing/comparison.py`,
   `tasks/shared/ci_timing/cpu_count.py`,
   `tasks/shared/ci_timing/rust_cache.py`, `tasks/ci_experiment/generator.py`,
