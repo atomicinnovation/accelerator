@@ -58,6 +58,7 @@ from tasks.shared.baseline_inventory.errors import (
     UnloggedEvidenceError,
     UnqualifiedRunInSetError,
     UnreadableJobOsError,
+    UnrecordableBaselineInventoryError,
     UnreadableNamedRunError,
     UnreadableRecordedChoicesError,
     UnreadableSavedEvidenceError,
@@ -100,7 +101,12 @@ from tasks.shared.ci_timing.baseline_inventory import (
     sha256_digest,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
-from tasks.shared.ci_timing.errors import NoSavedCopyError
+from tasks.shared.ci_timing.errors import (
+    DuplicateReferenceError,
+    NoSavedCopyError,
+    ReferencesDoNotSumError,
+    UnwritableBaselineInventoryError,
+)
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.paths import MEASUREMENTS_RELATIVE, REPO_ROOT
@@ -1329,6 +1335,44 @@ def _superseded_opening_marker(tmp_path: Path) -> dict:
 def _changed_matrix_label(tmp_path: Path) -> dict:
     run = _with_the_arm_leg_on(latest_main_run(), "ubuntu-22.04-arm")
     return {"copies": _copies_with(tmp_path / "copies", run)}
+
+
+def _refusing(error: Exception):
+    def refuse(*arguments: object, **keywords: object) -> object:
+        raise error
+
+    return refuse
+
+
+class TestRefusalsFromRecordingTheInventory:
+    @pytest.mark.parametrize(
+        ("step", "error"),
+        [
+            (
+                "assemble",
+                ReferencesDoNotSumError("lane x counts 2 tests; regenerate"),
+            ),
+            (
+                "assemble",
+                DuplicateReferenceError("reference x is listed twice"),
+            ),
+            (
+                "inventory_texts",
+                UnwritableBaselineInventoryError("leaf x cannot name a file"),
+            ),
+        ],
+        ids=["references that do not sum", "a duplicate", "an unnamed leaf"],
+    )
+    def test_a_refusal_the_inventory_raises_stops_with_its_cause(
+        self, transport, absent_commits, tmp_path, monkeypatch, step, error
+    ):
+        monkeypatch.setattr(regeneration_module, step, _refusing(error))
+
+        refusal = _refusal_of(UnrecordableBaselineInventoryError, tmp_path)
+
+        assert str(error) in str(refusal.message)
+        assert _remedy_kind_of(refusal) is RemedyKind.STOP
+        assert not tmp_path.joinpath(INVENTORY_FILE_NAME).exists()
 
 
 class TestTheWindowAndQualificationRefusals:

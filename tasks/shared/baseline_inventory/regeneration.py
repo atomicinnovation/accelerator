@@ -1,5 +1,6 @@
 import shlex
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -16,8 +17,10 @@ from tasks.shared.baseline_inventory.choices import (
 from tasks.shared.baseline_inventory.copied_runs import CopiedRuns
 from tasks.shared.baseline_inventory.copy_digest import copy_digest
 from tasks.shared.baseline_inventory.errors import (
+    BaselineInventoryRefusedError,
     StaleBaselineInventoryError,
     UnreadableJobOsError,
+    UnrecordableBaselineInventoryError,
 )
 from tasks.shared.baseline_inventory.index_document import (
     INDEX_FILE_NAME,
@@ -40,7 +43,10 @@ from tasks.shared.ci_timing.baseline_inventory import (
     write_inventory_texts,
 )
 from tasks.shared.ci_timing.copy_source import CopySource
-from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
+from tasks.shared.ci_timing.errors import (
+    CiTimingRefusedError,
+    UnreadableRunnerOsError,
+)
 from tasks.shared.ci_timing.failures import Signatures
 from tasks.shared.ci_timing.transport import ApiTransport
 from tasks.shared.files import atomic_write_bytes
@@ -80,7 +86,30 @@ def _assembled(inputs: InventoryInputs) -> AssembledInventory:
         raise UnreadableJobOsError(str(error)) from error
 
 
+@contextmanager
+def _refused_with_a_remedy() -> Iterator[None]:
+    try:
+        yield
+    except BaselineInventoryRefusedError:
+        raise
+    except CiTimingRefusedError as error:
+        raise UnrecordableBaselineInventoryError(
+            f"the saved copies and recorded choices build an inventory that "
+            f"cannot be recorded: {error}; no edit to the choices or copies "
+            f"closes this, so raise it as a bug"
+        ) from error
+
+
 def inventory_files(
+    sources: InventorySources,
+    transport: ApiTransport,
+    ancestry: CommitAncestry,
+) -> InventoryFiles:
+    with _refused_with_a_remedy():
+        return _recorded_inventory_files(sources, transport, ancestry)
+
+
+def _recorded_inventory_files(
     sources: InventorySources,
     transport: ApiTransport,
     ancestry: CommitAncestry,

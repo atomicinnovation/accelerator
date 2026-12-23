@@ -79,6 +79,10 @@ class UnreadableJobOsError(BaselineInventoryRefusedError):
     remedy = RemedyKind.STOP
 
 
+class UnrecordableBaselineInventoryError(BaselineInventoryRefusedError):
+    remedy = RemedyKind.STOP
+
+
 class ForeignWorkflowRunError(BaselineInventoryRefusedError):
     remedy = RemedyKind.CHOICES
 
