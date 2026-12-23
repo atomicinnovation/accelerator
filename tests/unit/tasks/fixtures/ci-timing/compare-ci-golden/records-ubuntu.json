@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "stratum": {
+    "os": "ubuntu",
+    "cpus": null
+  },
+  "figure_under_test": "job:golden / ubuntu",
+  "qualifying_only": true,
+  "baseline_runs": [
+    "101/1",
+    "102/1",
+    "103/1",
+    "104/1",
+    "105/1",
+    "106/1"
+  ],
+  "candidate_runs": [
+    "201/1",
+    "202/1",
+    "203/1",
+    "204/1",
+    "205/1"
+  ],
+  "spreads": [
+    {
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "unit": "third-party crates",
+      "baseline": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 0.0,
+        "minimum": 0.0,
+        "maximum": 0.0,
+        "values": 3
+      }
+    },
+    {
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "unit": "third-party crates",
+      "baseline": {
+        "median": 1.5,
+        "minimum": 0.0,
+        "maximum": 4.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 1.0,
+        "minimum": 0.0,
+        "maximum": 3.0,
+        "values": 3
+      }
+    },
+    {
+      "figure": "job:Check cli",
+      "unit": "seconds",
+      "baseline": {
+        "median": 52.0,
+        "minimum": 50.0,
+        "maximum": 54.0,
+        "values": 5
+      },
+      "candidate": {
+        "median": 52.0,
+        "minimum": 50.0,
+        "maximum": 54.0,
+        "values": 4
+      }
+    },
+    {
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "unit": "seconds",
+      "baseline": {
+        "median": 190.0,
+        "minimum": 180.0,
+        "maximum": 200.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 187.5,
+        "minimum": 180.0,
+        "maximum": 195.0,
+        "values": 2
+      }
+    },
+    {
+      "figure": "job:golden / ubuntu",
+      "unit": "seconds",
+      "baseline": {
+        "median": 72.0,
+        "minimum": 70.0,
+        "maximum": 74.0,
+        "values": 5
+      },
+      "candidate": {
+        "median": 72.0,
+        "minimum": 70.0,
+        "maximum": 74.0,
+        "values": 5
+      }
+    },
+    {
+      "figure": "lane:golden / ubuntu/test:unit:tasks",
+      "unit": "tests",
+      "baseline": {
+        "median": 119.0,
+        "minimum": 0.0,
+        "maximum": 122.0,
+        "values": 5
+      },
+      "candidate": {
+        "median": 119.0,
+        "minimum": 0.0,
+        "maximum": 122.0,
+        "values": 5
+      }
+    },
+    {
+      "figure": "lane:test:unit:cli",
+      "unit": "tests",
+      "baseline": {
+        "median": 30.0,
+        "minimum": 30.0,
+        "maximum": 30.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 30.0,
+        "minimum": 30.0,
+        "maximum": 30.0,
+        "values": 1
+      }
+    },
+    {
+      "figure": "lane:test:unit:tasks",
+      "unit": "tests",
+      "baseline": {
+        "median": 121.5,
+        "minimum": 120.0,
+        "maximum": 123.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 120.5,
+        "minimum": 120.0,
+        "maximum": 121.0,
+        "values": 2
+      }
+    },
+    {
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "unit": "seconds",
+      "baseline": {
+        "median": 60.0,
+        "minimum": 60.0,
+        "maximum": 60.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 60.0,
+        "minimum": 60.0,
+        "maximum": 60.0,
+        "values": 2
+      }
+    },
+    {
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "unit": "seconds",
+      "baseline": {
+        "median": 103.0,
+        "minimum": 100.0,
+        "maximum": 108.0,
+        "values": 4
+      },
+      "candidate": {
+        "median": 102.0,
+        "minimum": 100.0,
+        "maximum": 106.0,
+        "values": 3
+      }
+    }
+  ],
+  "left_out": [
+    {
+      "arm": "baseline",
+      "run": "106/1",
+      "figure": null,
+      "job": null,
+      "reason": "the run does not qualify",
+      "not_reported": null
+    },
+    {
+      "arm": "candidate",
+      "run": "203/1",
+      "figure": "job:Check cli",
+      "job": "Check cli",
+      "reason": "the job did not complete",
+      "not_reported": null
+    },
+    {
+      "arm": "candidate",
+      "run": "205/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job did not complete",
+      "not_reported": null
+    },
+    {
+      "arm": "baseline",
+      "run": "103/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "carried over, but no earlier attempt lists the job it copies"
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "baseline",
+      "run": "105/1",
+      "figure": "lane:test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "baseline",
+      "run": "105/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "candidate",
+      "run": "201/1",
+      "figure": "lane:test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the lane's runner printed no summary of the tests run"
+    },
+    {
+      "arm": "candidate",
+      "run": "202/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "carried over, but no earlier attempt lists the job it copies"
+    },
+    {
+      "arm": "candidate",
+      "run": "204/1",
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "mise printed no Finished in line for the task"
+    },
+    {
+      "arm": "candidate",
+      "run": "204/1",
+      "figure": "lane:test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "candidate",
+      "run": "204/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "the attempt's logs archive holds no log for the job"
+    },
+    {
+      "arm": "candidate",
+      "run": "205/1",
+      "figure": "lane:test:unit:cli",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job did not complete",
+      "not_reported": null
+    },
+    {
+      "arm": "candidate",
+      "run": "205/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job did not complete",
+      "not_reported": null
+    }
+  ],
+  "failing_candidate_tasks": [],
+  "regressions": [],
+  "not_judged": [
+    {
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "baseline_values": 4,
+      "candidate_values": 3
+    },
+    {
+      "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "baseline_values": 4,
+      "candidate_values": 3
+    },
+    {
+      "figure": "job:Check cli",
+      "baseline_values": 5,
+      "candidate_values": 4
+    },
+    {
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "baseline_values": 4,
+      "candidate_values": 2
+    },
+    {
+      "figure": "lane:test:unit:cli",
+      "baseline_values": 4,
+      "candidate_values": 1
+    },
+    {
+      "figure": "lane:test:unit:tasks",
+      "baseline_values": 4,
+      "candidate_values": 2
+    },
+    {
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:cli",
+      "baseline_values": 4,
+      "candidate_values": 2
+    },
+    {
+      "figure": "task:Run unit tests (ubuntu-latest)/test:unit:tasks",
+      "baseline_values": 4,
+      "candidate_values": 3
+    }
+  ],
+  "verdict": "within noise"
+}

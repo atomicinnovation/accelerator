@@ -702,8 +702,10 @@ lines say why each unit rebuilt.
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
-tool behind `measure:ci-run`, `measure:compare-ci` and
-`measure:check-ci-accuracy`. They are deliberately in **neither** the
+tool behind `measure:ci-run`, `measure:compare-ci`,
+`measure:check-ci-accuracy`, `measure:baseline-inventory` and
+`measure:check-coverage`. They are
+deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
@@ -960,8 +962,10 @@ to compare with the baseline):
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
 and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
 compares two sets of runs under the decision rule, and
-`measure:check-ci-accuracy` checks the tool against the reference runs. All
-three are operator-run on
+`measure:check-ci-accuracy` checks the tool against the reference runs,
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory, and
+`measure:check-coverage` checks a set of runs still covers it. All
+five are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1136,6 +1140,14 @@ figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
 is reported per arm as its median, minimum and maximum, computed exactly from
 the decimals the logs print.
 
+`tests/unit/tasks/fixtures/ci-timing/compare-ci-golden/` pins the report
+and the JSON byte for byte, from synthetic records in each stratum and from
+saved copies through the task, so a change to the comparison code that
+alters either fails `test_compare_ci_golden.py`. The baseline inventory's
+single-set figures reuse that code, so the goldens also guard them. When a
+change to the output is intended, write each failing test's new output
+over its golden file and review the diff before committing it.
+
 An experiment run names each repetition of its job under test
 `<slug> / <arm> / <os> / rep <n>` and its gate job
 `<slug> / <arm> / gate / attempt <n>`. Every repetition is one value, in
@@ -1217,6 +1229,182 @@ prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
 `tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
 refuses to print a text response holding escape sequences without
 `--allow-escape-sequences`; no request the tool makes returns one.
+
+##### Baseline inventory
+
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
+`PP-1014-baseline-inventory.json` and its index
+`PP-1014-baseline-inventory.md`, from saved copies and the operator's
+recorded choices:
+
+```bash
+mise run measure:baseline-inventory [-- [--copies <root>] \
+  [--choices <path>] [--output <directory>] [--check]]
+```
+
+It reads three things. The copies root (default `.accelerator-measure/ci/`)
+is always read read-only and offline, so a run absent from it, or an
+incomplete copy, is refused rather than fetched. The recorded choices
+(default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
+`format_version` 1) name the runs in the set, the runs left out, the
+`runtime-pin-guard.yml` run and every fact the operator recorded about
+them. Git, or jj, is read for the ancestry check: a recorded containment is
+refused when both commits are in the checkout and the history contradicts
+it, and used as recorded otherwise. The task runs offline and always
+reports `API requests: 0`. Both files are written to `--output` (default
+`meta/measurements/`). With `--check` it writes nothing, and exits 1
+naming the first file that is missing or differs from what it would write.
+
+The recorded choices are written by hand, and
+`tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
+example. `the_set` lists the runs the inventory is built from, each as
+`<run-id>/<attempt>`; `runs_left_out` lists each run left out with the
+`window_rule` that left it out; `runtime_pin_guard_run` names the
+`runtime-pin-guard.yml` run. The rest records what the operator checked:
+the `cut_off` and `first_improvement_merge`, the `children_checked`, every
+`api_reads` request made while choosing the runs, the
+`pull_request_evidence` that each pull-request run's pull request merged,
+the `contract_fixes` and `contract_bugs` found, the `overlaps` with other
+runs, and the `ancestry` of each run against the named `ancestry_markers`.
+Each run is named once, in exactly one of `the_set`, `runs_left_out` and
+`runtime_pin_guard_run`.
+
+The regeneration fixture under
+`tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
+copies, their recorded choices, the expected files and
+`format-digests.toml`. A unit test regenerates the expected files from it
+byte for byte. The copies are written by `inventory_fixture.py` beside the
+test. To refresh the fixture, rewrite the copies, then regenerate the
+expected files from them, in that order:
+
+```bash
+uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
+mise run measure:baseline-inventory -- \
+  --copies tests/unit/tasks/fixtures/baseline-inventory/copies \
+  --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json \
+  --output tests/unit/tasks/fixtures/baseline-inventory/expected
+```
+
+`format-digests.toml` pins each released format by a digest that depends
+on the format alone, never on the fixture's data. The inventory's digest is
+the SHA-256 of `BaselineInventory.model_json_schema()`, serialised with
+sorted keys. The index's digest is the SHA-256 of the index
+`index_format_probe.py` renders from the synthetic runs of the assembly
+tests. A refresh of the fixture's copies or choices therefore changes
+neither. When a digest test fails, the format changed: bump
+`INVENTORY_FORMAT_VERSION` for a change to the JSON's shape, which also
+changes the index, whose header prints it, or `INDEX_FORMAT_VERSION` for a
+change to the index alone, and add the new version's digest, which the
+failure prints, to `format-digests.toml`. Never edit the digest of a
+version that has been merged. A change to the assembly tests' synthetic
+runs that changes the probe's index, with no change to how the index
+renders, re-pins the current index digest instead.
+
+The record-building code in `tasks/shared/ci_timing/` can change what a
+copy reads as. So after a change to `tasks/shared/ci_timing/`, whoever holds
+the baseline copies reruns the task with `--check` to confirm the committed
+inventory still regenerates.
+
+##### Coverage against the baseline inventory
+
+`measure:check-coverage` checks that a set of CI runs still runs every test
+and check of the PP-1014 baseline inventory, or that something accounts for
+each one that no longer runs:
+
+```bash
+mise run measure:check-coverage -- --run <run-ref> \
+  [--run <run-ref> ...] [--removed '<leaf>|<os>|<identity>=<commit>' ...] \
+  [--renamed '<leaf>|<os>|<identity>=<commit>' ...] [--mapping] [--json] \
+  [--offline] [--copies <root>] [--inventory <path>] [--ledger <path>] \
+  [--checkout <path>] [--signatures <path>] [--repository <owner>/<name>]
+```
+
+A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>` for one attempt;
+the run id alone names its latest attempt. Name each attempt once.
+
+It reads four things. Each run is read the way `measure:ci-run` reads it,
+fetching what its copy under `.accelerator-measure/ci/` lacks unless
+`--offline`, or from a preserved copies root with `--copies`, which is never
+written to. The inventory (default
+`meta/measurements/PP-1014-baseline-inventory.json`) is read only through
+the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`.
+The experiment ledger (default
+`meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
+under its `## Gate changes` section. The checkout's history (default the
+working repository, or `--checkout`) is read through jj or git, read-only.
+
+**What counts.** A run of `main.yml` for `pull_request` or `push` counts for
+its pipeline when it qualifies and its commit contains the baseline commit. A
+`schedule` or `workflow_dispatch` run of another workflow counts for the
+checks its completed jobs ran when its commit contains the baseline commit;
+when a job did not complete it is also listed apart, naming the checks it
+does not count for. Every other run is listed apart with its reasons. The
+inventory's own source runs count for what the inventory takes from them,
+whatever their commit or qualification, since the baseline was read from
+them: a lane's source for that lane, each run of the set for its pipeline's
+checks, and the `runtime-pin-guard.yml` run for its workflow's checks. So a
+gate-change author names later runs, which show what changed since: a set of
+source runs alone only judges the baseline against itself.
+
+**Gate changes.** Each entry of the ledger's `## Gate changes` follows the
+ledger's "Gate change" template, which states each list field's item syntax
+and gives an example item. An entry with a field missing or an item that
+does not parse is listed as malformed, and its well-formed items still
+apply.
+
+**Ordinary removals and renames.** A test removed or renamed by an ordinary
+commit, rather than a gate change, is named with `--removed` or `--renamed`
+as its reference and the full 40-character SHA of the commit, split at the
+last `=`. Quote it, since reference text holds `|`. A removal also lowers
+its lane's expected count; a rename does not, since the renamed test still
+runs in the lane, and nothing checks that the new name runs:
+
+```bash
+mise run measure:check-coverage -- --run 123/1 \
+  --removed '<leaf>|<os>|<identity>=<commit>'
+```
+
+The commit is accepted only when the checkout holds it, the baseline commit
+does not already contain it, a counted pipeline run's commit contains it,
+and it is no CI change: its first-parent diff touches no path under
+`.github/` or `tasks/` and not the root `mise.toml`. A CI change goes
+through a gate change instead.
+
+**The report.** It lists the runs counted, listed apart and not read, the
+malformed entries, the named commits and how each was judged, the readings
+not reported that could hide a test or check, the missing references and
+checks with their reasons, the lanes whose count fell below the count
+expected after the gate changes and accepted removals, and the checks not
+run at the baseline. `--mapping` also prints how every baseline reference
+and check is accounted for, and `--json` prints the versioned document
+(`schema_version` 1) instead. It exits 1 when it lists a missing reference,
+a missing check, a fallen lane count, a malformed entry or a run not read;
+runs listed apart and checks not run at the baseline alone leave it at 0.
+A refusal (no `--run`, a run attempt named more than once, an unreadable
+inventory, ledger, `--removed` or `--renamed`, a baseline commit the
+checkout does not hold, or a checkout whose history cannot be read) exits 1
+naming its remedy. A `--run` that does
+not parse is listed under the runs not read.
+Every invocation writes `API requests: <n>` to stderr.
+
+**Fetching pull-request heads.** A pull-request run's commit is often not in
+the checkout, and such a run is listed apart until it is fetched. In a git
+checkout:
+
+```bash
+git fetch origin '+refs/pull/*/head:refs/remotes/origin/pull/*'
+```
+
+In a jj workspace, which has no `.git` of its own:
+
+```bash
+git --git-dir="$(jj git root)" fetch origin \
+  '+refs/pull/*/head:refs/remotes/origin/pull/*'
+jj git import
+```
+
+`jj git fetch` does not fetch `refs/pull/*`, and `jj git import` makes the
+fetched commits visible to jj's revsets.
 
 ### The eval namespace
 

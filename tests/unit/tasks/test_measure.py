@@ -1412,6 +1412,34 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_baseline_inventory_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:baseline-inventory",
+            "PP-1014-baseline-inventory-choices.json",
+            "--check",
+            "runs offline",
+            "API requests: 0",
+            "after a change to `tasks/shared/ci_timing/`",
+        ):
+            assert required in section, required
+
+    def test_the_coverage_check_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:check-coverage",
+            "--removed '<leaf>|<os>|<identity>=<commit>'",
+            "A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>`",
+            "A removal also lowers its lane's expected count; a rename "
+            "does not",
+            "nothing checks that the new name runs",
+            "Fetching pull-request heads",
+            "--mapping",
+            "jj git import",
+            "refs/pull/*/head",
+        ):
+            assert required in section, required
+
     def test_comparing_ci_runs_is_documented(self):
         section = _measure_prose()
         for required in (

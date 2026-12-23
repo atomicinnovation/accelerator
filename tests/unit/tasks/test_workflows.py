@@ -901,6 +901,8 @@ CI_TIMING_TASK_BODIES = frozenset(
         measure.ci_run.body,
         measure.compare_ci.body,
         measure.check_ci_accuracy.body,
+        measure.baseline_inventory.body,
+        measure.check_coverage.body,
     }
 )
 _INVOKE_TARGET = re.compile(r"\binvoke (?P<name>[\w.-]+)")

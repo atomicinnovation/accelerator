@@ -56,6 +56,23 @@ class JjHistory:
     def working_copy_changes(self, commit: str) -> tuple[str, ...]:
         return self._lines("diff", "--from", commit, "--to", "@", "--name-only")
 
+    def has_commit(self, commit: str) -> bool:
+        return bool(self._commits_in(f"present({commit})"))
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return bool(self._commits_in(f"{ancestor} & ::{descendant}"))
+
+    def _commits_in(self, revset: str) -> tuple[str, ...]:
+        return self._lines(
+            "--ignore-working-copy",
+            "log",
+            "--no-graph",
+            "-T",
+            'commit_id ++ "\\n"',
+            "-r",
+            revset,
+        )
+
     def _lines(self, *arguments: str) -> tuple[str, ...]:
         return _lines(self.run(["jj", *arguments], cwd=self.root))
 
@@ -83,6 +100,21 @@ class GitHistory:
         return (
             *self._paths("diff", "--name-only", commit),
             *self._paths("ls-files", "--others", "--exclude-standard"),
+        )
+
+    def has_commit(self, commit: str) -> bool:
+        return bool(
+            self._lines(
+                "rev-list",
+                "--no-walk",
+                "--ignore-missing",
+                f"{commit}^{{commit}}",
+            )
+        )
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return not self._lines(
+            "rev-list", "-n", "1", ancestor, f"^{descendant}"
         )
 
     def _lines(self, *arguments: str) -> tuple[str, ...]:

@@ -316,9 +316,6 @@ Use the `AskUserQuestion` tool with two options:
 1. **Yes, apply this change** — make the edit now
 2. **No, skip this item** — leave it unaddressed and move on
 
-```
-```
-
 For items where the feedback seems incorrect (Disagreement category):
 
 ```
@@ -354,9 +351,6 @@ For questions (no code changes needed):
 Use the `AskUserQuestion` tool with two options:
 1. **Post as-is** — submit the draft response to GitHub
 2. **Adjust first** — revise the response before posting
-
-```
-```
 
 In all cases, show the user the exact text that will be posted to GitHub
 before posting it. The user can edit the draft response before it is sent.

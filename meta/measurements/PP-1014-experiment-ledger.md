@@ -9,7 +9,11 @@ decision. The comparisons and measured savings come from PP-1020's CI
 timing tool; this ledger only records them.
 
 Append entries to the section for their kind, copying the kind's template
-below and filling in every field.
+below and filling in every field. In a Gate change entry, replace each
+list field's placeholder with nothing and its example with your items, one
+sub-bullet each on a single line however long, every test as its reference
+text and every check as its key text from `PP-1014-baseline-inventory.json`;
+or replace both with `none` after the colon.
 
 ## Templates
 
@@ -45,8 +49,23 @@ below and filling in every field.
 
 - **Gate**: <the gate changed or removed>
 - **Replaced by**: <what replaces it>
-- **Baseline tests its replacements cover**: <the baseline tests the
-  replacements still run>
+- **Baseline references removed**: <one item a line, `<reference>
+  everywhere` or `<reference> in <pipelines>`, or none>
+  - test:unit:tasks|macos|tests/unit/tasks/test_example.py::test_one in pull request
+- **Baseline references replaced**: <one item a line per replacement,
+  `<reference> by <replacement reference> everywhere` or `... in
+  <pipelines>`, or none>
+  - test:integration:example|ubuntu|example%20one by test:unit:tasks|ubuntu|tests/unit/tasks/test_example.py::test_two everywhere
+- **Lanes removed from a pipeline**: <one item a line, `<leaf>|<os> on
+  <every run|some runs> everywhere` or `... in <pipelines>`, or none>
+  - test:unit:tasks|macos on some runs in pull request
+- **Baseline checks removed**: <one item a line, `<check key>
+  everywhere` or `<check key> in <pipelines or scheduled workflow
+  files>`, or none>
+  - ubuntu|task|lint:example in pull request
+- **Baseline checks moved**: <one item a line per destination, `<check
+  key> to <pipeline or scheduled workflow file> on <os>`, or none>
+  - ubuntu|task|lint:example to runtime-pin-guard.yml on ubuntu
 ```
 
 ### Closure below target

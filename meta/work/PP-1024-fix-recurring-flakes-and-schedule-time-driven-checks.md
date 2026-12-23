@@ -12,11 +12,11 @@ kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1021"]
-blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1049"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "flakes", "policy-checks", "gate-change"]
-last_updated: "2026-12-20T21:47:51+00:00"
+last_updated: "2026-12-21T08:58:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -80,7 +80,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: PP-1020, PP-1027, PP-1015
+- Blocked by: PP-1020, PP-1027, PP-1015, PP-1049
 - Blocks: PP-1021
 
 ## Drafting Notes

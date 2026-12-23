@@ -6,8 +6,10 @@ cells C1-C6. `measure:build` times the default build, or each isolated task,
 from a chosen cache state, and `measure:compare-builds` compares two of its
 records. `measure:ci-run` reads a GitHub Actions run attempt into a saved
 copy and its record, `measure:compare-ci` compares a baseline and a
-candidate set of runs under the decision rule, and
-`measure:check-ci-accuracy` checks the tool against the reference runs.
+candidate set of runs under the decision rule,
+`measure:check-ci-accuracy` checks the tool against the reference runs,
+`measure:baseline-inventory` regenerates the baseline inventory, and
+`measure:check-coverage` checks a set of runs still covers it.
 
 Prerequisites and the reason the namespace sits outside the aggregate `check`
 are in `tasks/README.md`'s `### The measure namespace`.
@@ -34,6 +36,37 @@ from typing import Protocol, Self
 
 from invoke import Context, Exit, task
 
+from tasks.shared.baseline_coverage import wiring as baseline_coverage_wiring
+from tasks.shared.baseline_coverage.coverage import (
+    CoverageSources,
+    UnreadRun,
+    judge_coverage,
+)
+from tasks.shared.baseline_coverage.coverage_document import (
+    coverage_document,
+    coverage_document_text,
+)
+from tasks.shared.baseline_coverage.coverage_report import coverage_report
+from tasks.shared.baseline_coverage.errors import NoRunsNamedError
+from tasks.shared.baseline_coverage.gate_changes import (
+    LEDGER_FILE_NAME,
+    read_gate_changes,
+)
+from tasks.shared.baseline_coverage.named_commits import (
+    NamedCommit,
+    OrdinaryChange,
+    named_commit,
+)
+from tasks.shared.baseline_inventory import (
+    wiring as baseline_inventory_wiring,
+)
+from tasks.shared.baseline_inventory.choices import CHOICES_FILE_NAME
+from tasks.shared.baseline_inventory.regeneration import (
+    InventorySources,
+    check_inventory_files,
+    inventory_files,
+    write_inventory_files,
+)
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.comparison import compare_records
 from tasks.shared.build_measurement.comparison_report import comparison_report
@@ -64,6 +97,11 @@ from tasks.shared.ci_timing.accuracy import (
     runs_read_by,
 )
 from tasks.shared.ci_timing.accuracy_report import accuracy_report
+from tasks.shared.ci_timing.baseline_inventory import (
+    INVENTORY_FILE_NAME,
+    BaselineInventory,
+    read_inventory,
+)
 from tasks.shared.ci_timing.comparison import (
     Stratum,
     compare_arms,
@@ -3941,11 +3979,34 @@ _SIGNATURES_HELP = (
 )
 
 
-def _copy_source(copies: str | None) -> CopySource:
+def _preserved_copies_root(copies: str | None) -> Path | None:
+    if copies is None:
+        return None
+    root = Path(copies)
     default = REPO_ROOT / CI_COPIES_ROOT
-    if copies is None or Path(copies).resolve() == default.resolve():
-        return CopySource(default, writable=True)
-    return CopySource(Path(copies), writable=False)
+    return None if root.resolve() == default.resolve() else root
+
+
+def _copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(REPO_ROOT / CI_COPIES_ROOT, writable=True)
+    return CopySource(preserved, writable=False)
+
+
+def _read_only_copy_source(copies: str | None) -> CopySource:
+    preserved = _preserved_copies_root(copies)
+    if preserved is None:
+        return CopySource(
+            REPO_ROOT / CI_COPIES_ROOT, writable=False, filled_by_ci_run=True
+        )
+    return CopySource(preserved, writable=False)
+
+
+_COPIES_HELP = (
+    "Read a preserved copies root instead of "
+    ".accelerator-measure/ci/; it is never written to."
+)
 
 
 def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
@@ -3960,10 +4021,7 @@ def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
     help={
         "run": "The run to read: <run-id>, or <run-id>/<attempt>.",
         "offline": "Read the saved copy only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "record": (
             "Where to write the record (default "
             ".accelerator-measure/ci/<run-id>/attempt-<n>/record.json, "
@@ -4043,10 +4101,7 @@ def ci_run(
             "Compare only qualifying runs, listing the rest as left out."
         ),
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "signatures": _SIGNATURES_HELP,
         "repository": (
             f"The repository the runs belong to (default "
@@ -4122,10 +4177,7 @@ def compare_ci(
     name="check-ci-accuracy",
     help={
         "offline": "Read saved copies only; make no request.",
-        "copies": (
-            "Read a preserved copies root instead of "
-            ".accelerator-measure/ci/; it is never written to."
-        ),
+        "copies": _COPIES_HELP,
         "repository": (
             f"The repository the reference runs belong to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -4166,4 +4218,222 @@ def check_ci_accuracy(
         report = evaluate(figures, records)
         print(accuracy_report(report), end="")
         if not report.passed:
+            raise Exit(code=1)
+
+
+def _measurement_path(path: str | None, name: str) -> Path:
+    return Path(path) if path else REPO_ROOT / MEASUREMENTS_RELATIVE / name
+
+
+def _inventory_sources(
+    copies: str | None, choices: str | None
+) -> InventorySources:
+    return InventorySources(
+        copies=_read_only_copy_source(copies),
+        choices=_measurement_path(choices, CHOICES_FILE_NAME),
+        signatures=_signatures(None),
+    )
+
+
+@task(
+    name="baseline-inventory",
+    help={
+        "copies": _COPIES_HELP,
+        "choices": (
+            "The operator's recorded choices (default "
+            "meta/measurements/PP-1014-baseline-inventory-choices.json)."
+        ),
+        "output": (
+            "The directory holding both inventory files "
+            "(default meta/measurements/)."
+        ),
+        "check": (
+            "Write nothing; fail if the files in --output differ from "
+            "what would be written."
+        ),
+    },
+)
+def baseline_inventory(
+    context: Context,
+    copies: str | None = None,
+    choices: str | None = None,
+    output: str | None = None,
+    check: bool = False,
+) -> None:
+    """Regenerate the baseline inventory of CI checks, tests and timings.
+
+    Reads every run the recorded choices name from its saved copy, offline,
+    confirms their recorded ancestry against the checkout's history, and
+    writes PP-1014-baseline-inventory.json and PP-1014-baseline-inventory.md.
+    With --check it writes nothing and exits 1 when either file differs.
+    Writes `API requests: 0` to stderr.
+    """
+    del context
+    with counted_refusals() as transport:
+        sources = _inventory_sources(copies, choices)
+        files = inventory_files(
+            sources,
+            transport,
+            baseline_inventory_wiring.live_ancestry(REPO_ROOT),
+        )
+        directory = (
+            REPO_ROOT / MEASUREMENTS_RELATIVE
+            if output is None
+            else Path(output)
+        )
+        if check:
+            check_inventory_files(files, sources, directory)
+        else:
+            write_inventory_files(files, directory)
+
+
+def _named_commits(
+    removed: list[str] | None,
+    renamed: list[str] | None,
+    baseline: BaselineInventory,
+) -> list[NamedCommit]:
+    return [
+        named_commit(kind, argument, baseline)
+        for kind, arguments in (
+            (OrdinaryChange.REMOVED, removed),
+            (OrdinaryChange.RENAMED, renamed),
+        )
+        for argument in arguments or ()
+    ]
+
+
+def _records_and_unread(
+    runs: Sequence[str],
+    repository: str,
+    transport: CountingTransport,
+    source: CopySource,
+    *,
+    offline: bool,
+    signatures: Signatures,
+) -> tuple[list[CiRunRecord], list[UnreadRun]]:
+    records: list[CiRunRecord] = []
+    unread: list[UnreadRun] = []
+    for run in runs:
+        try:
+            records.append(
+                record_for(
+                    repository,
+                    RunReference.parse(run),
+                    transport,
+                    source,
+                    offline=offline,
+                    signatures=signatures,
+                )
+            )
+        except CiTimingRefusedError as error:
+            unread.append(UnreadRun(run, str(error)))
+    return records, unread
+
+
+@task(
+    name="check-coverage",
+    iterable=["run", "removed", "renamed"],
+    help={
+        "run": (
+            "A run to judge: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "removed": (
+            "A baseline reference an ordinary commit removed: "
+            "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
+            "it holds |). The removal also lowers its lane's expected "
+            "count. Repeat for several."
+        ),
+        "renamed": (
+            "A baseline reference an ordinary commit renamed: "
+            "'<leaf>|<os>|<identity>=<full commit SHA>' (quote it, since "
+            "it holds |). The lane's expected count stays, and its new "
+            "name is not checked. Repeat for several."
+        ),
+        "inventory": (
+            "The baseline inventory (default "
+            "meta/measurements/PP-1014-baseline-inventory.json)."
+        ),
+        "ledger": (
+            "The experiment ledger whose gate changes apply (default "
+            "meta/measurements/PP-1014-experiment-ledger.md)."
+        ),
+        "checkout": (
+            "The jj or git checkout whose history is read (default the "
+            "working repository)."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": _COPIES_HELP,
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+        "mapping": (
+            "Also print how every baseline test and check is accounted for."
+        ),
+        "json": "Print the versioned coverage document as JSON instead.",
+    },
+)
+def check_coverage(
+    context: Context,
+    run: list[str] | None = None,
+    removed: list[str] | None = None,
+    renamed: list[str] | None = None,
+    inventory: str | None = None,
+    ledger: str | None = None,
+    checkout: str | None = None,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+    mapping: bool = False,
+    json: bool = False,
+) -> None:
+    """Check a set of CI runs still covers the PP-1014 baseline inventory.
+
+    Rebuilds each run's record from its saved copy, fetching what a copy
+    lacks unless --offline, applies the ledger's gate changes and the
+    named ordinary removals and renames, and lists every baseline test
+    or check that no longer runs and every lane whose count fell. Exits
+    1 when coverage is lost.
+    """
+    del context
+    with counted_refusals() as transport:
+        if not run:
+            raise NoRunsNamedError
+        sources = CoverageSources(
+            inventory=_measurement_path(inventory, INVENTORY_FILE_NAME),
+            ledger=_measurement_path(ledger, LEDGER_FILE_NAME),
+        )
+        baseline = read_inventory(sources.inventory)
+        gate_changes = read_gate_changes(sources.ledger, baseline)
+        named = _named_commits(removed, renamed, baseline)
+        records, unread = _records_and_unread(
+            run,
+            repository,
+            transport,
+            _copy_source(copies),
+            offline=offline,
+            signatures=_signatures(signatures),
+        )
+        coverage = judge_coverage(
+            baseline,
+            gate_changes,
+            named,
+            records,
+            unread,
+            baseline_coverage_wiring.live_history(
+                Path(checkout) if checkout else REPO_ROOT
+            ),
+        )
+        print(
+            coverage_document_text(
+                coverage_document(coverage, sources, mapping=mapping)
+            )
+            if json
+            else coverage_report(coverage, sources, mapping=mapping),
+            end="",
+        )
+        if not coverage.holds:
             raise Exit(code=1)
