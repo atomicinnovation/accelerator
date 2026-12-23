@@ -437,11 +437,18 @@ class TestTheIndexLayout:
     def test_it_opens_with_both_format_versions_and_the_repository(
         self, document
     ):
-        assert document.splitlines()[:5] == [
+        assert document.splitlines()[:7] == [
             "# PP-1014 baseline inventory",
             "",
             f"Inventory format version {INVENTORY_FORMAT_VERSION}, index "
             f"format version {INDEX_FORMAT_VERSION}.",
+            "",
+            "Generated, with the inventory file "
+            "`PP-1014-baseline-inventory.json` and its per-leaf test files "
+            "under `PP-1014-baseline-inventory/tests/`, by "
+            "`mise run measure:baseline-inventory` from the saved copies and "
+            "the recorded choices; never edit it by hand. With `--check` the "
+            "task confirms that all of them still regenerate.",
             "",
             "Repository: o/r.",
         ]

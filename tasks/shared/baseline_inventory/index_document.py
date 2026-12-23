@@ -37,6 +37,7 @@ from tasks.shared.baseline_inventory.saved_evidence import (
     SavedFile,
 )
 from tasks.shared.ci_timing.baseline_inventory import (
+    INVENTORY_FILE_NAME,
     INVENTORY_FORMAT_VERSION,
     AttemptId,
     BaselineInventory,
@@ -49,6 +50,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     StepCommandCheck,
     escaped_field,
     lane_order,
+    leaf_tests_directory,
     run_and_attempt,
 )
 from tasks.shared.ci_timing.comparison import (
@@ -172,6 +174,14 @@ def _header(document: _Document, choices: RecordedChoices) -> None:
     document.paragraph(
         f"Inventory format version {INVENTORY_FORMAT_VERSION}, index format "
         f"version {INDEX_FORMAT_VERSION}."
+    )
+    document.paragraph(
+        f"Generated, with the inventory file {_code(INVENTORY_FILE_NAME)} "
+        f"and its per-leaf test files under "
+        f"{_code(f'{leaf_tests_directory(INVENTORY_FILE_NAME)}/')}, by "
+        f"`mise run measure:baseline-inventory` from the saved copies and "
+        f"the recorded choices; never edit it by hand. With `--check` the "
+        f"task confirms that all of them still regenerate."
     )
     document.paragraph(f"Repository: {_cell(choices.repository)}.")
 

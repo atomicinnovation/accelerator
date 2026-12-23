@@ -5081,7 +5081,7 @@ one.
 ### D72: The derived references are set on the frozen model with a pyrefly suppression
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D75
 - **Alternatives**: hold them in a mutable holder object in the private
   attribute; derive them on every call.
 - **Why**: pydantic sets a private attribute of a frozen model at
@@ -5096,7 +5096,7 @@ one.
 ### D73: A leaf's file name shares the decoder, and checks its canonical form with its suffix
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D76
 - **Alternatives**: give `_unescaped` the must-escape rule as a keyword,
   as the plan says.
 - **Why**: a refusal names the canonical form of the whole file name,
@@ -5128,3 +5128,66 @@ one.
 - **Cost**: none.
 - **Enforced at**: PP-1027's Acceptance Criteria
 - **Pinned by**: `jj diff --name-only --from 'trunk()' --to @`
+
+### D75: The derived references are cached against the tests and lanes they came from
+
+- **Decided in**: review (PR #329)
+- **Status**: active
+- **Alternatives**: D72's private attribute set once by the validator;
+  derive them on every call.
+- **Why**: `model_copy(update=...)` runs no validator but copies private
+  attributes, so D72's references went stale on a copy with other tests
+  or lanes. Deriving on every call takes about 0.3 s on the real
+  inventory, which PP-1049 calls once a lane. A holder that re-derives
+  when the model's `tests` or `lanes` are not the tuples it derived from
+  is both cheap and correct, even when a copy shares it.
+- **Cost**: none; the pyrefly suppression is gone.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `_DerivedReferences.of`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestReadingTheInventory`
+
+### D76: A leaf's test file name has no decoder
+
+- **Decided in**: review (PR #329)
+- **Status**: active
+- **Alternatives**: keep `leaf_of_file_name`, with a test of its length
+  refusal.
+- **Why**: nothing in production read a name back: the reader derives
+  each entry's expected name from its leaf and refuses any other. The
+  names' distinctness, case-insensitively, stays pinned by the sweep.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `_expected_test_file`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_baseline_inventory.py::TestALeafsTestFileName::test_every_swept_leaf_has_a_distinct_portable_name`
+
+### D77: Index format 2 is re-pinned in place for its preamble
+
+- **Decided in**: review (PR #329)
+- **Status**: active
+- **Alternatives**: bump `INDEX_FORMAT_VERSION` to 3.
+- **Why**: the index gains a preamble naming its generating task, its
+  `--check` mode and where the per-leaf test files live. Index format 2
+  has still not merged, so D46's reasoning holds. The committed index
+  was regenerated offline from the sealed root; only the preamble
+  changed.
+- **Cost**: as D46.
+- **Enforced at**: `tests/unit/tasks/fixtures/baseline-inventory/format-digests.toml` —
+  `2 = "sha256:25e0d3966900213412b3572c7d2d9b2e7dfd455083f597ed26aef28106b016ab"`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestTheFormatDigests::test_the_index_format_is_its_probes_digest`
+
+### D78: A refusal from recording the inventory itself stops it
+
+- **Decided in**: review (PR #329)
+- **Status**: active
+- **Alternatives**: wrap each `ci_timing` refusal at its call site;
+  narrow the README's promise.
+- **Why**: `inventory_files` translates any `CiTimingRefusedError` that
+  names no remedy kind into `UnrecordableBaselineInventoryError`, whose
+  kind is `stop`: the model's validators and the file-name codec refuse
+  an inventory the generator built, which no edit to the choices or
+  copies closes. A specific translation, such as `UnreadableJobOsError`,
+  still applies first.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/regeneration.py` —
+  `_refused_with_a_remedy`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_baseline_inventory_task.py::TestRefusalsFromRecordingTheInventory`

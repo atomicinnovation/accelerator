@@ -2,6 +2,8 @@
 
 Inventory format version 2, index format version 2.
 
+Generated, with the inventory file `PP-1014-baseline-inventory.json` and its per-leaf test files under `PP-1014-baseline-inventory/tests/`, by `mise run measure:baseline-inventory` from the saved copies and the recorded choices; never edit it by hand. With `--check` the task confirms that all of them still regenerate.
+
 Repository: atomicinnovation/accelerator.
 
 ## Runs
