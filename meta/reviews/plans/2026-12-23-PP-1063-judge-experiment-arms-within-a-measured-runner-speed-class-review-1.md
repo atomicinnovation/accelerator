@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "compatibility", "usability", "documentation", "safety"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-23T03:25:00+00:00"
+last_updated: "2026-12-23T04:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -533,3 +533,71 @@ remaining majors are narrower: module placement of the admission reasons
 and the experiment checks, the calibration result's shape and its
 terminating rule, the probe's termination mechanism, and three
 consistency gaps. A third pass follows the fixes.
+
+## Re-Review (Pass 3) — 2026-12-23T04:05:00+00:00
+
+**Verdict:** COMMENT
+
+Pass 3 re-ran all eight lenses. Every pass-2 major is resolved or reduced to
+a minor. Pass 3 raised 34 findings: 2 major, 28 minor and 4 suggestions, no
+critical. With 2 majors against a threshold of 3, the verdict is COMMENT:
+the plan is acceptable, and could still be improved by the findings below.
+All 34 were then fixed in the plan. No fourth pass was run, because the
+iteration limit is three passes.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture + Correctness**: `stratum` ↔ `comparison` cycle — Resolved (`left_out.py` beneath `stratum.py`; importers listed)
+- 🟡 **Architecture + Code Quality**: experiment checks' home — Resolved (`calibration_runs.py` on the harness's read side)
+- 🟡 **Code Quality**: outcome-dependent calibration result — Resolved (five result types, `entry_of`)
+- 🟡 **Correctness**: too few warm yet looping — Resolved (total target, early too cold)
+- 🟡 **Compatibility**: pooled-mode scope vs E1 — Resolved (E1 judged from a workspace at its base)
+- 🟡 **Usability**: too-thin advice before Phase 7 — Resolved
+- 🟡 **Safety + Test Coverage**: probe termination — Resolved (terminable `Pool`, real-pool test)
+- 🟡 **Test Coverage**: lane tests under the catch-all — Resolved
+- 🔵 Pass-2 minors and suggestions — Resolved, except `SpeedLeftOut`'s module, the `--arm` outcome and committed-calibration isolation in harness tests (partially resolved, fixed after this pass)
+
+### New Issues Introduced
+
+Major:
+- 🟡 **Compatibility**: A serialised `@computed_field` would not validate back under `RecordModel`'s `extra="forbid"`, which breaks the document's round trip. Fixed: the marker becomes a stored field that a validator ties to the judgement, with a round-trip test for both shapes.
+- 🟡 **Usability**: The `NO_RUNNER_SPEED_LINE` remedy said the jobs had not probed, but in Phase 7 they had probed and failed. Fixed: the remedy now points to the job log's `not measured` line; every reason has a remedy, pinned per reason.
+
+Minor (all fixed):
+- the per-repeat deadline could outlast the step timeout (now one overall budget);
+- the `RUNNER_SPEED_CHECKSUM_DIFFERS` remedy;
+- `ClassesTooThin` under `--arm`;
+- `SpeedLeftOut` and the new `LeftOutReason` members in the wrong module;
+- `InvalidStratumError`'s home and the six test importers;
+- the macOS check's unusable listing and the result line it ignores;
+- offline landed counts;
+- `calibration_runs`' ports and live factory;
+- harness tests isolated from the committed calibration;
+- calibration report goldens and the offline refusal;
+- zero-guard-band cases;
+- `CalibratedClassification` naming;
+- `SpeedLeftOut` duplication and `Literal` reason subsets;
+- `UsableRepetition` / `UnusableRepetition`;
+- the target policy's full interface;
+- `probe_checksum` set by `entry_of`;
+- the "nearest its target" wording;
+- `--write` when nothing is written;
+- the remedy for `UNCLASSIFIED` and labels;
+- `CI_TIMING_TASK_BODIES`;
+- the job count in the README;
+- the calibration subsection's usage, prerequisites and refusals;
+- the paragraphs after "Comparing runs.";
+- the ledger's result field.
+
+Suggestions (all adopted):
+- mixed-reason remedy test;
+- public gatherers in `figure_gathering.py`;
+- the uncalibrated macOS line expected by design;
+- the too-cold gloss in Phase 5.
+
+### Assessment
+
+The plan is in good shape for implementation. Three passes took it from 31
+majors to 8 to 2, and the pass-3 findings were all addressed in the plan.
+What remains is ordinary implementation detail that red-first tests will
+settle.
