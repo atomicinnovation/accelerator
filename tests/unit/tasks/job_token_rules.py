@@ -76,7 +76,9 @@ SKIPPED = Reach.SKIPPED
 
 _EXPRESSION_WRAPPER = re.compile(r"^\$\{\{(?P<expression>.*)\}\}$", re.DOTALL)
 _UNARY_NOT = re.compile(r"!(?!=)")
-_STATUS_CHECK = re.compile(r"\b(?:always|success|failure|cancelled)\(\)")
+_STATUS_CHECK = re.compile(
+    r"\b(?P<function>always|success|failure|cancelled)\(\s*\)", re.IGNORECASE
+)
 _COPY_ASSIGNMENT = re.compile(
     rf"\b{MISE_TOKEN_VARIABLE}=(?P<value>\"[^\"]*\"|'[^']*'|\S*)"
 )
@@ -92,7 +94,9 @@ class Run:
     install_succeeded: bool
 
     def reaches(self, step: Step) -> Reach:
-        condition = _unwrapped(step.condition)
+        condition = _with_status_checks_spelt_canonically(
+            _unwrapped(step.condition)
+        )
         if "||" in condition or _UNARY_NOT.search(condition):
             return MAY_RUN
         terms = [term.strip() for term in condition.split("&&") if term.strip()]
@@ -122,6 +126,12 @@ def _unwrapped(condition: object) -> str:
     if wrapped := _EXPRESSION_WRAPPER.match(text):
         text = wrapped["expression"].strip()
     return " ".join(text.split())
+
+
+def _with_status_checks_spelt_canonically(condition: str) -> str:
+    return _STATUS_CHECK.sub(
+        lambda check: f"{check['function'].lower()}()", condition
+    )
 
 
 def _conjunction(values: Iterator[Reach]) -> Reach:

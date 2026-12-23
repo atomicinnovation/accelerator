@@ -249,6 +249,19 @@ _CANONICAL = "always() && github.ref != 'refs/heads/main'"
         ),
         pytest.param("failure()", (SKIPPED, RUNS, SKIPPED, RUNS), id="failure"),
         pytest.param(
+            "Always()", (RUNS, RUNS, RUNS, RUNS), id="always-capitalised"
+        ),
+        pytest.param(
+            "failure( )",
+            (SKIPPED, RUNS, SKIPPED, RUNS),
+            id="failure-with-a-space-inside",
+        ),
+        pytest.param(
+            "ALWAYS() && github.ref != 'refs/heads/main'",
+            (RUNS, RUNS, SKIPPED, SKIPPED),
+            id="off-main-always-in-capitals",
+        ),
+        pytest.param(
             "cancelled()",
             (SKIPPED, MAY_RUN, SKIPPED, MAY_RUN),
             id="cancelled",
