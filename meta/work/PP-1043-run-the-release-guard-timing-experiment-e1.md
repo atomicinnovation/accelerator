@@ -519,16 +519,73 @@ lane's time) stands on ubuntu.
 
 ### macOS (3-CPU)
 
-*Pending.*
+**Incomplete: 1 baseline and 2 candidate repetitions have landed, not
+the 5 per arm the comparison needs.** Slug `e1-release-guard-macos`, the
+same base and candidate as ubuntu, alternating single-repetition
+attempts on `macos-latest`. Every repetition that ran had 3 CPUs and
+restored `main`'s entry
+`v0-rust-9c762c5e…-test-integration-Darwin-arm64-e4753c4d-6c8ce6eb`
+with a full match (still `main`'s newest entry for the job after `main`
+moved to `ab1bde24` on 22 December).
+
+| Arm | Attempt (run) | Outcome | Lane | Job |
+|---|---|---|---|---|
+| baseline | 1 (50941781142) | landed | 1554.61 s | 1654 s |
+| candidate | 1 (51019499274) | refused by the gate: real macOS jobs running | – | – |
+| candidate | 2 (51106342399) | landed | 1706.27 s | 1821 s |
+| baseline | 2 (51114887796) | refused by the gate: real macOS jobs running | – | – |
+| baseline | 3–7 (51145425368, 51153087570, 51160330197, 51167260402, 51204712292) | not run: no hosted macOS runner took the job in 15 minutes | – | – |
+| candidate | 3–5 (51149569193, 51156675625, 51163841190) | not run, as above | – | – |
+| candidate | 6 (51170868779) | landed | 1272.31 s | 1358 s |
+
+From 19:10 UTC on 22 December, eight of the nine repetitions pushed were
+cancelled by GitHub with "The job was not acquired by Runner of type
+hosted even after multiple attempts", under a notice that macOS arm64
+runners face capacity constraints. `ci-experiment:push` counts each of
+those as a landed repetition (see "Changes to PP-1022's premise, and any
+early stop"), so it reports 6 baseline and 5 candidate repetitions where
+1 and 2 ran. No perturbation comparison is possible yet.
+
+What the two candidate repetitions show (the per-unit times are upper
+bounds, as on ubuntu):
+
+- **Q1.** As on ubuntu, with 368 third-party crates: `build-default` 486
+  fresh and 31 dirty (24 workspace crates, the `accelerator` build
+  script compiled and run, the five binaries), no third-party crate
+  compiled; `build-test-loopback` 509 fresh and 8 dirty, all because of
+  `test-loopback`; `check-guarded` 486 fresh and 31 dirty, reusing
+  nothing the builds made, in 5.8–11.4 s.
+- **Q2.** Warm for third-party crates (full match, all fresh); the 24
+  workspace crates recompile, taking the first 245–254 s of
+  `build-default`.
+- **Q3.** `build-default` 890.7 and 1106.2 s, of which the binary phase
+  is 636.8 and 861.3 s (71% and 78%); `build-test-loopback` 370.5 and
+  582.4 s, binary phase 358.5 and 562.7 s (97%). With 3 job slots, three
+  binaries build together and the other two follow.
+- **Q4.** Pytest's start-up 9.5–10.8 s, the check 5.6–11.0 s, the byte
+  scan and stamp checks 0.2–0.3 s; the two builds are 98–99% of the
+  lane. The last other integration task (`test:integration:research`)
+  ends 546–591 s after the lane starts, while `build-default`'s
+  binaries are building; `build-test-loopback` runs alone. The three
+  parallel binaries take a median of 532 and 660 s in `build-default`
+  against 214 and 328 s in `build-test-loopback`, so contention costs
+  far more than on ubuntu: the Q4 estimate is about 510 s per
+  repetition, about a third of the lane, from two repetitions only.
+- **Falsifier.** Not met: no third-party unit compiled.
+
+The research's 1448–1965 s for the lane on 3-CPU macOS brackets the
+baseline's 1554.61 s and one candidate's 1706.27 s; the other
+candidate's 1272.31 s is below it.
 
 ### macOS (5-CPU, bonus)
 
-*Pending.*
+No repetition ran on a 5-CPU runner.
 
 ### PP-1022's options (a)–(d)
 
-All four are estimates from the timings, labelled as such; ubuntu's are
-below, macOS's follow under its own heading when its runs land.
+All four are estimates from the timings, labelled as such. ubuntu's
+rest on 10 repetitions per arm; macOS's on 2 candidate repetitions, and
+are provisional until its arms are complete.
 
 **ubuntu.**
 
@@ -576,6 +633,24 @@ below, macOS's follow under its own heading when its runs land.
   shorten by roughly 200–280 s, at the price of one more ubuntu job per
   run.
 
+**macOS (3-CPU), provisional.**
+
+- **(a)** Cost not measured: the arms have too few repetitions to
+  compare. The diagnostics changed no unit and broke no test here
+  either.
+- **(b)** The two builds are 98–99% of the lane (1261–1689 s in the two
+  candidate repetitions), so (b) would remove most of the lane, about
+  1200–1650 s, on the same assumptions as ubuntu; `test-integration`
+  would then end with its last other task, 546–591 s after the lane
+  starts.
+- **(c)** About 0 s, for the same reasons as ubuntu: `fixture-size`
+  compiles only `kernel`, `vcs` and `vcs-adapters` and builds under
+  other debug-assertion settings.
+- **(d)** Removes the contention, estimated at about 510 s of the lane,
+  for one more macOS job per run, which counts against the macOS
+  budget that already limits real CI. Of the four, (d) gains most on
+  macOS relative to the lane, but (b) still removes more.
+
 ### Changes to PP-1022's premise, and any early stop
 
 - The restore is warm for third-party crates on ubuntu, as PP-1022
@@ -591,8 +666,22 @@ below, macOS's follow under its own heading when its runs land.
 - The ubuntu runner pool runs at two speeds about 25% apart. Any
   PP-1022 comparison of 5–10 repetitions per arm can be decided by
   which arm draws more slow runners, as E1's perturbation check was.
-- No early stop: the diagnostics reached the log without changing what
-  the lane builds.
+- The same holds on 3-CPU macOS so far: warm for third-party crates,
+  the workspace crates recompiled, the binary phase 71–97% of each
+  build.
+- The diagnostics reached the log without changing what the lane
+  builds, so there is no early stop for that reason. macOS is paused,
+  not finished: its arms hold 1 and 2 landed repetitions. Two things
+  hold it up. GitHub's hosted macOS arm64 runners did not take eight of
+  the last nine repetitions pushed. And `ci-experiment:push` counts a
+  repetition as landed once its attempt's gate passed, whatever became
+  of the repetition job (`RunTracker` classifies a completed run whose
+  gate succeeded as `GATE_PASSED`, and `standing_of` reads that as
+  `LANDED`), so its target of 5 per arm was met with none of the
+  cancelled repetitions having run. That is a harness defect, for
+  PP-1015 or a new item; until it is fixed, completing macOS means
+  raising `--repetitions` by hand past the harness's own count. ubuntu's
+  findings go to PP-1022 now, as the Time-box allows.
 
 ## Open Questions
 

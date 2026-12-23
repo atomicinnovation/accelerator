@@ -118,6 +118,47 @@ below and filling in every field.
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
   Findings, "ubuntu"
 
+#### e1-release-guard-macos: where release-guard's time goes on 3-CPU macOS (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two LTO release builds themselves, not a cold
+  cache, set `test:integration:release-guard`'s time
+- **Predicted saving**: none (diagnostic). The research's figures: the
+  lane takes 1448–1965 s on 3-CPU macOS, while the last other
+  integration task ends at 915–985 s
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos`
+- **Base commit**: `7b7fb0f6` (the merge of PR #322); the candidate is
+  `138f6f90`, as for ubuntu
+- **Run IDs per arm** (landed, 3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6c8ce6eb`):
+  - baseline: 50941781142 (attempt 1, rep 1)
+  - candidate: 51106342399 (attempt 2, rep 2), 51170868779 (attempt 6,
+    rep 6)
+  - not landed: refused by the gate while real macOS jobs ran,
+    51019499274 (candidate 1) and 51114887796 (baseline 2); cancelled
+    by GitHub with no hosted macOS runner acquired, 51145425368,
+    51153087570, 51160330197, 51167260402 and 51204712292 (baseline
+    3–7) and 51149569193, 51156675625 and 51163841190 (candidate 3–5)
+- **Decision**: pending: diagnostic, not for merge, with no
+  perturbation comparison yet, as the arms hold 1 and 2 landed
+  repetitions of the 5 each needs. `ci-experiment:push` counts the
+  cancelled repetitions as landed, so it reports the targets met; the
+  remaining repetitions must be pushed with `--repetitions` raised past
+  its count until that defect is fixed. The falsifier did not occur in
+  the two candidate repetitions: no third-party unit compiled
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: open until both arms hold 5 landed repetitions and the
+  comparison is recorded; provisional findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "macOS (3-CPU)"
+
 ## Gate changes
 
 ## Closures below target
