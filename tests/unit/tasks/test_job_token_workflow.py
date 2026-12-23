@@ -661,16 +661,33 @@ def test_no_mise_config_reexports_the_job_token():
     assert mise_configs_reexporting_the_job_token(REPO_ROOT) == []
 
 
-_CONFIG_LOCATIONS = ["mise.toml", ".config/mise/config.toml"]
+_CONFIG_LOCATIONS = [
+    "mise.toml",
+    "mise.local.toml",
+    ".mise.toml",
+    ".mise.ci.toml",
+    ".config/mise.toml",
+    ".config/mise.ci.toml",
+    ".config/mise/config.toml",
+    ".config/mise/config.ci.toml",
+    ".config/mise/conf.d/tools.toml",
+    "mise/config.toml",
+    "mise/config.ci.toml",
+    "mise/conf.d/tools.toml",
+    ".mise/config.toml",
+    ".mise/config.ci.toml",
+]
 _REEXPORTING_CONFIGS = {
     "a-token-mention": '[env]\nTOKEN = "{{ env.GITHUB_TOKEN }}"\n',
     "a-sourced-script": '[env]\n_.source = "./token.sh"\n',
     "a-loaded-file": '[env]\n_.file = ".env"\n',
     "a-sourced-script-in-table-form": '[env._]\nsource = "./token.sh"\n',
+    "a-sourced-script-in-list-form": '[[env]]\n_.source = "./token.sh"\n',
 }
 _HARMLESS_CONFIGS = {
     "a-python-venv": '[env]\n_.python.venv = { path = ".venv" }\n',
     "a-plain-variable": '[env]\nEDITOR = "vi"\n',
+    "a-plain-variable-in-list-form": '[[env]]\nEDITOR = "vi"\n',
 }
 
 

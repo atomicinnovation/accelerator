@@ -23,11 +23,14 @@ MISE_CONFIG_PATTERNS = (
     "mise*.toml",
     ".mise*.toml",
     ".config/mise.toml",
+    ".config/mise.*.toml",
     ".config/mise/*.toml",
     ".config/mise/conf.d/*.toml",
     "mise/config.toml",
+    "mise/config.*.toml",
     "mise/conf.d/*.toml",
     ".mise/config.toml",
+    ".mise/config.*.toml",
 )
 _ENV_LOADING_DIRECTIVES = ("source", "file")
 _DECLINES_CREDENTIALS = "false"
