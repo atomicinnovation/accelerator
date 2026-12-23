@@ -5,7 +5,7 @@ title: "Record the CI Baseline Inventory Implementation Plan"
 date: "2026-12-21T14:03:47+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1027"
 parent: "work-item:PP-1027"
 derived_from: ["codebase-research:2026-12-21-PP-1027-recording-the-ci-baseline-inventory"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1051", "work-item:PP-1049", "work-item:PP-1050", "wor
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
 revision: "3d0277a616c468098e86f88ccec994e711e8dd86"
 repository: "accelerator"
-last_updated: "2026-12-22T21:23:38+00:00"
+last_updated: "2026-12-23T00:00:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2756,9 +2756,9 @@ script's output rather than the rehearsal's.
 #### Manual Verification
 
 - [x] Walk every PP-1027 acceptance criterion against the committed
-      index, ticking each one. Every criterion holds and is ticked but
-      `mise run` exits 0, which waits on the fix of two `docs-site/`
-      advisories outside this item. The change-set criterion is
+      index, ticking each one. Every criterion holds and is ticked.
+      `mise run` exits 0 was ticked last, once PP-1060's fix of two
+      `docs-site/` advisories had merged. The change-set criterion is
       restated to the decided scope and split from `mise run` (D74).
 - [x] Each `main` run in the set states whether it contains PP-1033's
       merge.
@@ -3605,16 +3605,15 @@ alike. Commit: "Record the baseline inventory's size in format 2".
       `$COPIES`, and `find "$COPIES" -perm -u+w` prints nothing.
 - [x] `accelerator corpus frontmatter validate --file meta/work/PP-1027-record-the-ci-baseline-inventory.md`
       exits 0.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
       On 2026-12-22 `build-system:check` exits 0, and every task of the
       bare `mise run` exits 0 at each of steps 2 to 4 but
       `docs:audit:check`, which fails on two npm advisories published
       that day against `docs-site/` (GHSA-42h4-gpjh-8xhf in `domutils`
       and GHSA-mc5p-3gj7-h877 in `es-toolkit`), untouched by this phase.
-      The bare `mise run` passed on the merge of step 1. At validation,
-      every other task of the bare `mise run`, run in one invocation,
-      exits 0, and `docs:audit:check` fails on those two advisories
-      alone. This is re-verified once their fix has merged.
+      The bare `mise run` passed on the merge of step 1. PP-1060 fixed
+      the advisories, and after `main` was merged into the stack the
+      bare `mise run` exited 0 end to end on 2026-12-23.
 
 #### Manual Verification
 

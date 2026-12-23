@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1050", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-22T21:23:38+00:00"
+last_updated: "2026-12-23T00:00:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -338,7 +338,7 @@ What makes the inventory possible now:
   - the merges of `main`.
 
   The updates Dependencies asks of other items are made in those items.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 

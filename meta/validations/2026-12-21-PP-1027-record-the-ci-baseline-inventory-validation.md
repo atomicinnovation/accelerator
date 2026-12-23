@@ -6,11 +6,11 @@ date: "2026-12-22T21:23:38+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 parent: "plan:2026-12-21-PP-1027-record-the-ci-baseline-inventory"
 target: "plan:2026-12-21-PP-1027-record-the-ci-baseline-inventory"
 tags: ["build-system", "ci", "measurement", "ci-timing", "baseline-inventory"]
-last_updated: "2026-12-22T21:23:38+00:00"
+last_updated: "2026-12-23T00:00:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -19,11 +19,12 @@ schema_version: 1
 
 The plan was validated on 2026-12-22 at the tip of the stack, after
 Phase 8 stored each baseline test once in a file per leaf. Every phase
-is implemented and every check passes but one: the bare `mise run`
-fails at `docs:audit:check` on two npm advisories published that day
-against `docs-site/`, which this stack does not touch and a separate
-bug item is fixing. The result is `partial` until that fix merges and
-the bare `mise run` is re-verified.
+is implemented and every check passed but one: the bare `mise run`
+failed at `docs:audit:check` on two npm advisories published that day
+against `docs-site/`, which this stack does not touch. PP-1060 fixed
+them, and on 2026-12-23, after `main` was merged into the stack, the
+bare `mise run` exited 0 end to end and the offline checks passed
+again. The result is `pass`.
 
 ### Implementation Status
 
@@ -34,23 +35,24 @@ the bare `mise run` is re-verified.
 ✓ Phase 5: Baseline qualification, window, workflow and runner-label checks - Fully implemented
 ✓ Phase 6: Listing, pull-request, window-rule, read-log and budget checks - Fully implemented
 ✓ Phase 7: Record and commit the inventory - Fully implemented
-⚠️ Phase 8: Store each test once, one file per lane - Implemented; the
-bare `mise run` waits on the `docs-site/` advisory fix
+✓ Phase 8: Store each test once, one file per lane - Fully implemented
 
 ### Automated Verification Results
 
-✓ Every dependency of the default task but `docs:audit:check`, in one
-invocation: `mise run build:frontend ::: build:server:dev ::: format:fix ::: lint:check ::: types:check ::: deny:check ::: pup:check ::: public-api:check ::: notices:check ::: docs:build ::: docs:generate:check ::: test`
-exits 0. `format:fix` changed nothing, no known flaky test failed, and
-the visualiser fixtures were unchanged.
-✗ `mise run docs:audit:check` exits 1 on GHSA-42h4-gpjh-8xhf
-(`domutils`) and GHSA-mc5p-3gj7-h877 (`es-toolkit`) alone, both
-published 2026-12-22 against `docs-site/`.
+✓ The bare `mise run` exits 0 end to end on 2026-12-23, at the merge of
+`main` after PP-1060, on its first attempt. `docs:audit:check` passes,
+`format:fix` changed nothing, no known flaky test failed, and the
+visualiser fixtures were unchanged.
+✓ On 2026-12-22, before that fix, `docs:audit:check` alone failed, on
+GHSA-42h4-gpjh-8xhf (`domutils`) and GHSA-mc5p-3gj7-h877
+(`es-toolkit`), and every other task of the default task exited 0.
 ✓ `mise run measure:baseline-inventory -- --copies ~/.local/share/accelerator/pp-1014-baseline/copies --check`
 exits 0 and prints `API requests: 0`, with every HTTP proxy pointed at a
-closed port and a dummy `GH_TOKEN`.
+closed port and a dummy `GH_TOKEN`. Re-confirmed on 2026-12-23 after the
+merge of `main`.
 ✓ `mise run measure:check-coverage -- --run 50716900970/1 --run 51046993132/7 --run 50624496037/1 --offline --copies "$COPIES" --mapping`
-reports `Coverage: holds` and `API requests: 0`, offline.
+reports `Coverage: holds` and `API requests: 0`, offline. Re-confirmed
+on 2026-12-23 after the merge of `main`.
 ✓ `shasum -a 256 -c "$BASELINE/SHA256SUMS"` passes from `$COPIES` for
 all 686 files, and `find "$COPIES" -perm -u+w` prints nothing.
 ✓ Fresh clone: a throwaway jj workspace at the stack's tip, with the
@@ -94,10 +96,9 @@ difference. The workspace was then forgotten and deleted.
 ### Manual Testing Required:
 
 1. After the `docs-site/` advisory fix merges into this stack:
-  - [ ] Run the bare `mise run` and confirm it exits 0, then tick the
+  - [x] Run the bare `mise run` and confirm it exits 0, then tick the
         work item's `mise run` criterion and Phase 8's.
 
 ### Recommendations:
 
-- Merge `main` once the advisory fix lands, re-run the bare `mise run`,
-  and re-validate to `pass`.
+- None outstanding. The work item's status is closed by its own step.
