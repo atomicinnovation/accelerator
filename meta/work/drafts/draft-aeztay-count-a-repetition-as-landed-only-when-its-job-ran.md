@@ -5,21 +5,21 @@ title: "Count a repetition as landed only when its job ran"
 date: "2026-12-23T00:29:54+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1043"]
-relates_to: ["work-item:PP-1015", "work-item:PP-1052", "work-item:PP-1043"]
+relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
-last_updated: "2026-12-23T00:29:54+00:00"
+last_updated: "2026-12-23T00:38:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-aeztay: Count a repetition as landed only when its job ran
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -33,6 +33,13 @@ picked it up, or one whose task failed, adds to the arm's landed
 repetitions. The harness then believes the epic PP-1014's 5-repetition
 target is met and pushes no top-up, so an experiment can stop short of
 the samples the decision rule needs while reporting that it has them.
+
+The fix judges each repetition by its own job. Because a repetition
+that no longer counts would otherwise be topped up, the item also
+decides what happens to a failed one: the push refuses rather than hide
+the failure behind fresh repetitions. `ci-experiment:runs` names why each
+repetition did not land, so an operator can tell a runner shortage from
+a failing task.
 
 ## Context
 
@@ -58,6 +65,28 @@ only 1 baseline repetition (run 50941781142) and 2 candidate repetitions
 top-up. The spike operator counted the real repetitions by hand to carry
 on.
 
+Each attempt of the experiment carries one repetition, numbered as the
+attempt. The full history, read from GitHub on 2026-12-23:
+
+| Arm | Attempt | Run | Run conclusion | Gate | Repetition job |
+|-----|---------|-----|----------------|------|----------------|
+| baseline | 1 | 50941781142 | `success` | `success` | `success` |
+| baseline | 2 | 51114887796 | `failure` | `failure` | `skipped` |
+| baseline | 3 | 51145425368 | `failure` | `success` | `cancelled` |
+| baseline | 4 | 51153087570 | `failure` | `success` | `cancelled` |
+| baseline | 5 | 51160330197 | `failure` | `success` | `cancelled` |
+| baseline | 6 | 51167260402 | `failure` | `success` | `cancelled` |
+| baseline | 7 | 51204712292 | `failure` | `success` | `cancelled` |
+| candidate | 1 | 51019499274 | `failure` | `failure` | `skipped` |
+| candidate | 2 | 51106342399 | `success` | `success` | `success` |
+| candidate | 3 | 51149569193 | `failure` | `success` | `cancelled` |
+| candidate | 4 | 51156675625 | `failure` | `success` | `cancelled` |
+| candidate | 5 | 51163841190 | `failure` | `success` | `cancelled` |
+| candidate | 6 | 51170868779 | `success` | `success` | `success` |
+
+The current code counts baseline 6 (attempts 1 and 3–7) and candidate 5
+(attempts 2–6); the repetitions that ran are baseline 1 and candidate 2.
+
 The cause is in how the harness classifies an attempt's run:
 
 - `RunTracker._classified` (`tasks/ci_experiment/runs.py`) gives a
@@ -82,13 +111,18 @@ classified `GATE_PASSED`. The `tasks/README.md` description of
 The rule was written when an attempt's run could fail after its gate
 only by a repetition's task failing, and before a hosted runner shortage
 was seen. Neither outcome yields a timing sample the decision rule can
-use, and the epic's rule that a failed task is never accepted means a
-failed repetition cannot stand in for a sample either.
+use, and a candidate with a failed task is never accepted (see Failed
+repetitions), so a failed repetition cannot stand in for a sample
+either.
 
 In this item "run" means the GitHub workflow run of an attempt, which
 holds its gate job and one job per repetition (named
-`<slug> / <arm> / <os> / rep <n>`), and "landed" means counted toward an
-arm's `--repetitions` target. The vocabulary is PP-1015's.
+`<slug> / <arm> / <os> / rep <n>`). A repetition is **landed** when it
+counts toward an arm's `--repetitions` target, which includes a
+repetition still pending (`ArmHistory.landed_repetitions`, as PP-1052
+defines it); it is **settled** when it has landed and its job is
+finished (`ArmHistory.settled_repetitions`). A repetition whose job
+finished with any conclusion other than `success` is neither.
 
 ## Requirements
 
@@ -116,33 +150,74 @@ A repetition's standing follows its own repetition job, not the gate:
 
 - **Landed and settled**: its repetition job completed with conclusion
   `success`.
-- **Counted but not settled** (the existing rule that a pending or
-  in-flight attempt counts): the attempt was pushed under 5 minutes ago
+- **Landed but not settled** (pending; the existing rule that a pending
+  or in-flight attempt counts): the attempt was pushed under 5 minutes ago
   and has no run listed yet, or its repetition job is queued or in
   progress, or its run is in flight and the job is not yet listed. Such
   a repetition counts toward `landed_repetitions`, as today, and not
   toward `settled_repetitions`.
 - **Not landed**:
   - its repetition job concluded `cancelled`, whether or not a runner
-    picked it up (cancelled for want of a runner, timed out, or cancelled
-    by hand);
-  - its repetition job concluded `failure` (or `timed_out`): a failed
-    task is never accepted as a sample;
+    picked it up (for want of a runner, or cancelled by hand or by
+    GitHub);
+  - its repetition job concluded `failure` or `timed_out`: the job ran
+    and did not complete its task, which is never accepted as a sample,
+    and the push refuses (see Failed repetitions below);
   - its repetition job concluded `skipped`, or is missing from a
     completed run;
   - the gate rejected the attempt, the run was cancelled or failed to
     start, as today.
-- A repetition that has not landed is owed again: the next push tops the
-  arm up with a new repetition number, as for a rejected attempt today.
+- A repetition that was cancelled (before or after a runner picked it
+  up), skipped or missing from a completed run is not landed and is
+  owed again: the next push tops the arm up with a new repetition
+  number, as for a rejected attempt today.
 - An attempt can land some of its repetitions and not others; the arm's
   counts are summed per repetition, not per attempt.
+- A repetition is judged by its job's conclusion alone, never by
+  whether a runner name is present.
 - `ci-experiment:runs` shows, for each attempt whose gate passed, how
-  many of its repetitions landed and which did not, naming why
-  (cancelled, failed, skipped), so an operator can tell a runner shortage
-  from a failing task.
-- `ci-experiment:push`, after waiting on a run, reports the landed
-  counts by the same rule, and the progress line no longer calls a run
-  "gate passed" as if that meant landed.
+  many of its repetitions landed and lists each that did not with its
+  reason: `cancelled`, `failed` (for `failure` or `timed_out`),
+  `skipped`, or `missing` (absent from a completed run). The arm totals
+  are landed repetitions, as defined above.
+- `ci-experiment:push`, after waiting on a run, reports the run's gate
+  outcome and its landed repetitions separately: the progress line
+  states whether the gate passed, gives each arm's landed count by the
+  rule above, and lists each repetition of that run that did not land
+  with its reason. Then it carries on as for any arm short of its
+  target: it pushes a top-up with the next repetition number, or
+  refuses if a repetition failed.
+
+### Failed repetitions
+
+A candidate with any failed task is never accepted: the epic PP-1014's
+decision rule accepts a candidate only on valid timing samples with no
+regression, and this item takes a failed task to rule the candidate
+out (decided on 2026-12-23). A top-up would hide the failure behind
+fresh repetitions, so a failed repetition stops the push rather than
+being topped up:
+
+- When any attempt of the experiment has a repetition job that
+  concluded `failure` or `timed_out`, `ci-experiment:push` refuses:
+  it pushes nothing, exits with code 1, and its message names the
+  attempt, the repetition and the job (`<slug> / <arm> / <os> / rep
+  <n>`). The refusal applies equally when the push finds the failure in
+  the recorded history before pushing and when it finds it while
+  waiting on a run it pushed; `--dry-run` refuses the same way.
+- `ci-experiment:runs` does not refuse: it reports the failed
+  repetition as not landed, with the reason `failed`, alongside the
+  arm's counts.
+- A repetition whose job concluded `cancelled` (before or after a
+  runner picked it up) or `skipped`, or that is missing from a
+  completed run, does not trigger the refusal.
+- The refusal is experiment-wide: a failed repetition in either arm
+  refuses a push, even one that would top up only the other arm.
+- The check reads the repetition jobs of every completed run, whatever
+  the run's conclusion, including a run concluded `cancelled` (for
+  example, cancelled by hand after one repetition failed). A failed
+  repetition in such a run refuses too.
+- The refusal identifies the attempt by its arm and attempt number (as
+  in its bookmark `ci-experiment/<slug>/<arm>/<n>`).
 
 ### Out of scope
 
@@ -150,8 +225,9 @@ A repetition's standing follows its own repetition job, not the gate:
   label when hosted macOS runners are short.
 - Changing the gate job, the 5-minute run-listing patience or the budget
   limits.
-- Deciding whether a failed repetition should stop the push rather than
-  be topped up (see Open Questions).
+- Any way to override the failed-repetition refusal (for example, a
+  flag to accept or retry a failed repetition); the operator fixes the
+  task or starts a new experiment slug.
 - Correcting the E1 ledger's macOS counts, which the PP-1043 operator
   records by hand.
 
@@ -161,10 +237,17 @@ A repetition's standing follows its own repetition job, not the gate:
       conclusion `failure`, whose gate job concluded `success` and whose
       repetition job concluded `cancelled` with no runner name (the live
       run 51145425368's shape), when `ci-experiment:runs` reports the
-      arm, then the attempt counts 0 landed repetitions and the arm's
-      total excludes it. This test fails on the current code.
-- [ ] Given an `ubuntu-latest` arm with attempt 1 carrying repetitions
-      1–5, whose gate passed, with repetition 1 `success` and repetitions 2–5
+      arm, then the attempt counts 0 landed repetitions, the arm's
+      total excludes it, and the output lists repetition 1 as not landed
+      with the reason `cancelled`. This test fails on the current code.
+- [ ] Given the same run but with a runner name on the cancelled
+      repetition job (a hand cancel after it started), when
+      `ci-experiment:runs` reports the arm, then the attempt counts 0
+      landed with the reason `cancelled`, and when `ci-experiment:push --
+      --repetitions 1 --dry-run` is planned, then it plans a top-up
+      carrying repetition 2.
+- [ ] Given a baseline arm whose repetitions run on `ubuntu-latest`,
+      with attempt 1 carrying repetitions 1–5, whose gate passed, with repetition 1 `success` and repetitions 2–5
       `cancelled`, when `ci-experiment:push -- --repetitions 5 --dry-run`
       is planned for that arm, then it plans an attempt carrying
       repetitions 6–9. This test fails on the current code.
@@ -177,9 +260,39 @@ A repetition's standing follows its own repetition job, not the gate:
       `GATE_PASSED` case of
       `test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate`
       and fails on the current code.
+- [ ] Given an arm history in which attempt 2's run passed its gate and
+      its repetition 3 job (`<slug> / <arm> / <os> / rep 3`) concluded
+      `failure`, when `ci-experiment:push -- --repetitions 5` (with or
+      without `--dry-run`) is run, then it pushes nothing, exits with code
+      1, and its message names attempt 2, repetition 3 and that job.
+      The same holds for a repetition job concluded `timed_out`. This
+      test fails on the current code, which tops the arm up instead.
+- [ ] Given a run concluded `cancelled` whose gate passed and whose
+      repetition 2 job concluded `failure` before the run was cancelled,
+      when `ci-experiment:push` is run, then it refuses with exit code 1
+      and names that attempt, repetition 2 and its job.
+- [ ] Given a failed repetition job in the baseline arm and a candidate
+      arm short of its target, when `ci-experiment:push -- --repetitions
+      5` is run, then it refuses with exit code 1 and names the baseline
+      job.
+- [ ] Given an alternating push waiting on a run it pushed, when that
+      run's repetition job concludes `failure`, then the push stops
+      before pushing another attempt, exits with code 1 and names the
+      attempt, the repetition and the job.
+- [ ] Given the same history with the failed repetition, when
+      `ci-experiment:runs` reports the arm, then it exits 0 and shows
+      the repetition as not landed with the reason `failed`.
+- [ ] Given a history whose only non-landed repetitions were cancelled
+      (with or without a runner) or skipped, when `ci-experiment:push`
+      is planned, then it does not refuse and plans the top-up.
 - [ ] Given a completed run whose gate passed and whose repetition job
       concluded `skipped`, or whose repetition job is missing from the
-      jobs listing, then the repetition does not count as landed.
+      jobs listing, then the repetition does not count as landed and
+      `ci-experiment:runs` lists it with the reason `skipped` or
+      `missing`.
+- [ ] Given an in-flight run whose gate passed and whose jobs listing
+      does not yet include repetition 2, then repetition 2 counts toward
+      `landed_repetitions` but not `settled_repetitions`.
 - [ ] Given an in-flight run whose gate passed, with one repetition job
       `queued`, one `in_progress` and one already concluded `cancelled`,
       then the queued and in-progress repetitions count toward
@@ -192,16 +305,21 @@ A repetition's standing follows its own repetition job, not the gate:
 - [ ] Given a completed run with conclusion `success`, then every
       repetition it carries counts as landed and settled (unchanged
       behaviour).
-- [ ] Given an alternating push that waits on a run whose gate passed and
+- [ ] Given an alternating push (one that pushes an attempt, waits for
+      its run, then pushes the next) that waits on a run whose gate passed and
       whose repetition was cancelled, when the push settles it, then the
-      progress line's landed counts exclude that repetition, the line
-      names the repetition as not landed and why, and the push does not
-      treat the attempt as landed.
-- [ ] Given the live-run fixture of baseline attempts 1–7 and candidate
-      attempts 1–6 with the conclusions recorded in Context (baseline 1
-      and candidate 2 and 6 `success`; the rest cancelled or rejected),
-      when `ci-experiment:runs` reports the experiment, then it reports
-      baseline 1 and candidate 2 landed repetitions.
+      progress line states that the gate passed, its landed counts
+      exclude that repetition, it lists the repetition as not landed with
+      the reason `cancelled`, and the push then pushes a top-up carrying
+      the next repetition number for that arm.
+- [ ] Given a fixture of the 13 attempts in the Context table, when
+      `ci-experiment:runs` reports the experiment, then it reports
+      baseline 1 and candidate 2 landed repetitions (the current code
+      reports baseline 6 and candidate 5).
+- [ ] In the output criteria above, tests assert the counts, the
+      repetition numbers, the job names and the reason tokens
+      (`cancelled`, `failed`, `skipped`, `missing`), not the surrounding
+      wording.
 - [ ] PP-1052's fix stays intact: every test it added (including those in
       `tests/unit/tasks/ci_experiment/test_vcs.py` and the `runs` and
       `push` tests over a real `JjExperimentRepository` with an `@git`
@@ -210,28 +328,37 @@ A repetition's standing follows its own repetition job, not the gate:
 - [ ] `tasks/README.md` states the new definition of a landed repetition
       where it describes `--repetitions` and `ci-experiment:runs`.
 - [ ] A manual check against the live experiment `e1-release-guard-macos`:
-      `ci-experiment:runs -- --slug e1-release-guard-macos` reports the
-      landed counts the operator counted by hand (baseline 1, candidate 2
-      as of 2026-12-23 00:25 UTC, plus any repetitions landed since), and
+      the verifier records, per arm, the runs whose repetition job
+      concluded `success` (baseline 1 and candidate 2 as of 2026-12-23,
+      per the Context table), then `ci-experiment:runs -- --slug
+      e1-release-guard-macos` reports exactly those counts, and
       `ci-experiment:push -- --slug e1-release-guard-macos --repetitions 5
-      --dry-run` plans the repetitions each arm still lacks.
+      --dry-run` plans 5 minus that count for each arm (or refuses, if a
+      repetition has since failed). If the experiment no longer exists,
+      the Context-table fixture criterion stands in for this check.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
 
-- Should a repetition whose task failed stop `ci-experiment:push` with a
-  refusal, as a rejected gate does, rather than be topped up like a
-  cancelled one? A failing task is usually a change to make, not noise,
-  and topping it up spends runner minutes repeating the failure. This
-  item only stops it counting; the lean is to report it distinctly now
-  and decide the refusal separately.
+None. Whether a failed repetition should stop the push was decided on
+2026-12-23: it refuses (see Failed repetitions).
 
 ## Dependencies
 
+- Blocked by: none. The harness code it fixes is merged on main, and
+  PP-1052's fix is in place.
 - Blocks: PP-1043 (E1's macOS half cannot reach 5 landed repetitions per
-  arm while the harness over-counts).
+  arm while the harness over-counts). When this item is promoted and gets
+  its ID, add it to PP-1043's `blocked_by`.
 - Related: PP-1015 (built the harness), PP-1052 (the other landed-count
   bug, whose fix must be kept).
+- Affects every experiment run on the harness (the experiment children
+  of PP-1014): once this lands, an experiment with a failed repetition
+  refuses further pushes, and landed counts may fall. The PP-1043
+  operator and any other in-flight experiment's operator should be told
+  when it lands.
+- The manual check needs read access to the GitHub Actions API and the
+  `e1-release-guard-macos` experiment still in place.
 
 ## Assumptions
 
@@ -240,7 +367,15 @@ A repetition's standing follows its own repetition job, not the gate:
   timings to decide it landed.
 - Each repetition is one job named `<slug> / <arm> / <os> / rep <n>`, as
   `name_by_repetition` in `tasks/ci_experiment/generator.py` writes it,
-  so a job can be matched to its repetition by name.
+  so a job can be matched to its repetition by name. When the gate
+  fails, GitHub lists the repetition matrix as a single `skipped` job
+  with its name unexpanded (`<slug> / <arm> / ${{ matrix.os }} / rep
+  ${{ matrix.rep }}`), but such an attempt is already not landed by its
+  gate.
+- GitHub may report a job that exceeds its `timeout-minutes` as
+  `cancelled` rather than `timed_out`. The harness goes by the
+  conclusion alone, so such a job is topped up; only a `timed_out` or
+  `failure` conclusion refuses.
 
 ## Technical Notes
 
@@ -262,12 +397,12 @@ A repetition's standing follows its own repetition job, not the gate:
 ## Drafting Notes
 
 - Treated every non-`success` repetition conclusion as not landed,
-  including a `cancelled` job that did reach a runner (a timeout or a
-  hand cancel): a partly run repetition yields no usable timing either.
-- Took "the epic's rule that a failed task is never accepted" to mean a
-  failed repetition is never a sample, so it cannot count toward the
-  target. Whether it should also stop the push is left open rather than
-  decided here.
+  including a `cancelled` job that did reach a runner (a hand cancel,
+  or a timeout GitHub reports as `cancelled`): a partly run repetition
+  yields no usable timing either.
+- Took a failed task to rule a candidate out, so a failed repetition is
+  never a sample and cannot count toward the target, and, by decision,
+  it stops the push: topping it up would hide the failure.
 - Kept the existing rule that pending and in-flight repetitions count
   toward the target (so a push does not double-push while a run is
   queued), and extended it per repetition rather than per attempt.
@@ -276,8 +411,8 @@ A repetition's standing follows its own repetition job, not the gate:
 
 ## References
 
-- PP-1043 E1 spike resume notes, 22–23 Dec 2026 (operator's scratch
-  notes, not committed)
+- GitHub Actions runs and jobs of the `e1-release-guard-macos`
+  experiment (the Context table), read on 2026-12-23
 - Code: `tasks/ci_experiment/runs.py` (`RunTracker._classified`),
   `tasks/ci_experiment/history.py` (`standing_of`, `ArmHistory`),
   `tasks/ci_experiment/push.py` (`_settle`, `_require_landed`),
