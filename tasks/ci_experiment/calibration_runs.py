@@ -59,7 +59,7 @@ class CalibrationRun:
 @dataclasses.dataclass(frozen=True)
 class CalibrationRuns:
     runs: tuple[CalibrationRun, ...]
-    landed: Mapping[Arm, int] | None
+    toward_the_target: Mapping[Arm, int] | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -121,14 +121,14 @@ def calibration_runs(
     histories = {arm: attempt_branches.history(slug, arm) for arm in Arm}
     _refuse_unless_aa(slug, histories)
     settled: list[CalibrationRun] = []
-    landed: dict[Arm, int] = {}
+    toward_the_target: dict[Arm, int] = {}
     for arm, pushed in histories.items():
         runs = {
             attempt.branch: run_tracker.run_for(attempt.branch)
             for attempt in pushed.attempts
         }
         history = ArmHistory.of(arm, pushed, runs, now())
-        landed[arm] = history.tally.toward_the_target
+        toward_the_target[arm] = history.tally.toward_the_target
         settled += [
             CalibrationRun(attempt.run.id, arm)
             for attempt in history.attempts
@@ -145,7 +145,7 @@ def calibration_runs(
             for run in settled
             if not narrowed_to or run.run_id in narrowed_to
         ),
-        landed=landed,
+        toward_the_target=toward_the_target,
     )
 
 
@@ -162,5 +162,5 @@ def offline_calibration_runs(
     )
     return CalibrationRuns(
         runs=tuple(CalibrationRun(run_id, None) for run_id in run_ids),
-        landed=None,
+        toward_the_target=None,
     )

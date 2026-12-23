@@ -4316,10 +4316,10 @@ def calibrate_speed(
         result = calibrate(
             calibration_repetitions(records, stratum),
             None
-            if runs.landed is None
+            if runs.toward_the_target is None
             else {
-                ComparisonArm(str(arm)): landed
-                for arm, landed in runs.landed.items()
+                ComparisonArm(str(arm)): count
+                for arm, count in runs.toward_the_target.items()
             },
         )
         print(

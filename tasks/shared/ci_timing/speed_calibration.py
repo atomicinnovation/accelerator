@@ -538,7 +538,7 @@ def _judged(
 
 def calibrate(
     repetitions: CalibrationRepetitions,
-    landed_per_arm: Mapping[Arm, int] | None,
+    toward_the_target_per_arm: Mapping[Arm, int] | None,
 ) -> CalibrationResult:
     selection = _selection(repetitions)
     warm = len(selection.warm)
@@ -552,8 +552,9 @@ def calibrate(
         selection=selection,
         warm_needed=warm_needed,
         repetitions_to_ask_for=None
-        if landed_per_arm is None
-        else max(landed_per_arm.values(), default=0) + ceil(warm_needed / 2),
+        if toward_the_target_per_arm is None
+        else max(toward_the_target_per_arm.values(), default=0)
+        + ceil(warm_needed / 2),
     )
 
 

@@ -67,9 +67,9 @@ def _entry(
     )
 
 
-def _result(jobs, stratum=UBUNTU, landed=None):
+def _result(jobs, stratum=UBUNTU, toward_the_target=None):
     return calibrate(
-        calibration_repetitions(runs_holding(jobs), stratum), landed
+        calibration_repetitions(runs_holding(jobs), stratum), toward_the_target
     )
 
 

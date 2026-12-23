@@ -247,7 +247,7 @@ def _outcome(result: CalibrationResult, experiment: str) -> Iterator[str]:
             )
             if target is None:
                 yield (
-                    "  offline the arms' landed counts are unknown: "
+                    "  offline the arms' counts toward the target are unknown: "
                     "calibrate online for the push command"
                 )
             else:

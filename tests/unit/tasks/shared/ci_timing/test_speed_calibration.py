@@ -50,8 +50,8 @@ def _usable(jobs) -> list[UsableRepetition]:
     return list(considered)
 
 
-def _calibrate(jobs, stratum=UBUNTU, landed=None):
-    return calibrate(_repetitions(jobs, stratum), landed)
+def _calibrate(jobs, stratum=UBUNTU, toward_the_target=None):
+    return calibrate(_repetitions(jobs, stratum), toward_the_target)
 
 
 def _group_figures(groups) -> list[list[float]]:
@@ -287,13 +287,17 @@ class TestTooFewWarm:
             for offset in range(30)
         ]
 
-        result = _calibrate(jobs, landed={Arm.BASELINE: 15, Arm.CANDIDATE: 15})
+        result = _calibrate(
+            jobs, toward_the_target={Arm.BASELINE: 15, Arm.CANDIDATE: 15}
+        )
 
         assert isinstance(result, TooFewWarmYet)
         assert result.warm_needed == 5
         assert result.repetitions_to_ask_for == 18
 
-    def test_the_target_exceeds_what_has_landed_when_some_did_not_run(self):
+    def test_the_target_exceeds_what_counts_toward_it_when_some_did_not_run(
+        self,
+    ):
         jobs = [
             repetition_job(
                 (offset // 2) + 1,
@@ -303,7 +307,9 @@ class TestTooFewWarm:
             for offset in range(36)
         ]
 
-        result = _calibrate(jobs, landed={Arm.BASELINE: 20, Arm.CANDIDATE: 20})
+        result = _calibrate(
+            jobs, toward_the_target={Arm.BASELINE: 20, Arm.CANDIDATE: 20}
+        )
 
         assert isinstance(result, TooFewWarmYet)
         assert result.repetitions_to_ask_for == 22
@@ -311,7 +317,7 @@ class TestTooFewWarm:
     def test_offline_too_few_warm_yet_has_no_target(self):
         jobs = [repetition_job(number) for number in range(1, 11)]
 
-        result = _calibrate(jobs, landed=None)
+        result = _calibrate(jobs, toward_the_target=None)
 
         assert isinstance(result, TooFewWarmYet)
         assert result.repetitions_to_ask_for is None

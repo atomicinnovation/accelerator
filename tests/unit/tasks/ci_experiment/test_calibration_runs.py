@@ -79,12 +79,12 @@ def test_every_settled_run_of_the_slug_is_read_with_its_arm(tmp_path):
     )
 
 
-def test_the_arms_landed_counts_are_the_harnesss_own(tmp_path):
+def test_the_arms_counts_toward_the_target_are_the_harnesss_own(tmp_path):
     world = _world(tmp_path, SETTLED_AND_NOT)
 
     runs = _runs(world)
 
-    assert runs.landed == {Arm.BASELINE: 5, Arm.CANDIDATE: 8}
+    assert runs.toward_the_target == {Arm.BASELINE: 5, Arm.CANDIDATE: 8}
 
 
 def test_runs_named_narrow_the_slugs_runs(tmp_path):
@@ -119,7 +119,9 @@ def test_a_slug_with_no_attempts_is_refused(tmp_path):
         _runs(world)
 
 
-def test_offline_the_runs_named_are_read_with_no_landed_counts(tmp_path):
+def test_offline_the_runs_named_are_read_with_no_counts_toward_the_target(
+    tmp_path,
+):
     world = _world(tmp_path, SETTLED_AND_NOT)
 
     runs = offline_calibration_runs(
@@ -130,7 +132,7 @@ def test_offline_the_runs_named_are_read_with_no_landed_counts(tmp_path):
         CalibrationRun(run_id=1001, arm=None),
         CalibrationRun(run_id=1003, arm=None),
     )
-    assert runs.landed is None
+    assert runs.toward_the_target is None
     assert world.request_count() == 0
 
 

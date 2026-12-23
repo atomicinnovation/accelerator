@@ -1298,8 +1298,8 @@ or as last fetched with `--offline`), and their settled runs through the
 settled run of the slug is read, and the report lists them; `--run`
 narrows the set. Each run's record is rebuilt from its saved copy, as
 `measure:compare-ci` rebuilds it. `--offline` makes no request and needs
-`--run`, and since no run standings exist offline, the arms' landed counts
-are unknown. Its named refusals are `NotAnAaExperimentError` (an attempt
+`--run`, and since no run standings exist offline, the arms' counts toward
+the target (repetitions landed or pending) are unknown. Its named refusals are `NotAnAaExperimentError` (an attempt
 whose baseline and candidate differ), `RunNotInExperimentError` (a `--run`
 that is no settled run of the slug), `RunsRequiredOfflineError` and
 mixed runner labels among the usable repetitions; a refusal exits 1.
@@ -1334,7 +1334,8 @@ The result is one of five:
 - **too few warm yet**: fewer than 20 warm, with room left among the 40;
   the report prints the `ci-experiment:push` command whose
   `--repetitions` is the total each arm should reach: the larger arm's
-  landed count plus half the warm still needed, rounded up.
+  count toward the target (repetitions landed or pending) plus half the
+  warm still needed, rounded up.
 - **too cold**: 20 warm can no longer be reached within the first 40.
 
 Every result exits 0. Without `--write` the task writes nothing, and its
