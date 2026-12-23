@@ -1,0 +1,794 @@
+{
+  "leaf": "test:integration:entrypoint",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_derived_root_that_is_not_an_installation_aborts_by_name"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_directory_symlink_in_the_entry_path_resolves_physically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_before_exec_fails_with_the_diagnostic"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_before_exec_honours_fail_safe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_once_before_exec_is_fetched_again_and_runs"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_leading_dash_link_target_resolves"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_record_is_always_one_line"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_relocated_root_keeps_only_the_current_versions_footprint"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_seventeen_link_chain_exceeds_the_hop_bound"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_sixteen_link_chain_resolves"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_symlink_cycle_terminates_rather_than_hanging"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[both]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[new]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[old]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_an_exported_cdpath_does_not_redirect_the_resolved_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_an_unexecutable_launcher_still_fails_under_fail_safe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cache_hit_performs_no_further_fetch"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_happy_path_creates_a_missing_cache_dir"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_enters_and_executes_the_probe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_forks_the_backend_once_with_no_missing_input"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_keeps_the_noexec_diagnostic"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_cold_cache_slow_downloader_all_succeed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_warm_cache_all_succeed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_launcher_marker_is_gitignored_and_unshipped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_execs_named_binary"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_ignored_without_marker"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_ignored_without_optin"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_outside_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_via_symlinked_ancestor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_when_not_executable"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_when_symlink"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_empty_pid_lock_advances_budget"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_fail_safe_is_not_honoured_outside_its_scan_window[args0]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_fail_safe_is_not_honoured_outside_its_scan_window[args1]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_happy_path_forwards_args_and_exit_code"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Darwin-aarch64-darwin-arm64]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Darwin-arm64-darwin-arm64]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Linux-amd64-linux-x64]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Linux-x86_64-linux-x64]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_leading_zero_ceiling_is_decimal_not_octal"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_non_release_key_signature_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_path_planted_decoy_shim_is_not_used"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_is_not_trusted"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_rehashed_then_succeeds"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_via_cache_dir_is_not_trusted"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_readonly_root_with_override_runs_from_override"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_readonly_root_without_override_is_a_named_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_relative_symlink_target_resolves"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_instructions_command_degrades_cleanly"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_template_render_resolves_the_fixture_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_templates_list_carries_the_plugin_default_row"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_stale_lock_is_reclaimed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_stale_staged_shim_is_ignored_not_trusted_or_removed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_symlink_lock_path_fails_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_tampered_cached_launcher_is_refused_and_healed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[http://127.0.0.1.example]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[http://localhost:8123]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[https://127.0.0.1:8123]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[https://github.com/atomicinnovation/accelerator/releases]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_suite_runs_the_bootstrap_on_the_bash_floor"
+      },
+      "oses": [
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_trust_chain_failure_records_durably_under_fail_safe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_two_hop_symlink_chain_resolves_to_the_fixture_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_uncreatable_cache_dir_is_a_named_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_uncreatable_lock_dir_fails_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unremovable_dead_owner_lock_terminates_within_budget"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unrunnable_verify_shim_fails_closed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unverifiable_launcher_in_readonly_cache_fails_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_does_not_enter_the_probe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_forks_the_sha256_backend_once_without_awk"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_on_the_shasum_fallback_batches_and_trusts"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_survives_a_non_writable_cache_dir"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warmed_then_non_executable_cache_keeps_the_diagnostic"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_built_artefacts.py::test_a_built_shim_is_claimed_out_of_cargos_uplift_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_built_artefacts.py::test_a_claimed_shim_is_stable_across_calls"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_built_artefacts.py::test_claiming_retries_while_the_uplift_path_is_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_accepts_a_release_key_signature"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_refuses_a_non_release_key_signature"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_refuses_a_payload_changed_after_signing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

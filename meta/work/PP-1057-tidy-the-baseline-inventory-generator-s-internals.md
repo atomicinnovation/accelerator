@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1051"]
 source: "work-item:PP-1051"
 tags: ["build-system", "ci", "measurement"]
-last_updated: "2026-12-22T10:17:40+00:00"
+last_updated: "2026-12-23T00:31:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -68,6 +68,39 @@ before format 1 shipped.
   as other checks in `mise.toml` are paired, keeping it fenced out of
   `check`, `default` and every workflow.
 
+The review of PR #329 (PP-1027, `meta/reviews/prs/329-review-1.md`) added
+these structural points, also left for this follow-up:
+
+- Give the run checks one argument in place of the four-argument
+  `RunsCheck` signature (`verification.py`), a data clump that many checks
+  only partly use and that `window_rules._RuleEvidence` already bundles.
+- Make the merged-marker lookup public on `RecordedChoices` in place of
+  rebuilding it in three places (`window.py`), and make "does the run's
+  ancestry contain the marker" a `RunAncestry` query in place of the
+  comprehension in `window.py` and `window_rules.py`.
+- Take the live `CommitAncestry` port out of `CopiedRuns`, so that
+  `refuse_earlier_opening_runs` no longer queries git from what reads as a
+  pure check.
+- Drop the stored `file` field of each `test_files` entry, which is fully
+  derived from the leaf and the inventory's name, yet must match exactly.
+  This changes the inventory's format, so it needs a new
+  `INVENTORY_FORMAT_VERSION` once format 2 is merged.
+- Split `saved_evidence.py` into the copies root's layout, the
+  listing-request grammar and the listings' value types (`ListingScope`,
+  `DateRange`, `PullRequest`), so that `window.py` and
+  `index_document.py` no longer depend on the I/O module for value types.
+- Naming and shape: `InventoryTexts` and `texts()` carry bytes, not text;
+  `write_inventory_texts` takes an inventory path whose name it ignores;
+  `inventory_texts` pairs leaves with files by zipping against a dict's
+  insertion order; `window.py` indexes a positional `(fix, name, merge)`
+  tuple as `each[2]` and names a `CommitAncestry` `port`;
+  `window_rules._RuleEvidence` is bound to `facts` and holds a field named
+  `evidence`, which clashes with `SavedEvidence`; and
+  `index_document._improvement` also renders the cut-off, the listings and
+  the slices.
+- Present the recorded-choices format in `tasks/README.md` as a field
+  table in place of one long paragraph.
+
 ## Acceptance Criteria
 
 - [ ] Each requirement above is done, or declined with its reason recorded
@@ -87,4 +120,5 @@ before format 1 shipped.
 ## References
 
 - Review: `meta/reviews/prs/326-review-1.md`
+- Review: `meta/reviews/prs/329-review-1.md`
 - Plan: `meta/plans/2026-12-21-PP-1051-build-the-baseline-inventory-model-and-generator.md`

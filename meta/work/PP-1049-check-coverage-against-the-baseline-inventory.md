@@ -7,7 +7,7 @@ title: "Check coverage against the baseline inventory"
 date: "2026-12-21T08:57:40+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1051", "work-item:PP-1027", "work-item:PP-1020"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1021", "work-item:PP-1030", "work-item:PP-1040", "work-item:PP-1035", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-22T09:59:48+00:00"
+last_updated: "2026-12-23T00:07:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1049: Check coverage against the baseline inventory
 
 **Kind**: Story
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -379,7 +379,7 @@ and repositories, except the first, which uses the recorded baseline,
 and the criteria on the committed ledger template and on the task's
 documentation and registration.
 
-- [ ] With the saved copies of the runs below present, or their logs
+- [x] With the saved copies of the runs below present, or their logs
       still served by GitHub, given PP-1027's baseline inventory and the
       records of the inventory's source runs, named by
       `<run-id>/<attempt>`: the baseline `main` run, every other lane
@@ -391,9 +391,15 @@ documentation and registration.
       shows the wiring to real data; the fixture criteria show the
       judgement. Run with no path arguments, the coverage check reads the
       committed inventory and ledger.
-      Open: PP-1027 owns this, by recording the real baseline inventory;
-      `TestCheckCoverageTask::test_the_baseline_set_still_covers_itself`
-      shows it today over a synthetic baseline set.
+      Met on 2026-12-23 against PP-1027's committed inventory, format 2:
+      `mise run measure:check-coverage -- --run 50716900970/1 --run 51046993132/7 --run 50624496037/1 --offline --copies ~/.local/share/accelerator/pp-1014-baseline/copies`,
+      over the baseline `main` run, the pull-request check source run
+      and the `runtime-pin-guard.yml` run, which are every source run
+      the inventory names, reported `Coverage: holds` with no missing
+      reference, check or fallen lane, listed the `release:` checks as
+      not run at the baseline, reported `API requests: 0` and exited 0,
+      with every proxy pointed at a closed port. PP-1027's validation
+      records the same result.
 - [x] Given a fixture run set in which every baseline reference, check
       and lane either still runs or is accounted for, by every kind of
       accounting, then the coverage check reports nothing missing or fallen and

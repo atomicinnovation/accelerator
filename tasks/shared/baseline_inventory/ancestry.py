@@ -4,6 +4,7 @@ from typing import Protocol
 from tasks.shared.baseline_inventory.choices import (
     AncestryMarker,
     MarkerContainment,
+    Merged,
     RecordedChoices,
 )
 from tasks.shared.baseline_inventory.errors import AncestryContradictionError
@@ -27,13 +28,16 @@ def _confirm_containment(
     recorded: MarkerContainment,
     lookup: CommitAncestry,
 ) -> None:
-    if not (lookup.has_commit(commit) and lookup.has_commit(marker.commit)):
+    if not isinstance(marker.merge, Merged):
         return
-    contained = lookup.is_ancestor(marker.commit, commit)
+    merge = marker.merge.commit
+    if not (lookup.has_commit(commit) and lookup.has_commit(merge)):
+        return
+    contained = lookup.is_ancestor(merge, commit)
     if contained != recorded.contained:
         raise AncestryContradictionError(
             f"run {run} records contained: {str(recorded.contained).lower()} "
-            f"for marker {marker.name} ({marker.commit}), but its commit "
+            f"for marker {marker.name} ({merge}), but its commit "
             f"{commit} {_containment_wording(contained)}; correct the "
             f"recorded ancestry of run {run}"
         )

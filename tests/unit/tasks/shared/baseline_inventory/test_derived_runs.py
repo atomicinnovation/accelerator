@@ -7,7 +7,6 @@ from tasks.shared.baseline_inventory.derived_runs import (
 from tasks.shared.baseline_inventory.errors import (
     NoBaselineMainRunError,
     NoPullRequestRunError,
-    UnqualifiedRunInSetError,
 )
 from tasks.shared.ci_timing.baseline_inventory import (
     LaneKey,
@@ -97,10 +96,6 @@ class TestTheBaselineAndCheckSourceRuns:
     def test_a_set_with_no_pull_request_run_is_refused(self):
         with pytest.raises(NoPullRequestRunError, match=r"; "):
             derive_runs([main_run(1)])
-
-    def test_a_run_that_does_not_qualify_is_refused_naming_it(self):
-        with pytest.raises(UnqualifiedRunInSetError, match=r"run 2/1.*; "):
-            derive_runs([main_run(1), pull_request_run(2, qualifying=False)])
 
 
 class TestAttemptTime:

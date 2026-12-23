@@ -118,3 +118,7 @@ class DuplicateReferenceError(CiTimingRefusedError):
 
 class ReferencesDoNotSumError(CiTimingRefusedError):
     pass
+
+
+class UnwritableBaselineInventoryError(CiTimingRefusedError):
+    pass

@@ -6,10 +6,10 @@ date: "2026-12-22T02:07:18+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-21-PP-1049-check-coverage-against-the-baseline-inventory"
 tags: ["build-system", "ci", "measurement", "baseline-inventory", "coverage"]
-last_updated: "2026-12-22T09:59:29+00:00"
+last_updated: "2026-12-23T00:07:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,13 +25,13 @@ schema_version: 1
 ✓ Phase 5: Lane counts - Fully implemented
 ✓ Phase 6: Baseline checks - Fully implemented
 ✓ Phase 7: The report, the mapping and the JSON document - Fully implemented
-⚠️ Phase 8: The task, saved-copy tests, fences and the README - Implemented.
-One criterion waits on another item: the acceptance run against the real
-inventory waits on PP-1027. The bare `mise run`, which waited on PR #323,
-now exits 0.
+✓ Phase 8: The task, saved-copy tests, fences and the README - Fully implemented.
+The acceptance run against the real inventory, which waited on PP-1027,
+passed on 2026-12-23 once PP-1027 committed it. The bare `mise run`,
+which waited on PR #323, exits 0.
 
-The result is `partial` only because of that criterion. No code is
-missing and no check fails within this item.
+The result was `partial` on 2026-12-22 only because of that criterion.
+With it met, the result is `pass`.
 
 ### Automated Verification Results
 
@@ -53,6 +53,16 @@ mise run build:frontend ::: build:server:dev ::: format:fix ::: lint:check ::: t
 
 - No known flaky test failed.
 - `format:fix` changed nothing.
+
+✓ Against PP-1027's committed inventory, format 2, on 2026-12-23,
+offline, with every HTTP proxy pointed at a closed port and dummy
+tokens:
+`mise run measure:check-coverage -- --run 50716900970/1 --run 51046993132/7 --run 50624496037/1 --offline --copies ~/.local/share/accelerator/pp-1014-baseline/copies`
+reports `Coverage: holds` and `API requests: 0` and exits 0. The three
+runs are the baseline `main` run, the pull-request check source run and
+the `runtime-pin-guard.yml` run, every source run the inventory names.
+No reference, check or lane count is missing or fallen, and the
+`release:` checks are listed as not run at the baseline.
 
 ✓ The bare `mise run` exits 0, in 700.6 s on 2026-12-22. The stack was
 rebased onto PP-1051's branch, which holds the `main` with PP-1053's
@@ -159,24 +169,22 @@ parse5 fix, so `docs:audit:check` now passes.
      and `jj --ignore-working-copy log -r 'present(…)'`. Both clones were
      deleted.
 2. Acceptance against the real inventory, owned by PP-1027:
-   - [ ] Once PP-1027 has committed the real baseline inventory, run
+   - [x] Once PP-1027 has committed the real baseline inventory, run
      `mise run measure:check-coverage` over the baseline `main` run, every
      other lane source run, each check source run, every other run in
      `runs` and the `runtime-pin-guard.yml` run, with no path arguments.
      Expect no missing reference, check or fallen lane, each not-run
      check listed as not run at the baseline, and exit 0.
    - This criterion is the work item's first acceptance criterion and the
-     plan's Phase 8 third manual item. It needs the baseline runs' logs
-     still served by GitHub (about 90 days) or PP-1029's preserved copies.
-     Every other criterion is shown over fixtures. The synthetic stand-in
-     is `test_the_baseline_set_still_covers_itself`.
+     plan's Phase 8 third manual item. Run on 2026-12-23 offline from
+     the operator's sealed copies, it reported `Coverage: holds` and
+     `API requests: 0` and exited 0. Every other criterion is shown over
+     fixtures.
 3. Full run, which waited on PP-1053 (PR #323):
    - [x] After PR #323 merged, the bare `mise run` exited 0 on the
      rebased stack.
 
 ### Recommendations:
 
-- Run the real-inventory acceptance as soon as PP-1027 records the
-  inventory, while the baseline runs' logs are still served.
 - Optionally note in the README that `has_commit` is unreliable in a
   blobless partial clone.

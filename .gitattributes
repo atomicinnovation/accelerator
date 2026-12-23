@@ -2,3 +2,15 @@
 # byte-compare drift check; keep git from normalising its bytes away from what
 # `mise run notices:update` renders.
 licenses/accelerator-third-party-notices.txt text eol=lf
+
+# The baseline inventory, its index, its test files and the copies they are
+# recorded from are compared byte for byte or against recorded digests; keep
+# git from converting them.
+meta/measurements/PP-1014-baseline-inventory.json -text
+meta/measurements/PP-1014-baseline-inventory.md -text
+meta/measurements/PP-1014-baseline-inventory/** -text
+tests/unit/tasks/fixtures/baseline-inventory/copies/** -text
+tests/unit/tasks/fixtures/baseline-inventory/expected/** -text
+tests/unit/tasks/fixtures/baseline-inventory/format-1-references.txt -text
+tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example.json -text
+tests/unit/tasks/fixtures/ci-timing/baseline-inventory-example/** -text

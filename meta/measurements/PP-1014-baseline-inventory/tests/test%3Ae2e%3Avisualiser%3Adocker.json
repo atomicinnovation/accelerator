@@ -1,0 +1,2030 @@
+{
+  "leaf": "test:e2e:visualiser:docker",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › codebase-research"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › decisions"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › design-gaps"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › design-inventories"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › notes"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › plan-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › plans"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › pr-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › templates"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › topic-research"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › validations"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (dark) › work-items"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › codebase-research"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › decisions"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › design-gaps"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › design-inventories"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › notes"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › plan-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › plans"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › pr-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › templates"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › topic-research"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › validations"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-big-glyph.spec.ts › big-glyph-showcase (light) › work-items"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › amber @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › amber @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › green @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › green @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › indigo @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › indigo @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › neutral @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › neutral @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › red @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › red @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › violet @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (dark) › violet @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › amber @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › amber @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › green @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › green @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › indigo @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › indigo @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › neutral @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › neutral @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › red @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › red @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › violet @ md"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-chip.spec.ts › chip-showcase (light) › violet @ sm"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › bash"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › css"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › diff"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › html"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › json"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › markdown"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › python"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › typescript"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (dark) › yaml"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › bash"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › css"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › diff"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › html"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › json"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › markdown"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › python"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › typescript"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-code-syntax.spec.ts › dev-design-system-code-syntax (light) › yaml"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › codebase-research @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › codebase-research @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › codebase-research @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › codebase-research @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › decisions @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › decisions @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › decisions @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › decisions @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-gaps @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-gaps @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-gaps @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-gaps @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-inventories @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-inventories @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-inventories @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › design-inventories @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › notes @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › notes @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › notes @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › notes @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plan-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plan-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plan-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plan-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plans @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plans @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plans @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › plans @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-descriptions @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-descriptions @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-descriptions @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-descriptions @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › pr-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › root-cause-analyses @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › root-cause-analyses @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › root-cause-analyses @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › root-cause-analyses @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › templates @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › templates @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › templates @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › templates @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › topic-research @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › topic-research @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › topic-research @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › topic-research @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › validations @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › validations @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › validations @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › validations @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-item-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-item-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-item-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-item-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-items @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-items @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-items @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (dark) › work-items @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › codebase-research @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › codebase-research @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › codebase-research @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › codebase-research @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › decisions @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › decisions @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › decisions @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › decisions @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-gaps @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-gaps @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-gaps @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-gaps @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-inventories @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-inventories @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-inventories @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › design-inventories @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › notes @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › notes @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › notes @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › notes @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plan-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plan-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plan-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plan-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plans @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plans @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plans @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › plans @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-descriptions @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-descriptions @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-descriptions @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-descriptions @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › pr-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › root-cause-analyses @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › root-cause-analyses @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › root-cause-analyses @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › root-cause-analyses @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › templates @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › templates @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › templates @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › templates @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › topic-research @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › topic-research @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › topic-research @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › topic-research @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › validations @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › validations @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › validations @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › validations @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-item-reviews @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-item-reviews @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-item-reviews @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-item-reviews @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-items @ 16px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-items @ 24px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-items @ 32px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-glyph.spec.ts › glyph-showcase (light) › work-items @ 48px"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (dark) › dragging"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (dark) › overlay"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (dark) › resting"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (light) › dragging"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (light) › overlay"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-kanban-card.spec.ts › kanban-card-showcase (light) › resting"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-markdown.spec.ts › dev-design-system-markdown (dark) › markdown section"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/dev-design-system-markdown.spec.ts › dev-design-system-markdown (light) › markdown section"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-doc-view (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-doc-view (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-doc-view-rca (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-doc-view-rca (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-list-view-rca (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/library-doc-view.spec.ts › library-list-view-rca (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/task-list-visual.spec.ts › task-list loose (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/task-list-visual.spec.ts › task-list loose (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/task-list-visual.spec.ts › task-list tight (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/task-list-visual.spec.ts › task-list tight (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › kanban (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › kanban (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library (prefers-color-scheme: dark, no data-theme attribute)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-decisions (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-decisions (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-templates (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-templates (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-type (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › library-type (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › lifecycle-cluster (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › lifecycle-cluster (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › lifecycle-cluster-after-click (dark)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[visual-regression] › tests/visual-regression/tokens.spec.ts › lifecycle-cluster-after-click (light)"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    }
+  ]
+}
