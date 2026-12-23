@@ -50,6 +50,8 @@ WITHDRAWAL = "Withdraw mise's copy of the job token"
 GATE_MISE = "Install mise"
 GATE_TOOLS = "Install the gate's tools"
 GATE = "Run the experiment gate"
+CHECKOUT = "Checkout code"
+GATE_CHECKOUT = "Check out the attempt"
 MAIN_ONLY_JOB_TOKEN = (
     "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
 )
@@ -415,6 +417,29 @@ def _a_withdrawal_on_main_the_reader_cannot_parse(document: Document) -> None:
     )
 
 
+def _checkout_persisting_credentials_as(*, value: object) -> Mutation:
+    def mutate(document: Document) -> None:
+        _step_named(document, "check-cli", CHECKOUT)["with"][
+            "persist-credentials"
+        ] = value
+
+    return mutate
+
+
+def _a_checkout_persisting_credentials_by_default(document: Document) -> None:
+    del _step_named(document, "check-cli", CHECKOUT)["with"][
+        "persist-credentials"
+    ]
+
+
+def _a_checkout_persisting_credentials_on_main_only(
+    document: Document,
+) -> None:
+    checkout = _step_named(document, "check-cli", CHECKOUT)
+    del checkout["with"]["persist-credentials"]
+    checkout["if"] = "github.ref == 'refs/heads/main'"
+
+
 def _jobs_installing_with_mise(document: Document) -> list[str]:
     return [
         name
@@ -438,6 +463,7 @@ _NOT_HANDED = Rule.JOB_TOKEN_NOT_HANDED_TO_MISE
 _NOT_AUDITED = Rule.MISE_ACTION_NOT_AUDITED
 _READABLE = Rule.JOB_TOKEN_READABLE_OFF_MAIN
 _ON_MAIN = Rule.EXPORTED_COPY_WITHDRAWN_ON_MAIN
+_IN_GIT_CONFIG = Rule.JOB_TOKEN_LEFT_IN_GIT_CONFIG_OFF_MAIN
 
 MAIN_FIXTURES = [
     pytest.param(
@@ -529,6 +555,31 @@ MAIN_FIXTURES = [
         _a_withdrawal_that_runs_on_main,
         _one(_ON_MAIN, "check-cli", WITHDRAWAL),
         id="main-a-withdrawal-that-runs-on-main",
+    ),
+    pytest.param(
+        _a_checkout_persisting_credentials_by_default,
+        _one(_IN_GIT_CONFIG, "check-cli", CHECKOUT),
+        id="main-a-checkout-persisting-credentials-by-default",
+    ),
+    pytest.param(
+        _checkout_persisting_credentials_as(value=True),
+        _one(_IN_GIT_CONFIG, "check-cli", CHECKOUT),
+        id="main-a-checkout-persisting-credentials",
+    ),
+    pytest.param(
+        _checkout_persisting_credentials_as(value="${{ inputs.persist }}"),
+        _one(_IN_GIT_CONFIG, "check-cli", CHECKOUT),
+        id="main-a-checkout-persisting-credentials-by-an-expression",
+    ),
+    pytest.param(
+        _checkout_persisting_credentials_as(value="False"),
+        list,
+        id="main-a-checkout-declining-credentials-as-a-string",
+    ),
+    pytest.param(
+        _a_checkout_persisting_credentials_on_main_only,
+        list,
+        id="main-a-checkout-persisting-credentials-on-main-only",
     ),
     pytest.param(
         _a_withdrawal_on_main_the_reader_cannot_parse,
@@ -684,6 +735,12 @@ def _pin_guard_without_a_withdrawal(document: Document) -> None:
     _drop_the_withdrawal(document, "guard-pins")
 
 
+def _pin_guard_checkout_persisting_credentials(document: Document) -> None:
+    del _step_named(document, "guard-pins", CHECKOUT)["with"][
+        "persist-credentials"
+    ]
+
+
 GUARD_PINS = "Guard the vendored runtime pins"
 
 PIN_GUARD_FIXTURES = [
@@ -706,6 +763,11 @@ PIN_GUARD_FIXTURES = [
         _pin_guard_without_a_withdrawal,
         Finding(_READABLE, "guard-pins", GUARD_PINS),
         id="pin-guard-no-withdrawal",
+    ),
+    pytest.param(
+        _pin_guard_checkout_persisting_credentials,
+        Finding(_IN_GIT_CONFIG, "guard-pins", CHECKOUT),
+        id="pin-guard-a-checkout-persisting-credentials",
     ),
 ]
 
@@ -762,6 +824,16 @@ def _the_gates_tools_also_running(command: str) -> Mutation:
     return mutate
 
 
+def _generated_checkout_persisting_credentials(document: Document) -> None:
+    del _step_named(document, "check-cli", CHECKOUT)["with"][
+        "persist-credentials"
+    ]
+
+
+def _gate_checkout_persisting_credentials(document: Document) -> None:
+    del _gate_step(document, GATE_CHECKOUT)["with"]["persist-credentials"]
+
+
 def _the_gate_job_carrying_the_token(document: Document) -> None:
     document["jobs"][GATE_JOB_ID]["env"] = {"MISE_GITHUB_TOKEN": JOB_TOKEN}
 
@@ -812,6 +884,16 @@ GENERATED_FIXTURES = [
         _the_gate_job_carrying_the_token,
         Finding(_READABLE, GATE_JOB_ID, GATE),
         id="generated-the-gate-job-carrying-the-token",
+    ),
+    pytest.param(
+        _generated_checkout_persisting_credentials,
+        Finding(_IN_GIT_CONFIG, "check-cli", CHECKOUT),
+        id="generated-a-checkout-persisting-credentials",
+    ),
+    pytest.param(
+        _gate_checkout_persisting_credentials,
+        Finding(_IN_GIT_CONFIG, GATE_JOB_ID, GATE_CHECKOUT),
+        id="generated-the-gates-checkout-persisting-credentials",
     ),
 ]
 

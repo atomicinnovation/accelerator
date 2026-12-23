@@ -1916,3 +1916,29 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/ci_experiment/test_generator.py::test_an_arm_leaving_mise_a_token_off_main_without_withdrawing_it_is_refused`,
   `tests/unit/tasks/ci_experiment/test_job_token.py::test_mise_exports_a_token_off_main_unless_handed_none_there`,
   `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-mise-action-handed-the-token-on-main-only-and-not-withdrawn]`
+
+### D26: Count a checkout that persists its credentials as leaving the job token to every later step off main
+
+- **Decided in**: PR review
+- **Status**: active
+- **Alternatives**:
+  - hold only the jobs that run mise-action to `persist-credentials: false`
+  - leave the three pull-request jobs as they were, since the exposure
+    predates this change
+- **Why**: `actions/checkout` writes the job token into `.git/config` as an
+  extra header unless told not to, so in `check-build-system`,
+  `check-supply-chain` and `check-visualiser-frontend` every step after the
+  withdrawal could still read the token from disk. No later step in any
+  job needs git credentials: the measure harness fetches only between
+  local stores, and the repository is public, so a clone or fetch works
+  anonymously. Every checkout in `main.yml` now sets
+  `persist-credentials: false`; the release job's already did, and it
+  pushes with a token it mints later.
+- **Cost**: a future step that does need git credentials must take a token
+  of its own, the way the release job's push does.
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `def _checkouts_leaving_the_job_token_in_git_config(`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-checkout-persisting-credentials-by-default]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_pin_guard_fixture[pin-guard-a-checkout-persisting-credentials]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-checkout-persisting-credentials]`

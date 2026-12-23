@@ -14,7 +14,7 @@ from tasks.ci_experiment.job_token import (
     hands_mise_the_job_token,
     normalised,
 )
-from tasks.ci_experiment.workflow import MISE_ACTION, Step
+from tasks.ci_experiment.workflow import CHECKOUT_ACTION, MISE_ACTION, Step
 from tests.unit.tasks.workflow_model import github_env_writes
 
 TOKEN_EXPORTS_AUDITED_AT = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
@@ -30,6 +30,7 @@ MISE_CONFIG_PATTERNS = (
     ".mise/config.toml",
 )
 _ENV_LOADING_DIRECTIVES = ("source", "file")
+_DECLINES_CREDENTIALS = "false"
 
 
 @unique
@@ -43,6 +44,10 @@ class Rule(StrEnum):
     )
     EXPORTED_COPY_WITHDRAWN_ON_MAIN = (
         "a step withdraws mise-action's exported copy of the job token on main"
+    )
+    JOB_TOKEN_LEFT_IN_GIT_CONFIG_OFF_MAIN = (
+        "a checkout leaves the job token in git's config off main, where "
+        "every later step of its job can read it"
     )
     MISE_ACTION_NOT_AUDITED = (
         "a mise-action step uses a ref whose token exports were not audited"
@@ -271,10 +276,37 @@ def _mise_installs(workflow: Mapping) -> Iterator[MiseInstall]:
 
 def job_token_findings(workflow: Mapping) -> list[Finding]:
     return [
-        finding
-        for install in _mise_installs(workflow)
-        for finding in _install_findings(install)
+        *(
+            finding
+            for install in _mise_installs(workflow)
+            for finding in _install_findings(install)
+        ),
+        *_checkouts_leaving_the_job_token_in_git_config(workflow),
     ]
+
+
+def persists_credentials(checkout: Step) -> bool:
+    declared = checkout.inputs.get("persist-credentials", True)
+    return str(declared).strip().lower() != _DECLINES_CREDENTIALS
+
+
+def _checkouts_leaving_the_job_token_in_git_config(
+    workflow: Mapping,
+) -> Iterator[Finding]:
+    for name, job in (workflow.get("jobs") or {}).items():
+        steps = tuple(Step(step) for step in job.get("steps") or [])
+        for index, step in enumerate(steps):
+            if (
+                step.action == CHECKOUT_ACTION
+                and persists_credentials(step)
+                and index + 1 < len(steps)
+                and any(
+                    run.reaches(step) is not SKIPPED for run in OFF_MAIN_RUNS
+                )
+            ):
+                yield Finding(
+                    Rule.JOB_TOKEN_LEFT_IN_GIT_CONFIG_OFF_MAIN, name, step.name
+                )
 
 
 def _install_findings(install: MiseInstall) -> Iterator[Finding]:
