@@ -948,6 +948,10 @@ run = "invoke github.check-auth"
 description = "Report the CPU counts that size the parallel test workers"
 run = "invoke host.cpu-counts"
 
+[tasks."host:runner-speed"]
+description = "Report how fast this runner runs the fixed speed-probe workload"
+run = "invoke host.runner-speed"
+
 [tasks."keys:generate"]
 description = "Generate a -W release signing keypair (writes keys/accelerator-release.{pub,sec}; does not print the secret)"
 run = "invoke keys.generate"

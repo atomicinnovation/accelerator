@@ -211,7 +211,7 @@ Phase 4 has no live dependency. Phase 5 is live and needs Phases 1 to 3 on
 alongside Phase 5, but merges only once Phase 5's outcome is "holds" or "one
 group observed". Phase 7 starts only after PP-1062 merges.
 
-## Decision Log
+## Planning Decisions
 
 1. **Which jobs run the probe (coordinator).** Exactly the `main.yml` jobs
    that run `mise run host:cpu-counts`, 18 today. The generator carries the
@@ -762,17 +762,17 @@ nowhere today; this paragraph names it as the step the probe follows.
 
 #### Automated Verification:
 
-- [ ] New tests pass: `mise run test:unit:tasks --filter runner_speed`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] New tests pass: `mise run test:unit:tasks --filter runner_speed`
+- [x] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] `mise run host:runner-speed` prints one contract line with the pinned
+- [x] `mise run host:runner-speed` prints one contract line with the pinned
       checksum, in under 10 s on this machine.
-- [ ] Run twice from a subdirectory and with networking off, it prints the
+- [x] Run twice from a subdirectory and with networking off, it prints the
       same checksum, with figures within a few percent of each other.
-- [ ] `UNIT_ROUNDS` is tuned so that a repeat takes about 0.5 s here, and the
+- [x] `UNIT_ROUNDS` is tuned so that a repeat takes about 0.5 s here, and the
       value is recorded in the commit description.
 
 ---
@@ -2282,3 +2282,178 @@ fake `RepetitionSpeeds`:
   - `tests/unit/tasks/cpu_count_report_rules.py`
   - `tasks/shared/ci_timing/accuracy.py:601-625`
   - `tasks/shared/ci_timing/comparison.py:411-837`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: The probe's contract, workload and task live in three modules, by role
+
+- **Decided in**: plan (planning decision 8)
+- **Status**: active
+- **Alternatives**:
+  - one module holding the contract and the workload
+  - the workload in `tasks/host.py`
+- **Why**: the CI timing reader may import only `tasks/shared`, and
+  `host:runner-speed` must run on the build group alone, so the reader
+  needs the contract without the workload, and the task the workload
+  without anything beyond the stdlib and psutil.
+- **Cost**: the pinned checksum sits apart from the workload it pins, held
+  together only by a test.
+- **Enforced at**:
+  - `tasks/shared/ci_log_contract.py` — `class ProbePart(StrEnum):`
+  - `tasks/shared/runner_speed_probe.py` — `def workload_checksum(`
+  - `tasks/host.py` — `from tasks.shared.runner_speed_probe import (`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_workload_imports_only_the_stdlib_psutil_and_the_contract`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_task_imports_names_from_the_workload_never_the_module`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_probe_needs_only_what_mise_installs`
+
+### D2: Three parts are named, and the workload ships the all-core part alone
+
+- **Decided in**: plan (planning decision 9)
+- **Status**: active
+- **Alternatives**: name only the part that ships, adding the others when
+  they are built
+- **Why**: growing the workload then changes the checksum and the workload,
+  not the line's grammar or the record's shape.
+- **Cost**: two part names exist with no workload behind them.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `SHIPPED_WORKLOAD: Final = (ProbePart.ALL_CORE,)`
+  - `tasks/shared/ci_log_contract.py` — `class ProbePart(StrEnum):`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_contract_line_accepts_only_probe_parts`
+
+### D3: The all-core part runs one unit per logical CPU in a spawned pool, and its figure is the median repeat
+
+- **Decided in**: plan (planning decision 10)
+- **Status**: active
+- **Alternatives**:
+  - a `ProcessPoolExecutor`, which cannot be terminated
+  - the mean of the repeats, which need not be one of them
+  - no warm-up repeat, so worker start-up lands in a timed repeat
+- **Why**: a terminable pool lets a deadline kill every worker; the median
+  low is always a repeat that happened; the warm-up absorbs the spawn and
+  import cost.
+- **Cost**: each run spawns as many processes as the runner has logical
+  CPUs.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `self._pool = multiprocessing.get_context("spawn").Pool(`
+  - `tasks/shared/runner_speed_probe.py` — `figure=statistics.median_low(timings),`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_part_takes_the_median_repeat_as_its_figure`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_warm_up_repeat_is_timed_and_discarded`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_probe_prints_one_contract_line_from_its_spawned_workers`
+
+### D4: The contract line names each part with its figure, lowest and highest, then the checksum
+
+- **Decided in**: plan (planning decision 11)
+- **Status**: active
+- **Alternatives**: one line per part
+- **Why**: one line is read once, and its checksum covers every part.
+- **Cost**: a reader must split the parts group itself.
+- **Enforced at**:
+  - `tasks/shared/ci_log_contract.py` — `RUNNER_SPEED_LINE: Final = re.compile(`
+  - `tasks/shared/runner_speed_probe.py` — `def probe_line(measurement: ProbeMeasurement) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_probe_prints_one_contract_line_from_its_spawned_workers`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_contract_line_accepts_only_probe_parts`
+
+### D5: The probe never fails its step, and one 60 s deadline bounds the whole measurement
+
+- **Decided in**: plan (planning decisions 5 and 29)
+- **Status**: active
+- **Alternatives**:
+  - let a workload error fail the job
+  - a timeout per repeat
+- **Why**: the step runs unconditionally in jobs on `main`, so a probe
+  fault must cost a reading, never a job; one budget keeps the step inside
+  its timeout however many repeats are slow.
+- **Cost**: a broken probe is visible only as `not measured` lines.
+- **Enforced at**:
+  - `tasks/host.py` — `except Exception as error:  # noqa: BLE001`
+  - `tasks/shared/runner_speed_probe.py` — `PROBE_DEADLINE_SECONDS: Final = 60`
+  - `tasks/shared/runner_speed_probe.py` — `self._pool.terminate()`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_that_never_returns_times_the_probe_out`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_deadline_bounds_the_whole_measurement_not_each_repeat`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_timed_out_probe_leaves_no_worker_running`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_repeat_that_fails_is_reported_as_not_measured`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_digest_that_disagrees_is_reported_as_not_measured`
+
+### D6: The contract also holds the pattern of one part's group
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: capture each part's figures in `RUNNER_SPEED_LINE`
+  itself, which a repeated group cannot do
+- **Why**: a reader must take each part's figure, lowest and highest from
+  the line's parts group, and the same group grammar then builds both
+  patterns.
+- **Cost**: one more contract name.
+- **Enforced at**: `tasks/shared/ci_log_contract.py` — `RUNNER_SPEED_PART: Final = re.compile(_part_group(captured=True))`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_probe_prints_one_contract_line_from_its_spawned_workers`
+
+### D7: Spawned workers are given the import root through the pool's initializer
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - put the import root on the parent's `sys.path` or in `PYTHONPATH`
+  - run the stdlib's `hashlib.pbkdf2_hmac` as the unit, which needs no
+    project import
+- **Why**: invoke puts `tasks/` on `sys.path`, not the directory above it,
+  so a spawned worker cannot import the module whose unit it runs; run
+  under `mise run`, every worker died and the probe timed out. The
+  initializer changes only the workers. PBKDF2 would time OpenSSL's SHA-256,
+  which SHA extensions accelerate unevenly across CPUs, rather than the
+  interpreter work the unit is meant to time.
+- **Cost**: each worker appends the import root to its own `sys.path`, and
+  would read any `.pth` file placed there.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `initializer=site.addsitedir, initargs=(_IMPORT_ROOT,)`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_workers_spawned_by_the_task_runner_can_load_the_workload`
+
+### D8: A unit is 1,800,000 rounds of SHA-256
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: 1,000,000 rounds (0.29 s a repeat here) or 2,000,000
+  (0.55 s)
+- **Why**: a repeat takes 0.51 to 0.55 s on the 16-CPU development machine
+  it was tuned on, the size the plan asks for, and the whole task about
+  4.5 s.
+- **Cost**: a runner twice as slow per core spends about 8 s of its 10 s
+  ubuntu budget; the live check after the probe reaches `main.yml`
+  confirms it.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `UNIT_ROUNDS: Final = 1_800_000`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D9: The task computes its own unit digest once, after the first repeat returns
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - compute it before the pool starts
+  - take the first worker's digest as the reference
+- **Why**: computed first, a hung probe would spend a unit's time before
+  its deadline could act; taken from a worker, it would check the workers
+  only against each other.
+- **Cost**: that one in-process unit is outside the deadline, and adds a
+  unit's time to the step.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `self._agreed_digest = unit_digest(self._rounds)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_digest_that_disagrees_is_reported_as_not_measured`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_timed_out_probe_leaves_no_worker_running`
+
+### D10: An unknown logical CPU count is not measured
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: fall back to one worker
+- **Why**: a pool sized by a guess would time a different workload from the
+  one every other runner timed, under the same checksum.
+- **Cost**: such a runner gives no reading.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `raise ProbeFailedError("the logical CPU count is unknown")`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_an_unknown_cpu_count_is_reported_as_not_measured`

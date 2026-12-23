@@ -754,3 +754,11 @@ def test_every_filtered_leaf_has_its_help_compared_with_invoke_s(mise):
         "matches the invoke task's; add it to _PYTEST_LANES or "
         "_CARGO_AND_NODE_LANES"
     )
+
+
+@pytest.mark.parametrize("task", ["host:cpu-counts", "host:runner-speed"])
+def test_a_host_report_runs_its_invoke_task_with_no_depends(mise, task):
+    namespaced = task.replace(":", ".", 1)
+
+    assert mise["tasks"][task]["run"] == f"invoke {namespaced}"
+    assert "depends" not in mise["tasks"][task]

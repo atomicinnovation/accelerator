@@ -1,0 +1,357 @@
+import ast
+import functools
+import itertools
+import multiprocessing
+import os
+import socket
+import subprocess
+import sys
+import time
+
+import pytest
+from invoke import Context
+
+from tasks.host import probe_runner_speed
+from tasks.shared import runner_speed_probe
+from tasks.shared.ci_log_contract import (
+    PINNED_CHECKSUM,
+    RUNNER_SPEED_COMMAND,
+    RUNNER_SPEED_LINE,
+    RUNNER_SPEED_PART,
+    RUNNER_SPEED_TASK,
+    ProbePart,
+)
+from tasks.shared.paths import REPO_ROOT
+from tasks.shared.runner_speed_probe import (
+    REPEATS,
+    SHIPPED_WORKLOAD,
+    WARM_UP_REPEATS,
+    WorkerPool,
+    measure_part,
+    measure_workload,
+    unit_digest,
+    workload_checksum,
+)
+from tests.unit.tasks.mise_task_graph import task_graph
+
+REDUCED_ROUNDS = 1_000
+
+
+class _Ready:
+    def __init__(self, digests):
+        self._digests = digests
+
+    def get(self, timeout):
+        return self._digests
+
+
+class _NeverReady:
+    def get(self, timeout):
+        time.sleep(timeout)
+        raise multiprocessing.TimeoutError
+
+
+class _ReadyAfter:
+    def __init__(self, seconds, digests):
+        self._seconds = seconds
+        self._digests = digests
+
+    def get(self, timeout):
+        if timeout < self._seconds:
+            time.sleep(timeout)
+            raise multiprocessing.TimeoutError
+        time.sleep(self._seconds)
+        return self._digests
+
+
+class _InProcessPool:
+    def __init__(self, repeat=None):
+        self._repeat = repeat or (
+            lambda rounds: _Ready([unit_digest(rounds)] * 2)
+        )
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+    def start_repeat(self, rounds):
+        return self._repeat(rounds)
+
+
+def _report(mocker, capsys, **measuring):
+    mocker.patch(
+        "tasks.host.measure_workload",
+        functools.partial(
+            measure_workload,
+            rounds=measuring.pop("rounds", REDUCED_ROUNDS),
+            **measuring,
+        ),
+    )
+
+    probe_runner_speed(mocker.MagicMock(spec=Context))
+
+    return capsys.readouterr().out
+
+
+def _not_measured(report):
+    assert RUNNER_SPEED_LINE.search(report) is None, report
+    assert report.startswith("runner speed: not measured ("), report
+    return report
+
+
+def test_a_part_takes_the_median_repeat_as_its_figure():
+    repeats = iter([3.0, 1.0, 2.0])
+
+    measurement = measure_part(
+        ProbePart.ALL_CORE,
+        timed_repeat=lambda: next(repeats),
+        repeats=3,
+        warm_up=0,
+    )
+
+    assert (measurement.figure, measurement.lowest, measurement.highest) == (
+        2.0,
+        1.0,
+        3.0,
+    )
+
+
+def test_the_warm_up_repeat_is_timed_and_discarded():
+    repeats = itertools.chain([99.0], itertools.cycle([1.0, 2.0, 3.0]))
+    calls = 0
+
+    def timed_repeat():
+        nonlocal calls
+        calls += 1
+        return next(repeats)
+
+    measurement = measure_part(ProbePart.ALL_CORE, timed_repeat=timed_repeat)
+
+    assert 99.0 not in {
+        measurement.figure,
+        measurement.lowest,
+        measurement.highest,
+    }
+    assert calls == WARM_UP_REPEATS + REPEATS
+
+
+def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
+    mocker, capsys
+):
+    report = _report(mocker, capsys)
+
+    line = RUNNER_SPEED_LINE.fullmatch(report.strip())
+    assert line is not None, report
+    parts = list(RUNNER_SPEED_PART.finditer(line["parts"]))
+    assert [part["part"] for part in parts] == list(SHIPPED_WORKLOAD)
+    for part in parts:
+        lowest, figure, highest = (
+            float(part[name]) for name in ("lowest", "figure", "highest")
+        )
+        assert lowest <= figure <= highest
+    assert line["checksum"] == workload_checksum(
+        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+    )
+    assert multiprocessing.active_children() == []
+
+
+def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
+    loaded_as_invoke_loads_it = f"""
+from invoke import FilesystemLoader
+FilesystemLoader(start={str(REPO_ROOT)!r}).load()
+from tasks.shared.runner_speed_probe import (
+    SHIPPED_WORKLOAD, measure_workload, probe_line,
+)
+measurement = measure_workload(
+    SHIPPED_WORKLOAD, rounds={REDUCED_ROUNDS}, deadline=10
+)
+print(probe_line(measurement))
+"""
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name != "PYTHONPATH"
+    }
+
+    probe = subprocess.run(
+        [sys.executable, "-c", loaded_as_invoke_loads_it],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert RUNNER_SPEED_LINE.fullmatch(probe.stdout.strip()), probe.stderr
+
+
+def test_the_shipped_workload_has_the_pinned_checksum():
+    assert workload_checksum(SHIPPED_WORKLOAD) == PINNED_CHECKSUM
+
+
+def test_the_probe_reads_nothing_from_the_repository_or_the_network(
+    mocker, capsys, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    mocker.patch.object(
+        socket, "socket", side_effect=OSError("the network is off")
+    )
+
+    report = _report(mocker, capsys, pool_factory=_InProcessPool)
+
+    line = RUNNER_SPEED_LINE.fullmatch(report.strip())
+    assert line is not None, report
+    assert line["checksum"] == workload_checksum(
+        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+    )
+
+
+def test_a_repeat_that_fails_is_reported_as_not_measured(mocker, capsys):
+    def failing_repeat(rounds):
+        raise OSError("cannot start a worker")
+
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(failing_repeat),
+    )
+
+    assert "cannot start a worker" in _not_measured(report)
+
+
+def test_a_worker_digest_that_disagrees_is_reported_as_not_measured(
+    mocker, capsys
+):
+    def disagreeing_repeat(rounds):
+        return _Ready([unit_digest(rounds), unit_digest(rounds + 1)])
+
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(disagreeing_repeat),
+    )
+
+    assert "digest" in _not_measured(report)
+
+
+def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(lambda rounds: _NeverReady()),
+        deadline=0.1,
+    )
+
+    assert "timed out after 0.1 s" in _not_measured(report)
+
+
+def test_the_deadline_bounds_the_whole_measurement_not_each_repeat(
+    mocker, capsys
+):
+    def slow_repeat(rounds):
+        return _ReadyAfter(0.4, [unit_digest(rounds)])
+
+    started = time.monotonic()
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(slow_repeat),
+        deadline=1.0,
+    )
+
+    assert "timed out after 1 s" in _not_measured(report)
+    assert time.monotonic() - started < 2.0
+
+
+def test_an_unknown_cpu_count_is_reported_as_not_measured(mocker, capsys):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=None
+    )
+
+    report = _report(mocker, capsys)
+
+    assert "CPU count" in _not_measured(report)
+
+
+def test_a_timed_out_probe_leaves_no_worker_running(mocker, capsys):
+    started = time.monotonic()
+
+    report = _report(
+        mocker,
+        capsys,
+        rounds=10**12,
+        pool_factory=WorkerPool,
+        deadline=0.1,
+    )
+
+    assert "timed out" in _not_measured(report)
+    assert time.monotonic() - started < 5.0
+    assert multiprocessing.active_children() == []
+
+
+def test_the_probe_needs_only_what_mise_installs():
+    assert "deps:install:python" not in task_graph().closure(RUNNER_SPEED_TASK)
+
+
+def _top_level_imports(path):
+    tree = ast.parse(path.read_text())
+    return {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module is not None
+    }
+
+
+def test_the_workload_imports_only_the_stdlib_psutil_and_the_contract():
+    imports = _top_level_imports(
+        REPO_ROOT / "tasks/shared/runner_speed_probe.py"
+    )
+
+    beyond_the_stdlib = {
+        module
+        for module in imports
+        if module.partition(".")[0] not in sys.stdlib_module_names
+    }
+    assert beyond_the_stdlib == {"psutil", "tasks.shared.ci_log_contract"}
+
+
+def test_the_task_imports_names_from_the_workload_never_the_module():
+    tree = ast.parse((REPO_ROOT / "tasks/host.py").read_text())
+
+    assert not any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "tasks.shared"
+        and any(alias.name == "runner_speed_probe" for alias in node.names)
+        for node in ast.walk(tree)
+    )
+    assert runner_speed_probe.__name__ in {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+
+
+def test_the_probe_command_runs_the_probe_task():
+    assert f"mise run {RUNNER_SPEED_TASK}" == RUNNER_SPEED_COMMAND
+
+
+@pytest.mark.parametrize(
+    "part", ["all-core", "single-core", "memory", "network"]
+)
+def test_the_contract_line_accepts_only_probe_parts(part):
+    line = (
+        f"runner speed: {part} 1.2345 s (lowest 1.2001 s, highest 1.3002 s);"
+        " checksum 9f86d081884c7d65"
+    )
+
+    assert (RUNNER_SPEED_LINE.fullmatch(line) is not None) == (
+        part in set(ProbePart)
+    )

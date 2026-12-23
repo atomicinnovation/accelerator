@@ -1069,6 +1069,29 @@ step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
 
+**Runner speed probe.** `mise run host:runner-speed` times a fixed workload
+built into the task, reading nothing from the repository, a cache or the
+network, so it runs the same way locally as on a runner. It is built to
+follow a job's CPU-count step, `mise run host:cpu-counts`, and like it needs
+only what mise's postinstall installs. Its all-core part runs one unit of
+iterated SHA-256 in each of a pool of worker processes, one per logical CPU,
+and times the pool's wall time: one warm-up repeat is discarded, and the
+figure is the median of the next five. It prints one line:
+
+```text
+runner speed: all-core 0.5103 s (lowest 0.4471 s, highest 0.5615 s); checksum a072f0b89bc11f33
+```
+
+Further parts repeat the `<part> <figure> s (lowest …, highest …)` group,
+separated by `; `, before the checksum. The checksum is taken over the unit
+digests the run produced, and every worker's digest must agree with the
+task's own, so it is the same on every runner whatever its CPU count. It is
+pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
+workload does. The probe never fails its step: a workload error, or a
+measurement still unfinished 60 s after the pool starts, prints
+`runner speed: not measured (<why>)` instead and exits 0, with every worker
+killed.
+
 **Qualification.** A run qualifies when its required jobs (the jobs the
 `CI passed` gate needs) all finished, succeeding or failing, its macOS jobs
 all ran on 3-CPU runners, and it ended green. A workflow with no

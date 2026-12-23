@@ -1398,6 +1398,16 @@ class TestMeasureNamespaceDocs:
         ):
             assert required in section, required
 
+    def test_runner_speed_probe_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run host:runner-speed",
+            "runner speed:",
+            "checksum",
+            "not measured",
+        ):
+            assert required in section, required
+
     def test_failure_attribution_is_documented(self):
         section = _measure_prose()
         for required in (
