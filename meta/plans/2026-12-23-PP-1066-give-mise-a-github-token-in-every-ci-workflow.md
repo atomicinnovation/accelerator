@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "a5c104884bbf560d9d056179250559b52f5b5fcf"
 repository: "accelerator"
-last_updated: "2026-12-23T14:10:44+00:00"
+last_updated: "2026-12-23T14:47:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -58,9 +58,11 @@ main-only rule.
   *directly*: `follows_mise_directly`
   (`tests/unit/tasks/cpu_count_report_rules.py:61-62`, used by
   `has_the_right_form` at `:65-71`) and
-  `_reports_cpu_counts_once_its_tools_are_installed`
-  (`tasks/ci_experiment/generator.py:172-180`). A step between them fails
-  both today.
+  the generator, whose `_measured_setups` on `main` zips consecutive
+  `(installs, reports, probes)` triples and checks each with
+  `_reports_cpu_counts_once_its_tools_are_installed(installs, reports)`
+  (`tasks/ci_experiment/generator.py` at `main@origin`). A step between
+  them fails both today.
 - `JOB_TOKEN_BESIDE_SIGNING_SECRET` (`rust_cache_rules.py:393-418`) keeps
   a sticky "mise exports the token" flag and passes the sign steps on
   their own `MISE_GITHUB_TOKEN: ""` blanks. With the new token spelling the
@@ -70,12 +72,13 @@ main-only rule.
   nor `${{ secrets.GITHUB_TOKEN }}`; the action model in
   `tests/unit/tasks/ci_experiment/mise_action.py:57` treats `github_token`
   as a literal value.
-- PR #332 (PP-1063) is open (`gh pr view 332`: `OPEN`, checked at
-  2026-12-23 14:10 UTC). It adds "Probe the runner's speed" after the
-  CPU-count report in the same 18 jobs and replaces the generator's
-  pairwise check with `_measured_setups(job)`, consecutive
-  `(installs, reports, probes)` triples. This plan is written against
-  `main` as it is, with Phase 6 to absorb #332.
+- PR #332 (PP-1063) merged to `main` at 2026-12-23 14:31 UTC, after this
+  plan was first drafted. It added "Probe the runner's speed"
+  (`mise run host:runner-speed`, `timeout-minutes: 2`) after the CPU-count
+  report in the same 18 jobs, the generator's `_measured_setups` triples
+  and `RunnerSpeedNotProbedError`, and `tests/unit/tasks/runner_speed_probe_rules.py`.
+  Phase 1 moves this change onto that base; every later phase is written
+  against it.
 
 ### Variables the pinned action exports carrying the job token
 
@@ -94,6 +97,19 @@ No other route: the only output is `cache-hit`, saved state holds only
 `PRIMARY_KEY` and `MISE_DIR`, and the action has no post step. So
 `MISE_GITHUB_TOKEN` is the one variable to withdraw. The action never calls
 `setSecret`; the runner masks `secrets.GITHUB_TOKEN` itself.
+
+Two things this audit rests on can change without touching a workflow's
+token wiring: the action's ref, and `mise.toml`'s `[env]`, whose values
+`exportMiseEnv` re-exports under their own names while the token is in the
+action's environment. Today `[env]` holds only `_.python.venv`. The
+invariant pins both (Phase 3): a mise-action at a ref or mise `version:`
+other than the audited ones is a finding, and no mise config file may
+mention `GITHUB_TOKEN` or load `_.source` / `_.file` into `[env]`.
+
+The gate already pins the ref twice: `test_gate_job.py` holds
+`VERIFIED_MISE_ACTION_REF` equal to `main.yml`'s, and `mise_action.py`'s
+`MISE_ACTION_MODELLED_AT` trips when it moves. Neither names the token
+audit, so the invariant gets its own record of it.
 
 ### Rate-limit budget
 
@@ -121,13 +137,34 @@ The job token's REST limit is 1,000 requests an hour, per repository.
   and `mise*.lock`, exact key only. `mise.toml` holds every task, so any
   merge that changes it sends every open pull request's next run cold
   until `main`'s push run saves the new key — the pattern behind the
-  incident on PR #332. Merging #332 itself is such a change.
+  incident on PR #332. Merging #332 at 14:31 UTC was such a change, so
+  this change's first PR run should follow `main`'s push run for it.
 - The gate's own uv/python install makes at least one request per
   experiment attempt (28 experiment pushes in 30 days); the daily pin
   guard a handful. Both are negligible.
+- **Who shares the limit**: today pull-request installs spend the runner
+  IP's anonymous allowance, apart from the job token's. After this change
+  they draw on the same per-repository 1,000 an hour as `main`'s installs,
+  the cache guard's `gh cache list`, the finalise steps, `prerelease`,
+  `release` and the experiment gate. A cold pull-request burst past
+  break-even can therefore fail a `main` push run or a release in the same
+  hour, where before only the pull requests failed.
 - If the limit ever binds, the signal is a 403 or 429 from
-  `api.github.com` in an authenticated install or the cache guard; the
-  mitigation is PP-1028 (caching mise's downloads).
+  `api.github.com` reading "API rate limit exceeded" in an authenticated
+  install or the cache guard. The response: do not re-run the failed jobs
+  until the hourly window resets (a re-run of cold jobs spends the same
+  limit again), and pause the merge tooling's automatic re-run on a 403
+  for that window, since it cannot tell this 403 from the old per-IP one
+  (PP-1024 should learn to); then re-run `main` first. If it recurs
+  before PP-1028 (caching mise's downloads) lands, the rollback is one
+  change: `main.yml`'s mise-action inputs go back to the main-only
+  spelling, and `JOB_TOKEN_NOT_HANDED_TO_MISE` accepts that spelling on
+  every mise-action step except the gate's "Install mise" — the rule sees
+  documents, not files, and this covers `main.yml`, the kept jobs
+  generated from it, and the pin guard, which runs only on `main` — with
+  the `…-handed-the-token-on-main-only` fixtures for those surfaces
+  removed, logged as a new Decision Log entry. The withdrawal steps
+  and every other rule stay, so the rollback is green as it stands.
 
 ## Desired End State
 
@@ -150,9 +187,10 @@ The job token's REST limit is 1,000 requests an hour, per repository.
   `tests/unit/tasks/test_job_token_workflow.py` enforce the invariant;
   `MISE_TOKEN_NOT_MAIN_ONLY` and its two fixtures are gone.
 - The CPU-count rule and the generator accept exactly the recognised
-  withdrawal step between mise-action and the report (and, once #332
-  lands, before the probe).
-- PP-1039's plan records D45's mise-action half as superseded.
+  withdrawal step between mise-action and the report, so every job reads
+  install → withdrawal → report → probe.
+- PP-1039's plan points D45's mise-action half at this plan as superseded,
+  without rewriting any of its Decision Log entries.
 
 Verify with `mise run` (exit 0), then the PR-run log checks in Phase 7.
 
@@ -190,16 +228,21 @@ Verify with `mise run` (exit 0), then the PR-run log checks in Phase 7.
 
 ## Implementation Approach
 
-Build the shared recogniser first, so the checks that pin step order learn
-to step over the withdrawal before any workflow carries one (Phase 1).
+Start from `main` with PR #332 (Phase 1). Then build the shared
+recogniser, so the checks that pin step order learn to step over the
+withdrawal before any workflow carries one (Phase 2).
 Then introduce the invariant and the workflow changes one surface at a
-time — `main.yml` (Phase 2), `runtime-pin-guard.yml` (Phase 3), the
-generated workflows and gate (Phase 4) — each widening the set of
+time — `main.yml` (Phase 3), `runtime-pin-guard.yml` (Phase 4), the
+generated workflows and gate (Phase 5) — each widening the set of
 workflows the invariant holds before changing the workflow, so every phase
-starts red. Phase 5 updates PP-1039's record; Phase 6 absorbs PR #332 when
-it lands; Phase 7 verifies on the change's own PR run.
+starts red. Phase 6 updates PP-1039's record; Phase 7 verifies on the
+change's own PR run.
 
-Each phase leaves `mise run` green and can merge alone. Every phase runs
+Each phase leaves `mise run` green and can merge alone. If they ship as
+separate pull requests, the first that hands mise the token is Phase 3's:
+Phase 1's checks must hold just before it, and Phase 7's PR-run checks
+read its run, with the pin-guard and generated-workflow checks following
+Phases 4 and 5. Every phase runs
 red → green → refactor: write the failing test, watch it fail for the
 stated reason, make it pass with the least code, then tidy.
 
@@ -208,7 +251,59 @@ Domain vocabulary used throughout: the **job token**
 `$GITHUB_ENV`), the **withdrawal step** (the work item's clearing step),
 **off main** and **on main** runs, and a **failed install**.
 
-## Phase 1: Recognise the withdrawal step, and let the CPU-count report follow it
+## Phase 1: Start from `main` with PR #332
+
+### Overview
+
+PR #332 (PP-1063) merged at 2026-12-23 14:31 UTC. Every one of the 18
+`main.yml` jobs now reads install → "Report the runner's CPU counts" →
+"Probe the runner's speed", and the generator checks consecutive
+`(installs, reports, probes)` triples through `_measured_setups`. This
+phase moves the change onto that base before any code changes, so every
+later phase is written against the sequence it must widen.
+
+### Changes Required
+
+1. `jj git fetch`, then `jj rebase -b @ -d main@origin`, as sibling plans
+   pick up `main`; resolve conflicts in the commits they land in.
+2. Read the base the later phases change and confirm what they assume:
+   - `tasks/ci_experiment/generator.py`: `_measured_setups` zips
+     consecutive steps, and `_reports_cpu_counts_once_its_tools_are_installed(installs, reports)`
+     takes the pair;
+   - `tests/unit/tasks/cpu_count_report_rules.py`: `follows_mise_directly`
+     is unchanged;
+   - `tests/unit/tasks/runner_speed_probe_rules.py`: the probe rules pair
+     only report and probe, and count only `mise run` tasks, so a
+     withdrawal step (an `echo`) affects none of them.
+
+No code changes.
+
+### Success Criteria
+
+#### Automated Verification
+
+- [ ] `mise run` exits 0 on the rebased base.
+
+#### Manual Verification
+
+- [ ] `jj log -r 'main@origin & ::@'` shows `main@origin` as an ancestor;
+      no conflicts remain (`jj st`).
+- [ ] An empty `MISE_GITHUB_TOKEN` behaves as none for mise `2026.10.8`:
+      in an environment like CI's later steps,
+      `env -u GITHUB_TOKEN -u GH_TOKEN -u GITHUB_API_TOKEN HOME="$SCRATCH/home" MISE_GITHUB_TOKEN= MISE_LOG_LEVEL=debug mise ls-remote "ubi:jedisct1/minisign[exe=minisign]"`
+      lists versions and its debug log shows no `Authorization` header,
+      while the same with `MISE_GITHUB_TOKEN=sentinel` does show one (keep
+      no raw debug log) —
+      later steps off main will run with the copy set empty, not unset.
+      The on-main sign steps' own blanks are the offline evidence. If it
+      does not, stop and report before Phase 3.
+- [ ] `main`'s push run for the #332 merge has finished, so its new mise
+      cache key is saved before this change's first PR run: #332's
+      `mise.toml` change sent every cache cold, the budget's worst case.
+
+---
+
+## Phase 2: Recognise the withdrawal step, and let the CPU-count report follow it
 
 ### Overview
 
@@ -228,22 +323,23 @@ rules import it as `cpu_count_report_rules.py` already imports
 `tasks.ci_experiment.branches`.
 
 ```python
+from collections.abc import Sequence
 from typing import Any
 
-from .workflow import Step
+from .workflow import MISE_ACTION, Step
 
 JOB_TOKEN = "${{ secrets.GITHUB_TOKEN }}"
-EXPORTED_JOB_TOKEN = "MISE_GITHUB_TOKEN"
+MISE_TOKEN_VARIABLE = "MISE_GITHUB_TOKEN"
 WITHDRAWAL_STEP_NAME = "Withdraw mise's copy of the job token"
 OFF_MAIN_EVEN_AFTER_A_FAILURE = "always() && github.ref != 'refs/heads/main'"
-WITHDRAW_THE_EXPORTED_COPY = f'echo {EXPORTED_JOB_TOKEN}= >> "$GITHUB_ENV"'
+WITHDRAW_THE_EXPORTED_COPY = f'echo {MISE_TOKEN_VARIABLE}= >> "$GITHUB_ENV"'
 
 
 def job_token_withdrawal() -> dict[str, Any]:
     return {
         "name": WITHDRAWAL_STEP_NAME,
         "if": OFF_MAIN_EVEN_AFTER_A_FAILURE,
-        "env": {EXPORTED_JOB_TOKEN: ""},
+        "env": {MISE_TOKEN_VARIABLE: ""},
         "run": WITHDRAW_THE_EXPORTED_COPY,
     }
 
@@ -253,100 +349,147 @@ def withdraws_the_exported_job_token(step: Step) -> bool:
         **step.definition,
         "run": step.run_text.strip(),
     } == job_token_withdrawal()
+
+
+def installer_before(steps: Sequence[Step], index: int) -> Step | None:
+    if withdraws_the_exported_job_token(steps[index]):
+        return None
+    previous = index - 1
+    if previous >= 0 and withdraws_the_exported_job_token(steps[previous]):
+        previous -= 1
+    if previous >= 0 and steps[previous].action == MISE_ACTION:
+        return steps[previous]
+    return None
 ```
+
+`installer_before` is the one walk "mise-action, then optionally exactly
+one withdrawal": the generator's `_measured_setups` and the CPU-count
+rule both call it, so they cannot disagree about which jobs have their
+tools installed.
 
 **Tests first** — `tests/unit/tasks/ci_experiment/test_job_token.py` (new):
 
-- `test_the_canonical_withdrawal_is_recognised`
+- `test_the_canonical_withdrawal_is_recognised` (red: no module)
 - `test_a_withdrawal_written_as_a_block_scalar_is_recognised` (`run` with
   a trailing newline)
 - parametrised `test_a_step_out_of_the_withdrawal_form_is_not_recognised`
   over: renamed; `if` without `always()`; `if: always()` (runs on main);
   no own `env:` blank; own `env:` carrying the job token; writing a
   non-empty value; an extra key (`continue-on-error: true`); an unrelated
-  `run:` step.
+  `run:` step; a `uses:` step.
+- `installer_before`: returns the mise-action for mise → report and for
+  mise → withdrawal → report; `None` for mise → withdrawal → withdrawal →
+  report, mise → other step → report, a malformed withdrawal, index 0,
+  and the withdrawal's own index (the withdrawal is never the step whose
+  tools are installed).
 
 #### 2. The CPU-count rule
 
 **File**: `tests/unit/tasks/cpu_count_report_rules.py`
 
-Replace `follows_mise_directly` with a rule that steps over one
-withdrawal:
+Replace `follows_mise_directly` with a rule that asks the shared walk:
 
 ```python
 def follows_mise_once_its_tools_are_installed(
     job: Mapping, step_index: int
 ) -> bool:
-    preceding = list(steps_of(job)[:step_index])
-    if preceding and withdraws_the_exported_job_token(Step(preceding[-1])):
-        preceding.pop()
-    return bool(preceding) and preceding[-1].get("uses", "").startswith(
-        MISE_ACTION
-    )
+    steps = [Step(step) for step in steps_of(job)]
+    return installer_before(steps, step_index) is not None
 ```
 
 `has_the_right_form` calls it in place of `follows_mise_directly`.
 
-**Tests first** — `tests/unit/tasks/test_cpu_count_report_workflow.py`:
+**Tests first** — `tests/unit/tasks/test_cpu_count_report_workflow.py`.
+The remove-then-build primitives (drop any withdrawal; put
+`job_token_withdrawal()` after mise-action) live once in a new test
+helper, `tests/unit/tasks/withdrawal_sequences.py`, imported by this file
+and `test_generator.py`, and each mutation keeps one name in both.
+Every mutation here first removes any withdrawal from `check-cli` and then
+builds the exact sequence its name states, so each keeps its meaning
+after Phase 3 puts a withdrawal into the live `main.yml`:
 
-- `test_a_report_after_mises_withdrawal_step_has_the_right_form`: insert
-  `job_token_withdrawal()` between `check-cli`'s mise-action and report;
-  `jobs_with_the_wrong_cpu_count_form` is `[]`. Red today.
-- Add to `_BAD_CPU_COUNT_FORM_MUTATIONS`, each expecting `["check-cli"]`:
+- `test_a_report_after_mises_withdrawal_step_has_the_right_form`:
+  `check-cli` reads mise → withdrawal → report;
+  `jobs_with_the_wrong_cpu_count_form` is `[]`. **Red** today.
+- Add to `_BAD_CPU_COUNT_FORM_MUTATIONS`, each expecting `["check-cli"]`
+  — guards against an over-broad rule, green from the start:
   - `_withdraw_the_token_twice_before_the_report` (two withdrawal steps);
   - `_set_up_the_runner_between_the_withdrawal_and_the_report`
     (withdrawal, then `sudo apt-get install --yes acl`, then report);
   - `_a_withdrawal_that_runs_on_main_before_the_report` (`if: always()`).
-- `_set_up_the_runner_between_mise_and_the_report` stays as it is and
-  keeps failing.
+- `_set_up_the_runner_between_mise_and_the_report` keeps its meaning
+  (mise → apt → report, no withdrawal) by removing the withdrawal first.
 
 #### 3. The generator
 
 **File**: `tasks/ci_experiment/generator.py`
 
+`_measured_setups` stops zipping consecutive steps and yields, for each
+step that has its tools installed before it, the installer found by
+`installer_before`, the step itself and the one after it. Because
+`installer_before` never answers for the withdrawal itself, every triple
+is an installer, a candidate report and its candidate probe:
+
 ```python
-def _reports_cpu_counts_once_its_tools_are_installed(job: Job) -> bool:
-    return any(
-        reports.run_text.strip() == REPORT_CPU_COUNTS
-        and reports.condition is None
-        and not reports.continues_on_error
-        and _tools_installed_before(job.steps, index)
-        for index, reports in enumerate(job.steps)
-    )
-
-
-def _tools_installed_before(steps: Sequence[Step], index: int) -> bool:
-    preceding = list(steps[:index])
-    if preceding and withdraws_the_exported_job_token(preceding[-1]):
-        preceding.pop()
-    return bool(preceding) and preceding[-1].action == MISE_ACTION
+def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:
+    steps = job.steps
+    for index, reports in enumerate(steps):
+        installs = installer_before(steps, index)
+        if installs is not None:
+            probes = steps[index + 1] if index + 1 < len(steps) else None
+            yield installs, reports, probes
 ```
 
-Drop the now-unused `itertools` import. `CpuCountsNotReportedError`'s
+`_reports_cpu_counts_once_its_tools_are_installed(installs, reports)` and
+the probe check are unchanged at green: they still judge the triple's
+report and probe. Refactor once green: `installs` is now always a
+mise-action, so the predicate's `installs.action == MISE_ACTION` clause
+can never fail; drop it and the triple's `installs` slot, so
+`_measured_setups` yields `(reports, probes)` for each step whose tools
+are installed. `CpuCountsNotReportedError`'s
 message ("straight after installing its tools") stays true.
 
-**Tests first** — `tests/unit/tasks/ci_experiment/test_generator.py`:
+**Tests first** — `tests/unit/tasks/ci_experiment/test_generator.py`,
+with the same remove-then-build helpers:
 
-- `test_a_job_whose_tools_are_installed_and_withdrawn_before_reporting_is_generated`:
-  insert the withdrawal into `check-cli` of a copy of `main`; generation
-  succeeds and the generated job keeps the withdrawal step between
-  mise-action and the report. Red today (`CpuCountsNotReportedError`).
-- `test_an_arm_without_the_withdrawal_still_generates` — the live
-  `main.yml` before Phase 2 is that arm; after Phase 2 the test removes
-  the withdrawal from a copy. Passes from the start; it guards older arms.
+- `test_a_job_installing_withdrawing_reporting_and_probing_is_generated`:
+  `check-cli` reads mise → withdrawal → report → probe; generation
+  succeeds and the generated job keeps that order. **Red** today
+  (`CpuCountsNotReportedError`).
+- `test_an_arm_without_the_withdrawal_still_generates`: removes any
+  withdrawal from a copy. Green from the start; it guards older arms.
 - Add to the parametrised refusal test
-  (`test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused`):
+  (`test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused`),
+  green from the start as guards:
   `_set_up_the_runner_between_the_withdrawal_and_the_report`,
-  `_withdraw_the_token_twice_before_reporting`,
-  `_withdraw_in_a_form_that_runs_on_main_before_reporting`.
-  `_set_up_the_runner_before_reporting` stays.
+  `_withdraw_the_token_twice_before_the_report`,
+  `_a_withdrawal_that_runs_on_main_before_the_report`.
+  `_set_up_the_runner_before_reporting` keeps its meaning by removing the
+  withdrawal first.
+- `test_a_step_after_the_withdrawal_is_refused_even_with_a_probe`:
+  mise → withdrawal → apt → report → probe raises
+  `CpuCountsNotReportedError`.
+- The `RunnerSpeedNotProbedError` cases (`_drop_the_probe`,
+  `_make_the_probe_conditional`, …) also run on mise → withdrawal →
+  report → probe. On that sequence they are **red** first: #332's
+  generator raises `CpuCountsNotReportedError` before it looks at the
+  probe, because no triple qualifies until `_measured_setups` is widened.
+
+`tests/unit/tasks/runner_speed_probe_rules.py` needs no change: it pairs
+only report and probe, and the withdrawal runs no `mise` task. Its tests
+confirm it.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] New tests fail first, for the stated reason:
-      `mise run test:unit:tasks --filter "withdrawal or withdraw"`
+- [ ] The red-first tests (the recogniser's and `installer_before`'s, the
+      two positive withdrawal-form tests, the probe refusals on the
+      withdrawal sequence) fail for the stated reason, and
+      the guard mutations pass before and after:
+      `mise run test:unit:tasks --filter "job_token or cpu_count or generator"`
+- [ ] The probe rules and generator probe cases still pass:
+      `mise run test:unit:tasks --filter "runner_speed or generator"`
 - [ ] Build-system unit tests pass: `mise run test:unit:tasks`
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] `mise run` exits 0
@@ -354,11 +497,12 @@ message ("straight after installing its tools") stays true.
 #### Manual Verification
 
 - [ ] `_set_up_the_runner_between_mise_and_the_report` and
-      `_set_up_the_runner_before_reporting` are unchanged and still fail.
+      `_set_up_the_runner_before_reporting` still build mise → other
+      step → report and still fail.
 
 ---
 
-## Phase 2: Hand mise the job token in `main.yml` and withdraw it off main
+## Phase 3: Hand mise the job token in `main.yml` and withdraw it off main
 
 ### Overview
 
@@ -386,6 +530,9 @@ class Rule(StrEnum):
         "a step withdraws mise-action's exported copy of the job token on "
         "main"
     )
+    MISE_ACTION_NOT_AUDITED = (
+        "a mise-action step uses a ref whose token exports were not audited"
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -396,39 +543,85 @@ class Finding:
 ```
 
 A `Run` value models one way a job can unfold — `on_main` or off, after a
-successful or a failed install — and answers `reaches(step)`:
+successful or a failed install — and answers `reaches(step)` with one of
+three values, `RUNS`, `MAY_RUN` or `SKIPPED`:
 
-- after a failed install, only a step whose `if:` calls `always()`,
-  `failure()` or `cancelled()` runs;
-- a `github.ref == 'refs/heads/main'` / `!= 'refs/heads/main'` test in an
-  `&&`-only condition is evaluated against the run; any condition with
-  `||` or `!` negation is taken as "may run".
+- An `if:` is read with any `${{ … }}` wrapper removed. No `if:` means
+  `success()`.
+- A condition containing `||`, or a unary `!` (a `!` not followed by
+  `=`), is `MAY_RUN` on every run.
+- Otherwise the condition is a conjunction of `&&` terms, each valued on
+  the run:
+  - `always()`: `RUNS`;
+  - `success()`: `RUNS` after a succeeded install, `SKIPPED` after a
+    failed one;
+  - `failure()`: the reverse;
+  - `cancelled()`: `SKIPPED` after a succeeded install, `MAY_RUN` after
+    a failed one;
+  - `github.ref == 'refs/heads/main'` / `!= 'refs/heads/main'`: `RUNS` or
+    `SKIPPED` by the run;
+  - any other term: `MAY_RUN`.
 
-The four runs are off/on main × succeeded/failed install.
+  A step that calls none of the status functions gets an implicit
+  `success()` term. The conjunction is `SKIPPED` if any term is, `RUNS`
+  if every term does, and `MAY_RUN` otherwise.
+
+The four runs are off/on main × succeeded/failed install. Uncertainty
+always resolves against confinement: a step that runs or may run can be
+exposed, but only a step that certainly runs withdraws the copy.
 
 For each mise-action step:
 
-1. **Token** — `with.github_token`, whitespace-normalised, must equal
+1. **Audited** — its ref must be `TOKEN_EXPORTS_AUDITED_AT` and its
+   `with.version` one of `TOKEN_EXPORTS_AUDITED_WITH_MISE`, constants in
+   `job_token_rules.py` (test side, so a re-audit never touches the gate
+   closure) recording where the export routes were read (`e6a8b39…`, and
+   the set of mise versions audited, today `{"2026.10.8"}`); otherwise
+   `MISE_ACTION_NOT_AUDITED`. A test holds `TOKEN_EXPORTS_AUDITED_AT ==
+   VERIFIED_MISE_ACTION_REF`, as `mise_action.py`'s
+   `MISE_ACTION_MODELLED_AT` does, so a bump fails with a message saying to
+   re-read the action's export routes first.
+2. **Token** — `with.github_token`, whitespace-normalised, must equal
    `JOB_TOKEN`; otherwise `JOB_TOKEN_NOT_HANDED_TO_MISE` naming the job and
    the mise-action step.
-2. **Exports on this run?** — absent input: yes (the action's default);
-   `''`: no; `MAIN_ONLY_JOB_TOKEN` (imported from `rust_cache_rules`, which
-   keeps it for the cache guard): only on main; anything else non-empty:
-   yes.
-3. **Off main** — for each off-main run, walk the later steps up to the
-   next mise-action step, skipping steps the run does not reach. A
-   reached step is *exposed* when it lacks its own `MISE_GITHUB_TOKEN` in
-   `env:` and either the copy is still exported or the job or workflow
-   `env:` carries a non-empty `MISE_GITHUB_TOKEN`. A reached step that
-   writes `MISE_GITHUB_TOKEN` to `$GITHUB_ENV` (read with
-   `github_env_writes`, which resolves `$VAR` through its own `env:`)
-   withdraws the copy when the value is empty, and is exposed when it is
-   not. Report `JOB_TOKEN_READABLE_OFF_MAIN` once per mise-action step,
-   naming the earliest exposed step across both off-main runs.
-4. **On main** — for each on-main run where the step exports, report
-   `EXPORTED_COPY_WITHDRAWN_ON_MAIN` naming each reached step that writes
-   an empty `MISE_GITHUB_TOKEN` to `$GITHUB_ENV`. A step's own `env:`
-   blank, as the sign steps carry, is not a withdrawal.
+3. **Off main** — every mise-action step is taken to export the copy,
+   whatever its input. For each off-main run, walk the later steps up to
+   the next mise-action step, ignoring steps the run skips. A step that
+   runs or may run is *exposed* when:
+   - the copy is still exported, or the job or workflow `env:` carries a
+     non-empty `MISE_GITHUB_TOKEN`, and the step's own `env:` does not
+     set `MISE_GITHUB_TOKEN` to exactly `""` or `JOB_TOKEN`; or
+   - it writes `MISE_GITHUB_TOKEN` to `$GITHUB_ENV` with a non-empty value
+     (read with `github_env_writes`, which resolves `$VAR` through its own
+     `env:`); or its `run:` mentions both `MISE_GITHUB_TOKEN` and
+     `GITHUB_ENV` in any form (`${GITHUB_ENV}`, `tee -a`, a heredoc) and
+     `github_env_writes` does not read it as writing an empty value —
+     what the regex cannot read counts as a re-export; or
+   - its own `env:` sets `MISE_GITHUB_TOKEN` to `JOB_TOKEN` and either it
+     is a `uses:` step (an action could export it unseen) or its `run:`
+     mentions `GITHUB_ENV` or `GITHUB_OUTPUT` in any form — a `run:` step
+     handed the token may use it, never pass it on.
+
+   The three routes are three named predicates in the rule module —
+   `reads_the_exported_copy`, `re_exports_the_token` and
+   `passes_its_own_token_on` — and *exposed* is their disjunction, so
+   each `MAIN_FIXTURES` row maps to one route.
+
+   A step that certainly runs and writes an empty `MISE_GITHUB_TOKEN` to
+   `$GITHUB_ENV` withdraws the copy. Report `JOB_TOKEN_READABLE_OFF_MAIN`
+   once per mise-action step, naming the earliest exposed step across both
+   off-main runs.
+4. **On main** — report `EXPORTED_COPY_WITHDRAWN_ON_MAIN` for each step
+   that runs or may run on either on-main run and writes an empty
+   `MISE_GITHUB_TOKEN` to `$GITHUB_ENV`, or whose `run:` mentions both
+   names in a form `github_env_writes` cannot read: once per offending
+   step per mise-action step, in step order. A step's own `env:` blank, as
+   the sign steps carry, is not a withdrawal.
+
+The rules watch mise's copy, so they walk from each mise-action step.
+A token a job or the workflow sets in `env:` reaches steps outside any
+walk too; that is a deliberate act in the workflow, not mise's export,
+and is out of this invariant's scope, as it is today.
 
 Public surface:
 
@@ -436,41 +629,92 @@ Public surface:
 def job_token_findings(workflow: Mapping) -> list[Finding]: ...
 
 
+def mise_configs_reexporting_the_job_token(root: Path) -> list[Path]: ...
+
+
 def workflows_held_to_the_job_token_rules(directory: Path) -> list[Path]:
     return [directory / "main.yml"]
 ```
 
-A step is named by its `name`, else its `uses`, else "an unnamed step".
+`mise_configs_reexporting_the_job_token` lists every config file mise
+loads from the root — `mise*.toml`, `.mise*.toml`, `.config/mise.toml`,
+`.config/mise/*.toml`, `.config/mise/conf.d/*.toml`, `mise/config.toml`,
+`mise/conf.d/*.toml`, `.mise/config.toml`, tracked files only (`jj file
+list`), so a developer's ignored `mise.local.toml` cannot sway it — that
+mentions `GITHUB_TOKEN` or whose `[env]` uses `_.source` or `_.file`.
+
+A step is named by `Step(step).name`, as the other rules name it.
 
 #### 2. Its tests
 
 **File**: `tests/unit/tasks/test_job_token_workflow.py` (new)
 
+The fixtures mutate a **compliant base**, not the live file, so each goes
+red and green against the rules alone while the held-workflow test drives
+the workflow edit. `_compliant(document)` hands every mise-action
+`JOB_TOKEN` and puts `job_token_withdrawal()` straight after it unless one
+is already there.
+
+- `test_the_compliant_base_has_no_findings`: `_compliant(main.yml)` gives
+  `[]`. Red until the rules exist. Phases 4 and 5 add the pin-guard and
+  generated bases to its parameters.
 - `test_every_held_workflow_hands_mise_the_job_token_and_withdraws_it_off_main`,
   parametrised over `workflows_held_to_the_job_token_rules(WORKFLOWS)`:
-  `job_token_findings(...) == []`. **Red** on the main-only spelling (18
-  `JOB_TOKEN_NOT_HANDED_TO_MISE` findings).
-- `MAIN_FIXTURES`, each a mutation of a deep copy of `main.yml`, asserting
-  `job_token_findings(broken) == [Finding(rule, job, step)]`:
+  `job_token_findings(...) == []`. **Red** until the workflow edit, with
+  36 findings: for each of the 18 mise-action steps, one
+  `JOB_TOKEN_NOT_HANDED_TO_MISE` (the main-only spelling) and one
+  `JOB_TOKEN_READABLE_OFF_MAIN` naming its report (no withdrawal yet).
+- `test_no_mise_config_reexports_the_job_token`:
+  `mise_configs_reexporting_the_job_token(REPO_ROOT) == []`, with
+  `tmp_path` cases it reports (a `GITHUB_TOKEN` mention, `_.source`,
+  `_.file`, the table form `[env._]` `source = …`, each in `mise.toml`
+  and `.config/mise/config.toml`) and cases it does not (`_.python.venv`,
+  a plain variable). Red until the function exists.
+- `test_a_run_values_each_condition_form` — `Run.reaches` over the four
+  runs for: no `if:`; `always()`; the canonical condition bare and
+  `${{ }}`-wrapped (proving `!=` is not negation); `failure()`;
+  `cancelled()`; `github.ref == 'refs/heads/main'`; an `||` condition; a
+  unary `!`; `always() && runner.os == 'Linux'`.
+- `MAIN_FIXTURES`, run by the parametrised `test_main_fixture`, each a
+  mutation of `_compliant(main.yml)`, asserting
+  `job_token_findings(broken) == [Finding(rule, job, step), ...]`:
 
   | id | mutation | expected |
   |---|---|---|
   | `main-a-mise-action-handed-an-empty-token` | `test-e2e` `github_token: ""` | `JOB_TOKEN_NOT_HANDED_TO_MISE`, test-e2e, Install dependencies |
   | `main-a-mise-action-handed-the-token-on-main-only` | `check-cli` back to the folded main-only expression | `JOB_TOKEN_NOT_HANDED_TO_MISE`, check-cli, Install dependencies |
   | `main-a-mise-action-without-the-token-input` | delete `check-cli`'s `github_token` | `JOB_TOKEN_NOT_HANDED_TO_MISE`, check-cli, Install dependencies |
+  | `main-a-mise-action-at-another-ref` | `check-cli`'s `uses:` at `jdx/mise-action@v3` | `MISE_ACTION_NOT_AUDITED`, check-cli, Install dependencies |
+  | `main-a-mise-action-with-another-mise` | `check-cli`'s `version: "2026.11.1"` | same |
+  | `main-an-action-handed-the-token` | after `check-cli`'s withdrawal, insert `{"name": "Use the token", "uses": "actions/github-script@v7", "env": {"MISE_GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}}` | `JOB_TOKEN_READABLE_OFF_MAIN`, check-cli, Use the token |
   | `main-no-withdrawal` (a) | drop `check-cli`'s withdrawal | `JOB_TOKEN_READABLE_OFF_MAIN`, check-cli, Report the runner's CPU counts |
   | `main-a-step-before-the-withdrawal` (b) | insert `{"name": "Set up the runner", "run": "true"}` between `check-cli`'s mise-action and withdrawal | …, check-cli, Set up the runner |
   | `main-a-withdrawal-skipped-after-a-failed-install` (c) | `check-cli`'s withdrawal `if: github.ref != 'refs/heads/main'`, then insert `{"name": "Print the annotations early", "if": "always()", "run": "true"}` after it | …, check-cli, Print the annotations early |
   | `main-a-withdrawal-without-its-own-blank` (d) | delete the withdrawal's `env:` | …, check-cli, Withdraw mise's copy of the job token |
   | `main-a-withdrawal-writing-a-value` (e) | withdrawal `run: echo MISE_GITHUB_TOKEN=leaked >> "$GITHUB_ENV"` | …, check-cli, Withdraw mise's copy of the job token |
-  | `main-a-withdrawal-that-runs-on-main` | withdrawal `if: always()` | `EXPORTED_COPY_WITHDRAWN_ON_MAIN`, check-cli, Withdraw mise's copy of the job token |
+  | `main-a-withdrawal-only-after-a-failure` | withdrawal `if: failure() && github.ref != 'refs/heads/main'` | …, check-cli, Report the runner's CPU counts |
+  | `main-a-withdrawal-that-may-not-run` | withdrawal `if: always() && github.ref != 'refs/heads/main' && runner.os == 'Linux'` | …, check-cli, Report the runner's CPU counts |
+  | `main-a-later-step-re-exporting-the-token` | after `check-cli`'s report, insert `{"name": "Re-export", "env": {"T": "${{ secrets.GITHUB_TOKEN }}"}, "run": "echo MISE_GITHUB_TOKEN=$T >> \"${GITHUB_ENV}\""}` | …, check-cli, Re-export |
+  | `main-a-step-re-reading-the-copy` | between `check-cli`'s mise-action and withdrawal, insert a step with own `env: {MISE_GITHUB_TOKEN: ${{ env.MISE_GITHUB_TOKEN }}}` | …, check-cli, that step |
+  | `main-the-workflow-carrying-the-token` | top-level `env: {MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}}` | `JOB_TOKEN_READABLE_OFF_MAIN` once for each of the 18 mise-action jobs, in file order, each naming its report step |
+  | `main-a-withdrawal-that-runs-on-main` | withdrawal `if: always()` | `EXPORTED_COPY_WITHDRAWN_ON_MAIN`, check-cli, Withdraw mise's copy of the job token (once) |
 
-- `test_the_sign_steps_own_blanks_are_not_a_withdrawal_on_main`:
-  `job_token_findings` on the live `main.yml` reports nothing for
-  `prerelease` or `release`, whose sign steps blank the copy in their own
-  `env:` only.
-- `test_a_step_handed_its_own_token_is_not_exposed`: in a copy of
-  `main.yml`, give `check-cli`'s report step its own
+- The two synthetic-job tests below build every mise-action with
+  `_audited_mise_action()` — the audited ref and mise version and
+  `github_token: JOB_TOKEN` — so only the walk can produce a finding.
+- `test_each_exposure_is_attributed_to_the_nearest_install`: a synthetic
+  job with two mise-action steps, the first withdrawn and the second not;
+  one finding, on the second's next step.
+- `test_the_walk_stops_at_the_next_install`: mise → mise → withdrawal →
+  report, each mise-action handed `JOB_TOKEN`, gives `[]`: the second
+  mise-action ends the first one's walk rather than being a step it
+  exposes.
+- `test_the_sign_steps_own_blanks_are_not_a_withdrawal_on_main`: on
+  `_compliant(main.yml)` with `prerelease`'s withdrawal removed, nothing
+  reports `EXPORTED_COPY_WITHDRAWN_ON_MAIN` for its sign steps, whose
+  own-`env:` blanks are not `$GITHUB_ENV` writes.
+- `test_a_step_handed_its_own_token_is_not_exposed`: in
+  `_compliant(main.yml)`, give `check-cli`'s report step its own
   `MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` and drop the
   withdrawal; the finding moves to the next step, not the report.
 - `test_a_step_skipped_off_main_is_not_exposed`: drop the withdrawal and
@@ -503,9 +747,14 @@ assemble-runtime, smoke-runtime, prerelease, release, build-docs):
 
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
+
+      - name: Probe the runner's speed
+        run: mise run host:runner-speed
+        timeout-minutes: 2
 ```
 
-Nothing else in the jobs changes.
+Nothing else in the jobs changes; the report and probe are #332's, as
+they are on `main`.
 
 #### 4. Remove the main-only rule
 
@@ -529,9 +778,11 @@ The workflow edit turns
 
 #### Automated Verification
 
-- [ ] The held-workflow test and the nine `MAIN_FIXTURES` fail first (the
-      positive one on the main-only token; the fixtures until the rules
-      exist): `mise run test:unit:tasks --filter job_token`
+- [ ] The compliant-base test, the `Run` test and each `MAIN_FIXTURES`
+      case fail first because the rules do not exist, then pass one by one
+      as the rules grow; the held-workflow test stays red on the
+      main-only token until the workflow edit:
+      `mise run test:unit:tasks --filter job_token`
 - [ ] After the workflow edit, `rust_cache` tests fail until the old rule
       is removed, then pass: `mise run test:unit:tasks --filter rust_cache`
 - [ ] CPU-count and generator tests pass against the new `main.yml`:
@@ -547,7 +798,7 @@ The workflow edit turns
 
 ---
 
-## Phase 3: The runtime-pin guard
+## Phase 4: The runtime-pin guard
 
 ### Overview
 
@@ -566,13 +817,18 @@ def workflows_held_to_the_job_token_rules(directory: Path) -> list[Path]:
 ```
 
 Red: `runtime-pin-guard.yml` reports `JOB_TOKEN_NOT_HANDED_TO_MISE`
-(input absent).
+(input absent) and `JOB_TOKEN_READABLE_OFF_MAIN` naming "Guard the
+vendored runtime pins" (no withdrawal). Refactor once green: the function is now only
+`workflow_paths`, so the held-workflow test parametrises over
+`workflow_paths(WORKFLOWS)` directly and the function goes.
 
 **Tests** — `tests/unit/tasks/test_job_token_workflow.py`:
 
-- `test_every_workflow_file_is_held`: the held list equals
-  `workflow_paths(WORKFLOWS)` and contains `runtime-pin-guard.yml`.
-- `PIN_GUARD_FIXTURES` over a copy of `runtime-pin-guard.yml`, job
+- `test_every_workflow_file_is_held`: the held-workflow test's
+  parameters include both `main.yml` and `runtime-pin-guard.yml` by name,
+  so dropping a file from the set fails it, whatever produces the list.
+- `PIN_GUARD_FIXTURES`, run by `test_pin_guard_fixture`, over
+  `_compliant(runtime-pin-guard.yml)`, job
   `guard-pins`, step "Install dependencies" unless stated:
   `pin-guard-a-mise-action-handed-an-empty-token`,
   `pin-guard-a-mise-action-handed-the-token-on-main-only`,
@@ -622,7 +878,7 @@ unchanged. The `run:` holds no `${{`, as
 
 ---
 
-## Phase 4: The generated ci-experiment workflows and the gate
+## Phase 5: The generated ci-experiment workflows and the gate
 
 ### Overview
 
@@ -641,45 +897,79 @@ def _generated_workflows() -> list[tuple[str, dict]]:
     main = Workflow.load(MAIN_WORKFLOW.read_text())
     return [
         (
-            f"{job_id}-{os}",
-            experiment_workflow(main, _design(job_id, os)).document,
+            f"{job}-{runner_os}-{policy}",
+            experiment_workflow(
+                main, _probe_design(job, runner_os, policy)
+            ).document,
         )
-        for job_id in supported_job_ids(main)
-        for os in oses_of(main.jobs[job_id])
+        for job in supported_job_ids(main)
+        for runner_os in oses_of(main.jobs[job])
+        for policy in CachePolicy
     ]
 ```
 
-`_design` builds an `ExperimentDesign` on
-`ExperimentBranch("probe", Arm.BASELINE, 1)`, restore-only, as
-`test_generator.py` does.
+`_probe_design` builds an `ExperimentDesign` on
+`ExperimentBranch("probe", Arm.BASELINE, 1)`, as `test_generator.py`
+does. `_generated_workflows()` also ranges over both `CachePolicy` values,
+because both cache rewrites rebuild the mise-action step's `with:`.
 
-- `test_every_generated_workflow_hands_mise_the_job_token_and_withdraws_it_off_main`,
+- `test_every_generated_workflow_hands_mise_the_token_and_withdraws_it`,
   parametrised over `_generated_workflows()`. **Red**: the gate's
   "Install mise" has no `github_token`.
-- `GENERATED_FIXTURES` over the `check-cli`/`ubuntu-latest` document:
+- `GENERATED_FIXTURES`, run by `test_generated_fixture`, over `_compliant`
+  of the restore-only
+  `check-cli`/`ubuntu-latest` document, with the gate's tools step given
+  its own token by the base too:
 
   | id | mutation | expected |
   |---|---|---|
   | `generated-a-gate-mise-action-handed-an-empty-token` | gate "Install mise" `github_token: ""` | `JOB_TOKEN_NOT_HANDED_TO_MISE`, experiment-gate, Install mise |
   | `generated-a-gate-mise-action-handed-the-token-on-main-only` | main-only expression | same |
   | `generated-a-gate-mise-action-without-the-token-input` | input removed | same |
-  | `generated-no-withdrawal` (a) | drop `check-cli`'s withdrawal | `JOB_TOKEN_READABLE_OFF_MAIN`, check-cli, the generated name of its CPU-count step |
+  | `generated-no-withdrawal` (a) | drop `check-cli`'s withdrawal | `JOB_TOKEN_READABLE_OFF_MAIN`, check-cli, Report the runner's CPU counts |
   | `generated-the-gates-tools-passing-the-token-on` | append `echo "MISE_GITHUB_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"` to "Install the gate's tools" | `JOB_TOKEN_READABLE_OFF_MAIN`, experiment-gate, Install the gate's tools |
+  | `generated-the-gates-tools-writing-a-step-output` | append `echo "token=$MISE_GITHUB_TOKEN" >> "${GITHUB_OUTPUT}"` to "Install the gate's tools" | same |
+  | `generated-the-gates-tools-re-exporting-under-another-name` | append `echo "GH_TOKEN=$MISE_GITHUB_TOKEN" >> "$GITHUB_ENV"` to "Install the gate's tools" | same |
   | `generated-the-gate-job-carrying-the-token` | gate job `env: {MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}}` | `JOB_TOKEN_READABLE_OFF_MAIN`, experiment-gate, Run the experiment gate |
 
-  The expected step name for (a) is read from the generated document, not
-  hard-coded, because the generator renames steps by repetition.
+  The generator renames only the job by repetition, so step names are
+  hard-coded as in the `main-*` fixtures.
 
-#### 2. The gate job
+#### 2. An arm that hands mise the token must withdraw it
+
+**File**: `tasks/ci_experiment/generator.py`
+
+The withdrawal is optional only for an arm whose kept job does not hand
+mise `JOB_TOKEN`, as arms begun before this change do not. A kept job
+whose installer passes `JOB_TOKEN` but is not followed by the recognised
+withdrawal is refused with a new `JobTokenNotWithdrawnError`
+(`ChangeRequiredError`), so experiment branches get the same confinement
+as `main.yml`.
+
+**Tests first** — `tests/unit/tasks/ci_experiment/test_generator.py`:
+`test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused`
+(red), and `test_an_arm_without_the_withdrawal_still_generates` keeps the
+main-only spelling on its kept job so it stays green.
+
+#### 3. The gate job
 
 **File**: `tasks/ci_experiment/gate_job.py`
 
 - "Install mise": add `"github_token": JOB_TOKEN` to `with`.
 - Insert `job_token_withdrawal()` straight after it.
 - "Install the gate's tools": `env` becomes
-  `{**MISE_TRUSTS_THE_GATE_DIRECTORY, EXPORTED_JOB_TOKEN: JOB_TOKEN}`.
+  `{**MISE_TRUSTS_THE_GATE_DIRECTORY, MISE_TOKEN_VARIABLE: JOB_TOKEN}`.
+- Refactor: "Run the experiment gate"'s literal
+  `"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"` becomes `JOB_TOKEN` too.
 
-**Tests first** — `tests/unit/tasks/ci_experiment/test_gate_job.py`:
+**Tests first** — `tests/unit/tasks/ci_experiment/test_gate_closure.py`:
+add `"job_token"` to `EXPECTED_CLOSURE`, so
+`test_the_gate_reaches_exactly_the_expected_modules` goes red until
+`gate_job.py` imports it. `job_token.py` imports only `.workflow`,
+`typing` and `collections.abc`, so
+`test_the_gate_imports_only_the_standard_library_and_yaml` still holds.
+
+Then `tests/unit/tasks/ci_experiment/test_gate_job.py`:
 
 - `test_the_gate_hands_mise_the_job_token`
 - `test_the_gate_withdraws_mises_copy_straight_after_installing_mise`
@@ -693,32 +983,61 @@ def _generated_workflows() -> list[tuple[str, dict]]:
 to the new canonical gate; `test_the_compliant_fixture_holds_the_canonical_gate`
 goes red until it is.
 
-#### 3. The action model and the gate simulator
+#### 4. The gate simulator
 
-**File**: `tests/unit/tasks/ci_experiment/mise_action.py`
+The runner, not the action, resolves expressions, so the action model in
+`tests/unit/tasks/ci_experiment/mise_action.py` stays literal: it receives
+inputs already resolved, as the real action does.
 
-`run_of_the_verified_mise_action` resolves an input of exactly
-`JOB_TOKEN` to its `job_token` argument, as the runner does. Test first in
-`test_gate_job.py`:
-`test_the_mise_action_model_resolves_the_job_token_expression`.
-`test_the_mise_action_exports_what_the_gate_step_leaves_unset` and
-`test_the_mise_action_exports_no_github_token_when_the_job_has_none` keep
+**File**: `tests/unit/tasks/ci_experiment/runner_expressions.py` (new)
+
+The runner's expressions get one home: `test_gate.py`'s `_in_runner`
+moves here, and `as_the_runner_hands_it(step, runner) -> Step` resolves
+every string of a step — `runner.temp`, `github.workspace` and now
+`JOB_TOKEN` to `runner.job_token` — in one walk, replacing
+`_on_the_runner`. Both harnesses below import it; `mise_action.py` stays
+a pure action model.
+
+**File**: `tests/unit/tasks/ci_experiment/test_gate_job.py`
+
+`_gate_run_of_the_mise_action` passes the step through
+`as_the_runner_hands_it` with a runner carrying `job_token` before
+calling the model;
+without that, `test_the_mise_action_exports_what_the_gate_step_leaves_unset`
+goes red on the literal expression once the gate passes it.
+`test_the_mise_action_exports_no_github_token_when_the_job_has_none` keeps
 passing.
 
 **File**: `tests/unit/tasks/ci_experiment/test_gate.py`
 
-- `Runner.resolved` also resolves `${{ secrets.GITHUB_TOKEN }}` to
-  `_the_jobs_token()`.
-- `_run_the_steps_before_the_gate` models `$GITHUB_ENV`: each `run:` step
-  gets `GITHUB_ENV` pointing at a file under `runner.temp`; after the step
-  its `NAME=value` lines are folded into `environ` and the file is
-  emptied.
-- New test, first: `test_the_gate_runs_without_mises_copy_of_the_job_token`
-  — with `GITHUB_TOKEN` set to a sentinel in the test's environment, the
-  environment `_run_the_steps_before_the_gate` returns for "Run the
-  experiment gate" has `MISE_GITHUB_TOKEN` empty. Uses the existing
-  `gate_mise` fixture, so it skips where mise is absent, like its
-  neighbours.
+- `Runner` gains a `job_token: str` field, set where runners are built
+  from `_the_jobs_token()`, so the token a simulated run uses is visible
+  on the value. Steps are resolved with `as_the_runner_hands_it(step,
+  runner)`, and `_run_the_mise_action` passes
+  `runner.job_token` to the model. A step's own `MISE_GITHUB_TOKEN: JOB_TOKEN` that resolves to an empty
+  token is left out of its environment — never a literal `""` blank, and
+  never what `$GITHUB_ENV` folds in — since a real job always
+  has a token; that keeps the network-reaching neighbours, such as
+  `test_uv_resolves_through_the_gate_shims`, running as they do today
+  where `GITHUB_TOKEN` is unset. Later steps see the folded `""` rather
+  than an unset variable, which Phase 1's probe shows mise treats alike.
+- The walk is extracted as `_steps_before_the_gate(...) ->
+  Iterator[tuple[Step, dict[str, str]]]`, yielding each step with the
+  environment it ran with; `_run_the_steps_before_the_gate` takes the
+  gate step's from it. Inside the walk, each `run:` step gets
+  `GITHUB_ENV` pointing at a file under `runner.temp`; after the step its
+  `NAME=value` lines are folded into the environment and the file is
+  emptied. It does not evaluate `if:`, so it models an off-main run, the
+  only kind an experiment branch has.
+- New test, first: `test_the_gate_runs_without_mises_copy_of_the_job_token`.
+  It builds the runner with a sentinel `job_token`, calls
+  `_already_installed(GATE_TOOLS, gate_mise, runner.home)` first as its
+  neighbours do so no install reaches the network, and reads
+  `_steps_before_the_gate`. It asserts, in one run: "Install the gate's
+  tools" runs with `MISE_GITHUB_TOKEN` equal to the sentinel, and "Run the
+  experiment gate" runs with it present and equal to `""`, while the
+  environment "Install mise" left behind held the sentinel. Uses the existing `gate_mise` fixture, so
+  it skips where mise is absent.
 
 ### Success Criteria
 
@@ -732,37 +1051,43 @@ passing.
 
 #### Manual Verification
 
-- [ ] Render one experiment locally
-      (`uv run python -c` over `experiment_workflow`) and read the gate:
-      token input, withdrawal, own token on the tools step.
+- [ ] Render one experiment locally with
+      `mise run ci-experiment:generate -- --slug probe --arm baseline --attempt 1 --job check-cli --os ubuntu-latest`
+      and read the gate: token input, withdrawal, own token on the tools
+      step.
 
 ---
 
-## Phase 5: Record the supersession in PP-1039's plan
+## Phase 6: Record the supersession in PP-1039's plan
 
 ### Overview
 
 Bring `meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
-in line with the change (requirement 8). Documentation only.
+in line with the change (requirement 8). Documentation only. Its Decision
+Log is append-only: no entry's decision, alternatives, why or cost is
+edited; only statuses and the anchors that followed moved code change.
 
 ### Changes Required
 
-- **D45** (`:2705-2726`): status becomes "active for the cache guard;
-  mise-action half superseded by PP-1066". Why/Cost say mise-action now
-  takes the job token on every ref with the exported copy withdrawn off
-  `main`. Remove `MISE_TOKEN_NOT_MAIN_ONLY` from "Enforced at" and
-  `[a-mise-action-given-the-token-on-every-ref]` from "Pinned by"; add
-  `tests/unit/tasks/job_token_rules.py` — `JOB_TOKEN_NOT_HANDED_TO_MISE = (`
-  and the `main-no-withdrawal` fixture as PP-1066's pins.
-- **D44** cost (`:2693-2695`): a pull-request run's token now reaches the
-  mise-action step (its install, the `postinstall` `uv sync` and the
-  evaluation of `mise env`), and no later step.
-- **D47** (`:2743-2760`): its "on `main`" wording stays true; add that
-  off main the copy is withdrawn before any sign step could run.
-- **Decision 14** (`:283-326`): the mise-action paragraph and the threat
-  model record that off `main` the token stays readable inside the
-  mise-action step itself and is withdrawn for every later step, and that
-  on `main` the exposure is unchanged.
+- **D45** (`:2705-2726`): status becomes "mise-action half superseded by
+  PP-1066 (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`);
+  active for the cache guard". Remove the `MISE_TOKEN_NOT_MAIN_ONLY`
+  anchor from "Enforced at" and `[a-mise-action-given-the-token-on-every-ref]`
+  from "Pinned by", since that code is deleted; the cache-guard anchors
+  stay. Decision, alternatives, why and cost are untouched.
+- **D44** (`:2681`) and **D47** (`:2743`): status gains "see PP-1066 for
+  pull-request runs' mise-action token" — nothing else changes.
+- **Decision 14** (`:283-326`), a plan section rather than a log entry,
+  gains a "Superseded for mise-action by PP-1066" note recording the
+  threat model: off `main` the token stays readable inside the
+  mise-action step itself (`mise install`, the `postinstall` `uv sync`,
+  the evaluation of `mise env`), so code a pull request changes and that
+  runs there can copy it on under another name; this is accepted because
+  same-repository authors already have write access and fork pull
+  requests get a read-only token. The withdrawal guards against
+  accidental exposure in every later step, sign steps included, not
+  against hostile code inside the install; on `main` the exposure is
+  unchanged.
 - The other lines stating the main-only mise-action spelling or "PR runs
   carry no token": Desired End State (`:100-108`), the Phase 7 rule list
   (`:419`, `:1607-1611`), the fixtures (`:1629-1642`), the workflow change
@@ -779,76 +1104,16 @@ in line with the change (requirement 8). Documentation only.
 - [ ] `accelerator corpus frontmatter validate --file meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
       exits 0
 - [ ] `rg -n "MISE_TOKEN_NOT_MAIN_ONLY|given-the-token-on-every-ref" meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
-      matches only lines marked superseded
+      matches only lines under a "Superseded for mise-action by PP-1066"
+      note or inside a log entry whose status points at PP-1066, and no
+      "Enforced at" or "Pinned by" line
 
 #### Manual Verification
 
-- [ ] Reading D44, D45, D47 and Decision 14, nothing says a pull-request
-      run's mise-action step carries no token.
-
----
-
-## Phase 6: Absorb PR #332 once it lands
-
-### Overview
-
-PR #332 adds "Probe the runner's speed" after the CPU-count report and
-checks the generator's `(installs, reports, probes)` triple. Run this phase
-as soon as `gh pr view 332 --json state` reports `MERGED`, whichever phase
-is under way; if PP-1066 is ready to merge while #332 is still open, merge
-without it and leave #332 to step over the withdrawal itself (Decision
-Log D7).
-
-### Changes Required
-
-1. `jj git fetch`, then merge: `jj new @ main@origin -m "Merge main after PR #332"`;
-   resolve conflicts.
-2. **`main.yml`**: each of the 18 jobs reads install → withdrawal → report
-   → probe.
-3. **Generator** (`tasks/ci_experiment/generator.py`): `_measured_setups`
-   yields each `(installs, reports, probes)` where `installs` is the
-   mise-action step before the optional withdrawal, so the triple's
-   meaning holds:
-
-   ```python
-   def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:
-       steps = job.steps
-       for index, reports in enumerate(steps):
-           if _tools_installed_before(steps, index):
-               probes = steps[index + 1] if index + 1 < len(steps) else None
-               yield _installer_before(steps, index), reports, probes
-   ```
-
-   with `_installer_before` returning the mise-action step found by the
-   same walk as `_tools_installed_before`.
-4. **Rules**: `cpu_count_report_rules.py` already steps over the
-   withdrawal; `runner_speed_probe_rules.probes_straight_after_reporting_cpu_counts`
-   pairs only report and probe, so it needs no change — confirm with its
-   tests.
-
-**Tests first** (`test_generator.py`): the existing refusal cases from
-both PRs, plus
-`test_a_job_installing_withdrawing_reporting_and_probing_is_generated`
-(passes on the merged `main.yml` once the generator is widened; red after
-the merge until then) and
-`test_a_step_between_the_withdrawal_and_the_report_is_refused_even_with_a_probe`.
-`RunnerSpeedNotProbedError` cases keep failing for a missing or malformed
-probe.
-
-### Success Criteria
-
-#### Automated Verification
-
-- [ ] `mise run test:unit:tasks --filter "generator or cpu_count or runner_speed or job_token"`
-      passes
-- [ ] `mise run` exits 0
-
-#### Manual Verification
-
-- [ ] `jj log -r 'main@origin & ::@'` shows the merge; no conflict markers
-      remain (`jj st`).
-- [ ] Note in the PR description that #332's `mise.toml` change makes the
-      next runs cold (budget, above).
+- [ ] Reading D44, D45, D47 and Decision 14, every claim that a
+      pull-request run's mise-action step carries no token is reached by a
+      pointer to PP-1066, and `jj diff` on that file touches no log
+      entry's decision, alternatives, why or cost.
 
 ---
 
@@ -870,16 +1135,19 @@ None to code. Scratch scripts go in the session scratchpad.
 - [ ] **Permissions unchanged** and **job work unchanged**: a scratch
       script loads every `.github/workflows/*.yml` from
       `jj file show -r main@origin <path>` and from the working copy,
-      removes from both the mise-action `github_token` inputs, any step
-      `env:` `MISE_GITHUB_TOKEN` entry, and every withdrawal step, and
+      removes from both the mise-action `github_token` inputs, every
+      withdrawal step, and the gate tools step's new `MISE_GITHUB_TOKEN`
+      entry — no other step-level `MISE_GITHUB_TOKEN`, so the sign steps'
+      blanks stay in the comparison — and
       asserts the documents are equal — so jobs, steps, commands, matrices,
       cache-key expressions and `permissions:` blocks match. For the
-      generated workflows it does the same for `experiment_workflow` output
-      rendered here and in a throwaway workspace at `main@origin`
-      (`jj workspace add <scratch>/base -r main@origin`, render with
-      `uv run`, then `jj workspace forget`). `jj diff -r main@origin..@ mise.toml`
-      prints nothing (until Phase 6 merges #332, whose own `mise.toml`
-      change is excluded).
+      generated workflows it does the same for
+      `mise run ci-experiment:generate -- …` output rendered here and in a
+      throwaway workspace at `main@origin`
+      (`jj workspace add --name pp-1066-base <scratch>/base -r main@origin`,
+      render with the same task, then `jj workspace forget pp-1066-base`
+      and delete the directory). `jj diff --from main@origin --to @ mise.toml`
+      prints nothing.
 
 #### Manual Verification
 
@@ -902,6 +1170,13 @@ gh run view "$run" --log > "$SCRATCH/pr-run.log"
       blank or not at all — e.g. `rg -n "MISE_GITHUB_TOKEN:" "$SCRATCH/pr-run.log"`
       shows only `MISE_GITHUB_TOKEN: ` with nothing after it outside the
       mise-action steps.
+- [ ] **An empty copy behaves as none**: later steps now run mise with
+      `MISE_GITHUB_TOKEN` set empty rather than unset;
+      `rg -n "401|Bad credentials" "$SCRATCH/pr-run.log"` finds nothing in
+      any step after a withdrawal.
+- [ ] **`Main` on `main`** (after merge): in the first `Main` push run,
+      every "Withdraw mise's copy of the job token" step is skipped and the
+      sign steps' `env:` listings match a pre-merge `main` run's.
 - [ ] **Runtime-pin guard on `main`** (after merge, never dispatched): the
       next scheduled run's log
       (`gh run list --workflow "Runtime pin guard" --branch main --limit 1`)
@@ -917,16 +1192,25 @@ gh run view "$run" --log > "$SCRATCH/pr-run.log"
 
 ### Unit Tests
 
-- The recogniser: exact form accepted, every near miss rejected.
+- The recogniser and `installer_before`: exact form accepted, every near
+  miss rejected.
 - The CPU-count rule and generator: one withdrawal stepped over; any other
   step, two withdrawals or a malformed one refused; older arms generate.
-- The invariant: zero findings over every workflow file and every
-  generated workflow; 9 token fixtures (3 surfaces × 3 mutations);
-  confinement fixtures (a)–(e) on `main.yml`, (a) on the pin guard and a
-  generated workflow; the on-main fixture; the gate's two pass-it-on
-  fixtures; the sign steps' blanks and own-token steps not reported.
-- The gate: canonical form, action model, and a simulated run whose gate
-  step sees no copy of the token.
+- The invariant: zero findings over a compliant base, every workflow file
+  and every generated workflow under both cache policies; `Run.reaches`
+  over every condition form; 9 token fixtures (3 surfaces × 3 mutations)
+  and the audited ref and mise version fixtures; an action handed the
+  token; confinement fixtures (a)–(e), a withdrawal
+  only after a failure, one that may not run, a step re-reading the copy
+  and the workflow carrying the token, on `main.yml`; (a) on the pin guard
+  and a generated workflow; the on-main fixture; the gate's three
+  pass-it-on fixtures; attribution to the nearest install; the sign steps'
+  blanks and own-token steps not reported; no mise config re-exporting the
+  token.
+- The gate: canonical form, and a simulated run in which mise exports the
+  token, the tools step holds its own, and the gate step sees none.
+- The CPU-count rule, the generator and #332's probe checks over install →
+  withdrawal → report → probe.
 
 ### Integration Tests
 
@@ -951,6 +1235,13 @@ token in their kept job, so they export nothing off main and still
 generate (the withdrawal is optional there). Their gate comes from the
 current generator and carries the new form.
 
+`gate_job.py` imports `job_token.py`, so both join the gate closure, and
+admission refuses with `HarnessDiffersError` any experiment whose base
+predates this change until it is rebased onto `main`. The recogniser
+shares the module rather than splitting off, because it is defined as
+equality with `job_token_withdrawal()`: any change to the recognised form
+is a change to the gate's step anyway.
+
 ## References
 
 - Work item: `meta/work/PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`
@@ -958,18 +1249,20 @@ current generator and carries the new form.
 - Research: `meta/research/codebase/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`
 - PP-1039 plan: `meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
   (D44 `:2681`, D45 `:2705`, D47 `:2743`, Decision 14 `:283`)
-- PR #332 (PP-1063), `tasks/ci_experiment/generator.py` `_measured_setups`
+- PR #332 (PP-1063, merged 2026-12-23 14:31 UTC),
+  `tasks/ci_experiment/generator.py` `_measured_setups`,
+  `tests/unit/tasks/runner_speed_probe_rules.py`
 - `tests/unit/tasks/workflow_model.py:53-65` (`github_env_writes`)
 
 ## Decision Log
 
-Kept by implement-plan as this plan is implemented: each choice a
+Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
 
 ### D1: Step over exactly one recognised withdrawal step before the CPU-count report
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**:
   - allow any one step between mise-action and the report
@@ -980,14 +1273,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the recogniser is an exact form; restyling the step means
   changing `job_token_withdrawal()`.
 - **Enforced at**: `tasks/ci_experiment/job_token.py` —
-  `def withdraws_the_exported_job_token(step: Step) -> bool:`
+  `def installer_before(steps: Sequence[Step], index: int) -> Step | None:`
 - **Pinned by**:
   `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes`,
   `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused`
 
 ### D2: The gate's tools step takes its own job token
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**:
   - accept an unauthenticated gate install
@@ -998,28 +1291,32 @@ append-only; a changed decision is a new entry that supersedes the old.
   use, like its own `GH_TOKEN`, and the gate's token is only
   `contents: read, actions: read`.
 - **Cost**: the invariant must tell a step's own token from a passed-on
-  one; two fixtures pin the leak routes.
-- **Enforced at**: `tasks/ci_experiment/gate_job.py` — the tools step's
-  `EXPORTED_JOB_TOKEN: JOB_TOKEN`; `tests/unit/tasks/job_token_rules.py` —
-  `JOB_TOKEN_READABLE_OFF_MAIN = (`
-- **Pinned by**: `[generated-the-gates-tools-passing-the-token-on]`,
-  `[generated-the-gate-job-carrying-the-token]`
+  one; four fixtures pin the leak routes.
+- **Enforced at**:
+  - `tasks/ci_experiment/gate_job.py` — `MISE_TOKEN_VARIABLE: JOB_TOKEN`
+  - `tests/unit/tasks/job_token_rules.py` — `JOB_TOKEN_READABLE_OFF_MAIN = (`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-tools-passing-the-token-on]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-tools-writing-a-step-output]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-tools-re-exporting-under-another-name]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gate-job-carrying-the-token]`
 
 ### D3: Verify the runtime-pin guard on its next scheduled `main` run, never by dispatch
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: dispatch it on the branch with the smallest cap
 - **Why**: `--maximum-new-issues` is at least 1 and `--open-issues` is
   hard-coded, so a dispatch can open real issues.
 - **Cost**: the off-main path of this workflow is evidenced only by the
   invariant and its fixtures.
-- **Enforced at**: Phase 7's manual check
-- **Pinned by**: `[pin-guard-no-withdrawal]`
+- **Enforced at**: none in code; Phase 7's manual check reads the
+  scheduled run instead
+- **Pinned by**: `tests/unit/tasks/test_job_token_workflow.py::test_pin_guard_fixture[pin-guard-no-withdrawal]`
 
 ### D4: Rest the rate-limit budget on the warm-cache busiest hour and a cold estimate
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: mine 30 days of logs for the cold-run rate per hour
 - **Why**: the busiest hour was all warm (about 30 requests); the cold
@@ -1027,68 +1324,76 @@ append-only; a changed decision is a new entry that supersedes the old.
   13 fully cold PR runs an hour) and the `mise.toml` trigger bound the
   risk, and PP-1028 is the mitigation.
 - **Cost**: a burst of cold runs after a `mise.toml` merge could still
-  exhaust the limit.
+  exhaust the limit, and since the limit is per repository, that burst
+  fails `main`'s installs and cache guard, `prerelease`, `release` and
+  the experiment gate in the same hour, not only the pull requests. The
+  response and rollback are in the budget above.
 - **Enforced at**: none (recorded evidence)
 - **Pinned by**: none
 
 ### D5: Remove both fixtures that pinned the main-only token
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: keep `a-mise-action-left-to-its-default-token` under
   the new rule
 - **Why**: both pinned `MISE_TOKEN_NOT_MAIN_ONLY`; the new
   `...-without-the-token-input` fixtures cover an absent input.
 - **Cost**: the historical baseline-inventory snapshot keeps their ids.
-- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` (rule removed)
-- **Pinned by**: `[main-a-mise-action-without-the-token-input]`
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `JOB_TOKEN_NOT_HANDED_TO_MISE = (`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-mise-action-without-the-token-input]`
 
 ### D6: Record the in-step exposure in PP-1039's threat model
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: leave PP-1039's plan as history
 - **Why**: off main the token stays readable inside the mise-action step
   — `mise install`, the `postinstall` `uv sync`, `mise env` — which
   requirement 2 accepts but D44/D45 should state.
-- **Cost**: edits to a done plan, marked as superseded notes.
-- **Enforced at**: Phase 5
+- **Cost**: edits to a done plan: a note on its Decision 14 and status
+  pointers on D44, D45 and D47, whose decision, why and cost stay as
+  written, since its log is append-only.
+- **Enforced at**: none in code; Phase 6
 - **Pinned by**: none
 
 ### D7: Write against `main`, and absorb PR #332 in its own phase
 
-- **Decided in**: plan (coordinator)
-- **Status**: active
+- **Decided in**: plan
+- **Status**: superseded by D13
 - **Alternatives**: wait for #332; base on its branch
 - **Why**: #332 was open at planning time (2026-12-23 14:10 UTC) and is
   likely to merge first; a dedicated phase widens the sequence to
   install → optional withdrawal → report → probe with tests. If this
   change merges first, #332 steps over the withdrawal instead.
 - **Cost**: conflicts in the same 18 jobs and the generator.
-- **Enforced at**: `tasks/ci_experiment/generator.py` — `_measured_setups`
+- **Enforced at**: `tasks/ci_experiment/generator.py` —
+  `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:`
 - **Pinned by**:
-  `test_a_job_installing_withdrawing_reporting_and_probing_is_generated`
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_installing_withdrawing_reporting_and_probing_is_generated`
 
 ### D8: Strict red-first TDD, domain names, no referential comments
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: none considered
 - **Why**: the repository's rules; each phase widens what the invariant
   holds before changing the workflow, so it starts red.
 - **Cost**: none.
-- **Enforced at**: every phase
+- **Enforced at**: none in code; every phase's red-first criteria
 - **Pinned by**: none
 
 ### D9: Read the PR run's own logs with `gh` for the live checks
 
-- **Decided in**: plan (coordinator)
+- **Decided in**: plan
 - **Status**: active
 - **Alternatives**: a diagnostic step printing the environment
 - **Why**: the run's logs already list each step's `env:` and inputs; a
   new step would change job work.
 - **Cost**: a handful of read-only API requests.
-- **Enforced at**: Phase 7
+- **Enforced at**: none in code; Phase 7
 - **Pinned by**: none
 
 ### D10: Keep the invariant in its own module, separate from the rust-cache rules
@@ -1101,8 +1406,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   rule per fixture.
 - **Cost**: two models of mise's export: the sticky flag in
   `JOB_TOKEN_BESIDE_SIGNING_SECRET` and the walk here.
-- **Enforced at**: `tests/unit/tasks/job_token_rules.py`
-- **Pinned by**: `test_every_held_workflow_hands_mise_the_job_token_and_withdraws_it_off_main`
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `def job_token_findings(workflow: Mapping) -> list[Finding]:`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_every_held_workflow_hands_mise_the_job_token_and_withdraws_it_off_main`
 
 ### D11: Write the withdrawal as an unquoted `echo MISE_GITHUB_TOKEN=`
 
@@ -1113,8 +1420,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   unquoted form is read as empty and is valid shell.
 - **Cost**: none.
 - **Enforced at**: `tasks/ci_experiment/job_token.py` —
-  `WITHDRAW_THE_EXPORTED_COPY = f'echo {EXPORTED_JOB_TOKEN}= >> "$GITHUB_ENV"'`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_job_token.py`
+  `WITHDRAW_THE_EXPORTED_COPY = f'echo {MISE_TOKEN_VARIABLE}= >> "$GITHUB_ENV"'`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_job_token.py::test_the_canonical_withdrawal_is_recognised`
 
 ### D12: Name the earliest exposed step across the off-main runs
 
@@ -1126,6 +1434,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   the annotations step, and the first is the useful one.
 - **Cost**: a second exposure behind the first is reported only once the
   first is fixed.
-- **Enforced at**: `tests/unit/tasks/job_token_rules.py`
-- **Pinned by**: `[main-no-withdrawal]`,
-  `[main-a-withdrawal-skipped-after-a-failed-install]`
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `JOB_TOKEN_READABLE_OFF_MAIN = (`
+- **Pinned by**:
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-no-withdrawal]`,
+  `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-withdrawal-skipped-after-a-failed-install]`
+
+### D13: Start from `main` with PR #332, in a phase of its own before any code changes
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D7
+- **Alternatives**:
+  - keep absorbing #332 in a late phase, as D7 chose
+  - fold the rebase into the recogniser phase
+- **Why**: #332 merged at 2026-12-23 14:31 UTC, so it is certain to be on
+  the base. Starting from it lets the recogniser phase widen
+  `_measured_setups` directly, so install → withdrawal → report → probe
+  is written once rather than twice, and no merge-order guard is needed.
+- **Cost**: the first phase changes no code; it only rebases and confirms
+  the base is green.
+- **Enforced at**: none in code; Phase 1
+- **Pinned by**: none
