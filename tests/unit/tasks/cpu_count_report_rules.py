@@ -4,6 +4,8 @@ from pathlib import Path
 import yaml
 
 from tasks.ci_experiment.branches import run_by_experiment_pushes
+from tasks.ci_experiment.job_token import installer_before
+from tasks.ci_experiment.workflow import Step
 from tasks.shared.ci_log_contract import LOGICAL_CPUS
 from tests.unit.tasks.mise_task_graph import tasks_run_by_step
 from tests.unit.tasks.workflow_model import (
@@ -58,14 +60,19 @@ def sets_up_mise_before(job: Mapping, step_index: int) -> bool:
     return mise is not None and mise < step_index
 
 
-def follows_mise_directly(job: Mapping, step_index: int) -> bool:
-    return index_of_step_using(job, MISE_ACTION) == step_index - 1
+def follows_mise_once_its_tools_are_installed(
+    job: Mapping, step_index: int
+) -> bool:
+    steps = [Step(step) for step in steps_of(job)]
+    return installer_before(steps, step_index) is not None
 
 
 def has_the_right_form(job: Mapping, step_index: int) -> bool:
     step = steps_of(job)[step_index]
     if sets_up_mise_before(job, step_index):
-        return _command_of(step) == HOST_TASK_FORM and follows_mise_directly(
+        return _command_of(
+            step
+        ) == HOST_TASK_FORM and follows_mise_once_its_tools_are_installed(
             job, step_index
         )
     return _command_of(step) == SHELL_FORM and step.get("shell") == "bash"

@@ -22,6 +22,14 @@ from tests.unit.tasks.cpu_count_report_rules import (
     workflows_held_to_the_cpu_count_report,
 )
 from tests.unit.tasks.mise_task_graph import tasks_run_by_step
+from tests.unit.tasks.withdrawal_sequences import (
+    Steps,
+    a_withdrawal_that_runs_on_main_before_the_report,
+    set_up_the_runner_between_mise_and_the_report,
+    set_up_the_runner_between_the_withdrawal_and_the_report,
+    withdraw_before_the_report,
+    withdraw_the_token_twice_before_the_report,
+)
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION,
     index_of_step_using,
@@ -33,6 +41,14 @@ MAIN_WORKFLOW = WORKFLOWS / "main.yml"
 
 type Jobs = dict
 type Breakage = Callable[[Jobs], None]
+
+
+def _in_check_cli(build: Callable[[Steps], None]) -> Breakage:
+    def mutate(jobs: Jobs) -> None:
+        build(jobs["check-cli"]["steps"])
+
+    mutate.__name__ = f"_{build.__name__}"
+    return mutate
 
 
 @pytest.fixture
@@ -165,10 +181,7 @@ def _report_before_mise_is_set_up(jobs: Jobs) -> None:
 
 
 def _set_up_the_runner_between_mise_and_the_report(jobs: Jobs) -> None:
-    jobs["check-cli"]["steps"].insert(
-        _report_index(jobs, "check-cli"),
-        {"run": "sudo apt-get install --yes acl"},
-    )
+    set_up_the_runner_between_mise_and_the_report(jobs["check-cli"]["steps"])
 
 
 _BAD_CPU_COUNT_FORM_MUTATIONS: list[tuple[Breakage, str]] = [
@@ -177,6 +190,15 @@ _BAD_CPU_COUNT_FORM_MUTATIONS: list[tuple[Breakage, str]] = [
     (_drop_the_bash_shell, "deploy-docs"),
     (_report_before_mise_is_set_up, "check-cli"),
     (_set_up_the_runner_between_mise_and_the_report, "check-cli"),
+    (_in_check_cli(withdraw_the_token_twice_before_the_report), "check-cli"),
+    (
+        _in_check_cli(set_up_the_runner_between_the_withdrawal_and_the_report),
+        "check-cli",
+    ),
+    (
+        _in_check_cli(a_withdrawal_that_runs_on_main_before_the_report),
+        "check-cli",
+    ),
 ]
 
 
@@ -190,6 +212,12 @@ def test_the_cpu_count_form_rejects_known_bad_shapes(wf, mutate, broken_job):
     mutate(bad["jobs"])
 
     assert jobs_with_the_wrong_cpu_count_form(bad) == [broken_job]
+
+
+def test_a_report_after_mises_withdrawal_step_has_the_right_form(wf):
+    withdraw_before_the_report(wf["jobs"]["check-cli"]["steps"])
+
+    assert jobs_with_the_wrong_cpu_count_form(wf) == []
 
 
 def test_a_report_written_as_a_block_scalar_has_the_right_form(wf):

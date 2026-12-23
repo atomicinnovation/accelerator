@@ -54,6 +54,14 @@ from tests.unit.tasks.runner_speed_probe_rules import (
     jobs_without_a_runner_speed_probe,
     probes_straight_after_reporting_cpu_counts,
 )
+from tests.unit.tasks.withdrawal_sequences import (
+    a_withdrawal_that_runs_on_main_before_the_report,
+    set_up_the_runner_between_mise_and_the_report,
+    set_up_the_runner_between_the_withdrawal_and_the_report,
+    withdraw_before_the_report,
+    withdraw_the_token_twice_before_the_report,
+    without_withdrawals,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -454,10 +462,7 @@ def _report_before_installing_tools(steps: list[dict]) -> None:
 
 
 def _set_up_the_runner_before_reporting(steps: list[dict]) -> None:
-    steps.insert(
-        _cpu_count_report_index(steps),
-        {"run": "sudo apt-get install --yes acl"},
-    )
+    set_up_the_runner_between_mise_and_the_report(steps)
 
 
 @pytest.mark.parametrize(
@@ -468,6 +473,9 @@ def _set_up_the_runner_before_reporting(steps: list[dict]) -> None:
         _let_the_report_fail,
         _report_before_installing_tools,
         _set_up_the_runner_before_reporting,
+        set_up_the_runner_between_the_withdrawal_and_the_report,
+        withdraw_the_token_twice_before_the_report,
+        a_withdrawal_that_runs_on_main_before_the_report,
     ],
     ids=lambda unreport: unreport.__name__,
 )
@@ -483,6 +491,42 @@ def test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused(
     assert isinstance(refused.value, ChangeRequiredError)
     assert "check-cli" in str(refused.value)
     assert CPU_COUNTS in str(refused.value)
+
+
+def _step_names_from_the_install(job: dict) -> list[str]:
+    names = [step.get("name") for step in job["steps"]]
+    return names[names.index("Install dependencies") :]
+
+
+def test_a_job_installing_withdrawing_reporting_and_probing_is_generated():
+    document = copy.deepcopy(_main().document)
+    withdraw_before_the_report(document["jobs"]["check-cli"]["steps"])
+
+    job = _job_under_test(
+        _generated("check-cli", Workflow(document)), "check-cli"
+    )
+
+    assert _step_names_from_the_install(job)[:4] == [
+        "Install dependencies",
+        "Withdraw mise's copy of the job token",
+        REPORT_STEP_NAME,
+        "Probe the runner's speed",
+    ]
+
+
+def test_an_arm_without_the_withdrawal_still_generates():
+    document = copy.deepcopy(_main().document)
+    without_withdrawals(document["jobs"]["check-cli"]["steps"])
+
+    job = _job_under_test(
+        _generated("check-cli", Workflow(document)), "check-cli"
+    )
+
+    assert _step_names_from_the_install(job)[:3] == [
+        "Install dependencies",
+        REPORT_STEP_NAME,
+        "Probe the runner's speed",
+    ]
 
 
 def _probe_index(steps: list[dict]) -> int:
@@ -529,6 +573,9 @@ def _probe_before_reporting_cpu_counts(steps: list[dict]) -> None:
 
 
 @pytest.mark.parametrize(
+    "install", [without_withdrawals, withdraw_before_the_report]
+)
+@pytest.mark.parametrize(
     "unprobe",
     [
         _drop_the_probe,
@@ -542,9 +589,10 @@ def _probe_before_reporting_cpu_counts(steps: list[dict]) -> None:
     ids=lambda unprobe: unprobe.__name__,
 )
 def test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused(
-    unprobe,
+    install, unprobe
 ):
     document = copy.deepcopy(_main().document)
+    install(document["jobs"]["check-cli"]["steps"])
     unprobe(document["jobs"]["check-cli"]["steps"])
 
     with pytest.raises(RunnerSpeedNotProbedError) as refused:

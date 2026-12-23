@@ -517,22 +517,59 @@ confirm it.
 
 #### Automated Verification
 
-- [ ] The red-first tests (the recogniser's and `installer_before`'s, the
+- [x] The red-first tests (the recogniser's and `installer_before`'s, the
       two positive withdrawal-form tests, the probe refusals on the
       withdrawal sequence) fail for the stated reason, and
       the guard mutations pass before and after:
       `mise run test:unit:tasks --filter "job_token or cpu_count or generator"`
-- [ ] The probe rules and generator probe cases still pass:
+- [x] The probe rules and generator probe cases still pass:
       `mise run test:unit:tasks --filter "runner_speed or generator"`
-- [ ] Build-system unit tests pass: `mise run test:unit:tasks`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] `mise run` exits 0
+- [x] Build-system unit tests pass: `mise run test:unit:tasks`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `_set_up_the_runner_between_mise_and_the_report` and
+- [x] `_set_up_the_runner_between_mise_and_the_report` and
       `_set_up_the_runner_before_reporting` still build mise → other
       step → report and still fail.
+
+#### Implementation notes
+
+- Red, in order. With the tests written and no module, all three files
+  failed to collect (`ModuleNotFoundError: tasks.ci_experiment.job_token`).
+  With `job_token.py` in place, every recogniser and `installer_before`
+  case and every guard mutation passed, and exactly nine failed for the
+  stated reasons: `test_a_report_after_mises_withdrawal_step_has_the_right_form`
+  (`['check-cli'] == []`), and
+  `test_a_job_installing_withdrawing_reporting_and_probing_is_generated`
+  plus the seven probe refusals on the withdrawal sequence, each raising
+  `CpuCountsNotReportedError` before the probe was looked at. The
+  CPU-count rule turned the first green, the widened `_measured_setups`
+  the other eight (566 passed over `job_token or cpu_count or generator
+  or runner_speed`). The refactor then dropped the `installs` slot and the
+  `installs.action == MISE_ACTION` clause; the same set stayed green.
+- `job_token.py` holds no `JOB_TOKEN` yet: nothing in this phase uses it,
+  so it arrives with the first test that does (Phase 3).
+- The step builders themselves, not only the remove-then-build
+  primitives, live in `tests/unit/tasks/withdrawal_sequences.py` (D15),
+  so each new guard mutation is one function under one name in both test
+  files. The CPU-count file applies them to `check-cli` through
+  `_in_check_cli`, whose ids keep the file's leading underscore. The two
+  existing mutations, `_set_up_the_runner_between_mise_and_the_report`
+  and `_set_up_the_runner_before_reporting`, keep their names and
+  delegate to the shared `set_up_the_runner_between_mise_and_the_report`,
+  which removes any withdrawal first; run against the live `main.yml` and
+  against one given a withdrawal, it builds Install dependencies → `sudo
+  apt-get install --yes acl` → Report the runner's CPU counts.
+- The probe refusal test gained an `install` axis, `without_withdrawals`
+  and `withdraw_before_the_report`, so every `RunnerSpeedNotProbedError`
+  case runs on both install sequences.
+- `test_a_step_after_the_withdrawal_is_refused_even_with_a_probe` was not
+  added (D16).
+- `MISE_TOKEN_VARIABLE` carries `# noqa: S105` (D17).
+- The bare `mise run` exited 0 on the finished phase, with no flaky
+  re-run (`test:unit:tasks` 11080 passed, 1 skipped).
 
 ---
 
@@ -1404,7 +1441,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   change merges first, #332 steps over the withdrawal instead.
 - **Cost**: conflicts in the same 18 jobs and the generator.
 - **Enforced at**: `tasks/ci_experiment/generator.py` —
-  `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:`
+  `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:`
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_installing_withdrawing_reporting_and_probing_is_generated`
 
@@ -1509,3 +1546,52 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: none in code; requirement 2 of the work item and
   Phase 6's note on PP-1039's Decision 14 record it
 - **Pinned by**: none
+
+### D15: Share the withdrawal step sequences between the CPU-count and generator tests
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: share only the remove-then-build primitives and write
+  each mutation in both test files, as the plan described
+- **Why**: one function per sequence keeps the two files' mutations under
+  one name and one meaning, with nothing to drift apart.
+- **Cost**: the CPU-count file needs a small adapter, `_in_check_cli`, to
+  apply a steps-level builder to its jobs-level mutations.
+- **Enforced at**: `tests/unit/tasks/withdrawal_sequences.py` —
+  `def between_mise_and_the_report(steps: Steps, *between: dict) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes`,
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused`
+
+### D16: Leave out a separate generator test for a step after the withdrawal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add
+  `test_a_step_after_the_withdrawal_is_refused_even_with_a_probe`, as the
+  plan listed
+- **Why**: the refusal case
+  `set_up_the_runner_between_the_withdrawal_and_the_report` already builds
+  mise → withdrawal → apt → report → probe from `main.yml`, whose
+  `check-cli` keeps its probe, and asserts `CpuCountsNotReportedError`;
+  a second test would repeat it.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/job_token.py` —
+  `if earlier and withdraws_the_exported_job_token(earlier[-1]):`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused[set_up_the_runner_between_the_withdrawal_and_the_report]`
+
+### D17: Suppress S105 on the token variable's name rather than rename it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a name without "token", which ruff's S105 heuristic
+  would not flag
+- **Why**: `MISE_TOKEN_VARIABLE` names what it holds, the plan's later
+  phases use it, and the repository already suppresses S105 the same way
+  on names and labels that are not credentials (`tasks/signing.py`,
+  `tasks/ci_experiment/guard.py`).
+- **Cost**: one suppression comment.
+- **Enforced at**: `tasks/ci_experiment/job_token.py` —
+  `# noqa: S105 — a variable name, not a credential`
+- **Pinned by**: none (`mise run lint:build-system:check`)
