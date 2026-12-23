@@ -36,6 +36,7 @@ from .history import (
     ArmHistory,
     AttemptRepetitions,
     ExperimentRecord,
+    RepetitionTally,
     StartAgain,
     require_no_failed_repetition,
 )
@@ -165,7 +166,7 @@ class PushedPaired:
 class PushedAlternating:
     attempt: AttemptCommit
     awaited: tuple[AwaitedAttempt, ...]
-    settled_besides_awaited: Mapping[Arm, int]
+    landed_besides_awaited: Mapping[Arm, int]
     attempts_remain: bool
     start_again: StartAgain
     pending_because: str | None = None
@@ -174,14 +175,14 @@ class PushedAlternating:
 @dataclasses.dataclass(frozen=True)
 class AwaitingRuns:
     awaited: tuple[AwaitedAttempt, ...]
-    settled_besides_awaited: Mapping[Arm, int]
+    landed_besides_awaited: Mapping[Arm, int]
     start_again: StartAgain
 
 
 @dataclasses.dataclass(frozen=True)
 class NothingToPush:
     request: ExperimentRequest
-    landed: Mapping[Arm, int]
+    tallies: Mapping[Arm, RepetitionTally]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -223,11 +224,9 @@ class AlternationPausedError(TransientRefusalError):
 class CancellationStreak:
     waits: tuple[tuple[AttemptRepetitions, ...], ...] = ()
 
-    def after(self, settled: Sequence[AttemptRepetitions]) -> Self:
-        if settled and all(attempt.lost_to_cancellation for attempt in settled):
-            return dataclasses.replace(
-                self, waits=(*self.waits, tuple(settled))
-            )
+    def after(self, judged: Sequence[AttemptRepetitions]) -> Self:
+        if judged and all(attempt.lost_to_cancellation for attempt in judged):
+            return dataclasses.replace(self, waits=(*self.waits, tuple(judged)))
         return dataclasses.replace(self, waits=())
 
     def require_runners(self, request: ExperimentRequest) -> None:
@@ -283,7 +282,7 @@ def push_experiment(
             return step
         if not isinstance(step, PushedAlternating | AwaitingRuns):
             return step
-        streak = streak.after(_settle(step, waiter, request, ports))
+        streak = streak.after(_await_and_judge(step, waiter, request, ports))
         streak.require_runners(request)
 
 
@@ -315,16 +314,17 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     awaited = _awaited_before_macos_pushes(histories, settings)
     if awaited and not request.dry_run:
         return AwaitingRuns(
-            awaited, _settled_besides(histories, awaited), start_again
+            awaited, _landed_besides(histories, awaited), start_again
         )
-    landed = {arm: histories[arm].landed_repetitions for arm in Arm}
     paired = tuple(
         attempt
         for arm in request.named_arms
         if (attempt := _next_attempt(request, histories[arm], settings, ports))
     )
     if not paired:
-        return NothingToPush(request, landed)
+        return NothingToPush(
+            request, {arm: histories[arm].tally for arm in Arm}
+        )
     require_admissible(paired, settings, ports.revisions)
     moment = ports.now()
     state = admitting_state(ports.publish_policy, ports.actions, moment)
@@ -424,8 +424,12 @@ def _single_attempt(
     settings: ExperimentSettings,
     ports: ExperimentPorts,
 ) -> tuple[AttemptCommit, ...]:
-    landed = {arm: histories[arm].landed_repetitions for arm in Arm}
-    arm = alternating_arm(landed, [attempt.branch.arm for attempt in paired])
+    toward_the_target = {
+        arm: histories[arm].tally.toward_the_target for arm in Arm
+    }
+    arm = alternating_arm(
+        toward_the_target, [attempt.branch.arm for attempt in paired]
+    )
     history = histories[arm]
     single = (
         _attempt_of(request, history, history.next_repetition, settings, ports),
@@ -474,7 +478,7 @@ def _pushed_alternating(
             run.id if run else None,
         ),
     )
-    settled = _settled_besides(histories, awaited)
+    landed = _landed_besides(histories, awaited)
     lacking = sum(
         histories[arm].lacking_toward(request.repetitions)
         for arm in request.named_arms
@@ -483,12 +487,12 @@ def _pushed_alternating(
     ports.progress.report(
         f"pushed {attempt.branch.name} reps "
         f"{repetitions.first}-{repetitions.last}; landed repetitions: "
-        f"{landed_counts(settled)}"
+        f"{landed_counts(landed)}"
     )
     return PushedAlternating(
         attempt=attempt,
         awaited=awaited,
-        settled_besides_awaited=settled,
+        landed_besides_awaited=landed,
         attempts_remain=lacking > len(repetitions.repetitions),
         start_again=start_again,
         pending_because=pending_because,
@@ -517,7 +521,7 @@ def _push_and_list(
     return pushed_at, runs, None
 
 
-def _settle(
+def _await_and_judge(
     step: PushedAlternating | AwaitingRuns,
     waiter: RunWaiter,
     request: ExperimentRequest,
@@ -526,11 +530,11 @@ def _settle(
     runs = waiter.wait_until_complete(step.awaited, request.short_form)
     judged = _judged(step.awaited, runs)
     require_no_failed_repetition(judged, step.start_again)
-    settled = _settled_after(step, judged)
-    _report_settled(judged, runs, settled, ports)
+    landed = _landed_after(step, judged)
+    _report_judged(judged, runs, landed, ports)
     for awaited in step.awaited:
         _require_landed(
-            runs[awaited.branch], awaited.branch, settled, request, ports
+            runs[awaited.branch], awaited.branch, landed, request, ports
         )
     return judged
 
@@ -547,13 +551,13 @@ def _judged(
     )
 
 
-def _settled_besides(
+def _landed_besides(
     histories: Mapping[Arm, ArmHistory], awaited: Sequence[AwaitedAttempt]
 ) -> dict[Arm, int]:
     awaited_branches = {attempt.branch for attempt in awaited}
     return {
         arm: sum(
-            attempt.repetitions.settled
+            attempt.repetitions.tally.landed
             for attempt in histories[arm].attempts
             if attempt.pushed.branch not in awaited_branches
         )
@@ -561,17 +565,17 @@ def _settled_besides(
     }
 
 
-def _settled_after(
+def _landed_after(
     step: PushedAlternating | AwaitingRuns,
     judged: Sequence[AttemptRepetitions],
 ) -> dict[Arm, int]:
-    settled = dict(step.settled_besides_awaited)
+    landed = dict(step.landed_besides_awaited)
     for attempt in judged:
-        settled[attempt.branch.arm] += attempt.settled
-    return settled
+        landed[attempt.branch.arm] += attempt.tally.landed
+    return landed
 
 
-def _report_settled(
+def _report_judged(
     judged: Sequence[AttemptRepetitions],
     runs: Mapping[ExperimentBranch, AttemptRun],
     landed: Mapping[Arm, int],

@@ -380,7 +380,7 @@ def _unread(state: AttemptRunState, conclusion: str) -> AttemptRun:
 
 
 def _counts(history: ArmHistory) -> tuple[int, int]:
-    return history.landed_repetitions, history.settled_repetitions
+    return history.tally.landed, history.tally.pending
 
 
 def _outcomes(
@@ -418,7 +418,7 @@ def test_a_repetition_lands_only_when_its_own_job_succeeded():
         ),
     )
 
-    assert _counts(_history(attempt, run)) == (1, 1)
+    assert _counts(_history(attempt, run)) == (1, 0)
 
 
 def test_a_failed_repetition_does_not_land_though_the_gate_passed():
@@ -434,7 +434,7 @@ def test_a_repetition_not_yet_listed_in_a_run_in_flight_is_pending():
 
     history = _history(attempt, _in_flight(_job(attempt, 1, "success")))
 
-    assert _counts(history) == (2, 1)
+    assert _counts(history) == (1, 1)
     assert [standing for _, standing, _, _ in _outcomes(history)] == [
         RepetitionStanding.LANDED,
         RepetitionStanding.PENDING,
@@ -452,7 +452,7 @@ def test_a_repetition_in_flight_is_pending_until_done_but_not_once_cancelled():
 
     history = _history(attempt, run)
 
-    assert _counts(history) == (3, 1)
+    assert _counts(history) == (1, 2)
     assert _not_landed(history) == [
         (3, RepetitionStanding.CANCELLED, _name(attempt, 3), "cancelled")
     ]
@@ -469,10 +469,10 @@ def test_a_failure_in_flight_is_failed_rather_than_pending():
     ] == [RepetitionStanding.FAILED, RepetitionStanding.PENDING]
 
 
-def test_an_attempt_awaiting_its_runs_listing_counts_but_has_not_settled():
+def test_an_attempt_awaiting_its_runs_listing_is_pending():
     history = _history(_attempt(), None, PUSHED_AT + timedelta(minutes=1))
 
-    assert _counts(history) == (5, 0)
+    assert _counts(history) == (0, 5)
 
 
 def test_an_attempt_whose_run_was_never_listed_lands_nothing():
@@ -484,12 +484,12 @@ def test_an_attempt_whose_run_was_never_listed_lands_nothing():
     }
 
 
-def test_a_successful_run_lands_and_settles_every_repetition():
+def test_a_successful_run_lands_every_repetition():
     history = _history(
         _attempt(), _unread(AttemptRunState.GATE_PASSED, "success")
     )
 
-    assert _counts(history) == (5, 5)
+    assert _counts(history) == (5, 0)
 
 
 def test_a_history_cannot_judge_a_run_in_flight_whose_jobs_were_not_read():
@@ -570,12 +570,12 @@ def _two_os_attempt(*oses: str) -> PushedAttempt:
 @pytest.mark.parametrize(
     ("macos", "ubuntu", "counts"),
     [
-        (("completed", "success"), ("completed", "success"), (1, 1)),
-        (("completed", "success"), ("queued", None), (1, 0)),
+        (("completed", "success"), ("completed", "success"), (1, 0)),
+        (("completed", "success"), ("queued", None), (0, 1)),
     ],
     ids=["both succeeded", "one queued"],
 )
-def test_a_repetition_on_two_oses_settles_only_when_both_jobs_succeeded(
+def test_a_repetition_on_two_oses_lands_only_when_both_jobs_succeeded(
     macos, ubuntu, counts
 ):
     attempt = _two_os_attempt(MACOS, UBUNTU)
@@ -733,4 +733,4 @@ def test_an_attempt_counts_its_repetitions_still_pending():
 
     (judged,) = _history(attempt, run).attempts
 
-    assert judged.repetitions.pending == 2
+    assert judged.repetitions.tally.pending == 2

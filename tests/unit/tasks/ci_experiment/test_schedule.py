@@ -148,7 +148,7 @@ def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
 
 
 @pytest.mark.parametrize(
-    ("landed", "lacking", "arm"),
+    ("toward_the_target", "lacking", "arm"),
     [
         ({Arm.BASELINE: 0, Arm.CANDIDATE: 0}, set(Arm), Arm.BASELINE),
         ({Arm.BASELINE: 3, Arm.CANDIDATE: 2}, set(Arm), Arm.CANDIDATE),
@@ -156,8 +156,10 @@ def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
         ({Arm.BASELINE: 1, Arm.CANDIDATE: 4}, {Arm.CANDIDATE}, Arm.CANDIDATE),
     ],
 )
-def test_the_arm_with_fewer_landed_repetitions_goes_first(landed, lacking, arm):
-    assert alternating_arm(landed, lacking) is arm
+def test_the_arm_with_fewer_repetitions_landed_or_pending_goes_first(
+    toward_the_target, lacking, arm
+):
+    assert alternating_arm(toward_the_target, lacking) is arm
 
 
 class ScriptedTracker:

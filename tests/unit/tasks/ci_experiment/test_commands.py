@@ -244,7 +244,7 @@ def _refusals() -> dict[type, object]:
             push.PushedAlternating(
                 attempt=attempt,
                 awaited=(),
-                settled_besides_awaited={},
+                landed_besides_awaited={},
                 attempts_remain=True,
                 start_again=lambda failed: "start again",
                 pending_because="the limit",
@@ -516,7 +516,7 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         "failure NO_VERDICT",
         "ci-experiment/aa-check-cli/candidate/3 reps 8-9 no run yet",
         "baseline: 5 landed repetitions",
-        "candidate: 5 landed repetitions",
+        "candidate: 3 landed repetitions and 2 pending",
     ]
     assert world.request_count() == 5 + 3 + 2
 
@@ -898,7 +898,7 @@ def test_runs_names_a_repetition_skipped_or_missing_from_its_run(tmp_path):
     assert all("refuses" not in line for line in lines)
 
 
-def test_runs_counts_the_landed_repetitions_still_pending(tmp_path):
+def test_runs_counts_the_pending_repetitions_apart_from_the_landed(tmp_path):
     baseline = _branch("baseline")
 
     lines = _runs_of_attempts(
@@ -919,8 +919,8 @@ def test_runs_counts_the_landed_repetitions_still_pending(tmp_path):
         },
     )
 
-    assert "3 of 4" in lines[0]
-    assert "2 pending" in lines[0]
+    assert "; 1 of 4 repetitions landed and 2 pending; " in lines[0]
+    assert lines[-2] == "baseline: 1 landed repetitions and 2 pending"
     assert "rep 4 cancelled" in lines[0]
 
 
@@ -984,3 +984,27 @@ def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
                 ) in line
             else:
                 assert ";" not in line
+
+
+def test_nothing_to_push_counts_the_pending_repetitions_apart():
+    from tasks.ci_experiment.branches import Arm
+    from tasks.ci_experiment.commands import report_of
+    from tasks.ci_experiment.history import RepetitionTally
+    from tasks.ci_experiment.push import ExperimentRequest, NothingToPush
+
+    report = report_of(
+        NothingToPush(
+            ExperimentRequest(slug="aa-check-cli", repetitions=5),
+            {
+                Arm.BASELINE: RepetitionTally(landed=5, pending=0),
+                Arm.CANDIDATE: RepetitionTally(landed=3, pending=2),
+            },
+        )
+    )
+
+    assert report == (
+        "every arm named meets the target of 5 repetitions landed or "
+        "pending (baseline 5 landed, candidate 3 landed and 2 pending); to "
+        "add more, raise --repetitions: mise run ci-experiment:push -- "
+        "--slug aa-check-cli --repetitions 6"
+    )

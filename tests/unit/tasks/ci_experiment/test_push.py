@@ -1155,7 +1155,7 @@ def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
     assert any("alternating" in line for line in progress.lines)
     for name, _ in _pushed(world):
         assert any(name in line for line in progress.lines)
-    assert "baseline 5, candidate 5" in report
+    assert "baseline 5 landed, candidate 5 landed" in report
 
 
 def test_off_peak_a_macos_pair_that_fits_the_day_is_pushed_together(world):

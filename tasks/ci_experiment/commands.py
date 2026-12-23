@@ -21,7 +21,12 @@ from .cache_quota import (
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
 from .gh import run_gh
-from .history import ArmAttempt, ArmHistory, AttemptStanding
+from .history import (
+    ArmAttempt,
+    ArmHistory,
+    AttemptStanding,
+    RepetitionTally,
+)
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
 from .push import (
@@ -208,13 +213,13 @@ def report_of(outcome: PushOutcome) -> str:
                 f"pushed {_described(attempt)}\nits run counts as pending "
                 f"until it is listed; listing it stopped: {reason}"
             )
-        case NothingToPush(request=request, landed=landed):
-            counts = ", ".join(f"{arm} {landed[arm]}" for arm in Arm)
+        case NothingToPush(request=request, tallies=tallies):
+            counts = ", ".join(f"{arm} {tallies[arm].described}" for arm in Arm)
             raised = request.short_form_toward(request.repetitions + 1)
             return (
                 f"every arm named meets the target of {request.repetitions} "
-                f"landed repetitions ({counts}); to add more, raise "
-                f"--repetitions: {raised}"
+                f"repetitions landed or pending ({counts}); to add more, "
+                f"raise --repetitions: {raised}"
             )
         case WouldPush(
             attempts=attempts,
@@ -266,7 +271,8 @@ def _described(attempt: AttemptCommit) -> str:
         "slug": "The experiment's slug: lower-case words joined by hyphens.",
         "arm": "baseline or candidate; repeat for both (the default).",
         "repetitions": (
-            "Landed repetitions each arm named should reach (default 5)."
+            "Repetitions, landed or pending, each arm named should reach "
+            "(default 5)."
         ),
         "base": "The main commit both arms sit on (first push only).",
         "candidate": "The revision the candidate arm measures (first push).",
@@ -393,7 +399,7 @@ def runs_with(
     now: Callable[[], datetime],
 ) -> str:
     lines: list[str] = []
-    landed: list[str] = []
+    tallies: list[str] = []
     a_repetition_failed = False
     for arm in Arm:
         pushed = attempt_branches.history(slug, arm)
@@ -405,15 +411,19 @@ def runs_with(
         lines.extend(
             _attempt_line(attempt, run_tracker) for attempt in history.attempts
         )
-        landed.append(f"{arm}: {history.landed_repetitions} landed repetitions")
+        tallies.append(f"{arm}: {_arm_tally(history.tally)}")
         a_repetition_failed |= bool(history.failed_attempts)
     refusal = [PUSH_REFUSES_A_FAILED_SLUG] if a_repetition_failed else []
-    return "\n".join([*lines, *landed, *refusal])
+    return "\n".join([*lines, *tallies, *refusal])
 
 
 PUSH_REFUSES_A_FAILED_SLUG = (
     "ci-experiment:push refuses this slug: a repetition failed"
 )
+
+
+def _arm_tally(tally: RepetitionTally) -> str:
+    return f"{tally.landed} landed repetitions{tally.pending_clause}"
 
 
 def _attempt_line(attempt: ArmAttempt, run_tracker: RunTracking) -> str:
@@ -433,10 +443,10 @@ def _not_landed_detail(attempt: ArmAttempt) -> str:
         return ""
     if attempt.standing is AttemptStanding.NOT_LANDED:
         return f"; {not_landed}"
-    pending = f" ({judged.pending} pending)" if judged.pending else ""
+    tally = judged.tally
     return (
-        f"; {judged.landed} of {len(judged.outcomes)} repetitions landed"
-        f"{pending}; {not_landed}"
+        f"; {tally.landed} of {len(judged.outcomes)} repetitions landed"
+        f"{tally.pending_clause}; {not_landed}"
     )
 
 

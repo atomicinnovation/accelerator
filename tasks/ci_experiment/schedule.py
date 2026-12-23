@@ -81,9 +81,13 @@ def schedule_policy(
     return Schedule.PAIRED
 
 
-def alternating_arm(landed: Mapping[Arm, int], lacking: Collection[Arm]) -> Arm:
+def alternating_arm(
+    toward_the_target: Mapping[Arm, int], lacking: Collection[Arm]
+) -> Arm:
     order = tuple(Arm)
-    return min(lacking, key=lambda arm: (landed[arm], order.index(arm)))
+    return min(
+        lacking, key=lambda arm: (toward_the_target[arm], order.index(arm))
+    )
 
 
 @dataclasses.dataclass(frozen=True)

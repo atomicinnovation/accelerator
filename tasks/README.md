@@ -1748,13 +1748,16 @@ pass: a run concludes `success` only when every repetition job did.
     --repetitions 6
   ```
 
-  `--repetitions` is always a per-arm target of *landed* repetitions
-  (default 5). A repetition is landed when its attempt's run was not
-  rejected by its gate, cancelled as a whole or failed to start, and every
-  job of the repetition (one per OS) concluded `success`; or when it is
-  pending: its attempt was pushed under 5 minutes ago and has no run listed
-  yet, or its run is in flight and one of its jobs is queued, in progress
-  or not yet listed. A repetition whose jobs were cancelled, skipped or
+  `--repetitions` is always a per-arm target of repetitions *landed or
+  pending* (default 5). A repetition has landed when its attempt's run was
+  not rejected by its gate, cancelled as a whole or failed to start, and
+  every job of the repetition (one per OS) concluded `success`. It is
+  pending when its attempt was pushed under 5 minutes ago and has no run
+  listed yet, or its run is in flight and one of its jobs is queued, in
+  progress or not yet listed; a pending repetition counts toward the
+  target, so it is not pushed again unless it ends without landing. Every
+  command prints the two counts apart, under "landed" and "pending". A
+  repetition whose jobs were cancelled, skipped or
   missing from a completed run is owed again; a failed one refuses (see
   **Failed repetitions**). A push pushes only what each named arm lacks, so
   re-running any push of a slug resumes it after an interruption, a
@@ -1765,10 +1768,10 @@ pass: a run concludes `success` only when every repetition job did.
   against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
   status and, for a run its gate rejected, the rule or limit the gate
-  named, then each arm's landed repetitions. For an attempt whose run
-  passed its gate or is in flight and has a repetition that did not land,
-  the line adds how many landed (and how many of those are still pending)
-  and each that did not, with its reason (`cancelled`, `failed`, `skipped`,
+  named, then each arm's landed repetitions and how many are pending. For
+  an attempt whose run passed its gate or is in flight and has a
+  repetition that did not land, the line adds how many landed and how many
+  are pending, and each that did not land, with its reason (`cancelled`, `failed`, `skipped`,
   `missing`) and job. A rejected, cancelled or failed-to-start attempt
   lands none of its repetitions, as its run status says, and its line
   names only a repetition that failed. When a repetition failed, the
@@ -1830,7 +1833,8 @@ a job queued for over 3 minutes or a macOS job queued or running, and while
 **macOS alternation.** A job under test on macOS pushes both arms together
 only when the pair fits: off-peak, within the macOS concurrency limit and
 the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with fewer landed repetitions first
+single-repetition attempts, the arm with fewer repetitions landed or
+pending first
 (baseline on a tie), each pushed only after the previous attempt's run has
 finished. It polls each run every 30 seconds without holding the push lock,
 and gives up on a run not listed within 5 minutes of its push or not

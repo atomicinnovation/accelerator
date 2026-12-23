@@ -128,14 +128,6 @@ class RepetitionStanding(StrEnum):
     ATTEMPT_NOT_LANDED = "attempt not landed"
 
     @property
-    def counts(self) -> bool:
-        return self in {RepetitionStanding.LANDED, RepetitionStanding.PENDING}
-
-    @property
-    def settled(self) -> bool:
-        return self is RepetitionStanding.LANDED
-
-    @property
     def reasoned(self) -> bool:
         return self in {
             RepetitionStanding.CANCELLED,
@@ -143,6 +135,31 @@ class RepetitionStanding(StrEnum):
             RepetitionStanding.SKIPPED,
             RepetitionStanding.MISSING,
         }
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionTally:
+    landed: int = 0
+    pending: int = 0
+
+    @property
+    def toward_the_target(self) -> int:
+        return self.landed + self.pending
+
+    @property
+    def pending_clause(self) -> str:
+        return f" and {self.pending} pending" if self.pending else ""
+
+    @property
+    def described(self) -> str:
+        return f"{self.landed} landed{self.pending_clause}"
+
+    def __add__(self, other: Self) -> Self:
+        return dataclasses.replace(
+            self,
+            landed=self.landed + other.landed,
+            pending=self.pending + other.pending,
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -306,16 +323,11 @@ class AttemptRepetitions:
         )
 
     @property
-    def landed(self) -> int:
-        return sum(outcome.standing.counts for outcome in self.outcomes)
-
-    @property
-    def settled(self) -> int:
-        return sum(outcome.standing.settled for outcome in self.outcomes)
-
-    @property
-    def pending(self) -> int:
-        return len(self._standing(RepetitionStanding.PENDING))
+    def tally(self) -> RepetitionTally:
+        return RepetitionTally(
+            landed=len(self._standing(RepetitionStanding.LANDED)),
+            pending=len(self._standing(RepetitionStanding.PENDING)),
+        )
 
     @property
     def not_landed(self) -> tuple[RepetitionOutcome, ...]:
@@ -338,7 +350,9 @@ class AttemptRepetitions:
     @property
     def lost_to_cancellation(self) -> bool:
         return (
-            not self.run_in_flight and self.landed == 0 and bool(self.cancelled)
+            not self.run_in_flight
+            and self.tally.toward_the_target == 0
+            and bool(self.cancelled)
         )
 
     @property
@@ -470,12 +484,11 @@ class ArmHistory:
         )
 
     @property
-    def landed_repetitions(self) -> int:
-        return sum(attempt.repetitions.landed for attempt in self.attempts)
-
-    @property
-    def settled_repetitions(self) -> int:
-        return sum(attempt.repetitions.settled for attempt in self.attempts)
+    def tally(self) -> RepetitionTally:
+        return sum(
+            (attempt.repetitions.tally for attempt in self.attempts),
+            RepetitionTally(),
+        )
 
     @property
     def unsettled(self) -> tuple[ArmAttempt, ...]:
@@ -522,7 +535,7 @@ class ArmHistory:
         return RepetitionRange(first, first + lacking - 1)
 
     def lacking_toward(self, target: int) -> int:
-        return max(0, target - self.landed_repetitions)
+        return max(0, target - self.tally.toward_the_target)
 
     @property
     def next_repetition(self) -> RepetitionRange:
