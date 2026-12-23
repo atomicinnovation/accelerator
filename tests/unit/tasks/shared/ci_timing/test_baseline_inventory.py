@@ -46,7 +46,6 @@ from tasks.shared.ci_timing.baseline_inventory import (
     sha256_digest,
     step_attributions,
     workflow_step_checks,
-    write_inventory,
 )
 from tasks.shared.ci_timing.errors import (
     DuplicateReferenceError,
@@ -80,6 +79,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     run_record,
     task_record,
+    write_inventory,
 )
 
 EXAMPLE = (

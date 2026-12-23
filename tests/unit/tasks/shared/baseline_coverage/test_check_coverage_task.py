@@ -21,7 +21,6 @@ from tasks.shared.ci_timing.baseline_inventory import (
     INVENTORY_FILE_NAME,
     UnreadableBaselineInventoryError,
     read_inventory,
-    write_inventory,
 )
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import OperatingSystem
@@ -66,6 +65,7 @@ from tests.unit.tasks.shared.build_measurement.repositories import (
 from tests.unit.tasks.shared.ci_timing.doubles import (
     REPOSITORY,
     RecordedTransport,
+    write_inventory,
 )
 
 UBUNTU = OperatingSystem.UBUNTU

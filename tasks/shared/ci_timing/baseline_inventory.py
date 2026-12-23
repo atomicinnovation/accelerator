@@ -1002,12 +1002,6 @@ def write_inventory_texts(texts: InventoryTexts, inventory_path: Path) -> None:
         stray.unlink()
 
 
-def write_inventory(inventory: BaselineInventory, path: Path) -> InventoryTexts:
-    texts = inventory_texts(inventory, name=path.name)
-    write_inventory_texts(texts, path)
-    return texts
-
-
 def _is_a_later_format(error: ErrorDetails) -> bool:
     version = error["input"]
     return (
