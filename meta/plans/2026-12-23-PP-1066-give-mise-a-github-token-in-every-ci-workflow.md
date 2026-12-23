@@ -1291,19 +1291,43 @@ edited; only statuses and the anchors that followed moved code change.
 
 #### Automated Verification
 
-- [ ] `accelerator corpus frontmatter validate --file meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
+- [x] `accelerator corpus frontmatter validate --file meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
       exits 0
-- [ ] `rg -n "MISE_TOKEN_NOT_MAIN_ONLY|given-the-token-on-every-ref" meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
+- [x] `rg -n "MISE_TOKEN_NOT_MAIN_ONLY|given-the-token-on-every-ref" meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
       matches only lines under a "Superseded for mise-action by PP-1066"
       note or inside a log entry whose status points at PP-1066, and no
       "Enforced at" or "Pinned by" line
 
 #### Manual Verification
 
-- [ ] Reading D44, D45, D47 and Decision 14, every claim that a
+- [x] Reading D44, D45, D47 and Decision 14, every claim that a
       pull-request run's mise-action step carries no token is reached by a
       pointer to PP-1066, and `jj diff` on that file touches no log
       entry's decision, alternatives, why or cost.
+
+#### Implementation notes
+
+- The line numbers above had drifted; each passage was found by its text.
+- D45's status reads "mise-action half superseded by PP-1066 (…); active
+  for the cache guard"; its `MISE_TOKEN_NOT_MAIN_ONLY` anchor and the
+  `a-mise-action-given-the-token-on-every-ref` pin are gone, and its
+  cache-guard anchors and pins stay. D44 and D47 gained the pointer in
+  their status.
+- D33 is a log entry, so its why was left as written; its status instead
+  says a pull-request run carries no guard token, though since PP-1066
+  its mise-action step carries the job token.
+- Decision 14 gained the note with the threat model. The Desired End
+  State, the Phase 7 rule list and rule (i)'s neighbour, its fixtures, its
+  workflow change, its success-criteria results and deviations, the
+  manual check and Phase 8 step 2 each gained a short "Superseded for
+  mise-action by PP-1066" note beside the passage, not a rewrite.
+- The `rg` matches left are each in a passage carrying that note (the
+  rule list and rule (i)'s description carry it straight after the
+  match, the fixtures sentence inline); none is in a log entry, an
+  "Enforced at" or a "Pinned by" line. `jj diff` on the file changes, in
+  the log, only the four statuses and D45's two removed lines.
+- The bare `mise run` exited 0 on the finished phase with no flaky re-run
+  (`test:unit:tasks` 11185 passed, 1 skipped).
 
 ---
 
