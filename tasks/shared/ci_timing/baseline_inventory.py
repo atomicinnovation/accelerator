@@ -4,7 +4,7 @@ import string
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from pathlib import Path, PurePosixPath
 from typing import Annotated, ClassVar, Final, Literal, Self, override
@@ -12,6 +12,7 @@ from typing import Annotated, ClassVar, Final, Literal, Self, override
 from pydantic import (
     BaseModel,
     Field,
+    PrivateAttr,
     StringConstraints,
     ValidationError,
     model_validator,
@@ -640,6 +641,22 @@ def _repeated[T](items: Iterable[T]) -> list[T]:
     return [item for item, seen in Counter(items).items() if seen > 1]
 
 
+@dataclass(slots=True)
+class _DerivedReferences:
+    derived_from: tuple[object, object] | None = None
+    references: tuple[SourcedReference, ...] = field(default=())
+
+    def of(self, inventory: BaselineInventory) -> tuple[SourcedReference, ...]:
+        source = (inventory.tests, inventory.lanes)
+        if self.derived_from is None or any(
+            held is not current
+            for held, current in zip(self.derived_from, source, strict=True)
+        ):
+            self.references = _derived_references(inventory)
+            self.derived_from = source
+        return self.references
+
+
 class BaselineInventory(RecordModel):
     baseline_commit: CommitSha
     baseline_main_run: AttemptId
@@ -649,6 +666,10 @@ class BaselineInventory(RecordModel):
     lanes: tuple[BaselineLane, ...]
     pipelines: tuple[PipelineInventory, ...]
     checks: tuple[BaselineCheck, ...]
+
+    _derived: _DerivedReferences = PrivateAttr(
+        default_factory=_DerivedReferences
+    )
 
     @model_validator(mode="after")
     def holds_its_invariants(self) -> Self:
@@ -664,7 +685,7 @@ class BaselineInventory(RecordModel):
         return self
 
     def references(self) -> tuple[SourcedReference, ...]:
-        return _derived_references(self)
+        return self._derived.of(self)
 
     def tests_of(self, lane: LaneKey) -> tuple[BaselineTest, ...]:
         return tuple(
