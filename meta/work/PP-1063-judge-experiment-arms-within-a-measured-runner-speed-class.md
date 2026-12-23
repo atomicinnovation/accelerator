@@ -653,8 +653,8 @@ are the epic's; the third is how this item applies its post-merge rule:
     generator and comparison changes merge, E1's remaining repetitions
     are pushed from a workspace at E1's base, as the generator refuses a
     job under test without the probe, so every E1 repetition reads as
-    speed not reported, and E1 is judged by the rule it was planned
-    under; its ledger entry records which.
+    speed not reported, and E1 is judged from that workspace, by the
+    rule it was planned under; its ledger entry records which.
 - Calibration preconditions: the calibration experiment, the macOS live
   check and any top-up are pushed by `ci-experiment:push`, which needs:
   - the experiment gate to admit the runs: its budget gate, and, for
