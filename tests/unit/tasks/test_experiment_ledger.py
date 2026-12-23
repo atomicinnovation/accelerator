@@ -66,6 +66,7 @@ FIELDS_BY_KIND = {
         "Experiment slug",
         "Run IDs",
         "Repetitions",
+        "Pass criterion",
         "Status",
     ],
 }
