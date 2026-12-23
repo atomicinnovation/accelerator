@@ -7,7 +7,7 @@ title: "Build the CI experiment harness and ledger"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "in-progress"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -15,14 +15,14 @@ blocks: ["work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1039"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-20T17:26:19+00:00"
+last_updated: "2026-12-23T01:39:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1015: Build the CI experiment harness and ledger
 
 **Kind**: Story
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -236,48 +236,48 @@ Two hazards shape the harness:
 
 ## Acceptance Criteria
 
-- [ ] Given a baseline and a candidate attempt pushed from the same `main`
+- [x] Given a baseline and a candidate attempt pushed from the same `main`
       commit, when the harness is asked for one job on one OS with 5
       repetitions, then each push starts one run containing the gate job
       and 5 repetitions of that job, no other job, and no run of the main
       pipeline.
-      *Pending*: Live: Phase 9 steps 1–2; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
-- [ ] Given a candidate arm whose `main.yml` changes a step of the job
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, steps 1–2: runs 50869219661 and 50869223385 each had one gate job and 5 repetitions of `check-cli`, no other job and no `Main` run.
+- [x] Given a candidate arm whose `main.yml` changes a step of the job
       under test, when the experiment runs, then the candidate's
       repetitions run the changed step and the baseline's run the
       original.
-      *Pending*: Live: Phase 9 step 6; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
-- [ ] Given no real run queued or in progress, and both arms of an
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 6: candidate run 50871087817's repetition showed the marker step, baseline run 50871088433's did not.
+- [x] Given no real run queued or in progress, and both arms of an
       ubuntu experiment pushed together with 5 repetitions each and a
       `max-parallel` of 2 each, both admitted by their gates on the first
       attempt, then the jobs API shows the arms overlapping in
       time: neither arm's last repetition finishes before the other arm's
       first repetition starts.
-      *Pending*: Live: Phase 9 step 2; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
-- [ ] Given an arm whose runs give fewer than 5 runs in the judged
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 2: no real run was queued or in progress (every other run had completed by 15:28:45 and none was created while the arms ran); each arm's `ci-experiment.yml` sets `max-parallel: 2`; both gates admitted on attempt 1; baseline repetitions 18:27:44–18:32:26 and candidate 18:27:35–18:31:37 overlap.
+- [x] Given an arm whose runs give fewer than 5 runs in the judged
       stratum, when the arm is topped up, then a further attempt runs on
       the same arm tree with repetitions numbered on from the arm's last,
       including any its gate rejected, and the other arm is not re-run.
-      *Pending*: Live: Phase 9 step 5; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
-- [ ] Given a completed experiment, then every job under test is named
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 5: `candidate/2` (run 50872900408) ran rep 6 only and the baseline was not re-run.
+- [x] Given a completed experiment, then every job under test is named
       `<slug> / <arm> / <os> / rep <n>` and every gate job
       `<slug> / <arm> / gate / attempt <a>`, no two jobs in the experiment
       share a name, and every job's log, the gate's included, carries its
       runner's CPU count.
-      *Pending*: Live: Phase 9 step 3; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 3: the 12 attempt-1 jobs and the top-up's 2 (gate attempt 2 and rep 6) follow the formats with none of the 14 repeated, and every repetition's and gate's log, the top-up's included, reports its CPU count. The repetition format is shown for repetitions that ran: one skipped behind a failed gate keeps its unexpanded matrix name, `<slug> / <arm> / ${{ matrix.os }} / rep ${{ matrix.rep }}` (steps 7 and 8).
 - [x] For every job the harness can test, the restore keys in the
       experiment workflow it produces equal the keys `main.yml` computes
       for the same job and commit.
       *Evidence*: `tests/unit/tasks/ci_experiment/test_generator.py::test_rust_cache_restores_under_mains_key_and_never_saves`, `test_mise_restores_under_mains_key_and_never_saves`, `test_actions_cache_becomes_its_restore_action_at_the_same_commit`.
-- [ ] Given an experiment that does not opt in to saving, on a job for
+- [x] Given an experiment that does not opt in to saving, on a job for
       which `gh cache list` shows at least one `main` entry matching its
       restore keys before the run, when its runs complete, then no cache
       entry was saved by them, and each repetition's log shows a hit on a
       listed `main` entry.
-      *Pending*: Live: Phase 9 steps 1 and 4; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, steps 1 and 4: `check-cli`'s `main` entry was listed before the push, every repetition restored the listed rust-cache and mise-action `main` keys without saving, and no entry exists on any attempt's ref.
 - [ ] Given an experiment that opts in to saving, then every entry its
       runs saved has a key under the experiments' prefix.
-      *Pending*: Live: Phase 9 step 10; PP-1043's agent if the Actions budget has been raised, otherwise the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at that item's first saving experiment. With the repository's Actions caches at about 236 GB of the 250 GB limit, a saving push is refused until PP-1017, or another tidy-up, frees at least 20 GB, so this check cannot run before then.
+      *Pending*: Owned by the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at its first saving experiment (Phase 9 step 10, deferred in the ledger). D89 admits a saving push only while cache usage plus the 20 × 10^9-byte quota is within the 250 GB limit; on 2026-12-23 usage was 266,683,214,668 bytes, so about 36.7 × 10^9 bytes must be freed first.
 - [x] Given a faked listing of experiment cache entries totalling more
       than 20 GB, when the quota command runs, then the least recently
       used experiment entries are deleted until the total is within 20 GB,
@@ -324,13 +324,13 @@ Two hazards shape the harness:
       planned macOS job-hours equal the sum of the planned macOS jobs'
       timeouts.
       *Evidence*: `tasks/ci_experiment/push.py` `DEFAULT_REPETITIONS = 5`; `tests/unit/tasks/ci_experiment/test_generator.py::test_by_default_five_repetitions_run_from_the_first`, `test_a_job_keeps_mains_timeout`, `test_a_job_without_a_timeout_takes_the_designs`; `tests/unit/tasks/ci_experiment/test_run_plan.py::test_planned_macos_job_hours_sum_the_macos_jobs_timeouts`.
-- [ ] Given an attempt pushed directly, bypassing the push command, while
+- [x] Given an attempt pushed directly, bypassing the push command, while
       a pull-request run has a macOS job queued or running (one arm of the
       pause rule; simulated states cover the rest), then the run's jobs API shows the gate job
       failed and every job under test skipped. The same holds for an
       attempt pushed directly whose workflow grants `actions: write`, with
       the gate job naming that guard rule.
-      *Pending*: Live: Phase 9 step 8 (real macOS job) by PP-1043's agent the first time, after merge, that a pull-request run has a macOS job queued or running; and step 7 (`actions: write`), PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, step 8: run 50948930316's gate failed naming `REAL_MACOS_JOB` while pull-request run 50948251182 had macOS jobs queued or running, and its repetition was skipped; step 7: run 50873464441's gate failed naming the `actions: write` rule (`CAN_WRITE_OTHER_CACHES`) and its repetition was skipped.
 - [x] Given a violating experiment workflow or a breaching Actions state,
       when the push command runs, then it exits non-zero naming the same
       rule or limit and pushes nothing. Given a recorded count of the
@@ -362,13 +362,13 @@ Two hazards shape the harness:
       abandoned children, each naming the fields the Requirements list
       for its kind.
       *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`; `tests/unit/tasks/test_experiment_ledger.py`.
-- [ ] Given an A/A experiment, whose candidate is identical to its
+- [x] Given an A/A experiment, whose candidate is identical to its
       baseline, on one ubuntu job with at least 5 repetitions per arm, then
       it runs end to end, the jobs API shows no moment with more
       experiment jobs in progress than the budget allows, and its run IDs
       are recorded as the ledger's first iteration with its decision
       pending the CI timing tool's comparison.
-      *Pending*: Live: Phase 9 steps 1, 2 and 9; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`, iteration `aa3-check-cli`, steps 1, 2 and 9: runs 50869219661 and 50869223385 ran end to end with at most 4 repetitions in progress against a limit of 5, recorded as the ledger's first iteration (decision since given: rejected, within noise).
 - [x] `mise run` exits 0 with the guard in the test suite.
       *Evidence*: bare `mise run` exited 0 on 2026-12-20 after the PP-1045 reconciliation.
 
