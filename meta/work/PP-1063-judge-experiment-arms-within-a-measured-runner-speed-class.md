@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1062"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1034", "work-item:PP-1046", "work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1050", "work-item:PP-1052", "work-item:PP-1017"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-23T02:27:33+00:00"
+last_updated: "2026-12-23T03:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -401,7 +401,7 @@ are the epic's; the third is how this item applies its post-merge rule:
   classes, their calibration (cold repetitions included) and when to
   recalibrate, how `measure:compare-ci` reports classes, and how
   `ci-experiment:push` tops up a thin class; after a failed calibration,
-  the probe and its figures only.
+  the probe, its figures and the calibration task only.
 
 ## Acceptance Criteria
 
@@ -613,8 +613,10 @@ are the epic's; the third is how this item applies its post-merge rule:
   item's calibration may need PP-1017 to bring `main`'s Rust cache
   entries back (Calibration preconditions), so blocking it would
   deadlock the two. PP-1017's experiment is judged within the stratum by
-  the epic's pooled rule from before this item, and its ledger entry
-  says so, so that a verdict a runner draw may have decided can be
+  the epic's pooled rule from before this item, which
+  `measure:compare-ci` keeps for it behind an explicit flag that is
+  never the default and whose verdict says the comparison was pooled
+  across speed classes; its ledger entry says so, so that a verdict a runner draw may have decided can be
   re-checked. If the calibration fails, every item this one blocks is
   also blocked by its follow-up item (Requirement 3). PP-1062's own
   `blocks`
@@ -649,9 +651,10 @@ are the epic's; the third is how this item applies its post-merge rule:
     recorded too thin, as Requirement 6 says.
   - If PP-1043's E1 is still collecting repetitions when this item's
     generator and comparison changes merge, E1's remaining repetitions
-    carry the probe, its earlier ones read as speed not reported, and
-    E1 is judged by the rule it was planned under; its ledger entry
-    records which.
+    are pushed from a workspace at E1's base, as the generator refuses a
+    job under test without the probe, so every E1 repetition reads as
+    speed not reported, and E1 is judged by the rule it was planned
+    under; its ledger entry records which.
 - Calibration preconditions: the calibration experiment, the macOS live
   check and any top-up are pushed by `ci-experiment:push`, which needs:
   - the experiment gate to admit the runs: its budget gate, and, for

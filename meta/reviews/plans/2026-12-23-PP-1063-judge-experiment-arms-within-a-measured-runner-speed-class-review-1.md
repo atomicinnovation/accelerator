@@ -1,0 +1,472 @@
+---
+type: "plan-review"
+id: "2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class-review-1"
+title: "Plan Review: Judge Experiment Arms Within a Measured Runner Speed Class Implementation Plan"
+date: "2026-12-23T02:45:02+00:00"
+author: "Toby Clemson"
+producer: "review-plan"
+status: "complete"
+target: "plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class"
+reviewer: "Toby Clemson"
+verdict: "REVISE"
+lenses: ["architecture", "code-quality", "test-coverage", "correctness", "compatibility", "usability", "documentation", "safety"]
+review_number: 1
+review_pass: 1
+tags: ["build-system", "ci", "measurement", "experiments"]
+last_updated: "2026-12-23T02:45:02+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+## Plan Review: Judge Experiment Arms Within a Measured Runner Speed Class Implementation Plan
+
+**Verdict:** REVISE
+
+The plan is carefully phased, test-first and faithful to the settled
+decisions. Its worked figures check out, placement stays out of the
+stratum's admission so the baseline inventory is untouched, and the new
+`--pooled-stratum` mode is isolated and never silent. It needs revision
+before implementation, though: 31 major findings (no critical) cluster
+around module boundaries and naming in Phases 1, 4 and 6, undefined
+calibration and top-up states, the calibration not being tied to the
+probe it measured, existing lane and push behaviour whose tests and docs
+the plan does not carry over, and README targets that do not exist.
+
+### Cross-Cutting Themes
+
+- **Two-shape comparison document** (flagged by: architecture,
+  code-quality) — version 2 encodes pooled vs per-class as a bool, two
+  optionals and a validator; a tagged union removes the illegal states.
+- **Module boundaries and naming** (flagged by: architecture,
+  code-quality) — two `runner_speed` modules, a reader importing the
+  workload for its checksum, three near-synonymous calibration modules,
+  an import cycle between `speed_classes.py` and `comparison.py`, and no
+  home for `place`.
+- **Probe-free execution computed twice** (flagged by: architecture,
+  code-quality) — `reading.py` and `job_graph.py` each define it.
+- **Calibration not tied to its probe** (flagged by: compatibility,
+  safety) — no probe checksum in the entry, so a re-pinned workload is
+  placed silently against old spans.
+- **"Too cold" before 40 repetitions** (flagged by: usability,
+  correctness) — Phase 5 branches on a state the outcome model lacks.
+- **Calibration writes and A/A integrity** (flagged by: usability,
+  safety) — `calibrate-speed` overwrites the committed file by default
+  and never checks its runs are the named A/A experiment.
+- **Cap arithmetic and stopping** (flagged by: test-coverage,
+  correctness, safety, usability) — negative room, alternation by wanted
+  rather than actual push, two `ClassesTooThin` triggers, unplaceable
+  repetitions burning the cap, and an ambiguous final message.
+- **Push help and docs left stale** (flagged by: usability,
+  documentation) — `--repetitions` help, the macOS alternation paragraph
+  and "nothing to push" wording.
+- **Uncalibrated reported as needing recalibration** (flagged by:
+  usability, safety) — label mismatches and a missing file both read
+  misleadingly.
+
+### Tradeoff Analysis
+
+- **Safety vs the one-form probe step**: a step-level `timeout-minutes`
+  guards the release lock against a hung probe, at the cost of a second
+  key in the form the generator and invariant require. Recommended:
+  require exactly one form that includes the timeout, so "one form"
+  holds and the backstop is pinned.
+- **Usability vs strictness of A/A**: exempting A/A experiments from
+  per-class top-up keeps recalibration cheap, but adds a mode to push.
+  Recommended: make it automatic and printed, keyed on base equal to
+  candidate, which the harness already records.
+
+### Findings
+
+#### Critical
+
+None.
+
+#### Major
+
+- 🟡 **Architecture**: speed_classes.py and comparison.py would import each other
+  **Location**: Phase 6, Changes 1 and 2
+  `Stratum` and `LeftOutReason` live in `comparison.py`, which must also import the placement types.
+- 🟡 **Architecture + Code Quality**: Calibration concept split across three near-identically named modules with no home for `place`
+  **Location**: Phase 4 Changes 1-2; Phase 6 Change 1
+  `StratumCalibration.place` cannot be defined in `speed_classes.py` if the class lives in the file module.
+- 🟡 **Architecture**: First `ci_experiment` → `ci_timing` dependency through an unspecified transport bridge
+  **Location**: Phase 7, Change 2
+  The adapter's transport, its wiring (`_live_ports`, not `harness.py`) and gate-closure isolation are unstated.
+- 🟡 **Code Quality + Architecture**: Pooled vs per-class modelled as bool + optionals + validator
+  **Location**: Phase 6, Changes 1/2a
+  A discriminated union makes the illegal states unrepresentable.
+- 🟡 **Code Quality**: No decomposition stated for `_gather` and `compare_arms`
+  **Location**: Phase 6, Change 2
+  Three callers with different needs will invite flag arguments.
+- 🟡 **Code Quality**: Two `runner_speed` modules plus same-named functions
+  **Location**: Decision 8; Phases 1-2
+  Imports and stack traces become ambiguous.
+- 🟡 **Test Coverage**: Existing lane edge-case tests not carried over to the guard
+  **Location**: Phase 6, Tests
+  Nine lane tests at `test_comparison.py:586-926` have no stated fate.
+- 🟡 **Test Coverage**: "Absent from the candidate" under the new guard untested
+  **Location**: Phase 6, Tests; Decision 6
+- 🟡 **Test Coverage**: The probe test patches `UNIT_ROUNDS`, which spawned workers do not see
+  **Location**: Phase 1, Tests
+- 🟡 **Test Coverage**: No test that the contract pattern parses a multi-part line
+  **Location**: Phase 2, Tests
+- 🟡 **Test Coverage**: Placement rule 2, rule precedence and exact edges untested
+  **Location**: Phase 6, Tests; Decision 19
+- 🟡 **Test Coverage**: Alternation by shortfall, strata mapping and `ClassesTooThin` exit code untested
+  **Location**: Phase 7, Tests
+- 🟡 **Correctness**: Per-class gathering makes `_check_present` refuse a figure whose jobs are all left out for speed
+  **Location**: Phase 6, Change 2
+- 🟡 **Correctness**: Dropping the 5-run minimum exposes an empty candidate spread and a stale `lanes_ran`
+  **Location**: Decision 6; Phase 6
+- 🟡 **Correctness + Usability**: No state for fewer than 40 repetitions and fewer than 20 warm
+  **Location**: Phase 4 Change 1; Phase 5 Step 2
+- 🟡 **Correctness**: Repetitions that never ran count toward the 40
+  **Location**: Decision 15
+- 🟡 **Compatibility**: Experiments started before Phase 3 can no longer be topped up
+  **Location**: Phase 3; Migration Notes
+- 🟡 **Compatibility + Safety**: Calibration file not tied to the probe workload it measured
+  **Location**: Decision 18
+- 🟡 **Usability**: "Needs recalibrating" reported for labels the plan will not calibrate
+  **Location**: Decision 19
+- 🟡 **Usability**: When every job is left out, the report says "too few runs" with no cause
+  **Location**: Phase 6, Change 3
+- 🟡 **Usability**: After Phase 7, a recalibration A/A experiment gets per-class top-up
+  **Location**: Phase 7, Change 3
+- 🟡 **Documentation**: README anchors for the probe docs do not exist
+  **Location**: Phases 1 and 3, README
+- 🟡 **Documentation**: "Bump the documented schema_version to 2" targets the wrong document
+  **Location**: Phase 2, README
+- 🟡 **Documentation**: Calibration docs describe unbuilt behaviour; failure-path fate unclear
+  **Location**: Phase 4 README; Phase 5 Step 3
+- 🟡 **Documentation + Usability**: Push docs and help text Phase 7 makes wrong are left out
+  **Location**: Phase 7, README
+- 🟡 **Documentation**: Ledger template lacks too-cold attempts and the macOS check
+  **Location**: Phase 4, Change 4
+- 🟡 **Documentation**: Iteration template has no field for pooled comparisons or per-class counts
+  **Location**: Decision 27; Phase 6
+- 🟡 **Safety**: Probe step has no time bound in jobs holding the release lock
+  **Location**: Phase 3; Decision 5
+- 🟡 **Safety**: A missing calibration silently judges ubuntu as one class
+  **Location**: Phase 4 Change 2; Phase 6 Change 1
+- 🟡 **Safety**: An arm whose probe can never be placed burns the whole cap
+  **Location**: Phase 7, Change 1
+
+#### Minor
+
+- 🔵 **Architecture + Code Quality**: Reader depends on the workload module; "stdlib only" contradicts psutil — Decision 8
+- 🔵 **Architecture + Code Quality**: Probe-free execution computed in two places — Phase 2, Change 2
+- 🔵 **Architecture**: OS-label-to-stratum mapping duplicates `QUALIFYING_MACOS_CPUS` — Decision 24
+- 🔵 **Architecture**: Top-up and comparison can read different calibrations unnoticed — Phase 7
+- 🔵 **Code Quality**: Crowded calibration vocabulary — Phase 4
+- 🔵 **Code Quality**: `TOO_COLD` is an enum member that is not an outcome — Phase 4, Change 1
+- 🔵 **Code Quality + Compatibility**: Comparison-time reason added to the record's `NotReportedReason` without a version bump — Decision 13
+- 🔵 **Test Coverage**: Warm-up discard and repeat count not pinned — Phase 1
+- 🔵 **Test Coverage**: Skipped or untimestamped probe step untested — Phase 2
+- 🔵 **Test Coverage**: Excluding the probe's figure not pinned as excluding only the probe — Phase 2
+- 🔵 **Test Coverage**: Too-thin with a zero arm, unlisted empty classes, lookup and source untested — Phase 6
+- 🔵 **Test Coverage**: Only one of decision 20's three outcomes tested — Phase 6
+- 🔵 **Test Coverage**: Several calibration decisions untested — Phase 4
+- 🔵 **Test Coverage + Correctness**: Room under the cap can go negative; alternation by wanted push — Phase 7
+- 🔵 **Correctness**: Separation checked in release-guard order, not probe order — Phase 4
+- 🔵 **Correctness**: Two triggers for `ClassesTooThin` — Decision 22 vs Phase 7
+- 🔵 **Correctness**: Not every older-copy job reads `NO_RUNNER_SPEED_LINE` — Phase 2, Tests
+- 🔵 **Correctness**: Exact arithmetic not stated for grouping and placement — Decisions 11, 16, 19
+- 🔵 **Correctness**: Goldens depend on isolation from the committed calibration — Phase 6, Goldens
+- 🔵 **Compatibility**: Pinning exactly 18 jobs breaks in-flight items — Phase 3, Tests
+- 🔵 **Compatibility**: Files overlapping PP-1062's remaining phases not named — Decision 7
+- 🔵 **Usability**: Push help misstates `--repetitions` and blocking — Phase 7
+- 🔵 **Usability**: Hitting the cap exits 0 without saying how to proceed — Decision 22
+- 🔵 **Usability**: `calibrate-speed` needs run IDs by hand with no check — Phase 4
+- 🔵 **Usability**: No way to preview a calibration without writing — Phase 4
+- 🔵 **Usability**: Pooled verdict line differs in case from `Verdict:` — Phase 6
+- 🔵 **Documentation**: Measure namespace lists not updated — Phase 4
+- 🔵 **Documentation**: No phrase-pinning doc test for new README sections — Phases 1, 2, 4
+- 🔵 **Documentation**: README section named as it does not exist — Phase 6
+- 🔵 **Safety**: Not-landed repetitions unbounded within one push — Phase 7
+- 🔵 **Safety**: `calibrate-speed` does not check the runs are A/A — Phase 4
+- 🔵 **Safety**: Calibration entry lacks the probe checksum — Decision 18 (merged with compatibility major)
+
+#### Suggestions
+
+- 🔵 **Architecture**: Tagged union for the document (merged above)
+- 🔵 **Code Quality**: Name the top-up cap multiple
+- 🔵 **Code Quality**: Keep `ClassVerdict`/`Verdict` mapping in one function
+- 🔵 **Test Coverage**: Test the committed calibration's invariants
+- 🔵 **Correctness**: State that shell-form jobs are always speed not reported
+- 🔵 **Usability**: Self-explaining single-class names
+- 🔵 **Usability**: Show figure and nearest spans for unclassified jobs
+- 🔵 **Safety**: Bound record-read API cost across push steps
+
+### Strengths
+
+- ✅ Speed placement lives only in `compare_arms`, so `set_figures`, the
+  baseline inventory and its format digests are untouched.
+- ✅ The probe reuses the CPU-count contract seam, with the generator
+  constant mirrored and pinned by a test.
+- ✅ The calibration is a functional core behind a thin task.
+- ✅ `--pooled-stratum` is a separate function built by an unchanged move
+  under a copied safety-net suite, never the default and never silent.
+- ✅ Phases 1-3 are ordered so each merges safely alone; Phase 5 gates
+  Phases 6 and 7 with a documented failure path.
+- ✅ Every worked figure in the tests is arithmetically consistent with
+  the rules, including the exact-10% boundary.
+- ✅ The probe fails safe for CI, tested at task, reader and
+  qualification levels.
+- ✅ The Golden and Version Bump Summary lists every format, rule and
+  fixture.
+- ✅ The verdict reorder puts failed tasks and lane regressions before
+  "too few runs".
+
+### Recommended Changes
+
+1. **Restructure modules and names** (addresses: import cycle, calibration
+   modules, two `runner_speed` modules, reader dependency, probe-free
+   execution twice, OS mapping, `NotReportedReason` member): extract
+   `stratum.py`; name roles `runner_speed_probe.py`,
+   `runner_speed_line.py`, `speed_calibration.py`, `calibration_file.py`,
+   `speed_classes.py`; pin the checksum and `ProbePart` in
+   `ci_log_contract.py`; one `probe_step_seconds`; a speed-placement
+   reason enum.
+2. **Model the document as a tagged union and decompose the comparison**
+   (addresses: bool+optionals, `_gather` decomposition, `_check_present`,
+   lane guard, verdict enums).
+3. **Define every calibration state and tie it to the probe** (addresses:
+   <40 state, non-runs, `TOO_COLD`, probe order, exact arithmetic,
+   checksum in the entry, `--write`, A/A check, run IDs).
+4. **Make uncalibrated and left-out reports actionable** (addresses:
+   recalibration for labels, missing calibration, all left out, figure
+   shown, names, verdict case).
+5. **Fix the top-up's arithmetic and stopping** (addresses: negative room,
+   alternation, `ClassesTooThin` trigger and message, unplaceable
+   repetitions, not-landed ceiling, A/A top-up, cap constant, API cost,
+   calibration digest).
+6. **Bound the probe and keep in-flight work working** (addresses:
+   timeout, pre-probe slugs, 18-job pin, PP-1062 overlap).
+7. **Fill the test gaps listed** (addresses: every test-coverage finding).
+8. **Correct the documentation targets and templates** (addresses: every
+   documentation finding and the push help).
+
+## Per-Lens Results
+
+### Architecture
+
+**Summary**: Structurally sound; risks in module boundaries: an import
+cycle, a split calibration concept, a reader coupled to the workload, and
+an unspecified `ci_experiment` → `ci_timing` bridge.
+
+**Strengths**: placement outside `Stratum.reason_to_leave_out`; the
+contract seam reused; a functional calibration core; `compare_arms_pooled`
+as a separate seam; phase ordering; the `repetition_speeds` port.
+
+**Findings**:
+- 🟡 major / high — Phase 6 Changes 1-2 — *speed_classes.py and
+  comparison.py would import each other.* Extract `Stratum` into
+  `stratum.py`, and give placement its own reason enum mapped by the
+  comparison.
+- 🟡 major / high — Phase 4 Changes 1-2; Phase 6 Change 1 — *Calibration
+  concept split across three modules with no home for `place`.* Name the
+  roles and state which module owns the placing type.
+- 🟡 major / medium — Phase 7 Change 2 — *First `ci_experiment` →
+  `ci_timing` dependency through an unspecified bridge.* Wire in
+  `commands.py::_live_ports` with `GhApiTransport(run=...)` counting
+  against `ApiRequestRecord`; pin the modules outside the gate closure.
+- 🔵 minor / high — Decision 8 — *Reader depends on the workload module
+  for the checksum; "stdlib only" contradicts psutil.* Pin the checksum in
+  `ci_log_contract.py`.
+- 🔵 minor / medium — Phase 2 Change 2 — *Probe-free execution computed in
+  two places.* One domain function.
+- 🔵 minor / medium — Decision 24 — *OS mapping duplicates
+  `QUALIFYING_MACOS_CPUS`.* Share one mapping beside `Stratum`.
+- 🔵 minor / medium — Phase 7 — *Top-up and comparison can read different
+  calibrations.* Print the sha256 in push output and the ledger.
+- 🔵 suggestion / medium — Phase 6 — *Tagged union for the document.*
+
+### Code Quality
+
+**Summary**: Well decomposed and test-first; Phase 6's document shape,
+comparison growth and crowded naming work against the DDD bar.
+
+**Strengths**: the unchanged-move refactor; polymorphic placement; the
+injected port; named generator predicates; injected `timed_repeat`;
+consistent vocabulary.
+
+**Findings**:
+- 🟡 major / high — Phase 6 — *Pooled vs per-class as bool + optionals +
+  validator.* Use a discriminated union.
+- 🟡 major / high — Phase 6 Change 2 — *No decomposition for `_gather` and
+  `compare_arms`.* Split gathering into composable parts;
+  `_judge_class`, `_overall_verdict`.
+- 🟡 major / high — Decision 8; Phases 1-2 — *Two `runner_speed` modules
+  and same-named functions.* Role-specific names.
+- 🔵 minor / medium — Phases 4, 6 — *Crowded calibration vocabulary.*
+- 🔵 minor / high — Phase 4 — *`TOO_COLD` is not an outcome.* Separate
+  result type.
+- 🔵 minor / medium — Decisions 13, 19 — *`CLASSIFYING_PART_NOT_PROBED` in
+  the record's enum.* Keep it in the comparison's vocabulary.
+- 🔵 minor / medium — Phase 2 — *Probe subtraction specified twice.*
+- 🔵 minor / medium — Decision 8 — *"Stdlib only" uses psutil; split
+  definition from measurement.*
+- 🔵 suggestion / medium — Phase 7 — *Cap multiple is a bare literal.*
+- 🔵 suggestion / low — Decision 21 — *Two near-identical verdict enums.*
+
+### Test Coverage
+
+**Summary**: Tests track the acceptance criteria closely; gaps where the
+lane logic is rewritten, where the probe test cannot reach workers, and
+where several decisions have no failing test if reverted.
+
+**Strengths**: named failing tests per phase; boundary-aware fixtures; the
+pooled safety net; the pooled figure asserted; deliberate pre-probe golden;
+mutation tables; probe safety at three levels.
+
+**Findings**:
+- 🟡 major / high — Phase 6 — *Existing lane edge-case tests not carried
+  over.* List each test's fate; invert the 5-run test.
+- 🟡 major / high — Phase 6; Decision 6 — *"Absent from the candidate"
+  untested.*
+- 🟡 major / medium — Phase 1 — *Patching `UNIT_ROUNDS` does not reach
+  spawned workers.* Pass rounds as arguments; injectable executor.
+- 🟡 major / high — Phase 2 — *No multi-part line test.* Three-part, unknown
+  part, two lines, round trip.
+- 🔵 minor / high — Phase 1 — *Warm-up discard not pinned.*
+- 🔵 minor / high — Phase 2 — *Skipped or untimestamped probe step.*
+- 🔵 minor / medium — Phase 2 — *`host:cpu-counts` figure kept not pinned.*
+- 🟡 major / high — Phase 6 — *Placement rule 2, precedence and exact edges
+  untested.*
+- 🔵 minor / medium — Phase 6 — *Zero-arm thin class, empty classes,
+  lookup and source untested.*
+- 🔵 minor / medium — Phase 6 — *Two of decision 20's outcomes untested.*
+- 🔵 minor / medium — Phase 4 — *Ordering, unusable-at-40, three-class
+  names, one-group part, <40 state untested.*
+- 🟡 major / high — Phase 7 — *Alternation, strata mapping and
+  `ClassesTooThin` exit code untested; fate of `test_push.py:1262`.*
+- 🔵 minor / medium — Phase 7 — *An arm past its cap.*
+- 🔵 suggestion / medium — Phase 5 — *Committed calibration invariants.*
+
+### Correctness
+
+**Summary**: Worked examples and orderings hang together; risks where
+reused comparison machinery's invariants change and where calibration and
+top-up states and boundaries are undefined.
+
+**Strengths**: consistent worked figures; non-meeting spans; guard on
+admission only; failed task before too few runs; `median_low`; probe
+safety.
+
+**Findings**:
+- 🟡 major / high — Phase 6 — *`_check_present` refuses a figure whose jobs
+  are all left out for speed.* Derive presence from admitted jobs.
+- 🟡 major / high — Decision 6 — *Empty candidate spread and stale
+  `lanes_ran`.* Own `lanes_ran`; define the zero-count branch.
+- 🟡 major / medium — Phase 4; Phase 5 — *No state for <40 and <20 warm.*
+- 🟡 major / medium — Decision 15 — *Non-runs count toward the 40.*
+- 🔵 minor / medium — Phase 4 — *Separation in release-guard order only.*
+- 🔵 minor / medium — Phase 7 — *Negative room; alternation by wanted push.*
+- 🔵 minor / medium — Decision 22 vs Phase 7 — *Two `ClassesTooThin`
+  triggers.*
+- 🔵 minor / medium — Phase 2 — *Older copies' non-run jobs keep their
+  reason.*
+- 🔵 minor / medium — Decisions 11, 16, 19 — *Exact arithmetic unstated.*
+- 🔵 minor / medium — Phase 6 — *Goldens depend on the committed
+  calibration.*
+- 🔵 suggestion / medium — Decision 1 — *Shell-form jobs always speed not
+  reported.*
+
+### Compatibility
+
+**Summary**: Version bumps and goldens are careful; gaps in in-flight
+experiments, the calibration's tie to its probe, and pins that break
+sibling work.
+
+**Strengths**: the bump table; the inventory protected; pooled verdicts
+reproducible; safe phase order; PP-1062's outcomes read only after merge.
+
+**Findings**:
+- 🟡 major / high — Phase 3 — *Pre-Phase-3 slugs can no longer be topped
+  up.* Refusal advice for slugs with history, a test, and the work item's
+  E1 note corrected.
+- 🟡 major / medium — Decision 18 — *Calibration not tied to the probe.*
+  `probe_checksum` per entry; a `format_version` rule.
+- 🔵 minor / medium — Decision 13 / Phase 6 — *Enum member without a
+  version bump.*
+- 🔵 minor / medium — Phase 3 — *Exactly 18 jobs pinned.* Pin the
+  relationship.
+- 🔵 minor / medium — Decision 7 — *PP-1062 overlap unnamed.*
+
+### Usability
+
+**Summary**: Surfaces follow conventions and the pooled flag is never
+silent; several reports leave the operator without a next step, and Phase
+7 changes push's meaning without updating its help.
+
+**Strengths**: shared argument vocabulary; readable `not measured`; the
+loud pooled flag; too-thin needs; a dependency-free local probe.
+
+**Findings**:
+- 🟡 major / high — Decision 15; Phase 5 — *"Too cold" undefined before
+  40.*
+- 🟡 major / high — Decision 19 — *"Needs recalibrating" for labels never
+  calibrated.*
+- 🟡 major / medium — Phase 6 — *All left out says "too few runs" with no
+  cause.*
+- 🟡 major / medium — Phase 7 — *A/A recalibration gets per-class top-up.*
+- 🔵 minor / high — Phase 7 — *Push help and docstring stale.*
+- 🔵 minor / medium — Decision 22 — *Cap reached exits 0 without next
+  step.*
+- 🔵 minor / medium — Phase 4 — *Run IDs by hand, unchecked.*
+- 🔵 minor / medium — Phase 4 — *No preview without writing.*
+- 🔵 minor / high — Phase 6 — *Pooled verdict line case; goldens described
+  as only added lines.*
+- 🔵 suggestion / medium — Decision 17 — *`only` and `every runner`.*
+- 🔵 suggestion / low — Phase 6 — *Show figure and nearest spans.*
+
+### Documentation
+
+**Summary**: Every phase has a README step; several point at sections or
+facts that do not exist, and text the plan's decisions make wrong is left
+off the change lists.
+
+**Strengths**: README steps per phase; decision 27 carried into help,
+report and README; the record's version rule written down; the doc test
+updated; no comments.
+
+**Findings**:
+- 🟡 major / high — Phases 1, 3 — *README anchors do not exist.*
+- 🟡 major / high — Phase 2 — *Documented `schema_version` is the
+  comparison's.*
+- 🟡 major / high — Phase 4; Phase 5 — *Unbuilt behaviour documented;
+  failure-path fate unclear.*
+- 🟡 major / high — Phase 7 — *Push docs and help left out.*
+- 🟡 major / medium — Phase 4; Phase 5 — *Ledger template lacks too-cold
+  and macOS check.*
+- 🟡 major / medium — Decision 27; Phase 6 — *Iteration template lacks
+  pooled and per-class fields.*
+- 🔵 minor / high — Phase 4 — *Namespace task lists.*
+- 🔵 minor / medium — Phases 1, 2, 4 — *No phrase-pinning doc tests.*
+- 🔵 minor / high — Phase 6 — *Section named as it does not exist; keep
+  the `--qualifying-only` caveat.*
+
+### Safety
+
+**Summary**: Conservative failure handling throughout; remaining risks are
+an unbounded probe in release jobs, a missing calibration failing open,
+the cap burnt by unplaceable repetitions, and unchecked calibration
+writes.
+
+**Strengths**: probe fails safe; placement fails closed; guards before
+too few runs; pooled only behind a loud flag; no write on fails or too
+cold; bounded calibration and top-up.
+
+**Findings**:
+- 🟡 major / medium — Phase 3; Decision 5 — *No time bound for the probe.*
+  Internal deadline plus a step timeout in the one required form.
+- 🟡 major / high — Phases 4, 6 — *A missing calibration judges ubuntu as
+  one class silently.*
+- 🟡 major / medium — Phase 7 — *Unplaceable repetitions burn the cap.*
+- 🔵 minor / medium — Phase 7 — *Not-landed repetitions unbounded.*
+- 🔵 minor / medium — Phase 4 — *No A/A check before writing.*
+- 🔵 minor / medium — Decision 18 — *No probe checksum in the entry.*
+- 🔵 suggestion / low — Phase 7 — *Bound API cost across steps.*
+
+---
+*Review generated by /accelerator:review-plan*
