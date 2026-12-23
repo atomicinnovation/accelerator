@@ -14,7 +14,7 @@ pr_number: 329
 tags: ["build-system", "ci", "measurement"]
 revision: "48fb158884afd0682f1321f35d55cbae10b3f0b1"
 repository: "accelerator"
-last_updated: "2026-12-23T00:10:34+00:00"
+last_updated: "2026-12-23T01:25:53+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -78,10 +78,12 @@ byte-identical across the two formats.
   (`test%3Aunit%3Atasks.json`).
 - **jj:** the largest test file (2.2 MiB) is over jj's default 2 MiB
   snapshot limit, so snapshotting it anew needs
-  `--config snapshot.max-new-file-size=32MiB`.
-- `.gitattributes` marks the inventory, its test files and the matching
-  fixtures `-text`, since every read checks each test file's bytes
-  against the digest the inventory records.
+  `--config snapshot.max-new-file-size=32MiB`; `tasks/README.md` now says
+  so.
+- `.gitattributes` marks `-text` every file the code compares byte for
+  byte or against a recorded digest: the inventory, its index, its test
+  files, the fixture copies, the expected fixtures and the format 1
+  references listing.
 
 ## Code changes
 
@@ -99,8 +101,48 @@ byte-identical across the two formats.
 - **Index format 2** (`index_document.py`) and **inventory format 2**
   (`ci_timing/baseline_inventory.py`), with PP-1049's
   `baseline_coverage/inventories.py` reading the new format.
-- `tasks/measure.py` and `tasks/README.md` updated for the new options
-  and checks.
+- `tasks/measure.py` and `tasks/README.md` describe the new checks and
+  the format-2 layout; `measure:baseline-inventory` keeps its four
+  options (`--copies`, `--choices`, `--output`, `--check`).
+
+## Response to review 1
+
+`meta/reviews/prs/329-review-1.md` found nothing blocking. Each inline
+finding is addressed test-first:
+
+- **Remedy kinds:** a `ci_timing` refusal raised while recording the
+  inventory itself (the model's validators, the file-name codec) becomes
+  `UnrecordableBaselineInventoryError`, remedy `stop`, so every refusal
+  now ends with its remedy kind.
+- **Check order:** the pull-request and listing helpers raise the same
+  domain refusal as the earlier check, so each check stands alone.
+- **Listing repository:** a listing slice of a repository other than the
+  recorded one is refused (remedy `evidence`).
+- **Derived references:** the references are cached against the `tests`
+  and `lanes` they came from, so a `model_copy` with other tests or lanes
+  derives its own; the pyrefly suppression is gone.
+- **Committed-baseline guards** fail rather than skip if the inventory or
+  choices go missing.
+- **Reader refusals:** the leaf-order and "cannot name one" refusals are
+  tested; the file-name decoder, which nothing in production called, is
+  dropped. An unreadable inventory file names its path once.
+- **Docs:** `tasks/README.md` documents the jj snapshot limit, the
+  operator script, the sealed and reopened roots, where the sealed root is
+  kept and when its GitHub originals expire; the `--check` help names the
+  stray-test-file refusal.
+- **Messages:** the unreadable-choices remedy sits on its own line without
+  a stray `; `.
+- **Index preamble:** the index now names its generating task, its
+  `--check` mode and where the per-leaf test files live. Index format 2
+  has not merged, so its digest is re-pinned in place (plan D77) and the
+  committed index regenerated offline from the sealed root.
+- `write_inventory`, which only tests called, moves into the test
+  doubles.
+
+The structural findings (the `RunsCheck` data clump, duplicated
+merged-marker and ancestry queries, the live ancestry port in
+`CopiedRuns`, the derived `file` field, splitting `saved_evidence.py`,
+naming and shape points, the choices field table) are added to PP-1057.
 
 ## Context
 
