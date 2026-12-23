@@ -570,6 +570,27 @@ class TestOutcomes:
         with pytest.raises(MixedRunnerLabelsError, match=r"ubuntu-24\.04"):
             _calibrate(jobs)
 
+    @pytest.mark.parametrize(
+        ("labels", "named"),
+        [
+            (("self-hosted", "linux"), "self-hosted linux"),
+            ((), "no label"),
+        ],
+    )
+    def test_one_label_set_without_exactly_one_label_is_refused(
+        self, labels, named
+    ):
+        jobs = [repetition_job(number, labels=labels) for number in (1, 2)]
+
+        with pytest.raises(
+            MixedRunnerLabelsError,
+            match=(
+                rf"^the usable repetitions ran on the runner labels {named}; "
+                r"a calibration is of one runner label$"
+            ),
+        ):
+            _calibrate(jobs)
+
 
 def _three_parts(
     number: int,
