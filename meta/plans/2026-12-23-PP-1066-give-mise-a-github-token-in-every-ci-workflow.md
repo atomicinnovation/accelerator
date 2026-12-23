@@ -5,7 +5,7 @@ title: "Give Mise a GitHub Token in Every CI Workflow Implementation Plan"
 date: "2026-12-23T14:10:44+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1066"
 parent: "work-item:PP-1066"
 derived_from: ["codebase-research:2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow"]
@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "a5c104884bbf560d9d056179250559b52f5b5fcf"
 repository: "accelerator"
-last_updated: "2026-12-23T14:47:01+00:00"
+last_updated: "2026-12-23T23:17:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1345,8 +1345,8 @@ None to code. Scratch scripts go in the session scratchpad.
 
 #### Automated Verification
 
-- [ ] `mise run` exits 0 on the final change.
-- [ ] **Permissions unchanged** and **job work unchanged**: a scratch
+- [x] `mise run` exits 0 on the final change.
+- [x] **Permissions unchanged** and **job work unchanged**: a scratch
       script loads every `.github/workflows/*.yml` from
       `jj file show -r main@origin <path>` and from the working copy,
       removes from both the mise-action `github_token` inputs, every
@@ -1374,17 +1374,17 @@ run=$(gh run list --branch "$branch" --workflow Main --limit 1 \
 gh run view "$run" --log > "$SCRATCH/pr-run.log"
 ```
 
-- [ ] **PR-run authentication**: every "Install dependencies" step's
+- [x] **PR-run authentication**: every "Install dependencies" step's
       `with:` listing shows `github_token: ***`;
       `rg -c "No MISE_GITHUB_TOKEN provided|making unauthenticated requests" "$SCRATCH/pr-run.log"`
       finds nothing; `rg "403" "$SCRATCH/pr-run.log"` finds no
       `api.github.com` failure.
-- [ ] **PR-run `env:` listing**: in every job, every step from "Withdraw
+- [x] **PR-run `env:` listing**: in every job, every step from "Withdraw
       mise's copy of the job token" onwards lists `MISE_GITHUB_TOKEN`
       blank or not at all — e.g. `rg -n "MISE_GITHUB_TOKEN:" "$SCRATCH/pr-run.log"`
       shows only `MISE_GITHUB_TOKEN: ` with nothing after it outside the
       mise-action steps.
-- [ ] **An empty copy behaves as none**: later steps now run mise with
+- [x] **An empty copy behaves as none**: later steps now run mise with
       `MISE_GITHUB_TOKEN` set empty rather than unset;
       `rg -n "401|Bad credentials" "$SCRATCH/pr-run.log"` finds nothing in
       any step after a withdrawal.
@@ -1397,8 +1397,33 @@ gh run view "$run" --log > "$SCRATCH/pr-run.log"
       shows `github_token: ***` for its mise-action step, no
       unauthenticated-request warning, no 403, and the withdrawal step
       skipped.
-- [ ] The fork-PR path stays accepted on its assumption (work item);
+- [x] The fork-PR path stays accepted on its assumption (work item);
       no step is added to test it.
+
+#### Implementation notes
+
+- `main@origin` had not moved since Phase 1 (`jj git fetch`: nothing
+  changed), so no rebase was needed. The bare `mise run` exited 0 on the
+  final change with no flaky re-run (`test:unit:tasks` 11185 passed, 1
+  skipped).
+- The stripped comparison found `main.yml` and `runtime-pin-guard.yml`
+  equal to `main@origin`'s. The same held for 17 rendered experiment
+  workflows, one per measured job and OS (`--slug probe --arm baseline
+  --attempt 1`), rendered here and in the throwaway `pp-1066-base`
+  workspace, which was then forgotten and deleted; unstripped, the
+  renders differ. `jj diff --from main@origin --to @ mise.toml` printed
+  nothing.
+- PR #333's run 51457043287 succeeded. Its log shows `github_token: ***`
+  in all 15 mise-action steps that ran (the two measurement-harness jobs
+  were skipped), no "No MISE_GITHUB_TOKEN provided" or "making
+  unauthenticated requests" line, and no mention of `api.github.com`; the
+  only `403`, `401` lines are test names and counters. All 15 withdrawal
+  steps ran, and every `MISE_GITHUB_TOKEN:` env listing in the run is
+  blank: the only non-blank mention is the action's own
+  `Setting MISE_GITHUB_TOKEN=***`.
+- The two post-merge checks stay open: the first `Main` push run on
+  `main`, and the next scheduled runtime-pin guard run, which is never
+  dispatched.
 
 ---
 
