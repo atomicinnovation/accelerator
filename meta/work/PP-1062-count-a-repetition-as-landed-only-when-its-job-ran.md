@@ -11,10 +11,10 @@ status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1043"]
+blocks: ["work-item:PP-1043", "work-item:PP-1063"]
 relates_to: ["work-item:PP-1015", "work-item:PP-1052"]
 tags: ["build-system", "ci", "experiments"]
-last_updated: "2026-12-23T01:48:52+00:00"
+last_updated: "2026-12-23T10:56:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -382,7 +382,8 @@ polling.
   PP-1052's fix is in place.
 - Blocks: PP-1043 (E1's macOS half cannot reach 5 landed repetitions per
   arm while the harness over-counts). When this item is promoted and gets
-  its ID, add it to PP-1043's `blocked_by`.
+  its ID, add it to PP-1043's `blocked_by`. Also PP-1063, whose
+  per-class count reads this item's per-repetition outcomes.
 - Related: PP-1015 (built the harness), PP-1052 (the other landed-count
   bug, whose fix must be kept).
 - Affects every experiment run on the harness (the experiment children
