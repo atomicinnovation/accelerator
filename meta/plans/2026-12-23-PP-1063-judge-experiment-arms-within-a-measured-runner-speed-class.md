@@ -764,7 +764,10 @@ nowhere today; this paragraph names it as the step the probe follows.
 
 - [x] New tests pass: `mise run test:unit:tasks --filter runner_speed`
 - [x] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
+- [x] Full suite passes: `mise run`
+      (passes since the stack merged `main` after PRs #329, #330 and #331:
+      PP-1062's work item is now on the branch, and the bare `mise run`
+      exits 0)
 
 #### Manual Verification:
 
@@ -934,11 +937,10 @@ still passes.
       `--offline --copies <root>`; their logs expire from mid-February to
       mid-March 2027)
 - [x] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
-      (`mise run --continue-on-error` fails only on
-      `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
-      because the work item is `blocked_by` PP-1062, whose work item is not
-      yet on this branch; `test:unit:cli` without that test passes)
+- [x] Full suite passes: `mise run`
+      (passes since the stack merged `main` after PRs #329, #330 and #331:
+      PP-1062's work item is now on the branch, and the bare `mise run`
+      exits 0)
 
 #### Manual Verification:
 
@@ -959,7 +961,9 @@ still passes.
       copies at `~/.local/share/accelerator/pp-1014-baseline/copies`, offline,
       with HTTP proxies pointed at a closed port and a dummy token: it
       exited 0, checked every inventory file, and printed `API requests: 0`
-      at record version 2. The inventory does not move.)
+      at record version 2. The inventory does not move. Since the stack
+      merged `main`, the check also passes on the branch itself, offline
+      against the same sealed copies.)
 
 ---
 
@@ -1077,7 +1081,10 @@ build-docs), add the one form of decision 29:
 - [x] Generator and invariant tests pass: `mise run test:unit:tasks --filter "generator or runner_speed_probe or cpu_count_report"`
 - [x] Harness command tests pass: `mise run test:unit:tasks --filter test_commands`
 - [x] Read-only CI checks pass: `mise run check`
-- [ ] Full suite passes: `mise run`
+- [x] Full suite passes: `mise run`
+      (passes since the stack merged `main` after PRs #329, #330 and #331:
+      PP-1062's work item is now on the branch, and the bare `mise run`
+      exits 0)
       (`mise run --continue-on-error` fails only on
       `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
       the `blocked_by` PP-1062 dangling reference, as in Phase 2;
@@ -1363,12 +1370,10 @@ In `test_measure.py`:
 - [x] Calibration tests pass: `mise run test:unit:tasks --filter "speed_calibration or calibration_file or calibrate_speed"`
 - [x] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
 - [x] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
-      (`mise run --continue-on-error` fails only on
-      `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
-      the `blocked_by` PP-1062 dangling reference, as in Phases 2 and 3;
-      `test:unit:cli` without that test passes, 8847 tests, and
-      `test:unit:tasks` passes, 10367 tests)
+- [x] Full suite passes: `mise run`
+      (passes since the stack merged `main` after PRs #329, #330 and #331:
+      PP-1062's work item is now on the branch, and the bare `mise run`
+      exits 0)
 
 #### Manual Verification:
 
@@ -1407,6 +1412,9 @@ In `test_measure.py`:
   every reason. Fails names its groups `group 1`, `group 2` …, fastest
   first by release-guard figure.
 - Decision Log entries D19 to D31 record this phase.
+- The stack then merged `main` after PRs #329 (PP-1027), #330 (PP-1015)
+  and #331 (PP-1062). The calibration's per-arm counts moved onto
+  PP-1062's landed and pending tally (D32).
 
 ---
 
