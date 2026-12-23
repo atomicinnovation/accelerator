@@ -5,7 +5,6 @@ from tasks.ci_experiment.job_token import (
     MAIN_ONLY_JOB_TOKEN,
     exports_a_token_off_main,
     hands_mise_the_job_token,
-    installer_before,
     job_token_withdrawal,
     withdraws_the_exported_job_token,
 )
@@ -19,7 +18,6 @@ REPORT = {
     "name": "Report the runner's CPU counts",
     "run": "mise run host:cpu-counts",
 }
-SET_UP_THE_RUNNER = {"run": "sudo apt-get install --yes acl"}
 
 
 def _withdrawal_with(**changes: object) -> Step:
@@ -30,10 +28,6 @@ def _withdrawal_without(key: str) -> Step:
     withdrawal = job_token_withdrawal()
     del withdrawal[key]
     return Step(withdrawal)
-
-
-def _steps(*definitions: dict) -> tuple[Step, ...]:
-    return tuple(Step(definition) for definition in definitions)
 
 
 def test_the_canonical_withdrawal_is_recognised():
@@ -98,54 +92,6 @@ def test_a_withdrawal_written_as_a_block_scalar_is_recognised():
 )
 def test_a_step_out_of_the_withdrawal_form_is_not_recognised(step):
     assert not withdraws_the_exported_job_token(step)
-
-
-def test_a_step_straight_after_mise_has_its_tools_installed():
-    steps = _steps(MISE, REPORT)
-
-    assert installer_before(steps, 1) == Step(MISE)
-
-
-def test_a_step_after_mises_withdrawal_has_its_tools_installed():
-    steps = _steps(MISE, job_token_withdrawal(), REPORT)
-
-    assert installer_before(steps, 2) == Step(MISE)
-
-
-@pytest.mark.parametrize(
-    ("steps", "index"),
-    [
-        pytest.param(
-            _steps(
-                MISE, job_token_withdrawal(), job_token_withdrawal(), REPORT
-            ),
-            3,
-            id="after-two-withdrawals",
-        ),
-        pytest.param(
-            _steps(MISE, SET_UP_THE_RUNNER, REPORT),
-            2,
-            id="after-another-step",
-        ),
-        pytest.param(
-            (
-                Step(MISE),
-                _withdrawal_with(**{"if": "always()"}),
-                Step(REPORT),
-            ),
-            2,
-            id="after-a-malformed-withdrawal",
-        ),
-        pytest.param(_steps(REPORT, MISE), 0, id="the-first-step"),
-        pytest.param(
-            _steps(MISE, job_token_withdrawal(), REPORT),
-            1,
-            id="the-withdrawal-itself",
-        ),
-    ],
-)
-def test_a_step_without_mise_just_before_it_has_no_installer(steps, index):
-    assert installer_before(steps, index) is None
 
 
 def _mise_given(**inputs: object) -> Step:

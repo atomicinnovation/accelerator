@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from typing import Any
 
 from .workflow import MISE_ACTION, Step
@@ -51,14 +50,3 @@ def exports_a_token_off_main(step: Step) -> bool:
         step.action == MISE_ACTION
         and _token_mise_is_given(step) not in _TOKENS_BLANK_OFF_MAIN
     )
-
-
-def installer_before(steps: Sequence[Step], index: int) -> Step | None:
-    if withdraws_the_exported_job_token(steps[index]):
-        return None
-    earlier = list(steps[:index])
-    if earlier and withdraws_the_exported_job_token(earlier[-1]):
-        earlier.pop()
-    if earlier and earlier[-1].action == MISE_ACTION:
-        return earlier[-1]
-    return None

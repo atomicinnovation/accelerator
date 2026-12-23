@@ -1942,3 +1942,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/test_job_token_workflow.py::test_main_fixture[main-a-checkout-persisting-credentials-by-default]`,
   `tests/unit/tasks/test_job_token_workflow.py::test_pin_guard_fixture[pin-guard-a-checkout-persisting-credentials]`,
   `tests/unit/tasks/test_job_token_workflow.py::test_generated_fixture[generated-the-gates-checkout-persisting-credentials]`
+
+### D27: Ask whether mise installed a step's tools in a measured-setup module, apart from the token
+
+- **Decided in**: PR review
+- **Status**: active; moves D1's walk, which is otherwise unchanged
+- **Alternatives**:
+  - keep `installer_before` in `job_token.py`, returning the install
+  - put the walk beside `Step` in `workflow.py`
+- **Why**: "is this step set up by a mise install, optionally followed by
+  one withdrawal?" is a question about the shape of a measured setup, not
+  about the job token, and both callers only asked whether an install was
+  there. `workflow.py` cannot import the withdrawal without a cycle, so
+  the walk lives in `measured_setup.py` as a boolean, and `job_token.py`
+  supplies only the withdrawal it steps over.
+- **Cost**: one more module in the gate's copied package.
+- **Enforced at**: `tasks/ci_experiment/measured_setup.py` —
+  `def has_its_tools_installed_by_mise(steps: Sequence[Step], index: int) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_measured_setup.py::test_a_step_without_mise_just_before_it_lacks_its_tools`,
+  `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes`

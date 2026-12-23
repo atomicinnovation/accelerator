@@ -14,9 +14,9 @@ from .gate_job import GATE_JOB_ID, canonical_gate_job
 from .job_token import (
     WITHDRAWAL_STEP_NAME,
     exports_a_token_off_main,
-    installer_before,
     withdraws_the_exported_job_token,
 )
+from .measured_setup import has_its_tools_installed_by_mise
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
 from .repetition_job import matrix_repetition_job_name
@@ -223,7 +223,7 @@ def _require_no_second_timeout(job: Job, requested: int | None) -> None:
 def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:
     steps = job.steps
     for index, reports in enumerate(steps):
-        if installer_before(steps, index) is not None:
+        if has_its_tools_installed_by_mise(steps, index):
             probes = steps[index + 1] if index + 1 < len(steps) else None
             yield reports, probes
 
