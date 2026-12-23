@@ -53,12 +53,6 @@ def result_name(result: CalibrationResult) -> str:
             return "too cold"
 
 
-def stratum_text(stratum: Stratum) -> str:
-    if stratum.cpus is None:
-        return str(stratum.os)
-    return f"{stratum.os} on {stratum.cpus} CPUs"
-
-
 def _seconds(value: Fraction) -> str:
     return f"{decimal_text(value)} s"
 
@@ -277,8 +271,7 @@ def calibration_report(
 ) -> str:
     selection = result.selection
     lines = [
-        f"Runner speed calibration of {experiment} in the "
-        f"{stratum_text(stratum)} stratum",
+        f"Runner speed calibration of {experiment} in the {stratum} stratum",
         "Runs read:",
         *(_run_read(run) for run in runs),
         *_considered(selection, _group_of(result)),
@@ -302,7 +295,7 @@ def would_write_line(
             f"{result_name(result)}"
         )
     return (
-        f"--write would write the {stratum_text(entry.stratum)} entry, "
+        f"--write would write the {entry.stratum} entry, "
         f"{_entry_text(entry)}, to {path}"
     )
 
@@ -311,7 +304,7 @@ def written_line(
     entry: CalibrationEntry, path: Path, replaced: ReplacedEntry | None
 ) -> str:
     line = (
-        f"wrote the {stratum_text(entry.stratum)} entry to {path}; commit it "
+        f"wrote the {entry.stratum} entry to {path}; commit it "
         f"with its ledger entry"
     )
     if replaced is None:
