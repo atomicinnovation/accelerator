@@ -18,6 +18,7 @@ from tasks.shared.ci_timing.job_log import (
     read_job_log,
 )
 from tasks.shared.ci_timing.lanes import lanes_of
+from tasks.shared.ci_timing.probe_step import probe_step_seconds
 from tasks.shared.ci_timing.qualification import (
     judgement_of,
     qualify,
@@ -37,12 +38,14 @@ from tasks.shared.ci_timing.record import (
     Reading,
     Reported,
     RunEvent,
+    RunnerSpeed,
     RustCache,
     StepRecord,
     TaskRecord,
     api_value,
 )
 from tasks.shared.ci_timing.run_copy import JobRun, RunCopy
+from tasks.shared.ci_timing.runner_speed_line import runner_speed_reading
 from tasks.shared.ci_timing.rust_cache import rust_cache
 from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.ci_timing.workflow import MappedStep, Workflow, WorkflowJob
@@ -70,6 +73,14 @@ def _seconds_between(
     if start is None or end is None:
         return absent
     return Reported(value=(end - start).total_seconds())
+
+
+def _probe_free(
+    execution: Reading[float], probe_seconds: float
+) -> Reading[float]:
+    if isinstance(execution, NotReported):
+        return execution
+    return Reported(value=execution.value - probe_seconds)
 
 
 def _step_record(step: ApiStep, mapped: MappedStep) -> StepRecord:
@@ -107,6 +118,7 @@ def _logged_step(
 @dataclass(frozen=True, slots=True)
 class _LogReadings:
     cpu_count: Reading[int]
+    runner_speed: Reading[RunnerSpeed]
     rust_cache: Reading[RustCache]
     failure: Reading[FailureAttribution]
     tasks: Reading[tuple[TaskRecord, ...]]
@@ -116,6 +128,7 @@ class _LogReadings:
     def unreadable(cls, absent: NotReported) -> Self:
         return cls(
             cpu_count=absent,
+            runner_speed=absent,
             rust_cache=absent,
             failure=absent,
             tasks=absent,
@@ -141,6 +154,7 @@ def _readings_of(
     )
     return _LogReadings(
         cpu_count(lines),
+        runner_speed_reading(lines),
         rust_cache(lines),
         Reported(value=attribute_failure(by_step, signatures)),
         Reported(value=task_records(by_step)),
@@ -184,8 +198,11 @@ def job_record(
             queue = _seconds_between(
                 ran_as.created_at, ran_as.started_at, _JOB_DID_NOT_RUN
             )
-            execution = _seconds_between(
-                ran_as.started_at, ran_as.completed_at, _JOB_DID_NOT_RUN
+            execution = _probe_free(
+                _seconds_between(
+                    ran_as.started_at, ran_as.completed_at, _JOB_DID_NOT_RUN
+                ),
+                probe_step_seconds(ran_as, workflow_job),
             )
             if log is None:
                 readings = _LogReadings.unreadable(
@@ -202,6 +219,7 @@ def job_record(
         os=operating_system_of(job.labels),
         runner_labels=job.labels,
         cpu_count=readings.cpu_count,
+        runner_speed=readings.runner_speed,
         queue_seconds=queue,
         queue_split=split,
         execution_seconds=execution,

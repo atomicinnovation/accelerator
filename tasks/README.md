@@ -1056,18 +1056,30 @@ under the default root even when the copy was read from another `--copies`
 root, or wherever `[--record <path>]` names. The record is an output for
 people and later tools, never an input: every reader rebuilds it from the
 copy. It holds, per job, the runner's OS and labels, the logical CPU count
-the job's log reports, its queue and execution times and conclusion; per
-step, its execution time and the workflow command it ran; and per mise task,
-the step that ran it, its `Finished in` time, its outcome, the distinct
-third-party crates it compiled (a `Compiling` line whose source is not under
-the checkout's `cli/`) and each cargo build it ran, timed by cargo's
-`Finished` line, with the workspace crates the build compiled. A value that
-applies but cannot be read is recorded as `not reported` with its reason,
-never dropped: a job whose log was not read records its tasks and lanes as
-not reported, not as none. A log line belongs to the
+the job's log reports, the runner speed the job's probe line reports (each
+part's figure, lowest and highest repeat, read only when the line's
+checksum is the pinned one), its queue and execution times and conclusion;
+per step, its execution time and the workflow command it ran; and per mise
+task, the step that ran it, its `Finished in` time, its outcome, the
+distinct third-party crates it compiled (a `Compiling` line whose source is
+not under the checkout's `cli/`) and each cargo build it ran, timed by
+cargo's `Finished` line, with the workspace crates the build compiled. A
+value that applies but cannot be read is recorded as `not reported` with its
+reason, never dropped: a job whose log was not read records its tasks and
+lanes as not reported, not as none. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
-past the step's end, and skipped steps receive none.
+past the step's end, and skipped steps receive none. A job's execution time
+runs from its start to its completion, less the probe step's duration (the
+steps whose command is `mise run host:runner-speed`; one that was skipped or
+has no timestamps counts nothing), and the critical path sums those
+probe-free times, so a probe never decides which chain is critical; the
+probe step stays among the job's steps, but the probe yields no task figure.
+The record is at `schema_version` 2. A change to the record's shape bumps its
+`schema_version`, adding a reason to the not-reported reasons included, and
+no older version is upgraded: the record is never an input, so a copy saved
+under an earlier version simply rebuilds at the current one, a copy saved
+before the probe reading every job's speed as not reported.
 
 **Runner speed probe.** `mise run host:runner-speed` times a fixed workload
 built into the task, reading nothing from the repository, a cache or the

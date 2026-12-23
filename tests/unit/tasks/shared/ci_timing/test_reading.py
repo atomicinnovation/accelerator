@@ -23,6 +23,7 @@ from typing import ClassVar
 import pytest
 
 from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_log_contract import PINNED_CHECKSUM, ProbePart
 from tasks.shared.ci_timing.api_resources import ApiJob
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import UnknownApiValueError
@@ -42,11 +43,13 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbePartFigure,
     PullRequestCriticalPath,
     Qualification,
     QueueSplit,
     Reported,
     RunEvent,
+    RunnerSpeed,
     RustCache,
     RustCacheRestore,
     StepRecord,
@@ -168,6 +171,15 @@ def test_a_job_without_the_cpu_count_line_does_not_report_one(jobs):
     )
 
 
+def test_every_job_that_ran_before_the_probe_has_no_runner_speed_line(jobs):
+    assert {
+        name: job.runner_speed for name, job in jobs.items() if job.ran
+    } == {
+        name: NotReported(reason=NotReportedReason.NO_RUNNER_SPEED_LINE)
+        for name in (UNIT_UBUNTU, INTEGRATION_MACOS, "CI passed")
+    }
+
+
 def test_each_step_records_its_name_command_and_execution(jobs):
     steps = {step.name: step for step in jobs[UNIT_UBUNTU].steps}
 
@@ -264,6 +276,7 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
         harness.os,
         harness.runner_labels,
         harness.cpu_count,
+        harness.runner_speed,
         harness.queue_seconds,
         harness.execution_seconds,
         harness.conclusion,
@@ -273,6 +286,7 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
     ) == (
         NotReported(reason=NotReportedReason.NO_OS_LABEL),
         (),
+        NOT_RUN,
         NOT_RUN,
         NOT_RUN,
         NOT_RUN,
@@ -411,10 +425,11 @@ class TestJobRecord:
         no_log = NotReported(reason=NotReportedReason.NO_JOB_LOG)
         assert (
             record.cpu_count,
+            record.runner_speed,
             record.rust_cache,
             record.tasks,
             record.lanes,
-        ) == (no_log, no_log, no_log, no_log)
+        ) == (no_log,) * 5
         assert record.execution_seconds == Reported(value=60.0)
 
     def test_a_failed_job_records_its_failure(self):
@@ -481,13 +496,158 @@ class TestJobRecord:
 
         assert (
             record.cpu_count,
+            record.runner_speed,
             record.rust_cache,
             record.queue_seconds,
             record.execution_seconds,
             record.tasks,
             record.lanes,
-        ) == (missing, missing, missing, missing, missing, missing)
+        ) == (missing,) * 7
         assert record.steps[0].execution_seconds == Reported(value=2.0)
+
+
+class TestAJobThatProbedItsRunner:
+    PROBE = "Probe the runner's speed"
+    WORKFLOW_JOB = Workflow.parse(
+        f"""\
+on: push
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+      - name: {PROBE}
+        run: mise run host:runner-speed
+        timeout-minutes: 2
+      - run: mise run cli:check
+"""
+    ).job_named("Check cli")
+    CPU_COUNTS = "\x1b[35m\x1b[2m[host:cpu-counts]\x1b[0m"
+    RUNNER_SPEED = "\x1b[36m\x1b[2m[host:runner-speed]\x1b[0m"
+    CLI_CHECK = "\x1b[38;5;12m[cli:check]\x1b[0m"
+    LOG = "".join(
+        f"2026-12-16T17:{stamp}Z {text}\n"
+        for stamp, text in (
+            ("15:02.1", "##[group]Run mise run host:cpu-counts"),
+            ("15:02.2", f"{CPU_COUNTS} $ invoke host.cpu-counts"),
+            ("15:02.3", f"{CPU_COUNTS} logical CPUs (psutil): 4"),
+            ("15:04.0", f"{CPU_COUNTS} Finished in 1.20s"),
+            ("15:05.1", "##[group]Run mise run host:runner-speed"),
+            ("15:05.2", f"{RUNNER_SPEED} $ invoke host.runner-speed"),
+            (
+                "15:16.0",
+                f"{RUNNER_SPEED} runner speed: all-core 0.5103 s "
+                "(lowest 0.4471 s, highest 0.5615 s); "
+                f"checksum {PINNED_CHECKSUM}",
+            ),
+            ("15:16.5", f"{RUNNER_SPEED} Finished in 11.00s"),
+            ("15:17.1", "##[group]Run mise run cli:check"),
+            ("15:17.2", f"{CLI_CHECK} $ invoke cli.check"),
+            ("19:59.0", f"{CLI_CHECK} Finished in 280.00s"),
+        )
+    )
+
+    def _job(self, probe_step: dict | None) -> ApiJob:
+        return ApiJob.from_api(
+            api_job(
+                3,
+                "Check cli",
+                created_at="2026-12-16T17:14:59Z",
+                started_at="2026-12-16T17:15:00Z",
+                completed_at="2026-12-16T17:20:00Z",
+                steps=[
+                    api_step(
+                        1,
+                        "Set up job",
+                        "2026-12-16T17:15:00Z",
+                        "2026-12-16T17:15:02Z",
+                    ),
+                    api_step(
+                        2,
+                        "Report the runner's CPU counts",
+                        "2026-12-16T17:15:02Z",
+                        "2026-12-16T17:15:05Z",
+                    ),
+                    *([] if probe_step is None else [probe_step]),
+                    api_step(
+                        4,
+                        "Run mise run cli:check",
+                        "2026-12-16T17:15:17Z",
+                        "2026-12-16T17:20:00Z",
+                    ),
+                ],
+            )
+        )
+
+    def _probe_step(self, conclusion: str = "success") -> dict:
+        return api_step(
+            3,
+            self.PROBE,
+            "2026-12-16T17:15:05Z",
+            "2026-12-16T17:15:17Z",
+            conclusion=conclusion,
+        )
+
+    def _record(self, job: ApiJob) -> JobRecord:
+        return job_record(
+            job, JobRun(job, self.LOG), self.WORKFLOW_JOB, None, SIGNATURES
+        )
+
+    def test_the_job_records_the_probes_figures(self):
+        record = self._record(self._job(self._probe_step()))
+
+        assert record.runner_speed == Reported(
+            value=RunnerSpeed(
+                parts=(
+                    ProbePartFigure(
+                        part=ProbePart.ALL_CORE,
+                        figure_seconds=0.5103,
+                        lowest_seconds=0.4471,
+                        highest_seconds=0.5615,
+                    ),
+                )
+            )
+        )
+
+    def test_the_probe_step_is_out_of_the_jobs_execution(self):
+        record = self._record(self._job(self._probe_step()))
+
+        assert record.execution_seconds == Reported(value=300.0 - 12.0)
+
+    def test_the_probe_step_stays_among_the_jobs_steps(self):
+        record = self._record(self._job(self._probe_step()))
+
+        assert (
+            StepRecord(
+                name=self.PROBE,
+                command=Reported(value="mise run host:runner-speed"),
+                execution_seconds=Reported(value=12.0),
+            )
+            in record.steps
+        )
+
+    def test_a_skipped_probe_step_takes_nothing_from_the_execution(self):
+        record = self._record(self._job(self._probe_step("skipped")))
+
+        assert record.execution_seconds == Reported(value=300.0)
+
+    def test_a_job_without_a_probe_step_keeps_its_whole_execution(self):
+        record = self._record(self._job(None))
+
+        assert record.execution_seconds == Reported(value=300.0)
+
+    def test_the_probe_yields_no_task_figure_and_the_cpu_report_still_does(
+        self,
+    ):
+        record = self._record(self._job(self._probe_step()))
+
+        assert isinstance(record.tasks, Reported)
+        assert [task.name for task in record.tasks.value] == [
+            "host:cpu-counts",
+            "cli:check",
+        ]
 
 
 def test_a_pull_request_run_records_its_path_to_ci_passed(copy):

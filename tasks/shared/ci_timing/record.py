@@ -1,12 +1,13 @@
 from datetime import datetime
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import Field, ValidationError
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.errors import (
     UnknownApiValueError,
     UnreadableCiRecordError,
@@ -15,6 +16,7 @@ from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.files import atomic_write_text
 
 RECORD_NAME = "record.json"
+CI_RUN_RECORD_VERSION: Final = 2
 
 
 @unique
@@ -29,6 +31,11 @@ class NotReportedReason(StrEnum):
     AWAITING_APPROVAL = "an environment approval is still pending"
     NO_JOB_LOG = "the attempt's logs archive holds no log for the job"
     NO_CPU_COUNT_LINE = "the job's log has no logical CPUs line"
+    NO_RUNNER_SPEED_LINE = "the job's log has no runner speed line"
+    RUNNER_SPEED_CHECKSUM_DIFFERS = (
+        "the runner speed line's checksum differs from the probe's pinned "
+        "checksum"
+    )
     NO_OS_LABEL = "no runner label names an operating system"
     STEP_DID_NOT_RUN = "the step did not run"
     GITHUB_SUPPLIED_STEP = "GitHub supplies the step; the workflow has none"
@@ -227,12 +234,24 @@ class SignaturesSource(RecordModel):
     sha256: str
 
 
+class ProbePartFigure(RecordModel):
+    part: ProbePart
+    figure_seconds: float
+    lowest_seconds: float
+    highest_seconds: float
+
+
+class RunnerSpeed(RecordModel):
+    parts: tuple[ProbePartFigure, ...]
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
     os: Reading[OperatingSystem]
     runner_labels: tuple[str, ...]
     cpu_count: Reading[int]
+    runner_speed: Reading[RunnerSpeed]
     queue_seconds: Reading[float]
     queue_split: Reading[QueueSplit] | None
     execution_seconds: Reading[float]
@@ -308,7 +327,7 @@ class Qualification(RecordModel):
 
 
 class CiRunRecord(RecordModel):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = CI_RUN_RECORD_VERSION
     repository: str
     run_id: int
     attempt: int

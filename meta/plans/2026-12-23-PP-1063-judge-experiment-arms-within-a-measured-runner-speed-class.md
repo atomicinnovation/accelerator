@@ -918,17 +918,31 @@ still passes.
 
 #### Automated Verification:
 
-- [ ] CI timing tests pass: `mise run test:unit:tasks --filter ci_timing`
-- [ ] Baseline inventory digest tests pass unchanged: `mise run test:unit:tasks --filter format_digest`
+- [x] CI timing tests pass: `mise run test:unit:tasks --filter ci_timing`
+- [x] Baseline inventory digest tests pass unchanged: `mise run test:unit:tasks --filter TestTheFormatDigests`
+      (`--filter format_digest` selects no test, so the lane refuses it)
 - [ ] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
-- [ ] Build-system checks pass: `mise run build-system:check`
+      (not run to a verdict in the implementing workspace: it holds no saved
+      copies, so every reference reads `UNREADABLE ... no saved copy`; run it
+      where the reference copies are saved)
+- [x] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
+      (`mise run --continue-on-error` fails only on
+      `accelerator-corpus::frontmatter_goldens this_repositorys_own_corpus_is_clean`,
+      because the work item is `blocked_by` PP-1062, whose work item is not
+      yet on this branch; `test:unit:cli` without that test passes)
 
 #### Manual Verification:
 
-- [ ] `mise run measure:ci-run -- <a recent main run> --offline` writes a
+- [x] `mise run measure:ci-run -- <a recent main run> --offline` writes a
       version 2 record, with every job's speed not reported and execution
-      times equal to the version 1 record's.
+      times equal to the version 1 record's. (Run with `--copies` over a
+      scratch copy of the `layout-v1` main run 50686327383, which the
+      implementing workspace's default root lacks: the version 2 record
+      equals the version 1 record but for `schema_version` and
+      `runner_speed`. The same copy given a 5 s probe step and a probe line
+      in `Check build system` reads that job's speed as reported, its
+      execution 5 s shorter, and every other job's unchanged.)
 - [ ] Whoever holds the baseline copies reruns `measure:baseline-inventory
       --check` and confirms the committed inventory still regenerates.
 
@@ -2457,3 +2471,75 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: such a runner gives no reading.
 - **Enforced at**: `tasks/shared/runner_speed_probe.py` — `raise ProbeFailedError("the logical CPU count is unknown")`
 - **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_an_unknown_cpu_count_is_reported_as_not_measured`
+
+### D11: The CI run record is at version 2, and no older version is upgraded
+
+- **Decided in**: plan (planning decisions 2 and 13)
+- **Status**: active
+- **Alternatives**:
+  - upgrade a version 1 record in `parse_record`
+  - keep version 1, the new reading being additive
+- **Why**: the record is never an input; every reader rebuilds it from the
+  saved copy, so a copy saved before the probe rebuilds at version 2 with
+  every job's speed not reported, and an upgrade path would be code nothing
+  reads.
+- **Cost**: a saved `record.json` of version 1 is unreadable, and must be
+  rebuilt from its copy.
+- **Enforced at**: `tasks/shared/ci_timing/record.py` — `schema_version: Literal[2] = CI_RUN_RECORD_VERSION`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_record.py::test_any_other_schema_version_is_unreadable_naming_the_file`
+  - `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestLayoutVersion1::test_a_preserved_copy_reads_back_to_its_record`
+
+### D12: A job's runner speed holds each part's figures, and its checksum is checked on reading, never stored
+
+- **Decided in**: plan (planning decisions 11 and 13)
+- **Status**: active
+- **Alternatives**:
+  - store the checksum in the record and judge it when a comparison reads
+    the job
+  - read only the all-core figure
+- **Why**: a checksum other than the pinned one means another workload,
+  whose figures no calibration can place, so it is a reason the speed is
+  not reported; storing every part keeps the record's shape when the
+  workload grows.
+- **Cost**: a record cannot say which probe a not-reported speed came from.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `class RunnerSpeed(RecordModel):`
+  - `tasks/shared/ci_timing/runner_speed_line.py` — `if reported["checksum"] != ci_log_contract.PINNED_CHECKSUM:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_runner_speed_line.py::test_a_three_part_line_reports_each_part_in_workload_order`
+  - `tests/unit/tasks/shared/ci_timing/test_runner_speed_line.py::test_a_line_whose_checksum_differs_from_the_pinned_one_is_not_reported`
+  - `tests/unit/tasks/shared/ci_timing/test_runner_speed_line.py::test_a_probe_that_did_not_measure_gives_no_runner_speed_line`
+
+### D13: The probe step, found by its command, is out of execution time and the critical path
+
+- **Decided in**: plan (planning decisions 3 and 12)
+- **Status**: active
+- **Alternatives**:
+  - find the step by its name
+  - leave execution time as the API span and subtract the probe only in
+    comparisons
+- **Why**: the step's name is the workflow's to choose and the command is
+  the contract; subtracting it where the time is read keeps every reader,
+  and the choice of critical chain, free of the probe.
+- **Cost**: execution time no longer equals the API span of a probed job.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/probe_step.py` — `if mapped_step.command == _PROBE_COMMAND`
+  - `tasks/shared/ci_timing/reading.py` — `probe_step_seconds(ran_as, workflow_job),`
+  - `tasks/shared/ci_timing/job_graph.py` — `- self.probe_seconds`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_probe_step.py::test_a_step_is_the_probe_by_its_command_not_its_name`
+  - `tests/unit/tasks/shared/ci_timing/test_probe_step.py::test_a_skipped_probe_step_counts_nothing`
+  - `tests/unit/tasks/shared/ci_timing/test_reading.py::TestAJobThatProbedItsRunner::test_the_probe_step_is_out_of_the_jobs_execution`
+  - `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestTheProbeStep::test_the_chain_is_chosen_by_its_probe_free_time`
+
+### D14: Only the probe's own transcript is kept out of the task figures
+
+- **Decided in**: plan (planning decision 12)
+- **Status**: active
+- **Alternatives**: drop every transcript in the probe step
+- **Why**: the probe is not work a change under test can speed up, while
+  the CPU report's task figure is recorded today and stays.
+- **Cost**: none beyond the one name.
+- **Enforced at**: `tasks/shared/ci_timing/task_records.py` — `if task == RUNNER_SPEED_TASK:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_reading.py::TestAJobThatProbedItsRunner::test_the_probe_yields_no_task_figure_and_the_cpu_report_still_does`

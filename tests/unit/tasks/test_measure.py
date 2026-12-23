@@ -1395,6 +1395,11 @@ class TestMeasureNamespaceDocs:
             "gh auth login",
             "gh auth status",
             "(HTTP 404)",
+            "the runner speed the job's probe line reports",
+            "`schema_version` 2",
+            "less the probe step's duration",
+            "the probe yields no task figure",
+            "A change to the record's shape bumps its `schema_version`",
         ):
             assert required in section, required
 

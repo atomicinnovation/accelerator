@@ -1,5 +1,6 @@
 import pytest
 
+from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.qualification import (
     MergeTarget,
     WholeRun,
@@ -7,7 +8,9 @@ from tasks.shared.ci_timing.qualification import (
     qualify,
     required_jobs,
 )
+from tasks.shared.ci_timing.reading import read_run
 from tasks.shared.ci_timing.record import (
+    CiRunRecord,
     JobConclusion,
     JobRecord,
     NonQualifyingKind,
@@ -20,8 +23,19 @@ from tasks.shared.ci_timing.record import (
     Reported,
     RunEvent,
 )
+from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
+from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.workflow import Workflow
 from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    HEAD_SHA,
+    REPOSITORY,
+    RUN_ID,
+    SIGNATURES,
+    FixtureRun,
+    api_job,
+    checkout_log,
+)
 
 NOT_RUN = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
 NO_CPU_COUNT = NotReported(reason=NotReportedReason.NO_CPU_COUNT_LINE)
@@ -48,6 +62,9 @@ def _job(
         os=Reported(value=os),
         runner_labels=(),
         cpu_count=cpus if ran else NOT_RUN,
+        runner_speed=NotReported(reason=NotReportedReason.NO_RUNNER_SPEED_LINE)
+        if ran
+        else NOT_RUN,
         queue_seconds=measured,
         queue_split=None,
         execution_seconds=measured,
@@ -803,3 +820,71 @@ jobs:
                 TestRequiredJobs.WORKFLOW,
             )
         ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
+
+
+class TestAMainRunWhoseProbeDidNotMeasure:
+    WORKFLOW = b"""\
+on: push
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+    steps:
+      - run: mise run host:runner-speed
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    needs: check-cli
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: check-cli
+    steps:
+      - run: mise run host:runner-speed
+"""
+    NOT_MEASURED = (
+        "2026-12-16T17:16:00.0000000Z logical CPUs (psutil): {cpus}\n"
+        "2026-12-16T17:16:01.0000000Z \x1b[36m\x1b[2m[host:runner-speed]"
+        "\x1b[0m runner speed: not measured (timed out after 60 s)\n"
+    )
+
+    @pytest.fixture
+    def record(self, tmp_path) -> CiRunRecord:
+        run = FixtureRun(
+            event="push",
+            pages=(
+                (
+                    api_job(1, "Check cli"),
+                    api_job(2, "CI passed"),
+                    api_job(3, "Create prerelease", labels=("macos-latest",)),
+                ),
+            ),
+            archives={
+                1: {
+                    "0_Check cli.txt": self.NOT_MEASURED.format(cpus=4),
+                    "1_CI passed.txt": checkout_log(),
+                    "2_Create prerelease.txt": self.NOT_MEASURED.format(cpus=3),
+                }
+            },
+            workflows={HEAD_SHA: self.WORKFLOW},
+        )
+        address = RunAddress(REPOSITORY, RUN_ID, 1)
+        source = CopySource(tmp_path, writable=True)
+        fetch_run_copy(
+            address, run.transport(), source.attempt_directory(RUN_ID, 1)
+        )
+        return read_run(RunCopy.open(address, source), SIGNATURES)
+
+    def test_the_run_qualifies(self, record):
+        assert record.qualification == Qualification(
+            qualifying=True, reasons=()
+        )
+
+    def test_the_probed_jobs_speed_is_not_reported(self, record):
+        speeds = {job.name: job.runner_speed for job in record.jobs}
+
+        assert (
+            speeds["Check cli"]
+            == speeds["Create prerelease"]
+            == (NotReported(reason=NotReportedReason.NO_RUNNER_SPEED_LINE))
+        )

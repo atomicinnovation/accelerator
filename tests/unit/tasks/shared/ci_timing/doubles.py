@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
+from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.failures import SIGNATURES_FILE, load_signatures
@@ -30,6 +31,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbePartFigure,
     PullRequestCriticalPath,
     Qualification,
     QueueSplit,
@@ -37,6 +39,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
     RunCriticalPath,
     RunEvent,
+    RunnerSpeed,
     RustCache,
     StepRecord,
     TaskRecord,
@@ -472,6 +475,24 @@ def lane_record(leaf: str, count: int | NotReportedReason) -> LaneRecord:
 
 
 NO_CACHE_STEP = NotReported(reason=NotReportedReason.NO_CACHE_STEP)
+NO_RUNNER_SPEED_LINE = NotReported(
+    reason=NotReportedReason.NO_RUNNER_SPEED_LINE
+)
+
+
+def runner_speed(all_core_seconds: float = 1.0) -> Reported[RunnerSpeed]:
+    return Reported(
+        value=RunnerSpeed(
+            parts=(
+                ProbePartFigure(
+                    part=ProbePart.ALL_CORE,
+                    figure_seconds=all_core_seconds,
+                    lowest_seconds=all_core_seconds,
+                    highest_seconds=all_core_seconds,
+                ),
+            )
+        )
+    )
 
 
 def job_record(
@@ -487,14 +508,16 @@ def job_record(
     steps: Sequence[StepRecord] = (),
     queue_split: QueueSplit | None = None,
     rust_cache: Reading[RustCache] = NO_CACHE_STEP,
+    speed: Reading[RunnerSpeed] | None = None,
     failure: Reading[FailureAttribution] | None = None,
     unread_log: NotReportedReason | None = None,
 ) -> JobRecord:
     """A job's record with only the figures a comparison or check reads.
 
-    A job concluded `skipped` did not run, so it reports no time or CPUs,
-    and a job whose log was not read, `unread_log` saying why, reports no
-    tasks or lanes.
+    A job concluded `skipped` did not run, so it reports no time, CPUs or
+    speed, and a job whose log was not read, `unread_log` saying why,
+    reports no tasks, lanes or speed. Otherwise its speed is `speed`, or an
+    all-core figure of 1 s.
     """
     did_not_run = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
     ran = conclusion is not JobConclusion.SKIPPED
@@ -515,6 +538,7 @@ def job_record(
         )
         if ran
         else did_not_run,
+        runner_speed=unread or speed or runner_speed(),
         queue_seconds=Reported(value=5.0) if ran else did_not_run,
         queue_split=None
         if queue_split is None
