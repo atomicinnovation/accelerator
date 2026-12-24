@@ -3117,7 +3117,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   a rotation is a memory move, so the time is set by memory. The buffer
   repeats one 64 KiB block from SHAKE-256, so building it is a copy; one
   byte a page tells the passes and the size apart, where hashing the whole
-  buffer would time SHA-256 inside the memory part.
+  buffer would time SHA-256 inside the memory part. The rotation is three
+  bytes longer than a page, so each pass brings different bytes onto the
+  sampled offsets; a rotation of whole pages would sample the same bytes
+  after every pass.
 - **Cost**: two digests of the same passes and size cannot differ in a
   byte the sample skips, which only a faulty memory move would produce.
 - **Enforced at**:

@@ -33,8 +33,8 @@ MEMORY_BUFFER_MEBIBYTES: Final = 64
 _UNIT_SEED: Final = b"accelerator runner speed probe"
 _MEBIBYTE: Final = 2**20
 _BLOCK_BYTES: Final = 64 * 2**10
-_ROTATION_BYTES: Final = 4099
 _PAGE_BYTES: Final = 4096
+_UNALIGNED_ROTATION_BYTES: Final = _PAGE_BYTES + 3
 
 # invoke puts `tasks/` on sys.path, not the directory above it, so a spawned
 # worker could not otherwise import this module to run the unit.
@@ -76,7 +76,7 @@ class MemorySweep:
         source = bytearray(block * copies)
         target = bytearray(len(source))
         for _ in range(self.passes):
-            _rotate(source, into=target, by=_ROTATION_BYTES)
+            _rotate(source, into=target, by=_UNALIGNED_ROTATION_BYTES)
             source, target = target, source
         return hashlib.sha256(source[::_PAGE_BYTES]).digest()
 
