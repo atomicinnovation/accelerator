@@ -28,8 +28,10 @@ from tasks.shared.runner_speed_probe import (
     SHIPPED_WORKLOAD,
     WARM_UP_REPEATS,
     MemorySweep,
+    PartProfile,
     ProbeUnits,
     Sha256Chain,
+    Spread,
     WorkerPool,
     measure_part,
     measure_workload,
@@ -38,7 +40,8 @@ from tasks.shared.runner_speed_probe import (
 from tests.unit.tasks.mise_task_graph import task_graph
 
 REDUCED_UNITS = ProbeUnits(
-    compute=Sha256Chain(rounds=1_000),
+    all_core=Sha256Chain(rounds=1_000),
+    single_core=Sha256Chain(rounds=1_000),
     memory=MemorySweep(passes=2, buffer_mebibytes=1),
 )
 
@@ -80,11 +83,8 @@ class _InProcessPool:
     def __exit__(self, *_):
         return None
 
-    def run_on_every_cpu(self, unit):
-        return self._repeat(unit)
-
-    def run_on_one_cpu(self, unit):
-        return self._repeat(unit)
+    def run(self, profile):
+        return self._repeat(profile.unit)
 
 
 class _RecordingPool(_InProcessPool):
@@ -92,13 +92,9 @@ class _RecordingPool(_InProcessPool):
         super().__init__()
         self.runs = set()
 
-    def run_on_every_cpu(self, unit):
-        self.runs.add(("every CPU", unit))
-        return super().run_on_every_cpu(unit)
-
-    def run_on_one_cpu(self, unit):
-        self.runs.add(("one CPU", unit))
-        return super().run_on_one_cpu(unit)
+    def run(self, profile):
+        self.runs.add(profile)
+        return super().run(profile)
 
 
 def _report(mocker, capsys, **measuring):
@@ -178,28 +174,26 @@ def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
     assert multiprocessing.active_children() == []
 
 
-@pytest.mark.parametrize(
-    ("part", "spread"),
-    [
-        (ProbePart.ALL_CORE, "every CPU"),
-        (ProbePart.SINGLE_CORE, "one CPU"),
-        (ProbePart.MEMORY, "one CPU"),
-    ],
-)
-def test_each_part_runs_its_unit_on_every_cpu_or_on_one(part, spread):
+def test_each_part_runs_its_own_unit_on_every_cpu_or_on_one():
+    assert [REDUCED_UNITS.profile_of(part) for part in ProbePart] == [
+        PartProfile(REDUCED_UNITS.all_core, Spread.EVERY_CPU),
+        PartProfile(REDUCED_UNITS.single_core, Spread.ONE_CPU),
+        PartProfile(REDUCED_UNITS.memory, Spread.ONE_CPU),
+    ]
+
+
+def test_a_part_the_probe_does_not_know_has_no_profile():
+    with pytest.raises(AssertionError):
+        REDUCED_UNITS.profile_of("network")
+
+
+@pytest.mark.parametrize("part", list(ProbePart))
+def test_the_task_runs_each_part_as_its_profile_says(part):
     pool = _RecordingPool()
 
     measure_workload((part,), units=REDUCED_UNITS, pool_factory=lambda: pool)
 
-    assert pool.runs == {(spread, REDUCED_UNITS.unit_of(part))}
-
-
-def test_the_memory_part_sweeps_memory_and_the_others_chain_sha256():
-    assert [REDUCED_UNITS.unit_of(part) for part in ProbePart] == [
-        REDUCED_UNITS.compute,
-        REDUCED_UNITS.compute,
-        REDUCED_UNITS.memory,
-    ]
+    assert pool.runs == {REDUCED_UNITS.profile_of(part)}
 
 
 def test_a_memory_sweep_always_gives_the_same_digest():
@@ -235,7 +229,7 @@ def test_the_task_computes_each_distinct_unit_once_to_check_the_workers():
 
     measure_workload(
         tuple(ProbePart),
-        units=ProbeUnits(compute=compute, memory=memory),
+        units=ProbeUnits(all_core=compute, single_core=compute, memory=memory),
         pool_factory=lambda: _InProcessPool(lambda unit: _Ready([unit.digest])),
     )
 
@@ -372,7 +366,7 @@ def test_a_timed_out_probe_leaves_no_worker_running(mocker, capsys):
     report = _report(
         mocker,
         capsys,
-        units=ProbeUnits(compute=Sha256Chain(rounds=10**12)),
+        units=ProbeUnits(all_core=Sha256Chain(rounds=10**12)),
         pool_factory=WorkerPool,
         deadline=0.1,
     )

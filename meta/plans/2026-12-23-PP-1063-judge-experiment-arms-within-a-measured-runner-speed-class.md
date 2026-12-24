@@ -3078,14 +3078,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the parts run units of two kinds; with each unit a frozen value
   that runs itself, the pool runs whatever unit it is handed, tests size
   every unit down through one argument, and a unit can key the digests the
-  task computes.
+  task computes. Each part's profile, its unit and whether it runs on every
+  CPU or on one, is decided in one place, which fails for a part it does
+  not know rather than run another part's unit.
 - **Cost**: a unit must be picklable and hashable, which the frozen
   dataclasses are.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `class ProbeUnits:`
-  - `tasks/shared/runner_speed_probe.py` — `def unit_of(self, part: ProbePart) -> Unit:`
+  - `tasks/shared/runner_speed_probe.py` — `def profile_of(self, part: ProbePart) -> PartProfile:`
 - **Pinned by**:
-  - `tests/unit/tasks/test_host_runner_speed.py::test_the_memory_part_sweeps_memory_and_the_others_chain_sha256`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_each_part_runs_its_own_unit_on_every_cpu_or_on_one`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_part_the_probe_does_not_know_has_no_profile`
   - `tests/unit/tasks/test_host_runner_speed.py::test_workers_spawned_by_the_task_runner_can_load_the_workload`
 
 ### D40: The single-core and memory parts each run one unit in one pool worker
@@ -3101,9 +3104,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the memory part does not read a runner's whole memory
   bandwidth.
 - **Enforced at**:
-  - `tasks/shared/runner_speed_probe.py` — `def _runner_of(`
-  - `tasks/shared/runner_speed_probe.py` — `return self._pool.map_async(_run, [unit])`
-- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_each_part_runs_its_unit_on_every_cpu_or_on_one`
+  - `tasks/shared/runner_speed_probe.py` — `return PartProfile(self.memory, Spread.ONE_CPU)`
+  - `tasks/shared/runner_speed_probe.py` — `return self._pool.map_async(_run, [profile.unit])`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_task_runs_each_part_as_its_profile_says`
 
 ### D41: The memory part rotates a 64 MiB buffer into another, and digests one byte a page
 

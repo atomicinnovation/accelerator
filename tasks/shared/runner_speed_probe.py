@@ -6,9 +6,10 @@ import time
 from collections.abc import Callable, Hashable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from enum import StrEnum
 from multiprocessing.pool import AsyncResult
 from pathlib import Path
-from typing import Final, Protocol, Self
+from typing import Final, Protocol, Self, assert_never
 
 import psutil
 
@@ -87,15 +88,33 @@ def _rotate(source: bytearray, *, into: bytearray, by: int) -> None:
     into[len(source) - by :] = view[:by]
 
 
+class Spread(StrEnum):
+    EVERY_CPU = "every CPU"
+    ONE_CPU = "one CPU"
+
+
+@dataclass(frozen=True)
+class PartProfile:
+    unit: Unit
+    spread: Spread
+
+
 @dataclass(frozen=True)
 class ProbeUnits:
-    compute: Unit = Sha256Chain()
+    all_core: Unit = Sha256Chain()
+    single_core: Unit = Sha256Chain()
     memory: Unit = MemorySweep()
 
-    def unit_of(self, part: ProbePart) -> Unit:
-        if part is ProbePart.MEMORY:
-            return self.memory
-        return self.compute
+    def profile_of(self, part: ProbePart) -> PartProfile:
+        match part:
+            case ProbePart.ALL_CORE:
+                return PartProfile(self.all_core, Spread.EVERY_CPU)
+            case ProbePart.SINGLE_CORE:
+                return PartProfile(self.single_core, Spread.ONE_CPU)
+            case ProbePart.MEMORY:
+                return PartProfile(self.memory, Spread.ONE_CPU)
+            case _:
+                assert_never(part)
 
 
 SHIPPED_UNITS: Final = ProbeUnits()
@@ -104,7 +123,7 @@ SHIPPED_UNITS: Final = ProbeUnits()
 def workload_checksum(
     workload: Sequence[ProbePart], *, units: ProbeUnits = SHIPPED_UNITS
 ) -> str:
-    return _checksum_of([units.unit_of(part)() for part in workload])
+    return _checksum_of([units.profile_of(part).unit() for part in workload])
 
 
 def _checksum_of(part_digests: Sequence[bytes]) -> str:
@@ -148,9 +167,7 @@ class PendingDigests(Protocol):
 
 
 class RepeatPool(AbstractContextManager["RepeatPool"], Protocol):
-    def run_on_every_cpu(self, unit: Unit) -> PendingDigests: ...
-
-    def run_on_one_cpu(self, unit: Unit) -> PendingDigests: ...
+    def run(self, profile: PartProfile) -> PendingDigests: ...
 
 
 class WorkerPool:
@@ -170,11 +187,16 @@ class WorkerPool:
         self._pool.terminate()
         self._pool.join()
 
-    def run_on_every_cpu(self, unit: Unit) -> AsyncResult[list[bytes]]:
-        return self._pool.map_async(_run, [unit] * self._workers)
-
-    def run_on_one_cpu(self, unit: Unit) -> AsyncResult[list[bytes]]:
-        return self._pool.map_async(_run, [unit])
+    def run(self, profile: PartProfile) -> AsyncResult[list[bytes]]:
+        match profile.spread:
+            case Spread.EVERY_CPU:
+                return self._pool.map_async(
+                    _run, [profile.unit] * self._workers
+                )
+            case Spread.ONE_CPU:
+                return self._pool.map_async(_run, [profile.unit])
+            case _:
+                assert_never(profile.spread)
 
 
 def _run(unit: Unit) -> bytes:
@@ -203,21 +225,21 @@ class _ParentDigests:
 class _PartRepeats:
     def __init__(
         self,
-        run: Callable[[Unit], PendingDigests],
-        unit: Unit,
+        pool: RepeatPool,
+        profile: PartProfile,
         *,
         deadline: _Deadline,
         parent_digests: _ParentDigests,
     ) -> None:
-        self._run = run
-        self._unit = unit
+        self._pool = pool
+        self._profile = profile
         self._deadline = deadline
         self._parent_digests = parent_digests
         self._agreed_digest: bytes | None = None
 
     def timed_repeat(self) -> float:
         started = time.perf_counter()
-        pending = self._run(self._unit)
+        pending = self._pool.run(self._profile)
         try:
             digests = pending.get(timeout=self._deadline.remaining())
         except multiprocessing.TimeoutError:
@@ -233,19 +255,11 @@ class _PartRepeats:
 
     def _check_agreement(self, digests: Sequence[bytes]) -> None:
         if self._agreed_digest is None:
-            self._agreed_digest = self._parent_digests.of(self._unit)
+            self._agreed_digest = self._parent_digests.of(self._profile.unit)
         if any(digest != self._agreed_digest for digest in digests):
             raise ProbeFailedError(
                 "a worker's unit digest disagrees with the parent's"
             )
-
-
-def _runner_of(
-    part: ProbePart, pool: RepeatPool
-) -> Callable[[Unit], PendingDigests]:
-    if part is ProbePart.ALL_CORE:
-        return pool.run_on_every_cpu
-    return pool.run_on_one_cpu
 
 
 def measure_workload(
@@ -262,8 +276,8 @@ def measure_workload(
         part_digests = []
         for part in workload:
             repeats = _PartRepeats(
-                _runner_of(part, pool),
-                units.unit_of(part),
+                pool,
+                units.profile_of(part),
                 deadline=budget,
                 parent_digests=parent_digests,
             )
