@@ -130,39 +130,44 @@ class PushReport:
 
     @property
     def _main_moved(self) -> bool:
-        rejected = self._rejected_by_ref
-        main = rejected.pop(MAIN_BRANCH_REF, None)
+        main, companions = self._mains_rejection_and_its_companions
         return (
             main is not None
             and not main.by_remote
             and main.reason in _MAIN_BEHIND_THE_REMOTE
             and all(
                 companion.reason == _HELD_BACK_BY_AN_ATOMIC_PUSH
-                for companion in rejected.values()
+                for companion in companions
             )
         )
 
     @property
     def _main_may_have_moved(self) -> bool:
-        rejected = self._rejected_by_ref
-        main = rejected.pop(MAIN_BRANCH_REF, None)
+        main, companions = self._mains_rejection_and_its_companions
         return (
             main is not None
             and main.by_remote
             and _is_a_ref_update_failure_on_main(main.reason)
             and all(
                 _failed_with_mains_update(companion, main)
-                for companion in rejected.values()
+                for companion in companions
             )
         )
 
     @property
-    def _rejected_by_ref(self) -> dict[str, Rejection]:
-        return {
-            status.destination: status.outcome
-            for status in self.statuses
-            if isinstance(status.outcome, Rejection)
-        }
+    def _mains_rejection_and_its_companions(
+        self,
+    ) -> tuple[Rejection | None, tuple[Rejection, ...]]:
+        main = None
+        companions = []
+        for status in self.statuses:
+            if not isinstance(status.outcome, Rejection):
+                continue
+            if status.destination == MAIN_BRANCH_REF:
+                main = status.outcome
+            else:
+                companions.append(status.outcome)
+        return main, tuple(companions)
 
     @property
     def _any_unreported(self) -> bool:
