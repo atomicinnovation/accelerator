@@ -46,11 +46,14 @@ def test_an_existing_tag_fails_after_one_push_without_a_release(
 ):
     checkout = remote.checkout()
     remote.tag(RELEASE_TAG)
+    tag_before = remote.tag_object(RELEASE_TAG)
     main_before = remote.main
 
     outcome = checkout.finalise(finalise_task)
 
-    assert_failed_without_a_release(outcome, remote, PushRefusedError, pushes=1)
+    assert_failed_without_a_release(
+        outcome, remote, PushRefusedError, pushes=1, tag_before=tag_before
+    )
     assert f"refs/tags/{RELEASE_TAG}" in str(outcome.error)
     assert "already exists" in str(outcome.error)
     assert remote.main == main_before
@@ -68,7 +71,6 @@ def test_a_hook_rejection_fails_after_one_push_without_a_release(
     assert_failed_without_a_release(outcome, remote, PushRefusedError, pushes=1)
     assert "pre-receive hook declined" in str(outcome.error)
     assert remote.main == main_before
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_a_dropped_connection_reports_an_unknown_outcome_without_a_release(
@@ -86,7 +88,6 @@ def test_a_dropped_connection_reports_an_unknown_outcome_without_a_release(
     assert f"exited {outcome.commands.pushes[0].exited}" in str(outcome.error)
     assert RELEASE_TAG in str(outcome.error)
     assert remote.main == main_before
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_main_advanced_by_one_commit_gets_a_merge_of_the_built_commit(
@@ -185,7 +186,6 @@ def test_main_moving_before_every_push_fails_saying_it_kept_moving(
     )
     assert str(outcome.error).startswith("main kept moving")
     assert remote.main == tips[-1]
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_a_rewritten_main_fails_without_merging(remote, finalise_task):
@@ -198,7 +198,6 @@ def test_a_rewritten_main_fails_without_merging(remote, finalise_task):
         outcome, remote, MainHistoryRewrittenError, pushes=1
     )
     assert remote.main == rewritten
-    assert remote.tag_object(RELEASE_TAG) is None
     assert remote.merges_into_main_by(f"Merge {RELEASE_TAG}") == []
 
 
@@ -214,7 +213,6 @@ def test_a_hook_rejection_after_a_merge_fails_after_two_pushes(
     assert_failed_without_a_release(outcome, remote, PushRefusedError, pushes=2)
     assert len(outcome.commands.fetches) == 1
     assert remote.main == tip
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_an_existing_tag_with_a_moved_main_fails_after_one_push(
@@ -223,10 +221,13 @@ def test_an_existing_tag_with_a_moved_main_fails_after_one_push(
     checkout = remote.checkout()
     remote.advance_main()
     remote.tag(RELEASE_TAG)
+    tag_before = remote.tag_object(RELEASE_TAG)
 
     outcome = checkout.finalise(finalise_task)
 
-    assert_failed_without_a_release(outcome, remote, PushRefusedError, pushes=1)
+    assert_failed_without_a_release(
+        outcome, remote, PushRefusedError, pushes=1, tag_before=tag_before
+    )
     assert outcome.commands.fetches == []
 
 
@@ -250,7 +251,6 @@ def test_a_conflicting_advance_fails_naming_the_paths(remote, finalise_task):
         outcome.error
     )
     assert remote.main == tip
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_a_clean_then_conflicting_advance_names_the_paths_after_two_pushes(
@@ -271,7 +271,6 @@ def test_a_clean_then_conflicting_advance_names_the_paths_after_two_pushes(
         outcome.error
     )
     assert remote.main == tip
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def _changelog_with_a_new_entry(remote) -> dict[str, str]:
@@ -294,7 +293,6 @@ def test_a_stable_release_refuses_a_main_whose_changelog_moved(remote):
     assert tip in str(outcome.error)
     assert "nothing was pushed and no release was created" in str(outcome.error)
     assert remote.main == tip
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_a_stable_release_refuses_a_changelog_moved_on_a_retry(remote):
@@ -310,7 +308,6 @@ def test_a_stable_release_refuses_a_changelog_moved_on_a_retry(remote):
         outcome, remote, MainChangedAFrozenFileError, pushes=2
     )
     assert remote.main == tip
-    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def test_a_prerelease_merges_a_main_whose_changelog_moved(remote):

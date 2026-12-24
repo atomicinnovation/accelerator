@@ -133,6 +133,18 @@ class RemoteScript:
     def main_history(self) -> list[str]:
         return self._history.read_text().split()
 
+    @property
+    def mains_across_each_push(self) -> list[tuple[str, str]]:
+        pushed = self.control / "pushed-main"
+        if not pushed.exists():
+            return []
+        return [
+            (before, after)
+            for before, after in (
+                line.split() for line in pushed.read_text().splitlines()
+            )
+        ]
+
     def record_main(self) -> None:
         with self._history.open("a") as history:
             history.write(_git(self.remote, "rev-parse", "refs/heads/main"))
@@ -157,9 +169,12 @@ if [ -e "$control/move-$push" ]; then
     "$(cat "$control/move-$push")"
   record_main
 fi
+received_onto=$(git --git-dir="$remote" rev-parse refs/heads/main)
 MOVING_MAIN_PUSH=$push git receive-pack "$@"
 status=$?
 record_main
+echo "$received_onto $(git --git-dir="$remote" rev-parse refs/heads/main)" \\
+  >>"$control/pushed-main"
 exit $status
 """
 
@@ -491,6 +506,10 @@ class ReleaseRemote:
     def main_history(self) -> list[str]:
         return self.script.main_history
 
+    @property
+    def mains_across_each_push(self) -> list[tuple[str, str]]:
+        return self.script.mains_across_each_push
+
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
         return (
             subprocess.run(
@@ -678,6 +697,12 @@ def assert_published_uncontended(
     assert remote.tag_target(RELEASE_TAG) == built
     _assert_released_after_publication(outcome, built=built, main=built)
     _assert_main_only_moved_forward(remote)
+    _assert_every_push_only_moved_main_forward(remote)
+
+
+def _assert_every_push_only_moved_main_forward(remote: ReleaseRemote) -> None:
+    for before, after in remote.mains_across_each_push:
+        assert remote.is_ancestor(before, after), (before, after)
 
 
 def assert_failed_without_a_release(
@@ -685,11 +710,14 @@ def assert_failed_without_a_release(
     remote: ReleaseRemote,
     error: type[BaseException],
     pushes: int,
+    tag_before: str | None = None,
 ) -> None:
     assert isinstance(outcome.error, error), (outcome.error, outcome.stdout)
     assert remote.pushes == pushes
     assert len(outcome.commands.pushes) == pushes
     assert outcome.releases == []
+    assert remote.tag_object(RELEASE_TAG) == tag_before
+    _assert_every_push_only_moved_main_forward(remote)
 
 
 def assert_published_as_merge_onto(
@@ -716,3 +744,4 @@ def assert_published_as_merge_onto(
     assert checkout.head == merge
     assert checkout.clean
     _assert_main_only_moved_forward(remote)
+    _assert_every_push_only_moved_main_forward(remote)
