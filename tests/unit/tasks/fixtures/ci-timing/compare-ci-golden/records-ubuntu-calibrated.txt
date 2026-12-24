@@ -3,6 +3,7 @@ Figure under test: job:golden / ubuntu
 Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
 Candidate runs: 201/1 202/1 203/1 204/1 205/1
 Calibration: tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml (sha256 8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5), classifying part all-core on ubuntu-latest
+A job or task time regresses only when it also rose by more than 2 s
 Speed classes (median, minimum and maximum over the runs giving a value):
 Speed class fast: 5 baseline runs, 5 candidate runs; within noise
   crates:Run unit tests (ubuntu-latest)/test:unit:cli (third-party crates)

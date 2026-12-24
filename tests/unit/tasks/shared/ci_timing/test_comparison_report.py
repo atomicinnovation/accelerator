@@ -126,6 +126,18 @@ def test_a_calibrated_strata_class_and_verdict_say_nothing_of_it():
     assert UNCALIBRATED not in report
 
 
+def test_it_states_the_2_s_floor_on_job_and_task_times():
+    assert (
+        "A job or task time regresses only when it also rose by more than 2 s"
+    ) in _report_lines(example_comparison())
+
+
+def test_a_pooled_report_states_no_floor():
+    assert "more than 2 s" not in arm_comparison_report(
+        example_pooled_comparison()
+    )
+
+
 def test_each_class_names_its_runs_per_arm_and_its_verdict():
     lines = _report_lines(example_comparison())
 

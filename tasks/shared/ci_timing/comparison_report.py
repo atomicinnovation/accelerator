@@ -2,6 +2,7 @@ from collections.abc import Callable, Iterator, Sequence
 from types import MappingProxyType
 
 from tasks.shared.ci_timing.comparison import (
+    REGRESSION_FLOOR_SECONDS,
     Arm,
     ArmComparison,
     ClassVerdict,
@@ -32,6 +33,10 @@ POOLED_WARNING = (
 )
 UNCALIBRATED_LINE = (
     "stratum not calibrated: every runner is judged as one class"
+)
+_FLOOR_LINE = (
+    "A job or task time regresses only when it also rose by more than "
+    f"{REGRESSION_FLOOR_SECONDS} s"
 )
 JUDGED_UNCALIBRATED = "uncalibrated: judged as one class of unmeasured speed"
 
@@ -298,6 +303,7 @@ def _per_speed_class_lines(
             f"classifying part {source.classifying_part} on "
             f"{source.runner_label}"
         )
+    yield _FLOOR_LINE
     if judgement.speed_classes:
         yield (
             "Speed classes (median, minimum and maximum over the runs "

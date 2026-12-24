@@ -1279,7 +1279,7 @@ all; a task's time regresses when the candidate median is both more than
 5% and more than 2 s above the baseline median, and its crates when they
 are more than 5% above, so a rise of exactly 5% does not and any rise of
 crates from zero does. The 2 s floor keeps a short, noisy task from being
-rejected for a rise of a second or so; `--pooled-stratum` judges by the
+rejected for a rise of a second or so, and the report states it; `--pooled-stratum` judges by the
 rule from before speed classes, with no floor. A class is rejected when anything in it regressed,
 accepted when the candidate median of the figure under test is below the
 baseline minimum, and within noise when it is not.

@@ -3,6 +3,7 @@ Figure under test: job:CI passed
 Baseline runs: 48501144593/1
 Candidate runs: 49881498629/1
 Calibration: tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml (sha256 8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5), classifying part all-core on ubuntu-latest
+A job or task time regresses only when it also rose by more than 2 s
 Speed classes: none
 Test-count regressions (over every admitted job): none
 Test counts not judged: none
