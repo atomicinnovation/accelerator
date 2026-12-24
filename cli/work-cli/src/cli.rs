@@ -618,6 +618,37 @@ mod tests {
     }
 
     #[test]
+    fn accepting_a_rewrite_refuses_every_edit_beside_it() {
+        for edit in [
+            vec!["--push"],
+            vec!["--set", "status=done"],
+            vec!["--add-tag", "api"],
+            vec!["--remove-tag", "api"],
+            vec!["--append", "blocks=0002"],
+            vec!["--remove", "blocks=0002"],
+        ] {
+            let parsed = Cli::try_parse_from(
+                ["work", "update", "0001.md", "--accept-rewrite"]
+                    .into_iter()
+                    .chain(edit.iter().copied()),
+            );
+
+            assert_eq!(
+                parsed.err().map(|error| error.kind()),
+                Some(clap::error::ErrorKind::ArgumentConflict),
+                "{edit:?}"
+            );
+        }
+        assert!(Cli::try_parse_from([
+            "work",
+            "update",
+            "0001.md",
+            "--accept-rewrite"
+        ])
+        .is_ok());
+    }
+
+    #[test]
     fn a_dry_run_accepts_an_id() {
         let parsed = Cli::try_parse_from([
             "accelerator-work",

@@ -12,6 +12,7 @@ use crate::sync::baseline::Baseline;
 use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
 use work::sync::MarkChange;
+use work::sync::MarkStanding;
 use work::sync::PushFidelity;
 
 /// Reads and writes one baseline document.
@@ -45,6 +46,8 @@ pub struct RunSettlement<'a> {
 pub enum RewriteAcceptance {
     Accepted,
     NothingMarked,
+    /// A later build recorded something this one cannot read.
+    MarkUnreadable,
 }
 
 impl<'a> BaselineStore<'a> {
@@ -129,8 +132,16 @@ impl<'a> BaselineStore<'a> {
         let Some(Entry::Split(entry)) = baseline.get(id) else {
             return Ok(RewriteAcceptance::NothingMarked);
         };
-        if entry.mark().mark().is_none() {
-            return Ok(RewriteAcceptance::NothingMarked);
+        match entry.mark().standing() {
+            MarkStanding::Marked | MarkStanding::Accepted(_) => {}
+            MarkStanding::Unreadable => {
+                return Ok(RewriteAcceptance::MarkUnreadable);
+            }
+            MarkStanding::Unjudged
+            | MarkStanding::Preserved
+            | MarkStanding::Unjudgeable => {
+                return Ok(RewriteAcceptance::NothingMarked);
+            }
         }
         let accepted = entry.clone().marked(MarkChange::Accept);
         baseline.set(id, Entry::Split(accepted));
@@ -629,6 +640,27 @@ mod tests {
 
         assert_eq!(stored(&absent), "");
         assert_eq!(stored(&unmarked), before);
+        Ok(())
+    }
+
+    #[test]
+    fn accepting_a_mark_this_build_cannot_read_writes_nothing(
+    ) -> Result<(), StoreError> {
+        let file = MemoryFile::default();
+        let store =
+            BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
+        let unreadable = MARKED.replace("\"more\":0", "\"more\":\"none\"");
+        assert_ne!(unreadable, MARKED);
+        file.files
+            .borrow_mut()
+            .insert(PathBuf::from("last-sync.json"), unreadable.clone());
+
+        assert_eq!(
+            store.accept_rewrite("0001")?,
+            RewriteAcceptance::MarkUnreadable
+        );
+
+        assert_eq!(stored(&file), unreadable);
         Ok(())
     }
 

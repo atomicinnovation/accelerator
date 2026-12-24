@@ -35,7 +35,6 @@ use work::update::LIST_FIELDS;
 use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
-use work_adapters::sync::baseline_store::RewriteAcceptance;
 
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
@@ -409,18 +408,6 @@ fn accept_rewrite(
     let root = config_adapters::FileConfigStore::discover_root(start);
     let _identity_run = crate::identity_run::begin(&root, "update")
         .map_err(|refusal| crate::identity_run::refused(refusal, &root))?;
-    let content = std::fs::read_to_string(path).map_err(|error| {
-        format!("could not read {}: {error}", path.display())
-    })?;
-    let yaml = document::parse(&content).map_err(|error| error.to_string())?;
-    let Yaml::Mapping(mapping) = &yaml else {
-        return Err(TryRunError::Generic(
-            "frontmatter is not a mapping".to_owned(),
-        ));
-    };
-    let id = scalar_string(mapping, "id").ok_or_else(|| {
-        format!("{} has no id field in its frontmatter", path.display())
-    })?;
     let integration =
         effective_nonempty(config, "work.integration").map_err(|_| {
             format!(
@@ -436,17 +423,15 @@ fn accept_rewrite(
     let baseline_writer = FileCorpusStore::new(
         baseline_path.parent().unwrap_or(&integrations_root),
     );
-    let accepted =
-        BaselineStore::new(baseline_path, &file_reader, &baseline_writer)
-            .accept_rewrite(&id)
-            .map_err(|error| TryRunError::Generic(error.to_string()))?;
-    match accepted {
-        RewriteAcceptance::Accepted => Ok(Vec::new()),
-        RewriteAcceptance::NothingMarked => Err(TryRunError::Generic(format!(
-            "{}: no rewrite on push is recorded to accept",
-            path.display()
-        ))),
-    }
+    let baseline =
+        BaselineStore::new(baseline_path, &file_reader, &baseline_writer);
+    work_adapters::sync::rewrite_acceptance::accept_rewrite(
+        path,
+        &file_reader,
+        &baseline,
+    )
+    .map(|()| Vec::new())
+    .map_err(|refused| TryRunError::Generic(refused.to_string()))
 }
 
 fn try_run(
