@@ -75,10 +75,7 @@ def remedy_for(
     reason: UnplacedReason, classification: RunnerSpeedClassification
 ) -> str:
     match reason:
-        case (
-            SpeedLeftOutReason.CALIBRATED_ON_ANOTHER_PROBE
-            | SpeedLeftOutReason.BEYOND_CLASS_SPANS
-        ):
+        case SpeedLeftOutReason() if reason.sets_recalibration_needed:
             return f"recalibrate the stratum with {RECALIBRATE}"
         case SpeedLeftOutReason.UNCLASSIFIED:
             return (
