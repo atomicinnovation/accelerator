@@ -2026,3 +2026,21 @@ a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `release_estimate.py` — `return seconds <= self.longest`
 - **Pinned by**: `test_release_estimate.py::test_the_aim_holds_at_or_under_its_longest`;
   `test_release_estimate_report.py::test_a_total_under_the_aim_meets_it`
+
+### D34: The incomplete opening line counts over the counted chain, and names untimed steps off it apart
+
+- **Decided in**: PR #340 review
+- **Status**: active; supersedes D27
+- **Alternatives**: D27's mix, counting timed steps on the counted chain and
+  untimed steps over the whole path.
+- **Why**: on a branching path D27 could read "over 3 of 3 steps; 1 step has
+  no time". Every count in the line is now over the counted chain, with the
+  probe left out as it is of the total. An untimed step off the chain is
+  counted in its own clause, saying it may change the chain, because D13
+  still marks the estimate incomplete for it.
+- **Cost**: the line is longer on a branching path.
+- **Enforced at**: `release_estimate_report.py` —
+  `def _without_a_time(estimate: ReleaseEstimate) -> str:`
+- **Pinned by**: `test_release_estimate_report.py::test_a_step_without_a_time_off_the_counted_chain_is_named_apart`,
+  `::test_steps_without_a_time_on_and_off_the_chain_are_counted_apart`,
+  `::test_the_probe_is_not_counted_among_the_steps`

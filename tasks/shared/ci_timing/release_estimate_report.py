@@ -204,15 +204,42 @@ def _opening(estimate: ReleaseEstimate) -> str:
     if estimate.complete:
         met = "met" if RELEASE_AIM.holds(total) else "not met"
         return f"{opening}{_duration(total)}; {_aim()}: {met}"
-    counted = estimate.counted_steps
+    counted = [
+        step
+        for step in estimate.counted_steps
+        if not isinstance(step.source, ExcludedProbe)
+    ]
     timed = [step for step in counted if not step.incomplete]
-    missing = len(estimate.incomplete_steps)
     return (
         f"{opening}INCOMPLETE: at least {_duration(total)} over {len(timed)} "
         f"of {_counted(len(counted), 'step')}; {_aim()}; "
-        f"{_counted(missing, 'step')} {'has' if missing == 1 else 'have'} "
-        f"no time, listed below"
+        f"{_without_a_time(estimate)}"
     )
+
+
+def _without_a_time(estimate: ReleaseEstimate) -> str:
+    on_chain = sum(step.incomplete for step in estimate.counted_steps)
+    off_chain = len(estimate.incomplete_steps) - on_chain
+    if not off_chain:
+        return (
+            f"{_counted(on_chain, 'step')} {_has(on_chain)} no time, listed "
+            f"below"
+        )
+    if not on_chain:
+        return (
+            f"every counted step has a time, but "
+            f"{_counted(off_chain, 'step')} off the counted chain "
+            f"{_has(off_chain)} none, which may change it; listed below"
+        )
+    return (
+        f"{_counted(on_chain, 'step')} {_has(on_chain)} no time, and "
+        f"{off_chain} more off the counted chain, which may change it; "
+        f"listed below"
+    )
+
+
+def _has(count: int) -> str:
+    return "has" if count == 1 else "have"
 
 
 def _lines(estimate: ReleaseEstimate) -> Iterator[str]:

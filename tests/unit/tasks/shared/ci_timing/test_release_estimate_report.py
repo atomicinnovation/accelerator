@@ -159,6 +159,55 @@ def test_an_incomplete_estimate_says_so_in_its_opening_line() -> None:
     )
 
 
+UNTIMED = NoRecordedTime(TaskRun(("docs:build",)), ("Build the docs",), None)
+
+
+def _branching(*steps: EstimatedStep) -> ReleaseEstimate:
+    return _estimate(
+        _step("Stage", _median(PREPARE, "P", 10), job="stage"),
+        _step("Left", _median(PREPARE, "P", 30), job="left"),
+        _step("Right", _median(PREPARE, "P", 20), job="right"),
+        _step("Release", _median(PREPARE, "P", 5)),
+        *steps,
+        path_jobs=("stage", "left", "right", "release"),
+        counted_chain=("stage", "left", "release"),
+    )
+
+
+def test_a_step_without_a_time_off_the_counted_chain_is_named_apart() -> None:
+    estimate = _branching(_step("Build", UNTIMED, job="right"))
+
+    assert _report(estimate)[0] == (
+        f"Release estimate for {WORKFLOW}: INCOMPLETE: at least 0.8 min "
+        f"(45 s) over 3 of 3 steps; aim 10-15 min; every counted step has a "
+        f"time, but 1 step off the counted chain has none, which may change "
+        f"it; listed below"
+    )
+
+
+def test_steps_without_a_time_on_and_off_the_chain_are_counted_apart() -> None:
+    estimate = _branching(
+        _step("Build", UNTIMED),
+        _step("Build here", UNTIMED, job="right"),
+        _step("Build there", UNTIMED, job="right"),
+    )
+
+    assert _report(estimate)[0] == (
+        f"Release estimate for {WORKFLOW}: INCOMPLETE: at least 0.8 min "
+        f"(45 s) over 3 of 4 steps; aim 10-15 min; 1 step has no time, and "
+        f"2 more off the counted chain, which may change it; listed below"
+    )
+
+
+def test_the_probe_is_not_counted_among_the_steps() -> None:
+    estimate = _estimate(
+        _step("Probe the runner's speed", ExcludedProbe()),
+        *INCOMPLETE.steps,
+    )
+
+    assert " over 1 of 3 steps; " in _report(estimate)[0]
+
+
 def test_one_step_without_a_time_is_counted_in_the_singular() -> None:
     estimate = _estimate(*INCOMPLETE.steps[:2])
 

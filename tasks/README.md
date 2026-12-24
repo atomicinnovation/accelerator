@@ -1779,7 +1779,9 @@ listed as unused.
 
 **The report.** It opens with the total in minutes beside the 10-15 minute
 aim, which any total of 15 minutes or under meets, or, when any path step has no time, `INCOMPLETE` with the total as "at
-least" and the count of steps without one. It lists every path step with
+least", how many of the counted steps (the probe aside) are timed, and how
+many have no time, with any untimed step off the counted chain counted
+apart, since timing it may change the chain. It lists every path step with
 its source and its time in minutes and seconds, what is incomplete, the
 unused allowances, and each run read with its qualification and whether its
 prerelease job succeeded. It ends with what the estimate leaves out: job
