@@ -3,7 +3,7 @@ type: "work-item"
 id: "PP-1005"
 external_id: "PP-1005"
 aliases: ["draft-a36xw0"]
-title: "Audit Linear issues for rewrites left unmarked"
+title: "Keep accepted rewrites through an older release's baseline write"
 date: "2026-11-24T22:29:18+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
@@ -16,7 +16,7 @@ last_updated: "2026-12-24T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# PP-1005: Audit Linear issues for rewrites left unmarked
+# PP-1005: Keep accepted rewrites through an older release's baseline write
 
 **Kind**: Story
 **Status**: Draft
@@ -91,9 +91,8 @@ it is upgraded. That option was not weighed when the mark was designed.
 
 ## Drafting Notes
 
-- Re-scoped on 2026-12-24 from an opt-in `work sync --audit-rewrites`. The
-  title is kept so the tracker's issue keeps its name until someone renames
-  it.
+- Re-scoped and renamed on 2026-12-24. It was "Audit Linear issues for
+  rewrites left unmarked", an opt-in `work sync --audit-rewrites`.
 
 ## References
 
