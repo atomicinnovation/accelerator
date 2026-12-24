@@ -560,3 +560,173 @@ async fn the_checklist_replaces_the_lines_api_docs_serves() {
         .unwrap();
     assert_eq!(synthesis["body"]["etag"], Value::Null);
 }
+
+const SECTIONED_FINDING: &str = "---\nkind: finding\nquestion: How do agents \
+                                 plan?\nsource_profile: web\nround: 1\n---\n\n\
+                                 ## Findings\n\nAgents plan.\n\n## Sources\n\n\
+                                 - [Survey](https://a.example/) — tier-1 — \
+                                 a.example\n\n## Appendix\n\nMore.\n";
+
+fn served_member<'p>(page: &'p Value, path: &str) -> &'p Value {
+    page["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|member| member["path"] == path)
+        .unwrap_or_else(|| panic!("no member {path} in {page}"))
+}
+
+async fn sources_against_api_docs(body: String) -> (Value, Value, String) {
+    let mut files = criterion_one();
+    files[3].1 = body;
+    let tmp = tempfile::tempdir().unwrap();
+    plant(tmp.path(), &files);
+    let state = state_for(topic_cfg(tmp.path())).await;
+
+    let page = served_topic_page(&state).await;
+    let finding = served_member(&page, PLAN_WEB).clone();
+    let uri = format!("/api/docs/{}", in_set(PLAN_WEB));
+    let (status, served) = common::get_text(&state, &uri).await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    let served_etag = common::get_etag(&state, &uri).await;
+    assert!(served_etag.is_some());
+    assert_eq!(finding["body"]["etag"].as_str(), served_etag.as_deref());
+    (page, finding, served)
+}
+
+fn split_at_replacement(
+    finding: &Value,
+    served: &str,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let replacements = finding["body"]["replacements"].as_array().unwrap();
+    assert_eq!(replacements.len(), 1, "{replacements:?}");
+    let replacement = &replacements[0];
+    assert_eq!(replacement["block"]["kind"], "sources");
+    let line = |key: &str| {
+        usize::try_from(replacement[key].as_u64().unwrap()).unwrap()
+    };
+    let lines: Vec<String> = served.split('\n').map(str::to_owned).collect();
+    (
+        lines[..line("firstLine") - 1].to_vec(),
+        lines[line("firstLine") - 1..line("lastLine")].to_vec(),
+        lines[line("lastLine")..].to_vec(),
+    )
+}
+
+#[tokio::test]
+async fn the_sources_replace_the_lines_api_docs_serves() {
+    let (_, finding, served) =
+        sources_against_api_docs(SECTIONED_FINDING.to_owned()).await;
+
+    let (before, sources, after) = split_at_replacement(&finding, &served);
+
+    assert!(before.contains(&"## Findings".to_owned()), "{before:?}");
+    assert_eq!(
+        sources,
+        [
+            "## Sources",
+            "",
+            "- [Survey](https://a.example/) — tier-1 — a.example",
+        ]
+    );
+    assert_eq!(after, ["", "## Appendix", "", "More.", ""]);
+}
+
+#[tokio::test]
+async fn crlf_sources_count_lines_as_api_docs_serves_them() {
+    let (_, finding, served) =
+        sources_against_api_docs(SECTIONED_FINDING.replace('\n', "\r\n")).await;
+
+    assert!(served.contains("\r\n"));
+    let (before, sources, after) = split_at_replacement(&finding, &served);
+
+    assert!(before.contains(&"## Findings\r".to_owned()), "{before:?}");
+    assert_eq!(sources.first().map(String::as_str), Some("## Sources\r"));
+    assert_eq!(
+        sources.last().map(String::as_str),
+        Some("- [Survey](https://a.example/) — tier-1 — a.example\r")
+    );
+    assert_eq!(after.first().map(String::as_str), Some("\r"));
+}
+
+#[tokio::test]
+async fn a_member_without_replacements_serves_no_etag() {
+    let (page, _, _) =
+        sources_against_api_docs(SECTIONED_FINDING.to_owned()).await;
+
+    let without_sources = served_member(&page, PLAN_OPENALEX);
+    assert_eq!(without_sources["body"]["replacements"], json!([]));
+    assert_eq!(without_sources["body"]["etag"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_set_page_member_s_rejected_tier_and_unread_lines_are_served() {
+    let mut files = criterion_one();
+    files[3].1 = SECTIONED_FINDING.replace(
+        "a.example\n\n## Appendix",
+        "a.example\nSome prose.\n\
+         - [Odd](https://b.example/) — tier-4 — b.example\n\n## Appendix",
+    );
+
+    let page = topic_page_of(&files).await;
+
+    let block =
+        &served_member(&page, PLAN_WEB)["body"]["replacements"][0]["block"];
+    assert_eq!(
+        block["entries"][1],
+        json!({
+            "title": "Odd",
+            "url": "https://b.example/",
+            "tier": {
+                "kind": "rejected",
+                "label": "unrecognised tier",
+                "text": "tier-4",
+            },
+            "venue": "b.example",
+            "metadata": [],
+        })
+    );
+    assert_eq!(
+        block["unread"],
+        json!({
+            "summary": "1 line in this section could not be read",
+            "lines": ["Some prose."],
+        })
+    );
+    assert_eq!(block["emptyState"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_decomposition_finding_serves_its_whole_sources_block() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = seeded_cfg(tmp.path());
+    cfg.doc_paths.insert(
+        "research_topics".into(),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/meta/research/topics"),
+    );
+    let state = state_for(cfg).await;
+
+    let page = served_topic_page(&state).await;
+
+    let finding = served_member(
+        &page,
+        "findings/01-how-do-llm-agents-decompose-and-plan-multi-step-tasks-\
+         web.md",
+    );
+    let block = &finding["body"]["replacements"][0]["block"];
+    assert_eq!(block["kind"], "sources");
+    let entries = block["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 7);
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry["tier"]["kind"] == "rejected")
+            .count(),
+        1
+    );
+    assert_eq!(
+        block["unread"]["lines"],
+        json!(["See also the framework docs.", "### Notes"])
+    );
+}

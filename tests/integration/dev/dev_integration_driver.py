@@ -92,14 +92,24 @@ def recorded_fakes(workspace: Path) -> list[RecordedFake]:
 
 # Absolute-interpreter shebang so the fakes run regardless of PATH (the
 # stripped-PATH test must exercise npm resolution, not break the shebang).
-# Circus's own arguments to the server and npm are deliberately ignored.
+# Circus's own arguments to the server and npm are deliberately ignored; each
+# fake reads its arguments from the workspace that launched it instead.
 _LAUNCHER = """\
 #!{interp}
+import json
+import os
 import sys
+from pathlib import Path
 sys.path.insert(0, {repo_root!r})
 from tests.integration.dev.fake_process import main
-main({argv!r})
+arguments = Path(os.environ[{arguments_dir!r}]) / {role!r}
+main(json.loads(arguments.read_text()))
 """
+FAKE_ARGUMENTS_DIR = "DEV_FAKE_ARGUMENTS_DIR"
+# macOS holds the first exec of every never-run executable until its malware
+# assessment finishes, and a busy host can queue that past any start-up
+# budget; launchers written once and kept unchanged are assessed only once.
+_LAUNCHERS_DIR = REPO_ROOT / ".pytest_cache" / "dev-fake-launchers"
 
 
 def _server_argv(workspace: Path, opts: dict) -> list[str]:
@@ -136,22 +146,44 @@ def _frontend_argv(workspace: Path, opts: dict) -> list[str]:
     return argv
 
 
-def _write_launcher(path: Path, argv: list[str]) -> Path:
-    path.write_text(
-        _LAUNCHER.format(
-            interp=sys.executable, repo_root=str(REPO_ROOT), argv=argv
-        )
+def _settled_launcher(role: str) -> Path:
+    launcher = _LAUNCHERS_DIR / f"fake-{role}"
+    script = _LAUNCHER.format(
+        interp=sys.executable,
+        repo_root=str(REPO_ROOT),
+        arguments_dir=FAKE_ARGUMENTS_DIR,
+        role=role,
     )
-    path.chmod(0o755)
-    return path
+    if launcher.exists() and launcher.read_text() == script:
+        return launcher
+    _LAUNCHERS_DIR.mkdir(parents=True, exist_ok=True)
+    draft = _LAUNCHERS_DIR / f".fake-{role}.{os.getpid()}"
+    draft.write_text(script)
+    draft.chmod(0o755)
+    draft.replace(launcher)
+    return launcher
 
 
-def _write_fakes(workspace: Path, opts: dict) -> tuple[Path, Path]:
-    bin_dir = workspace / "fakebin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    return (
-        _write_launcher(bin_dir / "fake-server", _server_argv(workspace, opts)),
-        _write_launcher(bin_dir / "fake-npm", _frontend_argv(workspace, opts)),
+@dataclasses.dataclass(frozen=True)
+class Fakes:
+    arguments_dir: Path
+    server_bin: Path
+    npm_bin: Path
+
+
+def _write_fakes(workspace: Path, opts: dict) -> Fakes:
+    arguments_dir = workspace / "fakebin"
+    arguments_dir.mkdir(parents=True, exist_ok=True)
+    (arguments_dir / "server").write_text(
+        json.dumps(_server_argv(workspace, opts))
+    )
+    (arguments_dir / "npm").write_text(
+        json.dumps(_frontend_argv(workspace, opts))
+    )
+    return Fakes(
+        arguments_dir=arguments_dir,
+        server_bin=_settled_launcher("server"),
+        npm_bin=_settled_launcher("npm"),
     )
 
 
@@ -268,11 +300,12 @@ def _build_deps(workspace: Path, opts: dict) -> DevDeps:
     state_dir = workspace / ".accelerator/tmp/visualiser"
     dev_dir.mkdir(parents=True, exist_ok=True)
     state_dir.mkdir(parents=True, exist_ok=True)
-    server_bin, npm_bin = _write_fakes(workspace, opts)
+    fakes = _write_fakes(workspace, opts)
     server_info_path = state_dir / "server-info.json"
 
     env = os.environ.copy()
     env["ACCELERATOR_PLUGIN_ROOT"] = str(workspace)
+    env[FAKE_ARGUMENTS_DIR] = str(fakes.arguments_dir)
     if opts.get("strip_path"):
         # Only the venv bin (for circusd) — NOT the fake npm's dir. The frontend
         # watcher must still resolve npm via the absolute path rendered into the
@@ -299,11 +332,11 @@ def _build_deps(workspace: Path, opts: dict) -> DevDeps:
         ini_path=dev_dir / "circus.ini",
         server_info_path=server_info_path,
         server_pidfile=state_dir / "server.pid",
-        server_bin=server_bin,
+        server_bin=fakes.server_bin,
         frontend=workspace / "frontend",
         diagnostic_log=dev_dir / "dev.log",
         env=env,
-        npm_bin=str(npm_bin),
+        npm_bin=str(fakes.npm_bin),
         node_bin="node",
         free_port=(lambda: opts["free_port"])
         if "free_port" in opts

@@ -12,9 +12,11 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Output;
+use std::sync::OnceLock;
 use std::time::Duration;
 use std::time::Instant;
 
+use cli_test_support::settled_executable;
 use design::runtime::platform;
 use design::runtime::platform::Support;
 use lease::{probe_shared_lease, Liveness};
@@ -43,6 +45,25 @@ case "$2" in
   *) exit 0 ;;
 esac
 "#;
+
+/// One stub `node` shared by every runtime and already run once, so the
+/// daemon's start deadline never covers macOS assessing a new executable.
+fn settled_stub_node() -> Result<&'static Path, TestError> {
+    static SETTLED: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    SETTLED
+        .get_or_init(|| settle_stub_node().map_err(|error| error.to_string()))
+        .as_deref()
+        .map_err(|error| error.clone().into())
+}
+
+fn settle_stub_node() -> Result<PathBuf, TestError> {
+    let node = settled_executable::published("node", STUB_NODE)?;
+    let status = Command::new(&node).status()?;
+    if !status.success() {
+        return Err(format!("the settled stub node failed: {status}").into());
+    }
+    Ok(node)
+}
 
 /// On a host the platform classifier rejects, the executor downgrades before
 /// it spawns, so these tests would fail for reasons unrelated to leases.
@@ -76,9 +97,10 @@ impl Runtime {
         fs::create_dir_all(runtime.plugin())?;
         fs::create_dir_all(runtime.driver_tree())?;
         fs::create_dir_all(runtime.browser_tree())?;
-        let node = runtime.driver_tree().join("node");
-        fs::write(&node, STUB_NODE)?;
-        fs::set_permissions(&node, fs::Permissions::from_mode(0o755))?;
+        std::os::unix::fs::symlink(
+            settled_stub_node()?,
+            runtime.driver_tree().join("node"),
+        )?;
         Ok(runtime)
     }
 

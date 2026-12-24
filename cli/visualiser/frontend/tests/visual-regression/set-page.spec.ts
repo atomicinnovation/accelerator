@@ -15,14 +15,16 @@ const DECOMPOSITION_WEB =
   "findings/01-how-do-llm-agents-decompose-and-plan-multi-step-tasks-web.md";
 const RECOVERY_WEB =
   "findings/03-how-do-agents-recover-from-failed-steps-web.md";
+const HARDWARE_WEB =
+  "findings/06-which-hardware-trains-agent-models-fastest-web.md";
 
 interface View {
   number: string;
   name: string;
   set: string;
   member: string | null;
-  masks?: (page: Page) => Locator[];
   arrange?: (page: Page) => Promise<void>;
+  restoresRecoveryFinding?: true;
 }
 
 const VIEWS: View[] = [
@@ -68,7 +70,20 @@ const VIEWS: View[] = [
     name: "finding-with-level-notes",
     set: PLANNING,
     member: DECOMPOSITION_WEB,
-    masks: (page) => [sourcesOnwards(page)],
+  },
+  {
+    number: "6b",
+    name: "none-found",
+    set: PLANNING,
+    member: HARDWARE_WEB,
+    arrange: seeTheEmptySources,
+  },
+  {
+    number: "6c",
+    name: "unread-lines-expanded",
+    set: PLANNING,
+    member: DECOMPOSITION_WEB,
+    arrange: openTheUnreadLines,
   },
   {
     number: "7",
@@ -82,6 +97,7 @@ const VIEWS: View[] = [
     set: PLANNING,
     member: RECOVERY_WEB,
     arrange: deleteTheOpenFinding,
+    restoresRecoveryFinding: true,
   },
   {
     number: "8b",
@@ -104,9 +120,51 @@ function viewUrl({ set, member }: View): string {
   return member === null ? setUrl : `${setUrl}/${member}`;
 }
 
-function sourcesOnwards(page: Page): Locator {
-  const sources = 'h2:text-is("Sources")';
-  return page.getByRole("article").locator(`${sources}, ${sources} ~ *`);
+function sourcesOf(page: Page): Locator {
+  return page.getByRole("region", { name: "Sources" });
+}
+
+async function seeTheEmptySources(page: Page): Promise<void> {
+  await expect(sourcesOf(page).getByText("No sources found.")).toBeVisible();
+}
+
+async function openTheUnreadLines(page: Page): Promise<void> {
+  const sources = sourcesOf(page);
+  await sources.locator("summary").dispatchEvent("click");
+  const lines = sources.locator("pre");
+  await expect(lines).toContainText("See also the framework docs.");
+  await lines.evaluate((element) => {
+    let scroller = element.parentElement;
+    while (
+      scroller !== null &&
+      !/auto|scroll/.test(getComputedStyle(scroller).overflowY)
+    ) {
+      scroller = scroller.parentElement;
+    }
+    if (scroller === null) return;
+    const overflow =
+      element.getBoundingClientRect().bottom -
+      scroller.getBoundingClientRect().bottom;
+    scroller.scrollTop += Math.max(0, overflow + 40);
+  });
+  await scrollToSettle(lines);
+}
+
+async function scrollToSettle(locator: Locator): Promise<void> {
+  let previousTop = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const top = await locator.evaluate(
+          (element) => element.getBoundingClientRect().top,
+        );
+        const settled = top === previousTop;
+        previousTop = top;
+        return settled;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
 }
 
 function recoveryFindingOnDisk(): string {
@@ -142,10 +200,9 @@ for (const view of VIEWS) {
       page,
       request,
     }) => {
-      const restorable =
-        view.arrange === undefined
-          ? null
-          : readFileSync(recoveryFindingOnDisk());
+      const restorable = view.restoresRecoveryFinding
+        ? readFileSync(recoveryFindingOnDisk())
+        : null;
       try {
         await page.setViewportSize(VIEWPORT);
         await page.goto(viewUrl(view));
@@ -158,7 +215,7 @@ for (const view of VIEWS) {
           {
             maxDiffPixelRatio: 0.05,
             animations: "disabled",
-            mask: [relativeTimeMask(page), ...(view.masks?.(page) ?? [])],
+            mask: [relativeTimeMask(page)],
           },
         );
       } finally {

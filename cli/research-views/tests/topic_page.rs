@@ -3,6 +3,8 @@
 mod support;
 
 use corpus::set::page::Block;
+use corpus::set::page::Bodies;
+use corpus::set::page::BodyRead;
 use corpus::set::page::Checklist;
 use corpus::set::page::ChecklistGroup;
 use corpus::set::page::ChecklistItem;
@@ -11,23 +13,34 @@ use corpus::set::page::EmptyState;
 use corpus::set::page::Entry;
 use corpus::set::page::Group;
 use corpus::set::page::Link;
+use corpus::set::page::Mark;
 use corpus::set::page::MemberBody;
 use corpus::set::page::MemberPresentation;
 use corpus::set::page::Notice;
 use corpus::set::page::NoticeTone;
 use corpus::set::page::PageHeader;
 use corpus::set::page::Pip;
+use corpus::set::page::RejectedTier;
 use corpus::set::page::Replacement;
 use corpus::set::page::Reveal;
 use corpus::set::page::Section;
 use corpus::set::page::SectionContent;
 use corpus::set::page::SetPageDocument;
+use corpus::set::page::SourceEntry;
+use corpus::set::page::SourceMetadataPair;
+use corpus::set::page::SourceTier;
+use corpus::set::page::Sources;
 use corpus::set::page::Stage;
+use corpus::set::page::TieredSource;
 use corpus::set::page::Tone;
+use corpus::set::page::UnreadLines;
+use corpus::set::page::WebAddress;
 use research::topic::reading::outline_presence::OutlinePresence;
 use research::topic::round_documents::OutlineText;
+use research_views::member_sources::MemberSources;
 use research_views::topic_page::topic_page;
 use support::at_path;
+use support::bodies_of;
 use support::chip;
 use support::document;
 use support::emphasis;
@@ -42,6 +55,7 @@ use support::plain;
 use support::presentation;
 use support::reading_with;
 use support::section;
+use support::snapshot;
 use support::split;
 use support::Files;
 use support::ROOT;
@@ -577,7 +591,13 @@ fn an_unrecognised_brief_whose_exact_name_is_taken_shows_the_remove_or_merge_rem
 
 fn unreadable_outline_page() -> SetPageDocument {
     let files = criterion_one();
-    topic_page(&reading_with(SET_ID, &files, OutlineText::Unreadable))
+    topic_page(
+        &reading_with(SET_ID, &files, OutlineText::Unreadable),
+        &MemberSources::read_from(
+            &snapshot(SET_ID, &files),
+            &bodies_of(&files),
+        ),
+    )
 }
 
 #[test]
@@ -631,9 +651,7 @@ fn a_readable_outline_replaces_its_round_lines_with_a_checklist() {
         replacement.map(|r| (r.first_line, r.last_line)),
         Some((9, 12))
     );
-    let checklist = replacement
-        .map(|r| &r.block)
-        .map(|Block::Checklist(checklist)| checklist);
+    let checklist = replacement.and_then(|r| checklist_of(&r.block));
     let headings: Vec<Option<&str>> = checklist
         .iter()
         .flat_map(|checklist| &checklist.groups)
@@ -766,15 +784,28 @@ fn a_stale_document_shows_one_mark_detailed_by_its_first_cause() {
     );
 }
 
+const fn checklist_of(block: &Block) -> Option<&Checklist> {
+    match block {
+        Block::Checklist(checklist) => Some(checklist),
+        Block::Sources(_) => None,
+    }
+}
+
 fn checklist_items(page: &SetPageDocument) -> Vec<ChecklistItem> {
     member(page, "outline.md")
-        .and_then(|outline| outline.body.replacements.first())
-        .map(|replacement| match &replacement.block {
-            Block::Checklist(checklist) => checklist
+        .and_then(|outline| {
+            outline
+                .body
+                .replacements
+                .iter()
+                .find_map(|replacement| checklist_of(&replacement.block))
+        })
+        .map(|checklist| {
+            checklist
                 .groups
                 .iter()
                 .flat_map(|group| group.items.clone())
-                .collect(),
+                .collect()
         })
         .unwrap_or_default()
 }
@@ -1190,7 +1221,7 @@ fn the_page_words_the_finding_count_and_outline_presence_the_reading_carries() {
     reading.finding_count = 7;
     reading.outline_presence = OutlinePresence::MissingBesideFindings;
 
-    let page = topic_page(&reading);
+    let page = topic_page(&reading, &MemberSources::default());
 
     assert_eq!(page.header.meta, Some(plain("2 rounds · 7 findings")));
     assert_eq!(
@@ -1214,7 +1245,7 @@ fn the_page_shows_the_outline_s_absence_as_the_reading_states_it() {
     let mut reading = reading_with(SET_ID, &files, OutlineText::Absent);
     reading.outline_presence = OutlinePresence::NotYetOutlined;
 
-    let page = topic_page(&reading);
+    let page = topic_page(&reading, &MemberSources::default());
 
     assert_eq!(
         entries(section(&page, "Set"))[2],
@@ -1223,5 +1254,537 @@ fn the_page_shows_the_outline_s_absence_as_the_reading_states_it() {
             "Research rounds are planned in outline.md once the brief is \
              settled."
         )
+    );
+}
+
+const FINDING: &str = "findings/01-a-web.md";
+const FINDING_FRONTMATTER: &str =
+    "---\nkind: finding\nquestion: A?\nsource_profile: web\nround: 1\n---\n";
+
+fn sources_replacements<'d>(
+    page: &'d SetPageDocument,
+    path: &str,
+) -> Vec<&'d Replacement> {
+    member(page, path)
+        .map(|member| {
+            member
+                .body
+                .replacements
+                .iter()
+                .filter(|replacement| {
+                    matches!(replacement.block, Block::Sources(_))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+const fn sources_block(block: &Block) -> Option<&Sources> {
+    match block {
+        Block::Sources(sources) => Some(sources),
+        Block::Checklist(_) => None,
+    }
+}
+
+fn finding_body(section: &str) -> String {
+    format!("{FINDING_FRONTMATTER}\n## Findings\n\nProse.\n\n{section}")
+}
+
+fn served_sources(section: &str) -> Option<Sources> {
+    let mut files = well_placed();
+    files[4].1 = finding_body(section);
+    let page = page_of(SET_ID, &files);
+    sources_replacements(&page, FINDING)
+        .first()
+        .and_then(|replacement| sources_block(&replacement.block))
+        .cloned()
+}
+
+fn served_entries(lines: &str) -> Vec<SourceEntry> {
+    served_sources(&format!("## Sources\n\n{lines}"))
+        .map(|sources| sources.entries)
+        .unwrap_or_default()
+}
+
+fn served_tiers(tier_texts: &[&str]) -> Vec<SourceTier> {
+    let lines: Vec<String> = tier_texts
+        .iter()
+        .map(|tier| format!("- [T](https://a.example/) — {tier} — v\n"))
+        .collect();
+    served_entries(&lines.concat())
+        .into_iter()
+        .map(|entry| entry.tier)
+        .collect()
+}
+
+fn tier_mark(tone: Tone, pip: Pip, label: &str, meaning: &str) -> Mark {
+    Mark {
+        pip: Some(pip),
+        detail: Some(meaning.to_owned()),
+        ..mark(tone, label)
+    }
+}
+
+fn tier_three() -> Mark {
+    tier_mark(Tone::Quiet, Pip::Faded, "tier-3", "unvetted")
+}
+
+fn tiered(
+    base: Mark,
+    retracted: bool,
+    withdrawn: bool,
+    also: &[&str],
+) -> SourceTier {
+    SourceTier::Tiered(Box::new(TieredSource {
+        base,
+        retracted: retracted.then(|| mark(Tone::Red, "retracted")),
+        withdrawn: withdrawn.then(|| mark(Tone::Red, "withdrawn")),
+        also: also.iter().map(|also| mark(Tone::Quiet, also)).collect(),
+    }))
+}
+
+fn rejected(text: &str) -> SourceTier {
+    SourceTier::Rejected(RejectedTier {
+        label: "unrecognised tier".to_owned(),
+        text: text.to_owned(),
+    })
+}
+
+fn pair(key: &str, value: &str) -> SourceMetadataPair {
+    SourceMetadataPair {
+        key: key.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+#[test]
+fn every_kind_of_topic_research_document_serves_its_sources() {
+    let mut files = well_placed();
+    files.extend([
+        ("reports/06-e-web.md", finding("E?", "web", 1)),
+        ("findings/05-d-web.md", "No frontmatter.\n".to_owned()),
+    ]);
+    for (_, text) in &mut files {
+        text.push_str(
+            "\n## Sources\n\n- [T](https://a.example/) — tier-1 — v\n",
+        );
+    }
+
+    let page = page_of(SET_ID, &files);
+
+    for (path, _) in &files {
+        let titles: Vec<Vec<&str>> = sources_replacements(&page, path)
+            .iter()
+            .filter_map(|replacement| sources_block(&replacement.block))
+            .map(|sources| {
+                sources
+                    .entries
+                    .iter()
+                    .map(|entry| entry.title.as_str())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(titles, [["T"]], "{path}");
+    }
+}
+
+#[test]
+fn a_sources_heading_inside_a_code_fence_is_still_a_section() {
+    let mut files = well_placed();
+    files[6].1 = "---\nkind: report\nquestion: Scope?\n---\n\n```\n\
+                  ## Sources\n- [T](https://a.example/) — tier-1 — v\n```\n"
+        .to_owned();
+
+    let page = page_of(SET_ID, &files);
+
+    let first_lines: Vec<usize> =
+        sources_replacements(&page, "reports/scope.md")
+            .iter()
+            .map(|replacement| replacement.first_line)
+            .collect();
+    assert_eq!(first_lines, [7]);
+}
+
+#[test]
+fn a_tier_is_served_as_marks() {
+    let expected = [
+        (
+            "tier-1",
+            tier_mark(
+                Tone::Accent,
+                Pip::Filled,
+                "tier-1",
+                "authoritative primary",
+            ),
+        ),
+        (
+            "tier-2",
+            tier_mark(
+                Tone::Strong,
+                Pip::Hollow,
+                "tier-2",
+                "reputable secondary",
+            ),
+        ),
+        ("tier-3", tier_three()),
+    ];
+    for (written, base) in expected {
+        assert_eq!(
+            served_tiers(&[written]),
+            [tiered(base, false, false, &[])],
+            "{written}"
+        );
+    }
+}
+
+#[test]
+fn retracted_and_withdrawn_are_marks() {
+    assert_eq!(
+        served_tiers(&[
+            "tier-3 (retracted)",
+            "tier-3 (withdrawn)",
+            "tier-3 (retracted; withdrawn; also tier-1)",
+            "tier-1 (retracted)",
+        ]),
+        [
+            tiered(tier_three(), true, false, &[]),
+            tiered(tier_three(), false, true, &[]),
+            tiered(tier_three(), true, true, &["also tier-1"]),
+            tiered(
+                tier_mark(
+                    Tone::Accent,
+                    Pip::Filled,
+                    "tier-1",
+                    "authoritative primary"
+                ),
+                true,
+                false,
+                &[]
+            ),
+        ]
+    );
+}
+
+#[test]
+fn also_tiers_are_marks_in_written_order() {
+    assert_eq!(
+        served_tiers(&["tier-3 (also tier-2, tier-1)"]),
+        [tiered(
+            tier_three(),
+            false,
+            false,
+            &["also tier-2", "also tier-1"]
+        )]
+    );
+}
+
+#[test]
+fn the_work_item_s_composite_source_is_served_field_by_field() {
+    let entries = served_entries(
+        "- [One](https://a.example/1) — tier-1 — a\n\
+         - [Two](https://a.example/2) — tier-2 — b\n\
+         - [Blog post](https://blog.example/post) — tier-3 (retracted; also \
+         tier-2, tier-1) — Example Blog\n  - doi: 10.1/x\n  \
+         - accessed: 2026-10-24\n",
+    );
+
+    assert_eq!(
+        entries.get(2),
+        Some(&SourceEntry {
+            title: "Blog post".to_owned(),
+            url: WebAddress::parse("https://blog.example/post"),
+            tier: tiered(
+                tier_three(),
+                true,
+                false,
+                &["also tier-2", "also tier-1"]
+            ),
+            venue: Some("Example Blog".to_owned()),
+            metadata: vec![
+                pair("doi", "10.1/x"),
+                pair("accessed", "2026-10-24")
+            ],
+        })
+    );
+}
+
+#[test]
+fn a_rejected_tier_is_served_as_written() {
+    let entries = served_entries(
+        "- [One](https://a.example/1) — tier-1 — a\n\
+         - [Two](https://a.example/2) — tier-4 — b\n\
+         - [Three](https://a.example/3) — tier-3 (unknown) — c\n",
+    );
+
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.title.as_str())
+            .collect::<Vec<_>>(),
+        ["One", "Two", "Three"]
+    );
+    assert_eq!(
+        entries[1],
+        SourceEntry {
+            title: "Two".to_owned(),
+            url: WebAddress::parse("https://a.example/2"),
+            tier: rejected("tier-4"),
+            venue: Some("b".to_owned()),
+            metadata: Vec::new(),
+        }
+    );
+    assert_eq!(entries[2].tier, rejected("tier-3 (unknown)"));
+}
+
+#[test]
+fn a_missing_venue_is_none() {
+    let entries = served_entries("- [T](https://a.example/) — tier-2\n");
+
+    assert_eq!(
+        entries.iter().map(|entry| &entry.venue).collect::<Vec<_>>(),
+        [&None]
+    );
+}
+
+#[test]
+fn a_source_listed_twice_is_served_twice() {
+    let line = "- [T](https://a.example/) — tier-2 — v\n";
+
+    let entries = served_entries(&format!("{line}{line}"));
+
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0], entries[1]);
+}
+
+#[test]
+fn metadata_is_served_in_written_order() {
+    let entries = served_entries(
+        "- [A](https://a.example/) — tier-1 — v\n  - doi: 10.7717/peerj.4375\n  \
+         - accessed: 2026-10-24\n- [B](https://b.example/) — tier-2 — v\n",
+    );
+
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.metadata.clone())
+            .collect::<Vec<_>>(),
+        [
+            vec![
+                pair("doi", "10.7717/peerj.4375"),
+                pair("accessed", "2026-10-24")
+            ],
+            Vec::new(),
+        ]
+    );
+}
+
+#[test]
+fn only_web_addresses_are_served() {
+    let written = [
+        "https://a.example/",
+        "http://b.example/",
+        "javascript:void0",
+        "data:text/html,x",
+        "relative/page",
+    ];
+    let lines: Vec<String> = written
+        .iter()
+        .enumerate()
+        .map(|(at, url)| format!("- [T{at}]({url}) — tier-2 — v\n"))
+        .collect();
+
+    let entries = served_entries(&lines.concat());
+
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.title.as_str())
+            .collect::<Vec<_>>(),
+        ["T0", "T1", "T2", "T3", "T4"]
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.url.as_ref().map(WebAddress::as_str))
+            .collect::<Vec<_>>(),
+        [
+            Some("https://a.example/"),
+            Some("http://b.example/"),
+            None,
+            None,
+            None
+        ]
+    );
+}
+
+#[test]
+fn a_sources_block_says_that_its_links_open_in_a_new_tab() {
+    let sources =
+        served_sources("## Sources\n\n- [T](https://a.example/) — tier-2\n");
+
+    assert_eq!(
+        sources.map(|sources| sources.link_opens_in_new_tab),
+        Some("opens in a new tab".to_owned())
+    );
+}
+
+#[test]
+fn the_state_table() {
+    let entry = "- [T](https://a.example/) — tier-2 — v\n";
+    let prose = "Some prose.\n";
+    let shown = |section: &str| {
+        served_sources(section).map(|sources| {
+            (
+                sources.entries.len(),
+                sources.empty_state,
+                sources.unread.map(|unread| unread.lines),
+            )
+        })
+    };
+    let empty = Some("No sources found.".to_owned());
+    let unread = Some(vec!["Some prose.".to_owned()]);
+
+    assert_eq!(shown("## Appendix\n"), None);
+    assert_eq!(
+        shown("## Sources\n\nNone found.\n"),
+        Some((0, empty.clone(), None))
+    );
+    assert_eq!(
+        shown(&format!("## Sources\n\n{prose}None found.\n")),
+        Some((0, empty.clone(), unread.clone()))
+    );
+    assert_eq!(
+        shown(&format!("## Sources\n\n{entry}")),
+        Some((1, None, None))
+    );
+    assert_eq!(
+        shown(&format!("## Sources\n\n{prose}{entry}")),
+        Some((1, None, unread))
+    );
+    assert_eq!(
+        shown(&format!("## Sources\n\n{entry}{prose}")),
+        Some((1, None, None))
+    );
+    assert_eq!(
+        shown("## Sources\n\n- a note\n"),
+        Some((0, None, Some(vec!["- a note".to_owned()])))
+    );
+    assert_eq!(shown("## Sources\n"), Some((0, empty, None)));
+}
+
+#[test]
+fn unread_lines_are_served_exactly() {
+    let unread = |lines: &str| {
+        served_sources(&format!("## Sources\n\n{lines}"))
+            .and_then(|sources| sources.unread)
+    };
+
+    assert_eq!(
+        unread("### Notes\n  - doi: 10.1/x\n"),
+        Some(UnreadLines {
+            summary: "2 lines in this section could not be read".to_owned(),
+            lines: vec!["### Notes".to_owned(), "  - doi: 10.1/x".to_owned()],
+        })
+    );
+    assert_eq!(
+        unread("- a note\n").map(|unread| unread.summary),
+        Some("1 line in this section could not be read".to_owned())
+    );
+}
+
+#[test]
+fn the_sources_replacement_spans_the_section() {
+    let span = |body: String| {
+        let mut files = well_placed();
+        files[4].1 = body;
+        let page = page_of(SET_ID, &files);
+        sources_replacements(&page, FINDING)
+            .iter()
+            .map(|replacement| (replacement.first_line, replacement.last_line))
+            .collect::<Vec<_>>()
+    };
+    let between = finding_body(
+        "## Sources\n\n- [T](https://a.example/) — tier-2 — v\n\n\
+         ## Appendix\n\nMore.\n",
+    );
+
+    assert_eq!(span(between.clone()), [(12, 14)]);
+    assert_eq!(
+        span(finding_body(
+            "## Sources\n\n- [T](https://a.example/) — tier-2 — v\n"
+        )),
+        [(12, 14)]
+    );
+    assert_eq!(span(between.replace('\n', "\r\n")), [(12, 14)]);
+}
+
+#[test]
+fn an_outline_orders_its_checklist_and_sources() {
+    let kinds = |rounds_and_sources: &str| {
+        let mut files = well_placed();
+        files[2].1 = format!("---\nkind: outline\n---\n\n{rounds_and_sources}");
+        let page = page_of(SET_ID, &files);
+        member(&page, "outline.md")
+            .map(|outline| {
+                outline
+                    .body
+                    .replacements
+                    .iter()
+                    .map(|replacement| match replacement.block {
+                        Block::Checklist(_) => "checklist",
+                        Block::Sources(_) => "sources",
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    let round_one = "## Round 1\n- [ ] A? — profiles: web\n";
+    let sources = "## Sources\n\nNone found.\n";
+
+    assert_eq!(
+        kinds(&format!("{round_one}\n{sources}")),
+        ["checklist", "sources"]
+    );
+    assert_eq!(
+        kinds(&format!("{sources}\n{round_one}")),
+        ["sources", "checklist"]
+    );
+    assert_eq!(
+        kinds(&format!(
+            "{round_one}\n{sources}\n## Round 2\n- [ ] B? — profiles: web\n"
+        )),
+        ["checklist"]
+    );
+    assert_eq!(
+        kinds(&format!("## Sources\n\n- [ ] Lead?\n{round_one}")),
+        ["checklist"]
+    );
+}
+
+#[test]
+fn an_unreadable_body_serves_no_sources() {
+    let mut files = well_placed();
+    files[4].1 = finding_body("## Sources\n\nNone found.\n");
+    let bodies: Bodies = files
+        .iter()
+        .map(|(path, text)| {
+            let body = if *path == FINDING {
+                BodyRead::Unreadable
+            } else {
+                BodyRead::Read(text.clone())
+            };
+            ((*path).to_owned(), body)
+        })
+        .collect();
+    let outline = OutlineText::Read(files[2].1.clone());
+
+    let page = topic_page(
+        &reading_with(SET_ID, &files, outline),
+        &MemberSources::read_from(&snapshot(SET_ID, &files), &bodies),
+    );
+
+    assert_eq!(
+        member(&page, FINDING).map(|finding| &finding.body),
+        Some(&MemberBody::default())
     );
 }

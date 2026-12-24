@@ -17,16 +17,25 @@ use corpus::set::page::Notice;
 use corpus::set::page::NoticeTone;
 use corpus::set::page::PageHeader;
 use corpus::set::page::Pip;
+use corpus::set::page::RejectedTier;
 use corpus::set::page::Replacement;
 use corpus::set::page::Reveal;
 use corpus::set::page::Section;
 use corpus::set::page::SectionContent;
 use corpus::set::page::SetPageDocument;
+use corpus::set::page::SourceEntry;
+use corpus::set::page::SourceMetadataPair;
+use corpus::set::page::SourceTier;
+use corpus::set::page::Sources;
 use corpus::set::page::Stage;
 use corpus::set::page::Text;
+use corpus::set::page::TieredSource;
 use corpus::set::page::Token;
 use corpus::set::page::TokenStyle;
 use corpus::set::page::Tone;
+use corpus::set::page::UnreadLines;
+use corpus::set::page::WebAddress;
+use research::sources::record::Tier;
 use research::topic::coverage::Coverage;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::kind::MANIFEST_KIND;
@@ -46,14 +55,22 @@ use research::topic::reading::ReportReading;
 use research::topic::reading::TopicReading;
 use research::topic::round_documents::BriefStanding;
 use research::topic::round_documents::OutlineStanding;
+use research::topic::sources_section::tier_text::TierText;
+use research::topic::sources_section::CitedSource;
+use research::topic::sources_section::SourcesSection;
+use research::topic::sources_section::TierReading;
 use research::topic::staleness::Staleness;
 
+use crate::member_sources::MemberSources;
 use crate::wording;
 use crate::wording::EmptyWording;
 
 #[must_use]
-pub fn topic_page(reading: &TopicReading) -> SetPageDocument {
-    let page = Page { reading };
+pub fn topic_page(
+    reading: &TopicReading,
+    sources: &MemberSources,
+) -> SetPageDocument {
+    let page = Page { reading, sources };
     SetPageDocument {
         header: page.header(),
         banner: page.banner(),
@@ -69,6 +86,7 @@ pub fn topic_page(reading: &TopicReading) -> SetPageDocument {
 
 struct Page<'r> {
     reading: &'r TopicReading,
+    sources: &'r MemberSources,
 }
 
 impl Page<'_> {
@@ -440,30 +458,60 @@ impl Page<'_> {
     }
 
     fn body_of(&self, path: &str) -> MemberBody {
+        if self.unreadable_outline() == Some(path) {
+            return MemberBody {
+                replacements: Vec::new(),
+                unreadable: Some(Notice {
+                    tone: NoticeTone::Neutral,
+                    title: None,
+                    body: wording::outline_unreadable(path),
+                    link: None,
+                }),
+            };
+        }
+        MemberBody {
+            replacements: without_overlaps(
+                [self.checklist_of(path), self.sources_replacement(path)]
+                    .into_iter()
+                    .flatten(),
+            ),
+            unreadable: None,
+        }
+    }
+
+    fn outline_path(&self) -> Option<&str> {
+        match &self.reading.outline {
+            Some(OutlineStanding::Recognised { path, .. }) => Some(path),
+            Some(OutlineStanding::Unrecognised(_)) | None => None,
+        }
+    }
+
+    fn unreadable_outline(&self) -> Option<&str> {
         match &self.reading.outline {
             Some(OutlineStanding::Recognised {
-                path: outline,
-                readable,
-            }) if outline == path => {
-                if *readable {
-                    MemberBody {
-                        replacements: self.checklist().into_iter().collect(),
-                        unreadable: None,
-                    }
-                } else {
-                    MemberBody {
-                        replacements: Vec::new(),
-                        unreadable: Some(Notice {
-                            tone: NoticeTone::Neutral,
-                            title: None,
-                            body: wording::outline_unreadable(path),
-                            link: None,
-                        }),
-                    }
-                }
-            }
-            Some(_) | None => MemberBody::default(),
+                path,
+                readable: false,
+            }) => Some(path),
+            Some(_) | None => None,
         }
+    }
+
+    fn checklist_of(&self, path: &str) -> Option<Replacement> {
+        if self.outline_path() == Some(path) {
+            self.checklist()
+        } else {
+            None
+        }
+    }
+
+    fn sources_replacement(&self, path: &str) -> Option<Replacement> {
+        let section = self.sources.section(path)?;
+        let span = section.span()?;
+        Some(Replacement {
+            first_line: span.start(),
+            last_line: span.end() - 1,
+            block: Block::Sources(sources_block(section)),
+        })
     }
 
     fn checklist(&self) -> Option<Replacement> {
@@ -486,6 +534,100 @@ impl Page<'_> {
                     .collect(),
             }),
         })
+    }
+}
+
+/// Keeps each candidate that shares no line with one kept before it, so the
+/// earlier a candidate comes the higher its priority, and orders the kept by
+/// their first line.
+fn without_overlaps(
+    candidates: impl IntoIterator<Item = Replacement>,
+) -> Vec<Replacement> {
+    let mut kept: Vec<Replacement> = Vec::new();
+    for candidate in candidates {
+        if !kept.iter().any(|placed| overlap(placed, &candidate)) {
+            kept.push(candidate);
+        }
+    }
+    kept.sort_by_key(|replacement| replacement.first_line);
+    kept
+}
+
+const fn overlap(one: &Replacement, other: &Replacement) -> bool {
+    one.first_line <= other.last_line && other.first_line <= one.last_line
+}
+
+fn sources_block(section: &SourcesSection) -> Sources {
+    let entries = section.entries();
+    let unread = section.unread();
+    let declared_empty =
+        matches!(section, SourcesSection::DeclaredEmpty { .. });
+    let shows_empty =
+        entries.is_empty() && (declared_empty || unread.is_empty());
+    Sources {
+        heading: wording::SOURCES_HEADING.to_owned(),
+        entries: entries.iter().map(source_entry).collect(),
+        empty_state: shows_empty.then(|| wording::SOURCES_EMPTY.to_owned()),
+        unread: (!unread.is_empty()).then(|| UnreadLines {
+            summary: wording::unread_lines(unread.len()),
+            lines: unread.iter().map(|line| line.text.clone()).collect(),
+        }),
+        link_opens_in_new_tab: wording::SOURCE_OPENS_IN_NEW_TAB.to_owned(),
+    }
+}
+
+fn source_entry(source: &CitedSource) -> SourceEntry {
+    SourceEntry {
+        title: source.title.clone(),
+        url: WebAddress::parse(&source.url),
+        tier: match &source.tier {
+            TierReading::Parsed(tier) => {
+                SourceTier::Tiered(Box::new(tiered_source(tier)))
+            }
+            TierReading::Rejected(text) => SourceTier::Rejected(RejectedTier {
+                label: wording::REJECTED_TIER.to_owned(),
+                text: text.clone(),
+            }),
+        },
+        venue: source.venue.clone(),
+        metadata: source
+            .metadata
+            .iter()
+            .map(|pair| SourceMetadataPair {
+                key: pair.key.clone(),
+                value: pair.value.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn tiered_source(tier: &TierText) -> TieredSource {
+    TieredSource {
+        base: tier_mark(tier.base()),
+        retracted: tier
+            .retracted()
+            .then(|| Mark::new(Tone::Red, wording::RETRACTED)),
+        withdrawn: tier
+            .withdrawn()
+            .then(|| Mark::new(Tone::Red, wording::WITHDRAWN)),
+        also: tier
+            .also()
+            .iter()
+            .map(|also| Mark::new(Tone::Quiet, &wording::also_tier(*also)))
+            .collect(),
+    }
+}
+
+fn tier_mark(tier: Tier) -> Mark {
+    let (tone, pip) = match tier {
+        Tier::One => (Tone::Accent, Pip::Filled),
+        Tier::Two => (Tone::Strong, Pip::Hollow),
+        Tier::Three => (Tone::Quiet, Pip::Faded),
+    };
+    Mark {
+        pip: Some(pip),
+        detail: Some(wording::tier_meaning(tier).to_owned()),
+        ..Mark::new(tone, wording::tier_label(tier))
     }
 }
 
@@ -606,4 +748,48 @@ fn token(style: TokenStyle, text: &str) -> Token {
 
 fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spanning(first_line: usize, last_line: usize) -> Replacement {
+        Replacement {
+            first_line,
+            last_line,
+            block: Block::Checklist(Checklist {
+                summary: None,
+                groups: Vec::new(),
+            }),
+        }
+    }
+
+    fn spans(replacements: &[Replacement]) -> Vec<(usize, usize)> {
+        replacements
+            .iter()
+            .map(|replacement| (replacement.first_line, replacement.last_line))
+            .collect()
+    }
+
+    #[test]
+    fn spans_that_touch_without_sharing_a_line_are_both_kept() {
+        let kept = without_overlaps([spanning(1, 4), spanning(5, 9)]);
+
+        assert_eq!(spans(&kept), [(1, 4), (5, 9)]);
+    }
+
+    #[test]
+    fn of_spans_sharing_one_line_the_earlier_candidate_is_kept() {
+        let kept = without_overlaps([spanning(5, 9), spanning(1, 5)]);
+
+        assert_eq!(spans(&kept), [(5, 9)]);
+    }
+
+    #[test]
+    fn the_kept_are_ordered_by_their_first_line() {
+        let kept = without_overlaps([spanning(7, 9), spanning(1, 3)]);
+
+        assert_eq!(spans(&kept), [(1, 3), (7, 9)]);
+    }
 }

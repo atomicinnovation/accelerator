@@ -43,6 +43,16 @@ pub struct SetSnapshot {
     pub members: Vec<MemberRecord>,
 }
 
+impl SetSnapshot {
+    #[must_use]
+    pub fn document_paths(&self) -> Vec<String> {
+        std::iter::once(&self.root)
+            .chain(&self.members)
+            .map(|record| record.path.clone())
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemberRecord {
     pub path: String,
@@ -232,6 +242,23 @@ pub struct MemberBody {
     pub unreadable: Option<Notice>,
 }
 
+impl MemberBody {
+    /// The etag vouches that the replacements' line numbers count lines in
+    /// the body it names. A body with nothing to rewrite needs no such
+    /// promise, and a renderer given none never holds it back.
+    #[must_use]
+    pub const fn etag_vouched_for<'etag>(
+        &self,
+        body_etag: Option<&'etag str>,
+    ) -> Option<&'etag str> {
+        if self.replacements.is_empty() {
+            None
+        } else {
+            body_etag
+        }
+    }
+}
+
 /// A block shown in place of lines `first_line` to `last_line`, inclusive and
 /// counted from 1, of the body served for the member. A member's
 /// replacements never overlap, and are ordered by `first_line`.
@@ -245,6 +272,64 @@ pub struct Replacement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
     Checklist(Checklist),
+    Sources(Sources),
+}
+
+/// The sources a member cites. `empty_state` and `unread` hold what is
+/// shown, and are `None` when it is not. `link_opens_in_new_tab` is what a
+/// reader is told of each source's link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sources {
+    pub heading: String,
+    pub entries: Vec<SourceEntry>,
+    pub empty_state: Option<String>,
+    pub unread: Option<UnreadLines>,
+    pub link_opens_in_new_tab: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceEntry {
+    pub title: String,
+    pub url: Option<WebAddress>,
+    pub tier: SourceTier,
+    pub venue: Option<String>,
+    pub metadata: Vec<SourceMetadataPair>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceTier {
+    Tiered(Box<TieredSource>),
+    Rejected(RejectedTier),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TieredSource {
+    pub base: Mark,
+    pub retracted: Option<Mark>,
+    pub withdrawn: Option<Mark>,
+    pub also: Vec<Mark>,
+}
+
+/// A tier that could not be read: `label` says so, and `text` is the tier
+/// as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedTier {
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceMetadataPair {
+    pub key: String,
+    pub value: String,
+}
+
+/// Lines of a Sources section that could not be read as a source, exactly
+/// as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadLines {
+    pub summary: String,
+    pub lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,6 +351,34 @@ pub struct ChecklistItem {
     pub text: Text,
     pub meta: Vec<Text>,
     pub chips: Vec<Mark>,
+}
+
+/// An address written with a literal `http://` or `https://` prefix.
+///
+/// The prefix is matched on the untrimmed input, so no character a browser
+/// strips before reading a scheme can smuggle in another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebAddress(String);
+
+impl WebAddress {
+    const SCHEMES: [&'static str; 2] = ["http://", "https://"];
+
+    #[must_use]
+    pub fn parse(written: &str) -> Option<Self> {
+        Self::SCHEMES
+            .iter()
+            .any(|scheme| {
+                written
+                    .get(..scheme.len())
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+            })
+            .then(|| Self(written.to_owned()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -424,11 +537,16 @@ pub struct Link {
 
 #[cfg(test)]
 mod tests {
+    use super::Block;
     use super::Bodies;
     use super::BodyRead;
+    use super::Checklist;
+    use super::MemberBody;
+    use super::MemberRecord;
     use super::NoticeTone;
     use super::PageHeader;
     use super::Pip;
+    use super::Replacement;
     use super::Reveal;
     use super::SetPageDocument;
     use super::SetPresenter;
@@ -436,6 +554,8 @@ mod tests {
     use super::Stage;
     use super::TokenStyle;
     use super::Tone;
+    use super::WebAddress;
+    use crate::frontmatter::FrontmatterState;
     use crate::set::Presentation;
     use crate::set::SetDeclaration;
     use crate::set::SetShape;
@@ -479,6 +599,48 @@ mod tests {
                 .map(NoticeTone::name),
             ["neutral", "warn", "error"]
         );
+    }
+
+    #[test]
+    fn a_set_s_documents_are_its_root_then_its_members() {
+        let record = |path: &str| MemberRecord {
+            path: path.to_owned(),
+            title: path.to_owned(),
+            frontmatter: FrontmatterState::Absent,
+        };
+        let set = SetSnapshot {
+            set_id: "a-set".to_owned(),
+            root: record("manifest.md"),
+            members: vec![record("brief.md"), record("outline.md")],
+        };
+
+        assert_eq!(
+            set.document_paths(),
+            ["manifest.md", "brief.md", "outline.md"]
+        );
+    }
+
+    #[test]
+    fn a_body_etag_vouches_only_for_a_body_with_replacements() {
+        let rewritten = MemberBody {
+            replacements: vec![Replacement {
+                first_line: 1,
+                last_line: 1,
+                block: Block::Checklist(Checklist {
+                    summary: None,
+                    groups: Vec::new(),
+                }),
+            }],
+            unreadable: None,
+        };
+        let untouched = MemberBody::default();
+
+        assert_eq!(
+            rewritten.etag_vouched_for(Some("sha256-a")),
+            Some("sha256-a")
+        );
+        assert_eq!(rewritten.etag_vouched_for(None), None);
+        assert_eq!(untouched.etag_vouched_for(Some("sha256-a")), None);
     }
 
     #[test]
@@ -573,5 +735,41 @@ mod tests {
 
         assert_eq!(bodies.body("outline.md"), Some(&BodyRead::Unreadable));
         assert_eq!(bodies.body("brief.md"), None);
+    }
+
+    #[test]
+    fn a_web_address_is_http_or_https() {
+        let accepted = ["https://a.example/x", "HTTP://A.EXAMPLE"];
+        let refused = [
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "mailto:a@b",
+            "//a.example",
+            "ftp://a.example",
+            "https:a.example",
+            "",
+            " https://a.example",
+            "\u{0}javascript:x",
+            "ht\ttps://a.example",
+            "java\tscript:x",
+            "https:\\\\a.example",
+        ];
+
+        for written in accepted {
+            assert!(WebAddress::parse(written).is_some(), "{written:?}");
+        }
+        for written in refused {
+            assert!(WebAddress::parse(written).is_none(), "{written:?}");
+        }
+    }
+
+    #[test]
+    fn a_web_address_reads_as_written() {
+        let address = WebAddress::parse("HTTPS://A.example/Path?q=1#f");
+
+        assert_eq!(
+            address.as_ref().map(WebAddress::as_str),
+            Some("HTTPS://A.example/Path?q=1#f")
+        );
     }
 }

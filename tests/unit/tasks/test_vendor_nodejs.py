@@ -9,6 +9,7 @@ host GnuPG or crafted keyring is needed.
 
 import hashlib
 import shutil
+import subprocess
 
 import pytest
 
@@ -126,10 +127,26 @@ def test_a_digest_mismatch_fails_the_release(tmp_path):
         )
 
 
+# macOS holds a gpg not yet run since boot until its malware assessment
+# finishes, and on a busy host that queue alone can outlast the release
+# listing's minute.
+_FIRST_GPG_RUN_PATIENCE = 300
+
+
+def _list_patiently(argv):
+    return subprocess.run(
+        argv,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=_FIRST_GPG_RUN_PATIENCE,
+    )
+
+
 @pytest.mark.skipif(
     shutil.which("gpg") is None, reason="gpg is not installed on this host"
 )
 def test_the_committed_keyring_holds_exactly_the_allowlisted_primaries():
-    keys = list_keys(KEYS_DIR / "nodejs-release.asc")
+    keys = list_keys(KEYS_DIR / "nodejs-release.asc", run=_list_patiently)
     primaries = {key.fingerprint for key in keys if key.is_primary}
     assert primaries == set(NODE_RELEASE_FINGERPRINTS)

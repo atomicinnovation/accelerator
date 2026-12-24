@@ -8,6 +8,7 @@ depends on.
 """
 
 import stat
+import sys
 import zipfile
 
 import pytest
@@ -219,7 +220,11 @@ def test_the_smoke_check_runs_each_executable(tmp_path):
     from tasks.shared.vendor.assemble import smoke_check
 
     tree = tmp_path / "tree"
-    _executable(tree / "node", "#!/bin/sh\necho v20\n")
+    tree.mkdir()
+    # macOS holds a never-before-run executable's first exec until its
+    # malware assessment finishes, which a busy host can delay past the smoke
+    # timeout; the running interpreter has already been assessed.
+    (tree / "node").symlink_to(sys.executable)
     smoke_check(tree, executables=("node",))
 
 
@@ -441,6 +446,7 @@ def test_assemble_tree_artifacts_produces_archives_and_attestations(tmp_path):
     from tasks.shared.vendor.assemble import assemble_tree_artifacts
 
     node_tar, pw_tar, chromium_zip = _miniature_inputs(tmp_path)
+    probed = []
     stats = assemble_tree_artifacts(
         playwright_tarball=pw_tar,
         node_tarball=node_tar,
@@ -450,8 +456,14 @@ def test_assemble_tree_artifacts_produces_archives_and_attestations(tmp_path):
         dist_dir=tmp_path / "dist",
         spec_builder=_mini_spec_builder(tmp_path),
         pins_path=_chromium_pins(tmp_path / "pins.toml"),
+        version_probe=probed.append,
     )
     assert set(stats) == {"driver", "browser"}
+    trees = tmp_path / "staging" / "trees"
+    assert probed == [
+        trees / "driver-linux-x64" / "node",
+        trees / "browser-linux-x64" / "chrome-headless-shell",
+    ]
     for name in ("driver", "browser"):
         archive = tmp_path / "dist" / f"accelerator-{name}-linux-x64.tar.gz"
         assert archive.exists()
@@ -482,24 +494,25 @@ def test_assembly_refuses_a_chromium_revision_playwright_does_not_pin(
 def test_assemble_tree_artifacts_runs_the_structural_and_smoke_gates(tmp_path):
     from tasks.shared.vendor.assemble import assemble_tree_artifacts
 
-    node_tar, pw_tar, _chromium_zip = _miniature_inputs(tmp_path)
-    # A browser whose shell will not execute must fail the assembly.
-    broken = tmp_path / "chromium-broken"
-    (broken).mkdir()
-    (broken / "chrome-headless-shell").write_bytes(b"\x00not a program")
-    (broken / "chrome-headless-shell").chmod(0o755)
-    broken_zip = _zip_dir(tmp_path / "broken.zip", broken)
+    node_tar, pw_tar, chromium_zip = _miniature_inputs(tmp_path)
 
-    with pytest.raises(ValueError, match="did not execute"):
+    def refuse_the_browser(binary):
+        if binary.name == "chrome-headless-shell":
+            raise OSError("Exec format error")
+
+    with pytest.raises(
+        ValueError, match="chrome-headless-shell did not execute"
+    ):
         assemble_tree_artifacts(
             playwright_tarball=pw_tar,
             node_tarball=node_tar,
-            chromium_archive=broken_zip,
+            chromium_archive=chromium_zip,
             platform="linux-x64",
             staging_dir=tmp_path / "staging",
             dist_dir=tmp_path / "dist",
             spec_builder=_mini_spec_builder(tmp_path),
             pins_path=_chromium_pins(tmp_path / "pins.toml"),
+            version_probe=refuse_the_browser,
         )
 
 
@@ -544,6 +557,7 @@ def test_default_spec_builder_maps_the_real_layout(tmp_path):
         dist_dir=tmp_path / "dist",
         spec_builder=default_spec_builder,
         pins_path=_chromium_pins(tmp_path / "pins.toml"),
+        version_probe=lambda _binary: None,
     )
     assert set(stats) == {"driver", "browser"}
 

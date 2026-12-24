@@ -1,5 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
+import { rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.js";
+import { FIXTURE_META_DIR } from "./global-setup.js";
 import {
   removeTopicSet,
   type TopicSetOnDisk,
@@ -34,6 +37,8 @@ const SUPERSEDED =
 const LEGACY = "findings/08-context-limits.md";
 const LEVELS = "findings/01-how-do-agents-plan-web.levels";
 const PLAN_REPORT = "reports/how-do-agents-plan.md";
+const UNREAD_FIRST = "Both surveys agree on the planning loop.";
+const UNREAD_SECOND = "  The blog post was retracted after review.";
 
 const planning = topicSet("planning")
   .manifest({ status: "synthesised", primary: "synthesis.md", roundCount: 3 })
@@ -68,7 +73,11 @@ const planning = topicSet("planning")
     body:
       `## Question\n\n${PLAN}\n\n## Sources\n\n` +
       "- [Planning survey](https://blog.example/planning) — tier-2 — " +
-      "blog.example\n",
+      "blog.example\n" +
+      `${UNREAD_FIRST}\n` +
+      `${UNREAD_SECOND}\n` +
+      "- [Retracted survey](https://b.example/) — " +
+      "tier-3 (retracted; also tier-1) — b.example\n",
   })
   .finding({ question: PLAN, profile: "openalex", round: 1 })
   .finding({ question: PLAN_SPACED, profile: "web", round: 3 })
@@ -450,21 +459,120 @@ test.describe("set page navigation", () => {
     await expect(entry(page, planning, "brief.md")).toBeVisible();
   });
 
-  test("renders a member's Sources as a literal markdown list", async ({
-    page,
-  }) => {
+  test("renders a member's Sources as structured entries", async ({ page }) => {
     await page.goto(memberUrl(planning, PLAN_WEB));
 
-    await expect(
-      documentPane(page).getByRole("heading", { level: 2, name: "Sources" }),
-    ).toBeVisible();
+    const sources = documentPane(page).getByRole("region", {
+      name: "Sources",
+    });
+    const retracted = sources
+      .getByRole("listitem")
+      .filter({ hasText: "Retracted survey" });
+    const tierElements = [
+      retracted.getByText("tier-3", { exact: true }),
+      retracted.getByText("retracted", { exact: true }),
+      retracted.getByText("also tier-1", { exact: true }),
+    ];
+    for (const element of tierElements) {
+      await expect(element).toBeVisible();
+      await expect(element).not.toContainText(/[(;)]/);
+    }
+    await expect(documentPane(page)).not.toContainText(
+      "tier-3 (retracted; also tier-1)",
+    );
     await expect(
       documentPane(page)
         .getByRole("listitem")
         .filter({ hasText: "Planning survey — tier-2 — blog.example" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
+  });
+
+  test("shows a tier's meaning on hover and on focus, until Escape", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(planning, PLAN_WEB));
+    const survey = documentPane(page)
+      .getByRole("region", { name: "Sources" })
+      .getByRole("listitem")
+      .filter({ hasText: "Planning survey" });
+    const meaning = survey.getByRole("tooltip");
+    const tier = meaning.locator("..");
+    const shownWidth = async () => (await meaning.boundingBox())?.width ?? 0;
+
+    await expect(meaning).toHaveText("reputable secondary");
+    expect(await shownWidth()).toBeLessThanOrEqual(1);
+
+    await tier.hover();
+    await expect.poll(shownWidth).toBeGreaterThan(1);
+
+    await page.mouse.move(0, 0);
+    await expect.poll(shownWidth).toBeLessThanOrEqual(1);
+
+    await tier.focus();
+    await expect.poll(shownWidth).toBeGreaterThan(1);
+
+    await page.keyboard.press("Escape");
+    await expect.poll(shownWidth).toBeLessThanOrEqual(1);
+  });
+
+  test("the unread lines open on request", async ({ page }) => {
+    await page.goto(memberUrl(planning, PLAN_WEB));
+
+    const sources = documentPane(page).getByRole("region", {
+      name: "Sources",
+    });
+    const lines = sources.locator("pre");
+    await expect(lines).toBeHidden();
+
+    await sources
+      .getByText("2 lines in this section could not be read")
+      .click();
+
+    await expect(lines).toBeVisible();
+    expect(await lines.textContent()).toBe(
+      `${UNREAD_FIRST}\n${UNREAD_SECOND}\n`,
+    );
+  });
+
+  test("a non-topic document's Sources stay a markdown list", async ({
+    page,
+    request,
+  }) => {
+    const relPath = "meta/research/codebase/2026-01-03-sources-elsewhere.md";
+    const file = join(
+      FIXTURE_META_DIR,
+      "research",
+      "codebase",
+      basename(relPath),
+    );
+    writeFileSync(
+      file,
+      "---\ntitle: Sources elsewhere\n---\n\n# Sources elsewhere\n\n" +
+        "## Sources\n\n- [T](https://a.example/) — tier-1 — venue\n",
+    );
+    try {
+      await expect
+        .poll(() => listedResearch(request), { timeout: 15_000 })
+        .toContain(relPath);
+
+      await page.goto(`/library/codebase-research/${basename(relPath, ".md")}`);
+
+      await expect(
+        page.getByRole("listitem").filter({ hasText: "T — tier-1 — venue" }),
+      ).toBeVisible();
+      await expect(page.getByText("tier-1", { exact: true })).toHaveCount(0);
+    } finally {
+      rmSync(file, { force: true });
+    }
   });
 });
+
+async function listedResearch(request: APIRequestContext): Promise<string[]> {
+  const response = await request.get("/api/docs?type=codebase-research");
+  if (!response.ok()) return [];
+  const { docs } = (await response.json()) as { docs: { relPath: string }[] };
+  return docs.map((doc) => doc.relPath);
+}
 
 test.describe("set page findings", () => {
   writtenForTheseTests(planning);

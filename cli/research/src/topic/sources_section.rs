@@ -16,6 +16,7 @@ const TITLE_CLOSE: &str = "](";
 const URL_CLOSE: char = ')';
 const SEGMENT_SEPARATOR: &str = " — ";
 const BLOCK_LINE_OPENING: &str = "  - ";
+const LIST_ITEM_OPENING: &str = "- ";
 const KEY_SEPARATOR: &str = ": ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,9 +86,10 @@ fn closes_the_section(text: &str) -> bool {
 
 struct SectionReading {
     start: usize,
-    last: usize,
+    last_source_line: usize,
     entries: Vec<CitedSource>,
     unread: Vec<UnreadLine>,
+    prose_since_last_source_line: Vec<UnreadLine>,
     declares_none_found: bool,
     adjacency: BlockAdjacency,
 }
@@ -102,7 +104,8 @@ enum SectionLine {
     NoneFound,
     Entry(CitedSource),
     Block(MetadataPair),
-    Unread,
+    UnreadListItem,
+    Prose,
 }
 
 impl SectionLine {
@@ -116,7 +119,13 @@ impl SectionLine {
         CitedSource::parse(text)
             .map(Self::Entry)
             .or_else(|| MetadataPair::parse(text).map(Self::Block))
-            .unwrap_or(Self::Unread)
+            .unwrap_or_else(|| {
+                if text.trim_start().starts_with(LIST_ITEM_OPENING) {
+                    Self::UnreadListItem
+                } else {
+                    Self::Prose
+                }
+            })
     }
 }
 
@@ -124,29 +133,46 @@ impl SectionReading {
     const fn opened_at(start: usize) -> Self {
         Self {
             start,
-            last: start,
+            last_source_line: start,
             entries: Vec::new(),
             unread: Vec::new(),
+            prose_since_last_source_line: Vec::new(),
             declares_none_found: false,
             adjacency: BlockAdjacency::Detached,
         }
     }
 
     fn read(&mut self, line: &Line<'_>) {
-        self.last = line.number;
         match SectionLine::classify(line.text) {
             SectionLine::Ignored => {}
+            SectionLine::Prose => {
+                self.prose_since_last_source_line.push(UnreadLine::of(line));
+                self.adjacency = BlockAdjacency::Detached;
+            }
             SectionLine::NoneFound => {
+                self.reach_source_line(line);
                 self.declares_none_found = true;
                 self.adjacency = BlockAdjacency::Detached;
             }
             SectionLine::Entry(entry) => {
+                self.reach_source_line(line);
                 self.entries.push(entry);
                 self.adjacency = BlockAdjacency::AfterEntry;
             }
-            SectionLine::Block(pair) => self.attach(pair, line),
-            SectionLine::Unread => self.leave_unread(line),
+            SectionLine::Block(pair) => {
+                self.reach_source_line(line);
+                self.attach(pair, line);
+            }
+            SectionLine::UnreadListItem => {
+                self.reach_source_line(line);
+                self.leave_unread(line);
+            }
         }
+    }
+
+    fn reach_source_line(&mut self, line: &Line<'_>) {
+        self.unread.append(&mut self.prose_since_last_source_line);
+        self.last_source_line = line.number;
     }
 
     fn attach(&mut self, pair: MetadataPair, line: &Line<'_>) {
@@ -161,17 +187,14 @@ impl SectionReading {
     }
 
     fn leave_unread(&mut self, line: &Line<'_>) {
-        self.unread.push(UnreadLine {
-            line: line.number,
-            text: line.text.to_owned(),
-        });
+        self.unread.push(UnreadLine::of(line));
         self.adjacency = BlockAdjacency::Detached;
     }
 
     fn closed(self) -> SourcesSection {
         let span = LineSpan {
             start: self.start,
-            end: self.last + 1,
+            end: self.last_source_line + 1,
         };
         if self.entries.is_empty() && self.declares_none_found {
             SourcesSection::DeclaredEmpty {
@@ -305,6 +328,15 @@ impl TierReading {
 pub struct UnreadLine {
     pub line: usize,
     pub text: String,
+}
+
+impl UnreadLine {
+    fn of(line: &Line<'_>) -> Self {
+        Self {
+            line: line.number,
+            text: line.text.to_owned(),
+        }
+    }
 }
 
 /// From the heading's line up to, not including, `end`, the first line after

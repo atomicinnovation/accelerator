@@ -9,6 +9,7 @@ use research::topic::reading::TopicReading;
 use research::topic::recognition::Recognitions;
 use research::topic::round_documents::OutlineText;
 
+use crate::member_sources::MemberSources;
 use crate::topic_page::topic_page;
 use crate::unicode_tables::UnicodeTables;
 
@@ -25,11 +26,7 @@ impl SetPresenter for TopicPresenter {
     }
 
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String> {
-        let (_, recognitions) = judged(set);
-        OutlineText::path_to_read(&recognitions)
-            .map(str::to_owned)
-            .into_iter()
-            .collect()
+        set.document_paths()
     }
 
     fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument {
@@ -39,13 +36,16 @@ impl SetPresenter for TopicPresenter {
                 Some(BodyRead::Read(text)) => OutlineText::Read(text.clone()),
                 Some(BodyRead::Unreadable) | None => OutlineText::Unreadable,
             });
-        topic_page(&TopicReading::of(
-            &set.set_id,
-            &root,
-            &recognitions,
-            outline,
-            &UnicodeTables,
-        ))
+        topic_page(
+            &TopicReading::of(
+                &set.set_id,
+                &root,
+                &recognitions,
+                outline,
+                &UnicodeTables,
+            ),
+            &MemberSources::read_from(set, bodies),
+        )
     }
 }
 

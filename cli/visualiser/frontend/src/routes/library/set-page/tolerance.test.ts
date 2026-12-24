@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { PageEntry, PageGroup, PageSection } from "../../../api/types";
+import type {
+  PageEntry,
+  PageGroup,
+  PageSection,
+  PageSourcesBlock,
+} from "../../../api/types";
 import {
   groupHoldsEntries,
+  knownSourcesBlockOf,
   markLookOf,
   noticeToneOf,
   pipOf,
@@ -188,5 +194,60 @@ describe("groupHoldsEntries", () => {
 
   it("holds none when its list is empty", () => {
     expect(groupHoldsEntries({ ...GROUP, entries: [] })).toBe(false);
+  });
+});
+
+function sourcesBlockWithTiers(
+  ...tiers: PageSourcesBlock["entries"][number]["tier"][]
+): PageSourcesBlock {
+  return {
+    kind: "sources",
+    heading: "Sources",
+    entries: tiers.map((tier) => ({
+      title: "A source",
+      url: null,
+      tier,
+      venue: null,
+      metadata: [],
+    })),
+    emptyState: null,
+    unread: null,
+    linkOpensInNewTab: "opens in a new tab",
+  };
+}
+
+const TIERED = {
+  kind: "tiered",
+  base: {
+    tone: "accent",
+    pip: "filled",
+    text: "tier-1",
+    detail: null,
+    href: null,
+  },
+  retracted: null,
+  withdrawn: null,
+  also: [],
+} as const;
+
+const REJECTED = { kind: "rejected", label: "unrecognised tier", text: "x" };
+
+describe("knownSourcesBlockOf", () => {
+  it("knows a block whose every tier is tiered or rejected", () => {
+    const block = sourcesBlockWithTiers(TIERED, REJECTED);
+
+    expect(knownSourcesBlockOf(block)).toEqual(block);
+  });
+
+  it("knows a block with no entries", () => {
+    const block = sourcesBlockWithTiers();
+
+    expect(knownSourcesBlockOf(block)).toEqual(block);
+  });
+
+  it("does not know a block with any tier of an unknown kind", () => {
+    const block = sourcesBlockWithTiers(REJECTED, { kind: "graded" });
+
+    expect(knownSourcesBlockOf(block)).toBeNull();
   });
 });

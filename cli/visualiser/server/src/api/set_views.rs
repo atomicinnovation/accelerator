@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::{
@@ -7,6 +7,7 @@ use axum::{
     Json,
 };
 use corpus::set::page::{Bodies, BodyRead};
+use futures::stream::{self, StreamExt};
 
 use super::set_page_wire::SetPageDocumentResponse;
 use super::sets::find_set;
@@ -51,25 +52,47 @@ async fn bodies_of(
             ))
         })
         .collect();
+    let wanted = needed
+        .into_iter()
+        .filter_map(|path| {
+            let document = documents.get(path.as_str())?.to_path_buf();
+            Some((path, document))
+        })
+        .collect();
+    read_bodies(state.file_driver.as_ref(), wanted).await
+}
+
+/// Each read blocks on several filesystem calls, so reads overlap up to a
+/// bound.
+async fn read_bodies(
+    driver: &dyn FileDriver,
+    documents: Vec<(String, PathBuf)>,
+) -> (Bodies, HashMap<String, String>) {
+    const READ_CONCURRENCY: usize = 16;
+    let read: Vec<(String, BodyRead, Option<String>)> = stream::iter(documents)
+        .map(|(path, document)| async move {
+            let (body, etag) = body_at(driver, &document).await;
+            (path, body, etag)
+        })
+        .buffered(READ_CONCURRENCY)
+        .collect()
+        .await;
     let mut bodies = Vec::new();
     let mut etags = HashMap::new();
-    for path in needed {
-        if let Some(document) = documents.get(path.as_str()) {
-            let (body, etag) = body_at(state, document).await;
-            if let Some(etag) = etag {
-                etags.insert(path.clone(), etag);
-            }
-            bodies.push((path, body));
+    for (path, body, etag) in read {
+        if let Some(etag) = etag {
+            etags.insert(path.clone(), etag);
         }
+        bodies.push((path, body));
     }
     (bodies.into_iter().collect(), etags)
 }
 
 async fn body_at(
-    state: &AppState,
+    driver: &dyn FileDriver,
     document: &Path,
 ) -> (BodyRead, Option<String>) {
-    match state.file_driver.read(document).await {
+    match driver.read(document).await {
         Ok(content) => {
             let body = String::from_utf8(content.bytes).map_or_else(
                 |_| {
@@ -92,6 +115,100 @@ async fn body_at(
                  unreadable"
             );
             (BodyRead::Unreadable, None)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::pin::Pin;
+    use std::time::Duration;
+
+    use corpus::set::page::BodyRead;
+    use tokio::sync::Barrier;
+
+    use super::read_bodies;
+    use crate::file_driver::{
+        FileContent, FileDriver, FileDriverError, FrontmatterPatch, SetListing,
+    };
+    use corpus::DocTypeKey;
+
+    type Pending<'a, T> = Pin<
+        Box<
+            dyn std::future::Future<Output = Result<T, FileDriverError>>
+                + Send
+                + 'a,
+        >,
+    >;
+
+    struct ReadsThatMeet {
+        meeting: Barrier,
+    }
+
+    impl FileDriver for ReadsThatMeet {
+        fn list(&self, _kind: DocTypeKey) -> Pending<'_, Vec<PathBuf>> {
+            unreachable!("a set view only reads bodies")
+        }
+
+        fn list_sets(&self, _kind: DocTypeKey) -> Pending<'_, Vec<SetListing>> {
+            unreachable!("a set view only reads bodies")
+        }
+
+        fn read(&self, _path: &Path) -> Pending<'_, FileContent> {
+            Box::pin(async move {
+                self.meeting.wait().await;
+                Ok(FileContent {
+                    bytes: b"body".to_vec(),
+                    etag: "sha256-body".to_owned(),
+                    mtime_ms: 0,
+                    size: 4,
+                })
+            })
+        }
+
+        fn write_frontmatter(
+            &self,
+            _path: &Path,
+            _patch: FrontmatterPatch,
+            _if_match: &str,
+            _on_committed: Box<dyn FnOnce(&Path) + Send>,
+        ) -> Pending<'_, FileContent> {
+            unreachable!("a set view only reads bodies")
+        }
+
+        fn kind_for_canonical_path(&self, _path: &Path) -> Option<DocTypeKey> {
+            None
+        }
+
+        fn lies_in_a_set_doc_root(&self, _canonical_path: &Path) -> bool {
+            false
+        }
+    }
+
+    #[tokio::test]
+    async fn a_set_view_reads_its_bodies_side_by_side() {
+        let driver = ReadsThatMeet {
+            meeting: Barrier::new(2),
+        };
+        let documents = vec![
+            ("brief.md".to_owned(), PathBuf::from("/set/brief.md")),
+            ("outline.md".to_owned(), PathBuf::from("/set/outline.md")),
+        ];
+
+        let (bodies, etags) = tokio::time::timeout(
+            Duration::from_secs(5),
+            read_bodies(&driver, documents),
+        )
+        .await
+        .expect("each read waits for another to start");
+
+        for path in ["brief.md", "outline.md"] {
+            assert_eq!(bodies.body(path), Some(&BodyRead::Read("body".into())));
+            assert_eq!(
+                etags.get(path).map(String::as_str),
+                Some("sha256-body")
+            );
         }
     }
 }

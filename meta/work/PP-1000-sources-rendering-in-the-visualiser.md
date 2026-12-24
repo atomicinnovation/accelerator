@@ -362,6 +362,19 @@ set page, with three baselines taken in the set page.
   shared `LibraryDocView` path and the server's dependency on `research`
   are dropped.
 
+- Measured on 2026-12-19, once the topic presenter read every document's
+  body: a synthetic set of 150 members (148 findings, each with a
+  ten-entry Sources section and about 1,400 characters of prose, plus a
+  brief and an outline) served its topic view from a release build on a
+  local machine in about 11 ms warm (five requests, 10.9–12.3 ms). The
+  response is 683,630 bytes uncompressed, 24,353 bytes with gzip and
+  15,629 bytes with brotli. No cache or concurrent reading is needed yet.
+
+- On 2026-12-19, the author accepted views 6a, 6b and 6c, light and dark,
+  against the approved export (commit `76103a7692d7`), with tier-2's
+  border tone (`--ac-stroke-strong`) the one remaining difference, as the
+  plan's Decision Log records.
+
 ## References
 
 - Parent: PP-868, under the epic PP-22

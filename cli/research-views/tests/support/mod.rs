@@ -23,6 +23,7 @@ use research::topic::member::Member;
 use research::topic::reading::TopicReading;
 use research::topic::recognition::Recognitions;
 use research::topic::round_documents::OutlineText;
+use research_views::member_sources::MemberSources;
 use research_views::topic_page::topic_page;
 use research_views::unicode_tables::UnicodeTables;
 
@@ -92,7 +93,9 @@ pub fn page_of(set_id: &str, files: &[(&str, String)]) -> SetPageDocument {
         .map_or(OutlineText::Absent, |(_, text)| {
             OutlineText::Read(text.clone())
         });
-    topic_page(&reading_with(set_id, files, outline))
+    let sources =
+        MemberSources::read_from(&snapshot(set_id, files), &bodies_of(files));
+    topic_page(&reading_with(set_id, files, outline), &sources)
 }
 
 pub fn plain(text: &str) -> Text {
