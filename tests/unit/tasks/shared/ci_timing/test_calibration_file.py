@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 from fractions import Fraction
 
 import pytest
@@ -80,6 +81,18 @@ class TestWritingAndLoading:
 
         assert loaded.entries == ()
         assert loaded.entry_for(UBUNTU) is None
+
+    def test_a_loaded_file_names_its_path_and_digest(self, tmp_path):
+        path = tmp_path / "calibration.toml"
+        write_calibration_entry(path, _entry())
+
+        loaded = load_calibration_file(path)
+
+        assert loaded.path == str(path.resolve())
+        assert loaded.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_an_absent_file_has_no_digest(self, tmp_path):
+        assert load_calibration_file(tmp_path / "absent.toml").sha256 is None
 
     def test_writing_then_loading_round_trips_exact_decimals(self, tmp_path):
         path = tmp_path / "calibration.toml"

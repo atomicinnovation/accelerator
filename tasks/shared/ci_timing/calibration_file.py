@@ -1,3 +1,4 @@
+import hashlib
 import re
 import tomllib
 from collections.abc import Mapping
@@ -13,6 +14,7 @@ from tomlkit.items import Table
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
 from tasks.shared.ci_timing.record import OperatingSystem
+from tasks.shared.ci_timing.shown_path import shown_path
 from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.files import atomic_write_text
 
@@ -95,6 +97,8 @@ class CalibrationEntry:
 @dataclass(frozen=True, slots=True)
 class CalibrationFile:
     entries: tuple[CalibrationEntry, ...]
+    path: str
+    sha256: str | None
 
     def entry_for(self, stratum: Stratum) -> CalibrationEntry | None:
         return next(
@@ -242,27 +246,31 @@ def _entry(table: _Table) -> CalibrationEntry:
     )
 
 
-def _document(path: Path) -> dict[str, object] | None:
+def _content(path: Path) -> bytes | None:
     try:
-        text = path.read_text()
+        return path.read_bytes()
     except FileNotFoundError:
         return None
     except OSError as error:
         raise UnreadableCalibrationFileError(
             f"{path} cannot be read: {error.strerror}"
         ) from error
+
+
+def _document(path: Path, content: bytes) -> dict[str, object]:
     try:
-        return tomllib.loads(text)
-    except tomllib.TOMLDecodeError as error:
+        return tomllib.loads(content.decode())
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise UnreadableCalibrationFileError(
             f"{path} is not TOML: {error}"
         ) from error
 
 
 def load_calibration_file(path: Path) -> CalibrationFile:
-    document = _document(path)
-    if document is None:
-        return CalibrationFile(entries=())
+    content = _content(path)
+    if content is None:
+        return CalibrationFile(entries=(), path=shown_path(path), sha256=None)
+    document = _document(path, content)
     whole = _Table(path, "the file", document)
     whole.refuse_unknown(_FILE_KEYS)
     version = whole.value("format_version")
@@ -281,7 +289,11 @@ def load_calibration_file(path: Path) -> CalibrationFile:
         raise whole.refused(
             f"names the stratum {repeated[0].os} more than once"
         )
-    return CalibrationFile(entries=entries)
+    return CalibrationFile(
+        entries=entries,
+        path=shown_path(path),
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
 
 
 def _class_table(speed_class: EntryClass) -> Table:
