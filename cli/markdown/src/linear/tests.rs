@@ -7,8 +7,8 @@ use super::link_nesting::LinkNesting;
 use super::scheme_urls::SchemeUrl;
 use super::text_runs::TextRun;
 use super::{
-    dotted_tokens, escape_for_push, escaped_or_original, is_top_level_domain,
-    proposed_escapes, reads_alike, with_escapes, Escape,
+    dotted_tokens, escape_for_push, is_top_level_domain, proposed_escapes,
+    reads_alike, with_escapes, with_escapes_that_keep_the_reading, Escape,
 };
 
 const IANA_ROOT_ZONE: &str = include_str!("tlds-alpha-by-domain.txt");
@@ -388,10 +388,13 @@ fn an_escape_in_an_autolink_destination_reads_differently() {
 }
 
 #[test]
-fn an_escape_that_changes_the_reading_is_abandoned() {
+fn an_escape_that_changes_the_reading_is_withheld() {
     let markdown = "`crates.io`";
     assert_eq!(
-        escaped_or_original(markdown, vec![Escape { before: 7 }]),
+        with_escapes_that_keep_the_reading(
+            markdown,
+            vec![Escape { before: 7 }]
+        ),
         markdown
     );
 }
@@ -803,7 +806,7 @@ fn every_work_item_body_escapes_safely() -> std::io::Result<()> {
         assert_eq!(
             with_escapes(&body, proposed_escapes(&body)),
             escaped,
-            "{path}: the escapes were abandoned"
+            "{path}: some escapes were withheld"
         );
         assert_eq!(escape_for_push(&escaped), escaped, "{path}: idempotence");
         assert!(
@@ -856,7 +859,7 @@ fn an_unmatched_link_end_leaves_text_outside_every_link() {
 }
 
 #[test]
-fn only_an_escape_that_changes_the_reading_is_abandoned() {
+fn only_an_escape_that_changes_the_reading_is_withheld() {
     assert_eq!(
         escape_for_push("See crates.io and [a.io]\n\n[a\\.io]: /u\n"),
         "See crates\\.io and [a.io]\n\n[a\\.io]: /u\n"

@@ -24,7 +24,7 @@ use self::text_runs::TextRun;
 /// reads the body.
 #[must_use]
 pub fn escape_for_push(markdown: &str) -> String {
-    escaped_or_original(markdown, proposed_escapes(markdown))
+    with_escapes_that_keep_the_reading(markdown, proposed_escapes(markdown))
 }
 
 fn proposed_escapes(markdown: &str) -> Vec<Escape> {
@@ -44,7 +44,10 @@ pub fn dotted_tokens(text: &str) -> impl Iterator<Item = Range<usize>> {
         .into_iter()
 }
 
-fn escaped_or_original(markdown: &str, escapes: Vec<Escape>) -> String {
+fn with_escapes_that_keep_the_reading(
+    markdown: &str,
+    escapes: Vec<Escape>,
+) -> String {
     let escapes = in_source_order(escapes);
     let candidate = with_escapes(markdown, escapes.clone());
     if reads_alike(markdown, &candidate) {
