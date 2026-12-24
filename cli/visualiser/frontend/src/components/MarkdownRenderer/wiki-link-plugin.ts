@@ -38,6 +38,8 @@ export interface MarkerNode {
 
 type ReplacementNode = Text | Link | MarkerNode;
 
+export const WIKI_LINK_CLASS = "wiki-link";
+
 /** remark plugin that rewrites `[[ADR-NNNN]]` / `[[WORK-ITEM-NNNN]]`
  *  occurrences inside `text` nodes only. mdast represents fenced and
  *  inline code as `code`/`inlineCode` nodes whose interior text is
@@ -120,7 +122,7 @@ function linkNode(href: string, title: string, bracketForm: string): Link {
     children: [{ type: "text", value: title }],
     // The hover/source-form fallback. `data.hProperties.title` becomes
     // the rendered `<a>`'s `title` attribute via mdast-to-hast.
-    data: { hProperties: { title: bracketForm } },
+    data: { hProperties: { title: bracketForm, className: WIKI_LINK_CLASS } },
   };
 }
 

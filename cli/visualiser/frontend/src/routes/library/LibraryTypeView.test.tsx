@@ -10,6 +10,12 @@ import {
   UnseenDocTypesContext,
   type UnseenDocTypesHandle,
 } from "../../api/use-unseen-doc-types";
+import {
+  declareSets,
+  TEST_RAMP,
+  TOPIC_RESEARCH_SET,
+  withTestRamp,
+} from "../../test/doc-types";
 import { MemoryRouter, renderWithRouterAt } from "../../test/router-helpers";
 import { LibraryTypeView } from "./LibraryTypeView";
 
@@ -436,8 +442,10 @@ describe("LibraryTypeView", () => {
     ).not.toBeNull();
   });
 
-  it("renders topic-research status through the lifecycle chip ramp", async () => {
-    const topicStructure: LibraryStructureResponse = {
+  function topicResearchStructure(
+    statuses: readonly string[],
+  ): LibraryStructureResponse {
+    return {
       phases: [
         {
           id: "discover",
@@ -449,35 +457,134 @@ describe("LibraryTypeView", () => {
               count: 1,
               filteredCount: 1,
               latest: null,
-              filterFacets: [],
+              filterFacets: [
+                {
+                  id: "status",
+                  label: "Status",
+                  options: statuses.map((status) => ({
+                    id: status,
+                    label: status,
+                    count: 1,
+                  })),
+                },
+              ],
             },
           ],
         },
       ],
       templates: baseStructure.templates,
     };
-    const topicEntries: IndexEntry[] = [
-      {
-        ...mockEntries[0],
-        type: "topic-research",
-        path: "/p/meta/research/topics/prompt-caching-economics/manifest.md",
-        relPath: "meta/research/topics/prompt-caching-economics/manifest.md",
-        slug: "prompt-caching-economics",
-        title: "Prompt caching economics",
-        frontmatter: { status: "synthesised", date: "2026-09-10" },
-      },
-    ];
-    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(topicEntries);
-    spyOnStructure(topicStructure);
-    const { container } = render(<LibraryTypeView type="topic-research" />, {
-      wrapper: Wrapper,
+  }
+
+  function topicResearchEntry(status: string): IndexEntry {
+    return {
+      ...mockEntries[0],
+      type: "topic-research",
+      path: "/p/meta/research/topics/inking/manifest.md",
+      relPath: "meta/research/topics/inking/manifest.md",
+      slug: "inking",
+      title: "Inking",
+      frontmatter: { status, date: "2026-09-10" },
+    };
+  }
+
+  function statusCellOf(title: string): Element | null | undefined {
+    return screen.getByText(title).closest('[role="row"]')?.children[2];
+  }
+
+  it("colours the status column by its stage on a declared ramp", async () => {
+    declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      topicResearchEntry(TEST_RAMP[1]),
+    ]);
+    spyOnStructure(topicResearchStructure([TEST_RAMP[1]]));
+    render(<LibraryTypeView type="topic-research" />, { wrapper: Wrapper });
+
+    await screen.findByText("Inking");
+    await waitFor(() =>
+      expect(
+        statusCellOf("Inking")?.querySelector("[data-variant]"),
+      ).toHaveAttribute("data-variant", "lifecycle-stage-2"),
+    );
+  });
+
+  it("colours the status facet by stage on a declared ramp", async () => {
+    declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      topicResearchEntry(TEST_RAMP[0]),
+    ]);
+    spyOnStructure(topicResearchStructure([TEST_RAMP[2]]));
+    const user = userEvent.setup();
+    render(<LibraryTypeView type="topic-research" />, { wrapper: Wrapper });
+    await screen.findByText("Inking");
+    await waitFor(() =>
+      expect(
+        statusCellOf("Inking")?.querySelector("[data-variant]"),
+      ).not.toBeNull(),
+    );
+
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+
+    const option = await screen.findByRole("menuitemcheckbox", {
+      name: new RegExp(TEST_RAMP[2]),
     });
-    await screen.findByText("Prompt caching economics");
-    // `synthesised` is off the shared semantic lexicon (would be neutral grey);
-    // the type-aware card routes it to the lifecycle ramp.
+    expect(option.querySelector("[data-variant]")).toHaveAttribute(
+      "data-variant",
+      "lifecycle-stage-3",
+    );
+  });
+
+  it("keeps the semantic colours for a type that declares no ramp", async () => {
+    declareSets({ "topic-research": TOPIC_RESEARCH_SET });
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      topicResearchEntry("done"),
+    ]);
+    spyOnStructure(topicResearchStructure(["done"]));
+    render(<LibraryTypeView type="topic-research" />, { wrapper: Wrapper });
+
+    await screen.findByText("Inking");
+    await waitFor(() =>
+      expect(
+        statusCellOf("Inking")?.querySelector("[data-variant]"),
+      ).toHaveAttribute("data-variant", "green"),
+    );
+  });
+
+  it("withholds every status chip while the declarations are pending", async () => {
+    vi.spyOn(fetchModule, "fetchTypes").mockImplementation(
+      () => new Promise(() => {}),
+    );
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      topicResearchEntry(TEST_RAMP[0]),
+    ]);
+    spyOnStructure(topicResearchStructure([TEST_RAMP[0]]));
+    const user = userEvent.setup();
+    render(<LibraryTypeView type="topic-research" />, { wrapper: Wrapper });
+
+    await screen.findByText("Inking");
+    expect(statusCellOf("Inking")).toHaveTextContent(TEST_RAMP[0]);
+    expect(statusCellOf("Inking")?.querySelector("[data-variant]")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /filter/i }));
+    const option = await screen.findByRole("menuitemcheckbox", {
+      name: new RegExp(TEST_RAMP[0]),
+    });
+    expect(option.querySelector("[data-variant]")).toBeNull();
+  });
+
+  it("withholds a status chip of a type without a ramp while pending", async () => {
+    vi.spyOn(fetchModule, "fetchTypes").mockImplementation(
+      () => new Promise(() => {}),
+    );
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(mockEntries);
+    spyOnStructure();
+    render(<LibraryTypeView type="plans" />, { wrapper: Wrapper });
+
+    await screen.findByText("Foo Plan");
+    expect(statusCellOf("Foo Plan")).toHaveTextContent("draft");
     expect(
-      container.querySelector('[data-variant="lifecycle-synthesised"]'),
-    ).not.toBeNull();
+      statusCellOf("Foo Plan")?.querySelector("[data-variant]"),
+    ).toBeNull();
   });
 
   it("renders an error branch for an unknown doc type", async () => {

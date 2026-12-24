@@ -7,12 +7,12 @@ title: "Sources Parser in the Research Crate"
 date: "2026-11-23T16:12:42+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-868"
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T08:06:28+00:00"
+last_updated: "2026-12-17T09:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -21,7 +21,7 @@ relates_to: ["work-item:PP-892", "work-item:PP-864", "work-item:PP-1002", "work-
 # PP-995: Sources Parser in the Research Crate
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -154,19 +154,19 @@ space breaks a match.
 
 ## Acceptance Criteria
 
-- [ ] Given `tier-1`, `tier-2`, and `tier-3`, then each parses to that base
+- [x] Given `tier-1`, `tier-2`, and `tier-3`, then each parses to that base
       tier with no marks and no `also` tiers.
-- [ ] Given `tier-3 (retracted)` and `tier-3 (withdrawn)`, then each parses
+- [x] Given `tier-3 (retracted)` and `tier-3 (withdrawn)`, then each parses
       to base `tier-3` with that one mark.
-- [ ] Given `tier-3 (also tier-1)` and `tier-3 (also tier-2, tier-1)`, then
+- [x] Given `tier-3 (also tier-1)` and `tier-3 (also tier-2, tier-1)`, then
       each parses to base `tier-3` with its `also` tiers in the order
       written.
-- [ ] Given `tier-3 (retracted; withdrawn; also tier-1)`, then it parses to
+- [x] Given `tier-3 (retracted; withdrawn; also tier-1)`, then it parses to
       base `tier-3`, both marks, and `also` tier `tier-1`.
-- [ ] Given `tier-4`, `tier-3 (unknown)`, `tier-3 (also tier-9)`, and an
+- [x] Given `tier-4`, `tier-3 (unknown)`, `tier-3 (also tier-9)`, and an
       empty string, then each is rejected with an error from which the
       caller recovers the whole input unchanged.
-- [ ] Each tier text the citing-once rule gives parses as follows: `tier-1`,
+- [x] Each tier text the citing-once rule gives parses as follows: `tier-1`,
       `tier-2`, and `tier-3` to that base alone; `tier-3 (retracted)` to
       base `tier-3`, retracted; `tier-3 (also tier-1)` and
       `tier-3 (also tier-2)` to base `tier-3` with that one `also` tier;
@@ -176,132 +176,132 @@ space breaks a match.
       with those `also` tiers; and
       `tier-3 (retracted; withdrawn; also tier-1)` to base `tier-3`, both
       marks, and `also` tier `tier-1`.
-- [ ] Given a Sources section holding
+- [x] Given a Sources section holding
       `- [The Notifier Pattern](https://blog.example/notifier/) — tier-2 — blog.example`,
       then one entry is returned with that title, that URL, base `tier-2`,
       and venue `blog.example`.
-- [ ] Given an entry with no venue, `- [T](https://a.example/) — tier-1`,
+- [x] Given an entry with no venue, `- [T](https://a.example/) — tier-1`,
       then the entry is returned with no venue.
-- [ ] Given an entry followed by `  - doi: 10.7717/peerj.4375` and
+- [x] Given an entry followed by `  - doi: 10.7717/peerj.4375` and
       `  - accessed: 2026-10-24`, then the entry carries those two pairs in
       that order, and the next entry carries none of them.
-- [ ] Given a Sources section reading `None found.`, then no entries are
+- [x] Given a Sources section reading `None found.`, then no entries are
       returned and the section is reported declared empty; given a document
       with no Sources section, then no entries are returned and the section
       is reported absent; given a section with one entry, then it is
       reported present.
-- [ ] Given a Sources section listing the same title and URL twice, then two
+- [x] Given a Sources section listing the same title and URL twice, then two
       entries are returned.
-- [ ] Given three entries whose second reads `— tier-4 —`, then three
+- [x] Given three entries whose second reads `— tier-4 —`, then three
       entries are returned in order, the second carrying `tier-4` as written
       in place of a parsed tier text.
-- [ ] Given a Sources section with a blank line after the heading, between
+- [x] Given a Sources section with a blank line after the heading, between
       two entries, and before the next heading, then both entries are
       returned and no unread line is reported.
-- [ ] Given a Sources section holding `None found.` and one entry, then the
+- [x] Given a Sources section holding `None found.` and one entry, then the
       entry is returned, the section is reported present, and no unread line
       is reported.
-- [ ] Given `- [T](https://a.example/)` with nothing after the link, then no
+- [x] Given `- [T](https://a.example/)` with nothing after the link, then no
       entry is returned for it and it is reported as an unread line.
-- [ ] Given `- [T](https://a.example/) — blog.example`, then an entry is
+- [x] Given `- [T](https://a.example/) — blog.example`, then an entry is
       returned carrying `blog.example` as written in place of a parsed tier text,
       with no venue.
-- [ ] Given `- [T](https://a.example/) — tier-2 — Journal — Series B`, then
+- [x] Given `- [T](https://a.example/) — tier-2 — Journal — Series B`, then
       the venue is `Journal — Series B`.
-- [ ] Given an entry followed by `  - pdf_url: https://a.example/x.pdf`, then
+- [x] Given an entry followed by `  - pdf_url: https://a.example/x.pdf`, then
       the entry carries key `pdf_url` with value `https://a.example/x.pdf`.
-- [ ] Given an entry, the line `Some prose.`, then `  - doi: 10.1/x`, then
+- [x] Given an entry, the line `Some prose.`, then `  - doi: 10.1/x`, then
       the entry carries no pair and the unread lines are exactly
       `Some prose.` then `  - doi: 10.1/x`, in that order, leading spaces
       included.
-- [ ] Given entry A, then `- [B](https://b.example/)`, then
+- [x] Given entry A, then `- [B](https://b.example/)`, then
       `  - doi: 10.1/b`, then A carries no pair and both later lines are
       unread.
-- [ ] Given `- [T](https://a.example/) —  tier-1`, with two spaces after the
+- [x] Given `- [T](https://a.example/) —  tier-1`, with two spaces after the
       dash, then an entry is returned carrying ` tier-1` as written in place
       of a parsed tier.
-- [ ] Given an entry followed by `  - DOI: 10.1/x`, `  - Published Date: 2019`,
+- [x] Given an entry followed by `  - DOI: 10.1/x`, `  - Published Date: 2019`,
       and `  - doi: `, then all three are unread lines.
-- [ ] Given an entry followed by `  - journal_ref: Phys. Rev.: A 12`, then
+- [x] Given an entry followed by `  - journal_ref: Phys. Rev.: A 12`, then
       the entry carries key `journal_ref` with value `Phys. Rev.: A 12`.
-- [ ] Given an entry followed by two `  - doi: …` lines, then it carries two
+- [x] Given an entry followed by two `  - doi: …` lines, then it carries two
       `doi` pairs in written order.
-- [ ] Given a document with two `## Sources` sections, then only the first
+- [x] Given a document with two `## Sources` sections, then only the first
       is read; given a heading `## sources` or `## Sources and notes`, then
       the section is reported absent.
-- [ ] Given `- [T](https://a.example/) — tier-1 — `, with nothing after the
+- [x] Given `- [T](https://a.example/) — tier-1 — `, with nothing after the
       second dash, then the entry has base `tier-1` and no venue; given
       `- [T](https://a.example/) — `, then it is an unread line.
-- [ ] Given an entry followed by `  - not a pair`, then that line is reported
+- [x] Given an entry followed by `  - not a pair`, then that line is reported
       as an unread line.
-- [ ] Given a `## Sources` section with one entry and a `### Notes` line,
+- [x] Given a `## Sources` section with one entry and a `### Notes` line,
       followed by a `## Appendix` section holding a line of the entry shape,
       then one entry is returned and `### Notes` is the only unread line.
-- [ ] Given `tier-3 (retracted; withdrawn)` and
+- [x] Given `tier-3 (retracted; withdrawn)` and
       `tier-3 (withdrawn; also tier-1)`, then the first parses to base
       `tier-3` with both marks, and the second to base `tier-3`, withdrawn,
       with `also` tier `tier-1`.
-- [ ] An integration test under the `research` crate's own `tests/`
+- [x] An integration test under the `research` crate's own `tests/`
       directory, compiled against the crate's public exports alone, parses a
       document body into entries, unread lines, a section state, and a
       line span, and parses a tier text; the public-API snapshot shows both parsers, and
       its diff holds additions only, with the lines for `Tier` and `Record`
       unchanged. This item adds no dependency edge between crates.
-- [ ] Given `tier-1 (retracted)`, `tier-3 (also tier-3)`, and
+- [x] Given `tier-1 (retracted)`, `tier-3 (also tier-3)`, and
       `tier-3 (also tier-1, tier-2)`, then each is accepted and parses to
       the base, marks, and `also` tiers as written.
-- [ ] Given `tier-3 ()`, `tier-3 (withdrawn; retracted)`,
+- [x] Given `tier-3 ()`, `tier-3 (withdrawn; retracted)`,
       `tier-3 (also tier-1; retracted)`, `tier-3 (retracted; retracted)`,
       `tier-3(retracted)`, `tier-3 (retracted;withdrawn)`,
       `tier-3 (also tier-2,tier-1)`, `tier-3  (retracted)`, `tier-3 (also)`,
       `tier-3 (retracted) x`, `Tier-1`, and ` tier-1 `, then each is rejected
       with an error from which the caller recovers the whole input
       unchanged, surrounding spaces included.
-- [ ] Every accepted tier text in the criteria above renders back from its
+- [x] Every accepted tier text in the criteria above renders back from its
       parsed value to the identical text.
-- [ ] Given a Sources section holding two entries, a line of prose between
+- [x] Given a Sources section holding two entries, a line of prose between
       them, and a block line before the first entry, then both entries are
       returned and the two other lines are reported as unread, each as
       written.
-- [ ] Given `- [A [draft]](https://a.example/) — tier-1`, then the entry's
+- [x] Given `- [A [draft]](https://a.example/) — tier-1`, then the entry's
       title is `A [draft]`; given `- [](https://a.example/) — tier-1`,
       `- [T]() — tier-1`, `- [T](https://a.example/x_(y)) — tier-1`, and
       `- [T](https://a.example/a b) — tier-1`, then each is an unread line.
-- [ ] Given an entry followed by `  - doi2: 10.1/x`, then the entry carries
+- [x] Given an entry followed by `  - doi2: 10.1/x`, then the entry carries
       key `doi2`; given `  - _doi: 10.1/x`, `  - 2doi: 10.1/x`, and
       `  - doi:   ` with only spaces after the colon, then each is an
       unread line.
-- [ ] Given `- [T](https://a.example/) — tier-2 — see [x](https://b.example/)`,
+- [x] Given `- [T](https://a.example/) — tier-2 — see [x](https://b.example/)`,
       then one entry is returned with title `T`, URL `https://a.example/`,
       and venue `see [x](https://b.example/)`.
-- [ ] Given a document with CRLF line endings holding a Sources section of
+- [x] Given a document with CRLF line endings holding a Sources section of
       two entries, a block line, and a line of prose, then its entries,
       unread lines, section state, and line span equal those of the same
       document with LF endings, and the reported prose line holds no
       carriage return; given a heading `## Sources ` with a trailing
       space, then the section is reported absent.
-- [ ] Given a document of ten lines whose `## Sources` heading is line 4
+- [x] Given a document of ten lines whose `## Sources` heading is line 4
       and whose next `## ` heading is line 8, then the span runs from line 4
       up to, not including, line 8; given the Sources section runs to the
       end of the document, then the span's end is line 11, whether or not
       the document ends in a final newline; given a section holding only
       `None found.`, then a span is reported for it; given no Sources
       section, then no span is reported.
-- [ ] Given the ten-line document whose span runs from line 4 to line 8,
+- [x] Given the ten-line document whose span runs from line 4 to line 8,
       when the span cuts the document around the section, then the text
       before is lines 1 to 3 and the text after is lines 8 to 10, each as
       written; given the same document with CRLF line endings, then both
       keep every line's `\r\n` ending.
-- [ ] Given a line of prose in a Sources section ending `\r\r\n`, then the
+- [x] Given a line of prose in a Sources section ending `\r\r\n`, then the
       reported unread line ends in exactly one carriage return.
-- [ ] Given a `## Sources` heading with nothing under it, then the section
+- [x] Given a `## Sources` heading with nothing under it, then the section
       is reported present, with no entries and no unread lines.
-- [ ] Given a Sources section holding `None found.` and a line of prose,
+- [x] Given a Sources section holding `None found.` and a line of prose,
       then the section is reported declared empty and the prose is the one
       unread line; given a section holding only ` None found.`, with a
       leading space, then that line is unread and the section is reported
       present.
-- [ ] Given an entry, a blank line, a line of two spaces, then
+- [x] Given an entry, a blank line, a line of two spaces, then
       `  - doi: 10.1/x`, then the entry carries the `doi` pair and no unread
       line is reported.
 
@@ -467,6 +467,9 @@ implementation of both to compare against.
   the line span cuts the text around the section with `split` alone and
   no longer removes it. PP-1000, the only consumer, renders the structured
   Sources in place, and no other story needs the section gone.
+- Closed on 2026-12-17. Its plan's validation (2026-11-24, pass) mapped
+  every acceptance criterion to a named test. The later decision to drop
+  `remove_from` changed no criterion.
 
 ## References
 

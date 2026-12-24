@@ -130,6 +130,7 @@ export interface DocTypeSet {
   documentSlots: string[];
   assetSlots: string[];
   presentation: "set-page" | "entry-point";
+  statusRamp: string[] | null;
 }
 
 export interface IndexEntry {
@@ -674,6 +675,7 @@ export interface LatestPreview {
   title: string;
   slug: string | null;
   modifiedAt: number;
+  status: string | null;
 }
 
 export interface LibraryFacet {

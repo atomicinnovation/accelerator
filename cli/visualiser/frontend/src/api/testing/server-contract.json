@@ -792,6 +792,340 @@
       }
     ]
   },
+  "libraryStructure": {
+    "phases": [
+      {
+        "docTypes": [
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "work-items",
+            "label": "Work items",
+            "latest": null
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "work-item-reviews",
+            "label": "Work item reviews",
+            "latest": null
+          }
+        ],
+        "id": "define",
+        "label": "Define"
+      },
+      {
+        "docTypes": [
+          {
+            "count": 1,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": []
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": []
+              }
+            ],
+            "filteredCount": 1,
+            "id": "design-inventories",
+            "label": "Design inventories",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": null,
+              "status": null,
+              "title": "Inventory"
+            }
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "design-gaps",
+            "label": "Design gaps",
+            "latest": null
+          },
+          {
+            "count": 3,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "researching",
+                    "label": "Researching"
+                  }
+                ]
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "rich",
+                    "label": "rich"
+                  },
+                  {
+                    "count": 1,
+                    "id": "s",
+                    "label": "s"
+                  },
+                  {
+                    "count": 1,
+                    "id": "untrusted",
+                    "label": "untrusted"
+                  }
+                ]
+              }
+            ],
+            "filteredCount": 3,
+            "id": "topic-research",
+            "label": "Topic research",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": "rich",
+              "status": "researching",
+              "title": "Rich topic"
+            }
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "codebase-research",
+            "label": "Codebase research",
+            "latest": null
+          }
+        ],
+        "id": "discover",
+        "label": "Discover"
+      },
+      {
+        "docTypes": [
+          {
+            "count": 1,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": []
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "foo",
+                    "label": "foo"
+                  }
+                ]
+              }
+            ],
+            "filteredCount": 1,
+            "id": "plans",
+            "label": "Plans",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": "foo",
+              "status": null,
+              "title": "The Foo Plan"
+            }
+          },
+          {
+            "count": 1,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": []
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "foo",
+                    "label": "foo"
+                  }
+                ]
+              }
+            ],
+            "filteredCount": 1,
+            "id": "plan-reviews",
+            "label": "Plan reviews",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": "foo",
+              "status": null,
+              "title": "Foo Review 1"
+            }
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "validations",
+            "label": "Validations",
+            "latest": null
+          }
+        ],
+        "id": "build",
+        "label": "Build"
+      },
+      {
+        "docTypes": [
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "pr-descriptions",
+            "label": "PR descriptions",
+            "latest": null
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "pr-reviews",
+            "label": "PR reviews",
+            "latest": null
+          }
+        ],
+        "id": "ship",
+        "label": "Ship"
+      },
+      {
+        "docTypes": [
+          {
+            "count": 1,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "resolved",
+                    "label": "Resolved"
+                  }
+                ]
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "example-rca",
+                    "label": "example-rca"
+                  }
+                ]
+              }
+            ],
+            "filteredCount": 1,
+            "id": "root-cause-analyses",
+            "label": "Root cause analyses",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": "example-rca",
+              "status": "resolved",
+              "title": "Example RCA"
+            }
+          }
+        ],
+        "id": "operate",
+        "label": "Operate"
+      },
+      {
+        "docTypes": [
+          {
+            "count": 1,
+            "filterFacets": [
+              {
+                "id": "status",
+                "label": "Status",
+                "options": []
+              },
+              {
+                "id": "clusterSlug",
+                "label": "Cluster",
+                "options": [
+                  {
+                    "count": 1,
+                    "id": "foo",
+                    "label": "foo"
+                  }
+                ]
+              }
+            ],
+            "filteredCount": 1,
+            "id": "decisions",
+            "label": "Decisions",
+            "latest": {
+              "modifiedAt": 1700000000000,
+              "slug": "foo",
+              "status": null,
+              "title": "The Foo Decision"
+            }
+          },
+          {
+            "count": 0,
+            "filterFacets": [],
+            "filteredCount": 0,
+            "id": "notes",
+            "label": "Notes",
+            "latest": null
+          }
+        ],
+        "id": "remember",
+        "label": "Remember"
+      }
+    ],
+    "templates": {
+      "count": 0,
+      "filterFacets": [],
+      "filteredCount": 0,
+      "id": "templates",
+      "label": "Templates",
+      "latest": null
+    }
+  },
+  "search": {
+    "results": [
+      {
+        "docType": "topic-research",
+        "id": "s",
+        "mtimeMs": 1700000000000,
+        "relPath": "meta/research/topics/s/manifest.md",
+        "setId": "s",
+        "setRelativePath": "manifest.md",
+        "slug": "s",
+        "status": null,
+        "title": "Topic"
+      },
+      {
+        "docType": "topic-research",
+        "id": "rich",
+        "mtimeMs": 1700000000000,
+        "relPath": "meta/research/topics/rich/manifest.md",
+        "setId": "rich",
+        "setRelativePath": "manifest.md",
+        "slug": "rich",
+        "status": "researching",
+        "title": "Rich topic"
+      }
+    ]
+  },
   "topicPage": {
     "banner": null,
     "defaultMember": "synthesis.md",
@@ -1489,7 +1823,8 @@
           "assetSlots": ["screenshots/*.png"],
           "documentSlots": [],
           "presentation": "entry-point",
-          "root": "inventory.md"
+          "root": "inventory.md",
+          "statusRamp": null
         },
         "virtual": false
       },
@@ -1511,7 +1846,14 @@
             "reports/*.md"
           ],
           "presentation": "set-page",
-          "root": "manifest.md"
+          "root": "manifest.md",
+          "statusRamp": [
+            "briefed",
+            "outlined",
+            "researching",
+            "synthesised",
+            "complete"
+          ]
         },
         "virtual": false
       },

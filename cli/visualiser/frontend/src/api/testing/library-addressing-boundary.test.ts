@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   libraryAddressingViolations,
   SET_DOC_TYPE_NAMES,
+  SET_PAGE_WORDING,
 } from "./library-addressing-boundary";
 import contract from "./server-contract.json";
 
@@ -102,14 +103,8 @@ describe("libraryAddressingViolations", () => {
   it.each([
     "/router.ts",
     "/LibraryDocView.tsx",
-    "/use-active-doc-relpath.ts",
-    "/use-library-address.ts",
-    "/use-library-document.ts",
-    "/use-set-declarations.ts",
-    "/document-being-read.ts",
     "/LibraryDocLayout.tsx",
     "/LibraryLinkTo.tsx",
-    "/use-library-link.ts",
   ])("flags a set doc type named in any set-agnostic module (%s)", (filename) => {
     const path = `../somewhere${filename}`;
     for (const name of SET_DOC_TYPE_NAMES) {
@@ -127,9 +122,100 @@ describe("libraryAddressingViolations", () => {
     ).toEqual([]);
   });
 
-  it("still allows the per-type presentation maps to name them", () => {
+  it("treats a set-page module as set-agnostic without listing it by name", () => {
     expect(
-      violationsOf("../api/status-variant.ts", 'const t = "topic-research";'),
+      violationsOf(
+        "../routes/library/set-page/Anything.tsx",
+        'const t = "topic-research";',
+      ),
+    ).toEqual([
+      "../routes/library/set-page/Anything.tsx names the topic-research doc type",
+    ]);
+  });
+
+  it("treats an api module as set-agnostic without listing it by name", () => {
+    expect(
+      violationsOf("/src/api/use-anything.ts", 'const t = "topic-research";'),
+    ).toEqual(["/src/api/use-anything.ts names the topic-research doc type"]);
+  });
+
+  it.each([
+    "/src/api/types.ts",
+    "/src/api/result-variant.ts",
+  ])("lets the set-aware api module %s name set doc types", (path) => {
+    expect(violationsOf(path, 'const t = "topic-research";')).toEqual([]);
+  });
+});
+
+describe("set page wording in set-agnostic modules", () => {
+  const SET_PAGE_MODULE = "../routes/library/set-page/SetHeader.tsx";
+
+  it("derives the ban list from the contract's ramps and topic pages", () => {
+    expect(SET_PAGE_WORDING.map((word) => word.text)).toEqual(
+      expect.arrayContaining([
+        "briefed",
+        "outlined",
+        "researching",
+        "synthesised",
+        "complete",
+        "Unmatched findings",
+      ]),
+    );
+  });
+
+  it("reports a set-page module quoting a ramp status", () => {
+    expect(violationsOf(SET_PAGE_MODULE, 'const s = "researching";')).toEqual([
+      `${SET_PAGE_MODULE} writes the status 'researching' from the contract's declared statusRamp; set page text must come from the served document`,
+    ]);
+  });
+
+  it.each([
+    ["quoted", "const t = 'Unmatched findings';"],
+    ["as JSX text", "<h2>Unmatched findings</h2>"],
+    ["as JSX text with whitespace", "<h2>\n  Unmatched findings\n</h2>"],
+    ["in a template literal", "const t = `Unmatched findings`;"],
+  ])("reports a set-page module writing a topic page label %s", (_, source) => {
+    expect(violationsOf(SET_PAGE_MODULE, source)).toEqual([
+      `${SET_PAGE_MODULE} writes the label 'Unmatched findings' from the contract's untrustedTopicPage; set page text must come from the served document`,
+    ]);
+  });
+
+  it("allows a set-page module that writes neither", () => {
+    expect(
+      violationsOf(
+        SET_PAGE_MODULE,
+        "<h2>{section.title}</h2>; const s = page.header.title;",
+      ),
+    ).toEqual([]);
+  });
+
+  it("allows a label as part of a longer string", () => {
+    expect(
+      violationsOf(SET_PAGE_MODULE, 'const t = "Unmatched findings here";'),
+    ).toEqual([]);
+  });
+
+  it("lets the shared status lexicon colour a ramp status every type shares", () => {
+    expect(
+      violationsOf("../api/status-variant.ts", 'const GREEN = ["complete"];'),
+    ).toEqual([]);
+  });
+
+  it("still reports the shared status lexicon writing another ramp status", () => {
+    expect(
+      violationsOf("../api/status-variant.ts", 'const s = "researching";'),
+    ).toHaveLength(1);
+  });
+
+  it("does not let any other set-agnostic module write a shared ramp status", () => {
+    expect(violationsOf(SET_PAGE_MODULE, 'const s = "complete";')).toHaveLength(
+      1,
+    );
+  });
+
+  it("allows other modules to write the labels", () => {
+    expect(
+      violationsOf("../components/Thing/Thing.tsx", 'const s = "researching";'),
     ).toEqual([]);
   });
 });

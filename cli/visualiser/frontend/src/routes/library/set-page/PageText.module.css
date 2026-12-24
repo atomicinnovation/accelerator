@@ -1,0 +1,4 @@
+.code {
+  font-family: var(--ac-font-mono);
+  word-break: break-all;
+}

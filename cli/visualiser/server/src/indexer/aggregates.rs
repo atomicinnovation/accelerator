@@ -34,6 +34,7 @@ pub struct LatestPreview {
     /// Used as deterministic tie-break key.
     pub rel_path: String,
     pub modified_at: i64,
+    pub status: Option<String>,
 }
 
 impl LatestPreview {
@@ -43,6 +44,7 @@ impl LatestPreview {
             slug: entry.slug.clone(),
             rel_path: entry.rel_path.to_string_lossy().into_owned(),
             modified_at,
+            status: entry.status().map(str::to_owned),
         }
     }
 }
@@ -59,16 +61,7 @@ pub fn extract_facet_value(
     facet_id: &str,
 ) -> Option<String> {
     match facet_id {
-        "status" => {
-            if !entry.frontmatter.is_parsed() {
-                return None;
-            }
-            entry
-                .frontmatter
-                .field("status")
-                .and_then(|v| v.as_str())
-                .map(std::string::ToString::to_string)
-        }
+        "status" => entry.status().map(str::to_owned),
         "clusterSlug" => entry.slug.clone(),
         "project" => entry.work_item_key.clone(),
         _ => None,
@@ -181,5 +174,33 @@ impl RemovalLedger {
         self.last_removal_observed_ms
             .iter()
             .map(|(set_directory, at)| (set_directory, *at))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{dossier, parsed_frontmatter};
+
+    #[test]
+    fn a_latest_preview_carries_its_documents_status() {
+        let mut root = dossier("dossier-a");
+        root.frontmatter =
+            parsed_frontmatter(serde_json::json!({ "status": "outlined" }));
+
+        let preview = LatestPreview::from_entry(&root, 1);
+
+        assert_eq!(preview.status.as_deref(), Some("outlined"));
+    }
+
+    #[test]
+    fn a_latest_preview_of_a_document_without_a_status_has_none() {
+        let mut root = dossier("dossier-a");
+        root.frontmatter =
+            parsed_frontmatter(serde_json::json!({ "title": "A" }));
+
+        let preview = LatestPreview::from_entry(&root, 1);
+
+        assert_eq!(preview.status, None);
     }
 }

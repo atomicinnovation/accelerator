@@ -140,6 +140,28 @@ mod tests {
     }
 
     #[test]
+    fn the_declared_status_ramp_is_every_status_in_order() {
+        let names: Vec<&str> = SetStatus::ALL.map(SetStatus::name).to_vec();
+        let ramp = research_declarations::topic::SET
+            .status_ramp
+            .map(corpus::set::StatusRamp::statuses);
+        assert_eq!(ramp, Some(names.as_slice()));
+    }
+
+    #[test]
+    fn the_declared_status_ramp_is_the_manifests_status_vocabulary() {
+        let vocab = corpus::frontmatter_validation::schema::row_for(
+            "topic-research",
+            "manifest",
+        )
+        .map(|row| row.status_vocab);
+        let ramp = research_declarations::topic::SET
+            .status_ramp
+            .map(corpus::set::StatusRamp::statuses);
+        assert_eq!(ramp, vocab);
+    }
+
+    #[test]
     fn a_status_is_named_as_the_manifest_records_it() {
         for status in SetStatus::ALL {
             assert_eq!(SetStatus::named(status.name()), Some(status));

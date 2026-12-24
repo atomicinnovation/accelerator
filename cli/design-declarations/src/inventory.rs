@@ -18,6 +18,7 @@ pub static SET: SetDeclaration = SetDeclaration {
         }],
     },
     presentation: Presentation::EntryPoint,
+    status_ramp: None,
 };
 
 #[cfg(test)]

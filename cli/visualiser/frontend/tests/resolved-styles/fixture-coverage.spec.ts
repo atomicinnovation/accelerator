@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { DOC_TYPE_KEYS } from "../../src/api/types";
 import {
-  DETAIL_ROUTE_RENDERS_ARTICLE,
+  DETAIL_ROUTE_LAYOUT,
   DETAIL_ROUTE_SLUGS,
 } from "../lib/detail-route-slugs";
 
@@ -17,12 +17,21 @@ for (const docType of DOC_TYPE_KEYS) {
   test(`detail route renders for ${docType}`, async ({ page }) => {
     const slug = DETAIL_ROUTE_SLUGS[docType];
     await page.goto(`/library/${docType}/${slug}`);
-    if (DETAIL_ROUTE_RENDERS_ARTICLE[docType]) {
-      await expect(page.locator("article")).toBeVisible();
-    } else {
-      // templates detail (LibraryTemplatesView) renders a tiers/preview
-      // layout rather than an <article>.
-      await expect(page.getByTestId("templates-detail-layout")).toBeVisible();
+    switch (DETAIL_ROUTE_LAYOUT[docType]) {
+      case "document":
+        await expect(page.locator("article")).toBeVisible();
+        break;
+      case "set-page":
+        await expect(
+          page.getByRole("navigation", { name: "Set navigation" }),
+        ).toBeVisible();
+        await expect(
+          page.locator("[data-document-pane] article"),
+        ).toBeVisible();
+        break;
+      case "templates":
+        await expect(page.getByTestId("templates-detail-layout")).toBeVisible();
+        break;
     }
   });
 }

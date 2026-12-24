@@ -125,7 +125,10 @@ This document is the visualiser's contract.
   filename stem and first paragraph. A member's row carries the set's
   slug and `setId` as its link keys, and its own `setRelativePath`. The
   link keys are never matched against a query, and no member ranks as an
-  exact match for its set's slug. Assets are never search results.
+  exact match for its set's slug. Assets are never search results. Every
+  row carries `status`: a listed document's frontmatter `status`, `null`
+  when it has none, and always `null` for a member, whose status is in a
+  vocabulary of its own rather than its set's ramp.
 - **Related items.** A member document's declared linkage belongs to that
   member, not to its root or its set. Members take no part in inferred
   related items. A related item that is a member carries `setId`.
@@ -136,6 +139,9 @@ This document is the visualiser's contract.
   its assets and the removals the server has observed. Removals are
   remembered in memory only, so after a restart the latest time falls
   back to the files' modification times, and can move backwards.
+- **The library's latest document** for a set type is a root, and its
+  `latest` on `/api/library/structure` carries that root's frontmatter
+  `status`, `null` when absent.
 - **`/api/docs/{path}`** returns not-found for an asset, for a file in a
   set directory that fits no slot, for a file in a directory that has no
   root, and for a directory.
@@ -351,7 +357,12 @@ set: {
   documentSlots: string[];
   assetSlots: string[];
   presentation: "set-page" | "entry-point";
+  statusRamp: string[] | null;
 } | null
 ```
 
 It is `null` for every doc type that is not a set.
+
+`statusRamp` lists the statuses a set of the type moves through, in ramp
+order, at most five; it is `null` when the type declares no ramp. A client
+reading a response that omits it treats the type as declaring no ramp.

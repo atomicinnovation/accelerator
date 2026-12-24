@@ -1,0 +1,37 @@
+.setPage {
+  display: grid;
+  grid-template-columns: 304px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+@media (min-width: 1536px) {
+  .setPage {
+    grid-template-columns: 336px minmax(0, 1fr);
+  }
+}
+
+.navigationPane {
+  padding: var(--sp-4) var(--sp-2) var(--sp-7);
+  overflow-y: auto;
+  font-size: var(--size-130);
+  background: var(--ac-bg-sidebar);
+  border-right: 1px solid var(--ac-stroke);
+  scrollbar-width: none;
+}
+
+.navigationPane::-webkit-scrollbar {
+  display: none;
+}
+
+.documentPane {
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.column {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 28px var(--sp-7) var(--sp-10);
+}

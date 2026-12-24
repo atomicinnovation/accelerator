@@ -444,6 +444,57 @@ describe("dev-warn predicate", () => {
   });
 });
 
+describe("Breadcrumbs truncation", () => {
+  const LONG_MEMBER_PATH =
+    "findings/f-01-agent-planning-horizons/level-notes/n-03-depth.md";
+
+  function renderMemberTrail() {
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library",
+        routeId: "/library",
+        pathname: "/library",
+        loaderData: { crumb: "Library" },
+      }),
+      makeMatch({
+        id: "/library/research-topics",
+        routeId: "/library/$type",
+        pathname: "/library/research-topics",
+        loaderData: { crumb: "research-topics" },
+      }),
+      makeMatch({
+        id: "/library/research-topics/set/member",
+        routeId: "/library/$type/$setId/$",
+        pathname: "/library/research-topics/set/member",
+        loaderData: { crumb: LONG_MEMBER_PATH },
+      }),
+    ] as any);
+    return render(<Breadcrumbs />);
+  }
+
+  it("titles every crumb with its full text", () => {
+    renderMemberTrail();
+    const crumbs = screen.getAllByRole("listitem");
+    expect(crumbs.map((c) => c.getAttribute("title"))).toEqual([
+      "Library",
+      "research-topics",
+      LONG_MEMBER_PATH,
+    ]);
+  });
+
+  it("separates crumbs with a chevron icon hidden from assistive tech", () => {
+    const { container } = renderMemberTrail();
+    const separators = container.querySelectorAll("li > svg");
+    expect(separators).toHaveLength(2);
+    for (const sep of separators) {
+      expect(sep).toHaveAttribute("aria-hidden", "true");
+      expect(sep.querySelector("path")).toHaveAttribute("d", "m9 6 6 6-6 6");
+    }
+    expect(container.textContent).not.toContain("›");
+  });
+});
+
 describe("CSS source assertions", () => {
   it(".breadcrumbs has margin-left: 0 (selector-bound)", () => {
     expect(breadcrumbsCss).toMatch(/\.breadcrumbs\s*\{[^}]*margin-left:\s*0/);

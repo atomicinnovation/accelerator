@@ -2,6 +2,7 @@ import type {
   DocTypeKey,
   LibrarySelection,
   LibrarySelectionPerType,
+  ViewLink,
 } from "./types";
 
 /**
@@ -50,6 +51,8 @@ export const queryKeys = {
   docs: (type: DocTypeKey) => ["docs", type] as const,
   docContent: (relPath: string) => ["doc-content", relPath] as const,
   set: (type: DocTypeKey, setId: string) => ["set", type, setId] as const,
+  setView: (type: DocTypeKey, setId: string, view: ViewLink) =>
+    ["set", type, setId, "view", view.name] as const,
   setPrefix: (type: DocTypeKey) => ["set", type] as const,
   templates: () => ["templates"] as const,
   templateDetail: (name: string) => ["template-detail", name] as const,

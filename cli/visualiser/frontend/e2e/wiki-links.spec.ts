@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures.js";
+import { accentFaint, lookOf } from "./inline-link-look.js";
 
 test("resolved wiki-link [[ADR-0001]] renders as a clickable anchor", async ({
   page,
@@ -50,4 +51,20 @@ test("unresolved wiki-link [[ADR-9999]] renders as a span, not an anchor", async
     await expect(unresolved.first()).toBeVisible();
     await expect(unresolved.first()).not.toHaveAttribute("href");
   }
+});
+
+test("a markdown body link tints on hover and is never underlined", async ({
+  page,
+}) => {
+  await page.goto("/library/notes/second-note");
+  const bodyLink = page
+    .locator("article")
+    .getByRole("link", { name: "the first plan" });
+
+  await bodyLink.hover();
+
+  const tint = await accentFaint(page);
+  await expect
+    .poll(() => lookOf(bodyLink))
+    .toEqual({ textDecorationLine: "none", backgroundColor: tint });
 });

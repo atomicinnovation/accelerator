@@ -1,6 +1,7 @@
 import { useMatches, useRouter } from "@tanstack/react-router";
 import { rootRouteId } from "@tanstack/router-core";
 import type { MouseEvent } from "react";
+import { Icon } from "../Icon/Icon";
 import styles from "./Breadcrumbs.module.css";
 import { NO_CRUMB } from "./no-crumb";
 
@@ -59,11 +60,9 @@ export function Breadcrumbs() {
         {crumbs.map((m, i) => {
           const isLast = i === crumbs.length - 1;
           return (
-            <li key={m.id} className={styles.crumb}>
+            <li key={m.id} className={styles.crumb} title={m.loaderData.crumb}>
               {i > 0 && (
-                <span className={styles.sep} aria-hidden="true">
-                  ›
-                </span>
+                <Icon name="chevron-right" size={12} className={styles.sep} />
               )}
               {isLast ? (
                 <span className={styles.current} aria-current="page">

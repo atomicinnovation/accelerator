@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   isLibraryDocumentAddressModule,
+  isSetAgnosticModule,
   libraryAddressingViolations,
   SET_AGNOSTIC_MODULE_FILENAMES,
 } from "./testing/library-addressing-boundary";
 
 const productionModules = import.meta.glob(
   [
-    "../**/*.{ts,tsx}",
-    "!../**/*.test.{ts,tsx}",
-    "!../test/**",
-    "!../**/testing/**",
-    "!../**/test-fixtures.ts",
+    "/src/**/*.{ts,tsx}",
+    "!/src/**/*.test.{ts,tsx}",
+    "!/src/test/**",
+    "!/src/**/testing/**",
+    "!/src/**/test-fixtures.ts",
   ],
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
@@ -34,6 +35,21 @@ describe("library addressing boundary", () => {
     SET_AGNOSTIC_MODULE_FILENAMES,
   )("scans the set-agnostic module %s", (filename) => {
     expect(scannedPaths.filter((p) => p.endsWith(filename))).toHaveLength(1);
+  });
+
+  it.each([
+    "/set-page/Mark.tsx",
+    "/set-page/SetPage.tsx",
+    "/set-page/tolerance.ts",
+  ])("scans %s as a set-agnostic module", (filename) => {
+    const scanned = scannedPaths.filter((p) => p.endsWith(filename));
+    expect(scanned).toHaveLength(1);
+    expect(isSetAgnosticModule(scanned[0])).toBe(true);
+  });
+
+  it("scans an api module under a path the directory rule can see", () => {
+    expect(scannedPaths).toContain("/src/api/use-set-page.ts");
+    expect(isSetAgnosticModule("/src/api/use-set-page.ts")).toBe(true);
   });
 
   it("does not scan the boundary rules themselves", () => {

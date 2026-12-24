@@ -5,6 +5,7 @@ use corpus::set::MemberSlot;
 use corpus::set::Presentation;
 use corpus::set::SetDeclaration;
 use corpus::set::SetShape;
+use corpus::set::StatusRamp;
 
 pub const BRIEF: &str = "brief.md";
 pub const OUTLINE: &str = "outline.md";
@@ -30,6 +31,13 @@ pub static SET: SetDeclaration = SetDeclaration {
         ],
     },
     presentation: Presentation::SetPage,
+    status_ramp: Some(StatusRamp::of(&[
+        "briefed",
+        "outlined",
+        "researching",
+        "synthesised",
+        "complete",
+    ])),
 };
 
 const fn document(pattern: &'static str) -> MemberSlot {
