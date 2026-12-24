@@ -501,7 +501,9 @@
             ],
         )),
         // work-adapters applies tracker body rules only through the tracker
-        // port's BodyDialect, so no Jira-specific conversion leaks into sync.
+        // port's BodyDialect, so no tracker's conversion leaks into sync, and
+        // a push's read-back is judged by a layer that cannot see the escaper
+        // it checks.
         Module((
             name: "work_adapters_reach_tracker_bodies_through_the_port",
             matches: Module("^work_adapters($|::)"),
@@ -510,6 +512,10 @@
                     allowed_only: None,
                     denied: Some([
                         "^adf(::|$)",
+                        "^markdown::linear(::|$)",
+                        "^jira_client(::|$)",
+                        "^linear_client(::|$)",
+                        "^shortcut_client(::|$)",
                     ]),
                     severity: Error,
                 ),
