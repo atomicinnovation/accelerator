@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1036"]
 source: "work-item:PP-1020"
 tags: ["build-system", "ci", "measurement", "release"]
-last_updated: "2026-12-20T17:22:30+00:00"
+last_updated: "2026-12-24T14:03:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -54,10 +54,11 @@ publication is recorded and compared with the 10–15 minute aim … The CI
 timing tool estimates it by summing, along the release job's critical
 path, the median execution time of each matching prerelease step over
 those 8 qualifying merges, and lists any release-only step with its
-allowance." This item's reference criterion uses the research's 8
-reference prereleases without filtering them for qualification, since they
-predate the CPU-count line. The estimate is recorded but does not hold
-the improvement loop open. The research estimates today's release at
+allowance." This item's reference criterion reads recent qualifying `main`
+runs whose workflow holds every current release-path step, not the
+research's 8 December reference prereleases, which predate six of those
+steps. The estimate is recorded but does not hold the improvement loop
+open. The research estimates today's release at
 about 3–4 hours.
 
 In `.github/workflows/main.yml`, `approve-release` (environment
@@ -89,30 +90,55 @@ merge; the `release:*` tasks run only in a release.
   matches, and contributes the sum of their medians. Each occurrence of a
   step on the release path contributes its own time, so a repeated step
   counts every time it occurs.
+- **Joining steps across commits.** A step defined at the estimate's
+  commit is found in a record built at an older commit by its identity,
+  never by its display name:
+  - a step whose `run` consists only of `mise run` invocations, separated
+    by new lines, `&&` or ` ::: `, is known by its task texts in order;
+  - a `uses` step is known by its action without `@` and its version;
+  - any other step is known by its stripped command text.
+- **A step its own condition skips on every `main` run** counts as zero
+  and is named with its condition, such as "Withdraw mise's copy of the
+  job token". It qualifies when the release-path step and its prerelease
+  match carry the same `if:`, and every recorded occurrence of the step
+  did not run, with at least one present.
+- **The runner-speed probe step is excluded**, as it is from job execution
+  elsewhere in the tool, and named as excluded.
 - A matched step contributes the median of its matched execution times
   over the given records; the median of an even count is the mean of the
-  two middle values. A matched step with no execution time in any record,
-  because it was skipped or added after the records were made, marks the
-  estimate incomplete and is named.
+  two middle values. A matched step with no execution time in any record
+  marks the estimate incomplete and is named. This covers a step skipped
+  other than by its own condition, and a step added after the records were
+  made.
 - **A release-only step** is a release-path step that matches no
   prerelease step. It takes its **allowance**, an assumed execution time,
   from an allowances file in the repository. Each allowance either cites
   a measurement, holding the run ID, the job, the step, and the measured
   execution time of that step in that one run; the tool re-reads the run's
   record and checks the allowance is within 5% of it; or is marked
-  unevidenced with the name of the person who accepted it and why.
+  unevidenced with the name of the person who accepted it and why. The
+  stored measured value must equal the re-read one. No release has run on
+  the current pipeline, so the first allowances cite the matching
+  prerelease steps, and say so.
+- The allowance concept is named apart from the timing tool's existing
+  reference-figure `Allowance`.
 - A release-only step with no allowance marks the estimate incomplete and
   is named; it is never counted as zero. An allowance naming no step on
   the release path is reported as unused.
 - The output gives the total, the 10–15 minute aim beside it, and every
   step on the path with its source: the matched prerelease step and its
-  median, or the allowance and its citation or acceptance. Recording the
+  median, the allowance and its citation or acceptance, a zero with the
+  skipping condition, or the probe's exclusion. It lists the runs read with
+  their qualification. It names what the estimate leaves out: job setup,
+  post steps, the runner queue and the `accelerator-release` lock wait.
+  Recording the
   estimate in the experiment ledger belongs to PP-1036.
 - This item writes an allowance for every release-only step on the release
   path in `main.yml` at the commit where this item merges.
 - Like the rest of the tool, it runs offline on records PP-1020 built,
   costs no CI minutes, and is not part of `check`, `default` or any
-  workflow.
+  workflow. A test keeps every `measure:*` task out of every workflow.
+- No measured job's work changes.
 
 ## Acceptance Criteria
 
@@ -128,30 +154,44 @@ merge; the `release:*` tasks run only in a release.
       repeated twice (counted twice); a release-only step with a cited
       allowance; one with an unevidenced, accepted allowance; one with no
       allowance (incomplete, named); a matched step missing from every
-      record (skipped in every record: incomplete, named); a matched step
-      missing from one of several
-      records (median of the rest); an even number of records; and an
-      unused allowance (reported).
+      record (skipped in every record with no condition of its own:
+      incomplete, named); a step its own condition skips in every record
+      (zero, named with the condition); the runner-speed probe (excluded,
+      named); a cited allowance that does not hold (incomplete, named); a
+      matched step missing from one of several records (median of the
+      rest); an even number of records; and an unused allowance
+      (reported). Each step joins its records by task, versionless action
+      or command text, and the report names what the estimate leaves out.
 - [ ] Given a fixture job graph with two jobs in sequence after
       `approve-release`, two parallel branches, a job after `release` and a
       job `release` needs that does not follow `approve-release`, then the
       total follows the longer branch through both jobs and excludes
       `approve-release`'s own time and the other two jobs.
-- [ ] Given the committed allowances file and the 8 successful prereleases
-      in the research's "Merge to prerelease" table, when the tool
-      estimates the release time for `main.yml` at the commit where this
-      item merges, then:
+- [ ] Given the committed allowances file and saved copies of the
+      qualifying `main` runs whose workflow holds every current
+      release-path step, when the tool estimates the release time offline
+      for `main.yml` at the commit where this item merges, then:
       - the estimate is not marked incomplete and no allowance is unused
       - the release job's `prerelease:prepare`, `prerelease:sign` and
         `prerelease:finalise` steps are sourced from the prerelease job,
-        and `prerelease:prepare`'s median is 90.4 minutes within 5%
+        and `prerelease:prepare`'s median is the median of "Prepare
+        prerelease" over those runs within 5%
+      - "Withdraw mise's copy of the job token" counts as zero, named as
+        skipped by its condition, and "Probe the runner's speed" is named
+        as excluded
       - `release:prepare`, `release:sign` and `release:finalise` are
         release-only, each with an allowance
       - every cited allowance reproduces its cited measurement within 5%,
         and any unevidenced allowance is listed with who accepted it and
         why
+
+      The runs are 51498542558/4 (PR #334's merge) and 51522550007/2
+      (PR #333's merge), plus any later qualifying merge read before this
+      item merges. Over the two named runs, the `prerelease:prepare`
+      median is 72.0 minutes.
 - [ ] The estimate command is absent from `check`, `default` and every
-      workflow, and `mise run` exits 0.
+      workflow, a test fails if any workflow runs a `measure:*` task, and
+      `mise run` exits 0.
 
 ## Open Questions
 
@@ -174,17 +214,17 @@ merge; the `release:*` tasks run only in a release.
   shows rather than hides, and the item that caused it adds the allowance.
   PP-1026, PP-1023, PP-1042, PP-1019, PP-1035, PP-1016 and PP-1033 are the
   items expected to do so, and their refinements should record it.
-- PP-1029: the third criterion reads the 8 reference prereleases, whose
-  logs expire from early to mid-March 2027, live or from PP-1029's
-  preserved copies in PP-1020's saved-copy layout. PP-1029's refinement
-  should list this item as a consumer and keep those runs' step logs. A
-  run an allowance cites must also stay readable: it is one of those 8, or
-  its saved copy is kept with PP-1029's, and the allowances file stores
-  the cited measured value beside the citation.
-- PP-1045 is an indirect prerequisite for estimating over qualifying
-  merges, as PP-1036 does, since a run qualifies only once every job
-  reports its CPU count. The reference runs predate it, so the third
-  criterion deliberately does not filter by qualification.
+- Saved copies: the third criterion's runs are saved in PP-1020's
+  saved-copy layout under
+  `~/.local/share/accelerator/pp-1046-release-estimate/`, with checksums,
+  and are read offline from there. A run an allowance cites is one of
+  them, and the allowances file stores the cited measured value beside
+  the citation. This item does not depend on PP-1029's preserved
+  December runs.
+- PP-1045 and PP-1050 are prerequisites for estimating over qualifying
+  merges, since a run qualifies only once every job reports its CPU count
+  and is judged on its prerelease. The third criterion's runs postdate
+  both and are qualifying.
 
 ## Assumptions
 
@@ -219,3 +259,5 @@ merge; the `release:*` tasks run only in a release.
   (`meta/work/PP-1029-preserve-the-reference-runs-logs.md`), PP-1036
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
   (sections on the release job and "Appendix: Reference runs")
+- Codebase research: `meta/research/codebase/2026-12-24-PP-1046-release-time-estimate.md`
+- Plan: `meta/plans/2026-12-24-PP-1046-estimate-the-release-time-from-prerelease-runs.md`
