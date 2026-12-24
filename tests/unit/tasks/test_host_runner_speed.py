@@ -1,4 +1,5 @@
 import ast
+import dataclasses
 import functools
 import itertools
 import multiprocessing
@@ -7,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+import tracemalloc
 
 import pytest
 from invoke import Context
@@ -26,15 +28,23 @@ from tasks.shared.runner_speed_probe import (
     REPEATS,
     SHIPPED_WORKLOAD,
     WARM_UP_REPEATS,
+    MemorySweep,
+    PartProfile,
+    ProbeUnits,
+    Sha256Chain,
+    Spread,
     WorkerPool,
     measure_part,
     measure_workload,
-    unit_digest,
     workload_checksum,
 )
 from tests.unit.tasks.mise_task_graph import task_graph
 
-REDUCED_ROUNDS = 1_000
+REDUCED_UNITS = ProbeUnits(
+    all_core=Sha256Chain(rounds=1_000),
+    single_core=Sha256Chain(rounds=1_000),
+    memory=MemorySweep(passes=2, buffer_mebibytes=1),
+)
 
 
 class _Ready:
@@ -66,9 +76,7 @@ class _ReadyAfter:
 
 class _InProcessPool:
     def __init__(self, repeat=None):
-        self._repeat = repeat or (
-            lambda rounds: _Ready([unit_digest(rounds)] * 2)
-        )
+        self._repeat = repeat or (lambda unit: _Ready([unit()] * 2))
 
     def __enter__(self):
         return self
@@ -76,8 +84,18 @@ class _InProcessPool:
     def __exit__(self, *_):
         return None
 
-    def start_repeat(self, rounds):
-        return self._repeat(rounds)
+    def run(self, profile):
+        return self._repeat(profile.unit)
+
+
+class _RecordingPool(_InProcessPool):
+    def __init__(self):
+        super().__init__()
+        self.runs = set()
+
+    def run(self, profile):
+        self.runs.add(profile)
+        return super().run(profile)
 
 
 def _report(mocker, capsys, **measuring):
@@ -85,7 +103,7 @@ def _report(mocker, capsys, **measuring):
         "tasks.host.measure_workload",
         functools.partial(
             measure_workload,
-            rounds=measuring.pop("rounds", REDUCED_ROUNDS),
+            units=measuring.pop("units", REDUCED_UNITS),
             **measuring,
         ),
     )
@@ -152,9 +170,136 @@ def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
         )
         assert lowest <= figure <= highest
     assert line["checksum"] == workload_checksum(
-        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+        SHIPPED_WORKLOAD, units=REDUCED_UNITS
     )
     assert multiprocessing.active_children() == []
+
+
+def test_each_part_runs_its_own_unit_on_every_cpu_or_on_one():
+    assert [REDUCED_UNITS.profile_of(part) for part in ProbePart] == [
+        PartProfile(REDUCED_UNITS.all_core, Spread.EVERY_CPU),
+        PartProfile(REDUCED_UNITS.single_core, Spread.ONE_CPU),
+        PartProfile(REDUCED_UNITS.memory, Spread.ONE_CPU),
+    ]
+
+
+def test_a_part_the_probe_does_not_know_has_no_profile():
+    with pytest.raises(AssertionError):
+        REDUCED_UNITS.profile_of("network")
+
+
+@pytest.mark.parametrize("part", list(ProbePart))
+def test_the_task_runs_each_part_as_its_profile_says(part):
+    pool = _RecordingPool()
+
+    measure_workload((part,), units=REDUCED_UNITS, pool_factory=lambda: pool)
+
+    assert pool.runs == {REDUCED_UNITS.profile_of(part)}
+
+
+@pytest.mark.parametrize(
+    ("spread", "runs"), [(Spread.EVERY_CPU, 2), (Spread.ONE_CPU, 1)]
+)
+def test_the_pool_runs_a_unit_once_a_cpu_or_once(mocker, spread, runs):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=2
+    )
+    unit = Sha256Chain(rounds=1)
+
+    with WorkerPool() as pool:
+        digests = pool.run(PartProfile(unit, spread)).get(timeout=30)
+
+    assert digests == [unit()] * runs
+
+
+@dataclasses.dataclass(frozen=True)
+class _WorkerProcess:
+    def __call__(self):
+        time.sleep(0.2)
+        return os.getpid()
+
+
+def test_the_pool_runs_every_one_cpu_unit_in_the_same_worker(mocker):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=2
+    )
+    profile = PartProfile(_WorkerProcess(), Spread.ONE_CPU)
+
+    with WorkerPool() as pool:
+        pending = [pool.run(profile) for _ in range(4)]
+        workers = {pid for run in pending for pid in run.get(timeout=30)}
+
+    assert len(workers) == 1
+
+
+def test_a_memory_sweep_always_gives_the_same_digest():
+    sweep = MemorySweep(passes=3, buffer_mebibytes=1)
+
+    assert sweep() == sweep() == sweep()
+
+
+def test_a_sweep_gives_the_digest_of_a_fresh_worker_after_other_sweeps(
+    mocker,
+):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=1
+    )
+    sweep = MemorySweep(passes=3, buffer_mebibytes=1)
+    MemorySweep(passes=2, buffer_mebibytes=1)()
+    MemorySweep(passes=5, buffer_mebibytes=1)()
+
+    with WorkerPool() as pool:
+        fresh = pool.run(PartProfile(sweep, Spread.ONE_CPU)).get(timeout=30)
+
+    assert [sweep()] == fresh
+
+
+def test_a_repeated_memory_sweep_allocates_no_buffer():
+    sweep = MemorySweep(passes=2, buffer_mebibytes=1)
+    sweep()
+
+    tracemalloc.start()
+    try:
+        sweep()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 2**20 // 16
+
+
+@pytest.mark.parametrize(
+    "another_sweep",
+    [
+        MemorySweep(passes=3, buffer_mebibytes=1),
+        MemorySweep(passes=2, buffer_mebibytes=2),
+    ],
+)
+def test_a_memory_sweep_digest_differs_with_its_size(another_sweep):
+    assert MemorySweep(passes=2, buffer_mebibytes=1)() != another_sweep()
+
+
+@dataclasses.dataclass(eq=False)
+class _CountedUnit:
+    digest: bytes
+    calls: int = 0
+
+    def __call__(self):
+        self.calls += 1
+        return self.digest
+
+
+def test_the_task_computes_each_distinct_unit_once_to_check_the_workers():
+    compute = _CountedUnit(b"compute digest")
+    memory = _CountedUnit(b"memory digest")
+
+    measure_workload(
+        tuple(ProbePart),
+        units=ProbeUnits(all_core=compute, single_core=compute, memory=memory),
+        pool_factory=lambda: _InProcessPool(lambda unit: _Ready([unit.digest])),
+    )
+
+    assert (compute.calls, memory.calls) == (1, 1)
 
 
 def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
@@ -162,10 +307,11 @@ def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
 from invoke import FilesystemLoader
 FilesystemLoader(start={str(REPO_ROOT)!r}).load()
 from tasks.shared.runner_speed_probe import (
-    SHIPPED_WORKLOAD, measure_workload, probe_line,
+    SHIPPED_WORKLOAD, MemorySweep, ProbeUnits, Sha256Chain, measure_workload,
+    probe_line,
 )
 measurement = measure_workload(
-    SHIPPED_WORKLOAD, rounds={REDUCED_ROUNDS}, deadline=10
+    SHIPPED_WORKLOAD, units={REDUCED_UNITS!r}, deadline=10
 )
 print(probe_line(measurement))
 """
@@ -188,6 +334,19 @@ print(probe_line(measurement))
     assert RUNNER_SPEED_LINE.fullmatch(probe.stdout.strip()), probe.stderr
 
 
+def test_the_shipped_workload_runs_every_probe_part_in_order():
+    assert tuple(ProbePart) == SHIPPED_WORKLOAD
+
+
+def test_the_checksum_tells_apart_parts_that_run_the_same_unit():
+    assert REDUCED_UNITS.all_core == REDUCED_UNITS.single_core
+    assert workload_checksum(
+        (ProbePart.ALL_CORE, ProbePart.SINGLE_CORE), units=REDUCED_UNITS
+    ) != workload_checksum(
+        (ProbePart.SINGLE_CORE, ProbePart.ALL_CORE), units=REDUCED_UNITS
+    )
+
+
 def test_the_shipped_workload_has_the_pinned_checksum():
     assert workload_checksum(SHIPPED_WORKLOAD) == PINNED_CHECKSUM
 
@@ -205,12 +364,12 @@ def test_the_probe_reads_nothing_from_the_repository_or_the_network(
     line = RUNNER_SPEED_LINE.fullmatch(report.strip())
     assert line is not None, report
     assert line["checksum"] == workload_checksum(
-        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+        SHIPPED_WORKLOAD, units=REDUCED_UNITS
     )
 
 
 def test_a_repeat_that_fails_is_reported_as_not_measured(mocker, capsys):
-    def failing_repeat(rounds):
+    def failing_repeat(unit):
         raise OSError("cannot start a worker")
 
     report = _report(
@@ -225,8 +384,8 @@ def test_a_repeat_that_fails_is_reported_as_not_measured(mocker, capsys):
 def test_a_worker_digest_that_disagrees_is_reported_as_not_measured(
     mocker, capsys
 ):
-    def disagreeing_repeat(rounds):
-        return _Ready([unit_digest(rounds), unit_digest(rounds + 1)])
+    def disagreeing_repeat(unit):
+        return _Ready([unit(), b"another digest"])
 
     report = _report(
         mocker,
@@ -237,11 +396,51 @@ def test_a_worker_digest_that_disagrees_is_reported_as_not_measured(
     assert "digest" in _not_measured(report)
 
 
+def _failing_only_the_memory_part(failure, *, others_take=0.0):
+    def repeat(unit):
+        if unit == REDUCED_UNITS.memory:
+            return failure(unit)
+        return _ReadyAfter(others_take, [unit()])
+
+    return repeat
+
+
+def test_a_memory_digest_that_disagrees_is_reported_as_not_measured(
+    mocker, capsys
+):
+    repeat = _failing_only_the_memory_part(
+        lambda unit: _Ready([b"another digest"])
+    )
+
+    report = _report(
+        mocker, capsys, pool_factory=lambda: _InProcessPool(repeat)
+    )
+
+    assert "digest" in _not_measured(report)
+
+
+def test_a_memory_part_that_never_returns_times_the_probe_out(mocker, capsys):
+    repeat = _failing_only_the_memory_part(
+        lambda unit: _NeverReady(), others_take=0.05
+    )
+
+    started = time.monotonic()
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(repeat),
+        deadline=1.0,
+    )
+
+    assert "timed out after 1 s" in _not_measured(report)
+    assert time.monotonic() - started < 1.5
+
+
 def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
     report = _report(
         mocker,
         capsys,
-        pool_factory=lambda: _InProcessPool(lambda rounds: _NeverReady()),
+        pool_factory=lambda: _InProcessPool(lambda unit: _NeverReady()),
         deadline=0.1,
     )
 
@@ -251,8 +450,8 @@ def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
 def test_the_deadline_bounds_the_whole_measurement_not_each_repeat(
     mocker, capsys
 ):
-    def slow_repeat(rounds):
-        return _ReadyAfter(0.4, [unit_digest(rounds)])
+    def slow_repeat(unit):
+        return _ReadyAfter(0.4, [unit()])
 
     started = time.monotonic()
     report = _report(
@@ -282,7 +481,7 @@ def test_a_timed_out_probe_leaves_no_worker_running(mocker, capsys):
     report = _report(
         mocker,
         capsys,
-        rounds=10**12,
+        units=ProbeUnits(all_core=Sha256Chain(rounds=10**12)),
         pool_factory=WorkerPool,
         deadline=0.1,
     )

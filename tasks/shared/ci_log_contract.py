@@ -17,7 +17,7 @@ class ProbePart(StrEnum):
     MEMORY = "memory"
 
 
-PINNED_CHECKSUM: Final = "a072f0b89bc11f33"
+PINNED_CHECKSUM: Final = "cd057ad050d3ab64"
 
 RUNNER_SPEED: Final = "runner speed"
 RUNNER_SPEED_TASK: Final = "host:runner-speed"

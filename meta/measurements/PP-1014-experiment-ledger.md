@@ -314,4 +314,57 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
 
 ## Runner speed calibrations
 
+#### speed-calibration-ubuntu-1: fails
+
+- **Stratum and runner label**: ubuntu, on `ubuntu-latest`
+- **Probe checksum**: `a072f0b89bc11f33`, the pinned checksum, on every
+  probe line; the shipped workload is the all-core part only
+- **Experiment slug**: `speed-calibration-ubuntu-1`, an A/A experiment of
+  `test-integration` on `ubuntu-latest`, 10 repetitions per arm, pushed at
+  20:54:53 on 2026-12-23 (UTC); every repetition succeeded
+- **Base commit**: `1258340c` (the merge of PR #332), as both base and
+  candidate
+- **Run IDs per arm**:
+  - baseline: 51436053438 (attempt 1, reps 1–10)
+  - candidate: 51436053999 (attempt 1, reps 1–10)
+- **Repetitions**: all 20 considered, from `mise run measure:calibrate-speed
+  -- --experiment speed-calibration-ubuntu-1 --os ubuntu`; figures in
+  seconds, the probe figure with its lowest and highest repeat, and the
+  probe step's time:
+
+  | run ID | rep | arm | all-core (lowest, highest) | probe step | release-guard | warm | group |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 51436053438 | 1 | baseline | 0.7855 (0.784, 0.8834) | 9 | 900.11 | warm | group 1 |
+  | 51436053999 | 1 | candidate | 0.9715 (0.9705, 0.9736) | 10 | 950.09 | warm | group 1 |
+  | 51436053438 | 2 | baseline | 0.6097 (0.6037, 0.6263) | 8 | 801.39 | warm | group 1 |
+  | 51436053999 | 2 | candidate | 0.5934 (0.5829, 0.5974) | 8 | 771.63 | warm | group 1 |
+  | 51436053438 | 3 | baseline | 1.04 (1.0275, 1.0416) | 11 | 1127.6 | warm | group 2 |
+  | 51436053999 | 3 | candidate | 1.0276 (1.027, 1.0358) | 11 | 1169.42 | warm | group 2 |
+  | 51436053438 | 4 | baseline | 1.1958 (1.1621, 1.4526) | 12 | 1206.81 | warm | group 2 |
+  | 51436053999 | 4 | candidate | 0.7872 (0.78, 0.7903) | 9 | 904.29 | warm | group 1 |
+  | 51436053438 | 5 | baseline | 0.6876 (0.671, 0.6946) | 9 | 849.01 | warm | group 1 |
+  | 51436053999 | 5 | candidate | 1.1366 (1.0225, 1.2319) | 11 | 1100.7 | warm | group 2 |
+  | 51436053438 | 6 | baseline | 0.5664 (0.5642, 0.5766) | 8 | 734.93 | warm | group 1 |
+  | 51436053999 | 6 | candidate | 1.1616 (1.1362, 1.4238) | 12 | 1159.11 | warm | group 2 |
+  | 51436053438 | 7 | baseline | 1.4125 (1.4009, 1.4176) | 14 | 1121.77 | warm | group 2 |
+  | 51436053999 | 7 | candidate | 1.0205 (1.0164, 1.0413) | 11 | 1109.41 | warm | group 2 |
+  | 51436053438 | 8 | baseline | 0.7916 (0.7881, 0.9726) | 10 | 892.81 | warm | group 1 |
+  | 51436053999 | 8 | candidate | 0.6003 (0.5874, 0.6261) | 7 | 772.6 | warm | group 1 |
+  | 51436053438 | 9 | baseline | 1.1157 (1.113, 1.131) | 12 | 1112.46 | warm | group 2 |
+  | 51436053999 | 9 | candidate | 0.7919 (0.7832, 0.8164) | 10 | 896.88 | warm | group 1 |
+  | 51436053438 | 10 | baseline | 0.6281 (0.6247, 0.6447) | 7 | 790.94 | warm | group 1 |
+  | 51436053999 | 10 | candidate | 0.6207 (0.6175, 0.634) | 11 | 768.28 | warm | group 1 |
+
+- **Cold count**: 0; all 20 repetitions were warm
+- **Guard band per part**: all-core 0.2905 (baseline rep 4: lowest 1.1621,
+  highest 1.4526)
+- **Result**: fails. The release-guard figures split into group 1 (12
+  repetitions, 734.93 to 950.09) and group 2 (8 repetitions, 1100.7 to
+  1206.81). Only the all-core part was tried. Its group order matches the
+  release guard's, and its figures do not interleave: group 1 spans 0.5664
+  to 0.9715 and group 2 spans 1.0205 to 1.4125. But the gap between them is
+  0.049, 0.17 guard bands, short by 0.532 of twice the guard band (0.581)
+- **Classifying part and why**: none
+- **Status**: recorded only; `--write` writes nothing for fails
+
 ## Runner speed probe checks
