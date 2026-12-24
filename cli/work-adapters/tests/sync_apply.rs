@@ -703,7 +703,7 @@ fn an_unconfigured_error_is_classed_unconfigured() -> Result<(), TestError> {
     Ok(())
 }
 
-fn pushed_body_text(fake: &Fake) -> Result<PushFidelity, TestError> {
+fn pushed_body_text(fake: &Fake) -> Result<Option<PushFidelity>, TestError> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
     let external_id = ExternalId::new("ENG-1".to_owned());
@@ -733,7 +733,7 @@ fn a_push_read_back_meaning_what_was_sent_is_preserved() -> Result<(), TestError
     let fake = Fake::default();
     fake.set_show_result(shown("Title\nBody text\n"));
 
-    assert_eq!(pushed_body_text(&fake)?, PushFidelity::Preserved);
+    assert_eq!(pushed_body_text(&fake)?, Some(PushFidelity::Preserved));
     Ok(())
 }
 
@@ -745,14 +745,14 @@ fn a_push_read_back_meaning_something_else_is_rewritten(
 
     assert_eq!(
         pushed_body_text(&fake)?,
-        PushFidelity::Rewritten {
+        Some(PushFidelity::Rewritten {
             changes: ChangedLine {
                 section: "(preamble)".to_owned(),
                 sent: "Body text".to_owned(),
                 stored: "[Body text](<http://body.text>)".to_owned(),
             }
             .into(),
-        }
+        })
     );
     let (baseline, _) =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake)
@@ -767,7 +767,7 @@ fn a_failed_post_push_show_still_writes_the_entry_with_not_read(
     let fake = Fake::default();
     fake.fail_show();
 
-    assert_eq!(pushed_body_text(&fake)?, PushFidelity::Unjudged);
+    assert_eq!(pushed_body_text(&fake)?, None);
     let store = BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
 
     let (baseline, _) = store.load()?;
@@ -895,7 +895,13 @@ fn finalise_advances_the_global_timestamp() -> Result<(), TestError> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
     {
-        store.finalise_run(&[], &[], 1_700_000_000, true)?;
+        store.finalise_run(
+            &work_adapters::sync::baseline_store::RunSettlement {
+                run_start_epoch: 1_700_000_000,
+                advance_document: true,
+                ..work_adapters::sync::baseline_store::RunSettlement::default()
+            },
+        )?;
     }
     let (baseline, _) = store.load()?;
     assert_eq!(baseline.timestamp(), 1_700_000_000);
@@ -1719,7 +1725,7 @@ fn classification_is_total() {
     );
 }
 
-fn push_through(fake: &Fake) -> Result<PushFidelity, ApplyError> {
+fn push_through(fake: &Fake) -> Result<Option<PushFidelity>, ApplyError> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
     let external_id = ExternalId::new("ENG-1".to_owned());

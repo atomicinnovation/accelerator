@@ -1106,7 +1106,7 @@ mod tests {
 
             repo.push(&mut served);
 
-            assert_eq!(repo.mark(tracker), MarkState::Absent, "{tracker:?}");
+            assert_eq!(repo.mark(tracker), MarkState::Preserved, "{tracker:?}");
         }
     }
 

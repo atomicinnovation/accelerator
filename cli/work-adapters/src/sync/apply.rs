@@ -64,6 +64,7 @@ use work::sync::MarkChange;
 use work::sync::PushFidelity;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::RewriteNotice;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureClass {
@@ -575,9 +576,8 @@ pub struct CreatedLocally {
     pub leftover_marker: Option<LeftoverMarker>,
     pub notice: Option<CreateNotice>,
     pub adopted: Option<Adoption>,
-    /// What the read-back after this run's own create says of the body
-    /// sent; unjudged when the run created nothing.
-    pub fidelity: PushFidelity,
+    /// The tracker's rewrite of the body the linked issue was created with.
+    pub rewrite: Option<RewriteNotice>,
 }
 
 /// What a refused marker shows, without a remedy: the person decides what
@@ -921,7 +921,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
     pub fn push(
         &mut self,
         request: &PushRequest<'_>,
-    ) -> Attempted<PushFidelity> {
+    ) -> Attempted<Option<PushFidelity>> {
         let mut attempt = ItemAttempt::begin(request.id);
         let result = self.push_steps(request, &mut attempt);
         attempt.finish(result)
@@ -931,7 +931,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
         &self,
         request: &PushRequest<'_>,
         attempt: &mut ItemAttempt,
-    ) -> Result<PushFidelity, ApplyError> {
+    ) -> Result<Option<PushFidelity>, ApplyError> {
         attempt.land_tracker(
             SyncOperation::Update,
             Some(Landing::Push),
@@ -976,7 +976,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
         attempt: &ItemAttempt,
         external_id: &ExternalId,
         sent_content: &str,
-    ) -> Result<PushFidelity, ApplyError> {
+    ) -> Result<Option<PushFidelity>, ApplyError> {
         let remote = self.tracker.show(external_id).ok();
         let verdict =
             self.verdict_of(PushOrigin::Pushed, sent_content, remote.as_ref());
@@ -1145,7 +1145,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             request.id,
             &request.remote_updated,
             fingerprints,
-            MarkChange::Clear,
+            MarkChange::Agreed,
         )
     }
 
@@ -1239,7 +1239,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             .observe_local(SyncOperation::ReadLocal, || {
                 read_file(&authored.path)
             })?;
-        self.record(attempt, &local_content, Some(&issue), MarkChange::Clear)?;
+        self.record(attempt, &local_content, Some(&issue), MarkChange::Agreed)?;
         Ok(authored.id)
     }
 
@@ -1323,12 +1323,9 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             return self.settle_order(request, attempt, &marker, order);
         }
         match unordered_create_decision(request, &marker)? {
-            UnorderedCreateDecision::ReuseId(key) => self.link_and_baseline(
-                request,
-                attempt,
-                &key,
-                PushOrigin::CreatedEarlier,
-            ),
+            UnorderedCreateDecision::ReuseId(key) => {
+                self.link_and_baseline(request, attempt, &key)
+            }
             UnorderedCreateDecision::Proceed => {
                 self.create_marking_progress(request, attempt)
             }
@@ -1471,7 +1468,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
                 attempt,
                 &local_content,
                 Some(&issue),
-                MarkChange::Clear,
+                MarkChange::Agreed,
             )?;
         }
         Ok(CreatedLocally {
@@ -1487,7 +1484,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
                 key: key.clone(),
                 title: issue_title(&issue),
             }),
-            fidelity: PushFidelity::Unjudged,
+            rewrite: None,
         })
     }
 
@@ -1602,12 +1599,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
                 external_id: external_id.clone(),
             },
         )?;
-        self.link_and_baseline(
-            request,
-            attempt,
-            external_id,
-            PushOrigin::Created,
-        )
+        self.link_and_baseline(request, attempt, external_id)
     }
 
     /// A marker left behind here would refuse the next run's create as a
@@ -1687,7 +1679,6 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
         request: &CreateFromLocalRequest<'_>,
         attempt: &mut ItemAttempt,
         external_id: &ExternalId,
-        origin: PushOrigin,
     ) -> Result<CreatedLocally, ApplyError> {
         attempt.land_local(
             SyncOperation::LinkExternalId,
@@ -1705,7 +1696,11 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             .observe_local(SyncOperation::ReadLocal, || {
                 read_file(request.file_path)
             })?;
-        let verdict = self.verdict_of(origin, &local_content, remote.as_ref());
+        let verdict = self.verdict_of(
+            PushOrigin::Created,
+            &local_content,
+            remote.as_ref(),
+        );
         self.record(
             attempt,
             &local_content,
@@ -1716,7 +1711,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             leftover_marker: self.clear_marker(request.marker_path).err(),
             notice: None,
             adopted: None,
-            fidelity: verdict.into_fidelity(),
+            rewrite: verdict.into_notice(request.file_path, external_id),
         })
     }
 

@@ -20,6 +20,7 @@ use crate::sync::rewrite_mark::render_string;
 use crate::sync::rewrite_mark::MarkState;
 use crate::sync::rewrite_mark::RewriteMark;
 use work::sync::MarkChange;
+use work::sync::PushFidelity;
 use work::sync::RewriteNotice;
 
 /// The digest recipe a baseline entry was recorded under. An entry with no
@@ -102,7 +103,7 @@ impl SplitEntry {
             stamps,
             legacy,
             split,
-            mark: MarkState::Absent,
+            mark: MarkState::Unjudged,
             unknown: BTreeMap::new(),
         }
     }
@@ -254,6 +255,16 @@ impl SplitEntry {
 }
 
 impl Entry {
+    /// Whether nothing records that the tracker kept the meaning of the body
+    /// last sent, in an entry that could.
+    #[must_use]
+    pub fn awaits_judgement(&self) -> bool {
+        matches!(
+            self,
+            Self::Split(entry) if entry.mark().standing().awaits_judgement()
+        )
+    }
+
     /// The rewrite an earlier push left standing on the item at `path`
     /// known remotely as `external_id`, if this entry still marks one.
     #[must_use]
@@ -656,6 +667,14 @@ impl Baseline {
     #[must_use]
     pub fn ids(&self) -> Vec<String> {
         self.items.keys().cloned().collect()
+    }
+
+    /// Records `fidelity` as the verdict on the body `id` last sent. A no-op
+    /// for an entry that has no place for one.
+    pub fn judge(&mut self, id: &str, fidelity: &PushFidelity) {
+        if let Some(Entry::Split(entry)) = self.items.get_mut(id) {
+            entry.mark = entry.mark.after(MarkChange::Judged(fidelity));
+        }
     }
 
     /// Advances one entry's change-detection watermark. A no-op for an id with
@@ -1228,10 +1247,10 @@ mod tests {
     }
 
     #[test]
-    fn an_older_entry_reads_as_unmarked() {
+    fn an_older_entry_reads_as_unjudged() {
         let (entry, _) = read_one(UNMARKED);
 
-        assert_eq!(mark_of(&entry), &MarkState::Absent);
+        assert_eq!(mark_of(&entry), &MarkState::Unjudged);
     }
 
     #[test]
@@ -1343,8 +1362,8 @@ mod tests {
         );
 
         let cleared =
-            rendered_entry(Entry::Split(split.marked(MarkChange::Clear)));
-        assert_eq!(cleared, UNMARKED);
+            rendered_entry(Entry::Split(split.marked(MarkChange::Agreed)));
+        assert_eq!(cleared, with_key(UNMARKED, "\"rewritten_on_push\":false"));
     }
 
     #[test]
@@ -1398,7 +1417,7 @@ mod tests {
             split.marked(MarkChange::Judged(&PushFidelity::Preserved)),
         ));
 
-        assert_eq!(rendered, stored);
+        assert_eq!(rendered, with_key(&stored, "\"rewritten_on_push\":false"));
     }
 
     #[test]

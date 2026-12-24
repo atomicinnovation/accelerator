@@ -26,13 +26,10 @@ impl BodyComparison<'_> {
         sent: &str,
         read_back: Option<&str>,
     ) -> PushVerdict {
-        let fidelity = match origin {
-            PushOrigin::Pushed | PushOrigin::Created => {
-                self.push_fidelity(sent, read_back)
-            }
-            PushOrigin::CreatedEarlier => PushFidelity::Unjudged,
-        };
-        PushVerdict::on(origin, fidelity)
+        PushVerdict::on(
+            origin,
+            read_back.map(|stored| self.push_fidelity(sent, stored)),
+        )
     }
 
     /// Whether the `remote_projection` read back after pushing
@@ -41,17 +38,14 @@ impl BodyComparison<'_> {
     pub fn push_fidelity(
         &self,
         local_content: &str,
-        remote_projection: Option<&str>,
+        remote_projection: &str,
     ) -> PushFidelity {
-        let Some(projection) = remote_projection else {
-            return PushFidelity::Unjudged;
-        };
         let (_, local_body) = frontmatter_and_body(local_content);
         if self.rejects(&local_body) {
-            return PushFidelity::Unjudged;
+            return PushFidelity::Unjudgeable;
         }
-        let Ok(stored_body) = self.local_body(projection) else {
-            return PushFidelity::Unjudged;
+        let Ok(stored_body) = self.local_body(remote_projection) else {
+            return PushFidelity::Unjudgeable;
         };
         if self.equivalence_to_rendered(&local_body, &stored_body)
             == BodyEquivalence::Equivalent

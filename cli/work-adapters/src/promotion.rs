@@ -125,7 +125,7 @@ pub struct PromotionRow {
 #[derive(Debug)]
 pub struct PromotionAttempt {
     pub result: Result<Promotion, NotPromoted>,
-    pub fidelity: PushFidelity,
+    pub fidelity: Option<PushFidelity>,
 }
 
 impl PromotionRow {
@@ -178,7 +178,7 @@ impl PromotionRow {
             }
         };
         let rewrite = match (attempt.fidelity, key) {
-            (fidelity @ PushFidelity::Rewritten { .. }, Some(key)) => {
+            (fidelity @ Some(PushFidelity::Rewritten { .. }), Some(key)) => {
                 let promoted = promoted_path(&key, ports.retirement)
                     .unwrap_or_else(|| path.clone());
                 RewriteNotice::on_push(fidelity, &promoted, &key)

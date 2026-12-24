@@ -47,7 +47,6 @@ use work::promotion::ReadBack;
 use work::promotion::RemoteHash;
 use work::retirement::RetirementFailure;
 use work::retirement::RetirementRefusal;
-use work::sync::PushFidelity;
 use work::sync::RequestFingerprint;
 use work::sync::SyncState;
 use work::tracker_key::TrackerKey;
@@ -224,7 +223,7 @@ impl Repo {
     fn key_mark(&self) -> MarkState {
         match self.baseline_entry(KEY) {
             Some(Entry::Split(entry)) => entry.mark().clone(),
-            None => MarkState::Absent,
+            None => MarkState::Unjudged,
             Some(other) => panic!("a recipe-1 entry: {other:?}"),
         }
     }
@@ -2012,7 +2011,7 @@ fn a_promotion_kept_or_adopted_is_unjudged() {
         &store,
         &PromotionMode::Adopt(tracker_key()),
     );
-    assert_eq!(adopt.fidelity, PushFidelity::Unjudged);
+    assert_eq!(adopt.fidelity, None);
     assert_eq!(adopting.key_mark(), earlier, "adopted by name");
 
     let failing = dotted_repo().with_a_marked_key();
@@ -2059,7 +2058,7 @@ fn a_rewound_retirement_still_reports_its_notice() {
         rewound.outcome
     );
     assert_eq!(rewritten_lines(&rewound).len(), 1);
-    assert_eq!(repo.key_mark(), MarkState::Absent, "no mark is recorded");
+    assert_eq!(repo.key_mark(), MarkState::Unjudged, "no mark is recorded");
 }
 
 #[test]
@@ -2115,7 +2114,7 @@ fn a_resumed_promotion_whose_retitle_was_faithful_is_unmarked() {
     let resumed = reported(&repo, &tracker);
 
     assert_eq!(resumed.rewrite, None);
-    assert_eq!(repo.key_mark(), MarkState::Absent);
+    assert_eq!(repo.key_mark(), MarkState::Preserved);
 }
 
 fn store_failing_retirement(repo: &Repo) -> Store {

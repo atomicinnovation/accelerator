@@ -30,6 +30,7 @@ use work::sync::PendingPush;
 use work::sync::PendingPushOrder;
 use work::sync::PlanOrders;
 use work::sync::PlannedAction;
+use work::sync::PushFidelity;
 use work::sync::Resolution;
 use work::sync::RunClock;
 use work::sync::SyncDirection;
@@ -60,6 +61,7 @@ use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
+use crate::sync::baseline_store::RunSettlement;
 use crate::sync::body_comparison::BodyComparison;
 use crate::sync::create::canonical_external_key;
 use crate::sync::create::LocalAuthor;
@@ -339,6 +341,7 @@ fn finalise_baseline(
     baseline: &mut BaselineStore<'_>,
     reported: &[ReportedItem],
     blank_local_hash: &[String],
+    judged: &[(String, PushFidelity)],
     run_start_epoch: u64,
     selection: &ItemSelection<'_>,
 ) -> Finalisation {
@@ -354,30 +357,54 @@ fn finalise_baseline(
         ItemSelection::All | ItemSelection::Settled { .. }
     );
     baseline
-        .finalise_run(
-            &blank_refs,
-            &advance_ids,
+        .finalise_run(&RunSettlement {
+            blank: &blank_refs,
+            judged,
+            advance: &advance_ids,
             run_start_epoch,
             advance_document,
-        )
+        })
         .map_or_else(
             |error| Finalisation::Failed(error.to_string()),
             |()| Finalisation::Finalised,
         )
 }
 
+/// The verdicts on items whose entry in `recorded` holds none, each against
+/// the remote body this run read. Only an item classification found synced
+/// is judged, since its file still holds the body the tracker was last sent.
+fn judging_unjudged_entries(
+    reported: &[ReportedItem],
+    recorded: &crate::sync::baseline::Baseline,
+    knowledge: &RunKnowledge<'_>,
+) -> Vec<(String, PushFidelity)> {
+    reported
+        .iter()
+        .filter(|row| {
+            row.planned.state() == SyncState::Synced
+                && !matches!(row.outcome, ItemOutcome::Failed(_))
+        })
+        .filter_map(|row| {
+            let id = row.planned.id();
+            recorded.get(id).filter(|entry| entry.awaits_judgement())?;
+            let sent = knowledge.snapshot(id)?.read().ok()?;
+            let stored = knowledge.projection(id)?;
+            Some((
+                id.to_owned(),
+                knowledge.comparison.push_fidelity(sent, stored),
+            ))
+        })
+        .collect()
+}
+
 /// Settles each reported item's rewrite notice against its recorded entry:
 /// silenced while the entry holds an accepted rewrite, else the push's own,
-/// else the rewrite the entry still stands on. A baseline that cannot be
-/// read leaves every notice as the run made it.
+/// else the rewrite the entry still stands on.
 fn settling_rewrite_notices(
     reported: &mut [ReportedItem],
-    baseline: &BaselineStore<'_>,
+    recorded: &crate::sync::baseline::Baseline,
     knowledge: &RunKnowledge<'_>,
 ) {
-    let Ok((recorded, _)) = baseline.load() else {
-        return;
-    };
     for row in reported.iter_mut() {
         let Some(item) = knowledge.item(row.planned.id()) else {
             continue;
@@ -1934,13 +1961,7 @@ fn apply_local_create(
             ReportedItem {
                 leftover_marker: created.leftover_marker,
                 notice: created.notice,
-                rewrite: attempted.created.as_ref().and_then(|key| {
-                    RewriteNotice::on_push(
-                        created.fidelity,
-                        &create.item.path,
-                        key,
-                    )
-                }),
+                rewrite: created.rewrite,
                 ..create.report(ItemOutcome::Applied)
             },
             created.adopted,
@@ -2537,7 +2558,14 @@ fn execute<'a>(
                 run_start_epoch,
             )));
         }
-        settling_rewrite_notices(&mut reported, baseline, &knowledge);
+        if let Ok((mut recorded, _)) = baseline.load() {
+            for (id, fidelity) in
+                judging_unjudged_entries(&reported, &recorded, &knowledge)
+            {
+                recorded.judge(&id, &fidelity);
+            }
+            settling_rewrite_notices(&mut reported, &recorded, &knowledge);
+        }
         let adoptions = previewed_adoptions(ports.tracker, &creates_from_local);
         let dossiers =
             build_dossiers(&reported, &knowledge, &unconfirmed_links);
@@ -2633,10 +2661,17 @@ fn execute<'a>(
         }
     }
 
+    let judged = baseline
+        .load()
+        .map(|(recorded, _)| {
+            judging_unjudged_entries(&reported, &recorded, &knowledge)
+        })
+        .unwrap_or_default();
     let finalisation = finalise_baseline(
         baseline,
         &reported,
         &blank_local_hash,
+        &judged,
         run_start_epoch,
         &request.selection,
     );
@@ -2645,7 +2680,9 @@ fn execute<'a>(
             retire_confirmed_adoptions(&adoption_records, ports, baseline);
     }
     let unretired_adoptions = unretired;
-    settling_rewrite_notices(&mut reported, baseline, &knowledge);
+    if let Ok((recorded, _)) = baseline.load() {
+        settling_rewrite_notices(&mut reported, &recorded, &knowledge);
+    }
     let dossiers = build_dossiers(&reported, &knowledge, &unconfirmed_links);
     let stale_dossier_ids = stale_dossier_ids(&reported);
 

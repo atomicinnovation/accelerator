@@ -101,15 +101,3 @@ fn an_unread_push_keeps_the_mark() {
 fn a_create_never_inherits_a_mark() {
     assert_eq!(sections_marked(PushOrigin::Created, None), None);
 }
-
-#[test]
-fn an_issue_created_in_an_earlier_run_is_not_judged() {
-    assert_eq!(
-        sections_marked(PushOrigin::CreatedEarlier, Some(REWRITTEN)),
-        None
-    );
-    assert_eq!(
-        notice_kind(PushOrigin::CreatedEarlier, Some(REWRITTEN)),
-        None
-    );
-}

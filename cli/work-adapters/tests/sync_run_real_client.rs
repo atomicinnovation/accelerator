@@ -3158,14 +3158,16 @@ fn promotion_escapes(
         ),
     }
     let noticed = match attempt.fidelity {
-        work::sync::PushFidelity::Rewritten { changes } => vec![Noticed {
-            path: None,
-            lines: changes
-                .into_vec()
-                .into_iter()
-                .map(|line| (line.sent, line.stored))
-                .collect(),
-        }],
+        Some(work::sync::PushFidelity::Rewritten { changes }) => {
+            vec![Noticed {
+                path: None,
+                lines: changes
+                    .into_vec()
+                    .into_iter()
+                    .map(|line| (line.sent, line.stored))
+                    .collect(),
+            }]
+        }
         _ => Vec::new(),
     };
     Ok(Pushed {
@@ -3277,7 +3279,7 @@ fn a_promotion_is_judged_by_its_landed_retitle_alone() -> Result<(), TestError>
             },
         )?;
         assert_eq!(pushed.noticed, [], "{tracker:?}");
-        assert_eq!(pushed.mark, MarkState::Absent, "{tracker:?}");
+        assert_eq!(pushed.mark, MarkState::Preserved, "{tracker:?}");
     }
     Ok(())
 }
@@ -3320,7 +3322,7 @@ fn a_faithful_push_clears_the_mark() -> Result<(), TestError> {
                 push_over(tracker, entry_point, ReadBackForm::AsSent, earlier)?;
             assert_eq!(
                 pushed.mark,
-                MarkState::Absent,
+                MarkState::Preserved,
                 "{tracker:?}/{entry_point:?}/{earlier:?}"
             );
         }
@@ -3375,7 +3377,7 @@ fn a_fresh_create_starts_unmarked() -> Result<(), TestError> {
             )?;
             assert_eq!(
                 pushed.mark,
-                MarkState::Absent,
+                MarkState::Unjudged,
                 "{tracker:?}/{earlier:?}"
             );
         }

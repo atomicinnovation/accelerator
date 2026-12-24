@@ -45,8 +45,13 @@ pub struct MarkedLine {
 /// What an entry's stored `rewritten_on_push` holds.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum MarkState {
+    /// No key: no push was judged, or an older build dropped it.
     #[default]
-    Absent,
+    Unjudged,
+    /// `false`: the tracker keeps the meaning of the body last pushed.
+    Preserved,
+    /// `"unjudgeable"`: the tracker's copy was read and cannot be compared.
+    Unjudgeable,
     Marked(Box<RewriteMark>),
     /// A value this build cannot read, carried only by a write that keeps
     /// the mark.
@@ -195,19 +200,28 @@ impl MarkedLine {
 }
 
 impl MarkState {
+    const UNJUDGEABLE: &'static str = "unjudgeable";
+
     pub(crate) fn parse(object: &Map<String, Value>) -> Self {
-        object.get(RewriteMark::KEY).map_or(Self::Absent, |value| {
-            RewriteMark::parse(value).map_or_else(
+        match object.get(RewriteMark::KEY) {
+            None => Self::Unjudged,
+            Some(Value::Bool(false)) => Self::Preserved,
+            Some(Value::String(text)) if text == Self::UNJUDGEABLE => {
+                Self::Unjudgeable
+            }
+            Some(value) => RewriteMark::parse(value).map_or_else(
                 || Self::Unreadable(value.clone()),
                 |mark| Self::Marked(Box::new(mark)),
-            )
-        })
+            ),
+        }
     }
 
     /// The value persisted under [`RewriteMark::KEY`], if any.
     pub(crate) fn rendered(&self) -> Option<String> {
         match self {
-            Self::Absent => None,
+            Self::Unjudged => None,
+            Self::Preserved => Some("false".to_owned()),
+            Self::Unjudgeable => Some(render_string(Self::UNJUDGEABLE)),
             Self::Marked(mark) => Some(mark.render()),
             Self::Unreadable(raw) => Some(raw.to_string()),
         }
@@ -217,13 +231,19 @@ impl MarkState {
     pub const fn mark(&self) -> Option<&RewriteMark> {
         match self {
             Self::Marked(mark) => Some(&**mark),
-            Self::Absent | Self::Unreadable(_) => None,
+            Self::Unjudged
+            | Self::Preserved
+            | Self::Unjudgeable
+            | Self::Unreadable(_) => None,
         }
     }
 
-    fn standing(&self) -> MarkStanding {
+    #[must_use]
+    pub fn standing(&self) -> MarkStanding {
         match self {
-            Self::Absent => MarkStanding::Unmarked,
+            Self::Unjudged => MarkStanding::Unjudged,
+            Self::Preserved => MarkStanding::Preserved,
+            Self::Unjudgeable => MarkStanding::Unjudgeable,
             Self::Marked(mark) if mark.is_accepted() => {
                 MarkStanding::Accepted(mark.rewritten_lines())
             }
@@ -236,7 +256,9 @@ impl MarkState {
     #[must_use]
     pub fn after(&self, change: MarkChange<'_>) -> Self {
         match (change.over(&self.standing()), self) {
-            (MarkTransition::Clear, _) => Self::Absent,
+            (MarkTransition::Forget, _) => Self::Unjudged,
+            (MarkTransition::Preserve, _) => Self::Preserved,
+            (MarkTransition::Unjudgeable, _) => Self::Unjudgeable,
             (MarkTransition::Mark(changes), _) => {
                 Self::Marked(Box::new(RewriteMark::from(
                     RewrittenLines::bounded(changes.as_slice().to_vec()),
@@ -287,7 +309,6 @@ pub(crate) fn render_object(fields: &BTreeMap<String, String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use work::sync::BodyAgreement;
 
     use super::MarkChange;
     use super::MarkState;
@@ -312,37 +333,6 @@ mod tests {
 
     fn mark(section: &str) -> RewriteMark {
         RewriteMark::from(RewrittenLines::bounded(vec![change(section)]))
-    }
-
-    #[test]
-    fn rewrite_mark_after_a_fresh_create_ignores_the_previous_mark() {
-        let previous = MarkState::Marked(Box::new(mark("Earlier")));
-
-        assert_eq!(
-            previous.after(MarkChange::Fresh(&PushFidelity::Unjudged)),
-            MarkState::Absent
-        );
-        assert_eq!(
-            previous.after(MarkChange::Judged(&PushFidelity::Unjudged)),
-            previous
-        );
-    }
-
-    #[test]
-    fn a_reconciliation_clears_the_mark_only_when_the_bodies_agreed() {
-        let marked = MarkState::Marked(Box::new(mark("Notes")));
-
-        assert_eq!(
-            marked
-                .after(MarkChange::after_reconciliation(BodyAgreement::Agreed)),
-            MarkState::Absent
-        );
-        assert_eq!(
-            marked.after(MarkChange::after_reconciliation(
-                BodyAgreement::Unconfirmed
-            )),
-            marked
-        );
     }
 
     fn persisted(state: &MarkState) -> serde_json::Result<MarkState> {
@@ -409,8 +399,8 @@ mod tests {
 
         assert!(is_accepted(&accepted("Notes")));
         assert_eq!(
-            MarkState::Absent.after(MarkChange::Accept),
-            MarkState::Absent
+            MarkState::Unjudged.after(MarkChange::Accept),
+            MarkState::Unjudged
         );
         assert_eq!(unreadable.after(MarkChange::Accept), unreadable);
     }
@@ -439,7 +429,7 @@ mod tests {
         assert!(is_accepted(&same));
         assert_eq!(sections(&other), Some(vec!["Summary".to_owned()]));
         assert!(!is_accepted(&other));
-        assert_eq!(preserved, MarkState::Absent);
+        assert_eq!(preserved, MarkState::Preserved);
     }
 
     #[test]
@@ -447,14 +437,25 @@ mod tests {
         let unreadable = MarkState::Unreadable(serde_json::json!("garbled"));
 
         assert_eq!(unreadable.after(MarkChange::Keep), unreadable);
-        assert_eq!(
-            unreadable.after(MarkChange::Judged(&PushFidelity::Unjudged)),
-            unreadable
-        );
+        assert_eq!(unreadable.after(MarkChange::Unread), unreadable);
         assert_eq!(
             unreadable.after(MarkChange::Judged(&PushFidelity::Preserved)),
-            MarkState::Absent
+            MarkState::Preserved
         );
-        assert_eq!(unreadable.after(MarkChange::Clear), MarkState::Absent);
+        assert_eq!(unreadable.after(MarkChange::Agreed), MarkState::Preserved);
+    }
+
+    #[test]
+    fn each_verdict_survives_persistence() -> serde_json::Result<()> {
+        for state in [
+            MarkState::Unjudged,
+            MarkState::Preserved,
+            MarkState::Unjudgeable,
+            MarkState::Marked(Box::new(mark("Notes"))),
+            MarkState::Unreadable(serde_json::json!("garbled")),
+        ] {
+            assert_eq!(persisted(&state)?, state);
+        }
+        Ok(())
     }
 }

@@ -177,6 +177,12 @@ fn showed(tracker: &RecordingTracker) -> bool {
 }
 
 fn split_baseline(local_content: &str) -> Baseline {
+    let mut baseline = unjudged_split_baseline(local_content);
+    baseline.judge("0001", &work::sync::PushFidelity::Preserved);
+    baseline
+}
+
+fn unjudged_split_baseline(local_content: &str) -> Baseline {
     let digester = BaselineDigester::new(&PlainDialect, &CommonMarkBody);
     let mut baseline = Baseline::read(None).0;
     baseline.seed(
@@ -211,6 +217,19 @@ fn a_split_entry_with_an_unchanged_stamp_and_local_side_makes_no_show_call() {
             .map(|(remote, _)| remote.body.clone()),
         Some(None)
     );
+}
+
+#[test]
+fn an_entry_with_no_verdict_on_its_last_push_forces_the_show() {
+    let tracker = unmoved_tracker();
+
+    gather_one_file(
+        &tracker,
+        &unjudged_split_baseline(LOCAL_CONTENT),
+        LOCAL_CONTENT,
+    );
+
+    assert!(showed(&tracker));
 }
 
 #[test]

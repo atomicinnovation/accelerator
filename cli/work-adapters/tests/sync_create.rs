@@ -6228,7 +6228,7 @@ fn a_faithful_create_is_not_noticed() -> Result<(), TestError> {
 }
 
 #[test]
-fn a_reused_create_is_unjudged() -> Result<(), TestError> {
+fn a_reused_create_is_judged() -> Result<(), TestError> {
     let fixture = Fixture::new()?;
     let item = fixture.unsynced_item("0001", "Draft one")?;
     seed_created_marker(&fixture, &item, "ENG-42");
@@ -6247,6 +6247,7 @@ fn a_reused_create_is_unjudged() -> Result<(), TestError> {
 
     let row = local_create_row(&report, "0001");
     assert!(matches!(row.outcome, ItemOutcome::Applied));
-    assert_eq!(row.rewrite, None);
+    let rewrite = row.rewrite.as_ref().expect("the create was rewritten");
+    assert_eq!(rewrite.lines.lines[0].stored, "[Body](<http://bo.dy>)");
     Ok(())
 }

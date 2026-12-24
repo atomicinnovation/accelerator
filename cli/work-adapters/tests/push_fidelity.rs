@@ -44,7 +44,7 @@ fn fidelity(
     sent: &str,
     stored: &str,
 ) -> PushFidelity {
-    comparison.push_fidelity(&content(sent), Some(&projected(stored)))
+    comparison.push_fidelity(&content(sent), &projected(stored))
 }
 
 fn jira_description(markdown: &str) -> Result<String, TestError> {
@@ -141,28 +141,23 @@ fn a_stray_list_is_a_rewrite() -> Result<(), TestError> {
 }
 
 #[test]
-fn an_unread_remote_is_unjudged() {
+fn an_unrenderable_remote_is_unjudgeable() {
+    let panel = "{\"content\":[{\"attrs\":{\"panelType\":\"info\"},\
+        \"content\":[],\"type\":\"panel\"}],\"type\":\"doc\",\"version\":1}\n";
+
     assert_eq!(
-        plain().push_fidelity(&content("See crates.io.\n"), None),
-        PushFidelity::Unjudged
+        fidelity(&jira(), "Body\n", panel),
+        PushFidelity::Unjudgeable
     );
 }
 
 #[test]
-fn an_unrenderable_remote_is_unjudged() {
-    let panel = "{\"content\":[{\"attrs\":{\"panelType\":\"info\"},\
-        \"content\":[],\"type\":\"panel\"}],\"type\":\"doc\",\"version\":1}\n";
-
-    assert_eq!(fidelity(&jira(), "Body\n", panel), PushFidelity::Unjudged);
-}
-
-#[test]
-fn a_rejected_local_body_is_unjudged() -> Result<(), TestError> {
+fn a_rejected_local_body_is_unjudgeable() -> Result<(), TestError> {
     let description = jira_description("Other text\n")?;
 
     assert_eq!(
         fidelity(&jira(), "Body \u{1e} text\n", &description),
-        PushFidelity::Unjudged
+        PushFidelity::Unjudgeable
     );
     Ok(())
 }
@@ -369,8 +364,11 @@ fn a_rewritten_push_is_noticed_and_any_other_is_not() {
     let key = tracker::ExternalId::new("TES-1".to_owned());
     let change = changed("Notes", "See crates.io.", "See [crates.io](<x>).");
 
-    let notice =
-        RewriteNotice::on_push(rewritten(vec![change.clone()]), path, &key);
+    let notice = RewriteNotice::on_push(
+        Some(rewritten(vec![change.clone()])),
+        path,
+        &key,
+    );
     assert_eq!(
         notice,
         Some(RewriteNotice {
@@ -381,13 +379,10 @@ fn a_rewritten_push_is_noticed_and_any_other_is_not() {
         })
     );
     assert_eq!(
-        RewriteNotice::on_push(PushFidelity::Preserved, path, &key),
+        RewriteNotice::on_push(Some(PushFidelity::Preserved), path, &key),
         None
     );
-    assert_eq!(
-        RewriteNotice::on_push(PushFidelity::Unjudged, path, &key),
-        None
-    );
+    assert_eq!(RewriteNotice::on_push(None, path, &key), None);
 }
 
 #[test]

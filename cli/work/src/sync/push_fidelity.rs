@@ -2,16 +2,15 @@
 //! with, and the lines that show where it did not.
 
 /// What a push's read-back says about the body sent.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushFidelity {
     Preserved,
     Rewritten {
         changes: ChangedLines,
     },
-    /// Nothing could be judged: the remote was not read, has no Markdown
-    /// form, or the tracker refuses the body sent.
-    #[default]
-    Unjudged,
+    /// No read-back can settle it: the remote has no Markdown form, or the
+    /// tracker refuses the body sent.
+    Unjudgeable,
 }
 
 /// Lines of one section that the tracker stored with a different meaning.

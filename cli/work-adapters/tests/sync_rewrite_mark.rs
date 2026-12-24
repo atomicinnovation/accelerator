@@ -145,7 +145,7 @@ fn every_clearing_write_clears_the_mark() {
 
         run(case);
 
-        assert_eq!(case.repo.mark(1), MarkState::Absent, "{}", case.name);
+        assert_eq!(case.repo.mark(1), MarkState::Preserved, "{}", case.name);
     }
 }
 
@@ -275,5 +275,100 @@ fn a_marked_item_pulled_in_the_run_gets_no_notice() {
 
     assert_eq!(outcome_of(&report, 1).1, Action::Pull);
     assert_eq!(notices(&report), []);
-    assert_eq!(repo.mark(1), MarkState::Absent);
+    assert_eq!(repo.mark(1), MarkState::Preserved);
+}
+
+/// A push no build judged, or one whose record an older build dropped, with
+/// nothing changed on either side since.
+fn after_an_unjudged_push(tracker: Tracker, remote: &str) -> Repo {
+    Repo::with_item(
+        tracker,
+        1,
+        &as_pushed(),
+        issue(1, remote, STAMP),
+        &Recorded::split(&as_pushed(), remote),
+    )
+}
+
+fn shows(repo: &Repo) -> usize {
+    repo.tracker
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, tracker_test_support::Call::Show { .. }))
+        .count()
+}
+
+#[test]
+fn a_sync_marks_a_rewrite_no_push_judged() {
+    let repo =
+        after_an_unjudged_push(Tracker::Linear, &projected("Item", LINKED));
+    assert_eq!(repo.mark(1), MarkState::Unjudged);
+
+    let report = repo.sync_once();
+
+    assert_eq!(outcome_of(&report, 1), (SyncState::Synced, Action::Noop));
+    assert_eq!(
+        notices(&report),
+        [(RewriteKind::StillOnPush, earlier_lines())]
+    );
+    assert!(matches!(repo.mark(1), MarkState::Marked(_)));
+    assert_eq!(repo.mutations(), []);
+    assert!(!repo.wrote_an_item());
+}
+
+#[test]
+fn a_sync_judges_an_unjudged_push_once() {
+    let repo =
+        after_an_unjudged_push(Tracker::Linear, &projected("Item", SENT));
+
+    let report = repo.sync_once();
+    let read_to_judge = shows(&repo);
+    repo.sync_once();
+
+    assert_eq!(notices(&report), []);
+    assert_eq!(repo.mark(1), MarkState::Preserved);
+    assert_eq!((read_to_judge, shows(&repo)), (1, 1));
+}
+
+#[test]
+fn a_remote_that_cannot_be_judged_is_read_once() {
+    let panel = "{\"content\":[{\"attrs\":{\"panelType\":\"info\"},\
+                 \"content\":[],\"type\":\"panel\"}],\"type\":\"doc\",\
+                 \"version\":1}\n";
+    let repo = after_an_unjudged_push(Tracker::Jira, &projected("Item", panel));
+
+    let report = repo.sync_once();
+    repo.sync_once();
+
+    assert_eq!(notices(&report), []);
+    assert_eq!(repo.mark(1), MarkState::Unjudgeable);
+    assert_eq!(shows(&repo), 1);
+}
+
+#[test]
+fn a_preview_notices_a_rewrite_no_push_judged_and_records_nothing() {
+    let repo =
+        after_an_unjudged_push(Tracker::Linear, &projected("Item", LINKED));
+    let before = repo.baseline_text();
+
+    let report = repo.preview();
+
+    assert_eq!(
+        notices(&report),
+        [(RewriteKind::StillOnPush, earlier_lines())]
+    );
+    assert_eq!(repo.baseline_text(), before);
+}
+
+#[test]
+fn a_preview_notices_a_marked_item() {
+    let repo =
+        after_a_rewritten_push(&as_pushed(), &projected("Item", LINKED), STAMP);
+
+    let report = repo.preview();
+
+    assert_eq!(
+        notices(&report),
+        [(RewriteKind::StillOnPush, earlier_lines())]
+    );
 }

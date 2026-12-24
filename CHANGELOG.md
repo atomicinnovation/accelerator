@@ -392,8 +392,10 @@
   and how to keep the meaning. The push still succeeds, its baseline is
   recorded as before, and the exit code is unchanged. `/sync-work-items`, `/create-work-item` and
   `/extract-work-items` relay the block. The item's entry in
-  `last-sync.json` keeps a `rewritten_on_push` mark until a push is stored
-  faithfully or a sync finds the local file and the remote agree: every
+  `last-sync.json` records whether the tracker kept its meaning, and holds
+  the rewrite until a push is stored faithfully or a sync finds the local
+  file and the remote agree. A sync reads and judges any item with no such
+  record, so a push that could not be read back is judged later. Every
   later sync and `work update --push` print `warning: <id>: still rewritten
   on push: <sections>` with the same lines, and `work list` shows the item
   as `· rewritten on push`. A pull clears it only by writing the tracker's
@@ -1235,9 +1237,9 @@
   `work sync` and draft promotion escape each description as
   `linear create` and `linear update` do, so a pushed `crates.io` stays plain
   text and a continuation line holding only `0160.` stays in its paragraph.
-  Local files and sync baselines are unchanged; run
-  `accelerator work update <path> --push` to repair an item Linear already
-  rewrote.
+  Local files are unchanged. The first `work sync` after the upgrade finds
+  each issue Linear already rewrote (see Migrations); run
+  `accelerator work update <path> --push` to repair one.
 - **New work items always carry `tags`.** `/create-work-item`,
   `/extract-work-items` and `/sync-work-items` (through `work create`,
   `work create-batch` and `work sync`) wrote no `tags` key for an item
@@ -1456,14 +1458,22 @@
 
 ### Migrations
 
+- **The first `work sync` after the upgrade finds the issues a tracker
+  already rewrote.** It reads every linked issue once, compares its stored
+  description with the local file, and records the result in
+  `last-sync.json`. Each issue whose text changed meaning, such as a
+  `crates.io` Linear turned into a link, is reported as `still rewritten on
+  push` and flagged by `work list`. Repair each with
+  `accelerator work update <path> --push`. That one sync makes a request per
+  linked item; later syncs read only what changed.
 - **Everyone who syncs a repository should upgrade together.** Any baseline
   write by an earlier release — `work sync`, `work update --push`,
   `work create --push`, promotion or rename — drops every `rewritten_on_push`
   mark and every unknown key in the committed `last-sync.json`, though no
   item's sync state. An earlier release also still pushes descriptions to
-  Linear unescaped, so it corrupts them again without any warning and records
-  the corrupted read-back as an unmarked baseline. Once everyone has upgraded,
-  repair such an item with `accelerator work update <path> --push`.
+  Linear unescaped, so it corrupts them again without any warning. The next
+  `work sync` by this release reads and judges each item an earlier release
+  wrote; a rewrite accepted with `--accept-rewrite` must be accepted again.
 - **After upgrading, check the work items with `accelerator work list`.**
   It lists them and warns when the corpus would be refused, or refuses
   with `E_WORK_ID_PATTERN_INVALID` when `work.id_pattern` itself must be

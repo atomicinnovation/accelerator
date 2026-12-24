@@ -1490,14 +1490,14 @@ mod tests {
             assert_eq!(report.rewrite, None);
             assert_eq!(
                 only_mark(&repo.baseline(integration)),
-                work_adapters::sync::rewrite_mark::MarkState::Absent,
+                work_adapters::sync::rewrite_mark::MarkState::Preserved,
                 "{integration}"
             );
         }
     }
 
     #[test]
-    fn a_reused_create_push_is_unjudged() {
+    fn a_reused_create_push_is_judged() {
         let repo = PushingRepo::new();
         let tracker = linking_tracker();
         let args = dotted_args(&repo, Some("0400"));
@@ -1511,7 +1511,11 @@ mod tests {
         let (_, reused) = created(repo.run_args(&args, &tracker, None));
 
         assert_eq!(reused.outcome, PushOutcome::WriteOnce);
-        assert_eq!(reused.rewrite, None);
+        assert!(reused.rewrite.is_some());
+        assert!(matches!(
+            only_mark(&repo.baseline("jira")),
+            work_adapters::sync::rewrite_mark::MarkState::Marked(_)
+        ));
         assert_eq!(creates(&tracker), 1);
     }
 

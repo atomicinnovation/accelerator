@@ -10,53 +10,54 @@ use crate::sync::push_fidelity::PushFidelity;
 use crate::sync::push_fidelity::RewrittenLines;
 use crate::sync::rewrite_mark::MarkChange;
 
-/// Where the body a read-back is judged against came from.
+/// The issue whose read-back a push is judged by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushOrigin {
-    /// This run pushed the body to an issue that already existed.
+    /// One that already existed when this run pushed to it.
     Pushed,
-    /// This run created the issue with the body.
+    /// One created with the body, by this run or by an earlier run it
+    /// resumes.
     Created,
-    /// An earlier run created the issue, so this run sent nothing to judge.
-    CreatedEarlier,
 }
 
-/// A push's read-back judged for where its body came from.
+/// A push's read-back judged for where its body came from; no fidelity when
+/// the remote was not read back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushVerdict {
     origin: PushOrigin,
-    fidelity: PushFidelity,
+    fidelity: Option<PushFidelity>,
 }
 
 impl PushVerdict {
     /// `fidelity` as the verdict on a push from `origin`.
     #[must_use]
-    pub const fn on(origin: PushOrigin, fidelity: PushFidelity) -> Self {
+    pub const fn on(
+        origin: PushOrigin,
+        fidelity: Option<PushFidelity>,
+    ) -> Self {
         Self { origin, fidelity }
     }
 
     /// The verdict when nothing could be read back.
     #[must_use]
     pub const fn unread(origin: PushOrigin) -> Self {
-        Self {
-            origin,
-            fidelity: PushFidelity::Unjudged,
-        }
+        Self::on(origin, None)
     }
 
     /// How recording this push treats the entry's rewrite mark.
     #[must_use]
     pub const fn mark_change(&self) -> MarkChange<'_> {
-        match self.origin {
-            PushOrigin::Pushed => MarkChange::Judged(&self.fidelity),
-            PushOrigin::Created | PushOrigin::CreatedEarlier => {
-                MarkChange::Fresh(&self.fidelity)
+        match (self.origin, self.fidelity.as_ref()) {
+            (PushOrigin::Pushed, Some(fidelity)) => {
+                MarkChange::Judged(fidelity)
             }
+            (PushOrigin::Pushed, None) => MarkChange::Unread,
+            (PushOrigin::Created, fidelity) => MarkChange::Created(fidelity),
         }
     }
 
     #[must_use]
-    pub fn into_fidelity(self) -> PushFidelity {
+    pub fn into_fidelity(self) -> Option<PushFidelity> {
         self.fidelity
     }
 
@@ -95,11 +96,11 @@ impl RewriteNotice {
     /// rewritten.
     #[must_use]
     pub fn on_push(
-        fidelity: PushFidelity,
+        fidelity: Option<PushFidelity>,
         path: &Path,
         external_id: &ExternalId,
     ) -> Option<Self> {
-        let PushFidelity::Rewritten { changes } = fidelity else {
+        let Some(PushFidelity::Rewritten { changes }) = fidelity else {
             return None;
         };
         Some(Self {

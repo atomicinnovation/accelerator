@@ -12,6 +12,7 @@ use crate::sync::baseline::Baseline;
 use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
 use work::sync::MarkChange;
+use work::sync::PushFidelity;
 
 /// Reads and writes one baseline document.
 ///
@@ -27,6 +28,16 @@ pub struct BaselineStore<'a> {
     path: PathBuf,
     reader: &'a dyn FileReader,
     writer: &'a dyn AtomicWrite,
+}
+
+/// What a finished run leaves on the entries it did not write item by item.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunSettlement<'a> {
+    pub blank: &'a [&'a str],
+    pub judged: &'a [(String, PushFidelity)],
+    pub advance: &'a [&'a str],
+    pub run_start_epoch: u64,
+    pub advance_document: bool,
 }
 
 /// Whether accepting `id`'s rewrite found one to accept.
@@ -194,7 +205,8 @@ impl<'a> BaselineStore<'a> {
     /// mutation reaches one in-memory document before the single write, so a
     /// failure loses none in isolation.
     ///
-    /// `advance` names the items whose watermark moves to `run_start_epoch` —
+    /// `judged` holds the verdicts the run reached on entries that recorded
+    /// none. `advance` names the items whose watermark moves to `run_start_epoch` —
     /// exactly those that reached a definitive reconciled outcome, so an
     /// unreconciled or indeterminate item keeps the watermark of the last run
     /// that did reconcile it. `advance_document` is the whole-corpus signal:
@@ -206,16 +218,23 @@ impl<'a> BaselineStore<'a> {
     /// [`StoreError`] on either the read or the write.
     pub fn finalise_run(
         &mut self,
-        blank: &[&str],
-        advance: &[&str],
-        run_start_epoch: u64,
-        advance_document: bool,
+        settlement: &RunSettlement<'_>,
     ) -> Result<(), StoreError> {
+        let RunSettlement {
+            blank,
+            judged,
+            advance,
+            run_start_epoch,
+            advance_document,
+        } = *settlement;
         let (mut baseline, _) = self.load()?;
         for id in blank {
             if let Some(entry) = baseline.get(id).cloned() {
                 baseline.set(id, entry.without_local_digests());
             }
+        }
+        for (id, fidelity) in judged {
+            baseline.judge(id, fidelity);
         }
         for id in advance {
             baseline.advance_watermark(id, run_start_epoch);
@@ -247,6 +266,7 @@ mod tests {
 
     use super::BaselineStore;
     use super::RewriteAcceptance;
+    use super::RunSettlement;
     use crate::sync::baseline::Entry;
     use crate::sync::baseline::SyncStamps;
     use crate::sync::rewrite_mark::MarkState;
@@ -343,7 +363,12 @@ mod tests {
             ),
         )?;
 
-        store.finalise_run(&["0001"], &[], 1, true)?;
+        store.finalise_run(&RunSettlement {
+            blank: &["0001"],
+            run_start_epoch: 1,
+            advance_document: true,
+            ..RunSettlement::default()
+        })?;
 
         let (baseline, _) = store.load()?;
         let entry = baseline.get("0001");
@@ -378,7 +403,12 @@ mod tests {
         let mut store =
             BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
 
-        store.finalise_run(&["draft-k7mq3x"], &["draft-k7mq3x"], 1, false)?;
+        store.finalise_run(&RunSettlement {
+            blank: &["draft-k7mq3x"],
+            advance: &["draft-k7mq3x"],
+            run_start_epoch: 1,
+            ..RunSettlement::default()
+        })?;
 
         assert_eq!(
             file.files.borrow().get(Path::new("last-sync.json")),
@@ -473,8 +503,8 @@ mod tests {
         let rewritten = rewrite();
         for change in [
             MarkChange::Judged(&rewritten),
-            MarkChange::Fresh(&PushFidelity::Preserved),
-            MarkChange::Clear,
+            MarkChange::Created(Some(&PushFidelity::Preserved)),
+            MarkChange::Agreed,
             MarkChange::Keep,
         ] {
             let file = MemoryFile::default();
@@ -486,7 +516,13 @@ mod tests {
         }
         for rewrite in [
             |store: &mut BaselineStore<'_>| {
-                store.finalise_run(&["0001"], &["0001"], 9, true)
+                store.finalise_run(&RunSettlement {
+                    blank: &["0001"],
+                    advance: &["0001"],
+                    run_start_epoch: 9,
+                    advance_document: true,
+                    ..RunSettlement::default()
+                })
             },
             |store: &mut BaselineStore<'_>| store.rename("0001", "0002"),
         ] {
@@ -514,19 +550,13 @@ mod tests {
 
         for (change, expected) in [
             (MarkChange::Keep, previous.mark().clone()),
-            (
-                MarkChange::Judged(&PushFidelity::Unjudged),
-                previous.mark().clone(),
-            ),
-            (
-                MarkChange::Fresh(&PushFidelity::Unjudged),
-                MarkState::Absent,
-            ),
+            (MarkChange::Unread, previous.mark().clone()),
+            (MarkChange::Created(None), MarkState::Unjudged),
             (
                 MarkChange::Judged(&PushFidelity::Preserved),
-                MarkState::Absent,
+                MarkState::Preserved,
             ),
-            (MarkChange::Clear, MarkState::Absent),
+            (MarkChange::Agreed, MarkState::Preserved),
             (
                 MarkChange::Judged(&rewritten),
                 previous.mark().after(MarkChange::Judged(&rewritten)),
@@ -552,7 +582,7 @@ mod tests {
         store.record(
             "0001",
             recorded_entry(),
-            MarkChange::Fresh(&rewritten),
+            MarkChange::Created(Some(&rewritten)),
         )?;
 
         assert!(matches!(mark_after(&file, &store)?, MarkState::Marked(_)));
@@ -587,7 +617,7 @@ mod tests {
             &unmarked,
             &unmarked,
         );
-        recorded.record("0001", recorded_entry(), MarkChange::Clear)?;
+        recorded.record("0001", recorded_entry(), MarkChange::Agreed)?;
         let before = stored(&unmarked);
 
         assert_eq!(
@@ -636,7 +666,7 @@ mod tests {
         let recorded = store.record(
             "0001",
             recorded_entry(),
-            MarkChange::Fresh(&rewritten),
+            MarkChange::Created(Some(&rewritten)),
         )?;
 
         let Some(Entry::Split(entry)) = recorded.get("0001") else {

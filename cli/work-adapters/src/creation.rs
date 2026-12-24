@@ -374,7 +374,6 @@ struct LegacyPush {
     cause: Option<String>,
     tracker: Option<Box<dyn RemoteTracker>>,
     marker: Option<PathBuf>,
-    origin: PushOrigin,
 }
 
 impl LegacyPush {
@@ -388,7 +387,6 @@ impl LegacyPush {
             cause,
             tracker: None,
             marker: None,
-            origin: PushOrigin::CreatedEarlier,
         }
     }
 }
@@ -584,7 +582,6 @@ fn push_legacy_item(
             cause: None,
             tracker: (pushing.tracker)().ok(),
             marker: Some(marker_path),
-            origin: PushOrigin::CreatedEarlier,
         }),
         PushNext::Proceed => {
             pending_push::prepare_dir(&state.root, &state.name)
@@ -645,7 +642,6 @@ fn send_legacy_create(
                 cause: None,
                 tracker: Some(tracker),
                 marker: Some(marker.path.clone()),
-                origin: PushOrigin::Created,
             })
         }
         RemoteCreate::TrackerUnreachable => {
@@ -857,7 +853,7 @@ pub fn create_local_item(
                 digester.local(&item).map_err(|error| error.to_string())?;
             let issue = tracker.show(&key).ok();
             let verdict = digester.comparison().push_verdict(
-                push.origin,
+                PushOrigin::Created,
                 &item,
                 issue.as_ref().map(|issue| issue.body.as_str()),
             );
@@ -877,7 +873,7 @@ pub fn create_local_item(
                 fingerprints: None,
             },
             RemoteHash::Unknown,
-            PushVerdict::unread(push.origin),
+            PushVerdict::unread(PushOrigin::Created),
         ),
     };
     record_baseline_after_create(
