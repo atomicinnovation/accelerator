@@ -11,6 +11,11 @@ from tasks.ci_experiment.gate_job import (
     VERIFIED_MISE_ACTION_REF,
     canonical_gate_job,
 )
+from tasks.ci_experiment.job_token import (
+    JOB_TOKEN,
+    MISE_TOKEN_VARIABLE,
+    withdraws_the_exported_job_token,
+)
 from tasks.ci_experiment.workflow import (
     CHECKOUT_ACTION,
     MISE_ACTION,
@@ -25,6 +30,10 @@ from tests.unit.tasks.ci_experiment.canonical_gate import (
 from tests.unit.tasks.ci_experiment.mise_action import (
     MiseActionRun,
     run_of_the_verified_mise_action,
+)
+from tests.unit.tasks.ci_experiment.runner_expressions import (
+    Runner,
+    as_the_runner_hands_it,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -140,10 +149,17 @@ def test_no_gate_step_in_the_checkout_names_a_mise_config_file():
 def _gate_run_of_the_mise_action(
     install: Step, *, job_token: str = "the-job-token"
 ) -> MiseActionRun:
+    runner = Runner(
+        workspace=Path("/workspace"),
+        temp=Path("/runner-temp"),
+        home=Path("/home"),
+        job_token=job_token,
+    )
+    handed = as_the_runner_hands_it(install, runner)
     return run_of_the_verified_mise_action(
-        install,
-        Path("/workspace"),
-        install.definition.get("env", {}),
+        handed,
+        runner.workspace,
+        handed.definition.get("env", {}),
         Path("/mise"),
         job_token=job_token,
     )
@@ -205,6 +221,23 @@ def test_the_gate_is_named_for_the_attempt():
     gate = canonical_gate_job(branch)
 
     assert gate["name"] == "warm-cache / candidate / gate / attempt 4"
+
+
+def test_the_gate_hands_mise_the_job_token():
+    assert _mise_install().inputs.get("github_token") == JOB_TOKEN
+
+
+def test_the_gate_withdraws_mises_copy_straight_after_installing_mise():
+    names = list(canonical_gate_steps())
+    after_mise = canonical_gate_steps()[names[names.index("Install mise") + 1]]
+
+    assert withdraws_the_exported_job_token(after_mise)
+
+
+def test_the_gates_tools_install_with_their_own_job_token():
+    tools = canonical_gate_steps()["Install the gate's tools"]
+
+    assert tools.definition["env"].get(MISE_TOKEN_VARIABLE) == JOB_TOKEN
 
 
 def test_the_gate_runs_on_ubuntu_with_read_only_permissions():

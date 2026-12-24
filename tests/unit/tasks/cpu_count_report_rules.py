@@ -4,10 +4,12 @@ from pathlib import Path
 import yaml
 
 from tasks.ci_experiment.branches import run_by_experiment_pushes
+from tasks.ci_experiment.measured_setup import has_its_tools_installed_by_mise
+from tasks.ci_experiment.workflow import Step
 from tasks.shared.ci_log_contract import LOGICAL_CPUS
 from tests.unit.tasks.mise_task_graph import tasks_run_by_step
 from tests.unit.tasks.workflow_model import (
-    MISE_ACTION,
+    MISE_ACTION_USES_PREFIX,
     index_of_step_using,
     steps_of,
     workflow_paths,
@@ -54,18 +56,23 @@ def jobs_without_an_early_cpu_count_report(workflow: Mapping) -> list[str]:
 
 
 def sets_up_mise_before(job: Mapping, step_index: int) -> bool:
-    mise = index_of_step_using(job, MISE_ACTION)
+    mise = index_of_step_using(job, MISE_ACTION_USES_PREFIX)
     return mise is not None and mise < step_index
 
 
-def follows_mise_directly(job: Mapping, step_index: int) -> bool:
-    return index_of_step_using(job, MISE_ACTION) == step_index - 1
+def follows_mise_once_its_tools_are_installed(
+    job: Mapping, step_index: int
+) -> bool:
+    steps = [Step(step) for step in steps_of(job)]
+    return has_its_tools_installed_by_mise(steps, step_index)
 
 
 def has_the_right_form(job: Mapping, step_index: int) -> bool:
     step = steps_of(job)[step_index]
     if sets_up_mise_before(job, step_index):
-        return _command_of(step) == HOST_TASK_FORM and follows_mise_directly(
+        return _command_of(
+            step
+        ) == HOST_TASK_FORM and follows_mise_once_its_tools_are_installed(
             job, step_index
         )
     return _command_of(step) == SHELL_FORM and step.get("shell") == "bash"

@@ -30,6 +30,7 @@ EXPECTED_CLOSURE = {
     "gate_reasons",
     "gh",
     "guard",
+    "job_token",
     "publishing",
     "refusals",
     "run_plan",

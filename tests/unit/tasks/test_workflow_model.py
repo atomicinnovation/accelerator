@@ -2,8 +2,8 @@ import pytest
 import yaml
 
 from tests.unit.tasks.workflow_model import (
-    MISE_ACTION,
-    RUST_CACHE_ACTION,
+    MISE_ACTION_USES_PREFIX,
+    RUST_CACHE_ACTION_USES_PREFIX,
     index_of_step_using,
     index_of_step_with_id,
     push_branches_of,
@@ -14,9 +14,9 @@ from tests.unit.tasks.workflow_model import (
 JOB = {
     "steps": [
         {"uses": "actions/checkout@abc"},
-        {"uses": f"{MISE_ACTION}abc"},
+        {"uses": f"{MISE_ACTION_USES_PREFIX}abc"},
         {"id": "cache-pins", "run": "true"},
-        {"uses": f"{RUST_CACHE_ACTION}abc"},
+        {"uses": f"{RUST_CACHE_ACTION_USES_PREFIX}abc"},
     ]
 }
 
@@ -38,11 +38,14 @@ def test_a_github_env_write_sets_its_variable():
 
 
 def test_a_step_using_an_action_is_found_by_its_position():
-    assert index_of_step_using(JOB, RUST_CACHE_ACTION) == 3
+    assert index_of_step_using(JOB, RUST_CACHE_ACTION_USES_PREFIX) == 3
 
 
 def test_a_job_without_the_action_has_no_such_step():
-    assert index_of_step_using({"steps": []}, RUST_CACHE_ACTION) is None
+    assert (
+        index_of_step_using({"steps": []}, RUST_CACHE_ACTION_USES_PREFIX)
+        is None
+    )
 
 
 def test_a_step_is_found_by_its_id():

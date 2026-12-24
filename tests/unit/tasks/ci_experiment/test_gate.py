@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -14,11 +14,7 @@ import pytest
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.budget import BudgetLimit
 from tasks.ci_experiment.gate import main
-from tasks.ci_experiment.gate_job import (
-    GATE_DIRECTORY,
-    GATE_MISE_VERSION,
-    GATE_TOOLS,
-)
+from tasks.ci_experiment.gate_job import GATE_MISE_VERSION, GATE_TOOLS
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.workflow import CHECKOUT_ACTION, MISE_ACTION, Step
@@ -35,6 +31,11 @@ from tests.unit.tasks.ci_experiment.canonical_gate import (
 )
 from tests.unit.tasks.ci_experiment.mise_action import (
     run_of_the_verified_mise_action,
+)
+from tests.unit.tasks.ci_experiment.runner_expressions import (
+    Runner,
+    as_the_runner_hands_it,
+    in_runner,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -230,12 +231,6 @@ def test_the_gate_rejects_a_run_on_anything_but_an_attempt_branch(
     }
 
 
-def _in_runner(text: str, runner_temp: Path, workspace: Path) -> str:
-    return text.replace("${{ runner.temp }}", str(runner_temp)).replace(
-        "${{ github.workspace }}", str(workspace)
-    )
-
-
 def _checkout(workspace: Path, *, violating: bool) -> Path:
     workspace.mkdir(parents=True)
     shutil.copytree(
@@ -295,7 +290,7 @@ def _run_gate_steps(
             "bash",
             "-e",
             "-c",
-            _in_runner(
+            in_runner(
                 steps["Copy the gate out of the workspace"].run_text,
                 runner_temp,
                 workspace,
@@ -308,7 +303,7 @@ def _run_gate_steps(
     run_gate = steps["Run the experiment gate"]
     return subprocess.run(
         ["bash", "-e", "-c", run_gate.run_text],
-        cwd=_in_runner(
+        cwd=in_runner(
             run_gate.definition["working-directory"], runner_temp, workspace
         ),
         env=environ,
@@ -372,20 +367,6 @@ NETWORK_FAILURE_SIGNS = (
 )
 
 
-@dataclasses.dataclass(frozen=True)
-class Runner:
-    workspace: Path
-    temp: Path
-    home: Path
-
-    def resolved(self, text: str) -> str:
-        return _in_runner(text, self.temp, self.workspace)
-
-    @property
-    def gate_directory(self) -> Path:
-        return self.workspace / self.resolved(GATE_DIRECTORY)
-
-
 class StepFailedError(AssertionError):
     def __init__(self, command: list[str], output: str) -> None:
         super().__init__(f"{command} failed:\n{output}")
@@ -394,17 +375,6 @@ class StepFailedError(AssertionError):
     @property
     def failed_on_the_network(self) -> bool:
         return any(sign in self.output for sign in NETWORK_FAILURE_SIGNS)
-
-
-def _on_the_runner(step: Step, runner: Runner) -> Step:
-    def resolved(value: object) -> object:
-        if isinstance(value, str):
-            return runner.resolved(value)
-        if isinstance(value, dict):
-            return {key: resolved(item) for key, item in value.items()}
-        return value
-
-    return Step(resolved(dict(step.definition)))
 
 
 def _declared_mise_env(step: Step) -> dict[str, str]:
@@ -488,7 +458,7 @@ def _run_the_mise_action(
         runner.workspace,
         declared,
         Path(environ["MISE_DATA_DIR"]),
-        job_token=_the_jobs_token(),
+        job_token=runner.job_token,
     )
     for path, body in action.writes.items():
         path.write_text(body)
@@ -501,34 +471,65 @@ def _run_the_mise_action(
         _run(["mise", "install"], action.runs_mise_in, environ | declared)
 
 
+def _directory_of(step: Step, runner: Runner) -> Path:
+    return Path(step.definition.get("working-directory", runner.workspace))
+
+
+def _steps_before_the_gate(
+    mise: str,
+    runner: Runner,
+    mise_mode: Mapping[str, str],
+    steps: Mapping[str, Step] | None = None,
+) -> Iterator[tuple[Step, dict[str, str]]]:
+    environ = (
+        _isolated_mise(runner.home)
+        | {"GITHUB_WORKSPACE": str(runner.workspace)}
+        | mise_mode
+    )
+    github_env = runner.temp / "github-env"
+    for unresolved in (steps or canonical_gate_steps()).values():
+        step = as_the_runner_hands_it(unresolved, runner)
+        runs_with = environ | _declared_mise_env(step)
+        if step.name == GATE_STEP:
+            yield step, runs_with
+            return
+        if step.action == CHECKOUT_ACTION:
+            continue
+        if step.action == MISE_ACTION:
+            _run_the_mise_action(step, mise, runner, environ)
+            yield step, dict(environ)
+        elif step.action is None:
+            github_env.write_text("")
+            _run(
+                ["bash", "-e", "-c", step.run_text],
+                _directory_of(step, runner),
+                runs_with | {"GITHUB_ENV": str(github_env)},
+            )
+            yield step, runs_with
+            environ |= _written_to(github_env)
+        else:
+            raise AssertionError(f"the harness does not model {step.uses}")
+    raise AssertionError(f"the gate job has no {GATE_STEP!r} step")
+
+
+def _written_to(github_env: Path) -> dict[str, str]:
+    return dict(
+        line.split("=", 1)
+        for line in github_env.read_text().splitlines()
+        if "=" in line
+    )
+
+
 def _run_the_steps_before_the_gate(
     mise: str,
     runner: Runner,
     mise_mode: Mapping[str, str],
     steps: Mapping[str, Step] | None = None,
 ) -> tuple[Path, dict[str, str]]:
-    environ = (
-        _isolated_mise(runner.home)
-        | {"GITHUB_WORKSPACE": str(runner.workspace)}
-        | mise_mode
+    *_, (gate, runs_with) = _steps_before_the_gate(
+        mise, runner, mise_mode, steps
     )
-    for unresolved in (steps or canonical_gate_steps()).values():
-        step = _on_the_runner(unresolved, runner)
-        runs_with = environ | _declared_mise_env(step)
-        directory = Path(
-            step.definition.get("working-directory", runner.workspace)
-        )
-        if step.name == GATE_STEP:
-            return directory, runs_with
-        if step.action == CHECKOUT_ACTION:
-            continue
-        if step.action == MISE_ACTION:
-            _run_the_mise_action(step, mise, runner, environ)
-        elif step.action is None:
-            _run(["bash", "-e", "-c", step.run_text], directory, runs_with)
-        else:
-            raise AssertionError(f"the harness does not model {step.uses}")
-    raise AssertionError(f"the gate job has no {GATE_STEP!r} step")
+    return _directory_of(gate, runner), runs_with
 
 
 def _tools_mise_resolves(
@@ -564,7 +565,12 @@ def runner(tmp_path) -> Runner:
     shutil.copy(REPO_ROOT / "mise.toml", workspace / "mise.toml")
     temp = work / "_temp"
     temp.mkdir()
-    return Runner(workspace=workspace, temp=temp, home=tmp_path / "home")
+    return Runner(
+        workspace=workspace,
+        temp=temp,
+        home=tmp_path / "home",
+        job_token=_the_jobs_token(),
+    )
 
 
 def _gate_tools_pinned() -> dict[str, set[str]]:
@@ -626,6 +632,24 @@ def test_the_gate_steps_leave_the_checkout_as_it_was(runner, gate_mise):
     _run_the_steps_before_the_gate(gate_mise, runner, MISE_AS_ON_THE_RUNNER)
 
     assert _files_under(runner.workspace) == checked_out
+
+
+def test_the_gate_runs_without_mises_copy_of_the_job_token(runner, gate_mise):
+    runner = dataclasses.replace(runner, job_token="the-job-token")
+    _already_installed(GATE_TOOLS, gate_mise, runner.home)
+
+    ran_with = {
+        step.name: environ
+        for step, environ in _steps_before_the_gate(
+            gate_mise, runner, MISE_AS_ON_THE_RUNNER
+        )
+    }
+
+    assert ran_with["Install mise"]["MISE_GITHUB_TOKEN"] == "the-job-token"
+    assert ran_with["Install the gate's tools"]["MISE_GITHUB_TOKEN"] == (
+        "the-job-token"
+    )
+    assert ran_with[GATE_STEP]["MISE_GITHUB_TOKEN"] == ""
 
 
 def test_mise_finds_no_config_between_the_gate_directory_and_the_root(
