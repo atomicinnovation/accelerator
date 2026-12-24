@@ -70,6 +70,7 @@ use crate::sync::pending_push::MarkerError;
 use work::identity_run::IdentityRunGuard;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 
 /// The file store every creation strategy writes through.
@@ -903,7 +904,10 @@ pub fn create_local_item(
         }
         .spend();
     }
-    let rewrite = verdict.into_notice(&target, &key);
+    let rewrite = verdict.into_notice(PushedItem {
+        path: &target,
+        external_id: &key,
+    });
     Ok(with_rewrite(
         pushed(Some(target), PushOutcome::WriteOnce, Some(&key), None),
         rewrite,

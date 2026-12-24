@@ -2,16 +2,15 @@
 //! stored with a different meaning, as persisted.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use serde_json::Map;
 use serde_json::Value;
-use tracker::ExternalId;
 use work::sync::ChangedLine;
 use work::sync::LineSpan;
 use work::sync::MarkChange;
 use work::sync::MarkStanding;
 use work::sync::MarkTransition;
+use work::sync::PushedItem;
 use work::sync::RewriteDigest;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
@@ -81,18 +80,13 @@ impl RewriteMark {
         self.acceptance == Acceptance::Accepted
     }
 
-    /// The notice of the rewrite this mark records, standing on the item at
-    /// `path` known remotely as `external_id`.
+    /// The notice of the rewrite this mark records, standing on `item`.
     #[must_use]
-    pub fn notice(
-        &self,
-        path: &Path,
-        external_id: &ExternalId,
-    ) -> RewriteNotice {
+    pub fn notice(&self, item: PushedItem<'_>) -> RewriteNotice {
         RewriteNotice {
             kind: RewriteKind::StillOnPush,
-            path: path.to_path_buf(),
-            external_id: external_id.clone(),
+            path: item.path.to_path_buf(),
+            external_id: item.external_id.clone(),
             lines: self.rewritten_lines(),
         }
     }

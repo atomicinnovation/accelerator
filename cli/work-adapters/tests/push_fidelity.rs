@@ -14,6 +14,7 @@ use work::section_diff::SectionDiff;
 use work::sync::ChangedLine;
 use work::sync::LineSpan;
 use work::sync::PushFidelity;
+use work::sync::PushedItem;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
 use work::sync::RewrittenLines;
@@ -352,13 +353,14 @@ fn jira_cosmetic_lines_are_not_reported() -> Result<(), TestError> {
 fn a_rewritten_push_is_noticed_and_any_other_is_not() {
     let path = std::path::Path::new("meta/work/0001-a.md");
     let key = tracker::ExternalId::new("TES-1".to_owned());
+    let item = PushedItem {
+        path,
+        external_id: &key,
+    };
     let change = changed("Notes", "See crates.io.", "See [crates.io](<x>).");
 
-    let notice = RewriteNotice::on_push(
-        Some(rewritten(vec![change.clone()])),
-        path,
-        &key,
-    );
+    let notice =
+        RewriteNotice::on_push(Some(rewritten(vec![change.clone()])), item);
     assert_eq!(
         notice,
         Some(RewriteNotice {
@@ -371,10 +373,10 @@ fn a_rewritten_push_is_noticed_and_any_other_is_not() {
         })
     );
     assert_eq!(
-        RewriteNotice::on_push(Some(PushFidelity::Preserved), path, &key),
+        RewriteNotice::on_push(Some(PushFidelity::Preserved), item),
         None
     );
-    assert_eq!(RewriteNotice::on_push(None, path, &key), None);
+    assert_eq!(RewriteNotice::on_push(None, item), None);
 }
 
 #[test]

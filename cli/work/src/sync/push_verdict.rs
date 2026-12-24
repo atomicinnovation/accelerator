@@ -76,16 +76,19 @@ impl PushVerdict {
         self.fidelity
     }
 
-    /// The notice this push reports for the item at `path` known remotely
-    /// as `external_id`: one only when the tracker rewrote it.
+    /// The notice this push reports for `item`: one only when the tracker
+    /// rewrote it.
     #[must_use]
-    pub fn into_notice(
-        self,
-        path: &Path,
-        external_id: &ExternalId,
-    ) -> Option<RewriteNotice> {
-        RewriteNotice::on_push(self.fidelity, path, external_id)
+    pub fn into_notice(self, item: PushedItem<'_>) -> Option<RewriteNotice> {
+        RewriteNotice::on_push(self.fidelity, item)
     }
+}
+
+/// The item a body was pushed for: its file, and the issue that holds it.
+#[derive(Debug, Clone, Copy)]
+pub struct PushedItem<'a> {
+    pub path: &'a Path,
+    pub external_id: &'a ExternalId,
 }
 
 /// A push the tracker stored with a different meaning, for a person to
@@ -116,35 +119,32 @@ impl RewriteNotice {
     #[must_use]
     pub fn on_push(
         fidelity: Option<PushFidelity>,
-        path: &Path,
-        external_id: &ExternalId,
+        item: PushedItem<'_>,
     ) -> Option<Self> {
-        Self::of(RewriteKind::OnPush, fidelity?, path, external_id)
+        Self::of(RewriteKind::OnPush, fidelity?, item)
     }
 
     /// The notice of a rewrite nothing proves is the tracker's.
     #[must_use]
     pub fn suspected(
         fidelity: PushFidelity,
-        path: &Path,
-        external_id: &ExternalId,
+        item: PushedItem<'_>,
     ) -> Option<Self> {
-        Self::of(RewriteKind::Suspected, fidelity, path, external_id)
+        Self::of(RewriteKind::Suspected, fidelity, item)
     }
 
     fn of(
         kind: RewriteKind,
         fidelity: PushFidelity,
-        path: &Path,
-        external_id: &ExternalId,
+        item: PushedItem<'_>,
     ) -> Option<Self> {
         let PushFidelity::Rewritten { changes } = fidelity else {
             return None;
         };
         Some(Self {
             kind,
-            path: path.to_path_buf(),
-            external_id: external_id.clone(),
+            path: item.path.to_path_buf(),
+            external_id: item.external_id.clone(),
             lines: RewrittenLines::bounded(&changes),
         })
     }

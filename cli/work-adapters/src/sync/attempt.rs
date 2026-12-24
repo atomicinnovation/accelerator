@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use tracker::ExternalId;
 use tracker::TrackerError;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 
 use crate::sync::apply::ApplyError;
@@ -80,7 +81,10 @@ impl<T> Attempted<T> {
     #[must_use]
     pub fn rewrite_at(&self, path: &Path) -> Option<RewriteNotice> {
         self.judged.clone().and_then(|judged| {
-            judged.verdict.into_notice(path, &judged.external_id)
+            judged.verdict.into_notice(PushedItem {
+                path,
+                external_id: &judged.external_id,
+            })
         })
     }
 }

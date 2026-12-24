@@ -93,6 +93,7 @@ pub use crate::sync::push_precondition::RefusalReason;
 pub use crate::sync::push_precondition::RequestFingerprint;
 pub use crate::sync::push_verdict::PushOrigin;
 pub use crate::sync::push_verdict::PushVerdict;
+pub use crate::sync::push_verdict::PushedItem;
 pub use crate::sync::push_verdict::RewriteKind;
 pub use crate::sync::push_verdict::RewriteNotice;
 pub use crate::sync::rewrite_mark::MarkChange;

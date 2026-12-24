@@ -9,6 +9,7 @@ use tracker::PlainDialect;
 use work::sync::ChangedLine;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::sync::RewriteKind;
 use work::sync::RewrittenLines;
 use work_adapters::sync::body_comparison::BodyComparison;
@@ -50,10 +51,10 @@ fn notice_kind(
     read_back: Option<&str>,
 ) -> Option<RewriteKind> {
     verdict(origin, read_back)
-        .into_notice(
-            Path::new("meta/work/0001.md"),
-            &ExternalId::new("PP-1".to_owned()),
-        )
+        .into_notice(PushedItem {
+            path: Path::new("meta/work/0001.md"),
+            external_id: &ExternalId::new("PP-1".to_owned()),
+        })
         .map(|notice| notice.kind)
 }
 

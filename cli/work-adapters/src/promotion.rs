@@ -66,6 +66,7 @@ use crate::sync::synced_fields;
 use work::identity_run::IdentityRunGuard;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 
 /// What became of one draft a run set out to promote.
@@ -205,7 +206,10 @@ impl PromotionRow {
                 .and_then(|key| {
                     let promoted = promoted_path(&key, ports.retirement)
                         .unwrap_or_else(|| path.clone());
-                    attempt.verdict.into_notice(&promoted, &key)
+                    attempt.verdict.into_notice(PushedItem {
+                        path: &promoted,
+                        external_id: &key,
+                    })
                 });
         Self {
             details,

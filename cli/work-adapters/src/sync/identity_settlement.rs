@@ -23,6 +23,7 @@ use work::sync::IdentityAction;
 use work::sync::KeyChange;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 use work::tracker_key::TrackerKey;
 
@@ -371,7 +372,12 @@ fn reconcile_promotions(
             Ok(finished) => {
                 let id = ExternalId::from(key);
                 rewrite = promoted_path(&id, settlement.retirement)
-                    .and_then(|path| finished.verdict.into_notice(&path, &id))
+                    .and_then(|path| {
+                        finished.verdict.into_notice(PushedItem {
+                            path: &path,
+                            external_id: &id,
+                        })
+                    })
                     .map(Box::new);
                 IdentityOutcome::Applied
             }

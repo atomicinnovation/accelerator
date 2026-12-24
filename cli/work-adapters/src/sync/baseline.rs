@@ -6,7 +6,6 @@ use std::path::PathBuf;
 
 use serde_json::Map;
 use serde_json::Value;
-use tracker::ExternalId;
 use tracker::RemoteTimestamp;
 use work::sync::BaselineFingerprints;
 use work::sync::DualRecipeFingerprints;
@@ -21,6 +20,7 @@ use crate::sync::rewrite_mark::MarkState;
 use crate::sync::rewrite_mark::RewriteMark;
 use work::sync::MarkChange;
 use work::sync::PushFidelity;
+use work::sync::PushedItem;
 use work::sync::RewriteNotice;
 
 /// The digest recipe a baseline entry was recorded under. An entry with no
@@ -265,13 +265,11 @@ impl Entry {
         )
     }
 
-    /// The rewrite an earlier push left standing on the item at `path`
-    /// known remotely as `external_id`, if this entry still marks one.
+    /// The rewrite an earlier push left standing on `item`, if this entry still marks one.
     #[must_use]
     pub fn standing_rewrite(
         &self,
-        path: &Path,
-        external_id: &ExternalId,
+        item: PushedItem<'_>,
     ) -> Option<RewriteNotice> {
         let Self::Split(entry) = self else {
             return None;
@@ -280,24 +278,23 @@ impl Entry {
             .mark()
             .mark()
             .filter(|mark| !mark.is_accepted())
-            .map(|mark| mark.notice(path, external_id))
+            .map(|mark| mark.notice(item))
     }
 
-    /// The notice a push leaves on the item at `path` known remotely as
-    /// `external_id`, once this entry records it: none while the entry
+    /// The notice a push leaves on `item`, once this entry records it: none
+    /// while the entry
     /// holds an accepted rewrite, else the push's own notice, else the
     /// rewrite the entry still stands on.
     #[must_use]
     pub fn rewrite_after_push(
         &self,
         on_push: Option<RewriteNotice>,
-        path: &Path,
-        external_id: &ExternalId,
+        item: PushedItem<'_>,
     ) -> Option<RewriteNotice> {
         if self.holds_an_accepted_rewrite() {
             return None;
         }
-        on_push.or_else(|| self.standing_rewrite(path, external_id))
+        on_push.or_else(|| self.standing_rewrite(item))
     }
 
     fn holds_an_accepted_rewrite(&self) -> bool {
@@ -724,6 +721,7 @@ mod tests {
     use work::sync::ChangedLines;
     use work::sync::MarkChange;
     use work::sync::PushFidelity;
+    use work::sync::PushedItem;
     use work::sync::RewriteDigest;
     use work::sync::RewriteKind;
     use work::sync::RewrittenLines;
@@ -1182,8 +1180,11 @@ mod tests {
 
     #[test]
     fn only_a_marked_entry_holds_a_standing_rewrite() {
-        let path = Path::new("meta/work/0001.md");
         let key = tracker::ExternalId::new("PP-1".to_owned());
+        let item = PushedItem {
+            path: Path::new("meta/work/0001.md"),
+            external_id: &key,
+        };
         let Entry::Split(split) = split_entry() else {
             unreachable!("the fixture entry is split");
         };
@@ -1193,7 +1194,7 @@ mod tests {
         };
 
         let standing = marked(MarkState::Marked(Box::new(crates_io_mark(2))))
-            .standing_rewrite(path, &key);
+            .standing_rewrite(item);
 
         assert_eq!(
             standing.map(|notice| (notice.kind, notice.lines)),
@@ -1202,44 +1203,50 @@ mod tests {
                 crates_io_mark(2).rewritten_lines()
             ))
         );
-        assert_eq!(split_entry().standing_rewrite(path, &key), None);
-        assert_eq!(legacy.standing_rewrite(path, &key), None);
+        assert_eq!(split_entry().standing_rewrite(item), None);
+        assert_eq!(legacy.standing_rewrite(item), None);
     }
 
     #[test]
     fn an_accepted_rewrite_silences_its_push_and_a_marked_one_stands() {
-        let path = Path::new("meta/work/0001.md");
         let key = tracker::ExternalId::new("PP-1".to_owned());
+        let item = PushedItem {
+            path: Path::new("meta/work/0001.md"),
+            external_id: &key,
+        };
         let marked_entry =
             marked(MarkState::Marked(Box::new(crates_io_mark(0))));
         let accepted_entry = marked(
             MarkState::Marked(Box::new(crates_io_mark(0)))
                 .after(MarkChange::Accept),
         );
-        let pushed = marked_entry.standing_rewrite(path, &key);
+        let pushed = marked_entry.standing_rewrite(item);
 
         assert_eq!(
-            accepted_entry.rewrite_after_push(pushed.clone(), path, &key),
+            accepted_entry.rewrite_after_push(pushed.clone(), item),
             None
         );
         assert_eq!(
-            marked_entry.rewrite_after_push(None, path, &key),
-            marked_entry.standing_rewrite(path, &key)
+            marked_entry.rewrite_after_push(None, item),
+            marked_entry.standing_rewrite(item)
         );
         assert_eq!(
-            split_entry().rewrite_after_push(pushed.clone(), path, &key),
+            split_entry().rewrite_after_push(pushed.clone(), item),
             pushed
         );
     }
 
     #[test]
     fn an_accepted_rewrite_no_longer_stands() {
-        let path = Path::new("meta/work/0001.md");
         let key = tracker::ExternalId::new("PP-1".to_owned());
+        let item = PushedItem {
+            path: Path::new("meta/work/0001.md"),
+            external_id: &key,
+        };
         let accepted = MarkState::Marked(Box::new(crates_io_mark(0)))
             .after(MarkChange::Accept);
 
-        assert_eq!(marked(accepted).standing_rewrite(path, &key), None);
+        assert_eq!(marked(accepted).standing_rewrite(item), None);
     }
 
     #[test]

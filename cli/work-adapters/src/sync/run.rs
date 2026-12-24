@@ -31,6 +31,7 @@ use work::sync::PendingPushOrder;
 use work::sync::PlanOrders;
 use work::sync::PlannedAction;
 use work::sync::PushFidelity;
+use work::sync::PushedItem;
 use work::sync::Resolution;
 use work::sync::RunClock;
 use work::sync::SyncDirection;
@@ -403,7 +404,7 @@ fn judging_unjudged_entries(
 fn suspected_rewrite(
     entry: &Entry,
     item: &LocalItem,
-    external_id: &ExternalId,
+    pushed: PushedItem<'_>,
     knowledge: &RunKnowledge<'_>,
 ) -> Option<RewriteNotice> {
     let was_never_read_back = entry.awaits_judgement()
@@ -418,8 +419,7 @@ fn suspected_rewrite(
             knowledge.local_content(item).ok()?,
             knowledge.projection(&item.id)?,
         ),
-        &item.path,
-        external_id,
+        pushed,
     )
 }
 
@@ -441,14 +441,13 @@ fn settling_rewrite_notices(
         let Some(entry) = recorded.get(&item.id) else {
             continue;
         };
-        row.rewrite = entry.rewrite_after_push(
-            row.rewrite.take(),
-            &item.path,
+        let pushed = PushedItem {
+            path: &item.path,
             external_id,
-        );
+        };
+        row.rewrite = entry.rewrite_after_push(row.rewrite.take(), pushed);
         if row.rewrite.is_none() && row.planned.state() == SyncState::Conflict {
-            row.rewrite =
-                suspected_rewrite(entry, item, external_id, knowledge);
+            row.rewrite = suspected_rewrite(entry, item, pushed, knowledge);
         }
     }
 }

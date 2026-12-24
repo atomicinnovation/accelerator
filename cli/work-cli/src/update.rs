@@ -21,6 +21,7 @@ use document::Yaml;
 use tracker::TrackerError;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::PushedItem;
 use work::tags::mutate_tags;
 use work::tags::parse_current_tags;
 use work::tags::TagAction;
@@ -291,6 +292,10 @@ fn push_update(
     let baseline_store =
         BaselineStore::new(baseline_path, &file_reader, &baseline_writer);
     let external_id = tracker::ExternalId::new(external_id);
+    let pushed = PushedItem {
+        path,
+        external_id: &external_id,
+    };
 
     tracker
         .update(&external_id, Some(&title), &body)
@@ -319,12 +324,8 @@ fn push_update(
             verdict.mark_change(),
         )
         .map_err(|error| {
-            let rewrite = rewrite_warnings(
-                verdict.clone(),
-                None,
-                (path, &external_id),
-                &integration,
-            );
+            let rewrite =
+                rewrite_warnings(verdict.clone(), None, pushed, &integration);
             TryRunError::Generic(
                 std::iter::once(error.to_string())
                     .chain(rewrite)
@@ -342,7 +343,7 @@ fn push_update(
     Ok(rewrite_warnings(
         verdict,
         recorded.get(&id),
-        (path, &external_id),
+        pushed,
         &integration,
     ))
 }
@@ -365,22 +366,21 @@ fn pushed_entry(
     )
 }
 
-/// The block stderr carries for the item at `path` known remotely as
-/// `external_id`: of this push when its read-back was rewritten, else of
+/// The block stderr carries for `item`: of this push when its read-back was rewritten, else of
 /// the rewrite its recorded entry still marks.
 fn rewrite_warnings(
     verdict: PushVerdict,
     recorded: Option<&baseline::Entry>,
-    (path, external_id): (&Path, &tracker::ExternalId),
+    item: PushedItem<'_>,
     integration: &str,
 ) -> Vec<String> {
-    let on_push = verdict.into_notice(path, external_id);
+    let on_push = verdict.into_notice(item);
     match recorded {
-        Some(entry) => entry.rewrite_after_push(on_push, path, external_id),
+        Some(entry) => entry.rewrite_after_push(on_push, item),
         None => on_push,
     }
     .map(|notice| {
-        rewrite_lines(&notice, &path.display().to_string(), integration)
+        rewrite_lines(&notice, &item.path.display().to_string(), integration)
     })
     .unwrap_or_default()
 }
