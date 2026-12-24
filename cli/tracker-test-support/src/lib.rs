@@ -157,6 +157,7 @@ pub struct RecordingTracker {
     shown_under: Vec<(ExternalId, ExternalId)>,
     not_found: Vec<ExternalId>,
     locate_failures: Vec<(ExternalId, TrackerError)>,
+    shows_before_failure: Option<(usize, TrackerError)>,
     update_failures: Vec<(ExternalId, TrackerError)>,
     create_failure: Option<(TrackerError, bool)>,
     /// How many creates fail before the rest succeed; `None` fails every one.
@@ -199,6 +200,7 @@ impl RecordingTracker {
             shown_under: Vec::new(),
             not_found: Vec::new(),
             locate_failures: Vec::new(),
+            shows_before_failure: None,
             update_failures: Vec::new(),
             create_failure: None,
             create_failures_left: RefCell::new(None),
@@ -374,6 +376,17 @@ impl RecordingTracker {
     #[must_use]
     pub fn failing_show(mut self, id: ExternalId, error: TrackerError) -> Self {
         self.show_failures.push((id, error));
+        self
+    }
+
+    /// The first `succeeding` calls to `show` answer; each later one fails.
+    #[must_use]
+    pub fn failing_shows_after(
+        mut self,
+        succeeding: usize,
+        error: TrackerError,
+    ) -> Self {
+        self.shows_before_failure = Some((succeeding, error));
         self
     }
 
@@ -729,6 +742,18 @@ impl RemoteTracker for RecordingTracker {
 
     fn show(&self, id: &ExternalId) -> Result<RemoteIssue, TrackerError> {
         self.calls.borrow_mut().push(Call::Show { id: id.clone() });
+
+        if let Some((succeeding, error)) = &self.shows_before_failure {
+            let shown = self
+                .calls
+                .borrow()
+                .iter()
+                .filter(|call| matches!(call, Call::Show { .. }))
+                .count();
+            if shown > *succeeding {
+                return Err(error.clone());
+            }
+        }
 
         if let Some((_, error)) =
             self.show_failures.iter().find(|(known, _)| known == id)

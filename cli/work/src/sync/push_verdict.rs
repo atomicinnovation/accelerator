@@ -44,6 +44,16 @@ impl PushVerdict {
         Self::on(origin, None)
     }
 
+    /// This verdict, unless `later` was reached by reading the remote again.
+    #[must_use]
+    pub fn superseded_by(self, later: Self) -> Self {
+        if later.fidelity.is_some() {
+            later
+        } else {
+            self
+        }
+    }
+
     /// How recording this push treats the entry's rewrite mark.
     #[must_use]
     pub const fn mark_change(&self) -> MarkChange<'_> {
@@ -54,6 +64,11 @@ impl PushVerdict {
             (PushOrigin::Pushed, None) => MarkChange::Unread,
             (PushOrigin::Created, fidelity) => MarkChange::Created(fidelity),
         }
+    }
+
+    #[must_use]
+    pub const fn is_rewritten(&self) -> bool {
+        matches!(self.fidelity, Some(PushFidelity::Rewritten { .. }))
     }
 
     #[must_use]
@@ -109,5 +124,38 @@ impl RewriteNotice {
             external_id: external_id.clone(),
             lines: RewrittenLines::bounded(changes.into_vec()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PushOrigin;
+    use super::PushVerdict;
+    use crate::sync::push_fidelity::ChangedLine;
+    use crate::sync::push_fidelity::PushFidelity;
+
+    fn rewritten() -> PushVerdict {
+        PushVerdict::on(
+            PushOrigin::Pushed,
+            Some(PushFidelity::Rewritten {
+                changes: ChangedLine {
+                    section: "Notes".to_owned(),
+                    sent: "a".to_owned(),
+                    stored: "b".to_owned(),
+                }
+                .into(),
+            }),
+        )
+    }
+
+    #[test]
+    fn only_a_later_reading_supersedes_a_verdict() {
+        let preserved =
+            PushVerdict::on(PushOrigin::Pushed, Some(PushFidelity::Preserved));
+        let unread = PushVerdict::unread(PushOrigin::Pushed);
+
+        assert_eq!(rewritten().superseded_by(unread.clone()), rewritten());
+        assert_eq!(rewritten().superseded_by(preserved.clone()), preserved);
+        assert_eq!(unread.superseded_by(rewritten()), rewritten());
     }
 }

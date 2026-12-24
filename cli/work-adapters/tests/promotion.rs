@@ -2011,7 +2011,7 @@ fn a_promotion_kept_or_adopted_is_unjudged() {
         &store,
         &PromotionMode::Adopt(tracker_key()),
     );
-    assert_eq!(adopt.fidelity, None);
+    assert!(!adopt.verdict.is_rewritten());
     assert_eq!(adopting.key_mark(), earlier, "adopted by name");
 
     let failing = dotted_repo().with_a_marked_key();
@@ -2121,4 +2121,44 @@ fn store_failing_retirement(repo: &Repo) -> Store {
     let mut store = Store::new(repo.root());
     store.fail_at = vec![4, 5];
     store
+}
+
+#[test]
+fn a_promotion_resumed_after_the_remote_was_edited_is_not_judged() {
+    let repo = dotted_repo();
+    let tracker = linking_tracker();
+    let _ = reported_over(&repo, &tracker, &store_failing_retirement(&repo));
+    tracker.edit_remotely(RemoteIssue {
+        key: key(),
+        updated: RemoteTimestamp::Reported("2026-07-01T00:00:00Z".to_owned()),
+        body: "Add search\nEdited by a person.\n".to_owned(),
+    });
+
+    let resumed = reported(&repo, &tracker);
+
+    assert_eq!(resumed.rewrite, None);
+    assert_eq!(repo.key_mark(), MarkState::Unjudged);
+}
+
+#[test]
+fn a_promotion_whose_last_read_fails_keeps_its_retitles_verdict() {
+    let uninterrupted = linking_tracker();
+    let _ = reported(&dotted_repo(), &uninterrupted);
+    let shows = uninterrupted
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, Call::Show { .. }))
+        .count();
+    let repo = dotted_repo();
+    let tracker = linking_tracker().failing_shows_after(
+        shows - 1,
+        TrackerError::Retryable {
+            detail: "down".to_owned(),
+        },
+    );
+
+    let row = reported(&repo, &tracker);
+
+    assert_eq!(rewritten_lines(&row), dotted_rewrite());
+    assert_eq!(dotted_line_marked(&repo), dotted_rewrite());
 }

@@ -3157,7 +3157,7 @@ fn promotion_escapes(
             "{case}"
         ),
     }
-    let noticed = match attempt.fidelity {
+    let noticed = match attempt.verdict.into_fidelity() {
         Some(work::sync::PushFidelity::Rewritten { changes }) => {
             vec![Noticed {
                 path: None,

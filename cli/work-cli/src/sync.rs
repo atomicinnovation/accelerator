@@ -971,26 +971,34 @@ fn create_notices(report: &RunReport) -> Vec<String> {
         .collect()
 }
 
-/// Each push this run made that the tracker stored with a different
-/// meaning: an item under its id, a promotion under the key it took, each
-/// naming its file relative to `repo_root`.
+/// Each push the tracker stored with a different meaning, once: an item
+/// under its id, a promotion this run made or finished under the key it
+/// took, each naming its file relative to `repo_root`.
 fn rewrite_warnings(
     report: &RunReport,
     integration: &str,
     repo_root: &Path,
 ) -> Vec<String> {
-    let items = report.reported.iter().filter_map(|item| {
-        item.rewrite
-            .as_ref()
-            .map(|notice| (item.planned.id().to_owned(), notice))
+    let resumed = report.identity.iter().filter_map(|row| {
+        row.rewrite
+            .as_deref()
+            .map(|notice| (row.settled_id.clone(), notice))
     });
     let promotions = report.promotions.iter().filter_map(|row| {
         row.rewrite
             .as_ref()
             .map(|notice| (notice.external_id.as_str().to_owned(), notice))
     });
+    let promoted: Vec<_> = resumed.chain(promotions).collect();
+    let items = report.reported.iter().filter_map(|item| {
+        let notice = item.rewrite.as_ref()?;
+        let is_promoted = promoted
+            .iter()
+            .any(|(_, other)| other.external_id == notice.external_id);
+        (!is_promoted).then(|| (item.planned.id().to_owned(), notice))
+    });
     items
-        .chain(promotions)
+        .chain(promoted.iter().cloned())
         .flat_map(|(label, notice)| {
             crate::report_records::rewrite_lines_under(
                 repo_root,
@@ -3388,6 +3396,41 @@ mod tests {
     }
 
     #[test]
+    fn a_promotion_the_sync_finished_is_warned_of_once() {
+        let rewrite = || rewritten_at("/repo/meta/work/ENG-43-a.md", "ENG-43");
+        let report = RunReport {
+            identity: vec![
+                work_adapters::sync::identity_settlement::IdentityRow {
+                    rewrite: Some(Box::new(rewrite())),
+                    ..identity_row(
+                        "draft-k7mq3x",
+                        "ENG-43",
+                        work::sync::IdentityAction::Resumed,
+                        "draft-k7mq3x->ENG-43",
+                        work_adapters::sync::identity_settlement::
+                            IdentityOutcome::Applied,
+                    )
+                },
+            ],
+            ..report_of(vec![ReportedItem {
+                rewrite: Some(RewriteNotice {
+                    kind: work::sync::RewriteKind::StillOnPush,
+                    ..rewrite()
+                }),
+                ..reported("ENG-43", SyncState::Synced, Action::Noop)
+            }])
+        };
+
+        let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+        let warnings: Vec<_> = lines
+            .iter()
+            .filter(|line| line.starts_with("warning: "))
+            .collect();
+        assert_eq!(warnings, ["warning: ENG-43: rewritten on push: Notes"]);
+    }
+
+    #[test]
     fn a_confirmed_records_removal_failure_is_a_warning_naming_it() {
         let report = RunReport {
             unretired_adoptions: vec![
@@ -3589,6 +3632,7 @@ mod tests {
             action,
             detail: detail.to_owned(),
             outcome,
+            rewrite: None,
         }
     }
 
