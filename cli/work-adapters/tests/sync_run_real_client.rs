@@ -2388,7 +2388,8 @@ impl EarlierMark {
 }
 
 const EARLIER_MARK: &str = "{\"lines\":[{\"section\":\"Earlier\",\
-    \"sent\":\"before\",\"stored\":\"after\"}],\"more\":0}";
+    \"sent\":\"before\",\"stored\":\"after\"}],\"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Earlier\"]}";
 
 /// What a push reported, and the rewrite mark it left on the item's entry.
 struct Pushed {
@@ -2422,7 +2423,7 @@ fn marked_lines(mark: &MarkState) -> Vec<(String, String)> {
             mark.rewritten_lines()
                 .lines
                 .into_iter()
-                .map(|line| (line.sent, line.stored))
+                .map(|line| (line.sent.clone(), line.stored.clone()))
                 .collect()
         })
         .unwrap_or_default()
@@ -3162,9 +3163,9 @@ fn promotion_escapes(
             vec![Noticed {
                 path: None,
                 lines: changes
-                    .into_vec()
-                    .into_iter()
-                    .map(|line| (line.sent, line.stored))
+                    .as_slice()
+                    .iter()
+                    .map(|line| (line.sent.clone(), line.stored.clone()))
                     .collect(),
             }]
         }

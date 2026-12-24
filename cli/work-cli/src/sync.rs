@@ -3167,6 +3167,7 @@ mod tests {
             ),
             sections: vec![SectionDiff {
                 name: "(preamble)".to_owned(),
+                local_line: None,
                 local: "local".to_owned(),
                 remote: "remote".to_owned(),
             }],
@@ -3233,11 +3234,16 @@ mod tests {
             kind: work::sync::RewriteKind::OnPush,
             path: PathBuf::from(path),
             external_id: ExternalId::new(key.to_owned()),
-            lines: RewrittenLines::bounded(vec![ChangedLine {
-                section: "Notes".to_owned(),
-                sent: "See crates.io.".to_owned(),
-                stored: "See [crates.io](<http://crates.io>).".to_owned(),
-            }]),
+            lines: RewrittenLines::bounded(
+                &work_adapters::sync::push_fidelity::digested([
+                    ChangedLine::new(
+                        "Notes",
+                        "See crates.io.",
+                        "See [crates.io](<http://crates.io>).",
+                    ),
+                ])
+                .expect("a line"),
+            ),
         }
     }
 

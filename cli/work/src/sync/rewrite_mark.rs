@@ -4,7 +4,7 @@
 use crate::sync::classify::BodyAgreement;
 use crate::sync::push_fidelity::ChangedLines;
 use crate::sync::push_fidelity::PushFidelity;
-use crate::sync::push_fidelity::RewrittenLines;
+use crate::sync::push_fidelity::RewriteDigest;
 
 /// How a baseline write treats the mark the entry already holds.
 #[derive(Debug, Clone, Copy)]
@@ -43,7 +43,7 @@ pub enum MarkStanding {
     Unjudgeable,
     Marked,
     /// A person accepted the rewrite the entry is marked with.
-    Accepted(RewrittenLines),
+    Accepted(RewriteDigest),
     /// A record a later build wrote, which this one cannot read.
     Unreadable,
 }
@@ -116,12 +116,7 @@ impl<'a> MarkChange<'a> {
 
 impl MarkStanding {
     fn accepts(&self, changes: &ChangedLines) -> bool {
-        matches!(
-            self,
-            Self::Accepted(accepted)
-                if *accepted
-                    == RewrittenLines::bounded(changes.as_slice().to_vec())
-        )
+        matches!(self, Self::Accepted(accepted) if accepted == changes.digest())
     }
 }
 
@@ -134,14 +129,18 @@ mod tests {
     use crate::sync::push_fidelity::ChangedLine;
     use crate::sync::push_fidelity::ChangedLines;
     use crate::sync::push_fidelity::PushFidelity;
-    use crate::sync::push_fidelity::RewrittenLines;
+    use crate::sync::push_fidelity::RewriteDigest;
 
-    fn change(section: &str) -> ChangedLine {
-        ChangedLine {
-            section: section.to_owned(),
-            sent: "See crates.io.".to_owned(),
-            stored: "See [crates.io](<http://crates.io>).".to_owned(),
-        }
+    fn change(section: &str) -> ChangedLines {
+        ChangedLines::of(
+            ChangedLine::new(
+                section,
+                "See crates.io.",
+                "See [crates.io](<http://crates.io>).",
+            ),
+            [],
+            |_| RewriteDigest::new(section.to_owned()),
+        )
     }
 
     fn rewritten(changes: &ChangedLines) -> PushFidelity {
@@ -151,7 +150,7 @@ mod tests {
     }
 
     fn accepted(section: &str) -> MarkStanding {
-        MarkStanding::Accepted(RewrittenLines::bounded(vec![change(section)]))
+        MarkStanding::Accepted(RewriteDigest::new(section.to_owned()))
     }
 
     fn standings() -> [MarkStanding; 6] {
@@ -167,7 +166,7 @@ mod tests {
 
     #[test]
     fn a_verdict_replaces_whatever_mark_stood() {
-        let changes = ChangedLines::from(change("Notes"));
+        let changes = change("Notes");
         let rewrite = rewritten(&changes);
         for standing in standings() {
             assert_eq!(
@@ -217,7 +216,7 @@ mod tests {
 
     #[test]
     fn a_create_carries_over_no_earlier_mark() {
-        let changes = ChangedLines::from(change("Notes"));
+        let changes = change("Notes");
         for standing in standings() {
             assert_eq!(
                 MarkChange::Created(None).over(&standing),
@@ -270,8 +269,8 @@ mod tests {
 
     #[test]
     fn a_push_rewritten_alike_keeps_the_acceptance() {
-        let alike = ChangedLines::from(change("Notes"));
-        let otherwise = ChangedLines::from(change("Summary"));
+        let alike = change("Notes");
+        let otherwise = change("Summary");
 
         assert_eq!(
             MarkChange::Judged(&rewritten(&alike)).over(&accepted("Notes")),

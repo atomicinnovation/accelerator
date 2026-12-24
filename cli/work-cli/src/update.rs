@@ -823,7 +823,8 @@ mod tests {
         \"remote_body_hash\":\"rb\",\"remote_fields_hash\":\"rf\",\
         \"remote_hash\":\"r\",\"remote_updated_at\":\"\",\
         \"rewritten_on_push\":{\"lines\":[{\"section\":\"Earlier\",\
-        \"sent\":\"before\",\"stored\":\"after\"}],\"more\":0}}}}\n";
+        \"sent\":\"before\",\"stored\":\"after\"}],\"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Earlier\"]}}}}\n";
 
     struct PushedRepo {
         root: tempfile::TempDir,

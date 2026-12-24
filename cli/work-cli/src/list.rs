@@ -1035,10 +1035,12 @@ mod tests {
             "{{\"timestamp\":0,\"items\":{{\
              \"0001\":{{{unmarked},\"rewritten_on_push\":{{\"lines\":[{{\
              \"section\":\"Notes\",\"sent\":\"a\",\"stored\":\"b\"}}],\
-             \"more\":0}}}},\"0002\":{{{unmarked}}},\
+             \"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Notes\"]}}}},\"0002\":{{{unmarked}}},\
              \"0003\":{{{unmarked},\"rewritten_on_push\":{{\"accepted\":true,\
              \"lines\":[{{\"section\":\"Notes\",\"sent\":\"a\",\"stored\":\"b\"}}],\
-             \"more\":0}}}}}}}}"
+             \"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Notes\"]}}}}}}}}"
         )));
         let items = vec![
             with_external(item("0001"), "ENG-1"),

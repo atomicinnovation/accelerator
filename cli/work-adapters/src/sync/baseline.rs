@@ -717,12 +717,14 @@ mod tests {
     use super::Degradation;
     use super::Entry;
     use super::SyncStamps;
+    use crate::sync::push_fidelity::digested;
     use crate::sync::rewrite_mark::MarkState;
     use crate::sync::rewrite_mark::RewriteMark;
     use work::sync::ChangedLine;
     use work::sync::ChangedLines;
     use work::sync::MarkChange;
     use work::sync::PushFidelity;
+    use work::sync::RewriteDigest;
     use work::sync::RewriteKind;
     use work::sync::RewrittenLines;
 
@@ -1110,7 +1112,8 @@ mod tests {
         );
     }
 
-    const MARK: &str = "\"rewritten_on_push\":{\"lines\":[{\"section\":\
+    const MARK: &str = "\"rewritten_on_push\":{\"digest\":\
+        \"whole\",\"lines\":[{\"section\":\
         \"Notes\",\"sent\":\"See crates.io.\",\"stored\":\
         \"See [crates.io](<http://crates.io>).\"}],\"more\":7,\
         \"sections\":[\"Notes\"]}";
@@ -1136,12 +1139,12 @@ mod tests {
         format!("{{{}}}", members.join(","))
     }
 
+    fn with_mark_text(mark: &str) -> String {
+        format!("{},{mark}}}", UNMARKED.trim_end_matches('}'))
+    }
+
     fn changed(section: &str, sent: &str, stored: &str) -> ChangedLine {
-        ChangedLine {
-            section: section.to_owned(),
-            sent: sent.to_owned(),
-            stored: stored.to_owned(),
-        }
+        ChangedLine::new(section, sent, stored)
     }
 
     fn crates_io_mark(more: usize) -> RewriteMark {
@@ -1153,7 +1156,13 @@ mod tests {
                 "See [crates.io](<http://crates.io>).",
             )],
             more,
+            cut: false,
+            digest: RewriteDigest::new("whole".to_owned()),
         })
+    }
+
+    fn rewrite_of(changes: Vec<ChangedLine>) -> ChangedLines {
+        digested(changes).unwrap_or_else(|| unreachable!("a line is given"))
     }
 
     fn marked(state: MarkState) -> Entry {
@@ -1256,9 +1265,10 @@ mod tests {
     #[test]
     fn mark_text_is_rendered_as_json_strings() {
         let awkward = "quote \" slash \\ tab \t newline \n café —";
-        let mark = RewriteMark::from(RewrittenLines::bounded(vec![changed(
-            awkward, awkward, awkward,
-        )]));
+        let mark =
+            RewriteMark::from(RewrittenLines::bounded(&rewrite_of(vec![
+                changed(awkward, awkward, awkward),
+            ])));
         let entry = marked(MarkState::Marked(Box::new(mark)));
         let rendered = rendered_entry(entry.clone());
 
@@ -1296,18 +1306,25 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_with_a_missing_or_wrong_more_reads_as_zero() {
-        for more in ["", ",\"more\":\"seven\"", ",\"more\":-1"] {
-            let raw = format!(
-                "\"rewritten_on_push\":{{\"lines\":[{{\"section\":\
-                 \"Notes\",\"sent\":\"See crates.io.\",\"stored\":\
-                 \"See [crates.io](<http://crates.io>).\"}}]{more}}}"
-            );
-            let (entry, _) = read_one(&with_key(UNMARKED, &raw));
+    fn a_mark_with_a_field_this_build_would_not_write_is_kept_raw() {
+        for (written, otherwise) in [
+            ("\"more\":7,", ""),
+            ("\"more\":7", "\"more\":\"seven\""),
+            ("\"more\":7", "\"more\":-1"),
+            ("\"more\":7", "\"accepted\":\"by toby\",\"more\":7"),
+            ("\"more\":7", "\"cut\":1,\"more\":7"),
+            ("\"digest\":\"whole\",", ""),
+            ("\"digest\":\"whole\"", "\"digest\":{\"sha512\":\"x\"}"),
+            (",\"sections\":[\"Notes\"]", ""),
+            ("\"section\":", "\"first_line\":3,\"section\":"),
+        ] {
+            let raw = MARK.replace(written, otherwise);
+            assert_ne!(raw, MARK, "{written}");
 
-            assert_eq!(
-                mark_of(&entry).mark().map(RewriteMark::rewritten_lines),
-                Some(crates_io_mark(0).rewritten_lines()),
+            let (entry, _) = read_one(&with_mark_text(&raw));
+
+            assert!(
+                matches!(mark_of(&entry), MarkState::Unreadable(_)),
                 "{raw}"
             );
         }
@@ -1344,22 +1361,17 @@ mod tests {
             unreachable!("a split entry");
         };
         let rewrite = PushFidelity::Rewritten {
-            changes: changed(
-                "Notes",
-                "See crates.io.",
-                "See [crates.io](<http://crates.io>).",
-            )
-            .into(),
+            changes: rewrite_of(vec![changed("Notes", "a", "b")]),
         };
 
         let replaced = rendered_entry(Entry::Split(
             split.clone().marked(MarkChange::Judged(&rewrite)),
         ));
         assert_eq!(replaced.matches("rewritten_on_push").count(), 1);
-        assert_eq!(
-            replaced,
-            with_key(UNMARKED, &MARK.replace("\"more\":7", "\"more\":0"))
-        );
+        assert!(matches!(
+            mark_of(&read_one(&replaced).0),
+            MarkState::Marked(_)
+        ));
 
         let cleared =
             rendered_entry(Entry::Split(split.marked(MarkChange::Agreed)));
@@ -1368,7 +1380,7 @@ mod tests {
 
     #[test]
     fn extra_mark_fields_are_kept() {
-        let raw = "\"rewritten_on_push\":{\"added\":true,\"lines\":[{\
+        let raw = "\"rewritten_on_push\":{\"added\":true,\"digest\":\"d\",\"lines\":[{\
                    \"later\":1,\"section\":\"Notes\",\"sent\":\"a\",\
                    \"stored\":\"b\"}],\"more\":0,\"sections\":[\"Notes\"]}";
         let stored = with_key(UNMARKED, raw);
@@ -1379,10 +1391,11 @@ mod tests {
     #[test]
     fn a_mark_is_bounded() {
         let long = format!("{}—tail", "x".repeat(199));
-        let mut changes = vec![changed("Notes", &long, "stored")];
-        changes.extend((1..12).map(|n| {
+        let mut lines = vec![changed("Notes", &long, "stored")];
+        lines.extend((1..12).map(|n| {
             changed("Notes", &format!("sent {n}"), &format!("stored {n}"))
         }));
+        let changes = rewrite_of(lines);
         let entry = marked(MarkState::Marked(Box::new(crates_io_mark(0))));
         let Entry::Split(split) = entry else {
             unreachable!("a split entry");
@@ -1390,11 +1403,10 @@ mod tests {
 
         let after =
             split.marked(MarkChange::Judged(&PushFidelity::Rewritten {
-                changes: ChangedLines::of(changes.clone())
-                    .unwrap_or_else(|| unreachable!("twelve changed lines")),
+                changes: changes.clone(),
             }));
 
-        let bounded = RewrittenLines::bounded(changes);
+        let bounded = RewrittenLines::bounded(&changes);
         assert_eq!(bounded.lines.len(), 5);
         assert_eq!(bounded.more, 7);
         assert_eq!(bounded.lines[0].sent, format!("{}…", "x".repeat(199)));

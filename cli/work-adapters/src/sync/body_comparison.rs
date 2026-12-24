@@ -1,6 +1,7 @@
 //! The body rules sync and promotion apply, over the tracker's dialect.
 
 use corpus::body::equivalent;
+use corpus::body::Body;
 use corpus::body::BodyParser;
 use remote_projection::split_projected;
 use serde_json::Value;
@@ -144,13 +145,9 @@ impl<'a> BodyComparison<'a> {
         )
     }
 
-    /// Whether `left` and `right`, each as the tracker would store it once
-    /// pushed, mean the same.
-    pub(crate) fn reads_alike(&self, left: &str, right: &str) -> bool {
-        equivalent(
-            &self.parser.parse(&self.dialect.as_pushed(left)),
-            &self.parser.parse(&self.dialect.as_pushed(right)),
-        )
+    /// `body` read as the tracker would store it once pushed.
+    pub(crate) fn as_stored(&self, body: &str) -> Body {
+        self.parser.parse(&self.dialect.as_pushed(body))
     }
 
     pub(crate) fn rejects(&self, body: &str) -> bool {

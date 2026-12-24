@@ -748,12 +748,15 @@ fn a_push_read_back_meaning_something_else_is_rewritten(
     assert_eq!(
         pushed_body_text(&fake)?,
         Some(PushFidelity::Rewritten {
-            changes: ChangedLine {
-                section: "(preamble)".to_owned(),
-                sent: "Body text".to_owned(),
-                stored: "[Body text](<http://body.text>)".to_owned(),
-            }
-            .into(),
+            changes: work_adapters::sync::push_fidelity::digested([
+                ChangedLine::new(
+                    "(preamble)",
+                    "Body text",
+                    "[Body text](<http://body.text>)",
+                )
+                .at(work::sync::LineSpan { first: 6, count: 1 }),
+            ])
+            .expect("a line"),
         })
     );
     let (baseline, _) =

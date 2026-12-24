@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use corpus::body::equivalent;
 use similar::DiffOp;
 use similar::TextDiff;
 use work::section_diff::frontmatter_and_body;
@@ -10,11 +11,14 @@ use work::section_diff::SectionDiff;
 use work::sync::BodyEquivalence;
 use work::sync::ChangedLine;
 use work::sync::ChangedLines;
+use work::sync::LineSpan;
 use work::sync::PushFidelity;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
+use work::sync::RewriteDigest;
 
 use crate::sync::body_comparison::BodyComparison;
+use crate::sync::digest;
 
 impl BodyComparison<'_> {
     /// The verdict on `read_back` after `sent` reached the tracker from
@@ -41,6 +45,8 @@ impl BodyComparison<'_> {
         remote_projection: &str,
     ) -> PushFidelity {
         let (_, local_body) = frontmatter_and_body(local_content);
+        let body_line =
+            local_content.lines().count() - local_body.lines().count();
         if self.rejects(&local_body) {
             return PushFidelity::Unjudgeable;
         }
@@ -52,17 +58,86 @@ impl BodyComparison<'_> {
         {
             return PushFidelity::Preserved;
         }
-        let changes = ChangedLines::of(
-            self.differing_sections_as_written(&local_body, &stored_body)
-                .iter()
-                .flat_map(|section| changed_lines(section, self))
-                .collect(),
-        )
-        .unwrap_or_else(|| {
-            ChangedLines::across_whole_body(&local_body, &stored_body)
-        });
+        let in_file = |line: ChangedLine| ChangedLine {
+            span: line.span.map(|span| LineSpan {
+                first: body_line + span.first,
+                ..span
+            }),
+            ..line
+        };
+        let whole_body = whole_body(&local_body, &stored_body);
+        let changes = self
+            .digested_changes(
+                &self.differing_sections_as_written(&local_body, &stored_body),
+                in_file,
+            )
+            .or_else(|| {
+                self.digested_changes(
+                    std::slice::from_ref(&whole_body),
+                    in_file,
+                )
+            })
+            .unwrap_or_else(|| {
+                ChangedLines::of(
+                    ChangedLine::new(
+                        whole_body.name,
+                        whole_body.local,
+                        whole_body.remote,
+                    ),
+                    [],
+                    digest_of,
+                )
+            });
         PushFidelity::Rewritten { changes }
     }
+}
+
+impl BodyComparison<'_> {
+    fn digested_changes(
+        &self,
+        sections: &[SectionDiff],
+        in_file: impl Fn(ChangedLine) -> ChangedLine,
+    ) -> Option<ChangedLines> {
+        digested(
+            sections
+                .iter()
+                .flat_map(|section| changed_lines(section, self))
+                .map(in_file),
+        )
+    }
+}
+
+/// The body as one section, for a rewrite that no one section holds, such as
+/// sections stored in another order.
+fn whole_body(sent: &str, stored: &str) -> SectionDiff {
+    SectionDiff {
+        name: "(whole body)".to_owned(),
+        local_line: Some(0),
+        local: sent.to_owned(),
+        remote: stored.to_owned(),
+    }
+}
+
+/// `lines` under the digest of all they hold, unless there are none.
+pub fn digested(
+    lines: impl IntoIterator<Item = ChangedLine>,
+) -> Option<ChangedLines> {
+    let mut lines = lines.into_iter();
+    let first = lines.next()?;
+    Some(ChangedLines::of(first, lines, digest_of))
+}
+
+fn digest_of(lines: &[ChangedLine]) -> RewriteDigest {
+    let mut content = String::new();
+    for text in lines
+        .iter()
+        .flat_map(|line| [&line.section, &line.sent, &line.stored])
+    {
+        content.push_str(&text.len().to_string());
+        content.push(':');
+        content.push_str(text);
+    }
+    RewriteDigest::new(digest::sha256_hex(content.as_bytes()))
 }
 
 /// The lines of `section` the tracker changed the meaning of, each hunk
@@ -91,10 +166,11 @@ pub fn meaningful_hunks(
     comparison: &BodyComparison<'_>,
 ) -> Vec<ChangedLine> {
     let lines = SectionLines::of(section);
+    let sent = comparison.as_stored(&section.local);
     lines
         .hunks()
         .filter(|hunk| {
-            !comparison.reads_alike(&section.local, &lines.spliced(hunk))
+            !equivalent(&sent, &comparison.as_stored(&lines.spliced(hunk)))
         })
         .map(|hunk| hunk.changed_line(section))
         .collect()
@@ -193,10 +269,17 @@ struct Hunk {
 
 impl Hunk {
     fn changed_line(&self, section: &SectionDiff) -> ChangedLine {
-        ChangedLine {
-            section: section.name.clone(),
-            sent: without_line_ending(&self.sent),
-            stored: without_line_ending(&self.stored),
+        let line = ChangedLine::new(
+            section.name.clone(),
+            without_line_ending(&self.sent),
+            without_line_ending(&self.stored),
+        );
+        match section.local_line {
+            Some(before) => line.at(LineSpan {
+                first: before + self.sent_lines.start + 1,
+                count: self.sent_lines.len(),
+            }),
+            None => line,
         }
     }
 }

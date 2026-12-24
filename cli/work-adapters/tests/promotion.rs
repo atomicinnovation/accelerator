@@ -96,7 +96,8 @@ const MARKED_KEY_BASELINE: &str = "{\"timestamp\":0,\"items\":{\"REC-1\":{\
     \"remote_fields_hash\":\"rf\",\"remote_hash\":\"r\",\
     \"remote_updated_at\":\"\",\"rewritten_on_push\":{\"lines\":[{\
     \"section\":\"Earlier\",\"sent\":\"before\",\"stored\":\"after\"}],\
-    \"more\":0}}}}\n";
+    \"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Notes\"]}}}}\n";
 
 const DRAFT_CONTENT: &str = "---\nid: \"draft-k7mq3x\"\ntitle: \"Add search\"\n\
                              kind: \"story\"\n---\n\n# draft-k7mq3x: Add search\n\n\

@@ -689,7 +689,9 @@ impl Repo {
                 "sent": "See crates.io.",
                 "stored": "See [crates.io](<http://crates.io>).",
             }],
+            "sections": ["Notes"],
             "more": 0,
+            "digest": "an earlier rewrite",
         });
         *self.integration_state.baseline.borrow_mut() =
             Some(format!("{document}\n"));

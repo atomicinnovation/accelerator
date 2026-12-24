@@ -269,6 +269,7 @@ mod tests {
     use super::RunSettlement;
     use crate::sync::baseline::Entry;
     use crate::sync::baseline::SyncStamps;
+    use crate::sync::push_fidelity::digested;
     use crate::sync::rewrite_mark::MarkState;
     use work::sync::ChangedLine;
     use work::sync::MarkChange;
@@ -443,7 +444,8 @@ mod tests {
         \"remote_body_hash\":\"rb\",\"remote_fields_hash\":\"rf\",\
         \"remote_hash\":\"r\",\"remote_updated_at\":\"t\",\
         \"rewritten_on_push\":{\"lines\":[{\"section\":\"Notes\",\
-        \"sent\":\"a\",\"stored\":\"b\"}],\"more\":0}}}}\n";
+        \"sent\":\"a\",\"stored\":\"b\"}],\"more\":0,\
+        \"digest\":\"earlier\",\"sections\":[\"Notes\"]}}}}\n";
 
     fn marked_store(file: &MemoryFile) -> BaselineStore<'_> {
         file.files
@@ -489,12 +491,8 @@ mod tests {
 
     fn rewrite() -> PushFidelity {
         PushFidelity::Rewritten {
-            changes: ChangedLine {
-                section: "Notes".to_owned(),
-                sent: "c".to_owned(),
-                stored: "d".to_owned(),
-            }
-            .into(),
+            changes: digested([ChangedLine::new("Notes", "c", "d")])
+                .unwrap_or_else(|| unreachable!("a line is given")),
         }
     }
 

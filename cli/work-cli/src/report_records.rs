@@ -5,6 +5,7 @@ use std::fmt::Display;
 use std::fmt::Formatter;
 
 use linear_client::storage_limit::StorageLimit;
+use work::sync::LineSpan;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
 use work::sync::RewrittenLines;
@@ -107,17 +108,21 @@ pub fn rewrite_lines(
     )];
     lines.extend(rewritten.lines.iter().map(|line| {
         note(format!(
-            "{}: sent `{}`, stored `{}`",
+            "{}{}: sent `{}`, stored `{}`",
             shown(&line.section),
+            line.span.map(located).unwrap_or_default(),
             shown_lines(&line.sent),
             shown_lines(&line.stored)
         ))
     }));
-    if rewritten.more > 0 {
+    let unshown = match (rewritten.more, rewritten.cut) {
+        (0, false) => None,
+        (0, true) => Some("long lines are cut".to_owned()),
+        (more, _) => Some(format!("… and {more} more changed lines")),
+    };
+    if let Some(unshown) = unshown {
         lines.push(note(format!(
-            "… and {} more changed lines; `accelerator {} show {}` shows the \
-             stored description",
-            rewritten.more,
+            "{unshown}; `accelerator {} show {}` shows the stored description",
             shown(tracker),
             shown(notice.external_id.as_str())
         )));
@@ -219,6 +224,16 @@ impl StorageLimits {
     }
 }
 
+fn located(span: LineSpan) -> String {
+    match span.count {
+        0 => format!(", before line {}", span.first),
+        1 => format!(", line {}", span.first),
+        count => {
+            format!(", lines {}-{}", span.first, span.first + count - 1)
+        }
+    }
+}
+
 /// How a notice shows a line break in sent or stored text. Not `\n`,
 /// which a reader could not tell from a backslash escape the text holds.
 const LINE_BOUNDARY: char = '⏎';
@@ -261,9 +276,12 @@ mod tests {
 
     use tracker::ExternalId;
     use work::sync::ChangedLine;
+    use work::sync::LineSpan;
     use work::sync::RewriteKind;
     use work::sync::RewriteNotice;
     use work::sync::RewrittenLines;
+
+    use work_adapters::sync::push_fidelity::digested;
 
     use super::rewrite_lines;
     use super::TsvRecord;
@@ -273,7 +291,10 @@ mod tests {
             kind: RewriteKind::OnPush,
             path: Path::new("meta/work/0001-search.md").to_path_buf(),
             external_id: ExternalId::new("ENG-7".to_owned()),
-            lines: RewrittenLines::bounded(changes),
+            lines: RewrittenLines::bounded(
+                &digested(changes)
+                    .unwrap_or_else(|| unreachable!("a line is given")),
+            ),
         }
     }
 
@@ -285,11 +306,7 @@ mod tests {
     }
 
     fn changed(section: &str, sent: &str, stored: &str) -> ChangedLine {
-        ChangedLine {
-            section: section.to_owned(),
-            sent: sent.to_owned(),
-            stored: stored.to_owned(),
-        }
+        ChangedLine::new(section, sent, stored)
     }
 
     fn numbered(count: usize) -> Vec<ChangedLine> {
@@ -546,6 +563,38 @@ mod tests {
         assert!(lines
             .iter()
             .all(|line| !line.starts_with("warning: forged")));
+    }
+
+    #[test]
+    fn a_changed_line_says_where_in_the_file_it_was() {
+        for (count, place) in
+            [(0, "before line 12"), (1, "line 12"), (3, "lines 12-14")]
+        {
+            let placed =
+                changed("Notes", "a", "b").at(LineSpan { first: 12, count });
+
+            let lines = rewrite_lines(&notice(vec![placed]), "0001", "linear");
+
+            assert_eq!(
+                lines[1],
+                format!("note: 0001: Notes, {place}: sent `a`, stored `b`")
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_line_names_where_the_whole_text_is() {
+        let lines = rewrite_lines(
+            &notice(vec![changed("Notes", &"a".repeat(300), "b")]),
+            "0001",
+            "linear",
+        );
+
+        assert_eq!(
+            lines[2],
+            "note: 0001: long lines are cut; `accelerator linear show ENG-7` \
+             shows the stored description"
+        );
     }
 
     #[test]

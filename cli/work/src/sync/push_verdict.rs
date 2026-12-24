@@ -145,7 +145,7 @@ impl RewriteNotice {
             kind,
             path: path.to_path_buf(),
             external_id: external_id.clone(),
-            lines: RewrittenLines::bounded(changes.into_vec()),
+            lines: RewrittenLines::bounded(&changes),
         })
     }
 }
@@ -155,18 +155,19 @@ mod tests {
     use super::PushOrigin;
     use super::PushVerdict;
     use crate::sync::push_fidelity::ChangedLine;
+    use crate::sync::push_fidelity::ChangedLines;
     use crate::sync::push_fidelity::PushFidelity;
+    use crate::sync::push_fidelity::RewriteDigest;
 
     fn rewritten() -> PushVerdict {
         PushVerdict::on(
             PushOrigin::Pushed,
             Some(PushFidelity::Rewritten {
-                changes: ChangedLine {
-                    section: "Notes".to_owned(),
-                    sent: "a".to_owned(),
-                    stored: "b".to_owned(),
-                }
-                .into(),
+                changes: ChangedLines::of(
+                    ChangedLine::new("Notes", "a", "b"),
+                    [],
+                    |_| RewriteDigest::new("a to b".to_owned()),
+                ),
             }),
         )
     }

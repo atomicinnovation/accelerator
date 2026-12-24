@@ -23,6 +23,9 @@ pub struct ComparableItem<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionDiff {
     pub name: String,
+    /// How many lines of the local body come before `local`; `None` where
+    /// the local side lacks the section or is not shown as its file wrote it.
+    pub local_line: Option<usize>,
     pub local: String,
     pub remote: String,
 }
@@ -70,6 +73,7 @@ pub fn differing_sections(
     if local_frontmatter != remote_frontmatter {
         out.push(SectionDiff {
             name: "frontmatter".to_owned(),
+            local_line: None,
             local: local_frontmatter,
             remote: remote_frontmatter,
         });
@@ -137,16 +141,22 @@ fn differing_body_sections(
         }
         out.push(SectionDiff {
             name: section.name(),
+            local_line: section.first_line,
             local: text(section),
             remote: counterpart.map_or_else(String::new, &text),
         });
     }
     out.extend(unmatched_remote.map(|section| SectionDiff {
         name: section.name(),
+        local_line: None,
         local: String::new(),
         remote: text(section),
     }));
     out
+}
+
+fn newlines(text: &str) -> usize {
+    text.matches('\n').count()
 }
 
 /// A section identified by its heading's meaning and its occurrence among
@@ -156,6 +166,9 @@ struct KeyedSection<'a> {
     occurrence: usize,
     meaning: CanonicalBody,
     displayed: Section<'a>,
+    /// How many lines of the shown body come before the section's first
+    /// non-blank one.
+    first_line: Option<usize>,
 }
 
 impl<'a> KeyedSection<'a> {
@@ -164,6 +177,8 @@ impl<'a> KeyedSection<'a> {
     fn all(item: &ComparableItem<'a>) -> Vec<Self> {
         let compared = item.compared.sections();
         let shown = item.shown.sections();
+        let is_shown = shown.len() == compared.len();
+        let mut lines_before = 0;
         let mut keyed: Vec<Self> = Vec::with_capacity(compared.len());
         for (index, section) in compared.iter().enumerate() {
             let heading = section.canonical_heading();
@@ -171,16 +186,23 @@ impl<'a> KeyedSection<'a> {
                 .iter()
                 .filter(|earlier| earlier.heading == heading)
                 .count();
-            let displayed = if shown.len() == compared.len() {
+            let displayed = if is_shown {
                 shown.get(index).copied().unwrap_or(*section)
             } else {
                 *section
             };
+            let source = displayed.source;
+            let blank =
+                source.len() - source.trim_start_matches(['\n', '\r']).len();
+            let first_line =
+                is_shown.then(|| lines_before + newlines(&source[..blank]));
+            lines_before += newlines(source);
             keyed.push(Self {
                 heading,
                 occurrence,
                 meaning: section.canonical(),
                 displayed,
+                first_line,
             });
         }
         keyed

@@ -7,11 +7,12 @@ use std::path::Path;
 use serde_json::Map;
 use serde_json::Value;
 use tracker::ExternalId;
-use work::sync::sections_of;
 use work::sync::ChangedLine;
+use work::sync::LineSpan;
 use work::sync::MarkChange;
 use work::sync::MarkStanding;
 use work::sync::MarkTransition;
+use work::sync::RewriteDigest;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
 use work::sync::RewrittenLines;
@@ -22,6 +23,8 @@ pub struct RewriteMark {
     sections: Vec<String>,
     lines: Vec<MarkedLine>,
     more: usize,
+    cut: bool,
+    digest: RewriteDigest,
     acceptance: Acceptance,
     extra: BTreeMap<String, Value>,
 }
@@ -60,7 +63,8 @@ pub enum MarkState {
 
 impl RewriteMark {
     pub(crate) const KEY: &'static str = "rewritten_on_push";
-    const FIELDS: [&'static str; 4] = ["accepted", "lines", "more", "sections"];
+    const FIELDS: [&'static str; 6] =
+        ["accepted", "cut", "digest", "lines", "more", "sections"];
 
     #[must_use]
     pub fn is_accepted(&self) -> bool {
@@ -88,11 +92,19 @@ impl RewriteMark {
     pub fn rewritten_lines(&self) -> RewrittenLines {
         RewrittenLines {
             sections: self.sections.clone(),
-            lines: Self::changed_lines(&self.lines),
+            lines: self
+                .lines
+                .iter()
+                .map(|marked| marked.line.clone())
+                .collect(),
             more: self.more,
+            cut: self.cut,
+            digest: self.digest.clone(),
         }
     }
 
+    /// `None` when any field is missing or not as this build writes it, so
+    /// a later build's change to one is carried rather than half read.
     fn parse(value: &Value) -> Option<Self> {
         let object = value.as_object()?;
         let lines = object
@@ -101,37 +113,27 @@ impl RewriteMark {
             .iter()
             .map(MarkedLine::parse)
             .collect::<Option<Vec<_>>>()?;
-        let more = object
-            .get("more")
-            .and_then(Value::as_u64)
-            .and_then(|more| usize::try_from(more).ok())
-            .unwrap_or(0);
-        let sections = object.get("sections").map_or_else(
-            || Some(sections_of(&Self::changed_lines(&lines))),
-            |sections| {
-                sections
-                    .as_array()?
-                    .iter()
-                    .map(|section| section.as_str().map(str::to_owned))
-                    .collect()
-            },
-        )?;
-        let acceptance = if object.get("accepted") == Some(&Value::Bool(true)) {
-            Acceptance::Accepted
-        } else {
-            Acceptance::Unaccepted
-        };
+        let sections = object
+            .get("sections")?
+            .as_array()?
+            .iter()
+            .map(|section| section.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()?;
         Some(Self {
             sections,
             lines,
-            more,
-            acceptance,
+            more: count_field(object, "more")?,
+            cut: flag_field(object, "cut")?,
+            digest: RewriteDigest::new(
+                object.get("digest")?.as_str()?.to_owned(),
+            ),
+            acceptance: if flag_field(object, "accepted")? {
+                Acceptance::Accepted
+            } else {
+                Acceptance::Unaccepted
+            },
             extra: extra_fields(object, &Self::FIELDS),
         })
-    }
-
-    fn changed_lines(lines: &[MarkedLine]) -> Vec<ChangedLine> {
-        lines.iter().map(|marked| marked.line.clone()).collect()
     }
 
     fn render(&self) -> String {
@@ -140,6 +142,10 @@ impl RewriteMark {
             self.lines.iter().map(MarkedLine::render).collect();
         fields.insert("lines".to_owned(), format!("[{}]", lines.join(",")));
         fields.insert("more".to_owned(), self.more.to_string());
+        fields.insert("digest".to_owned(), render_string(self.digest.as_str()));
+        if self.cut {
+            fields.insert("cut".to_owned(), "true".to_owned());
+        }
         let sections: Vec<String> =
             self.sections.iter().map(|s| render_string(s)).collect();
         fields
@@ -164,6 +170,8 @@ impl From<RewrittenLines> for RewriteMark {
                 })
                 .collect(),
             more: rewritten.more,
+            cut: rewritten.cut,
+            digest: rewritten.digest,
             acceptance: Acceptance::Unaccepted,
             extra: BTreeMap::new(),
         }
@@ -171,16 +179,25 @@ impl From<RewrittenLines> for RewriteMark {
 }
 
 impl MarkedLine {
-    const FIELDS: [&'static str; 3] = ["section", "sent", "stored"];
+    const TEXTS: [&'static str; 3] = ["section", "sent", "stored"];
+    const FIELDS: [&'static str; 5] =
+        ["first_line", "line_count", "section", "sent", "stored"];
 
     fn parse(value: &Value) -> Option<Self> {
         let object = value.as_object()?;
         let text = |key: &str| object.get(key)?.as_str().map(str::to_owned);
+        let line =
+            ChangedLine::new(text("section")?, text("sent")?, text("stored")?);
+        let is_placed = object.contains_key("first_line")
+            || object.contains_key("line_count");
         Some(Self {
-            line: ChangedLine {
-                section: text("section")?,
-                sent: text("sent")?,
-                stored: text("stored")?,
+            line: if is_placed {
+                line.at(LineSpan {
+                    first: count_field(object, "first_line")?,
+                    count: count_field(object, "line_count")?,
+                })
+            } else {
+                line
             },
             extra: extra_fields(object, &Self::FIELDS),
         })
@@ -188,12 +205,16 @@ impl MarkedLine {
 
     fn render(&self) -> String {
         let mut fields = rendered_extra(&self.extra);
-        for (key, text) in Self::FIELDS.into_iter().zip([
+        for (key, text) in Self::TEXTS.into_iter().zip([
             &self.line.section,
             &self.line.sent,
             &self.line.stored,
         ]) {
             fields.insert(key.to_owned(), render_string(text));
+        }
+        if let Some(span) = self.line.span {
+            fields.insert("first_line".to_owned(), span.first.to_string());
+            fields.insert("line_count".to_owned(), span.count.to_string());
         }
         render_object(&fields)
     }
@@ -245,7 +266,7 @@ impl MarkState {
             Self::Preserved => MarkStanding::Preserved,
             Self::Unjudgeable => MarkStanding::Unjudgeable,
             Self::Marked(mark) if mark.is_accepted() => {
-                MarkStanding::Accepted(mark.rewritten_lines())
+                MarkStanding::Accepted(mark.digest.clone())
             }
             Self::Marked(_) => MarkStanding::Marked,
             Self::Unreadable(_) => MarkStanding::Unreadable,
@@ -259,11 +280,9 @@ impl MarkState {
             (MarkTransition::Forget, _) => Self::Unjudged,
             (MarkTransition::Preserve, _) => Self::Preserved,
             (MarkTransition::Unjudgeable, _) => Self::Unjudgeable,
-            (MarkTransition::Mark(changes), _) => {
-                Self::Marked(Box::new(RewriteMark::from(
-                    RewrittenLines::bounded(changes.as_slice().to_vec()),
-                )))
-            }
+            (MarkTransition::Mark(changes), _) => Self::Marked(Box::new(
+                RewriteMark::from(RewrittenLines::bounded(changes)),
+            )),
             (MarkTransition::Accept, Self::Marked(mark)) => {
                 Self::Marked(Box::new(RewriteMark {
                     acceptance: Acceptance::Accepted,
@@ -273,6 +292,15 @@ impl MarkState {
             (MarkTransition::Keep | MarkTransition::Accept, _) => self.clone(),
         }
     }
+}
+
+fn count_field(object: &Map<String, Value>, key: &str) -> Option<usize> {
+    usize::try_from(object.get(key)?.as_u64()?).ok()
+}
+
+/// An absent flag is unset.
+fn flag_field(object: &Map<String, Value>, key: &str) -> Option<bool> {
+    object.get(key).map_or(Some(false), Value::as_bool)
 }
 
 fn extra_fields(
@@ -313,26 +341,34 @@ mod tests {
     use super::MarkChange;
     use super::MarkState;
     use super::RewriteMark;
+    use crate::sync::push_fidelity::digested;
     use work::sync::ChangedLine;
+    use work::sync::LineSpan;
     use work::sync::PushFidelity;
     use work::sync::RewrittenLines;
 
     fn change(section: &str) -> ChangedLine {
-        ChangedLine {
-            section: section.to_owned(),
-            sent: "See crates.io.".to_owned(),
-            stored: "See [crates.io](<http://crates.io>).".to_owned(),
-        }
+        ChangedLine::new(
+            section,
+            "See crates.io.",
+            "See [crates.io](<http://crates.io>).",
+        )
+    }
+
+    fn changes(
+        lines: impl IntoIterator<Item = ChangedLine>,
+    ) -> work::sync::ChangedLines {
+        digested(lines).unwrap_or_else(|| unreachable!("a line is given"))
     }
 
     fn rewritten(section: &str) -> PushFidelity {
         PushFidelity::Rewritten {
-            changes: change(section).into(),
+            changes: changes([change(section)]),
         }
     }
 
     fn mark(section: &str) -> RewriteMark {
-        RewriteMark::from(RewrittenLines::bounded(vec![change(section)]))
+        RewriteMark::from(RewrittenLines::bounded(&changes([change(section)])))
     }
 
     fn persisted(state: &MarkState) -> serde_json::Result<MarkState> {
@@ -353,10 +389,10 @@ mod tests {
     #[test]
     fn a_persisted_mark_names_every_section_including_unshown_lines(
     ) -> serde_json::Result<()> {
-        let mut changes = vec![change("Notes"); 5];
-        changes.push(change("Summary"));
+        let mut lines = vec![change("Notes"); 5];
+        lines.push(change("Summary"));
         let state = MarkState::Marked(Box::new(RewriteMark::from(
-            RewrittenLines::bounded(changes),
+            RewrittenLines::bounded(&changes(lines)),
         )));
 
         let reread = persisted(&state)?;
@@ -369,20 +405,37 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_persisted_without_sections_names_those_of_its_lines() {
-        let line = serde_json::json!({
-            "section": "Notes",
-            "sent": "a",
-            "stored": "b",
+    fn a_mark_persists_where_its_lines_were() -> serde_json::Result<()> {
+        let placed = change("Notes").at(LineSpan {
+            first: 12,
+            count: 2,
         });
-        let object = serde_json::Map::from_iter([(
-            RewriteMark::KEY.to_owned(),
-            serde_json::json!({ "lines": [line], "more": 3 }),
-        )]);
+        let state = MarkState::Marked(Box::new(RewriteMark::from(
+            RewrittenLines::bounded(&changes([placed])),
+        )));
 
-        let state = MarkState::parse(&object);
+        assert_eq!(persisted(&state)?, state);
+        Ok(())
+    }
 
-        assert_eq!(sections(&state), Some(vec!["Notes".to_owned()]));
+    #[test]
+    fn a_push_rewritten_otherwise_beyond_what_is_shown_loses_its_acceptance() {
+        let with_a_sixth = |stored: &str| PushFidelity::Rewritten {
+            changes: changes(
+                std::iter::repeat_n(change("Notes"), 5)
+                    .chain([ChangedLine::new("Notes", "sixth", stored)]),
+            ),
+        };
+        let accepted = MarkState::Unjudged
+            .after(MarkChange::Judged(&with_a_sixth("one")))
+            .after(MarkChange::Accept);
+
+        assert!(is_accepted(
+            &accepted.after(MarkChange::Judged(&with_a_sixth("one")))
+        ));
+        assert!(!is_accepted(
+            &accepted.after(MarkChange::Judged(&with_a_sixth("other")))
+        ));
     }
 
     fn accepted(section: &str) -> MarkState {

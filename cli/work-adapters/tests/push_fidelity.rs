@@ -12,13 +12,14 @@ use jira_client::JiraBodyDialect;
 use tracker::PlainDialect;
 use work::section_diff::SectionDiff;
 use work::sync::ChangedLine;
-use work::sync::ChangedLines;
+use work::sync::LineSpan;
 use work::sync::PushFidelity;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
 use work::sync::RewrittenLines;
 use work_adapters::sync::body_comparison::BodyComparison;
 use work_adapters::sync::push_fidelity::changed_lines;
+use work_adapters::sync::push_fidelity::digested;
 use work_adapters::sync::push_fidelity::meaningful_hunks;
 
 const CONTENT_FRONTMATTER: &str = "---\ntitle: \"t\"\nstatus: ready\n---\n\n";
@@ -56,22 +57,31 @@ fn jira_description(markdown: &str) -> Result<String, TestError> {
 fn section(name: &str, sent: &str, stored: &str) -> SectionDiff {
     SectionDiff {
         name: name.to_owned(),
+        local_line: None,
         local: sent.to_owned(),
         remote: stored.to_owned(),
     }
 }
 
 fn changed(section: &str, sent: &str, stored: &str) -> ChangedLine {
-    ChangedLine {
-        section: section.to_owned(),
-        sent: sent.to_owned(),
-        stored: stored.to_owned(),
-    }
+    ChangedLine::new(section, sent, stored)
+}
+
+fn placed(
+    section: &str,
+    first: usize,
+    sent: &str,
+    stored: &str,
+) -> ChangedLine {
+    changed(section, sent, stored).at(LineSpan {
+        first,
+        count: sent.lines().count(),
+    })
 }
 
 fn rewritten(changes: Vec<ChangedLine>) -> PushFidelity {
     PushFidelity::Rewritten {
-        changes: ChangedLines::of(changes)
+        changes: digested(changes)
             .unwrap_or_else(|| unreachable!("a rewrite has changed lines")),
     }
 }
@@ -119,8 +129,9 @@ fn a_linked_dotted_token_is_a_rewrite() {
             "See crates.io.\n",
             "See [crates.io](<http://crates.io>).\n"
         ),
-        rewritten(vec![changed(
+        rewritten(vec![placed(
             "(preamble)",
+            6,
             "See crates.io.",
             "See [crates.io](<http://crates.io>)."
         )])
@@ -281,8 +292,9 @@ fn a_rewritten_level_two_heading_is_one_change() {
 
     assert_eq!(
         fidelity(&plain(), sent, stored),
-        rewritten(vec![changed(
+        rewritten(vec![placed(
             "Changes to config.rs",
+            8,
             "## Changes to config.rs",
             "## Changes to [config.rs](<http://config.rs>)"
         )])
@@ -337,28 +349,6 @@ fn jira_cosmetic_lines_are_not_reported() -> Result<(), TestError> {
 }
 
 #[test]
-fn rewritten_lines_are_bounded() {
-    let side = |length: usize| "a".repeat(length);
-    let across_the_limit = format!("{}—tail", side(199));
-    let bounded = RewrittenLines::bounded(vec![
-        changed("A", &side(200), &side(201)),
-        changed("A", &across_the_limit, "short"),
-    ]);
-    assert_eq!(bounded.lines[0].sent, side(200));
-    assert_eq!(bounded.lines[0].stored, format!("{}…", side(200)));
-    assert_eq!(bounded.lines[1].sent, format!("{}…", side(199)));
-    assert_eq!(bounded.more, 0);
-
-    let twelve = (0..12)
-        .map(|index| changed(&format!("S{}", index % 2), "sent", "stored"))
-        .collect();
-    let bounded = RewrittenLines::bounded(twelve);
-    assert_eq!(bounded.lines.len(), 5);
-    assert_eq!(bounded.more, 7);
-    assert_eq!(bounded.sections, vec!["S0".to_owned(), "S1".to_owned()]);
-}
-
-#[test]
 fn a_rewritten_push_is_noticed_and_any_other_is_not() {
     let path = std::path::Path::new("meta/work/0001-a.md");
     let key = tracker::ExternalId::new("TES-1".to_owned());
@@ -375,7 +365,9 @@ fn a_rewritten_push_is_noticed_and_any_other_is_not() {
             kind: RewriteKind::OnPush,
             path: path.to_path_buf(),
             external_id: key.clone(),
-            lines: RewrittenLines::bounded(vec![change]),
+            lines: RewrittenLines::bounded(
+                &digested([change]).expect("a line")
+            ),
         })
     );
     assert_eq!(
@@ -386,25 +378,41 @@ fn a_rewritten_push_is_noticed_and_any_other_is_not() {
 }
 
 #[test]
-fn a_rewrite_no_one_section_holds_is_reported_over_the_whole_body() {
+fn a_rewrite_no_one_section_holds_is_reported_line_by_line() {
     assert_eq!(
         fidelity(
             &plain(),
             "## A\n\na\n\n## B\n\nb\n",
             "## B\n\nb\n\n## A\n\na\n"
         ),
-        rewritten(vec![changed(
-            "(whole body)",
-            "## A\n\na\n\n## B\n\nb",
-            "## B\n\nb\n\n## A\n\na"
-        )])
+        rewritten(vec![
+            changed("(whole body)", "", "## B\n\nb")
+                .at(LineSpan { first: 5, count: 0 }),
+            placed("(whole body)", 9, "\n## B\n\nb", ""),
+        ])
     );
+}
+
+#[test]
+fn a_long_reordered_body_shows_no_two_sides_alike() {
+    let shared = "word ".repeat(100);
+    let PushFidelity::Rewritten { changes } = fidelity(
+        &plain(),
+        &format!("{shared}\n\n## A\n\na\n\n## B\n\nb\n"),
+        &format!("{shared}\n\n## B\n\nb\n\n## A\n\na\n"),
+    ) else {
+        panic!("sections stored in another order are a rewrite");
+    };
+
+    for line in RewrittenLines::bounded(&changes).lines {
+        assert_ne!(line.sent, line.stored);
+    }
 }
 
 #[test]
 fn merged_paragraphs_are_shown_with_the_lines_they_join() {
     assert_eq!(
         fidelity(&plain(), "a\n\nb\n", "a\nb\n"),
-        rewritten(vec![changed("(preamble)", "a\n\nb", "a\nb")])
+        rewritten(vec![placed("(preamble)", 6, "a\n\nb", "a\nb")])
     );
 }

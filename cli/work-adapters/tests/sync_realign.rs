@@ -413,7 +413,9 @@ fn a_realigned_entry_keeps_its_rewrite_mark_and_unknown_keys(
     document["items"]["0001"]["aardvark"] = serde_json::json!([1]);
     document["items"]["0001"]["rewritten_on_push"] = serde_json::json!({
         "lines": [{"section": "Notes", "sent": "a", "stored": "b"}],
+        "sections": ["Notes"],
         "more": 0,
+        "digest": "earlier",
     });
     fs::write(&baseline, document.to_string())?;
     let Some(Entry::Split(before)) = entry(&baseline)? else {
