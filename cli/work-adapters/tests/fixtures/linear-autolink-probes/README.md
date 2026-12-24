@@ -74,6 +74,16 @@ as do `\@` and `\:`. Linear stores none of these escapes: the read-back holds
 cuts it short: `https://crates\.io` reads back as
 `[https://crates](<https://crates>).io`.
 
+The escaper escapes every dot of a token all the same. No probe sends a token
+whose shorter form also ends in a top-level domain, so nothing records
+whether `foo.io\.com` leaves `foo.io` linked. Each extra backslash is one
+Linear drops.
+
+Also unrecorded: how far Linear links a scheme URL holding an entity
+(`https://example.com/?a=1&amp;next=foo.io`) or inline markup
+(`https://example.com/**b**/foo.io`). The escaper reads a URL through its
+entities, and ends it at markup.
+
 ## Stray lists
 
 A continuation line holding only one to nine digits and `.` or `)` becomes

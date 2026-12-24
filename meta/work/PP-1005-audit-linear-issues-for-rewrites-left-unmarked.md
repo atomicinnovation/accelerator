@@ -12,7 +12,7 @@ kind: "story"
 priority: "medium"
 relates_to: ["work-item:PP-906"]
 tags: []
-last_updated: "2026-11-24T22:29:18+00:00"
+last_updated: "2026-12-24T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,108 +25,78 @@ schema_version: 1
 
 ## Summary
 
-As someone who syncs work items to Linear, I want one command that finds
-every issue whose stored description no longer means what my local file
-says, so that I can repair it with `accelerator work update <path> --push`
-instead of auditing the team by hand.
+As someone who syncs work items with teammates on different releases, I want
+an older release's baseline write to leave what this release recorded in
+place, so that a rewrite I accepted does not have to be accepted again.
 
-PP-906 marks an entry `rewritten_on_push` only when a push by a release
-that includes PP-906 judges its own read-back. Rewrites that release never
-saw stay invisible.
+The audit this item first asked for is no longer needed: PR #264 made the
+ordinary `work sync` do it. What is left is the loss that sync cannot repair.
 
 ## Context
 
-Two gaps came out of the review of PR #264 (PP-906):
+Two gaps came out of the first review of PR #264 (PP-906): marks an older
+release drops, and issues Linear rewrote before the upgrade. The second
+review closed both. A baseline entry now records that the tracker kept the
+last push's meaning (`"rewritten_on_push": false`), and an entry that
+records nothing is read and judged by the next `work sync`. An older release
+drops the key when it writes the entry, so its loss leads to a new
+judgement.
 
-- **Lost marks.** Any baseline write by a release before PP-906 (sync,
-  `work update --push`, `work create --push`, promotion, rename)
-  re-renders the committed `last-sync.json` and drops every mark. Nothing
-  rebuilds them.
-- **Damage done before the upgrade.** Issues Linear rewrote before the
-  upgrade were never marked. `work list` does not flag them and no
-  `still rewritten on push` notice appears, so a user cannot tell which
-  `<path>` needs repairing.
+Two things are still lost on such a write, because no read of the tracker
+can recover them:
 
-A passive rebuild inside every `work sync` cannot reach either case. The
-two-tier read rule (`needs_body_read`, `cli/work/src/sync/plan.rs`) fetches
-only items whose `updatedAt` stamp no longer proves them unchanged, and in
-both cases the remote has not changed since the baseline.
+- **Acceptances.** A rewrite accepted with `--accept-rewrite` warns again
+  until it is accepted again.
+- **Unknown keys** a later release added to the entry.
+
+A release before PP-906 carries an entry whose `digest_recipe` it does not
+support unchanged (`Entry::Unsupported`), so an entry written under a new
+recipe would keep its mark, its acceptance and its unknown keys through that
+release's writes. The cost is that the older release cannot classify the
+item: it reports `unsupported-recipe` and neither reads nor writes it until
+it is upgraded. That option was not weighed when the mark was designed.
 
 ## Requirements
 
-- An opt-in mode, `accelerator work sync --audit-rewrites`, that reads
-  every linked item's remote with `show` and judges the stored description
-  against the local body. It uses `PushVerdict::judged(PushOrigin::Pushed,
-  ..)`, the same equivalence a push uses.
-- The audit sets the `rewritten_on_push` mark on each item whose remote
-  differs in meaning, and clears it on each item whose remote matches.
-- It reports each marked item with the existing `rewritten on push`
-  warning block, then a count of the items audited, marked and cleared.
-- It writes nothing to the tracker and changes no local work item.
-  Nothing but the baseline's marks changes.
-- `--dry-run` reports what the audit would mark and clear, and writes
-  nothing.
-- `/sync-work-items` and `/list-work-items` relay the audit's output
-  verbatim.
-- The CHANGELOG names the audit as the way to find items to repair after
-  upgrading, in place of the manual audit in Phase 12 of the PP-906 plan.
+- Decide whether an entry that holds an accepted rewrite, or every entry,
+  is written under a new digest recipe, against leaving the loss as the
+  CHANGELOG describes it. Record the decision and its reason.
+- If a new recipe is chosen, this release still reads recipe 1, and the
+  CHANGELOG says that a teammate on an older release sees
+  `unsupported-recipe` until they upgrade.
 
 ## Acceptance Criteria
 
-- [ ] Given an item whose baseline entry lost its mark and whose Linear
-  description still holds a rewrite, when `work sync --audit-rewrites`
-  runs, then the entry is marked and the item is reported as
-  `rewritten on push`.
-- [ ] Given an item Linear rewrote before the upgrade, with no mark, when
-  the audit runs, then the item is marked and `work list` flags it with
-  ` · rewritten on push`.
-- [ ] Given a marked item whose Linear description now matches the local
-  body, when the audit runs, then the mark is cleared.
-- [ ] Given any audit run, then the tracker receives no `issueUpdate` or
-  `issueCreate`, and no local work item file changes.
-- [ ] Given `--dry-run`, then the same report is printed and
-  `last-sync.json` is byte-identical before and after.
-- [ ] Given an item whose remote cannot be read, then the audit leaves its
-  mark unchanged and names it in the report.
-- [ ] Given a stderr block carrying an audit warning, `/sync-work-items`
-  relays the `warning:` and `note:` lines verbatim and suggests no pull.
+- [ ] The decision is recorded, with the number of releases still in use
+  that would be locked out of the affected items.
+- [ ] If a new recipe is chosen: given an entry with an accepted rewrite,
+  when a release before PP-906 writes the baseline, then the entry is
+  byte-identical afterwards.
+- [ ] If a new recipe is chosen: given a recipe-1 baseline, when this release
+  syncs, then no item is re-pushed or reported as changed.
 
 ## Open Questions
 
-- Should the audit also run on unlinked drafts? Probably not, since they
-  have no remote.
-- Should `/sync-work-items` offer the audit once after an upgrade, or only
-  on request?
+- Is an accepted rewrite common enough for the lock-out to be worth it?
+- Should this item be closed instead, once every teammate has upgraded?
 
 ## Dependencies
 
-- Blocked by: PP-906 (`PushVerdict`, the `rewritten_on_push` mark).
+- Blocked by: PP-906 (the `rewritten_on_push` record).
 
 ## Assumptions
 
-- The audit judges against the local file as it stands, not against the
-  body last pushed. A local edit made since the last push may therefore be
-  reported as a rewrite. The user is expected to push in that case anyway.
-
-## Technical Notes
-
-- ⏱️ One `show` per linked item, roughly 100+ calls on the `PP` corpus.
-  That cost is why the audit is opt-in rather than part of every sync.
-- Reuse `RewriteNotice::on_push` and `BaselineStore::record` with
-  `PushVerdict::mark_change()`. Write the mark-only change through
-  `MarkChange`, so fingerprints and stamps stay unchanged.
+- The first sync after the upgrade makes one request per linked item, about
+  465 on the `PP` corpus. Later syncs read only what changed.
 
 ## Drafting Notes
 
-- Placed under `work sync` as a flag rather than as a new subcommand,
-  because sync already owns the baseline, the tracker session and the
-  rewrite report.
-- Clearing a mark on a match is in scope. It is the audit's inverse case
-  and costs nothing extra.
+- Re-scoped on 2026-12-24 from an opt-in `work sync --audit-rewrites`. The
+  title is kept so the tracker's issue keeps its name until someone renames
+  it.
 
 ## References
 
 - Related: PP-906
-- PR #264 review threads on `cli/work-adapters/src/sync/rewrite_mark.rs:68`
-  and `CHANGELOG.md:1125`
+- PR #264 second review: D-01, P-mark-07, R1-01, R1-04 and R1-14
 - `meta/reviews/prs/264-review-1.md`
