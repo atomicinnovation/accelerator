@@ -461,7 +461,10 @@ Notes:
   the longest); 14 of the 20 steps took more than 10 s.
 - The slow group has 5 repetitions, against 8 in the first experiment;
   single-core's gap is 1.57 times twice its guard band.
-- The macOS live check (Phase 5 step 4) is deferred, by the coordinator's
-  instruction to run ubuntu only.
+- The macOS live check (Phase 5 step 4) is deferred: hosted macOS
+  runners are scarce, and `e1-release-guard-macos-2` is already landing
+  probe-bearing macOS repetitions, so a separate probe check would compete
+  with it for the same runners. Its probe lines are read for the check once
+  it has landed enough.
 
 ## Runner speed probe checks

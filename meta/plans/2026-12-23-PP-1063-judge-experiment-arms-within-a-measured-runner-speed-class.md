@@ -929,18 +929,13 @@ still passes.
 - [x] CI timing tests pass: `mise run test:unit:tasks --filter ci_timing`
 - [x] Baseline inventory digest tests pass unchanged: `mise run test:unit:tasks --filter TestTheFormatDigests`
       (`--filter format_digest` selects no test, so the lane refuses it)
-- [ ] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
-      (not run to a verdict: no copy of any of the 27 reference runs that
-      `tasks/shared/ci_timing/reference_figures.toml` names, 44266399827
-      to 49881498629, is on the implementing machine. The workspace has no
-      `.accelerator-measure/ci/`, `~/.local/share/accelerator/ci-copies/`
-      holds only the main runs 50686327383, 50708091811, 50710528049 and
-      50716900970, and the sealed `pp-1014-baseline/copies` root holds none
-      of them. The copies would come from a fresh online
-      `measure:check-ci-accuracy` run, which saves them under
-      `.accelerator-measure/ci/`, or from a preserved root given with
-      `--offline --copies <root>`; their logs expire from mid-February to
-      mid-March 2027)
+- [x] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
+      (Passes on 2026-12-24 (UTC): an online `measure:check-ci-accuracy`
+      saved copies of the 27 reference runs under `.accelerator-measure/ci/`
+      (its first pass met one GitHub HTTP 502 and a second fetched the
+      missing pages), then `--offline` printed `Figures: 140; ok 140, MISS
+      0, UNMAPPED 0, UNALLOWED 0, UNREADABLE 0` with `API requests: 0`. The
+      reference runs' logs expire from mid-February to mid-March 2027.)
 - [x] Build-system checks pass: `mise run build-system:check`
 - [x] Full suite passes: `mise run`
       (passes since the stack merged `main` after PRs #329, #330 and #331:
@@ -1097,15 +1092,37 @@ build-docs), add the one form of decision 29:
 
 #### Manual Verification:
 
-- [ ] After merge, a `main` run's 18 measured jobs each log one probe line
+- [x] After merge, a `main` run's 18 measured jobs each log one probe line
       with the pinned checksum.
+      (Read on 2026-12-24 (UTC) with `measure:ci-run` from main runs
+      51522550007 and 51498542558, both after PR #334. The 18 probe steps
+      of `main.yml` expand to 23 jobs through the matrices; in 51522550007
+      each of the 23 logs exactly one probe line, every one with checksum
+      `cd057ad050d3ab64`, and none says `not measured`.)
 - [ ] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
       most 15 s, read from `measure:ci-run`'s per-step times.
-- [ ] `measure:ci-run` on that run records each job's runner speed as
+      (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
+      steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
+      16 s and the `macos-latest` steps 9 to 13 s. It does not hold on
+      `macos-15-intel`: the one job there, `Smoke vendored runtime
+      (darwin-x64, macos-15-intel)`, took 55 s and 64 s, within the
+      2-minute step timeout and still measured, but over the 15 s budget
+      and near the probe's 60 s deadline. Left open for a decision on the
+      Intel macOS stratum's workload or budget.)
+- [x] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
-- [ ] The run qualifies under PP-1050 (`Qualification.qualifying`).
+      (All 23 jobs of each run read as reported. Each job's execution time
+      is its steps' total less roughly the probe step, e.g. `Check
+      architecture` 124 s against 133 s of steps with a 12 s probe.)
+- [x] The run qualifies under PP-1050 (`Qualification.qualifying`).
+      (Both records: `qualifying: true`, no reasons.)
 - [ ] `mise run ci-experiment:push -- --dry-run ...` for one supported job
       shows the probe step in the generated repetition job.
+      (Not run: no `ci-experiment:push` was allowed in this session. After
+      merge, `ci-experiment:generate -- --slug probe --arm baseline
+      --attempt 1 --job check-cli --os ubuntu-latest` from a workspace on
+      `main@origin` puts `mise run host:runner-speed` with
+      `timeout-minutes: 2` straight after `mise run host:cpu-counts`.)
       (Before merge, offline: `ci-experiment:generate` for `check-cli` and
       `test-integration` on ubuntu and `test-unit` on macOS puts the probe,
       with `timeout-minutes: 2`, straight after the repetition job's
@@ -1532,6 +1549,11 @@ Preconditions:
       the guard band. On "one group observed", the file has one class.
 - [ ] The macOS check is recorded as passed, or as pending with its
       follow-up item.
+      (Deferred, and recorded so in the ledger's `speed-calibration-ubuntu-2`
+      entry: hosted macOS runners are scarce, and E1's
+      `e1-release-guard-macos-2` is already landing probe-bearing macOS
+      repetitions whose probe lines can stand in for the check. No
+      follow-up item exists yet.)
 
 #### Implementation notes:
 
@@ -2386,6 +2408,9 @@ fake `RepetitionSpeeds`:
       the next top-up.
 - [ ] The request counts printed stay within the hourly limit for a two-run
       top-up.
+      (This and the live push above wait for the first experiment after
+      this stack merges: the generator and push must be on `main` before a
+      live experiment uses them.)
 
 #### Implementation notes:
 
