@@ -29,10 +29,15 @@ use crate::registry::MigrationEntry;
 /// write — immediately after the preview banner and before the apply loop
 /// begins.
 ///
+/// An entry that leaves the doc type directories unresolvable when they
+/// resolved before it ran stops the run unrecorded. Doc roots that already
+/// overlap do not stop the run, so a later entry can repair them.
+///
 /// # Errors
 /// The first [`MigrationError`] a pending entry's `apply()` returns, one
-/// from the injected `LedgerStore`, or the first decisions-file validation
-/// failure (naming the offending position).
+/// from the injected `LedgerStore`, the first decisions-file validation
+/// failure (naming the offending position), or the failure to resolve the
+/// doc type directories an entry has just broken.
 #[allow(clippy::too_many_arguments)]
 pub fn run_pending(
     entries: &[MigrationEntry],
@@ -93,6 +98,7 @@ pub fn run_pending(
     let mut applied_count = 0usize;
     for entry in &pending {
         reporter.migration_running(entry.id());
+        let doc_roots_resolved_before = doc_roots_resolve(ctx).is_ok();
         match dispatch_entry(
             entry,
             ctx,
@@ -100,7 +106,15 @@ pub fn run_pending(
             session_logs,
             timeout,
             reporter,
-        ) {
+        )
+        .and_then(|outcome| {
+            if doc_roots_resolved_before
+                && matches!(outcome, ApplyOutcome::Applied)
+            {
+                doc_roots_resolve(ctx)?;
+            }
+            Ok(outcome)
+        }) {
             Ok(ApplyOutcome::Applied) => {
                 // Re-read rather than reuse the loop-start snapshot: a
                 // migration's own `apply()` may have written directly to
@@ -127,6 +141,10 @@ pub fn run_pending(
     let pending_remaining = pending.len() - applied_count;
     reporter.summary(applied_count, &skipped_ids, pending_remaining);
     Ok(())
+}
+
+fn doc_roots_resolve(ctx: &dyn MigrationContext) -> Result<(), MigrationError> {
+    ctx.doc_type_dirs().map(|_| ())
 }
 
 fn dispatch_entry(

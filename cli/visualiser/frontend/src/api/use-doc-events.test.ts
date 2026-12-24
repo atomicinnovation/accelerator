@@ -6,6 +6,7 @@ import { queryKeys } from "./query-keys";
 import { createSelfCauseRegistry } from "./self-cause";
 import {
   dispatchSseEvent,
+  INVALIDATION_BATCH_WINDOW_MS,
   makeUseDocEvents,
   useDocEventsContext,
 } from "./use-doc-events";
@@ -19,6 +20,23 @@ describe("dispatchSseEvent", () => {
   beforeEach(() => {
     queryClient = new QueryClient();
     vi.spyOn(queryClient, "invalidateQueries");
+  });
+
+  it("invalidates every query except session-stable ones on a resync", () => {
+    queryClient.setQueryData(queryKeys.docs("plans"), []);
+    queryClient.setQueryData(queryKeys.serverInfo(), {
+      name: "x",
+      version: "1.0.0",
+    });
+
+    dispatchSseEvent({ type: "resync" }, queryClient);
+
+    expect(
+      queryClient.getQueryState(queryKeys.docs("plans"))?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(queryKeys.serverInfo())?.isInvalidated,
+    ).toBe(false);
   });
 
   it("invalidates docs query on doc-changed event", () => {
@@ -500,6 +518,9 @@ describe("makeUseDocEvents self-cause + drag-suppress", () => {
         }),
       }),
     );
+    act(() => {
+      vi.advanceTimersByTime(INVALIDATION_BATCH_WINDOW_MS);
+    });
 
     expect(queryClient.invalidateQueries).toHaveBeenCalled();
   });
@@ -559,6 +580,86 @@ describe("makeUseDocEvents self-cause + drag-suppress", () => {
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: queryKeys.docs("work-items") }),
+    );
+  });
+
+  it("coalesces a burst of events into one invalidation per key", () => {
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    const ctx = makeFactory();
+    const useDocEvents = makeUseDocEvents(
+      ctx.factory,
+      createSelfCauseRegistry(),
+    );
+    renderHook(() => useDocEvents(), { wrapper });
+    act(() => {
+      ctx.source.onopen?.(new Event("open"));
+    });
+
+    for (const path of ["meta/work/a.md", "meta/work/b.md", "meta/work/c.md"]) {
+      ctx.source.onmessage?.(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            type: "doc-changed",
+            docType: "work-items",
+            path,
+            etag: `sha256-${path}`,
+          }),
+        }),
+      );
+    }
+    expect(spy).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(INVALIDATION_BATCH_WINDOW_MS);
+    });
+
+    const docsWorkItemsCalls = spy.mock.calls.filter(
+      ([arg]) =>
+        JSON.stringify((arg as { queryKey: unknown }).queryKey) ===
+        JSON.stringify(queryKeys.docs("work-items")),
+    );
+    expect(docsWorkItemsCalls).toHaveLength(1);
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: queryKeys.docContent("meta/work/c.md"),
+      }),
+    );
+  });
+
+  it("keeps refetching unmounted related queries for a batched event", () => {
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    const ctx = makeFactory();
+    const useDocEvents = makeUseDocEvents(
+      ctx.factory,
+      createSelfCauseRegistry(),
+    );
+    const { result } = renderHook(() => useDocEvents(), { wrapper });
+    act(() => {
+      ctx.source.onopen?.(new Event("open"));
+    });
+
+    act(() => {
+      result.current.setDragInProgress(true);
+    });
+    ctx.source.onmessage?.(
+      new MessageEvent("message", {
+        data: JSON.stringify({
+          type: "doc-changed",
+          docType: "work-items",
+          path: "meta/work/a.md",
+          etag: "sha256-a",
+        }),
+      }),
+    );
+    act(() => {
+      result.current.setDragInProgress(false);
+    });
+
+    expect(spy).toHaveBeenCalledWith({
+      queryKey: queryKeys.relatedPrefix(),
+      refetchType: "all",
+    });
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: queryKeys.workItemConfig() }),
     );
   });
 
