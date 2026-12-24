@@ -193,3 +193,9 @@ def test_the_copied_gate_rejects_a_breaching_state_naming_the_limit(
 
     assert result.returncode == 1, result.stderr
     assert result.stdout.startswith("::error title=BUSY_PIPELINE::")
+
+
+def test_the_speed_class_top_up_is_outside_the_gate():
+    assert not {"speed_class_counts", "speed_records", "top_up"} & (
+        gate_closure(running_harness())
+    )

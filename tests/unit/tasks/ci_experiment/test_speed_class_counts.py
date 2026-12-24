@@ -395,3 +395,39 @@ def test_raising_the_cap_gives_the_arm_short_the_most_room_for_its_shortfall():
 
     assert raised == 7
     assert after.room_under_cap(Arm.BASELINE) >= after.wanted_push(Arm.BASELINE)
+
+
+def test_an_arm_capped_on_one_stratum_leaves_the_other_arm_its_push():
+    both = (UBUNTU_LATEST, MACOS_LATEST)
+    capped = [
+        LandedRepetition(
+            Arm.BASELINE,
+            number,
+            {
+                UBUNTU_LATEST: _ubuntu_job(
+                    number, Arm.BASELINE, FAST if number <= 2 else BEYOND
+                ),
+                MACOS_LATEST: _macos_job(number, Arm.BASELINE),
+            },
+        )
+        for number in range(1, 17)
+    ]
+    short_on_macos = [
+        LandedRepetition(
+            Arm.CANDIDATE,
+            number,
+            {
+                UBUNTU_LATEST: _ubuntu_job(number, Arm.CANDIDATE),
+                **(
+                    {MACOS_LATEST: _macos_job(number, Arm.CANDIDATE)}
+                    if number <= 3
+                    else {}
+                ),
+            },
+        )
+        for number in range(1, 6)
+    ]
+
+    counts = _counts([*capped, *short_on_macos], oses=both)
+
+    assert _pushes(counts) == {Arm.BASELINE: 0, Arm.CANDIDATE: 2}

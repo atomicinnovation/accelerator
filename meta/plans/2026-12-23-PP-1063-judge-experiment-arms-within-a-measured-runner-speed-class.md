@@ -3662,3 +3662,127 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `tasks/ci_experiment/speed_records.py` — `raise SpeedRecordsUnreachableError(run_id, str(error)) from error`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_a_github_read_that_fails_is_a_transient_refusal`
+
+### D67: The target policy is chosen once per push step, landed count for an A/A experiment and speed classes otherwise, in a module of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - top up every experiment by speed class
+  - keep the policies in `push.py`, as the plan placed them
+- **Why**: an A/A experiment measures the runners, so topping it up by
+  the calibration it may be checking would presume its answer; the
+  policies and the final states they return sit in `top_up.py` so that
+  `push.py` and `commands.py` share them without a cycle.
+- **Cost**: two policies behind one interface.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `    if settings.measures_one_commit_against_itself:`
+  - `tasks/ci_experiment/top_up.py` — `class SpeedClassTarget:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_an_aa_experiment_tops_up_by_landed_count_and_reads_no_speed`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_e1s_draw_tops_up_the_slow_class_by_one_baseline_repetition`
+
+### D68: Every push step waits for its unsettled attempts before working out a push, whatever the OS
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wait only for macOS, as before
+- **Why**: a pending repetition cannot be placed in a class until its run
+  completes, so a push that did not wait could push for a class its
+  pending repetitions would fill.
+- **Cost**: an ubuntu push behind a run in flight now waits for it; a
+  dry run still does not, and sizes its push as though the pending
+  repetitions land in no class.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `def _awaited_before_pushing(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_push_waits_for_pending_repetitions_then_counts_them_at_the_cap`
+
+### D69: Alternation picks the arm with the larger actual push, the baseline on a tie
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the arm with fewer repetitions landed or pending
+- **Why**: an arm with no room, or no shortfall in its class, has nothing
+  to push however few it has landed; under the landed-count policy the
+  larger push is the arm behind, as before.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/schedule.py` — `return max(pushing, key=lambda arm: (pushes[arm], -order.index(arm)))`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_re_running_after_a_rejection_alternates_by_the_larger_push`
+
+### D70: With nothing for the named arms to push, push reports the target met, the other arm that can push, or the cap reached, and exits 0
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse at the cap, exiting 1
+- **Why**: the cap is a final state of the experiment, not a fault to
+  retry, and an `--arm` naming only an arm with nothing to push should
+  say what the other arm could do rather than call the experiment stuck.
+- **Cost**: a caller must read the report, not the exit code, to tell
+  the three apart.
+- **Enforced at**: `tasks/ci_experiment/top_up.py` — `return AnotherArmCanPush(self.named, other, self.actual_push(other))`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_every_arm_short_and_capped_is_classes_too_thin`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_named_arm_at_its_cap_names_the_other_arm_that_can_push`
+
+### D71: An arm's attempts that land nothing are counted in a row per arm over one invocation, under either target policy
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - count attempts of both arms together
+  - stop only a speed-class top-up
+- **Why**: alternation can push one arm several times running, and an
+  arm whose repetitions keep being skipped or missing would otherwise
+  spend the day's runs; the stop protects an A/A experiment as much.
+- **Cost**: an A/A experiment can now stop where it did not before.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `counts[arm] = 0 if attempt.tally.landed else counts.get(arm, 0) + 1`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_three_attempts_of_an_arm_in_a_row_that_land_nothing_stop_the_push`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_attempts_that_land_nothing_do_not_stop_a_push_a_landing_interrupts`
+
+### D72: Only a completed run with a landed repetition has its repetition jobs read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read every listed run
+- **Why**: a repetition that did not land lands in no class, and a run
+  in flight has no copy to save, so reading either costs requests for
+  nothing.
+- **Cost**: a dry run behind a run in flight does not count that run's
+  landed repetitions.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `or run.state is AttemptRunState.IN_FLIGHT`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_repetition_not_landed_takes_no_place_and_its_run_is_not_read`
+
+### D73: The target line opens each invocation once, not each push step
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: print it at every push step
+- **Why**: an alternating push takes many steps, and one line saying what
+  the target means is enough for a slug begun under the older meaning.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `_announce_the_target(request, settings, ports)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_every_push_opens_with_its_target_line`
+
+### D74: An experiment's strata are mapped beside the class counts, not in `design.py`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `experiment_strata` in `design.py`, as the plan placed it
+- **Why**: `design.py` is imported across the harness; keeping the one
+  function that needs `ci_timing` beside its only user leaves the rest
+  of the harness free of it.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `def experiment_strata(oses: Iterable[str]) -> dict[Stratum, tuple[str, ...]]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_experiment_strata_map_each_os_label_to_its_stratum`
+
+### D75: The live ports load the committed calibration and the default signatures for every task that builds them
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build the speed ports for `ci-experiment:push` alone
+- **Why**: one composition root keeps the ports in step; both files are
+  committed and small.
+- **Cost**: a malformed signatures or calibration file also refuses
+  `ci-experiment:runs` and `ci-experiment:quota`.
+- **Enforced at**: `tasks/ci_experiment/commands.py` — `speed_classification = live_speed_classification()`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_an_unreadable_calibration_file_refuses_by_name`

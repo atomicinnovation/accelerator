@@ -1,6 +1,10 @@
 from collections.abc import Mapping
 from pathlib import Path
 
+from tasks.shared.ci_timing.calibration_file import (
+    RUNNER_SPEED_CALIBRATION_FILE,
+    load_calibration_file,
+)
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError, CiTimingRefusedError
 from tasks.shared.ci_timing.failures import (
@@ -12,6 +16,7 @@ from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.read_path import record_for
 from tasks.shared.ci_timing.record import CiRunRecord, JobRecord
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.speed_classes import classification_for
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
 from tasks.shared.ci_timing.wiring import live_transport
 from tasks.shared.paths import REPO_ROOT
@@ -21,7 +26,7 @@ from .branches import ExperimentBranch
 from .refusals import ChangeRequiredError, TransientRefusalError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan
-from .speed_class_counts import RepetitionOnOs
+from .speed_class_counts import RepetitionOnOs, SpeedClassification
 
 
 class SpeedRecordsUnreachableError(TransientRefusalError):
@@ -43,6 +48,14 @@ class SignaturesUnreadableError(ChangeRequiredError):
         super().__init__(
             "the failure signatures a run's record is read with cannot be "
             f"loaded: {reason}"
+        )
+
+
+class CalibrationUnreadableError(ChangeRequiredError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            "the runner speed calibration that places repetitions in speed "
+            f"classes cannot be loaded: {reason}"
         )
 
 
@@ -116,3 +129,13 @@ def live_speed_records(
         CopySource(copies_root, writable=True),
         signatures,
     )
+
+
+def live_speed_classification(
+    calibration_file: Path = RUNNER_SPEED_CALIBRATION_FILE,
+) -> SpeedClassification:
+    try:
+        calibration = load_calibration_file(calibration_file)
+    except CiTimingRefusedError as error:
+        raise CalibrationUnreadableError(str(error)) from error
+    return lambda stratum: classification_for(stratum, calibration)

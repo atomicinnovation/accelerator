@@ -1,5 +1,5 @@
 import dataclasses
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum, unique
 from typing import Protocol, Self
@@ -81,13 +81,10 @@ def schedule_policy(
     return Schedule.PAIRED
 
 
-def alternating_arm(
-    toward_the_target: Mapping[Arm, int], lacking: Collection[Arm]
-) -> Arm:
+def alternating_arm(pushes: Mapping[Arm, int]) -> Arm:
     order = tuple(Arm)
-    return min(
-        lacking, key=lambda arm: (toward_the_target[arm], order.index(arm))
-    )
+    pushing = [arm for arm in order if pushes.get(arm, 0) > 0]
+    return max(pushing, key=lambda arm: (pushes[arm], -order.index(arm)))
 
 
 @dataclasses.dataclass(frozen=True)

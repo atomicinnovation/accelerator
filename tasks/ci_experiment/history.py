@@ -360,6 +360,13 @@ class AttemptRepetitions:
         )
 
     @property
+    def landed_repetitions(self) -> tuple[int, ...]:
+        return tuple(
+            outcome.repetition
+            for outcome in self._standing(RepetitionStanding.LANDED)
+        )
+
+    @property
     def not_landed_with_reasons(self) -> tuple[ReasonedOutcome, ...]:
         return tuple(
             outcome
@@ -559,12 +566,9 @@ class ArmHistory:
             if attempt.standing is AttemptStanding.PENDING
         ]
 
-    def repetitions_toward(self, target: int) -> RepetitionRange | None:
-        lacking = self.lacking_toward(target)
-        if lacking <= 0:
-            return None
+    def repetitions_of(self, count: int) -> RepetitionRange:
         first = self.next_first_repetition
-        return RepetitionRange(first, first + lacking - 1)
+        return RepetitionRange(first, first + count - 1)
 
     def lacking_toward(self, target: int) -> int:
         return max(0, target - self.tally.toward_the_target)

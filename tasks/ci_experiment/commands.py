@@ -31,7 +31,6 @@ from .publish_policy import GhPublishPolicy
 from .push import (
     ExperimentPorts,
     ExperimentRequest,
-    NothingToPush,
     PushedAlternating,
     PushedPaired,
     PushOutcome,
@@ -51,6 +50,15 @@ from .runs import (
     RunTracker,
 )
 from .schedule import RunTracking
+from .speed_class_counts import ClassCounts
+from .speed_records import live_speed_classification, live_speed_records
+from .top_up import (
+    AnotherArmCanPush,
+    ClassesTooThin,
+    FinalState,
+    LandedStanding,
+    NothingToPush,
+)
 from .vcs import AttemptBranches, AttemptCommit
 from .wall_clock import utc_now
 from .workflow import UnreadableWorkflowError, Workflow
@@ -212,14 +220,8 @@ def report_of(outcome: PushOutcome) -> str:
                 f"pushed {_described(attempt)}\nits run counts as pending "
                 f"until it is listed; listing it stopped: {reason}"
             )
-        case NothingToPush(request=request, tallies=tallies):
-            counts = ", ".join(f"{arm} {tallies[arm].described}" for arm in Arm)
-            raised = request.short_form_toward(request.repetitions + 1)
-            return (
-                f"every arm named meets the target of {request.repetitions} "
-                f"repetitions landed or pending ({counts}); to add more, "
-                f"raise --repetitions: {raised}"
-            )
+        case NothingToPush() | AnotherArmCanPush() | ClassesTooThin():
+            return _final_state_report(outcome)
         case WouldPush(
             attempts=attempts,
             schedule=schedule,
@@ -258,6 +260,49 @@ def report_of(outcome: PushOutcome) -> str:
             return "\n".join(lines)
 
 
+def _final_state_report(outcome: FinalState) -> str:
+    match outcome:
+        case NothingToPush(standing=standing, raised=raised):
+            return _nothing_to_push(standing, raised)
+        case AnotherArmCanPush(named=named, other=other, push=count):
+            arms = " and ".join(map(str, named))
+            return (
+                f"nothing to push for {arms}; the {other} arm can push {count}"
+            )
+        case ClassesTooThin(counts=counts, raised=raised):
+            return "\n".join(
+                [
+                    f"cap reached ({counts.cap} per arm): the experiment "
+                    "cannot be judged at this target",
+                    *counts.described,
+                    "record it as too few runs, or raise the cap with:",
+                    raised,
+                ]
+            )
+
+
+def _nothing_to_push(
+    standing: LandedStanding | ClassCounts, raised: str
+) -> str:
+    if isinstance(standing, LandedStanding):
+        counts = ", ".join(
+            f"{arm} {standing.tallies[arm].described}" for arm in Arm
+        )
+        return (
+            f"every arm named meets the target of {standing.target} "
+            f"repetitions landed or pending ({counts}); to add more, "
+            f"raise --repetitions: {raised}"
+        )
+    return "\n".join(
+        [
+            f"the target of {standing.target} landed repetitions per arm is "
+            "met in a speed class of every stratum:",
+            *standing.described,
+            f"to add more, raise --repetitions: {raised}",
+        ]
+    )
+
+
 def _described(attempt: AttemptCommit) -> str:
     repetitions = plan_of(attempt).repetitions
     return f"{attempt.branch.name} reps {repetitions.first}-{repetitions.last}"
@@ -270,8 +315,9 @@ def _described(attempt: AttemptCommit) -> str:
         "slug": "The experiment's slug: lower-case words joined by hyphens.",
         "arm": "baseline or candidate; repeat for both (the default).",
         "repetitions": (
-            "Repetitions, landed or pending, each arm named should reach "
-            "(default 5)."
+            "Landed repetitions each arm should reach in one speed class of "
+            "each stratum; pushes at most three times this per arm (default "
+            "5)."
         ),
         "base": "The main commit both arms sit on (first push only).",
         "candidate": "The revision the candidate arm measures (first push).",
@@ -306,9 +352,11 @@ def push(
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
     any push of a slug pushes only what its arms still lack, unless a
     repetition failed: then every push of the slug, dry runs included,
-    refuses, naming the command that starts a new slug. A macOS job whose
-    pair does not fit the budget alternates single-repetition attempts,
-    waiting for each run, so run it in the background. A macOS push stops,
+    refuses, naming the command that starts a new slug. Every push waits
+    for its pending repetitions before working out what to push, and a
+    macOS job whose pair does not fit the budget alternates
+    single-repetition attempts, waiting for each run, so run it in the
+    background. A macOS push stops,
     exiting 75, after 2 waits in a row in which every run waited on
     completed with no repetition landed and one or more cancelled, most
     likely for want of a runner; one wait can hold an attempt of each arm,
@@ -375,9 +423,11 @@ def runs(context: Context, slug: str | None = None) -> None:
 def _live_ports() -> ExperimentPorts:
     try:
         harness = live_harness()
+        github, counted = str(harness.github), harness.gh
+        repetition_speeds = live_speed_records(github, harness.request_record)
+        speed_classification = live_speed_classification()
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
-    github, counted = str(harness.github), harness.gh
     return ExperimentPorts(
         revisions=harness.repository,
         attempt_branches=harness.repository,
@@ -389,6 +439,8 @@ def _live_ports() -> ExperimentPorts:
         progress=PrintedProgress(),
         now=utc_now,
         clock=Clock(),
+        repetition_speeds=repetition_speeds,
+        speed_classification=speed_classification,
     )
 
 

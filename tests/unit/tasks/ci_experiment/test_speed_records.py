@@ -19,10 +19,12 @@ from tasks.ci_experiment.run_plan import (
 )
 from tasks.ci_experiment.speed_class_counts import RepetitionOnOs
 from tasks.ci_experiment.speed_records import (
+    CalibrationUnreadableError,
     ReservedTransport,
     SignaturesUnreadableError,
     SpeedRecords,
     SpeedRecordsUnreachableError,
+    live_speed_classification,
     live_speed_records,
 )
 from tasks.ci_experiment.workflow import Workflow
@@ -30,6 +32,8 @@ from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
 from tasks.shared.ci_timing.record import Reported
+from tasks.shared.ci_timing.stratum import Stratum
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.ci_experiment.push_world import generated_workflow
 from tests.unit.tasks.shared.ci_timing.doubles import (
     HEAD_SHA,
@@ -190,3 +194,31 @@ def test_a_malformed_signatures_file_refuses_by_name(tmp_path):
 
     assert isinstance(refused.value, ChangeRequiredError)
     assert str(signatures) in str(refused.value)
+
+
+FIXTURE_CALIBRATION = (
+    REPO_ROOT
+    / "tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml"
+)
+
+
+def test_a_calibration_file_classifies_its_strata_and_no_others():
+    classification = live_speed_classification(FIXTURE_CALIBRATION)
+
+    calibrated = classification(Stratum.of_runner_os("ubuntu-latest"))
+    assert calibrated.calibration is not None
+    assert calibrated.calibration.path.endswith("runner-speed-calibration.toml")
+    assert classification(Stratum.of_runner_os("macos-latest")).calibration is (
+        None
+    )
+
+
+def test_an_unreadable_calibration_file_refuses_by_name(tmp_path):
+    calibration = tmp_path / "calibration.toml"
+    calibration.write_text("format_version = 9\n")
+
+    with pytest.raises(CalibrationUnreadableError) as refused:
+        live_speed_classification(calibration)
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert "calibration.toml" in str(refused.value)
