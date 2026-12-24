@@ -110,7 +110,7 @@ class PushReport:
 
     @property
     def verdict(self) -> PushVerdict:
-        if self._any_unreported or (self.exited != 0 and not self.rejections):
+        if self._outcome_unknown:
             return PushVerdict.OUTCOME_UNKNOWN
         if self._main_moved:
             return PushVerdict.MAIN_MOVED
@@ -121,6 +121,12 @@ class PushReport:
         if self.exited == 0 and self._updated({MAIN_BRANCH_REF, self.tag_ref}):
             return PushVerdict.ACCEPTED
         return PushVerdict.OUTCOME_UNKNOWN
+
+    @property
+    def _outcome_unknown(self) -> bool:
+        failed_silently = self.exited != 0 and not self.rejections
+        partly_updated = bool(self.rejections) and self._any_updated
+        return self._any_unreported or failed_silently or partly_updated
 
     @property
     def _main_moved(self) -> bool:
@@ -161,6 +167,10 @@ class PushReport:
     @property
     def _any_unreported(self) -> bool:
         return any(isinstance(s.outcome, Unreported) for s in self.statuses)
+
+    @property
+    def _any_updated(self) -> bool:
+        return any(isinstance(s.outcome, Updated) for s in self.statuses)
 
     def _updated(self, refs: set[str]) -> bool:
         return refs <= {

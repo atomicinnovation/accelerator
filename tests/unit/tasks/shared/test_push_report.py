@@ -132,6 +132,22 @@ class TestAPushRejectedBecauseMainMoved:
 
 
 class TestAPushOfUnknownOutcome:
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            (MAIN_FAST_FORWARDED, TAG_ALREADY_EXISTS),
+            (MAIN_FETCH_FIRST, TAG_CREATED),
+            (MERGE_FAST_FORWARDED, TAG_HOOK_DECLINED),
+        ],
+        ids=[
+            "main updated beside a rejected tag",
+            "the tag created beside a rejected main",
+            "a merge updated beside a declined tag",
+        ],
+    )
+    def test_a_ref_updated_beside_a_rejected_one_is_unknown(self, lines):
+        assert report(*lines, exited=1).verdict is PushVerdict.OUTCOME_UNKNOWN
+
     def test_a_ref_whose_status_the_remote_never_sent_is_unreported(self):
         unknown = report(MAIN_FAST_FORWARDED, TAG_UNREPORTED, exited=1)
 
