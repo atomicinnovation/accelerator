@@ -13,6 +13,7 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
 )
 from tasks.shared.ci_timing.release_step_allowances import (
+    RELEASE_STEP_ALLOWANCES_FILE,
     CitedRunUnavailable,
     EvidenceDoesNotHold,
     EvidenceHolds,
@@ -486,4 +487,24 @@ def test_a_skipped_cited_step_does_not_hold() -> None:
         CITATION, Fraction(5051), _cited(skipped)
     ) == EvidenceDoesNotHold(
         "the cited step's execution is not reported: the step did not run"
+    )
+
+
+def test_the_committed_allowances_file_is_readable() -> None:
+    assert load_release_step_allowances(RELEASE_STEP_ALLOWANCES_FILE)
+
+
+def test_each_committed_citation_states_its_allowance_as_measured() -> None:
+    cited = [
+        allowance
+        for allowance in load_release_step_allowances(
+            RELEASE_STEP_ALLOWANCES_FILE
+        )
+        if isinstance(allowance.evidence, MeasurementCitation)
+    ]
+
+    assert cited
+    assert all(
+        allowance.seconds == allowance.evidence.measured_seconds
+        for allowance in cited
     )

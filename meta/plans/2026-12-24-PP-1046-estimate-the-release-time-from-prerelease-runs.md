@@ -1424,10 +1424,10 @@ prerelease", and its matching prerelease step:
 
 #### Automated Verification
 
-- [ ] The two committed-file tests fail before the file exists, then pass:
+- [x] The two committed-file tests fail before the file exists, then pass:
       `mise run test:unit:tasks --filter committed`
-- [ ] `sha256sum -c SHA256SUMS` (or `shasum -a 256 -c`) passes in `$SAVED`
-- [ ] `mise run` exits 0
+- [x] `sha256sum -c SHA256SUMS` (or `shasum -a 256 -c`) passes in `$SAVED`
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1440,25 +1440,59 @@ mise run measure:estimate-release -- $(for run in $RUNS; do printf -- '--run %s 
 
 Check the output for criterion 3:
 
-- [ ] The estimate is not marked incomplete, and no allowance is unused
-- [ ] Every run reads as qualifying, provisional while it awaits approval,
+- [x] The estimate is not marked incomplete, and no allowance is unused
+- [x] Every run reads as qualifying, provisional while it awaits approval,
       with its prerelease job succeeded
-- [ ] "Prepare post-stable prerelease", "Sign post-stable prerelease" and
+- [x] "Prepare post-stable prerelease", "Sign post-stable prerelease" and
       "Finalise post-stable prerelease" are sourced from the `prerelease`
       job. "Prepare post-stable prerelease"'s median is the median of
       "Prepare prerelease" over the saved runs by the API timestamps,
       within 5%. Over the two named runs alone (3590 s, 5051 s) that is
       72.0 min
-- [ ] "Withdraw mise's copy of the job token" counts 0 and is named as
+- [x] "Withdraw mise's copy of the job token" counts 0 and is named as
       skipped by its condition
-- [ ] "Probe the runner's speed" is named as excluded
-- [ ] `release:prepare`, `release:sign` and `release:finalise` are
+- [x] "Probe the runner's speed" is named as excluded
+- [x] `release:prepare`, `release:sign` and `release:finalise` are
       release-only, each with a cited allowance that holds within 5%
-- [ ] The left-out list names job setup, post steps, the runner queue and
+- [x] The left-out list names job setup, post steps, the runner queue and
       the lock wait
-- [ ] The total sits beside the 10–15 minute aim. Over the two named runs
+- [x] The total sits beside the 10–15 minute aim. Over the two named runs
       alone it is near 3 hours (about 10,840 s by the API timestamps)
-- [ ] `API requests: 0`
+- [x] `API requests: 0`
+
+#### Implementation Notes
+
+- Both runs were read with `measure:ci-run`; each copy is provisional, taken
+  while the release approval was pending, with its `Create prerelease` job
+  succeeded. The first read of 51498542558/4 failed on an HTTP 502 after 3
+  requests and was retried once. The tool counted 66 API requests in all:
+  1 for the run list, 3 for the failed read, 32 and 30 for the two reads.
+  Two later status checks of the run list and PR #336 added 3 more.
+- No later run was kept. The three `main` push runs after 51581491839
+  (51609594601, 51610587217 and 51611409753, the merges of PRs #335, #315
+  and #337) were still queued when checked, so none had a
+  prerelease job to time; 51581491839 failed. `RUNS` stays the two named
+  runs. PR #336 had not merged, and `main.yml` here matches `main` at
+  b2efb670.
+- The saved root holds only the two attempts' directories, 66 files, with
+  `SHA256SUMS` beside them; `shasum -a 256 -c SHA256SUMS` passes.
+- Red: with no committed file both new tests failed, naming the missing
+  `release_step_allowances.toml`. Green: both pass. The seconds come from
+  the re-read record of 51522550007/2: 5051 s, 13 s and 683 s.
+- The offline estimate, with the proxies pointed at `http://127.0.0.1:9`
+  and a dummy `GH_TOKEN`: 180.7 min (10844 s), aim 10-15 min not met;
+  "Incomplete: none"; "Unused allowances: none"; both runs qualifying,
+  provisional, their prerelease jobs succeeded; "Prepare post-stable
+  prerelease" 72.0 min (4321 s), the half-up median of 3590 s and 5051 s;
+  the `Withdraw` step 0 s, skipped by its condition; the probe excluded; the
+  three `release:*` allowances hold, each re-read at its stated seconds; the
+  left-out list names job setup, post steps, the runner queue and the lock
+  wait; `API requests: 0`. Against an empty copies root it refuses with
+  exit 1, naming the missing copy.
+- End of phase: `mise run build-system:check` exited 0; the targeted tests
+  (398) passed; the corpus check `this_repositorys_own_corpus_is_clean`
+  passed; the bare `mise run` exited 0 on its first attempt, its
+  `test:unit:tasks` lane at 11767 passed, 1 skipped.
 
 ---
 
