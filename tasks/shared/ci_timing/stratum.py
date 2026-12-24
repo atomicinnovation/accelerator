@@ -5,6 +5,7 @@ from tasks.shared.ci_timing.errors import InvalidStratumError
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.qualification import QUALIFYING_MACOS_CPUS
 from tasks.shared.ci_timing.record import JobRecord, OperatingSystem, Reported
+from tasks.shared.ci_timing.runner_os import operating_system_of
 
 
 class Stratum(RecordModel):
@@ -41,15 +42,18 @@ class Stratum(RecordModel):
 
     @classmethod
     def of_runner_os(cls, label: str) -> Self:
-        if label.startswith("ubuntu-"):
-            return cls(os=OperatingSystem.UBUNTU, cpus=None)
-        if label.startswith("macos-") and label.endswith("-intel"):
-            return cls(os=OperatingSystem.MACOS_INTEL, cpus=None)
-        if label.startswith("macos-"):
-            return cls(os=OperatingSystem.MACOS, cpus=QUALIFYING_MACOS_CPUS)
-        raise InvalidStratumError(
-            f"{label!r} names no runner OS a stratum is drawn from"
-        )
+        os = operating_system_of((label,))
+        if not isinstance(os, Reported):
+            raise InvalidStratumError(
+                f"{label!r} names no runner OS a stratum is drawn from"
+            )
+        return cls.of_os(os.value)
+
+    @classmethod
+    def of_os(cls, os: OperatingSystem) -> Self:
+        if os is OperatingSystem.MACOS:
+            return cls(os=os, cpus=QUALIFYING_MACOS_CPUS)
+        return cls(os=os, cpus=None)
 
     def cpu_count_reason_to_leave_out(
         self, job: JobRecord
