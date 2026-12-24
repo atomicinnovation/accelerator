@@ -1257,9 +1257,9 @@ The decision rule. Each speed class is judged on its own. A run, or in an
 experiment a repetition, counts towards a class's arm when it gives a value
 of the figure under test placed in the class; a class with no run in either
 arm is not listed, and one with fewer than 5 counted runs in an arm is
-**too thin**, reported with the runs each arm needs and the top-up: raise
-the experiment's `--repetitions` by the larger need and re-run
-`ci-experiment:push`. In a judged class every figure with at least 5 values
+**too thin**, reported with the runs each arm needs and the top-up:
+re-run `ci-experiment:push`, which tops up the class needing the fewest
+runs. In a judged class every figure with at least 5 values
 in each arm is judged, and one with fewer is listed as not judged. A job or
 the critical path regresses when the candidate median is above the baseline
 maximum; a task's time or crates regress when the candidate median is more
@@ -1967,14 +1967,58 @@ pass: a run concludes `success` only when every repetition job did.
     --repetitions 6
   ```
 
-  `--repetitions` is always a per-arm target of repetitions *landed or
-  pending* (default 5). A repetition has landed when its attempt's run was
+  `--repetitions` (default 5) is a per-arm target of *landed*
+  repetitions in one speed class of each stratum the experiment runs on,
+  with a cap of three times it per arm. Every push, ubuntu or macOS,
+  first waits for the slug's pending repetitions, printing `waiting for
+  <n> pending repetitions`, so that each counts where it lands. It then
+  places each landed repetition's job, admitted by its stratum as
+  `measure:compare-ci` admits it, in a class of the committed calibration
+  (`tasks/shared/ci_timing/runner_speed_calibration.toml`; a stratum it
+  does not calibrate is one class). In each stratum whose target is not
+  met in any class, the class topped up is the one with the smallest
+  shortfall summed over the arms (the faster on a tie), and each arm
+  pushes its largest shortfall over those strata, up to its room under
+  the cap: three times the target less its landed repetition numbers,
+  whatever their class or OS. A repetition that did not land takes no
+  room; one that landed but is left out for its speed, unclassified or
+  beyond the class spans takes room and lands in no class. Every push
+  opens with its target line (`target: 5 landed repetitions per arm in
+  one speed class of each stratum, at most 15 per arm`), and each step
+  prints each stratum's class counts per arm with the calibration's path
+  and sha256. A slug begun before speed classes changes meaning on its
+  next push: its `--repetitions` becomes this per-class target.
+
+  When no named arm has anything to push, the push says why and exits 0:
+  the target is met in a class of every stratum ("to add more, raise
+  `--repetitions`"); or `nothing to push for <arm>; the <other> arm can
+  push <n>`; or `cap reached (<cap> per arm): the experiment cannot be
+  judged at this target`, with the class counts and a short-form command
+  whose `--repetitions` gives the arm short the most room for its
+  shortfall. At the cap, record the experiment as too few runs, or raise
+  the cap with that command. Two refusals stop the top-up, exiting 1:
+  `RepetitionsCannotBePlacedError`, when an arm has at least the target
+  of landed repetitions in a stratum and none of them placed, naming the
+  commonest reason and its remedy (recalibrate with
+  `measure:calibrate-speed`, push from a workspace whose probe matches
+  the arms', fix a probe that printed no figures, or start a new slug
+  with the calibrated `--os`); and `RepetitionsNotLandingError`, when an
+  arm's last 3 attempts in one invocation landed nothing.
+
+  An experiment whose `--base` and `--candidate` are the same commit, an
+  A/A experiment such as a calibration, a probe check or a noise check,
+  keeps the landed count instead, printing `A/A experiment: counting
+  landed repetitions, not speed classes`: it tops each arm up to
+  `--repetitions` repetitions landed or pending, with no cap beyond it,
+  and places nothing, since it measures the runners the classes are
+  drawn from. A repetition has landed when its attempt's run was
   not rejected by its gate, cancelled as a whole or failed to start, and
   every job of the repetition (one per OS) concluded `success`. It is
   pending when its attempt was pushed under 5 minutes ago and has no run
   listed yet, or its run is in flight and one of its jobs is queued, in
-  progress or not yet listed; a pending repetition counts toward the
-  target, so it is not pushed again unless it ends without landing. Every
+  progress or not yet listed; a push waits for a pending repetition, so it
+  is not pushed again unless it ends without landing, and a dry run, which
+  does not wait, counts it toward an A/A target but in no class. Every
   command prints the two counts apart, under "landed" and "pending". A
   repetition whose jobs were cancelled, skipped or
   missing from a completed run is owed again; a failed one refuses (see
@@ -1982,7 +2026,7 @@ pass: a run concludes `success` only when every repetition job did.
   re-running any push of a slug resumes it after an interruption, a
   rejected attempt, a partial pair, or a repetition cancelled, skipped or
   missing from its run, unless a repetition failed; a repetition number is
-  never reused. `--dry-run` reads everything,
+  never reused. `--dry-run` reads everything, waits for nothing,
   pushes nothing, and prints each attempt it would push with the headroom
   against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
@@ -2078,16 +2122,17 @@ a job queued for over 3 minutes or a macOS job queued or running, and while
 **macOS alternation.** A job under test on macOS pushes both arms together
 only when the pair fits: off-peak, within the macOS concurrency limit and
 the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with fewer repetitions landed or
-pending first
-(baseline on a tie), each pushed only after the previous attempt's run has
-finished. It polls each run every 30 seconds without holding the push lock,
-and gives up on a run not listed within 5 minutes of its push or not
-complete within its plan's duration plus 30 minutes. A macOS push that finds
-one of the slug's attempts still in flight waits for that run first. An
-alternating command can take hours, so run it in the background with its
-output in a file; each line is stamped with UTC time and each arm's landed
-repetitions:
+single-repetition attempts, the arm with the larger push first (baseline
+on a tie), each pushed only after the previous attempt's run has
+finished; an arm at its cap, or with no shortfall in its class, is not
+picked while the other can push. It polls each run every 30 seconds
+without holding the push lock, and gives up on a run not listed within 5
+minutes of its push or not complete within its plan's duration plus 30
+minutes. Every push, on any OS, that finds one of the slug's attempts
+still in flight waits for that run first. An alternating command, or any
+push behind a run in flight, can take hours, so run it in the background
+with its output in a file; each line is stamped with UTC time and each
+arm's landed repetitions:
 
 ```bash
 nohup mise run ci-experiment:push -- --slug aa-test-unit \
@@ -2152,7 +2197,14 @@ page of up to 100 jobs for each run in flight or completed with a
 conclusion other than `success` or `startup_failure` (pages are read until
 one holds fewer than 100, so a run of exactly 100 jobs costs two);
 `ci-experiment:runs` costs the same plus one for each rejected attempt's
-gate reasons. Polling a run, and listing a freshly pushed run, cost one
+gate reasons. A push of an experiment that is not A/A also reads each
+completed run with a landed repetition through the CI timing tool, saving
+its copy under `.accelerator-measure/ci/` (about four requests a run: its
+attempt, each page of its jobs, its logs and its workflow file, with
+per-job logs for a run awaiting approval); a run whose copy is saved is
+never fetched again, by this push or a later one. Those requests count
+against the same hourly limit, and a step that reaches it while reading
+pushes nothing. Polling a run, and listing a freshly pushed run, cost one
 request while the run is in flight, plus one per page of up to 100 jobs
 once it has completed with a conclusion other than `success` or
 `startup_failure`.
@@ -2192,8 +2244,12 @@ command that resumes prints it. A refusal that needs a change exits 1: a guard r
 unsupported job, OS or timeout, a job under test that does not probe its
 runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened
 `publish` policy, conflicting flags, an unknown slug, a run cancelled as a
-whole, a failed repetition, a missing `gh` or `jj`, a `gh` login that is
-missing or refused, any other 4xx answer, or a push `origin` refused. A
+whole, a failed repetition, landed repetitions none of which can be
+placed in a speed class (`RepetitionsCannotBePlacedError`), 3 attempts of
+an arm in a row that landed nothing (`RepetitionsNotLandingError`), a
+calibration or failure-signatures file that cannot be read, a missing
+`gh` or `jj`, a `gh` login that is missing or refused, any other 4xx
+answer, or a push `origin` refused. A
 gate's rejection exits 75 when every reason it named clears by waiting, and
 1 otherwise. A gate that failed without
 naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
@@ -2201,8 +2257,9 @@ be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before
 re-running, and do not leave a retry loop pushing through it. A
 runner-shortage stop also exits 75, but each re-run pushes up to 2 more
-attempts while the shortage lasts; do not retry it in a loop. A dry run
-exits 0 even when it
+attempts while the shortage lasts; do not retry it in a loop. "Cap
+reached" exits 0, like "nothing to push", since it is a final state and
+not a refusal to retry. A dry run exits 0 even when it
 marks a limit breached, since it reports headroom.
 
 **Fetching.** A plain `jj git fetch` imports attempt branches as untracked
