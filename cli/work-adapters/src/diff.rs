@@ -28,6 +28,7 @@ mod tests {
     fn diff(name: &str, local: &str, remote: &str) -> SectionDiff {
         SectionDiff {
             name: name.to_owned(),
+            local_line: None,
             local: local.to_owned(),
             remote: remote.to_owned(),
         }

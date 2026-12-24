@@ -19,16 +19,16 @@ use linear_client::catalogue::{CatalogueUpdate, SectionSet};
 use linear_client::discovery::{SectionFetch, TeamEntryFetch};
 use linear_client::filter::ConfiguredSearch;
 use linear_client::{
-    ClientError, LinearClient, LinearFailure, StateId, SurfaceError,
-    UpdateFields,
+    ClientError, Description, LinearClient, LinearFailure, StateId,
+    SurfaceError, UpdateFields,
 };
 use serde_json::{json, Value};
 use tracker::Completeness;
 use tracker::ExternalId;
 
 use crate::cli::{
-    AttachArgs, Cli, Command, CommentAction, CreateArgs, InitAction,
-    SearchArgs, ShowArgs, TransitionArgs, UpdateArgs,
+    AttachArgs, Cli, Command, CommentAction, CreateArgs, DescriptionSource,
+    InitAction, SearchArgs, ShowArgs, TransitionArgs, UpdateArgs,
 };
 use crate::context::ContextError;
 use crate::context::Intent;
@@ -308,6 +308,10 @@ fn run_update(args: &UpdateArgs) -> ExitCode {
         eprintln!("E_UPDATE_NO_OPS: at least one field to update is required");
         return ExitCode::from(exit_codes::UPDATE_NO_OPS);
     }
+    let description = match requested_description(args) {
+        Ok(description) => description,
+        Err(code) => return code,
+    };
     let client = match client_or_report(Intent::Write) {
         Ok(built) => built.client,
         Err(code) => return code,
@@ -319,7 +323,9 @@ fn run_update(args: &UpdateArgs) -> ExitCode {
     };
     let fields = UpdateFields {
         title: args.title.as_deref(),
-        description: args.description.as_deref(),
+        description: description
+            .as_deref()
+            .map(|text| sent_description(text, args.verbatim)),
         state_id: state_id.as_ref(),
         assignee_id: args.assignee_id.as_deref(),
         priority: args.priority,
@@ -330,6 +336,56 @@ fn run_update(args: &UpdateArgs) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(failure) => report_failed_update(&failure),
+    }
+}
+
+fn requested_description(
+    args: &UpdateArgs,
+) -> Result<Option<String>, ExitCode> {
+    args.description_source()
+        .map(|source| match source {
+            DescriptionSource::Text(text) => Ok(text.to_owned()),
+            DescriptionSource::File(path) => {
+                read_body_file(path, &UPDATE_BODY_FILE_REFUSAL)
+            }
+        })
+        .transpose()
+}
+
+struct BodyFileRefusal {
+    code: &'static str,
+    exit: u8,
+}
+
+const CREATE_BODY_FILE_REFUSAL: BodyFileRefusal = BodyFileRefusal {
+    code: "E_CREATE_NO_FILE",
+    exit: exit_codes::CREATE_NO_FILE,
+};
+
+const UPDATE_BODY_FILE_REFUSAL: BodyFileRefusal = BodyFileRefusal {
+    code: "E_UPDATE_NO_FILE",
+    exit: exit_codes::UPDATE_NO_FILE,
+};
+
+fn read_body_file(
+    path: &Path,
+    refusal: &BodyFileRefusal,
+) -> Result<String, ExitCode> {
+    std::fs::read_to_string(path).map_err(|error| {
+        eprintln!(
+            "{}: could not read --body-file {}: {error}",
+            refusal.code,
+            path.display()
+        );
+        ExitCode::from(refusal.exit)
+    })
+}
+
+const fn sent_description(text: &str, verbatim: bool) -> Description<'_> {
+    if verbatim {
+        Description::Verbatim(text)
+    } else {
+        Description::Markdown(text)
     }
 }
 
@@ -365,7 +421,11 @@ fn run_create(args: &CreateArgs) -> ExitCode {
         Ok(built) => built.client,
         Err(code) => return code,
     };
-    match client.create_op(&title, &body, "story") {
+    match client.create_op(
+        &title,
+        sent_description(&body, args.verbatim),
+        "story",
+    ) {
         Ok(identifier) => {
             keywords::text_line(
                 keywords::Create::Created.keyword(),
@@ -399,12 +459,7 @@ fn resolve_create_inputs(
 ) -> Result<(String, String), ExitCode> {
     if let Some(title) = &args.title {
         let body = match &args.body_file {
-            Some(path) => std::fs::read_to_string(path).map_err(|error| {
-                eprintln!(
-                    "E_CREATE_NO_FILE: could not read --body-file: {error}"
-                );
-                ExitCode::from(exit_codes::CREATE_NO_FILE)
-            })?,
+            Some(path) => read_body_file(path, &CREATE_BODY_FILE_REFUSAL)?,
             None => String::new(),
         };
         return Ok((title.clone(), body));

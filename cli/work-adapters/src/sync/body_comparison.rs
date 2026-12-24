@@ -1,11 +1,13 @@
 //! The body rules sync and promotion apply, over the tracker's dialect.
 
 use corpus::body::equivalent;
+use corpus::body::Body;
 use corpus::body::BodyParser;
 use remote_projection::split_projected;
 use serde_json::Value;
 use tracker::BodyDialect;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use work::section_diff::frontmatter_and_body;
 use work::section_diff::ComparableItem;
 use work::section_diff::SectionDiff;
@@ -116,6 +118,45 @@ impl<'a> BodyComparison<'a> {
                 compared: &remote,
             },
         )
+    }
+
+    /// The body sections of `local_body` whose meaning, once pushed,
+    /// differs from `remote_body`'s, each as its side wrote it.
+    #[must_use]
+    pub fn differing_sections_as_written(
+        &self,
+        local_body: &str,
+        remote_body: &str,
+    ) -> Vec<SectionDiff> {
+        let local_shown = self.parser.parse(local_body);
+        let local_compared =
+            self.parser.parse(&self.dialect.as_pushed(local_body));
+        let remote = self.parser.parse(remote_body);
+        work::section_diff::differing_sections_as_written(
+            &ComparableItem {
+                frontmatter: "",
+                shown: &local_shown,
+                compared: &local_compared,
+            },
+            &ComparableItem {
+                frontmatter: "",
+                shown: &remote,
+                compared: &remote,
+            },
+        )
+    }
+
+    /// `body` read as the tracker would store it once pushed.
+    pub(crate) fn as_stored(&self, body: &str) -> Body {
+        self.parser.parse(&self.dialect.as_pushed(body))
+    }
+
+    pub(crate) fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        self.dialect.unstorable(body)
+    }
+
+    pub(crate) fn rejects(&self, body: &str) -> bool {
+        self.dialect.rejects(body)
     }
 
     fn canonical_hash(&self, markdown: &str) -> String {

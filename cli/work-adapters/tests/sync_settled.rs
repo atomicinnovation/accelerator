@@ -191,7 +191,7 @@ impl Repo {
     fn baseline_set(&self, id: &str, entry: Entry) {
         let store = FileCorpusStore::new(self.root());
         let baseline = BaselineStore::new(self.path(BASELINE), &RealFs, &store);
-        baseline.set(id, entry).unwrap();
+        baseline.seed(id, entry).unwrap();
     }
 
     /// Forgets `id`'s baseline entry, as a link no sync has recorded.
@@ -1731,13 +1731,23 @@ fn promotion_records_left(repo: &Repo) -> usize {
     .len()
 }
 
+const PROMOTED_CONTENT: &str = "---\nid: \"ENG-42\"\ntitle: \"Title\"\n\
+                                external_id: \"ENG-42\"\naliases: \
+                                [\"draft-k7mq3x\"]\n---\n\n\
+                                # ENG-42: Title\n";
+
 fn promotion_killed_while_retiring_its_draft_onto_eng_42(repo: &Repo) {
-    let promoted = "---\nid: \"ENG-42\"\ntitle: \"Title\"\nexternal_id: \
-                    \"ENG-42\"\naliases: [\"draft-k7mq3x\"]\n---\n\n\
-                    # ENG-42: Title\n";
+    promotion_of_eng_42_killed_while_retiring(repo, PROMOTED_CONTENT, BODY);
+}
+
+fn promotion_of_eng_42_killed_while_retiring(
+    repo: &Repo,
+    promoted: &str,
+    remote: &str,
+) {
     repo.write("meta/work/ENG-42-title.md", promoted);
     let settled_remote = ReadBack {
-        hash: digest::remote_body(BODY),
+        hash: digest::remote_body(remote),
         fingerprints: None,
         updated: RemoteTimestamp::Reported(STAMP.to_owned()),
     };
@@ -1786,6 +1796,44 @@ fn a_promotion_killed_after_removing_from_is_reconciled_on_the_next_sync() {
         outcome.engine_state("ENG-42"),
         Some(SyncState::Synced),
         "a_fresh_create_then_sync_reports_synced_under_tracker"
+    );
+}
+
+#[test]
+fn a_promotion_a_sync_finishes_reports_and_marks_its_rewrite() {
+    let repo = Repo::new();
+    let linked = "Title\n# ENG-42: Title\n\n\
+                  See [crates.io](<http://crates.io>).\n";
+    promotion_of_eng_42_killed_while_retiring(
+        &repo,
+        &format!("{PROMOTED_CONTENT}\nSee crates.io.\n"),
+        linked,
+    );
+    let (id, issue) = held("ENG-42");
+
+    let outcome = sync(
+        &repo,
+        &RecordingTracker::holding(vec![(
+            id,
+            RemoteIssue {
+                body: linked.to_owned(),
+                ..issue
+            },
+        )]),
+        Options::default(),
+    );
+
+    let rewrite = outcome
+        .row(PROMOTED_DRAFT)
+        .rewrite
+        .as_ref()
+        .expect("the finished promotion was rewritten");
+    assert_eq!(rewrite.external_id, key("ENG-42"));
+    assert_eq!(rewrite.path, repo.path("meta/work/ENG-42-title.md"));
+    assert!(
+        repo.read(BASELINE)
+            .is_some_and(|text| text.contains("\"rewritten_on_push\":{")),
+        "the entry is marked, though its record held only legacy digests"
     );
 }
 

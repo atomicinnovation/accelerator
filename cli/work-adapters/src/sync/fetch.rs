@@ -360,8 +360,9 @@ fn recipe_unsupported(baseline: &Baseline, id: &str) -> bool {
 
 /// Whether the stamp alone can stand for the remote body: only for a
 /// recipe-1 entry recording both sides, whose stamp proves the remote
-/// unchanged and whose local side classification will find unchanged. A
-/// legacy entry always needs the body, so the run can rewrite it or find the
+/// unchanged and whose local side classification will find unchanged, and
+/// that records whether the tracker kept the meaning of the body last sent.
+/// A legacy entry always needs the body, so the run can rewrite it or find the
 /// residue an earlier pull left; any local change needs it, so equivalence
 /// and the remote title are decidable.
 fn remote_read_unneeded(
@@ -370,10 +371,16 @@ fn remote_read_unneeded(
     stamp: &RemoteTimestamp,
     digester: &BaselineDigester<'_>,
 ) -> bool {
-    let Some(Entry::Split { split, .. }) = baseline.get(item.id) else {
+    let Some(entry) = baseline.get(item.id) else {
         return false;
     };
-    if split.local.is_none() || split.remote.is_none() {
+    let Some(split) = entry.split() else {
+        return false;
+    };
+    if entry.awaits_judgement()
+        || split.local.is_none()
+        || split.remote.is_none()
+    {
         return false;
     }
     let (entry, watermark) = domain_entry(baseline, item.id);

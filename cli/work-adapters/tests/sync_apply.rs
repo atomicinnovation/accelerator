@@ -41,7 +41,10 @@ use tracker::TrackerError;
 use vcs::tracking::FileTracking;
 use vcs::tracking::RepositoryTracking;
 use vcs::tracking::RootsAnswer;
+use work::sync::BodyAgreement;
+use work::sync::ChangedLine;
 use work::sync::Dirtiness;
+use work::sync::PushFidelity;
 use work_adapters::sync::apply::ApplierPorts;
 use work_adapters::sync::apply::ApplyError;
 use work_adapters::sync::apply::Attempted;
@@ -617,6 +620,7 @@ fn a_retitle_sends_the_title_alone_and_records_the_read_back(
                 external_id: &external_id,
                 title: "Retitled",
                 sent_content: item_content(),
+                agreement: BodyAgreement::Unconfirmed,
             })
             .result?;
     }
@@ -699,28 +703,77 @@ fn an_unconfigured_error_is_classed_unconfigured() -> Result<(), TestError> {
     Ok(())
 }
 
+fn pushed_body_text(fake: &Fake) -> Result<Option<PushFidelity>, TestError> {
+    let mut store =
+        BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
+    let external_id = ExternalId::new("ENG-1".to_owned());
+    let mut applier = ItemApplier::new(ports(fake), &mut store, 1_700_000_000);
+    let pushed = applier.push(&PushRequest {
+        id: "0001",
+        external_id: &external_id,
+        title: Some("Title"),
+        body: "Body text\n",
+        sent_content: item_content(),
+    });
+    pushed.result?;
+    Ok(pushed
+        .judged
+        .and_then(|judged| judged.verdict.into_fidelity()))
+}
+
+fn shown(body: &str) -> RemoteIssue {
+    RemoteIssue {
+        key: ExternalId::new("ENG-1".to_owned()),
+        updated: RemoteTimestamp::Reported("2026-06-01T00:00:00Z".to_owned()),
+        body: body.to_owned(),
+    }
+}
+
+#[test]
+fn a_push_read_back_meaning_what_was_sent_is_preserved() -> Result<(), TestError>
+{
+    let fake = Fake::default();
+    fake.set_show_result(shown("Title\nBody text\n"));
+
+    assert_eq!(pushed_body_text(&fake)?, Some(PushFidelity::Preserved));
+    Ok(())
+}
+
+#[test]
+fn a_push_read_back_meaning_something_else_is_rewritten(
+) -> Result<(), TestError> {
+    let fake = Fake::default();
+    fake.set_show_result(shown("Title\n[Body text](<http://body.text>)\n"));
+
+    assert_eq!(
+        pushed_body_text(&fake)?,
+        Some(PushFidelity::Rewritten {
+            changes: work_adapters::sync::push_fidelity::digested([
+                ChangedLine::new(
+                    "(preamble)",
+                    "Body text",
+                    "[Body text](<http://body.text>)",
+                )
+                .at(work::sync::LineSpan { first: 6, count: 1 }),
+            ])
+            .expect("a line"),
+        })
+    );
+    let (baseline, _) =
+        BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake)
+            .load()?;
+    assert!(baseline.get("0001").is_some(), "the baseline is recorded");
+    Ok(())
+}
+
 #[test]
 fn a_failed_post_push_show_still_writes_the_entry_with_not_read(
 ) -> Result<(), TestError> {
     let fake = Fake::default();
     fake.fail_show();
 
-    let mut store =
-        BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
-    let external_id = ExternalId::new("ENG-1".to_owned());
-    {
-        let mut applier =
-            ItemApplier::new(ports(&fake), &mut store, 1_700_000_000);
-        applier
-            .push(&PushRequest {
-                id: "0001",
-                external_id: &external_id,
-                title: Some("Title"),
-                body: "Body text\n",
-                sent_content: item_content(),
-            })
-            .result?;
-    }
+    assert_eq!(pushed_body_text(&fake)?, None);
+    let store = BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
 
     let (baseline, _) = store.load()?;
     let entry = baseline
@@ -847,7 +900,13 @@ fn finalise_advances_the_global_timestamp() -> Result<(), TestError> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), &fake, &fake);
     {
-        store.finalise_run(&[], &[], 1_700_000_000, true)?;
+        store.finalise_run(
+            &work_adapters::sync::baseline_store::RunSettlement {
+                run_start_epoch: 1_700_000_000,
+                advance_document: true,
+                ..work_adapters::sync::baseline_store::RunSettlement::default()
+            },
+        )?;
     }
     let (baseline, _) = store.load()?;
     assert_eq!(baseline.timestamp(), 1_700_000_000);
@@ -878,6 +937,7 @@ fn a_local_edit_between_classification_and_apply_is_not_absorbed_into_the_baseli
             remote_updated: RemoteTimestamp::Reported(
                 "2026-06-01T00:00:00Z".to_owned(),
             ),
+            agreement: BodyAgreement::Unconfirmed,
         })
         .result
         .expect_err("the edit is never recorded as synced");
@@ -1670,19 +1730,34 @@ fn classification_is_total() {
     );
 }
 
-fn push_through(fake: &Fake) -> Result<(), ApplyError> {
+fn push_through(fake: &Fake) -> Attempted<()> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
     let external_id = ExternalId::new("ENG-1".to_owned());
-    ItemApplier::new(ports(fake), &mut store, 1_700_000_000)
-        .push(&PushRequest {
+    ItemApplier::new(ports(fake), &mut store, 1_700_000_000).push(
+        &PushRequest {
             id: "0001",
             external_id: &external_id,
             title: Some("Title"),
             body: "Body text\n",
             sent_content: item_content(),
-        })
-        .result
+        },
+    )
+}
+
+#[test]
+fn a_failed_baseline_write_after_a_push_keeps_its_verdict() {
+    let fake = Fake::default();
+    fake.set_show_result(shown("Title\nOther text\n"));
+    fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+
+    let pushed = push_through(&fake);
+
+    assert!(pushed.result.is_err());
+    let notice = pushed
+        .rewrite_at(Path::new("meta/work/0001.md"))
+        .expect("the push was rewritten");
+    assert_eq!(notice.lines.lines[0].stored, "Other text");
 }
 
 #[test]
@@ -1690,7 +1765,9 @@ fn a_failed_baseline_write_after_a_push_is_terminal() {
     let fake = Fake::default();
     fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
 
-    let error = push_through(&fake).expect_err("the baseline write fails");
+    let error = push_through(&fake)
+        .result
+        .expect_err("the baseline write fails");
 
     assert_eq!(error.class(), FailureClass::Terminal);
     let (operation, detail) = io_failure_of(&error);
@@ -1717,7 +1794,7 @@ fn a_failed_push_mutation_keeps_the_trackers_class() {
         let fake = Fake::default();
         fake.fail_update(source);
 
-        let error = push_through(&fake).expect_err("the update fails");
+        let error = push_through(&fake).result.expect_err("the update fails");
 
         assert_eq!(error.class(), class);
         assert!(matches!(
@@ -1764,6 +1841,7 @@ fn each_failing_step_of_a_record_only_apply_is_retryable(
                 file_path: path,
                 fingerprints: classified.clone(),
                 remote_updated: RemoteTimestamp::NotRead,
+                agreement: BodyAgreement::Unconfirmed,
             })
             .result
             .expect_err("the step fails");

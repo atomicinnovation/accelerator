@@ -67,6 +67,50 @@ fn an_uncredentialed_integration_shows_the_presence_label_despite_a_baseline(
     Ok(())
 }
 
+fn marked_baseline(acceptance: &str) -> String {
+    format!(
+        "{{\"timestamp\":1,\"items\":{{\"0001\":{{\"digest_recipe\":1,\
+         \"local_body_hash\":\"b\",\"local_fields_hash\":\"f\",\
+         \"local_frontmatter_hash\":\"m\",\"local_hash\":\"l\",\
+         \"local_synced_at\":1,\"remote_body_hash\":\"rb\",\
+         \"remote_fields_hash\":\"rf\",\"remote_hash\":\"r\",\
+         \"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
+         \"rewritten_on_push\":{{{acceptance}\"digest\":\"d\",\"lines\":[{{\
+         \"section\":\"Notes\",\"sent\":\"a\",\"stored\":\"b\"}}],\
+         \"more\":0,\"sections\":[\"Notes\"]}}}}}}}}\n"
+    )
+}
+
+#[test]
+fn a_rewrite_the_baseline_marks_reaches_the_sync_column(
+) -> Result<(), TestError> {
+    for (acceptance, label) in [
+        ("", "🟢 synced · rewritten on push"),
+        ("\"accepted\":true,", "🟢 synced · rewrite accepted"),
+    ] {
+        let dir = tempfile::Builder::new()
+            .prefix("work-cli-list-")
+            .tempdir()?;
+        let state = dir.path().join(".accelerator/state/integrations/linear");
+        fs::create_dir_all(dir.path().join(".git"))?;
+        fs::create_dir_all(dir.path().join("meta/work"))?;
+        fs::create_dir_all(&state)?;
+        fs::write(
+            dir.path().join(".accelerator/config.md"),
+            "---\nwork:\n  integration: linear\nlinear:\n  team_key: ENG\n\
+             ---\n",
+        )?;
+        fs::write(dir.path().join("meta/work/0001-existing.md"), SYNCED_ITEM)?;
+        fs::write(state.join("last-sync.json"), marked_baseline(acceptance))?;
+
+        let output = list(dir.path())?;
+
+        let listed = String::from_utf8(output.stdout)?;
+        assert!(listed.contains(&format!("| {label} |")), "{listed}");
+    }
+    Ok(())
+}
+
 fn list(dir: &std::path::Path) -> Result<std::process::Output, TestError> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_accelerator-work"));
     command
