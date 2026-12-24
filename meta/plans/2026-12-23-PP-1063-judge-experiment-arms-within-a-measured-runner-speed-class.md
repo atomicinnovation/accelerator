@@ -304,9 +304,9 @@ group observed". Phase 7 starts only after PP-1062 merges.
       the digests the run produced, so it equals `PINNED_CHECKSUM` on every
       runner whatever its CPU count, and the reader's comparison is real. A
       disagreement is a workload error (decision 5).
-    - One warm-up repeat is discarded; then `REPEATS = 5`. The unit size is
-      tuned in Phase 1, so that a repeat takes about 0.5 s on this machine,
-      and Phase 3 confirms it against the 20 s ubuntu budget (D44).
+    - One warm-up repeat is discarded; then `REPEATS = 5`. Phase 1 first
+      tuned the one unit to about 0.5 s a repeat on this machine; each
+      part's unit is now sized against the 20 s ubuntu budget (D43, D44).
 11. **Contract line format (planner).** One line:
 
     `runner speed: all-core 1.2345 s (lowest 1.2001 s, highest 1.3002 s); checksum 9f86d081884c7d65`
@@ -1543,8 +1543,9 @@ Preconditions:
   0.049 s, is 0.17 guard bands against a guard band of 0.2905 s, short by
   0.532 s of twice it. The ledger records it under "Runner speed
   calibrations"; nothing was written to the calibration file.
-- The probe step took 7 to 14 s; 8 of the 20 steps exceeded the 10 s the
-  plan budgets, all in the slower group or near it.
+- The probe step took 7 to 14 s; 9 of the 20 steps exceeded the 10 s the
+  plan budgets, in both groups: candidate rep 10, among the fastest of
+  group 1, took 11 s.
 - Work stopped at the fails result, by the coordinator's instruction to
   report rather than adapt the design: the first-experiment fails path
   (single-core and memory parts, a re-pinned checksum, the second
@@ -3185,7 +3186,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Decided in**: the user, after `speed-calibration-ubuntu-1`
 - **Status**: active
 - **Alternatives**:
-  - keep 10 s, which the all-core part alone exceeded on 8 of 20 steps
+  - keep 10 s, which the all-core part alone exceeded on 9 of 20 steps
   - raise `timeout-minutes` with it
 - **Why**: three parts cannot fit 10 s on the slow runners without units
   too short to time; 20 s is still under 3% of the fastest release-guard
