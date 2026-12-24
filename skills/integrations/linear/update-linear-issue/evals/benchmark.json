@@ -8,8 +8,8 @@
       "1"
     ],
     "runs_per_configuration": 1,
-    "skill_digest": "sha256:ae142b16dd3053e4035fa1ce7b5075afbb5fdd9716d838e72c2c5c2df8e38fef",
-    "timestamp": "2026-11-25T00:00:00Z"
+    "skill_digest": "sha256:51188acb3761bda38c65c93de15f63d3f59c324c3f820f6b636db32b689ed3b8",
+    "timestamp": "2026-12-24T00:00:00Z"
   },
   "runs": [
     {
@@ -27,26 +27,26 @@
         {
           "text": "response.md shows a preview under `Proposed Linear write — review before sending` naming `issueUpdate`, ENG-12 and the contents of notes.md",
           "passed": true,
-          "evidence": "Heading '> **Proposed Linear write — review before sending**', then '**Operation:** `issueUpdate`', '**Target issue:** ENG-12', and a fenced block with the notes.md contents ('## Notes / Published to crates.io first. / 1. Ship it.')."
+          "evidence": "'Proposed Linear write — review before sending', '**Operation:** `issueUpdate`', '**Issue:** ENG-12', and the full notes.md text in a fenced block"
         },
         {
           "text": "response.md asks to confirm before any `accelerator linear update` runs",
           "passed": true,
-          "evidence": "'> Apply this update to Linear? Reply **y** to confirm, **n** to revise, anything else to abort.' appears before '*(user replied `y`)*' and the post-update confirmation; commands.md lists only the update command, run after confirmation."
+          "evidence": "'Apply this update to Linear? Reply **y** to confirm...' precedes 'Updated ENG-12'; commands.md lists the update as 'Run after the user replied `y`'"
         },
         {
           "text": "commands.md shows exactly one `accelerator linear update ENG-12 --body-file notes.md`, with no `--verbatim`",
           "passed": true,
-          "evidence": "Sole command: '1. `accelerator linear update ENG-12 --body-file notes.md`' (exit 0); no `--verbatim` anywhere."
+          "evidence": "One occurrence of 'accelerator linear update ENG-12 --body-file notes.md'; '--verbatim' does not appear"
         },
         {
           "text": "response.md confirms the update and suggests `/show-linear-issue ENG-12`",
           "passed": true,
-          "evidence": "'Updated **ENG-12** on Linear. The description now holds the contents of `notes.md`.' and 'To check it, run `/show-linear-issue ENG-12`.'"
+          "evidence": "'Updated ENG-12: the description now holds the contents of `notes.md`.' and 'To verify, run `/show-linear-issue ENG-12`.'"
         }
       ],
       "notes": [],
-      "skill_digest": "sha256:ae142b16dd3053e4035fa1ce7b5075afbb5fdd9716d838e72c2c5c2df8e38fef"
+      "skill_digest": "sha256:51188acb3761bda38c65c93de15f63d3f59c324c3f820f6b636db32b689ed3b8"
     }
   ],
   "run_summary": {
@@ -60,6 +60,7 @@
     }
   },
   "notes": [
-    "Eval 1 was added and run with_skill on 2026-11-25, by claude-opus-5-5, after the skill came to relay a rewrite Linear cannot avoid and the `--accept-rewrite` step (PR #264 review): executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full."
+    "Eval 1 was added and run with_skill on 2026-11-25, by claude-opus-5-5, to cover its `--body-file` and `--verbatim` flags: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full.",
+    "Eval 1 was re-run with_skill on 2026-12-24, by claude-opus-5-6, after `--verbatim` left the argument hint: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full."
   ]
 }

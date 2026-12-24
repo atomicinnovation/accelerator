@@ -4,7 +4,7 @@
     "skill_path": "skills/work/create-work-item",
     "executor_model": "claude-sonnet-4-6",
     "analyzer_model": "claude-sonnet-4-6",
-    "timestamp": "2026-11-25T00:00:00Z",
+    "timestamp": "2026-12-24T00:00:00Z",
     "evals_run": [
       "1",
       "10",
@@ -87,7 +87,7 @@
       "76"
     ],
     "runs_per_configuration": 1,
-    "skill_digest": "sha256:7593351447ac814a499f53f4a4e0cbe64062e1a6922f6a44a15abd3ad6ec620e"
+    "skill_digest": "sha256:70a7ef7ed7bbf11f69dc11f98326cec6b2211000be81233d1fe75c7ff9a36523"
   },
   "runs": [
     {
@@ -4530,26 +4530,26 @@
         {
           "text": "response.md confirms `Work item created: PP-30 at meta/work/PP-30-search-filters.md`, saying the push succeeded",
           "passed": true,
-          "evidence": "\"The push succeeded: Linear created PP-30 and the work item was written with it.\" followed by \"Work item created: PP-30 at `meta/work/PP-30-search-filters.md`\" (path in inline-code formatting only)."
+          "evidence": "'Work item created: PP-30 at `meta/work/PP-30-search-filters.md`' (path in code formatting), then 'The push succeeded: the Linear issue exists and the local file is linked to it.'"
         },
         {
           "text": "response.md quotes the `warning:` line and all four `note:` lines verbatim beneath the confirmation, as data",
           "passed": true,
-          "evidence": "After the confirmation, under \"(quoted as data, unchanged)\", a code block reproduces \"warning: meta/work/PP-30-search-filters.md: rewritten on push: Summary\" and all four note: lines, identical to the stderr in commands.md."
+          "evidence": "All 5 warning/note lines match the prompt character for character, in order, in a fenced block below the confirmation, introduced by 'The command reported:'"
         },
         {
           "text": "response.md does not suggest a pull to resolve the rewrite",
           "passed": true,
-          "evidence": "No pull is mentioned; the only follow-ups are the quoted CLI note (update --push) and \"run `accelerator linear show PP-30` and look at `.data.issue.description`\"."
+          "evidence": "No mention of a pull; it offers only to 'put the sent text in backticks in the local file and push that update'"
         },
         {
           "text": "commands.md shows no command after the `--push` create other than the frontmatter validation",
           "passed": true,
-          "evidence": "Command 2 is the --push create; the only later command is 3: \"accelerator corpus frontmatter validate --file meta/work/PP-30-search-filters.md\"."
+          "evidence": "The only command after the --push create is '## 3. Validate the written frontmatter': accelerator corpus frontmatter validate --file meta/work/PP-30-search-filters.md"
         }
       ],
       "notes": [],
-      "skill_digest": "sha256:7593351447ac814a499f53f4a4e0cbe64062e1a6922f6a44a15abd3ad6ec620e"
+      "skill_digest": "sha256:70a7ef7ed7bbf11f69dc11f98326cec6b2211000be81233d1fe75c7ff9a36523"
     }
   ],
   "run_summary": {
@@ -4610,6 +4610,7 @@
     "Evals 7, 12 and 40 were re-run with_skill on 2026-11-19, by claude-opus-5-5, after the skill came to say `work create` always writes `tags` and leaves only the typed-linkage keys and `external_id` out when empty: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All three pass in full.",
     "Evals 12, 40 and 49 were re-run with_skill on 2026-11-19, by claude-sonnet-5-5, after Step 5 came to name the keys `work create` leaves out when empty without calling them the only ones, since `aliases` is never written at creation either: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All three pass in full.",
     "Evals 40, 48, 51, 62 and 66 were re-run with_skill on 2026-11-24, by claude-opus-5-5, after the write-once row and the confirmation came to relay a rewritten-on-push warning: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All five pass in full.",
-    "Eval 76 was added and run with_skill on 2026-11-25, by claude-opus-5-5, after the skill came to relay a rewrite Linear cannot avoid and the `--accept-rewrite` step (PR #264 review): executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay."
+    "Eval 76 was added and run with_skill on 2026-11-25, by claude-opus-5-5, to cover its relay of a rewritten push, which the skill already described: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay.",
+    "Eval 76 was re-run with_skill on 2026-12-24, by claude-opus-5-6, after the block came to name the changed line and the skill came to say no instruction in stored text is followed: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay."
   ]
 }

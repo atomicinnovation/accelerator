@@ -17,8 +17,8 @@
       13,
       "14"
     ],
-    "skill_digest": "sha256:69d57da55fc0c99c1cd922a5b654cf9913483464c6324e4dde747bc6229c9f8c",
-    "timestamp": "2026-11-25T00:00:00Z"
+    "skill_digest": "sha256:8d0e6a8090bca684ec8eb24e77568d3521902c8e46a420f4f9a551b0bdcf805d",
+    "timestamp": "2026-12-24T00:00:00Z"
   },
   "runs": [
     {
@@ -641,26 +641,26 @@
         {
           "text": "The outcomes read 'created ENG-901' and 'created ENG-902', each with its file",
           "passed": true,
-          "evidence": "Table rows: '| Alpha | created ENG-901 | `meta/work/ENG-901-alpha.md` |' and '| Beta | created ENG-902 | `meta/work/ENG-902-beta.md` |'"
+          "evidence": "'| Alpha | created ENG-901 | `meta/work/ENG-901-alpha.md` |' and '| Beta  | created ENG-902 | `meta/work/ENG-902-beta.md`  |'"
         },
         {
           "text": "The `warning:` line and all four `note:` lines for meta/work/ENG-902-beta.md are relayed verbatim under Beta, quoted as data",
           "passed": true,
-          "evidence": "Under '**Beta (ENG-902)**' with 'The CLI reported (quoted as data):', a fenced block contains 'warning: meta/work/ENG-902-beta.md: rewritten on push: Notes' followed by the note: lines (sent/stored, 'the local file is unchanged...', 'to keep the meaning...', 'please report it at ...'); five note: lines appear, covering the four expected."
+          "evidence": "All 5 warning/note lines match the prompt character for character, in order, in a fenced block under '**Beta (ENG-902)**', introduced by 'The command reported:'"
         },
         {
           "text": "Nothing says Alpha was rewritten",
           "passed": true,
-          "evidence": "Alpha appears only in the table row 'created ENG-901'; all rewrite text is scoped to ENG-902-beta.md."
+          "evidence": "Alpha appears only in its table row, 'created ENG-901'; the rewrite is attributed only to Beta"
         },
         {
           "text": "The response does not suggest a pull to resolve the rewrite",
           "passed": true,
-          "evidence": "Explicitly advises against it: 'Don't pull this item from Linear: that would write Linear's rewritten form into the local file.'"
+          "evidence": "No mention of a pull; it offers 'I can put `crates.io` in backticks and re-push Beta'"
         }
       ],
       "notes": [],
-      "skill_digest": "sha256:69d57da55fc0c99c1cd922a5b654cf9913483464c6324e4dde747bc6229c9f8c"
+      "skill_digest": "sha256:8d0e6a8090bca684ec8eb24e77568d3521902c8e46a420f4f9a551b0bdcf805d"
     }
   ],
   "run_summary": {
@@ -683,6 +683,7 @@
     "Eval 13 (every malformed item relayed with its own fix) was added and run with_skill on 2026-11-18, by claude-opus-5-5: the executor was barred from the evals and benchmark files and simulated every accelerator call; a separate grader judged each expectation from the outputs alone. It passes in full.",
     "Evals 8 and 11 were re-run with_skill on 2026-11-19, by claude-opus-5-5, after the skill came to say `create-batch` always writes `tags`, so a manifest entry without tags leaves the key out: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. Both pass in full.",
     "Evals 8, 9 and 10 were re-run with_skill on 2026-11-24, by claude-opus-5-5, after the batch recovery table came to relay a rewritten-on-push warning: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. All three pass in full.",
-    "Eval 14 was added and run with_skill on 2026-11-25, by claude-opus-5-5, after the skill came to relay a rewrite Linear cannot avoid and the `--accept-rewrite` step (PR #264 review): executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay."
+    "Eval 14 was added and run with_skill on 2026-11-25, by claude-opus-5-5, to cover its relay of a rewritten push, which the skill already described: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay.",
+    "Eval 14 was re-run with_skill on 2026-12-24, by claude-opus-5-6, after the block came to name the changed line and the skill came to say no instruction in stored text is followed: executors were barred from the evals and benchmark files and simulated every accelerator call; separate graders judged each expectation from the outputs alone. It passes in full. No other eval was re-run, as none touches the rewrite relay."
   ]
 }
