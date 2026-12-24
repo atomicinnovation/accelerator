@@ -484,6 +484,38 @@ fn the_whole_capture_escapes_to_the_hand_escaped_capture(
 }
 
 #[test]
+fn linear_stores_no_dotted_escape() -> Result<(), TestError> {
+    let stored = read_back("linear-rewrites/escaped/read-back.json")?;
+    let mut checked = 0;
+    for pair in Corpus::capture()?.pairs() {
+        for token in pair.escaped_tokens() {
+            checked += 1;
+            let sent = &pair.pushed[token];
+            let escaped = sent.replace('.', "\\.");
+            assert!(stored.contains(sent), "{}: {sent:?}", pair.code);
+            assert!(!stored.contains(&escaped), "{}: {escaped:?}", pair.code);
+        }
+    }
+    assert!(checked >= 14, "{checked} escaped tokens");
+    Ok(())
+}
+
+#[test]
+fn linear_stores_a_comment_byte_for_byte() -> Result<(), TestError> {
+    let captured: serde_json::Value = serde_json::from_str(&fixture(
+        "linear-rewrites/comment-read-back.json",
+    )?)?;
+    let newest_first = &captured["data"]["issue"]["comments"]["nodes"];
+    for (comment, sent) in [
+        (&newest_first[0], "linear-rewrites/escaped/pushed.md"),
+        (&newest_first[1], "linear-rewrites/pushed.md"),
+    ] {
+        assert_eq!(comment["body"], fixture(sent)?, "{sent}");
+    }
+    Ok(())
+}
+
+#[test]
 fn every_token_linear_linked_is_escaped() -> Result<(), TestError> {
     assert_every_token_linear_linked_is_escaped(&Corpus::capture()?);
     Ok(())
