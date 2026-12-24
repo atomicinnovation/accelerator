@@ -1113,7 +1113,7 @@ slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
 one line, the parts in that order:
 
 ```text
-runner speed: all-core 0.2677 s (lowest 0.2581 s, highest 0.3035 s); single-core 0.1946 s (lowest 0.1924 s, highest 0.2091 s); memory 0.0581 s (lowest 0.0576 s, highest 0.0588 s); checksum 342c643f848e539d
+runner speed: all-core 0.5703 s (lowest 0.5365 s, highest 0.5888 s); single-core 0.0660 s (lowest 0.0631 s, highest 0.0677 s); memory 0.0239 s (lowest 0.0235 s, highest 0.0249 s); checksum cd057ad050d3ab64
 ```
 
 The checksum is taken over each part's name, whether it runs on every CPU

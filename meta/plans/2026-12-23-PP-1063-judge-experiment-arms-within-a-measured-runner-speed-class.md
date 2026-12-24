@@ -1555,12 +1555,24 @@ Preconditions:
 - The user then chose the first-experiment fails path, with the probe
   step's ubuntu budget raised from 10 s to 20 s (D44) and the separation
   rule kept (D45). The workload now ships the all-core, single-core and
-  memory parts (D38 to D43), with the checksum re-pinned to
-  `482fc653ee1595d1`. Locally (16 CPUs) `mise run host:runner-speed`
-  takes 4.5 to 5.8 s, with all-core 0.27 to 0.33 s, single-core 0.19 to
-  0.20 s and memory 0.058 to 0.059 s a repeat. The second experiment,
-  `speed-calibration-ubuntu-2`, waits for this change to merge to `main`,
-  and the macOS live check runs with it.
+  memory parts (D38 to D43). After the PR's review, each compute part has
+  a unit of its own size (D43), the memory part builds its buffers outside
+  the sweeps it times (D46), the one-CPU parts run in one lone worker
+  (D40), and the checksum covers each part's name and spread (D47); it is
+  re-pinned to `cd057ad050d3ab64`. Locally (16 CPUs) `mise run
+  host:runner-speed` takes 5.6 to 7.4 s, with all-core 0.57 to 0.90 s,
+  single-core 0.058 to 0.066 s and memory 0.023 to 0.024 s a repeat. The
+  second experiment, `speed-calibration-ubuntu-2`, waits for this change
+  to merge to `main`, and the macOS live check runs with it.
+- When reading `speed-calibration-ubuntu-2`, record for each part whether
+  its guard band comes from one repetition's single outlier repeat, as both
+  widest spreads in the first experiment did, by comparing `highest -
+  figure` with `figure` for each repetition: an excess that stays about
+  the same whatever the figure points to stalls of a fixed length, which a
+  part's median ignores but its guard band does not. The all-core part is
+  unchanged, so an all-core fail is not new evidence on its own. If an
+  ubuntu probe step exceeds 20 s, the experiment is still read, and the
+  step times go to the user before Phase 6 starts.
 
 ---
 
@@ -3066,7 +3078,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   step.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `SHIPPED_WORKLOAD: Final = (`
-  - `tasks/shared/ci_log_contract.py` — `PINNED_CHECKSUM: Final = "342c643f848e539d"`
+  - `tasks/shared/ci_log_contract.py` — `PINNED_CHECKSUM: Final = "cd057ad050d3ab64"`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_runs_every_probe_part_in_order`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
@@ -3149,35 +3161,55 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Supersedes**: D9
 - **Alternatives**: compute a digest for each part, as D9 did for the one
   part
-- **Why**: the all-core and single-core parts run the same unit, so a
-  digest per part would spend a second unit's time in the step; D9's
-  reason for computing after the first repeat still holds.
-- **Cost**: none beyond D9's.
+- **Why**: parts that run the same unit would otherwise each spend that
+  unit's time in the step; D9's reason for computing after the first
+  repeat still holds.
+- **Cost**: none beyond D9's. As shipped, the three parts run three
+  distinct units (D43), so each is computed once.
 - **Enforced at**: `tasks/shared/runner_speed_probe.py` — `class _ParentDigests:`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_task_computes_each_distinct_unit_once_to_check_the_workers`
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_digest_that_disagrees_is_reported_as_not_measured`
 
-### D43: A SHA-256 unit is 1,000,000 rounds, and a memory unit 24 passes
+### D43: An all-core unit is 1,800,000 rounds, a single-core unit 300,000, and a memory unit 24 passes
 
-- **Decided in**: implementation
+- **Decided in**: review of PR #334, sizing each compute part's unit on its
+  own
 - **Status**: active
 - **Supersedes**: D8
 - **Alternatives**:
-  - keep 1,800,000 rounds, and shrink only the new parts
+  - one 1,000,000-round unit for both compute parts, which shrinks the
+    all-core gap while a stalled repeat, which does not shrink with the
+    unit, still sets the guard band
+  - a longer single-core unit, for which the 20 s budget leaves no room
+    beside a 1,800,000-round all-core unit
   - 32 memory passes
-- **Why**: at 1,800,000 rounds the all-core part alone took 7 to 14 s a
-  step on ubuntu. With 1,000,000 rounds and 24 passes, the slowest group's
-  step is estimated at about 16 s: all-core about 0.8 s and single-core
-  about 0.6 s a repeat, from the first experiment's figures, and memory
-  about 0.3 to 0.6 s, from 10 to 15 GB/s on one core, each run seven
-  times, with about 3 s of start-up. Here a repeat takes 0.27 s, 0.19 s
-  and 0.06 s, and the task 4.5 s.
-- **Cost**: the all-core figures are shorter than those the first
-  experiment read, so its spreads say little about this probe's; the
-  memory estimate is unchecked until the second experiment.
+- **Why**: the all-core unit keeps the size the first experiment read, so
+  its stalls stay as small against its gap as they were, and its figures
+  stay comparable with that experiment's. The single-core unit is the
+  longest a round size allows within 20 s on the slowest runner observed,
+  baseline rep 7 of `speed-calibration-ubuntu-1`: an all-core figure of
+  1.4125 s, so 0.785 µs a round, and a 14 s step. That step's start-up,
+  six all-core repeats and the task's own digest stay as they were. On top
+  come seven single-core units, its six repeats and the task's digest, at
+  most 7 × 300,000 × 0.785 µs = 1.65 s if one core alone is no faster than
+  the all-core figure implies; and seven memory sweeps, at most
+  7 × 0.6 s = 4.2 s at 5 GB/s of memory traffic, with about 0.1 s to build
+  the buffers in the task and the lone worker. That is about 19.95 s. The
+  experiment's start-up, its step less its unit runs, ranged from about
+  3 s to about 7 s, and that runner's was about 4 s. Here a repeat takes
+  0.57 to 0.90 s, 0.06 s and 0.024 s, and the task 5.6 to 7.4 s.
+- **Cost**: the estimate's margin is about 0.05 s, and steps are reported
+  in whole seconds, so a 14 s step may have been up to 14.5 s; the
+  single-core and memory bounds are generous, and the second experiment
+  checks them. A single-core repeat, about 0.24 s on the slowest runner,
+  is shorter than the stalls that set the first experiment's guard band,
+  so one stall can set that part's guard band. The all-core and
+  single-core parts no longer share a unit, so the task computes three
+  digests.
 - **Enforced at**:
-  - `tasks/shared/runner_speed_probe.py` — `UNIT_ROUNDS: Final = 1_000_000`
+  - `tasks/shared/runner_speed_probe.py` — `ALL_CORE_ROUNDS: Final = 1_800_000`
+  - `tasks/shared/runner_speed_probe.py` — `SINGLE_CORE_ROUNDS: Final = 300_000`
   - `tasks/shared/runner_speed_probe.py` — `MEMORY_PASSES: Final = 24`
 - **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
 

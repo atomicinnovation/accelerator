@@ -28,7 +28,8 @@ SHIPPED_WORKLOAD: Final = (
 REPEATS: Final = 5
 WARM_UP_REPEATS: Final = 1
 PROBE_DEADLINE_SECONDS: Final = 60
-UNIT_ROUNDS: Final = 1_000_000
+ALL_CORE_ROUNDS: Final = 1_800_000
+SINGLE_CORE_ROUNDS: Final = 300_000
 MEMORY_PASSES: Final = 24
 MEMORY_BUFFER_MEBIBYTES: Final = 64
 
@@ -58,7 +59,7 @@ class Unit(Hashable, Protocol):
 
 @dataclass(frozen=True)
 class Sha256Chain:
-    rounds: int = UNIT_ROUNDS
+    rounds: int
 
     def __call__(self) -> bytes:
         digest = _UNIT_SEED
@@ -128,8 +129,8 @@ class PartProfile:
 
 @dataclass(frozen=True)
 class ProbeUnits:
-    all_core: Unit = Sha256Chain()
-    single_core: Unit = Sha256Chain()
+    all_core: Unit = Sha256Chain(ALL_CORE_ROUNDS)
+    single_core: Unit = Sha256Chain(SINGLE_CORE_ROUNDS)
     memory: Unit = MemorySweep()
 
     def profile_of(self, part: ProbePart) -> PartProfile:
