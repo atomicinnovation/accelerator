@@ -604,13 +604,36 @@ class PrereleaseStepTimes:
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
       `mise run test:unit:tasks --filter prerelease_step_times`
-- [ ] `mise run build-system:check` and `mise run` exit 0
+- [x] `mise run build-system:check` and `mise run` exit 0
 
 #### Manual Verification
 
-- [ ] None beyond review.
+- [x] None beyond review.
+
+#### Implementation Notes
+
+- Red: with the module absent the file failed to collect; against a stub
+  whose `of` and `source_of` raised `NotImplementedError` and whose
+  `seconds` were unimplemented, all 26 of the file's tests failed. Green:
+  all 26 pass.
+- The plan's
+  `test_a_step_skipped_in_some_records_and_run_in_others_takes_the_median_of_the_runs`
+  is named `test_a_step_skipped_in_some_records_takes_the_median_of_its_runs`,
+  since the longer name overruns the 80-column line.
+- One test beyond the plan's list:
+  `test_a_condition_skip_needs_every_match_to_carry_the_condition`. Two
+  prerelease steps of one identity pool their times, so the condition the
+  skip rule compares is the one every match carries, or none (D19).
+- Mutating the pool to take the first match's condition failed only that
+  test; mutating the skip rule to accept no recorded skip failed only
+  `test_a_condition_skip_needs_at_least_one_recorded_skip`.
+- A recorded step whose identity no current prerelease step has is ignored:
+  times are pooled only for the definitions of today's `prerelease` job.
+- End of phase: `mise run build-system:check` exited 0 and the whole
+  `test:unit:tasks` lane passed (11612 passed, 1 skipped). The bare `mise run` was run once, at the
+  end of Phase 4, over both phases.
 
 ---
 
@@ -1626,7 +1649,7 @@ a changed decision is a new entry that supersedes the old.
   steps after its failure look like condition skips. Runs are still not
   filtered (D12): each run's prerelease job standing is reported.
 - **Cost**: a run whose prerelease job failed adds nothing to the medians.
-- **Enforced at**: `prerelease_step_times.py` — `class PrereleaseJobStanding:`
+- **Enforced at**: `prerelease_step_times.py` — `class PrereleaseJobStanding(Enum):`
 - **Pinned by**: `test_prerelease_step_times.py::test_a_record_whose_prerelease_job_did_not_succeed_contributes_nothing`
 
 ### D18: An unavailable cited run leaves its step incomplete, named apart from a failed check
@@ -1641,3 +1664,21 @@ a changed decision is a new entry that supersedes the old.
   estimate until they have them.
 - **Enforced at**: `release_step_allowances.py` — `class CitedRunUnavailable:`
 - **Pinned by**: `test_release_estimate.py::test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
+
+### D19: A pooled prerelease step's condition is the one all its matches share
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - take the first matching prerelease step's condition;
+  - keep every match's condition and require the release step's among them.
+- **Why**: the times of every prerelease step of one identity pool, so a
+  skip on every recorded occurrence says the shared condition skips them all
+  only when every match carries it. A match without the condition could have
+  been skipped for another reason.
+- **Cost**: an identity whose matches carry different conditions is never
+  counted as a condition skip; it stays incomplete until a record holds a
+  time for it.
+- **Enforced at**: `tasks/shared/ci_timing/prerelease_step_times.py` —
+  `return conditions.pop() if len(conditions) == 1 else None`
+- **Pinned by**: `test_prerelease_step_times.py::test_a_condition_skip_needs_every_match_to_carry_the_condition`
