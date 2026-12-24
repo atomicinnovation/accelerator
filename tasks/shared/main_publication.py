@@ -6,10 +6,23 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Protocol, Self, assert_never
 
-from .push_report import PushReport, PushVerdict
+from .push_report import MAIN_BRANCH_REF, PushReport, PushVerdict
 
 RELEASE_TAG = re.compile(r"v[0-9A-Za-z.+-]+")
 MAXIMUM_PUSHES = 4
+
+_NOTHING_PUSHED = "nothing was pushed and no release was created"
+_CREATED_BY_HAND = (
+    "no task creates a release for an existing tag, so a maintainer creates "
+    "it by hand"
+)
+_RECOVERY = (
+    'see "Recovering a release finalise left unfinished" in tasks/README.md'
+)
+_POST_STABLE_SKIPPED = (
+    "a stable release also skipped its post-stable prerelease, which the "
+    "next push to main cuts"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +106,8 @@ class LocalCheckoutNotAdvancedError(RuntimeError):
         self.tip = tip
         super().__init__(
             f"the release is published and main is at {tip}; only this "
-            "checkout could not fast-forward to it — do not re-run the release"
+            "checkout could not fast-forward to it — do not re-run the "
+            f"release; {_POST_STABLE_SKIPPED}"
         )
 
 
@@ -116,11 +130,29 @@ class PublishedMain:
             branch.fast_forward_to(self.tip)
 
 
+class ReleaseNotPublishedError(RuntimeError):
+    def __init__(self, tip: str, tag: str) -> None:
+        self.tip = tip
+        self.tag = tag
+        super().__init__(
+            f"main is at {tip} and {tag} is published, but its release was "
+            "not created or is still a draft; do not re-run the release: "
+            f"{_CREATED_BY_HAND}; {_POST_STABLE_SKIPPED}; {_RECOVERY}"
+        )
+
+
+@contextmanager
+def reporting_an_unfinished_release(
+    published: PublishedMain, tag: str
+) -> Iterator[None]:
+    try:
+        yield
+    except Exception as cause:
+        raise ReleaseNotPublishedError(published.tip, tag) from cause
+
+
 class MainPublicationError(RuntimeError):
     """Finalise stopped before creating any release."""
-
-
-_NOTHING_PUSHED = "nothing was pushed and no release was created"
 
 
 class PushRefusedError(MainPublicationError):
@@ -145,17 +177,21 @@ class PushRefusedError(MainPublicationError):
 
 
 class PushOutcomeUnknownError(MainPublicationError):
-    def __init__(self, report: PushReport, built: BuiltCommit) -> None:
+    def __init__(
+        self, report: PushReport, built: BuiltCommit, update: MainUpdate
+    ) -> None:
         self.report = report
         self.built = built
+        self.update = update
         super().__init__(
             f"git push exited {report.exited} without a definite status "
-            f"for every ref, so whether main and {built.tag} reached the "
-            "remote is unknown. git's error above says why: an "
-            "authentication or connection failure before transfer means "
-            "nothing was published, so re-run. If the remote holds "
-            f"{built.tag}, do not re-run: no task creates a release for an "
-            "existing tag, so a maintainer creates it by hand"
+            f"for every ref, so whether main at {update.commit} and "
+            f"{built.tag} reached the remote is unknown. git's error above "
+            "says why: an authentication or connection failure before "
+            "transfer means nothing was published, so re-run. Check with "
+            f"`git ls-remote origin {MAIN_BRANCH_REF} refs/tags/{built.tag}`. "
+            f"If the remote holds {built.tag}, do not re-run: "
+            f"{_CREATED_BY_HAND}; {_RECOVERY}"
         )
 
 
@@ -208,8 +244,7 @@ class MainAlreadyHoldsTheBuiltCommitError(MainPublicationError):
             f"main at {tip} already contains {built.tag}'s commit "
             f"{built.sha}, although git reported the push rejected; main "
             "and the tag are published but no release was created. Do not "
-            "re-run: no task creates a release for an existing tag, so a "
-            "maintainer creates it by hand"
+            f"re-run: {_CREATED_BY_HAND}; {_RECOVERY}"
         )
 
 
@@ -261,7 +296,7 @@ def publish_onto_main(
             case PushVerdict.REFUSED:
                 raise PushRefusedError(report)
             case PushVerdict.OUTCOME_UNKNOWN:
-                raise PushOutcomeUnknownError(report, built)
+                raise PushOutcomeUnknownError(report, built, update)
             case PushVerdict.MAIN_MOVED | PushVerdict.MAIN_MAY_HAVE_MOVED:
                 tip = _confirm_main_moved(checkout, update, built, report)
             case _:

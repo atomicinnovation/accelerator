@@ -108,7 +108,7 @@
   },
   "signatures": {
     "path": "tasks/shared/ci_timing/failure_signatures.toml",
-    "sha256": "0f8d8b0490708d319de7871ca50d96ac390efa68ab1e9437e29afcae9a17cb4d"
+    "sha256": "518be3d1387b4b28da47ba1ff875921c8a6a521bc24fa5fd2272642cff75e248"
   },
   "jobs": [
     {

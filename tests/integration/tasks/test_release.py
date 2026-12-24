@@ -25,6 +25,11 @@ from tasks.release import (
     release_prepare,
 )
 from tasks.shared.errors import SigningError
+from tasks.shared.main_publication import (
+    MainUpdate,
+    PublishedMain,
+    ReleaseNotPublishedError,
+)
 from tasks.shared.paths import (
     BIN_DIR,
     DISPATCHED_SUBBINARIES,
@@ -380,20 +385,29 @@ class TestPrereleaseFinalise:
             tgit.ReleaseCheckout.return_value
         )
 
-    def test_a_failed_upload_leaves_the_checkout_unsettled(
-        self, ctx, mocker, tmp_path
+    @pytest.mark.parametrize(
+        "failing", ["create_release", "upload_and_verify_release"]
+    )
+    def test_a_failed_release_says_what_is_published_and_never_settles(
+        self, ctx, mocker, tmp_path, failing
     ):
         self._setup(mocker, tmp_path)
-        mocker.patch.object(
-            gh,
-            "upload_and_verify_release",
-            side_effect=RuntimeError("upload failed"),
+        mocker.patch.object(gh, "upload_and_verify_release")
+        cause = RuntimeError(f"{failing} failed")
+        mocker.patch.object(gh, failing, side_effect=cause)
+        published = PublishedMain(
+            MainUpdate(commit="c" * 40, based_on="a" * 40, merges=True)
         )
+        settle = mocker.patch.object(PublishedMain, "settle")
+        tr.publish_onto_main.return_value = published
 
-        with pytest.raises(RuntimeError, match="upload failed"):
+        with pytest.raises(ReleaseNotPublishedError) as unfinished:
             prerelease_finalise(ctx)
 
-        tr.publish_onto_main.return_value.settle.assert_not_called()
+        assert unfinished.value.__cause__ is cause
+        assert unfinished.value.tip == "c" * 40
+        assert unfinished.value.tag == "v1.21.0-pre.1"
+        settle.assert_not_called()
 
 
 def test_a_stable_release_freezes_the_changelog():

@@ -22,7 +22,9 @@ from tasks.shared.main_publication import (
     PushOutcomeUnknownError,
     PushRefusedError,
     ReleaseKind,
+    ReleaseNotPublishedError,
     publish_onto_main,
+    reporting_an_unfinished_release,
 )
 from tasks.shared.push_report import PushReport
 
@@ -69,6 +71,17 @@ CHANGELOG_FROZEN = ReleaseKind(
 )
 LOCKFILE_FROZEN = ReleaseKind(
     frozen=FrozenFiles(paths=("cli/Cargo.lock",), why="the lock was frozen")
+)
+
+
+RECOVERY = (
+    'see "Recovering a release finalise left unfinished" in tasks/README.md'
+)
+
+
+POST_STABLE_SKIPPED = (
+    "a stable release also skipped its post-stable prerelease, which the "
+    "next push to main cuts"
 )
 
 
@@ -231,6 +244,36 @@ class TestAPushOfUnknownOutcome:
         assert "a maintainer creates it by hand" in message
         assert "nothing was pushed" not in message
         assert not message.startswith("nothing")
+
+    @pytest.mark.parametrize(
+        ("replies", "tips", "pushed_main"),
+        [
+            ([("", 128)], [], BUILT_SHA),
+            ([(MAIN_MOVED, 1), ("", 128)], [FIRST_TIP], merge_onto(FIRST_TIP)),
+        ],
+        ids=["the built commit", "a merge onto a moved main"],
+    )
+    def test_names_the_main_commit_it_tried_to_push(
+        self, replies, tips, pushed_main
+    ):
+        publishing = publication(replies=replies, tips=tips)
+
+        with pytest.raises(PushOutcomeUnknownError) as unknown:
+            publishing.run()
+
+        assert f"main at {pushed_main}" in str(unknown.value)
+
+    def test_says_how_to_check_the_remote_and_recover(self):
+        publishing = publication(replies=[("", 128)])
+
+        with pytest.raises(PushOutcomeUnknownError) as unknown:
+            publishing.run()
+
+        message = str(unknown.value)
+        assert (
+            f"git ls-remote origin refs/heads/main refs/tags/{TAG}" in message
+        )
+        assert RECOVERY in message
 
 
 class TestAMovedMain:
@@ -576,6 +619,32 @@ class TestSettlingTheCheckout:
         assert SECOND_TIP in str(not_advanced.value)
 
 
+class TestReleasingFromThePublishedMain:
+    def test_a_failed_release_says_main_and_the_tag_are_published(self):
+        merged = MainUpdate(commit=SECOND_TIP, based_on=FIRST_TIP, merges=True)
+        cause = RuntimeError("gh release create failed")
+
+        with (
+            pytest.raises(ReleaseNotPublishedError) as unfinished,
+            reporting_an_unfinished_release(PublishedMain(merged), TAG),
+        ):
+            raise cause
+
+        message = str(unfinished.value)
+        assert unfinished.value.__cause__ is cause
+        assert f"main is at {SECOND_TIP} and {TAG} is published" in message
+        assert "do not re-run the release" in message
+        assert RECOVERY in message
+        assert POST_STABLE_SKIPPED in message
+        assert "nothing was pushed" not in message
+
+    def test_a_finished_release_passes_through(self):
+        published = PublishedMain(MainUpdate.fast_forward_to(built()))
+
+        with reporting_an_unfinished_release(published, TAG):
+            pass
+
+
 REFUSED_REPORT = PushReport.of(TAG_EXISTS, 1, TAG_REF)
 
 FAILURES_THAT_PUSHED_NOTHING = [
@@ -612,6 +681,7 @@ class TestWhatEachFailureSaysReachedTheRemote:
         assert "main and the tag are published" in message
         assert "Do not re-run" in message
         assert "a maintainer creates it by hand" in message
+        assert RECOVERY in message
         assert BUILT_SHA in message
         assert "nothing was pushed" not in message
 
@@ -621,6 +691,7 @@ class TestWhatEachFailureSaysReachedTheRemote:
         message = str(failure)
         assert "the release is published" in message
         assert "do not re-run the release" in message
+        assert POST_STABLE_SKIPPED in message
         assert "nothing was pushed" not in message
 
 

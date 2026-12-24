@@ -53,8 +53,10 @@ from tasks.shared.main_publication import (
     MainHistoryRewrittenError,
     MainKeptMovingError,
     MainPublicationError,
+    MainUpdate,
     PushOutcomeUnknownError,
     PushRefusedError,
+    ReleaseNotPublishedError,
 )
 from tasks.shared.paths import REPO_ROOT
 from tasks.shared.push_report import PushReport
@@ -236,7 +238,9 @@ FAILURES_FINALISE_CAN_END_WITH = {
         _pushed(MAIN_FETCH_FIRST, TAG_ALREADY_EXISTS)
     ),
     "push-outcome-unknown": PushOutcomeUnknownError(
-        _pushed(MAIN_FETCH_FIRST, TAG_UNREPORTED), BUILT
+        _pushed(MAIN_FETCH_FIRST, TAG_UNREPORTED),
+        BUILT,
+        MainUpdate.fast_forward_to(BUILT),
     ),
     "main-kept-moving": MainKeptMovingError(BUILT, pushes=4),
     "main-changed-a-frozen-file": MainChangedAFrozenFileError(
@@ -256,6 +260,7 @@ FAILURES_FINALISE_CAN_END_WITH = {
         BUILT, MOVED_TIP
     ),
     "local-checkout-not-advanced": LocalCheckoutNotAdvancedError(MOVED_TIP),
+    "release-not-published": ReleaseNotPublishedError(MOVED_TIP, BUILT.tag),
 }
 FINALISE_STEPS = {
     "Finalise prerelease": "prerelease:finalise",
@@ -311,7 +316,8 @@ class TestAFinaliseThatCouldNotPublishOntoMain:
         named = {type(each) for each in FAILURES_FINALISE_CAN_END_WITH.values()}
 
         assert (
-            _subclasses(MainPublicationError) | {LocalCheckoutNotAdvancedError}
+            _subclasses(MainPublicationError)
+            | {LocalCheckoutNotAdvancedError, ReleaseNotPublishedError}
             <= named
         )
 

@@ -49,6 +49,11 @@ task = ["prerelease:finalise", "release:finalise"]
 pattern = 'tasks\.shared\.main_publication\.LocalCheckoutNotAdvancedError: '
 
 [[signature]]
+name = "release-not-published"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.ReleaseNotPublishedError: '
+
+[[signature]]
 name = "rejected-push"
 step = "Finalise prerelease"
 pattern = '! \[rejected\] +HEAD -> main \(fetch first\)'

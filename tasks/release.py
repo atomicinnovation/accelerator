@@ -18,6 +18,7 @@ from .shared.main_publication import (
     FrozenFiles,
     ReleaseKind,
     publish_onto_main,
+    reporting_an_unfinished_release,
 )
 from .shared.paths import (
     CHANGELOG,
@@ -182,11 +183,13 @@ def _publish(context: Context, kind: ReleaseKind) -> None:
     _assert_staged_manifest_is_current(resolved_version)
     git.commit_version(context)
     git.tag_version(context)
+    tag = f"v{resolved_version}"
     checkout = git.ReleaseCheckout(context)
     published = publish_onto_main(
-        checkout, checkout.built_commit(f"v{resolved_version}"), kind, print
+        checkout, checkout.built_commit(tag), kind, print
     )
-    _release_from_the_built_tree(context, resolved_version)
+    with reporting_an_unfinished_release(published, tag):
+        _release_from_the_built_tree(context, resolved_version)
     published.settle(checkout)
 
 
