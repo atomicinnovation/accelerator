@@ -9,7 +9,7 @@ run = "51522550007/2"
 job = "Create prerelease"
 step = "Prepare prerelease"
 measured_seconds = "5051"
-why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement."
+why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement. It cites the slower of the two runs first read (5051 s against their 4321 s median) on purpose: an overestimate is the safer error, and this one adds 730 s"
 
 [[allowance]]
 tasks = ["release:sign"]
@@ -20,7 +20,7 @@ run = "51522550007/2"
 job = "Create prerelease"
 step = "Sign prerelease"
 measured_seconds = "13"
-why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement."
+why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement. It cites the slower of the two runs first read (13 s against their 11 s median) on purpose: an overestimate is the safer error, and this one adds 2 s"
 
 [[allowance]]
 tasks = ["release:finalise"]
@@ -31,4 +31,4 @@ run = "51522550007/2"
 job = "Create prerelease"
 step = "Finalise prerelease"
 measured_seconds = "683"
-why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement."
+why = "No release has run on the current pipeline; the matching prerelease step does the same work under the same depends and stands in as its measurement. It cites the slower of the two runs first read (683 s against their 655 s median) on purpose: an overestimate is the safer error, and this one adds 28 s"

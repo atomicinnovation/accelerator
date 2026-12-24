@@ -2066,3 +2066,27 @@ a changed decision is a new entry that supersedes the old.
   `::test_an_incomplete_opening_line_says_how_much_is_from_allowances`;
   `test_release_estimate.py::test_the_estimate_says_how_much_of_its_total_comes_from_allowances`,
   `::test_allowances_off_the_counted_chain_are_not_part_of_the_total`
+
+### D36: Each allowance cites one measured run, the slower of the two first read, on purpose
+
+- **Decided in**: PR #340 review
+- **Status**: active; qualifies D3
+- **Alternatives**: cite the run nearest the median; an evidence form that
+  takes the median of a prerelease step over the runs read.
+- **Why**: a citation is a measurement that can be re-read and checked, and
+  the median of two runs is not one run's measurement. Of the two runs
+  first read, 51522550007/2 is the slower on all three steps, and an
+  overestimate is the safer error for a figure the epic is judged on. Each
+  allowance's `why` says so and gives the size of its effect:
+  - `release:prepare`: 5051 s against a 4321 s median, 730 s over;
+  - `release:sign`: 13 s against 11 s, 2 s over;
+  - `release:finalise`: 683 s against 655 s, 28 s over.
+
+  Together they put 760 s (12.7 min) more into the total than the median
+  rule would, so the same work is estimated by two rules in the release job:
+  `release:prepare` by the slower run, the post-stable `prerelease:prepare`
+  by the median.
+- **Cost**: the total leans high by about 7%; the stand-ins do not move with
+  the medians as more runs are read.
+- **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.toml`
+- **Pinned by**: `test_release_step_allowances.py::test_each_committed_citation_states_its_allowance_as_measured`
