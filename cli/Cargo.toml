@@ -299,10 +299,10 @@ must_use_candidate = "allow"
 
 # The bootstrap hashes the whole launcher on every invocation, so binary size is
 # a per-call latency term and the cold-fetch payload. `strip` trades symbol names
-# for size; `lto = "thin"` trades release build time for size.
+# for size. `lto` stays at its default: "thin" grows the binaries by 1-2% and
+# builds about six times slower, and "off" slows the signature check by about 30%.
 [profile.release]
 strip = true
-lto = "thin"
 
 # The bootstrap re-verifies the whole launcher on every call, so in debug
 # builds the unoptimised signature hash dominates every bootstrap-driven test.
