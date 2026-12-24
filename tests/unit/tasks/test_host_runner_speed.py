@@ -26,6 +26,7 @@ from tasks.shared.runner_speed_probe import (
     REPEATS,
     SHIPPED_WORKLOAD,
     WARM_UP_REPEATS,
+    MemorySweep,
     ProbeUnits,
     Sha256Chain,
     WorkerPool,
@@ -35,7 +36,10 @@ from tasks.shared.runner_speed_probe import (
 )
 from tests.unit.tasks.mise_task_graph import task_graph
 
-REDUCED_UNITS = ProbeUnits(compute=Sha256Chain(rounds=1_000))
+REDUCED_UNITS = ProbeUnits(
+    compute=Sha256Chain(rounds=1_000),
+    memory=MemorySweep(passes=2, buffer_mebibytes=1),
+)
 
 
 class _Ready:
@@ -178,6 +182,7 @@ def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
     [
         (ProbePart.ALL_CORE, "every CPU"),
         (ProbePart.SINGLE_CORE, "one CPU"),
+        (ProbePart.MEMORY, "one CPU"),
     ],
 )
 def test_each_part_runs_its_unit_on_every_cpu_or_on_one(part, spread):
@@ -188,12 +193,38 @@ def test_each_part_runs_its_unit_on_every_cpu_or_on_one(part, spread):
     assert pool.runs == {(spread, REDUCED_UNITS.unit_of(part))}
 
 
+def test_the_memory_part_sweeps_memory_and_the_others_chain_sha256():
+    assert [REDUCED_UNITS.unit_of(part) for part in ProbePart] == [
+        REDUCED_UNITS.compute,
+        REDUCED_UNITS.compute,
+        REDUCED_UNITS.memory,
+    ]
+
+
+def test_a_memory_sweep_always_gives_the_same_digest():
+    sweep = MemorySweep(passes=2, buffer_mebibytes=1)
+
+    assert sweep() == sweep()
+
+
+@pytest.mark.parametrize(
+    "another_sweep",
+    [
+        MemorySweep(passes=3, buffer_mebibytes=1),
+        MemorySweep(passes=2, buffer_mebibytes=2),
+    ],
+)
+def test_a_memory_sweep_digest_differs_with_its_size(another_sweep):
+    assert MemorySweep(passes=2, buffer_mebibytes=1)() != another_sweep()
+
+
 def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
     loaded_as_invoke_loads_it = f"""
 from invoke import FilesystemLoader
 FilesystemLoader(start={str(REPO_ROOT)!r}).load()
 from tasks.shared.runner_speed_probe import (
-    SHIPPED_WORKLOAD, ProbeUnits, Sha256Chain, measure_workload, probe_line,
+    SHIPPED_WORKLOAD, MemorySweep, ProbeUnits, Sha256Chain, measure_workload,
+    probe_line,
 )
 measurement = measure_workload(
     SHIPPED_WORKLOAD, units={REDUCED_UNITS!r}, deadline=10

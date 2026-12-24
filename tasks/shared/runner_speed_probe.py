@@ -23,8 +23,14 @@ REPEATS: Final = 5
 WARM_UP_REPEATS: Final = 1
 PROBE_DEADLINE_SECONDS: Final = 60
 UNIT_ROUNDS: Final = 1_800_000
+MEMORY_PASSES: Final = 32
+MEMORY_BUFFER_MEBIBYTES: Final = 64
 
 _UNIT_SEED: Final = b"accelerator runner speed probe"
+_MEBIBYTE: Final = 2**20
+_BLOCK_BYTES: Final = 64 * 2**10
+_ROTATION_BYTES: Final = 4099
+_PAGE_BYTES: Final = 4096
 
 # invoke puts `tasks/` on sys.path, not the directory above it, so a spawned
 # worker could not otherwise import this module to run the unit.
@@ -56,10 +62,35 @@ class Sha256Chain:
 
 
 @dataclass(frozen=True)
+class MemorySweep:
+    passes: int = MEMORY_PASSES
+    buffer_mebibytes: int = MEMORY_BUFFER_MEBIBYTES
+
+    def __call__(self) -> bytes:
+        block = hashlib.shake_256(_UNIT_SEED).digest(_BLOCK_BYTES)
+        copies = self.buffer_mebibytes * _MEBIBYTE // _BLOCK_BYTES
+        source = bytearray(block * copies)
+        target = bytearray(len(source))
+        for _ in range(self.passes):
+            _rotate(source, into=target, by=_ROTATION_BYTES)
+            source, target = target, source
+        return hashlib.sha256(source[::_PAGE_BYTES]).digest()
+
+
+def _rotate(source: bytearray, *, into: bytearray, by: int) -> None:
+    view = memoryview(source)
+    into[: len(source) - by] = view[by:]
+    into[len(source) - by :] = view[:by]
+
+
+@dataclass(frozen=True)
 class ProbeUnits:
     compute: Unit = Sha256Chain()
+    memory: Unit = MemorySweep()
 
     def unit_of(self, part: ProbePart) -> Unit:
+        if part is ProbePart.MEMORY:
+            return self.memory
         return self.compute
 
 
