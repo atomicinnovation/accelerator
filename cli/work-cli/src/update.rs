@@ -832,7 +832,7 @@ mod tests {
                 "---\nid: \"0001\"\ntitle: \"Title\"\nexternal_id: \"{}\"\n\
                  ---\n{}",
                 tracker.key(),
-                crate::test_support::real_trackers::NEEDS_BOTH_ESCAPES
+                tracker_test_support::NEEDS_BOTH_LINEAR_ESCAPES
             );
             let item = root.path().join("0001.md");
             std::fs::write(&item, &content).expect("seed the item");

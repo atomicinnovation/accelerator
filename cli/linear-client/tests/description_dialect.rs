@@ -10,10 +10,9 @@ use linear_client::{Description, LinearClient, UpdateFields};
 use serde_json::Value;
 use support::client::{brief, client_for};
 use tracker::{ExternalId, RemoteTracker as _};
+use tracker_test_support::{BOTH_LINEAR_ESCAPES, NEEDS_BOTH_LINEAR_ESCAPES};
 
 const GRAPHQL: &str = "/graphql";
-const NEEDS_BOTH_ESCAPES: &str = "- owned by\n  0160.\n\nSee crates.io.\n";
-const ESCAPED: &str = "- owned by\n  0160\\.\n\nSee crates\\.io.\n";
 const CREATED: &str = "{\"data\":{\"issueCreate\":{\"success\":true,\
      \"issue\":{\"id\":\"u\",\"identifier\":\"ENG-42\"}}}}";
 const UPDATED: &str = "{\"data\":{\"issueUpdate\":{\"success\":true,\
@@ -78,28 +77,36 @@ fn description_updated_to(description: Description<'_>) -> String {
 #[test]
 fn create_op_escapes_a_markdown_description() {
     assert_eq!(
-        description_created_from(Description::Markdown(NEEDS_BOTH_ESCAPES)),
-        ESCAPED
+        description_created_from(Description::Markdown(
+            NEEDS_BOTH_LINEAR_ESCAPES
+        )),
+        BOTH_LINEAR_ESCAPES
     );
 }
 
 #[test]
 fn update_op_escapes_a_markdown_description() {
     assert_eq!(
-        description_updated_to(Description::Markdown(NEEDS_BOTH_ESCAPES)),
-        ESCAPED
+        description_updated_to(Description::Markdown(
+            NEEDS_BOTH_LINEAR_ESCAPES
+        )),
+        BOTH_LINEAR_ESCAPES
     );
 }
 
 #[test]
 fn create_op_and_update_op_send_a_verbatim_description_as_given() {
     assert_eq!(
-        description_created_from(Description::Verbatim(NEEDS_BOTH_ESCAPES)),
-        NEEDS_BOTH_ESCAPES
+        description_created_from(Description::Verbatim(
+            NEEDS_BOTH_LINEAR_ESCAPES
+        )),
+        NEEDS_BOTH_LINEAR_ESCAPES
     );
     assert_eq!(
-        description_updated_to(Description::Verbatim(NEEDS_BOTH_ESCAPES)),
-        NEEDS_BOTH_ESCAPES
+        description_updated_to(Description::Verbatim(
+            NEEDS_BOTH_LINEAR_ESCAPES
+        )),
+        NEEDS_BOTH_LINEAR_ESCAPES
     );
 }
 
@@ -107,15 +114,15 @@ fn create_op_and_update_op_send_a_verbatim_description_as_given() {
 fn remote_tracker_create_and_update_send_the_escaped_body() {
     let (created, client) = answering(CREATED);
     client
-        .create("A title", NEEDS_BOTH_ESCAPES, "story")
+        .create("A title", NEEDS_BOTH_LINEAR_ESCAPES, "story")
         .expect("the create succeeds");
-    assert_eq!(sent_description(&created), ESCAPED);
+    assert_eq!(sent_description(&created), BOTH_LINEAR_ESCAPES);
 
     let (updated, client) = answering(UPDATED);
     client
-        .update(&issue(), Some("A title"), NEEDS_BOTH_ESCAPES)
+        .update(&issue(), Some("A title"), NEEDS_BOTH_LINEAR_ESCAPES)
         .expect("the update succeeds");
-    assert_eq!(sent_description(&updated), ESCAPED);
+    assert_eq!(sent_description(&updated), BOTH_LINEAR_ESCAPES);
 }
 
 #[test]

@@ -11,12 +11,16 @@ pub mod contract;
 mod dotted_tokens;
 pub mod evidence;
 mod linear_autolinker;
+mod linear_escapes;
 mod rewrite;
 pub mod seed;
 mod shared;
 
 pub use crate::dotted_tokens::dotted_tokens;
 pub use crate::linear_autolinker::linear_leaves_bare;
+pub use crate::linear_escapes::hand_escaped_for_linear;
+pub use crate::linear_escapes::BOTH_LINEAR_ESCAPES;
+pub use crate::linear_escapes::NEEDS_BOTH_LINEAR_ESCAPES;
 pub use crate::rewrite::Rewrite;
 
 pub use crate::shared::SharedTracker;

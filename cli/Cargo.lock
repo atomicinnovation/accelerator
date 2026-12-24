@@ -3247,6 +3247,7 @@ dependencies = [
  "tempfile",
  "tracker",
  "tracker-support",
+ "tracker-test-support",
  "vcs",
  "vcs-adapters",
 ]

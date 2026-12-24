@@ -1313,15 +1313,16 @@ mod tests {
     #[test]
     fn create_push_escapes_for_linear_alone() {
         use crate::test_support::real_trackers::Tracker;
-        use crate::test_support::real_trackers::NEEDS_BOTH_ESCAPES;
+        use tracker_test_support::NEEDS_BOTH_LINEAR_ESCAPES;
 
         for tracker in Tracker::ALL {
             let repo = PushingRepo::configured(&[
                 ("work.integration", tracker.integration()),
                 ("paths.integrations", "integrations"),
             ]);
-            repo.holding("body.md", NEEDS_BOTH_ESCAPES);
-            let mut served = tracker.serve("A tabled idea", NEEDS_BOTH_ESCAPES);
+            repo.holding("body.md", NEEDS_BOTH_LINEAR_ESCAPES);
+            let mut served =
+                tracker.serve("A tabled idea", NEEDS_BOTH_LINEAR_ESCAPES);
             let args = CreateArgs {
                 body_file: Some(repo.path("body.md")),
                 ..PushingRepo::args(true)
@@ -1341,7 +1342,7 @@ mod tests {
             let body = document::split(&written).expect("a body").body;
             assert_eq!(
                 body.trim_end(),
-                NEEDS_BOTH_ESCAPES.trim_end(),
+                NEEDS_BOTH_LINEAR_ESCAPES.trim_end(),
                 "{tracker:?}"
             );
             assert_eq!(

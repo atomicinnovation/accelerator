@@ -54,6 +54,8 @@ use tracker::RemoteTracker;
 use tracker_support::Jitter;
 use tracker_support::Sleeper;
 use tracker_support::TransportConfig;
+use tracker_test_support::hand_escaped_for_linear;
+use tracker_test_support::NEEDS_BOTH_LINEAR_ESCAPES;
 use work::sync::Dirtiness;
 use work::sync::Resolution;
 use work::sync::SyncDirection;
@@ -2326,7 +2328,6 @@ fn shortcut_search_stops_at_one_deadline_across_its_teams() {
     assert!(!completeness.is_complete());
 }
 
-const NEEDS_BOTH_ESCAPES: &str = "- owned by\n  0160.\n\nSee crates.io.\n";
 const PUSH_TITLE: &str = "Add search";
 const PUSH_DRAFT_ID: &str = "draft-k7mq3x";
 const PUSH_DRAFT: &str = "meta/work/drafts/draft-k7mq3x-add-search.md";
@@ -2336,11 +2337,6 @@ fn json_reply(status: u16, body: &serde_json::Value) -> Route {
         status,
         body: body.to_string(),
     }
-}
-
-fn escaped_for_linear(body: &str) -> String {
-    body.replace("  0160.\n", "  0160\\.\n")
-        .replace("crates.io.", "crates\\.io.")
 }
 
 /// How the tracker stores what it was sent: as sent, or with its dotted
@@ -2716,7 +2712,7 @@ impl PushRemote {
             Tracker::Jira => adf::markdown_to_document(body, None)
                 .expect("the body converts to ADF"),
             Tracker::Linear => {
-                serde_json::Value::from(escaped_for_linear(body))
+                serde_json::Value::from(hand_escaped_for_linear(body))
             }
             Tracker::Shortcut => serde_json::Value::from(body),
         }
@@ -2816,7 +2812,7 @@ impl PushedItem {
     fn written(frontmatter: &str) -> Result<Self, TestError> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("0001.md");
-        let content = format!("{frontmatter}{NEEDS_BOTH_ESCAPES}");
+        let content = format!("{frontmatter}{NEEDS_BOTH_LINEAR_ESCAPES}");
         std::fs::write(&path, &content)?;
         Ok(Self {
             _dir: dir,
@@ -3006,7 +3002,7 @@ impl PromotionRepo {
             format!(
                 "---\nid: \"{PUSH_DRAFT_ID}\"\ntitle: \"{PUSH_TITLE}\"\n\
                  kind: \"story\"\n---\n\n# {PUSH_DRAFT_ID}: {PUSH_TITLE}\n\n\
-                 {NEEDS_BOTH_ESCAPES}"
+                 {NEEDS_BOTH_LINEAR_ESCAPES}"
             ),
         )?;
         Ok(repo)

@@ -15,8 +15,7 @@ use tracker::RemoteTracker;
 use tracker_support::Jitter;
 use tracker_support::Sleeper;
 use tracker_support::TransportConfig;
-
-pub const NEEDS_BOTH_ESCAPES: &str = "- owned by\n  0160.\n\nSee crates.io.\n";
+use tracker_test_support::hand_escaped_for_linear;
 
 const STAMP: &str = "2026-06-01T00:00:00.000Z";
 const SHORTCUT_API: &str = "/api/v4/acme";
@@ -55,10 +54,7 @@ impl Tracker {
         match self {
             Self::Jira => adf::markdown_to_document(body, None)
                 .expect("the body converts to ADF"),
-            Self::Linear => Value::from(
-                body.replace("  0160.\n", "  0160\\.\n")
-                    .replace("crates.io.", "crates\\.io."),
-            ),
+            Self::Linear => Value::from(hand_escaped_for_linear(body)),
             Self::Shortcut => Value::from(body),
         }
     }
