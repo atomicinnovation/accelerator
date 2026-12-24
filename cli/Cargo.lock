@@ -217,6 +217,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "tracker",
+ "views",
  "work",
  "work-adapters",
 ]
@@ -939,10 +940,12 @@ dependencies = [
  "declarations",
  "document",
  "kernel",
+ "regex",
  "serde_json",
  "store",
  "tempfile",
  "time",
+ "toml",
  "vcs",
 ]
 
@@ -4238,6 +4241,7 @@ name = "research"
 version = "1.24.0-pre.139"
 dependencies = [
  "corpus",
+ "corpus-adapters",
  "network",
  "research-declarations",
 ]
@@ -4251,8 +4255,6 @@ dependencies = [
  "hickory-resolver",
  "html5gum",
  "http-test-support",
- "icu_normalizer",
- "icu_properties",
  "kernel",
  "network",
  "psl",
@@ -4268,6 +4270,7 @@ dependencies = [
  "store",
  "tempfile",
  "tokio",
+ "unicode-text",
  "url",
  "webpki-root-certs",
 ]
@@ -4278,6 +4281,18 @@ version = "1.24.0-pre.123"
 dependencies = [
  "corpus",
  "kernel",
+]
+
+[[package]]
+name = "research-views"
+version = "1.24.0-pre.123"
+dependencies = [
+ "cli-test-support",
+ "corpus",
+ "corpus-adapters",
+ "research",
+ "research-declarations",
+ "unicode-text",
 ]
 
 [[package]]
@@ -5447,6 +5462,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-text"
+version = "1.24.0-pre.123"
+dependencies = [
+ "icu_normalizer",
+ "icu_properties",
+]
+
+[[package]]
 name = "unicode-width"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5591,6 +5614,15 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "views"
+version = "1.24.0-pre.123"
+dependencies = [
+ "corpus",
+ "declarations",
+ "research-views",
+]
 
 [[package]]
 name = "wait-timeout"

@@ -32,6 +32,7 @@ kernel = { path = "../../kernel" }
 store = { path = "../../store" }
 work = { path = "../../work" }
 work-adapters = { path = "../../work-adapters" }
+views = { path = "../../views" }
 axum = { version = "0.7", default-features = false, features = ["http1", "tokio", "json", "query"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "net", "fs"] }
 tower-http = { version = "0.5", features = [

@@ -8,6 +8,8 @@ mod library;
 mod lifecycle;
 mod related;
 mod search;
+mod set_page_wire;
+mod set_views;
 mod sets;
 mod templates;
 mod types;
@@ -46,6 +48,10 @@ pub fn mount(_state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/api/related/*path", get(related::related_get))
         .route("/api/search", get(search::search))
         .route("/api/sets/:type/:set_id", get(sets::set_get))
+        .route(
+            "/api/sets/:type/:set_id/views/:name",
+            get(set_views::set_view_get),
+        )
         .route(
             "/api/work-item/config",
             get(work_item_config::get_work_item_config),

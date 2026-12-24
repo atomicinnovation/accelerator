@@ -2276,6 +2276,20 @@ pub const research::sources::web::precedence::WEB_KEYS: [research::sources::web:
 pub type research::sources::web::precedence::KeyPrecedence = (research::sources::web::precedence::WebKey, &'static [research::sources::web::precedence::SchemeFields])
 pub type research::sources::web::precedence::SchemeFields = (research::sources::web::precedence::Scheme, &'static [research::sources::web::precedence::Field])
 pub mod research::topic
+pub mod research::topic::brief
+pub struct research::topic::brief::BriefProfiles(_)
+impl research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::lists(&self, profile: &str) -> bool
+pub fn research::topic::brief::BriefProfiles::profiles(&self) -> &[alloc::string::String]
+pub fn research::topic::brief::BriefProfiles::read(recognised_brief: core::option::Option<&research::topic::member::Member>) -> Self
+impl core::clone::Clone for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::clone(&self) -> research::topic::brief::BriefProfiles
+impl core::cmp::Eq for research::topic::brief::BriefProfiles
+impl core::cmp::PartialEq for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::eq(&self, other: &research::topic::brief::BriefProfiles) -> bool
+impl core::fmt::Debug for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::brief::BriefProfiles
 pub mod research::topic::claims
 pub struct research::topic::claims::ClaimedIndexes(_)
 impl research::topic::claims::ClaimedIndexes
@@ -2327,6 +2341,8 @@ pub research::topic::consultation::Refusal::Conducted
 pub research::topic::consultation::Refusal::Conducted::held_back: alloc::vec::Vec<research::topic::consultation::HeldBackItem>
 pub research::topic::consultation::Refusal::Conducted::unanswered: alloc::vec::Vec<research::topic::outline::Pair>
 pub research::topic::consultation::Refusal::Conducted::warnings: alloc::vec::Vec<research::topic::plan::Warning>
+pub research::topic::consultation::Refusal::DocumentsNotRead
+pub research::topic::consultation::Refusal::DocumentsNotRead::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
 pub research::topic::consultation::Refusal::Freshness
 pub research::topic::consultation::Refusal::Freshness::mismatches: alloc::vec::Vec<research::topic::counts::Mismatch>
 pub research::topic::consultation::Refusal::Status
@@ -2442,11 +2458,16 @@ pub enum research::topic::counts::StoredCount
 pub research::topic::counts::StoredCount::Count(u32)
 pub research::topic::counts::StoredCount::Missing
 pub research::topic::counts::StoredCount::Unreadable(alloc::string::String)
+impl research::topic::counts::StoredCount
+pub const fn research::topic::counts::StoredCount::or_zero(&self) -> u32
+pub fn research::topic::counts::StoredCount::read(value: &research::topic::stored::StoredValue) -> Self
 impl core::clone::Clone for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::clone(&self) -> research::topic::counts::StoredCount
 impl core::cmp::Eq for research::topic::counts::StoredCount
 impl core::cmp::PartialEq for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::eq(&self, other: &research::topic::counts::StoredCount) -> bool
+impl core::default::Default for research::topic::counts::StoredCount
+pub fn research::topic::counts::StoredCount::default() -> research::topic::counts::StoredCount
 impl core::fmt::Debug for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::counts::StoredCount
@@ -2518,6 +2539,22 @@ pub fn research::topic::counts::StoredCounts::eq(&self, other: &research::topic:
 impl core::fmt::Debug for research::topic::counts::StoredCounts
 pub fn research::topic::counts::StoredCounts::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::counts::StoredCounts
+pub mod research::topic::coverage
+pub enum research::topic::coverage::Coverage
+pub research::topic::coverage::Coverage::Answered
+pub research::topic::coverage::Coverage::Partial
+pub research::topic::coverage::Coverage::Unrecognised(alloc::string::String)
+impl research::topic::coverage::Coverage
+pub const fn research::topic::coverage::Coverage::name(&self) -> &'static str
+pub fn research::topic::coverage::Coverage::read(value: &research::topic::stored::StoredValue) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::clone(&self) -> research::topic::coverage::Coverage
+impl core::cmp::Eq for research::topic::coverage::Coverage
+impl core::cmp::PartialEq for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::eq(&self, other: &research::topic::coverage::Coverage) -> bool
+impl core::fmt::Debug for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::coverage::Coverage
 pub mod research::topic::evidence
 pub enum research::topic::evidence::NoteRejection
 pub research::topic::evidence::NoteRejection::FailsValidation
@@ -2635,6 +2672,103 @@ pub fn research::topic::evidence::LevelsDirectory::eq(&self, other: &research::t
 impl core::fmt::Debug for research::topic::evidence::LevelsDirectory
 pub fn research::topic::evidence::LevelsDirectory::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::evidence::LevelsDirectory
+pub mod research::topic::finding_order
+pub fn research::topic::finding_order::finding_order(a: &research::topic::member::Member, b: &research::topic::member::Member) -> core::cmp::Ordering
+pub mod research::topic::focus_area
+pub enum research::topic::focus_area::FindingPlace
+pub research::topic::focus_area::FindingPlace::InFocusArea
+pub research::topic::focus_area::FindingPlace::InFocusArea::index: research::topic::focus_area::FocusAreaIndex
+pub research::topic::focus_area::FindingPlace::InFocusArea::unassigned_profile: bool
+pub research::topic::focus_area::FindingPlace::Unmatched
+impl core::clone::Clone for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::clone(&self) -> research::topic::focus_area::FindingPlace
+impl core::cmp::Eq for research::topic::focus_area::FindingPlace
+impl core::cmp::PartialEq for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::eq(&self, other: &research::topic::focus_area::FindingPlace) -> bool
+impl core::fmt::Debug for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::focus_area::FindingPlace
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FindingPlace
+pub struct research::topic::focus_area::FocusArea
+impl research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::assigns(&self, profile: &str) -> bool
+pub fn research::topic::focus_area::FocusArea::profiles(&self) -> &[alloc::string::String]
+pub fn research::topic::focus_area::FocusArea::question(&self) -> &str
+pub fn research::topic::focus_area::FocusArea::rounds(&self) -> &[u32]
+impl core::clone::Clone for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::clone(&self) -> research::topic::focus_area::FocusArea
+impl core::cmp::Eq for research::topic::focus_area::FocusArea
+impl core::cmp::PartialEq for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::eq(&self, other: &research::topic::focus_area::FocusArea) -> bool
+impl core::fmt::Debug for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FocusArea
+pub struct research::topic::focus_area::FocusAreaIndex(pub usize)
+impl core::clone::Clone for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::clone(&self) -> research::topic::focus_area::FocusAreaIndex
+impl core::cmp::Eq for research::topic::focus_area::FocusAreaIndex
+impl core::cmp::Ord for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::cmp(&self, other: &research::topic::focus_area::FocusAreaIndex) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::eq(&self, other: &research::topic::focus_area::FocusAreaIndex) -> bool
+impl core::cmp::PartialOrd for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::partial_cmp(&self, other: &research::topic::focus_area::FocusAreaIndex) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::focus_area::FocusAreaIndex
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FocusAreaIndex
+pub struct research::topic::focus_area::FocusAreas<'a>
+impl<'a> research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::focus_area::FocusArea>
+pub fn research::topic::focus_area::FocusAreas<'a>::of(outline: &'a research::topic::outline::Outline, unicode: &dyn research::topic::question::UnicodeText) -> Self
+pub fn research::topic::focus_area::FocusAreas<'a>::place(&self, question: core::option::Option<&str>, source_profile: core::option::Option<&str>, unicode: &dyn research::topic::question::UnicodeText) -> research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FocusAreas<'a>::rounds(&self) -> impl core::iter::traits::iterator::Iterator<Item = research::topic::focus_area::PlacedRound<'a>> + '_
+impl<'a> core::clone::Clone for research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::clone(&self) -> research::topic::focus_area::FocusAreas<'a>
+impl<'a> core::fmt::Debug for research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct research::topic::focus_area::PlacedItem<'a>
+pub research::topic::focus_area::PlacedItem::focus_area: research::topic::focus_area::FocusAreaIndex
+pub research::topic::focus_area::PlacedItem::item: &'a research::topic::outline::OutlineItem
+impl<'a> core::clone::Clone for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::clone(&self) -> research::topic::focus_area::PlacedItem<'a>
+impl<'a> core::cmp::Eq for research::topic::focus_area::PlacedItem<'a>
+impl<'a> core::cmp::PartialEq for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::eq(&self, other: &research::topic::focus_area::PlacedItem<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::focus_area::PlacedItem<'a>
+pub struct research::topic::focus_area::PlacedRound<'a>
+pub research::topic::focus_area::PlacedRound::items: alloc::vec::Vec<research::topic::focus_area::PlacedItem<'a>>
+pub research::topic::focus_area::PlacedRound::number: core::option::Option<u32>
+impl<'a> core::clone::Clone for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::clone(&self) -> research::topic::focus_area::PlacedRound<'a>
+impl<'a> core::cmp::Eq for research::topic::focus_area::PlacedRound<'a>
+impl<'a> core::cmp::PartialEq for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::eq(&self, other: &research::topic::focus_area::PlacedRound<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::focus_area::PlacedRound<'a>
+pub mod research::topic::frontmatter_key
+pub const research::topic::frontmatter_key::COVERAGE: &str
+pub const research::topic::frontmatter_key::DATE: &str
+pub const research::topic::frontmatter_key::DEPTH: &str
+pub const research::topic::frontmatter_key::FINDING_COUNT: &str
+pub const research::topic::frontmatter_key::FOLLOW_UPS: &str
+pub const research::topic::frontmatter_key::KIND: &str
+pub const research::topic::frontmatter_key::LEVEL: &str
+pub const research::topic::frontmatter_key::PRIMARY: &str
+pub const research::topic::frontmatter_key::QUESTION: &str
+pub const research::topic::frontmatter_key::REPORT_COUNT: &str
+pub const research::topic::frontmatter_key::ROUND: &str
+pub const research::topic::frontmatter_key::ROUNDS_COVERED: &str
+pub const research::topic::frontmatter_key::ROUND_COUNT: &str
+pub const research::topic::frontmatter_key::SOURCE_PROFILE: &str
+pub const research::topic::frontmatter_key::SOURCE_PROFILES: &str
+pub const research::topic::frontmatter_key::STATUS: &str
+pub const research::topic::frontmatter_key::TITLE: &str
 pub mod research::topic::layout
 pub use research::topic::layout::BRIEF
 pub use research::topic::layout::FINDINGS
@@ -2644,12 +2778,101 @@ pub use research::topic::layout::OUTLINE
 pub use research::topic::layout::REPORTS
 pub use research::topic::layout::SYNTHESIS
 pub mod research::topic::layout::entry
+pub enum research::topic::layout::entry::NameRemedy
+pub research::topic::layout::entry::NameRemedy::RemoveOrMergeInto(alloc::string::String)
+pub research::topic::layout::entry::NameRemedy::RenameTo(alloc::string::String)
+impl research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::fix(&self) -> alloc::string::String
+pub const fn research::topic::layout::entry::NameRemedy::name(&self) -> &'static str
+pub const fn research::topic::layout::entry::NameRemedy::of(target: alloc::string::String, taken: bool) -> Self
+impl core::clone::Clone for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::clone(&self) -> research::topic::layout::entry::NameRemedy
+impl core::cmp::Eq for research::topic::layout::entry::NameRemedy
+impl core::cmp::PartialEq for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::eq(&self, other: &research::topic::layout::entry::NameRemedy) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::NameRemedy
+pub struct research::topic::layout::entry::LevelNoteEntry
+pub research::topic::layout::entry::LevelNoteEntry::finding_basename: alloc::string::String
+pub research::topic::layout::entry::LevelNoteEntry::lineage: research::topic::layout::lineage::Lineage
+impl research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::at(set_relative_path: &str) -> core::option::Option<Self>
+pub fn research::topic::layout::entry::LevelNoteEntry::finding_path(&self) -> alloc::string::String
+pub fn research::topic::layout::entry::LevelNoteEntry::parse(under_findings: &str) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::clone(&self) -> research::topic::layout::entry::LevelNoteEntry
+impl core::cmp::Eq for research::topic::layout::entry::LevelNoteEntry
+impl core::cmp::PartialEq for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::eq(&self, other: &research::topic::layout::entry::LevelNoteEntry) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::LevelNoteEntry
+pub struct research::topic::layout::entry::MisnamedExtension
+impl research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::of(directory: &str, name: &str, siblings: &[alloc::string::String]) -> core::option::Option<Self>
+pub fn research::topic::layout::entry::MisnamedExtension::path(&self) -> &str
+pub const fn research::topic::layout::entry::MisnamedExtension::remedy(&self) -> &research::topic::layout::entry::NameRemedy
+impl core::clone::Clone for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::clone(&self) -> research::topic::layout::entry::MisnamedExtension
+impl core::cmp::Eq for research::topic::layout::entry::MisnamedExtension
+impl core::cmp::PartialEq for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::eq(&self, other: &research::topic::layout::entry::MisnamedExtension) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::MisnamedExtension
 pub fn research::topic::layout::entry::finding_stem(name: &str) -> core::option::Option<research::topic::layout::stem::Stem>
 pub fn research::topic::layout::entry::is_finding_entry(name: &str) -> bool
+pub fn research::topic::layout::entry::is_markdown_name(name: &str) -> bool
 pub fn research::topic::layout::entry::is_report_entry(name: &str) -> bool
 pub mod research::topic::layout::finding_path
 pub fn research::topic::layout::finding_path::is_finding_path(relative: &str) -> bool
 pub fn research::topic::layout::finding_path::is_level_note_path(relative: &str) -> bool
+pub mod research::topic::layout::kind
+pub enum research::topic::layout::kind::RoundDocument
+pub research::topic::layout::kind::RoundDocument::Brief
+pub research::topic::layout::kind::RoundDocument::Outline
+impl research::topic::layout::kind::RoundDocument
+pub const research::topic::layout::kind::RoundDocument::ALL: [Self; 2]
+pub const fn research::topic::layout::kind::RoundDocument::file_name(self) -> &'static str
+pub const fn research::topic::layout::kind::RoundDocument::is_present_as(self, entry_name: &str) -> bool
+pub const fn research::topic::layout::kind::RoundDocument::kind(self) -> research::topic::layout::kind::TopicMemberKind
+pub const fn research::topic::layout::kind::RoundDocument::name(self) -> &'static str
+impl core::clone::Clone for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::clone(&self) -> research::topic::layout::kind::RoundDocument
+impl core::cmp::Eq for research::topic::layout::kind::RoundDocument
+impl core::cmp::PartialEq for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::eq(&self, other: &research::topic::layout::kind::RoundDocument) -> bool
+impl core::fmt::Debug for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::layout::kind::RoundDocument
+impl core::marker::StructuralPartialEq for research::topic::layout::kind::RoundDocument
+pub enum research::topic::layout::kind::TopicMemberKind
+pub research::topic::layout::kind::TopicMemberKind::Brief
+pub research::topic::layout::kind::TopicMemberKind::Finding
+pub research::topic::layout::kind::TopicMemberKind::LevelNote
+pub research::topic::layout::kind::TopicMemberKind::Outline
+pub research::topic::layout::kind::TopicMemberKind::Report
+pub research::topic::layout::kind::TopicMemberKind::Synthesis
+impl research::topic::layout::kind::TopicMemberKind
+pub const research::topic::layout::kind::TopicMemberKind::ALL: [Self; 6]
+pub const fn research::topic::layout::kind::TopicMemberKind::home(self) -> core::option::Option<&'static str>
+pub const fn research::topic::layout::kind::TopicMemberKind::name(self) -> &'static str
+pub fn research::topic::layout::kind::TopicMemberKind::named(name: &str) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::clone(&self) -> research::topic::layout::kind::TopicMemberKind
+impl core::cmp::Eq for research::topic::layout::kind::TopicMemberKind
+impl core::cmp::PartialEq for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::eq(&self, other: &research::topic::layout::kind::TopicMemberKind) -> bool
+impl core::fmt::Debug for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::layout::kind::TopicMemberKind
+impl core::marker::StructuralPartialEq for research::topic::layout::kind::TopicMemberKind
+pub const research::topic::layout::kind::MANIFEST_KIND: &str
 pub mod research::topic::layout::lineage
 pub struct research::topic::layout::lineage::Lineage
 impl research::topic::layout::lineage::Lineage
@@ -2765,7 +2988,53 @@ pub fn research::topic::layout::stem::Stem::fmt(&self, formatter: &mut core::fmt
 impl core::hash::Hash for research::topic::layout::stem::Stem
 pub fn research::topic::layout::stem::Stem::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
 impl core::marker::StructuralPartialEq for research::topic::layout::stem::Stem
+pub mod research::topic::level
+pub struct research::topic::level::Level(_)
+impl research::topic::level::Level
+pub const fn research::topic::level::Level::get(self) -> u32
+pub const fn research::topic::level::Level::of(stamp: &research::topic::counts::StoredCount, lineage: &research::topic::layout::lineage::Lineage) -> Self
+impl core::clone::Clone for research::topic::level::Level
+pub fn research::topic::level::Level::clone(&self) -> research::topic::level::Level
+impl core::cmp::Eq for research::topic::level::Level
+impl core::cmp::Ord for research::topic::level::Level
+pub fn research::topic::level::Level::cmp(&self, other: &research::topic::level::Level) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::level::Level
+pub fn research::topic::level::Level::eq(&self, other: &research::topic::level::Level) -> bool
+impl core::cmp::PartialOrd for research::topic::level::Level
+pub fn research::topic::level::Level::partial_cmp(&self, other: &research::topic::level::Level) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::level::Level
+pub fn research::topic::level::Level::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::level::Level
+impl core::marker::StructuralPartialEq for research::topic::level::Level
 pub mod research::topic::lifecycle
+pub enum research::topic::lifecycle::ManifestFault
+pub research::topic::lifecycle::ManifestFault::BadStatus(core::option::Option<alloc::string::String>)
+pub research::topic::lifecycle::ManifestFault::Unparseable
+impl research::topic::lifecycle::ManifestFault
+pub const fn research::topic::lifecycle::ManifestFault::name(&self) -> &'static str
+pub fn research::topic::lifecycle::ManifestFault::recorded_status(&self) -> core::option::Option<&str>
+impl core::clone::Clone for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::clone(&self) -> research::topic::lifecycle::ManifestFault
+impl core::cmp::Eq for research::topic::lifecycle::ManifestFault
+impl core::cmp::PartialEq for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::eq(&self, other: &research::topic::lifecycle::ManifestFault) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::ManifestFault
+pub enum research::topic::lifecycle::ManifestStanding
+pub research::topic::lifecycle::ManifestStanding::Trusted(research::topic::lifecycle::Manifest)
+pub research::topic::lifecycle::ManifestStanding::Untrusted(research::topic::lifecycle::ManifestFault)
+impl research::topic::lifecycle::ManifestStanding
+pub const fn research::topic::lifecycle::ManifestStanding::name(&self) -> &'static str
+pub fn research::topic::lifecycle::ManifestStanding::read(manifest: &research::topic::member::Member) -> Self
+impl core::clone::Clone for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::clone(&self) -> research::topic::lifecycle::ManifestStanding
+impl core::cmp::Eq for research::topic::lifecycle::ManifestStanding
+impl core::cmp::PartialEq for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::eq(&self, other: &research::topic::lifecycle::ManifestStanding) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::ManifestStanding
 pub enum research::topic::lifecycle::SetStatus
 pub research::topic::lifecycle::SetStatus::Briefed
 pub research::topic::lifecycle::SetStatus::Complete
@@ -2786,12 +3055,86 @@ impl core::fmt::Debug for research::topic::lifecycle::SetStatus
 pub fn research::topic::lifecycle::SetStatus::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::topic::lifecycle::SetStatus
 impl core::marker::StructuralPartialEq for research::topic::lifecycle::SetStatus
+pub struct research::topic::lifecycle::Manifest
+pub research::topic::lifecycle::Manifest::primary: core::option::Option<alloc::string::String>
+pub research::topic::lifecycle::Manifest::reopened: bool
+pub research::topic::lifecycle::Manifest::round_count: u32
+pub research::topic::lifecycle::Manifest::status: research::topic::lifecycle::SetStatus
+pub research::topic::lifecycle::Manifest::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::clone(&self) -> research::topic::lifecycle::Manifest
+impl core::cmp::Eq for research::topic::lifecycle::Manifest
+impl core::cmp::PartialEq for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::eq(&self, other: &research::topic::lifecycle::Manifest) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::is_reopened(status: research::topic::lifecycle::SetStatus, primary: core::option::Option<&str>) -> bool
+pub mod research::topic::member
+pub enum research::topic::member::Frontmatter
+pub research::topic::member::Frontmatter::Absent
+pub research::topic::member::Frontmatter::Malformed
+pub research::topic::member::Frontmatter::Parsed(alloc::boxed::Box<research::topic::member::Fields>)
+impl core::clone::Clone for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::clone(&self) -> research::topic::member::Frontmatter
+impl core::cmp::Eq for research::topic::member::Frontmatter
+impl core::cmp::PartialEq for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::eq(&self, other: &research::topic::member::Frontmatter) -> bool
+impl core::fmt::Debug for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Frontmatter
+pub struct research::topic::member::Fields
+pub research::topic::member::Fields::coverage: core::option::Option<research::topic::coverage::Coverage>
+pub research::topic::member::Fields::date: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::depth: research::topic::tree::Depth
+pub research::topic::member::Fields::follow_ups: core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub research::topic::member::Fields::kind: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::level: research::topic::counts::StoredCount
+pub research::topic::member::Fields::primary: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::question: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::round: research::topic::counts::StoredCount
+pub research::topic::member::Fields::round_count: research::topic::counts::StoredCount
+pub research::topic::member::Fields::rounds_covered: research::topic::counts::StoredCount
+pub research::topic::member::Fields::source_profile: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::source_profiles: core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub research::topic::member::Fields::status: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::title: core::option::Option<alloc::string::String>
+impl research::topic::member::Fields
+pub fn research::topic::member::Fields::read(value_at: impl core::ops::function::Fn(&str) -> research::topic::stored::StoredValue) -> Self
+impl core::clone::Clone for research::topic::member::Fields
+pub fn research::topic::member::Fields::clone(&self) -> research::topic::member::Fields
+impl core::cmp::Eq for research::topic::member::Fields
+impl core::cmp::PartialEq for research::topic::member::Fields
+pub fn research::topic::member::Fields::eq(&self, other: &research::topic::member::Fields) -> bool
+impl core::default::Default for research::topic::member::Fields
+pub fn research::topic::member::Fields::default() -> research::topic::member::Fields
+impl core::fmt::Debug for research::topic::member::Fields
+pub fn research::topic::member::Fields::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Fields
+pub struct research::topic::member::Member
+pub research::topic::member::Member::frontmatter: research::topic::member::Frontmatter
+pub research::topic::member::Member::path: alloc::string::String
+impl research::topic::member::Member
+pub fn research::topic::member::Member::fields(&self) -> core::option::Option<&research::topic::member::Fields>
+pub fn research::topic::member::Member::of(path: &str, frontmatter: &corpus::frontmatter::FrontmatterState) -> Self
+impl core::clone::Clone for research::topic::member::Member
+pub fn research::topic::member::Member::clone(&self) -> research::topic::member::Member
+impl core::cmp::Eq for research::topic::member::Member
+impl core::cmp::PartialEq for research::topic::member::Member
+pub fn research::topic::member::Member::eq(&self, other: &research::topic::member::Member) -> bool
+impl core::fmt::Debug for research::topic::member::Member
+pub fn research::topic::member::Member::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Member
+pub mod research::topic::opening
+pub fn research::topic::opening::opening_member(standing: &research::topic::lifecycle::ManifestStanding, members: &[research::topic::member::Member], root_path: &str) -> core::option::Option<alloc::string::String>
 pub mod research::topic::outline
 pub struct research::topic::outline::Outline
 pub research::topic::outline::Outline::items: alloc::vec::Vec<research::topic::outline::OutlineItem>
 impl research::topic::outline::Outline
 pub const fn research::topic::outline::Outline::highest_round(&self) -> core::option::Option<u32>
 pub fn research::topic::outline::Outline::parse(text: &str) -> Self
+pub fn research::topic::outline::Outline::round_lines(&self) -> core::option::Option<core::ops::range::RangeInclusive<usize>>
+pub fn research::topic::outline::Outline::rounds(&self) -> impl core::iter::traits::iterator::Iterator<Item = research::topic::outline::OutlineRound<'_>>
 impl core::clone::Clone for research::topic::outline::Outline
 pub fn research::topic::outline::Outline::clone(&self) -> research::topic::outline::Outline
 impl core::cmp::Eq for research::topic::outline::Outline
@@ -2809,6 +3152,8 @@ impl research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::names_profiles_unseparated(&self) -> bool
 pub fn research::topic::outline::OutlineItem::pair(&self, profile: &str) -> research::topic::outline::Pair
 pub fn research::topic::outline::OutlineItem::profiles(&self) -> alloc::vec::Vec<&str>
+pub const fn research::topic::outline::OutlineItem::round(&self) -> core::option::Option<u32>
+pub const fn research::topic::outline::OutlineItem::ticked(&self) -> bool
 impl core::clone::Clone for research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::clone(&self) -> research::topic::outline::OutlineItem
 impl core::cmp::Eq for research::topic::outline::OutlineItem
@@ -2817,6 +3162,18 @@ pub fn research::topic::outline::OutlineItem::eq(&self, other: &research::topic:
 impl core::fmt::Debug for research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::outline::OutlineItem
+pub struct research::topic::outline::OutlineRound<'a>
+pub research::topic::outline::OutlineRound::items: &'a [research::topic::outline::OutlineItem]
+pub research::topic::outline::OutlineRound::number: core::option::Option<u32>
+impl<'a> core::clone::Clone for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::clone(&self) -> research::topic::outline::OutlineRound<'a>
+impl<'a> core::cmp::Eq for research::topic::outline::OutlineRound<'a>
+impl<'a> core::cmp::PartialEq for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::eq(&self, other: &research::topic::outline::OutlineRound<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for research::topic::outline::OutlineRound<'a>
+impl<'a> core::marker::StructuralPartialEq for research::topic::outline::OutlineRound<'a>
 pub struct research::topic::outline::Pair
 pub research::topic::outline::Pair::profile: alloc::string::String
 pub research::topic::outline::Pair::question: alloc::string::String
@@ -2829,7 +3186,61 @@ impl core::fmt::Debug for research::topic::outline::Pair
 pub fn research::topic::outline::Pair::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::outline::Pair
 pub const research::topic::outline::DEFAULT_PROFILE: &str
+pub mod research::topic::pair_state
+pub enum research::topic::pair_state::PairState
+pub research::topic::pair_state::PairState::Outstanding
+pub research::topic::pair_state::PairState::Researched
+pub research::topic::pair_state::PairState::Skipped
+impl research::topic::pair_state::PairState
+pub const fn research::topic::pair_state::PairState::name(self) -> &'static str
+impl core::clone::Clone for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::clone(&self) -> research::topic::pair_state::PairState
+impl core::cmp::Eq for research::topic::pair_state::PairState
+impl core::cmp::PartialEq for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::eq(&self, other: &research::topic::pair_state::PairState) -> bool
+impl core::fmt::Debug for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::pair_state::PairState
+impl core::marker::StructuralPartialEq for research::topic::pair_state::PairState
+pub struct research::topic::pair_state::FocusAreaPair
+pub research::topic::pair_state::FocusAreaPair::focus_area: research::topic::focus_area::FocusAreaIndex
+pub research::topic::pair_state::FocusAreaPair::profile: alloc::string::String
+impl core::clone::Clone for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::clone(&self) -> research::topic::pair_state::FocusAreaPair
+impl core::cmp::Eq for research::topic::pair_state::FocusAreaPair
+impl core::cmp::Ord for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::cmp(&self, other: &research::topic::pair_state::FocusAreaPair) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::eq(&self, other: &research::topic::pair_state::FocusAreaPair) -> bool
+impl core::cmp::PartialOrd for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::partial_cmp(&self, other: &research::topic::pair_state::FocusAreaPair) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::StructuralPartialEq for research::topic::pair_state::FocusAreaPair
+pub struct research::topic::pair_state::PairStates<'m>
+impl<'m> research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::findings(&self, pair: &research::topic::pair_state::FocusAreaPair) -> &[&'m research::topic::member::Member]
+pub fn research::topic::pair_state::PairStates<'m>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&research::topic::pair_state::FocusAreaPair, research::topic::pair_state::PairState)>
+pub fn research::topic::pair_state::PairStates<'m>::of(focus_areas: &research::topic::focus_area::FocusAreas<'_>, findings: &[(&'m research::topic::member::Member, research::topic::focus_area::FindingPlace)], brief: &research::topic::brief::BriefProfiles) -> Self
+pub fn research::topic::pair_state::PairStates<'m>::state(&self, pair: &research::topic::pair_state::FocusAreaPair) -> core::option::Option<research::topic::pair_state::PairState>
+impl<'m> core::clone::Clone for research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::clone(&self) -> research::topic::pair_state::PairStates<'m>
+impl<'m> core::fmt::Debug for research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod research::topic::plan
+pub enum research::topic::plan::ConductStop
+pub research::topic::plan::ConductStop::MisnamedExtensions(alloc::vec::Vec<research::topic::layout::entry::MisnamedExtension>)
+pub research::topic::plan::ConductStop::OutlineNotRead(research::topic::round_documents::UnreadDocument)
+impl core::clone::Clone for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::clone(&self) -> research::topic::plan::ConductStop
+impl core::cmp::Eq for research::topic::plan::ConductStop
+impl core::cmp::PartialEq for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::eq(&self, other: &research::topic::plan::ConductStop) -> bool
+impl core::fmt::Debug for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::plan::ConductStop
 pub enum research::topic::plan::HoldBack
 pub research::topic::plan::HoldBack::IndexesExhausted
 pub research::topic::plan::HoldBack::Skipped(alloc::vec::Vec<research::topic::plan::Skip>)
@@ -2903,10 +3314,14 @@ pub research::topic::plan::RoundInputs::claims: research::topic::claims::Claimed
 pub research::topic::plan::RoundInputs::depth: research::topic::tree::Depth
 pub research::topic::plan::RoundInputs::findings: alloc::vec::Vec<research::topic::evidence::Finding>
 pub research::topic::plan::RoundInputs::levels: alloc::vec::Vec<research::topic::evidence::LevelsDirectory>
+pub research::topic::plan::RoundInputs::misnamed_extensions: alloc::vec::Vec<research::topic::layout::entry::MisnamedExtension>
 pub research::topic::plan::RoundInputs::outline: research::topic::outline::Outline
 pub research::topic::plan::RoundInputs::quarantined: alloc::vec::Vec<research::topic::claims::IndexClaim>
 pub research::topic::plan::RoundInputs::source_profiles: alloc::vec::Vec<alloc::string::String>
 pub research::topic::plan::RoundInputs::unallocatable_profiles: alloc::vec::Vec<alloc::string::String>
+pub research::topic::plan::RoundInputs::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
+impl research::topic::plan::RoundInputs
+pub fn research::topic::plan::RoundInputs::stop(&self) -> core::option::Option<research::topic::plan::ConductStop>
 impl core::clone::Clone for research::topic::plan::RoundInputs
 pub fn research::topic::plan::RoundInputs::clone(&self) -> research::topic::plan::RoundInputs
 impl core::default::Default for research::topic::plan::RoundInputs
@@ -2921,6 +3336,7 @@ pub research::topic::plan::RoundPlan::pairs: alloc::vec::Vec<research::topic::pl
 pub research::topic::plan::RoundPlan::shallow: alloc::vec::Vec<research::topic::plan::ShallowFinding>
 pub research::topic::plan::RoundPlan::skipped: alloc::vec::Vec<research::topic::plan::Skip>
 pub research::topic::plan::RoundPlan::trims: alloc::vec::Vec<research::topic::tree::Trim>
+pub research::topic::plan::RoundPlan::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
 pub research::topic::plan::RoundPlan::warnings: alloc::vec::Vec<research::topic::plan::Warning>
 impl research::topic::plan::RoundPlan
 pub fn research::topic::plan::RoundPlan::of(inputs: &research::topic::plan::RoundInputs, unicode: &dyn research::topic::question::UnicodeText) -> Self
@@ -2991,6 +3407,398 @@ pub trait research::topic::question::UnicodeText
 pub fn research::topic::question::UnicodeText::fold(&self, text: &str) -> alloc::string::String
 pub fn research::topic::question::UnicodeText::is_hidden(&self, character: char) -> bool
 pub fn research::topic::question::plain_question_breach(text: &str, unicode: &dyn research::topic::question::UnicodeText) -> core::option::Option<research::topic::question::PlainQuestionRule>
+pub mod research::topic::reading
+pub mod research::topic::reading::outline_presence
+pub enum research::topic::reading::outline_presence::OutlinePresence
+pub research::topic::reading::outline_presence::OutlinePresence::MissingBesideFindings
+pub research::topic::reading::outline_presence::OutlinePresence::NotYetOutlined
+pub research::topic::reading::outline_presence::OutlinePresence::Present
+impl research::topic::reading::outline_presence::OutlinePresence
+pub const fn research::topic::reading::outline_presence::OutlinePresence::name(self) -> &'static str
+pub const fn research::topic::reading::outline_presence::OutlinePresence::of(standing: core::option::Option<&research::topic::round_documents::OutlineStanding>, finding_count: usize) -> Self
+impl core::clone::Clone for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::clone(&self) -> research::topic::reading::outline_presence::OutlinePresence
+impl core::cmp::Eq for research::topic::reading::outline_presence::OutlinePresence
+impl core::cmp::PartialEq for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::eq(&self, other: &research::topic::reading::outline_presence::OutlinePresence) -> bool
+impl core::fmt::Debug for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::reading::outline_presence::OutlinePresence
+impl core::marker::StructuralPartialEq for research::topic::reading::outline_presence::OutlinePresence
+pub mod research::topic::reading::summary
+pub struct research::topic::reading::summary::OutlineSummary
+pub research::topic::reading::summary::OutlineSummary::item_count: usize
+pub research::topic::reading::summary::OutlineSummary::pair_count: usize
+pub research::topic::reading::summary::OutlineSummary::researched_pair_count: usize
+pub research::topic::reading::summary::OutlineSummary::round_count: usize
+impl research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::of(outline: &research::topic::outline::Outline, pair_states: &research::topic::pair_state::PairStates<'_>) -> Self
+impl core::clone::Clone for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::clone(&self) -> research::topic::reading::summary::OutlineSummary
+impl core::cmp::Eq for research::topic::reading::summary::OutlineSummary
+impl core::cmp::PartialEq for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::eq(&self, other: &research::topic::reading::summary::OutlineSummary) -> bool
+impl core::fmt::Debug for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::reading::summary::OutlineSummary
+impl core::marker::StructuralPartialEq for research::topic::reading::summary::OutlineSummary
+pub enum research::topic::reading::MemberRole
+pub research::topic::reading::MemberRole::Manifest
+pub research::topic::reading::MemberRole::Recognised(research::topic::layout::kind::TopicMemberKind)
+pub research::topic::reading::MemberRole::Unrecognised
+pub research::topic::reading::MemberRole::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::reading::MemberRole::Unrecognised::remedy: core::option::Option<research::topic::layout::entry::NameRemedy>
+impl core::clone::Clone for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::clone(&self) -> research::topic::reading::MemberRole
+impl core::cmp::Eq for research::topic::reading::MemberRole
+impl core::cmp::PartialEq for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::eq(&self, other: &research::topic::reading::MemberRole) -> bool
+impl core::fmt::Debug for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::MemberRole
+pub enum research::topic::reading::MemberStatus
+pub research::topic::reading::MemberStatus::Lifecycle(research::topic::lifecycle::SetStatus)
+pub research::topic::reading::MemberStatus::Other(alloc::string::String)
+impl core::clone::Clone for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::clone(&self) -> research::topic::reading::MemberStatus
+impl core::cmp::Eq for research::topic::reading::MemberStatus
+impl core::cmp::PartialEq for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::eq(&self, other: &research::topic::reading::MemberStatus) -> bool
+impl core::fmt::Debug for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::MemberStatus
+pub struct research::topic::reading::FindingReading
+pub research::topic::reading::FindingReading::depth: research::topic::tree::Depth
+pub research::topic::reading::FindingReading::level_notes: alloc::vec::Vec<research::topic::reading::LevelNoteReading>
+pub research::topic::reading::FindingReading::path: alloc::string::String
+pub research::topic::reading::FindingReading::profile: core::option::Option<alloc::string::String>
+pub research::topic::reading::FindingReading::round: core::option::Option<u32>
+impl core::clone::Clone for research::topic::reading::FindingReading
+pub fn research::topic::reading::FindingReading::clone(&self) -> research::topic::reading::FindingReading
+impl core::cmp::Eq for research::topic::reading::FindingReading
+impl core::cmp::PartialEq for research::topic::reading::FindingReading
+pub fn research::topic::reading::FindingReading::eq(&self, other: &research::topic::reading::FindingReading) -> bool
+impl core::fmt::Debug for research::topic::reading::FindingReading
+pub fn research::topic::reading::FindingReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::FindingReading
+pub struct research::topic::reading::FocusAreaFindingReading
+pub research::topic::reading::FocusAreaFindingReading::finding: research::topic::reading::FindingReading
+pub research::topic::reading::FocusAreaFindingReading::unassigned_profile: bool
+impl core::clone::Clone for research::topic::reading::FocusAreaFindingReading
+pub fn research::topic::reading::FocusAreaFindingReading::clone(&self) -> research::topic::reading::FocusAreaFindingReading
+impl core::cmp::Eq for research::topic::reading::FocusAreaFindingReading
+impl core::cmp::PartialEq for research::topic::reading::FocusAreaFindingReading
+pub fn research::topic::reading::FocusAreaFindingReading::eq(&self, other: &research::topic::reading::FocusAreaFindingReading) -> bool
+impl core::fmt::Debug for research::topic::reading::FocusAreaFindingReading
+pub fn research::topic::reading::FocusAreaFindingReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::FocusAreaFindingReading
+pub struct research::topic::reading::FocusAreaReading
+pub research::topic::reading::FocusAreaReading::findings: alloc::vec::Vec<research::topic::reading::FocusAreaFindingReading>
+pub research::topic::reading::FocusAreaReading::question: alloc::string::String
+pub research::topic::reading::FocusAreaReading::rounds: alloc::vec::Vec<u32>
+impl core::clone::Clone for research::topic::reading::FocusAreaReading
+pub fn research::topic::reading::FocusAreaReading::clone(&self) -> research::topic::reading::FocusAreaReading
+impl core::cmp::Eq for research::topic::reading::FocusAreaReading
+impl core::cmp::PartialEq for research::topic::reading::FocusAreaReading
+pub fn research::topic::reading::FocusAreaReading::eq(&self, other: &research::topic::reading::FocusAreaReading) -> bool
+impl core::fmt::Debug for research::topic::reading::FocusAreaReading
+pub fn research::topic::reading::FocusAreaReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::FocusAreaReading
+pub struct research::topic::reading::ItemReading
+pub research::topic::reading::ItemReading::focus_area: research::topic::focus_area::FocusAreaIndex
+pub research::topic::reading::ItemReading::other_rounds: alloc::vec::Vec<u32>
+pub research::topic::reading::ItemReading::pairs: alloc::vec::Vec<research::topic::reading::PairReading>
+pub research::topic::reading::ItemReading::question: alloc::string::String
+pub research::topic::reading::ItemReading::ticked: bool
+impl core::clone::Clone for research::topic::reading::ItemReading
+pub fn research::topic::reading::ItemReading::clone(&self) -> research::topic::reading::ItemReading
+impl core::cmp::Eq for research::topic::reading::ItemReading
+impl core::cmp::PartialEq for research::topic::reading::ItemReading
+pub fn research::topic::reading::ItemReading::eq(&self, other: &research::topic::reading::ItemReading) -> bool
+impl core::fmt::Debug for research::topic::reading::ItemReading
+pub fn research::topic::reading::ItemReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::ItemReading
+pub struct research::topic::reading::LevelNoteReading
+pub research::topic::reading::LevelNoteReading::follow_ups: alloc::vec::Vec<alloc::string::String>
+pub research::topic::reading::LevelNoteReading::level: research::topic::level::Level
+pub research::topic::reading::LevelNoteReading::lineage: research::topic::layout::lineage::Lineage
+pub research::topic::reading::LevelNoteReading::path: alloc::string::String
+pub research::topic::reading::LevelNoteReading::question: core::option::Option<alloc::string::String>
+pub research::topic::reading::LevelNoteReading::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for research::topic::reading::LevelNoteReading
+pub fn research::topic::reading::LevelNoteReading::clone(&self) -> research::topic::reading::LevelNoteReading
+impl core::cmp::Eq for research::topic::reading::LevelNoteReading
+impl core::cmp::PartialEq for research::topic::reading::LevelNoteReading
+pub fn research::topic::reading::LevelNoteReading::eq(&self, other: &research::topic::reading::LevelNoteReading) -> bool
+impl core::fmt::Debug for research::topic::reading::LevelNoteReading
+pub fn research::topic::reading::LevelNoteReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::LevelNoteReading
+pub struct research::topic::reading::ManifestReading
+pub research::topic::reading::ManifestReading::path: alloc::string::String
+pub research::topic::reading::ManifestReading::standing: research::topic::lifecycle::ManifestStanding
+impl core::clone::Clone for research::topic::reading::ManifestReading
+pub fn research::topic::reading::ManifestReading::clone(&self) -> research::topic::reading::ManifestReading
+impl core::cmp::Eq for research::topic::reading::ManifestReading
+impl core::cmp::PartialEq for research::topic::reading::ManifestReading
+pub fn research::topic::reading::ManifestReading::eq(&self, other: &research::topic::reading::ManifestReading) -> bool
+impl core::fmt::Debug for research::topic::reading::ManifestReading
+pub fn research::topic::reading::ManifestReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::ManifestReading
+pub struct research::topic::reading::MemberReading
+pub research::topic::reading::MemberReading::coverage: core::option::Option<research::topic::coverage::Coverage>
+pub research::topic::reading::MemberReading::day: core::option::Option<alloc::string::String>
+pub research::topic::reading::MemberReading::path: alloc::string::String
+pub research::topic::reading::MemberReading::role: research::topic::reading::MemberRole
+pub research::topic::reading::MemberReading::staleness: core::option::Option<research::topic::staleness::Staleness>
+pub research::topic::reading::MemberReading::status: core::option::Option<research::topic::reading::MemberStatus>
+pub research::topic::reading::MemberReading::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for research::topic::reading::MemberReading
+pub fn research::topic::reading::MemberReading::clone(&self) -> research::topic::reading::MemberReading
+impl core::cmp::Eq for research::topic::reading::MemberReading
+impl core::cmp::PartialEq for research::topic::reading::MemberReading
+pub fn research::topic::reading::MemberReading::eq(&self, other: &research::topic::reading::MemberReading) -> bool
+impl core::fmt::Debug for research::topic::reading::MemberReading
+pub fn research::topic::reading::MemberReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::MemberReading
+pub struct research::topic::reading::PairReading
+pub research::topic::reading::PairReading::finding_paths: alloc::vec::Vec<alloc::string::String>
+pub research::topic::reading::PairReading::profile: alloc::string::String
+pub research::topic::reading::PairReading::state: research::topic::pair_state::PairState
+impl core::clone::Clone for research::topic::reading::PairReading
+pub fn research::topic::reading::PairReading::clone(&self) -> research::topic::reading::PairReading
+impl core::cmp::Eq for research::topic::reading::PairReading
+impl core::cmp::PartialEq for research::topic::reading::PairReading
+pub fn research::topic::reading::PairReading::eq(&self, other: &research::topic::reading::PairReading) -> bool
+impl core::fmt::Debug for research::topic::reading::PairReading
+pub fn research::topic::reading::PairReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::PairReading
+pub struct research::topic::reading::ReportReading
+pub research::topic::reading::ReportReading::coverage: core::option::Option<research::topic::coverage::Coverage>
+pub research::topic::reading::ReportReading::path: alloc::string::String
+pub research::topic::reading::ReportReading::question: core::option::Option<alloc::string::String>
+pub research::topic::reading::ReportReading::staleness: core::option::Option<research::topic::staleness::Staleness>
+pub research::topic::reading::ReportReading::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for research::topic::reading::ReportReading
+pub fn research::topic::reading::ReportReading::clone(&self) -> research::topic::reading::ReportReading
+impl core::cmp::Eq for research::topic::reading::ReportReading
+impl core::cmp::PartialEq for research::topic::reading::ReportReading
+pub fn research::topic::reading::ReportReading::eq(&self, other: &research::topic::reading::ReportReading) -> bool
+impl core::fmt::Debug for research::topic::reading::ReportReading
+pub fn research::topic::reading::ReportReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::ReportReading
+pub struct research::topic::reading::RoundReading
+pub research::topic::reading::RoundReading::items: alloc::vec::Vec<research::topic::reading::ItemReading>
+pub research::topic::reading::RoundReading::number: core::option::Option<u32>
+impl core::clone::Clone for research::topic::reading::RoundReading
+pub fn research::topic::reading::RoundReading::clone(&self) -> research::topic::reading::RoundReading
+impl core::cmp::Eq for research::topic::reading::RoundReading
+impl core::cmp::PartialEq for research::topic::reading::RoundReading
+pub fn research::topic::reading::RoundReading::eq(&self, other: &research::topic::reading::RoundReading) -> bool
+impl core::fmt::Debug for research::topic::reading::RoundReading
+pub fn research::topic::reading::RoundReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::RoundReading
+pub struct research::topic::reading::SynthesisReading
+pub research::topic::reading::SynthesisReading::path: alloc::string::String
+pub research::topic::reading::SynthesisReading::staleness: core::option::Option<research::topic::staleness::Staleness>
+impl core::clone::Clone for research::topic::reading::SynthesisReading
+pub fn research::topic::reading::SynthesisReading::clone(&self) -> research::topic::reading::SynthesisReading
+impl core::cmp::Eq for research::topic::reading::SynthesisReading
+impl core::cmp::PartialEq for research::topic::reading::SynthesisReading
+pub fn research::topic::reading::SynthesisReading::eq(&self, other: &research::topic::reading::SynthesisReading) -> bool
+impl core::fmt::Debug for research::topic::reading::SynthesisReading
+pub fn research::topic::reading::SynthesisReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::SynthesisReading
+pub struct research::topic::reading::TopicReading
+pub research::topic::reading::TopicReading::brief: core::option::Option<research::topic::round_documents::BriefStanding>
+pub research::topic::reading::TopicReading::finding_count: usize
+pub research::topic::reading::TopicReading::focus_areas: alloc::vec::Vec<research::topic::reading::FocusAreaReading>
+pub research::topic::reading::TopicReading::manifest: research::topic::reading::ManifestReading
+pub research::topic::reading::TopicReading::members: alloc::vec::Vec<research::topic::reading::MemberReading>
+pub research::topic::reading::TopicReading::opening_member: core::option::Option<alloc::string::String>
+pub research::topic::reading::TopicReading::outline: core::option::Option<research::topic::round_documents::OutlineStanding>
+pub research::topic::reading::TopicReading::outline_presence: research::topic::reading::outline_presence::OutlinePresence
+pub research::topic::reading::TopicReading::reports: alloc::vec::Vec<research::topic::reading::ReportReading>
+pub research::topic::reading::TopicReading::round_lines: core::option::Option<core::ops::range::RangeInclusive<usize>>
+pub research::topic::reading::TopicReading::rounds: alloc::vec::Vec<research::topic::reading::RoundReading>
+pub research::topic::reading::TopicReading::summary: research::topic::reading::summary::OutlineSummary
+pub research::topic::reading::TopicReading::synthesis: core::option::Option<research::topic::reading::SynthesisReading>
+pub research::topic::reading::TopicReading::title: alloc::string::String
+pub research::topic::reading::TopicReading::unmatched_findings: alloc::vec::Vec<research::topic::reading::UnmatchedFindingReading>
+pub research::topic::reading::TopicReading::unrecognised_members: alloc::vec::Vec<research::topic::reading::UnrecognisedMemberReading>
+impl research::topic::reading::TopicReading
+pub fn research::topic::reading::TopicReading::of(set_id: &str, root: &research::topic::member::Member, recognitions: &research::topic::recognition::Recognitions, outline: research::topic::round_documents::OutlineText, unicode: &dyn research::topic::question::UnicodeText) -> Self
+impl core::clone::Clone for research::topic::reading::TopicReading
+pub fn research::topic::reading::TopicReading::clone(&self) -> research::topic::reading::TopicReading
+impl core::cmp::Eq for research::topic::reading::TopicReading
+impl core::cmp::PartialEq for research::topic::reading::TopicReading
+pub fn research::topic::reading::TopicReading::eq(&self, other: &research::topic::reading::TopicReading) -> bool
+impl core::fmt::Debug for research::topic::reading::TopicReading
+pub fn research::topic::reading::TopicReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::TopicReading
+pub struct research::topic::reading::UnmatchedFindingReading
+pub research::topic::reading::UnmatchedFindingReading::finding: research::topic::reading::FindingReading
+pub research::topic::reading::UnmatchedFindingReading::question: core::option::Option<alloc::string::String>
+impl core::clone::Clone for research::topic::reading::UnmatchedFindingReading
+pub fn research::topic::reading::UnmatchedFindingReading::clone(&self) -> research::topic::reading::UnmatchedFindingReading
+impl core::cmp::Eq for research::topic::reading::UnmatchedFindingReading
+impl core::cmp::PartialEq for research::topic::reading::UnmatchedFindingReading
+pub fn research::topic::reading::UnmatchedFindingReading::eq(&self, other: &research::topic::reading::UnmatchedFindingReading) -> bool
+impl core::fmt::Debug for research::topic::reading::UnmatchedFindingReading
+pub fn research::topic::reading::UnmatchedFindingReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::UnmatchedFindingReading
+pub struct research::topic::reading::UnrecognisedMemberReading
+pub research::topic::reading::UnrecognisedMemberReading::path: alloc::string::String
+pub research::topic::reading::UnrecognisedMemberReading::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::reading::UnrecognisedMemberReading::remedy: core::option::Option<research::topic::layout::entry::NameRemedy>
+impl core::clone::Clone for research::topic::reading::UnrecognisedMemberReading
+pub fn research::topic::reading::UnrecognisedMemberReading::clone(&self) -> research::topic::reading::UnrecognisedMemberReading
+impl core::cmp::Eq for research::topic::reading::UnrecognisedMemberReading
+impl core::cmp::PartialEq for research::topic::reading::UnrecognisedMemberReading
+pub fn research::topic::reading::UnrecognisedMemberReading::eq(&self, other: &research::topic::reading::UnrecognisedMemberReading) -> bool
+impl core::fmt::Debug for research::topic::reading::UnrecognisedMemberReading
+pub fn research::topic::reading::UnrecognisedMemberReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::UnrecognisedMemberReading
+pub mod research::topic::recognition
+pub enum research::topic::recognition::UnrecognisedReason
+pub research::topic::recognition::UnrecognisedReason::Misnamed
+pub research::topic::recognition::UnrecognisedReason::Misnamed::kind: research::topic::layout::kind::TopicMemberKind
+pub research::topic::recognition::UnrecognisedReason::Misplaced
+pub research::topic::recognition::UnrecognisedReason::Misplaced::directory: core::option::Option<alloc::string::String>
+pub research::topic::recognition::UnrecognisedReason::Misplaced::kind: research::topic::layout::kind::TopicMemberKind
+pub research::topic::recognition::UnrecognisedReason::NoKind
+pub research::topic::recognition::UnrecognisedReason::NotAMemberKind
+pub research::topic::recognition::UnrecognisedReason::NotAMemberKind::kind: alloc::string::String
+pub research::topic::recognition::UnrecognisedReason::Orphaned
+pub research::topic::recognition::UnrecognisedReason::Orphaned::finding_path: alloc::string::String
+pub research::topic::recognition::UnrecognisedReason::Unparseable
+impl research::topic::recognition::UnrecognisedReason
+pub const fn research::topic::recognition::UnrecognisedReason::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::clone(&self) -> research::topic::recognition::UnrecognisedReason
+impl core::cmp::Eq for research::topic::recognition::UnrecognisedReason
+impl core::cmp::PartialEq for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::eq(&self, other: &research::topic::recognition::UnrecognisedReason) -> bool
+impl core::fmt::Debug for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedReason
+pub struct research::topic::recognition::Recognitions
+impl research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::judgements(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&research::topic::member::Member, core::result::Result<research::topic::layout::kind::TopicMemberKind, &research::topic::recognition::UnrecognisedReason>)>
+pub fn research::topic::recognition::Recognitions::level_notes_of(&self, finding: &research::topic::member::Member) -> alloc::vec::Vec<&research::topic::member::Member>
+pub fn research::topic::recognition::Recognitions::members(&self) -> &[research::topic::member::Member]
+pub fn research::topic::recognition::Recognitions::of(members: &[research::topic::member::Member]) -> Self
+pub fn research::topic::recognition::Recognitions::recognised(&self, kind: research::topic::layout::kind::TopicMemberKind) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::member::Member>
+pub fn research::topic::recognition::Recognitions::recognised_document(&self, document: research::topic::layout::kind::RoundDocument) -> core::option::Option<&research::topic::member::Member>
+pub fn research::topic::recognition::Recognitions::unrecognised(&self) -> alloc::vec::Vec<research::topic::recognition::UnrecognisedMember<'_>>
+pub fn research::topic::recognition::Recognitions::unrecognised_document(&self, document: research::topic::layout::kind::RoundDocument) -> core::option::Option<research::topic::recognition::UnrecognisedMember<'_>>
+impl core::clone::Clone for research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::clone(&self) -> research::topic::recognition::Recognitions
+impl core::fmt::Debug for research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct research::topic::recognition::UnrecognisedMember<'a>
+pub research::topic::recognition::UnrecognisedMember::member: &'a research::topic::member::Member
+pub research::topic::recognition::UnrecognisedMember::reason: &'a research::topic::recognition::UnrecognisedReason
+impl<'a> core::clone::Clone for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::clone(&self) -> research::topic::recognition::UnrecognisedMember<'a>
+impl<'a> core::cmp::Eq for research::topic::recognition::UnrecognisedMember<'a>
+impl<'a> core::cmp::PartialEq for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::eq(&self, other: &research::topic::recognition::UnrecognisedMember<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedMember<'a>
+pub mod research::topic::round_documents
+pub enum research::topic::round_documents::BriefStanding
+pub research::topic::round_documents::BriefStanding::Recognised
+pub research::topic::round_documents::BriefStanding::Recognised::path: alloc::string::String
+pub research::topic::round_documents::BriefStanding::Unrecognised(research::topic::round_documents::UnreadDocument)
+impl research::topic::round_documents::BriefStanding
+pub const fn research::topic::round_documents::BriefStanding::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::clone(&self) -> research::topic::round_documents::BriefStanding
+impl core::cmp::Eq for research::topic::round_documents::BriefStanding
+impl core::cmp::PartialEq for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::eq(&self, other: &research::topic::round_documents::BriefStanding) -> bool
+impl core::fmt::Debug for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::BriefStanding
+pub enum research::topic::round_documents::DocumentRemedy
+pub research::topic::round_documents::DocumentRemedy::AddKind
+pub research::topic::round_documents::DocumentRemedy::FixFrontmatter
+pub research::topic::round_documents::DocumentRemedy::Name(research::topic::layout::entry::NameRemedy)
+pub research::topic::round_documents::DocumentRemedy::SetKind
+impl research::topic::round_documents::DocumentRemedy
+pub const fn research::topic::round_documents::DocumentRemedy::name(&self) -> &'static str
+pub fn research::topic::round_documents::DocumentRemedy::of(document: research::topic::layout::kind::RoundDocument, reason: &research::topic::recognition::UnrecognisedReason, exact_name_taken: bool) -> Self
+impl core::clone::Clone for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::clone(&self) -> research::topic::round_documents::DocumentRemedy
+impl core::cmp::Eq for research::topic::round_documents::DocumentRemedy
+impl core::cmp::PartialEq for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::eq(&self, other: &research::topic::round_documents::DocumentRemedy) -> bool
+impl core::fmt::Debug for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::DocumentRemedy
+pub enum research::topic::round_documents::OutlineStanding
+pub research::topic::round_documents::OutlineStanding::Recognised
+pub research::topic::round_documents::OutlineStanding::Recognised::path: alloc::string::String
+pub research::topic::round_documents::OutlineStanding::Recognised::readable: bool
+pub research::topic::round_documents::OutlineStanding::Unrecognised(research::topic::round_documents::UnreadDocument)
+impl research::topic::round_documents::OutlineStanding
+pub const fn research::topic::round_documents::OutlineStanding::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::clone(&self) -> research::topic::round_documents::OutlineStanding
+impl core::cmp::Eq for research::topic::round_documents::OutlineStanding
+impl core::cmp::PartialEq for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::eq(&self, other: &research::topic::round_documents::OutlineStanding) -> bool
+impl core::fmt::Debug for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::OutlineStanding
+pub enum research::topic::round_documents::OutlineText
+pub research::topic::round_documents::OutlineText::Absent
+pub research::topic::round_documents::OutlineText::Read(alloc::string::String)
+pub research::topic::round_documents::OutlineText::Unreadable
+impl research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::path_to_read(recognitions: &research::topic::recognition::Recognitions) -> core::option::Option<&str>
+pub fn research::topic::round_documents::OutlineText::read(recognitions: &research::topic::recognition::Recognitions, reader: impl core::ops::function::FnOnce(&str) -> Self) -> Self
+impl core::clone::Clone for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::clone(&self) -> research::topic::round_documents::OutlineText
+impl core::cmp::Eq for research::topic::round_documents::OutlineText
+impl core::cmp::PartialEq for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::eq(&self, other: &research::topic::round_documents::OutlineText) -> bool
+impl core::fmt::Debug for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::OutlineText
+pub struct research::topic::round_documents::RoundDocuments
+impl research::topic::round_documents::RoundDocuments
+pub const fn research::topic::round_documents::RoundDocuments::brief_profiles(&self) -> &research::topic::brief::BriefProfiles
+pub const fn research::topic::round_documents::RoundDocuments::brief_standing(&self) -> core::option::Option<&research::topic::round_documents::BriefStanding>
+pub fn research::topic::round_documents::RoundDocuments::of(recognitions: &research::topic::recognition::Recognitions, outline: research::topic::round_documents::OutlineText, root_names: &[alloc::string::String]) -> Self
+pub const fn research::topic::round_documents::RoundDocuments::outline(&self) -> &research::topic::outline::Outline
+pub const fn research::topic::round_documents::RoundDocuments::outline_standing(&self) -> core::option::Option<&research::topic::round_documents::OutlineStanding>
+pub fn research::topic::round_documents::RoundDocuments::unread(&self) -> alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
+impl core::clone::Clone for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::clone(&self) -> research::topic::round_documents::RoundDocuments
+impl core::cmp::Eq for research::topic::round_documents::RoundDocuments
+impl core::cmp::PartialEq for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::eq(&self, other: &research::topic::round_documents::RoundDocuments) -> bool
+impl core::fmt::Debug for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::RoundDocuments
+pub struct research::topic::round_documents::UnreadDocument
+pub research::topic::round_documents::UnreadDocument::document: research::topic::layout::kind::RoundDocument
+pub research::topic::round_documents::UnreadDocument::path: alloc::string::String
+pub research::topic::round_documents::UnreadDocument::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::round_documents::UnreadDocument::remedy: research::topic::round_documents::DocumentRemedy
+impl research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::cause(&self) -> alloc::string::String
+pub fn research::topic::round_documents::UnreadDocument::fix(&self) -> alloc::string::String
+impl core::clone::Clone for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::clone(&self) -> research::topic::round_documents::UnreadDocument
+impl core::cmp::Eq for research::topic::round_documents::UnreadDocument
+impl core::cmp::PartialEq for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::eq(&self, other: &research::topic::round_documents::UnreadDocument) -> bool
+impl core::fmt::Debug for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::UnreadDocument
 pub mod research::topic::sources_section
 pub mod research::topic::sources_section::tier_text
 pub struct research::topic::sources_section::tier_text::NotTierText(_)
@@ -3110,6 +3918,76 @@ pub fn research::topic::sources_section::UnreadLine::eq(&self, other: &research:
 impl core::fmt::Debug for research::topic::sources_section::UnreadLine
 pub fn research::topic::sources_section::UnreadLine::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::sources_section::UnreadLine
+pub mod research::topic::staleness
+pub enum research::topic::staleness::StaleCause
+pub research::topic::staleness::StaleCause::BehindRounds
+pub research::topic::staleness::StaleCause::BehindRounds::manifest_round_count: u32
+pub research::topic::staleness::StaleCause::BehindRounds::rounds_covered: u32
+pub research::topic::staleness::StaleCause::WrittenBeforeReopening
+impl research::topic::staleness::StaleCause
+pub const fn research::topic::staleness::StaleCause::name(self) -> &'static str
+impl core::clone::Clone for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::clone(&self) -> research::topic::staleness::StaleCause
+impl core::cmp::Eq for research::topic::staleness::StaleCause
+impl core::cmp::PartialEq for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::eq(&self, other: &research::topic::staleness::StaleCause) -> bool
+impl core::fmt::Debug for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::staleness::StaleCause
+impl core::marker::StructuralPartialEq for research::topic::staleness::StaleCause
+pub struct research::topic::staleness::Staleness
+pub research::topic::staleness::Staleness::causes: alloc::vec::Vec<research::topic::staleness::StaleCause>
+impl research::topic::staleness::Staleness
+pub const fn research::topic::staleness::Staleness::is_stale(&self) -> bool
+pub fn research::topic::staleness::Staleness::of_report(manifest: &research::topic::lifecycle::Manifest, rounds_covered: &research::topic::counts::StoredCount) -> Self
+pub fn research::topic::staleness::Staleness::of_synthesis(manifest: &research::topic::lifecycle::Manifest, rounds_covered: &research::topic::counts::StoredCount) -> Self
+impl core::clone::Clone for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::clone(&self) -> research::topic::staleness::Staleness
+impl core::cmp::Eq for research::topic::staleness::Staleness
+impl core::cmp::PartialEq for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::eq(&self, other: &research::topic::staleness::Staleness) -> bool
+impl core::fmt::Debug for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::staleness::Staleness
+pub mod research::topic::stored
+pub enum research::topic::stored::StoredValue
+pub research::topic::stored::StoredValue::Absent
+pub research::topic::stored::StoredValue::Integer(i64)
+pub research::topic::stored::StoredValue::Null
+pub research::topic::stored::StoredValue::Scalar(alloc::string::String)
+pub research::topic::stored::StoredValue::Structure(research::topic::stored::StructureKind)
+pub research::topic::stored::StoredValue::Text(alloc::string::String)
+pub research::topic::stored::StoredValue::TextList(alloc::vec::Vec<alloc::string::String>)
+impl research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::rendered(&self) -> core::option::Option<alloc::string::String>
+pub fn research::topic::stored::StoredValue::text(&self) -> core::option::Option<alloc::string::String>
+pub fn research::topic::stored::StoredValue::text_list(&self) -> core::option::Option<alloc::vec::Vec<alloc::string::String>>
+impl core::clone::Clone for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::clone(&self) -> research::topic::stored::StoredValue
+impl core::cmp::Eq for research::topic::stored::StoredValue
+impl core::cmp::PartialEq for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::eq(&self, other: &research::topic::stored::StoredValue) -> bool
+impl core::convert::From<&corpus::value::FrontmatterValue> for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::from(value: &corpus::value::FrontmatterValue) -> Self
+impl core::fmt::Debug for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::stored::StoredValue
+pub enum research::topic::stored::StructureKind
+pub research::topic::stored::StructureKind::List
+pub research::topic::stored::StructureKind::Mapping
+impl research::topic::stored::StructureKind
+pub const fn research::topic::stored::StructureKind::name(self) -> &'static str
+impl core::clone::Clone for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::clone(&self) -> research::topic::stored::StructureKind
+impl core::cmp::Eq for research::topic::stored::StructureKind
+impl core::cmp::PartialEq for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::eq(&self, other: &research::topic::stored::StructureKind) -> bool
+impl core::fmt::Debug for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::stored::StructureKind
+impl core::marker::StructuralPartialEq for research::topic::stored::StructureKind
+pub mod research::topic::title
+pub fn research::topic::title::set_title(standing: &research::topic::lifecycle::ManifestStanding, set_id: &str) -> alloc::string::String
 pub mod research::topic::tree
 pub enum research::topic::tree::Stage
 pub research::topic::tree::Stage::Compose(alloc::vec::Vec<research::topic::layout::lineage::Lineage>)
@@ -3128,6 +4006,7 @@ impl research::topic::tree::Depth
 pub const research::topic::tree::Depth::DEEPEST: u32
 pub const fn research::topic::tree::Depth::levels(self) -> u32
 pub const fn research::topic::tree::Depth::new(levels: u32) -> core::option::Option<Self>
+pub fn research::topic::tree::Depth::of(stamp: &research::topic::counts::StoredCount) -> Self
 pub const fn research::topic::tree::Depth::requested(levels: u32) -> core::option::Option<Self>
 impl core::clone::Clone for research::topic::tree::Depth
 pub fn research::topic::tree::Depth::clone(&self) -> research::topic::tree::Depth

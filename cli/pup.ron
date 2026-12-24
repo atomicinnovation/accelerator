@@ -97,7 +97,10 @@
         // research-adapters, injected through ports.
         // network supplies the shared host vocabulary, and
         // research_declarations the set layout the domain shares with the
-        // platform crates.
+        // platform crates. corpus's value and frontmatter modules carry a
+        // member's frontmatter, which the domain translates once for every
+        // adapter; the rest of corpus, crate-root re-exports included, stays
+        // out.
         Module((
             name: "research_domain_imports_only_permitted",
             matches: Module("^research($|::)"),
@@ -108,6 +111,7 @@
                         "^kernel::Error(::|$)",
                         "^network(::|$)",
                         "^research_declarations(::|$)",
+                        "^corpus::(value|frontmatter)(::|$)",
                         "^crate(::|$)",
                     ]),
                     denied: None,
@@ -166,6 +170,28 @@
                         "^crate(::|$)",
                     ]),
                     denied: None,
+                    severity: Error,
+                ),
+            ],
+        )),
+        // The views assembly hands every context's set presenters to the
+        // server, so it reaches only the port and the presenting adapters,
+        // and reads no world. The permitted std would admit the filesystem,
+        // process, network and environment modules, so they are denied.
+        Module((
+            name: "views_assembles_only",
+            matches: Module("^views($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: Some([
+                        "^(std|core|alloc)(::|$)",
+                        "^corpus(::|$)",
+                        "^research_views(::|$)",
+                        "^crate(::|$)",
+                    ]),
+                    denied: Some([
+                        "^std::(fs|process|net|env)(::|$)",
+                    ]),
                     severity: Error,
                 ),
             ],
@@ -350,6 +376,25 @@
                 ),
             ],
         )),
+        Module((
+            name: "unicode_text_reads_no_world",
+            matches: Module("^unicode_text($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: None,
+                    denied: Some([
+                        "^std::process(::|$)",
+                        "^std::fs(::|$)",
+                        "^std::net(::|$)",
+                        "^std::env(::|$)",
+                        "^reqwest(::|$)",
+                        "^hyper(::|$)",
+                        "^tokio(::|$)",
+                    ]),
+                    severity: Error,
+                ),
+            ],
+        )),
         // adf is the Jira document codec, Markdown in and out of a JSON value
         // held in memory: no process spawning, no filesystem, no transport.
         Module((
@@ -386,6 +431,33 @@
                         "^jira_client(::|$)",
                         "^linear_client(::|$)",
                         "^shortcut_client(::|$)",
+                    ]),
+                    severity: Error,
+                ),
+            ],
+        )),
+        // research-views words what the research domain decides and reads
+        // nothing itself, so it reaches only the crates it presents with and
+        // holds no serde. The permitted std would admit the filesystem,
+        // process, network and environment modules, so they are denied; the
+        // deny wins on overlap. The permit list rejects grouped imports
+        // (cargo-pup resolves `use a::{b, c}` to an empty module name), so the
+        // crate writes one single-item `use` per import.
+        Module((
+            name: "research_views_reads_no_world",
+            matches: Module("^research_views($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: Some([
+                        "^(std|core|alloc)(::|$)",
+                        "^research(::|$)",
+                        "^research_declarations(::|$)",
+                        "^corpus(::|$)",
+                        "^unicode_text(::|$)",
+                        "^crate(::|$)",
+                    ]),
+                    denied: Some([
+                        "^std::(fs|process|net|env)(::|$)",
                     ]),
                     severity: Error,
                 ),
@@ -663,7 +735,7 @@
         Module((
             name: "only_the_consent_policy_names_the_command_runner",
             matches: Module(
-                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|process|lease|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters|research_declarations|design_declarations|declarations)($|::)"
+                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|research_views|process|lease|unicode_text|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters|research_declarations|design_declarations|declarations|views)($|::)"
             ),
             rules: [
                 RestrictImports(

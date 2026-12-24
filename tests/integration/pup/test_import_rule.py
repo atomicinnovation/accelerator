@@ -1114,6 +1114,33 @@ _FILESYSTEM_VIOLATION = (
 )
 
 
+_ENVIRONMENT_VIOLATION = (
+    'use std::env;\n\npub fn make() -> bool {\n    env::var("X").is_ok()\n}\n'
+)
+
+
+@pytest.mark.parametrize(
+    "violation", [_FILESYSTEM_VIOLATION, _ENVIRONMENT_VIOLATION]
+)
+def test_unicode_text_rule_rejects_reading_the_world(
+    tmp_path: Path, violation: str
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "unicode-text", violation)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "unicode_text_reads_no_world" in output, output
+
+
+def test_unicode_text_rule_permits_text_facts(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "unicode-text", _MARKDOWN_COMPLIANT)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 def test_adf_rule_rejects_reading_the_filesystem(tmp_path: Path) -> None:
     _require_tools()
     _write_shared_crate_probe(tmp_path, "adf", _FILESYSTEM_VIOLATION)
@@ -1730,6 +1757,65 @@ def test_research_rule_permits_the_fetch_workflow_its_collaborators(
     )
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+# research reads the frontmatter a member records through corpus's value and
+# frontmatter modules, and no other part of corpus. Driven against a crate
+# literally named `research` beside a stand-in `corpus` holding one of each.
+
+_CORPUS_STAND_IN = """\
+pub mod value {
+    pub struct Mapping;
+}
+pub mod store {
+    pub struct Store;
+}
+"""
+
+_IMPORTS_A_CORPUS_VALUE = (
+    "use corpus::value::Mapping;\n\n"
+    "pub fn make() -> Mapping {\n    Mapping\n}\n"
+)
+_IMPORTS_THE_CORPUS_STORE = (
+    "use corpus::store::Store;\n\npub fn make() -> Store {\n    Store\n}\n"
+)
+
+
+def _write_research_probe_with_corpus(root: Path, body: str) -> None:
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nresolver = "2"\nmembers = ["research", "corpus"]\n'
+    )
+    research_src = root / "research/src"
+    research_src.mkdir(parents=True, exist_ok=True)
+    (root / "research/Cargo.toml").write_text(
+        _RESEARCH_DOMAIN_MANIFEST
+        + '\n[dependencies]\ncorpus = { path = "../corpus" }\n'
+    )
+    (research_src / "lib.rs").write_text(body)
+
+    corpus_src = root / "corpus/src"
+    corpus_src.mkdir(parents=True, exist_ok=True)
+    (root / "corpus/Cargo.toml").write_text(_extra_crate_manifest("corpus"))
+    (corpus_src / "lib.rs").write_text(_CORPUS_STAND_IN)
+
+
+def test_research_rule_permits_reading_a_corpus_value(tmp_path: Path) -> None:
+    _require_tools()
+    _write_research_probe_with_corpus(tmp_path, _IMPORTS_A_CORPUS_VALUE)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+def test_research_rule_rejects_reaching_the_corpus_store(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_research_probe_with_corpus(tmp_path, _IMPORTS_THE_CORPUS_STORE)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is not allowed" in output, output
+    assert "research_domain_imports_only_permitted" in output, output
 
 
 # The http-test-support std-only rule is driven against a workspace whose crates
@@ -2584,6 +2670,83 @@ def test_real_declarations_rule_permits_a_crate_it_declares_against(
 ) -> None:
     _require_tools()
     _write_declarations_probe(tmp_path, crate, permitted)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+# research-views only words what research decides, so it reads no world and
+# holds no serde.
+
+
+def test_research_views_rule_rejects_reading_the_filesystem(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "research-views", _FILESYSTEM_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "research_views_reads_no_world" in output, output
+
+
+def test_research_views_rule_rejects_a_crate_it_does_not_present_with(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "research-views", "serde")
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is not allowed" in output, output
+    assert "research_views_reads_no_world" in output, output
+
+
+@pytest.mark.parametrize(
+    "permitted",
+    ["research", "unicode-text", "corpus", "research-declarations"],
+)
+def test_research_views_rule_permits_the_crates_it_presents_with(
+    tmp_path: Path, permitted: str
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "research-views", permitted)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+# The views assembly hands every context's presenters to the server, so it
+# reaches only the port and the presenting adapters, and reads no world.
+
+
+def test_views_rule_rejects_a_crate_it_does_not_assemble(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "views", "research-adapters")
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is not allowed" in output, output
+    assert "views_assembles_only" in output, output
+
+
+def test_views_rule_rejects_reading_the_filesystem(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "views", _FILESYSTEM_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "views_assembles_only" in output, output
+
+
+@pytest.mark.parametrize("permitted", ["corpus", "research-views"])
+def test_views_rule_permits_the_port_and_the_presenters(
+    tmp_path: Path, permitted: str
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "views", permitted)
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 

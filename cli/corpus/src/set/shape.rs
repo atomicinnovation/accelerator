@@ -181,6 +181,17 @@ impl SetMatcher {
         Ok(Self { declaration, slots })
     }
 
+    pub(crate) fn is_compiled_from(
+        &self,
+        declaration: &SetDeclaration,
+    ) -> bool {
+        std::ptr::eq(self.declaration, declaration)
+    }
+
+    pub(crate) const fn declaration(&self) -> &'static SetDeclaration {
+        self.declaration
+    }
+
     #[must_use]
     pub const fn shape(&self) -> &'static SetShape {
         &self.declaration.shape

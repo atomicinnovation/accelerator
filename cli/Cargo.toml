@@ -52,7 +52,10 @@ members = [
     "design-declarations",
     "declarations",
     "process",
-    "lease"
+    "lease",
+    "unicode-text",
+    "research-views",
+    "views"
 ]
 
 [workspace.package]

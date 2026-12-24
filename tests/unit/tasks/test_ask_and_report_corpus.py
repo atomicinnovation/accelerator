@@ -205,6 +205,14 @@ def test_a_mutation_of_no_known_shape_raises(data: dict[str, object]) -> None:
         (
             {
                 "consultable": False,
+                "gate": "documents",
+                "unread": [{"path": "p", "document": "outline"}],
+            },
+            "documents",
+        ),
+        (
+            {
+                "consultable": False,
                 "gate": "conducted",
                 "unanswered": [{"question": "q", "profile": "web"}],
                 "held_back": [{"question": "h", "reasons": ["r"]}],
@@ -498,6 +506,7 @@ def test_the_shipped_scenarios_plan_every_acceptance_session() -> None:
         "G2": 6,
         "G3": 10,
         "G4": 4,
+        "G5": 12,
         "L1": 3,
         "N1": 9,
         "N2": 6,
@@ -507,7 +516,7 @@ def test_the_shipped_scenarios_plan_every_acceptance_session() -> None:
         "S1": 6,
         "S2": 6,
     }
-    assert sum(sessions.values()) == 119
+    assert sum(sessions.values()) == 131
 
 
 def test_every_shipped_scenario_parses_under_a_unique_name() -> None:

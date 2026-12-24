@@ -33,6 +33,7 @@ use research::conduct::window::window;
 use research::conduct::window::UnfinishedSpawn;
 use research::conduct::window::Window;
 use research::topic::claims::ClaimedIndexes;
+use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::lineage::Lineage;
 use research::topic::layout::note_ref::NoteRef;
 use research::topic::layout::stem::Stem;
@@ -322,6 +323,12 @@ where
         &UnicodeTables,
     )
     .map_err(|error| reported(&notices, &error.to_string()))?;
+    if let Some(stop) = inputs.stop() {
+        return Err(reported(
+            &notices,
+            &plan_wording::conduct_stop(&stop, set_root),
+        ));
+    }
     let opened = opened
         .settled(&inputs, set_root)
         .map_err(|error| reported(&notices, &error))?;
@@ -365,6 +372,7 @@ where
         .warnings
         .iter()
         .map(plan_wording::warning)
+        .chain(unread_brief_warnings(&plan))
         .chain(notices)
         .collect();
     let rendered = PlanOutput {
@@ -665,7 +673,21 @@ fn printed_warnings(
 ) -> String {
     let replaced_notice = replaced_run.map(ledger_wording::replaced_notice);
     let trims = plan.trims.iter().map(plan_wording::trim);
-    warning_lines(notices.iter().cloned().chain(replaced_notice).chain(trims))
+    warning_lines(
+        unread_brief_warnings(plan)
+            .chain(notices.iter().cloned())
+            .chain(replaced_notice)
+            .chain(trims),
+    )
+}
+
+fn unread_brief_warnings(
+    plan: &RoundPlan,
+) -> impl Iterator<Item = String> + '_ {
+    plan.unread
+        .iter()
+        .filter(|unread| unread.document == RoundDocument::Brief)
+        .map(plan_wording::unread_brief)
 }
 
 fn warning_lines(warnings: impl Iterator<Item = String>) -> String {

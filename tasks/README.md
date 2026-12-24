@@ -1781,7 +1781,7 @@ directory.
 #### eval:ask-and-report
 
 `eval:ask-and-report` checks research-topic's `ask` and `report` verbs across
-119 multi-turn sessions over a reference corpus, in about 18 minutes at the
+131 multi-turn sessions over a reference corpus, in about 20 minutes at the
 default `--jobs 6`. Run it after changing either verb, the consulting steps
 they share, the citing-once rule or the model.
 
@@ -2657,9 +2657,10 @@ owes seven things. `cli/tracker/` is the worked example.
   crate's `role`, plus its `context` for a domain, adapter or declarations
   crate, and the context's `kind` and `downstreams` where the context is new.
   A declarations crate never carries a `kind`, which its context's domain
-  crate declares, and the declarations assembly carries no `context`. Add the
-  same row to `_EXPECTED_DECLARATIONS` in
-  `tests/unit/tasks/test_crate_dependencies.py`.
+  crate declares, and neither the declarations assembly nor the views
+  assembly carries a `context`. Only composition roots depend on the views
+  assembly, never the launcher. Add the same row to `_EXPECTED_DECLARATIONS`
+  in `tests/unit/tasks/test_crate_dependencies.py`.
   A context's declarations crate is named `<context>-declarations`, and is
   also added as a dependency of the `declarations` assembly, which combines
   every context's declarations.
@@ -2719,6 +2720,23 @@ A config adapter that needs VCS asks the `vcs` domain's ports, injected at
 the composition root, and never depends on `vcs-adapters`.
 `cli/config-adapters`' dependents include the launcher and the visualiser
 server, so `gix` and `jj-lib` stay out of both.
+
+## Presenting a set as a view
+
+A context presents its set type as a set view through a `<context>-views`
+adapter crate. `cli/research-views/` is the worked example.
+
+1. Create the crate and register it as in "Registering a library crate", with
+   `role = "adapter"` and the context's `context`.
+2. Add it as a dependency of the `views` assembly in `cli/views/Cargo.toml`.
+3. Add its presenter to `views::presenters()`.
+4. Add its crate to the `views_assembles_only` permit list in `cli/pup.ron`.
+5. Add it to `_EXEMPT_MEMBERS` in `tasks/public_api.py` as an adapter.
+6. Add its probe pair to `tests/integration/pup/test_import_rule.py`.
+
+`views`' own tests fail when a step is missed: a set-page type with no
+presenter, a presenter whose declaration is not the registered `static`, a
+second view for one set type, or a name that is not a path segment.
 
 ## Registering a shared fixture family
 

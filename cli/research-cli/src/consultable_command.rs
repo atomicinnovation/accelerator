@@ -19,6 +19,7 @@ use serde_json::json;
 use serde_json::Value;
 
 use crate::counts_wording;
+use crate::misnamed_gate::refuse_misnamed_extensions;
 use crate::plan_wording;
 use crate::topic_set::Printed;
 
@@ -27,9 +28,10 @@ use crate::topic_set::Printed;
 ///
 /// # Errors
 ///
-/// A message when the profiles directory is missing, before any gate, or
-/// when the set cannot be read as far as its verdict needs, so a set is
-/// never opened on a read that failed.
+/// A message when the profiles directory is missing, before any gate; one
+/// naming each entry whose extension is not lower-case `.md`, which no gate
+/// could count; or one when the set cannot be read as far as its verdict
+/// needs, so a set is never opened on a read that failed.
 pub fn run_consultable<F: DirReader + FileReader + DirectoryProbe>(
     set_root: &Path,
     profiles_dir: &Path,
@@ -38,6 +40,7 @@ pub fn run_consultable<F: DirReader + FileReader + DirectoryProbe>(
     if !fs.is_dir(profiles_dir) {
         return Err(missing_profiles_dir(profiles_dir).to_string());
     }
+    refuse_misnamed_extensions(set_root, fs)?;
     let status = read_set_status(set_root, fs, &YamlFrontmatter)
         .map_err(|error| error.to_string())?;
     let verdict = Consultation::judge(
@@ -105,6 +108,21 @@ fn rendered(verdict: &Consultation, set_root: &Path) -> Value {
             "mismatches": mismatches
                 .iter()
                 .map(counts_wording::mismatch)
+                .collect::<Vec<_>>(),
+        }),
+        Consultation::Refused(Refusal::DocumentsNotRead { unread }) => json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": unread
+                .iter()
+                .map(|unread| json!({
+                    "path": absolute(&unread.path),
+                    "document": unread.document.name(),
+                    "code": unread.reason.name(),
+                    "message":
+                        plan_wording::unread_message(unread, &unread.path),
+                    "recovery": unread.fix(),
+                }))
                 .collect::<Vec<_>>(),
         }),
         Consultation::Refused(Refusal::Conducted {

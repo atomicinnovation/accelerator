@@ -5,6 +5,7 @@ use axum::{
     extract::{Path as AxumPath, State},
     Json,
 };
+use corpus::set::Presentation;
 use corpus::DocTypeKey;
 use serde::Serialize;
 
@@ -12,6 +13,7 @@ use super::ApiError;
 use crate::doc_type_view::PresentationView;
 use crate::indexer::{served_path, AssetRecord, IndexEntry, IndexedSet};
 use crate::server::AppState;
+use crate::set_presenters::ViewLink;
 
 #[derive(Serialize)]
 pub(crate) struct SetResponse {
@@ -27,6 +29,7 @@ struct SetSummary {
     id: String,
     directory: String,
     presentation: PresentationView,
+    views: Vec<ViewLink>,
 }
 
 #[derive(Serialize)]
@@ -69,8 +72,8 @@ impl DocumentInSet {
         Some(Self {
             set_relative_path: entry.set_placement()?.set_relative_path.clone(),
             title: entry.title,
-            frontmatter: entry.frontmatter,
-            frontmatter_state: entry.frontmatter_state,
+            frontmatter: entry.frontmatter.json(),
+            frontmatter_state: entry.frontmatter.as_str().to_owned(),
             mtime_ms: entry.mtime_ms,
             etag: entry.etag,
         })
@@ -87,25 +90,55 @@ impl From<AssetRecord> for SetMember {
     }
 }
 
+pub(crate) struct FoundSet {
+    pub kind: DocTypeKey,
+    pub presentation: Presentation,
+    pub set: IndexedSet,
+}
+
+/// # Errors
+///
+/// [`ApiError::InvalidDocType`] for an unknown wire token, and
+/// [`ApiError::NotFound`] naming the set for a type that is not a set type
+/// or a set that does not exist.
+pub(crate) async fn find_set(
+    state: &AppState,
+    type_token: &str,
+    set_id: &str,
+) -> Result<FoundSet, ApiError> {
+    let kind = state
+        .doc_types
+        .from_wire_token(type_token)
+        .ok_or_else(|| ApiError::InvalidDocType(type_token.to_owned()))?;
+    let not_found = || ApiError::NotFound(set_id.to_owned());
+    let matcher = state.doc_types.set_matcher(kind).ok_or_else(not_found)?;
+    let set = state
+        .indexer
+        .indexed_set(kind, set_id)
+        .await
+        .ok_or_else(not_found)?;
+    Ok(FoundSet {
+        kind,
+        presentation: matcher.presentation(),
+        set,
+    })
+}
+
 pub(crate) async fn set_get(
     State(state): State<Arc<AppState>>,
     AxumPath((type_token, set_id)): AxumPath<(String, String)>,
 ) -> Result<Json<SetResponse>, ApiError> {
-    let kind = state
-        .doc_types
-        .from_wire_token(&type_token)
-        .ok_or(ApiError::InvalidDocType(type_token))?;
+    let FoundSet {
+        kind,
+        presentation,
+        set:
+            IndexedSet {
+                root,
+                members,
+                assets,
+            },
+    } = find_set(&state, &type_token, &set_id).await?;
     let not_found = || ApiError::NotFound(set_id.clone());
-    let matcher = state.doc_types.set_matcher(kind).ok_or_else(not_found)?;
-    let IndexedSet {
-        root,
-        members,
-        assets,
-    } = state
-        .indexer
-        .indexed_set(kind, &set_id)
-        .await
-        .ok_or_else(not_found)?;
     let context = root.set_placement().ok_or_else(not_found)?.context.clone();
     let directory = served_directory_of(&root);
     let root = DocumentInSet::of(root).ok_or_else(not_found)?;
@@ -123,7 +156,8 @@ pub(crate) async fn set_get(
             kind,
             id: context.set_id.clone(),
             directory,
-            presentation: matcher.presentation().into(),
+            presentation: presentation.into(),
+            views: state.set_presenters.links_for(kind, &context.set_id),
         },
         root,
         members,

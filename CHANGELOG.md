@@ -399,6 +399,27 @@
   a link (`crates.io`, `server.pid`) or as an ordered-list marker (a wrapped
   line holding only `0160.`), and Linear stores the text without it. Pass
   `--verbatim` to send the description exactly as given.
+- **Research documents are read only at their exact name, with a lower-case
+  `.md` extension, and the brief and the outline only when each is
+  recognised: named exactly `brief.md` or `outline.md` and carrying
+  `kind: brief` or `kind: outline`.** To fix an existing set, see
+  Migrations.
+  - `/accelerator:research-topic conduct` stops with
+    `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` when a finding, level note or
+    report has another extension case, naming each entry and its remedy.
+  - `accelerator research topic counts` and `consultable` refuse such a
+    set with the same line, so `/accelerator:research-topic synthesise`,
+    `finalise`, `ask` and `report` stop, never counting without the entry.
+  - For an unrecognised brief, `/accelerator:research-topic conduct` warns
+    and researches only `web` until the brief is fixed, reporting every
+    other profile's pairs as skipped; for an unrecognised outline, it stops
+    with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`; and
+    `/accelerator:research-topic ask` and `report` are refused at a new
+    documents gate.
+  - A brief or outline whose stem differs in case (for example
+    `Outline.md`), formerly read on macOS, is now misnamed:
+    `/accelerator:research-topic conduct` warns or stops, and `ask` and
+    `report` are refused, each naming the rename.
 
 ### Added
 
@@ -780,9 +801,10 @@
   report counts a set's files give beside those its manifest and synthesis
   record, whether they agree, and a fixed sentence for each disagreement.
 - **`accelerator research topic consultable SLUG`** judges whether a set may be
-  consulted: its status, its freshness and whether every outline pair is
-  answered, in that order. It prints the first gate that fails, or the findings
-  and reports to read and the outline's highest round.
+  consulted: its status, its freshness, whether its brief and outline were
+  read and whether every outline pair is answered, in that order. It prints
+  the first gate that fails, or the findings and reports to read and the
+  outline's highest round.
 - **`accelerator research topic node` answers an offered node's context.**
   `accelerator research topic node SLUG --run RUN --node STEM:LINEAGE` prints
   the question, lineage, level, follow-up cap, known questions, id and path a
@@ -836,8 +858,21 @@
   body; each asset carries its set-relative path, size and modification
   time. `setId` is the root's frontmatter `id`, or else the set directory's
   name; when two sets share an `id`, each takes its directory's name, as the
-  library does. An unknown doc type returns 400; a doc type that is not a
-  set type, or an unknown `setId`, returns 404.
+  library does. The set carries `views`, a link to each view the set's
+  owning context presents of it, as `{ name, href }`: always present,
+  ordered by name, and `[]` for a set type with no view. An unknown doc
+  type returns 400; a doc type that is not a set type, or an unknown
+  `setId`, returns 404.
+- **`GET /api/sets/{type}/{setId}/views/{name}` serves a set's view.** The
+  set's owning context presents it as a set page document: the set page's
+  header, banner, sections and open-member presentation as data, which
+  the visualiser serves without knowing the set's type. It holds no member
+  body, and is derived per request from the set as it stands; a member
+  whose lines it replaces carries the etag of the body those lines count
+  in, so a renderer can tell when the body has since changed. A topic
+  research set's `topic` view is its topic page. An unknown doc type
+  returns 400; a doc type that is not a set type, an unknown `setId`, or a
+  view the type does not present returns 404.
 
 ### Changed
 
@@ -1618,6 +1653,19 @@
   `finding_count`, so the sets `brief` starts record their report count from
   the outset. The field is optional, so an override without it still writes
   valid manifests.
+- **Rename research documents to their exact names.** In the default
+  topics directory, find entries whose extension is not lower-case `.md`
+  with `find meta/research/topics -iname '*.md' ! -name '*.md'`, and a
+  brief or outline whose stem differs in case with `find
+  meta/research/topics -mindepth 2 -maxdepth 2 \( -iname brief.md -o
+  -iname outline.md \) ! -name brief.md ! -name outline.md`. For each set
+  found, `accelerator research topic counts SLUG`, which writes nothing,
+  names every misnamed finding, level note and report with its fix: rename
+  it to `.md`, or remove it or merge it into the lower-case name where that
+  is taken. Rename `Brief.md` or `Outline.md` to lower case, give a
+  hand-written brief or outline its `kind: brief` or `kind: outline`, then
+  re-run `/accelerator:research-topic synthesise SLUG` on a synthesised set
+  so its dossier and counts include what was renamed.
 - **Upgrade a shared corpus together before committing a report.** An
   older binary rejects the `report` kind as `UNKNOWN-KIND` (see Breaking),
   and computes a different stem for a long question, so teammates on either

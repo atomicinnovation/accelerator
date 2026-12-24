@@ -268,6 +268,9 @@ pub mod corpus::doc_type
 pub mod corpus::doc_type::built_in
 pub fn corpus::doc_type::built_in::doc_types() -> &'static [corpus::DocTypeKey]
 pub enum corpus::doc_type::CatalogueError
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice::first: corpus::DocTypeKey
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice::second: corpus::DocTypeKey
 pub corpus::doc_type::CatalogueError::KanbanSet
 pub corpus::doc_type::CatalogueError::KanbanSet::kind: corpus::DocTypeKey
 pub corpus::doc_type::CatalogueError::MissingSetDeclaration
@@ -397,6 +400,7 @@ impl corpus::DocTypeCatalogue
 pub fn corpus::DocTypeCatalogue::doc_types(&self) -> &[corpus::DocTypeKey]
 pub fn corpus::DocTypeCatalogue::from_config_path_key(&self, key: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_linkage_type_name(&self, name: &str) -> core::option::Option<corpus::DocTypeKey>
+pub fn corpus::DocTypeCatalogue::from_set_declaration(&self, declaration: &corpus::set::SetDeclaration) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_wire_token(&self, token: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::new(doc_types: &[corpus::DocTypeKey], set_declarations: &[corpus::doc_type::DeclaredSet]) -> core::result::Result<Self, corpus::doc_type::CatalogueError>
 pub fn corpus::DocTypeCatalogue::set_matcher(&self, kind: corpus::DocTypeKey) -> core::option::Option<&corpus::set::SetMatcher>
@@ -1068,6 +1072,430 @@ pub fn corpus::scan::DirectoryProbe::is_dir(&self, path: &std::path::Path) -> bo
 pub trait corpus::scan::FileReader
 pub fn corpus::scan::FileReader::read(&self, path: &std::path::Path) -> core::result::Result<core::option::Option<alloc::string::String>, kernel::Error>
 pub mod corpus::set
+pub mod corpus::set::page
+pub enum corpus::set::page::Block
+pub corpus::set::page::Block::Checklist(corpus::set::page::Checklist)
+impl core::clone::Clone for corpus::set::page::Block
+pub fn corpus::set::page::Block::clone(&self) -> corpus::set::page::Block
+impl core::cmp::Eq for corpus::set::page::Block
+impl core::cmp::PartialEq for corpus::set::page::Block
+pub fn corpus::set::page::Block::eq(&self, other: &corpus::set::page::Block) -> bool
+impl core::fmt::Debug for corpus::set::page::Block
+pub fn corpus::set::page::Block::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Block
+pub enum corpus::set::page::BodyRead
+pub corpus::set::page::BodyRead::Read(alloc::string::String)
+pub corpus::set::page::BodyRead::Unreadable
+impl core::clone::Clone for corpus::set::page::BodyRead
+pub fn corpus::set::page::BodyRead::clone(&self) -> corpus::set::page::BodyRead
+impl core::cmp::Eq for corpus::set::page::BodyRead
+impl core::cmp::PartialEq for corpus::set::page::BodyRead
+pub fn corpus::set::page::BodyRead::eq(&self, other: &corpus::set::page::BodyRead) -> bool
+impl core::fmt::Debug for corpus::set::page::BodyRead
+pub fn corpus::set::page::BodyRead::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::BodyRead
+pub enum corpus::set::page::NoticeTone
+pub corpus::set::page::NoticeTone::Error
+pub corpus::set::page::NoticeTone::Neutral
+pub corpus::set::page::NoticeTone::Warn
+impl corpus::set::page::NoticeTone
+pub const fn corpus::set::page::NoticeTone::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::NoticeTone
+pub fn corpus::set::page::NoticeTone::clone(&self) -> corpus::set::page::NoticeTone
+impl core::cmp::Eq for corpus::set::page::NoticeTone
+impl core::cmp::PartialEq for corpus::set::page::NoticeTone
+pub fn corpus::set::page::NoticeTone::eq(&self, other: &corpus::set::page::NoticeTone) -> bool
+impl core::fmt::Debug for corpus::set::page::NoticeTone
+pub fn corpus::set::page::NoticeTone::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::NoticeTone
+impl core::marker::StructuralPartialEq for corpus::set::page::NoticeTone
+pub enum corpus::set::page::Pip
+pub corpus::set::page::Pip::Faded
+pub corpus::set::page::Pip::Filled
+pub corpus::set::page::Pip::Hollow
+impl corpus::set::page::Pip
+pub const fn corpus::set::page::Pip::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::Pip
+pub fn corpus::set::page::Pip::clone(&self) -> corpus::set::page::Pip
+impl core::cmp::Eq for corpus::set::page::Pip
+impl core::cmp::PartialEq for corpus::set::page::Pip
+pub fn corpus::set::page::Pip::eq(&self, other: &corpus::set::page::Pip) -> bool
+impl core::fmt::Debug for corpus::set::page::Pip
+pub fn corpus::set::page::Pip::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::Pip
+impl core::marker::StructuralPartialEq for corpus::set::page::Pip
+pub enum corpus::set::page::Reveal
+pub corpus::set::page::Reveal::Always
+pub corpus::set::page::Reveal::WhileOpen
+impl corpus::set::page::Reveal
+pub const fn corpus::set::page::Reveal::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::Reveal
+pub fn corpus::set::page::Reveal::clone(&self) -> corpus::set::page::Reveal
+impl core::cmp::Eq for corpus::set::page::Reveal
+impl core::cmp::PartialEq for corpus::set::page::Reveal
+pub fn corpus::set::page::Reveal::eq(&self, other: &corpus::set::page::Reveal) -> bool
+impl core::fmt::Debug for corpus::set::page::Reveal
+pub fn corpus::set::page::Reveal::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::Reveal
+impl core::marker::StructuralPartialEq for corpus::set::page::Reveal
+pub enum corpus::set::page::SectionContent
+pub corpus::set::page::SectionContent::Entries(alloc::vec::Vec<corpus::set::page::Entry>)
+pub corpus::set::page::SectionContent::Groups(alloc::vec::Vec<corpus::set::page::Group>)
+impl core::clone::Clone for corpus::set::page::SectionContent
+pub fn corpus::set::page::SectionContent::clone(&self) -> corpus::set::page::SectionContent
+impl core::cmp::Eq for corpus::set::page::SectionContent
+impl core::cmp::PartialEq for corpus::set::page::SectionContent
+pub fn corpus::set::page::SectionContent::eq(&self, other: &corpus::set::page::SectionContent) -> bool
+impl core::fmt::Debug for corpus::set::page::SectionContent
+pub fn corpus::set::page::SectionContent::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SectionContent
+pub enum corpus::set::page::Span
+pub corpus::set::page::Span::Code(alloc::string::String)
+pub corpus::set::page::Span::Link(corpus::set::page::Link)
+pub corpus::set::page::Span::Plain(alloc::string::String)
+impl core::clone::Clone for corpus::set::page::Span
+pub fn corpus::set::page::Span::clone(&self) -> corpus::set::page::Span
+impl core::cmp::Eq for corpus::set::page::Span
+impl core::cmp::PartialEq for corpus::set::page::Span
+pub fn corpus::set::page::Span::eq(&self, other: &corpus::set::page::Span) -> bool
+impl core::fmt::Debug for corpus::set::page::Span
+pub fn corpus::set::page::Span::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Span
+pub enum corpus::set::page::Stage
+pub corpus::set::page::Stage::Fifth
+pub corpus::set::page::Stage::First
+pub corpus::set::page::Stage::Fourth
+pub corpus::set::page::Stage::Second
+pub corpus::set::page::Stage::Third
+impl corpus::set::page::Stage
+pub const corpus::set::page::Stage::ALL: [Self; 5]
+pub fn corpus::set::page::Stage::at(ordinal: usize) -> core::option::Option<Self>
+pub const fn corpus::set::page::Stage::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::Stage
+pub fn corpus::set::page::Stage::clone(&self) -> corpus::set::page::Stage
+impl core::cmp::Eq for corpus::set::page::Stage
+impl core::cmp::Ord for corpus::set::page::Stage
+pub fn corpus::set::page::Stage::cmp(&self, other: &corpus::set::page::Stage) -> core::cmp::Ordering
+impl core::cmp::PartialEq for corpus::set::page::Stage
+pub fn corpus::set::page::Stage::eq(&self, other: &corpus::set::page::Stage) -> bool
+impl core::cmp::PartialOrd for corpus::set::page::Stage
+pub fn corpus::set::page::Stage::partial_cmp(&self, other: &corpus::set::page::Stage) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for corpus::set::page::Stage
+pub fn corpus::set::page::Stage::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::Stage
+impl core::marker::StructuralPartialEq for corpus::set::page::Stage
+pub enum corpus::set::page::TokenStyle
+pub corpus::set::page::TokenStyle::Emphasis
+pub corpus::set::page::TokenStyle::Mono
+pub corpus::set::page::TokenStyle::Muted
+impl corpus::set::page::TokenStyle
+pub const fn corpus::set::page::TokenStyle::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::TokenStyle
+pub fn corpus::set::page::TokenStyle::clone(&self) -> corpus::set::page::TokenStyle
+impl core::cmp::Eq for corpus::set::page::TokenStyle
+impl core::cmp::PartialEq for corpus::set::page::TokenStyle
+pub fn corpus::set::page::TokenStyle::eq(&self, other: &corpus::set::page::TokenStyle) -> bool
+impl core::fmt::Debug for corpus::set::page::TokenStyle
+pub fn corpus::set::page::TokenStyle::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::TokenStyle
+impl core::marker::StructuralPartialEq for corpus::set::page::TokenStyle
+pub enum corpus::set::page::Tone
+pub corpus::set::page::Tone::Accent
+pub corpus::set::page::Tone::Amber
+pub corpus::set::page::Tone::Green
+pub corpus::set::page::Tone::Neutral
+pub corpus::set::page::Tone::Quiet
+pub corpus::set::page::Tone::Red
+pub corpus::set::page::Tone::Stage(corpus::set::page::Stage)
+pub corpus::set::page::Tone::Strong
+impl corpus::set::page::Tone
+pub const fn corpus::set::page::Tone::name(self) -> &'static str
+impl core::clone::Clone for corpus::set::page::Tone
+pub fn corpus::set::page::Tone::clone(&self) -> corpus::set::page::Tone
+impl core::cmp::Eq for corpus::set::page::Tone
+impl core::cmp::PartialEq for corpus::set::page::Tone
+pub fn corpus::set::page::Tone::eq(&self, other: &corpus::set::page::Tone) -> bool
+impl core::fmt::Debug for corpus::set::page::Tone
+pub fn corpus::set::page::Tone::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::page::Tone
+impl core::marker::StructuralPartialEq for corpus::set::page::Tone
+pub struct corpus::set::page::Bodies(_)
+impl corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::body(&self, path: &str) -> core::option::Option<&corpus::set::page::BodyRead>
+impl core::clone::Clone for corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::clone(&self) -> corpus::set::page::Bodies
+impl core::cmp::Eq for corpus::set::page::Bodies
+impl core::cmp::PartialEq for corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::eq(&self, other: &corpus::set::page::Bodies) -> bool
+impl core::default::Default for corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::default() -> corpus::set::page::Bodies
+impl core::fmt::Debug for corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::iter::traits::collect::FromIterator<(alloc::string::String, corpus::set::page::BodyRead)> for corpus::set::page::Bodies
+pub fn corpus::set::page::Bodies::from_iter<I: core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, corpus::set::page::BodyRead)>>(iter: I) -> Self
+impl core::marker::StructuralPartialEq for corpus::set::page::Bodies
+pub struct corpus::set::page::Checklist
+pub corpus::set::page::Checklist::groups: alloc::vec::Vec<corpus::set::page::ChecklistGroup>
+pub corpus::set::page::Checklist::summary: core::option::Option<corpus::set::page::Text>
+impl core::clone::Clone for corpus::set::page::Checklist
+pub fn corpus::set::page::Checklist::clone(&self) -> corpus::set::page::Checklist
+impl core::cmp::Eq for corpus::set::page::Checklist
+impl core::cmp::PartialEq for corpus::set::page::Checklist
+pub fn corpus::set::page::Checklist::eq(&self, other: &corpus::set::page::Checklist) -> bool
+impl core::fmt::Debug for corpus::set::page::Checklist
+pub fn corpus::set::page::Checklist::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Checklist
+pub struct corpus::set::page::ChecklistGroup
+pub corpus::set::page::ChecklistGroup::heading: core::option::Option<alloc::string::String>
+pub corpus::set::page::ChecklistGroup::items: alloc::vec::Vec<corpus::set::page::ChecklistItem>
+impl core::clone::Clone for corpus::set::page::ChecklistGroup
+pub fn corpus::set::page::ChecklistGroup::clone(&self) -> corpus::set::page::ChecklistGroup
+impl core::cmp::Eq for corpus::set::page::ChecklistGroup
+impl core::cmp::PartialEq for corpus::set::page::ChecklistGroup
+pub fn corpus::set::page::ChecklistGroup::eq(&self, other: &corpus::set::page::ChecklistGroup) -> bool
+impl core::fmt::Debug for corpus::set::page::ChecklistGroup
+pub fn corpus::set::page::ChecklistGroup::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::ChecklistGroup
+pub struct corpus::set::page::ChecklistItem
+pub corpus::set::page::ChecklistItem::checked: bool
+pub corpus::set::page::ChecklistItem::chips: alloc::vec::Vec<corpus::set::page::Mark>
+pub corpus::set::page::ChecklistItem::meta: alloc::vec::Vec<corpus::set::page::Text>
+pub corpus::set::page::ChecklistItem::tag: core::option::Option<alloc::string::String>
+pub corpus::set::page::ChecklistItem::text: corpus::set::page::Text
+impl core::clone::Clone for corpus::set::page::ChecklistItem
+pub fn corpus::set::page::ChecklistItem::clone(&self) -> corpus::set::page::ChecklistItem
+impl core::cmp::Eq for corpus::set::page::ChecklistItem
+impl core::cmp::PartialEq for corpus::set::page::ChecklistItem
+pub fn corpus::set::page::ChecklistItem::eq(&self, other: &corpus::set::page::ChecklistItem) -> bool
+impl core::fmt::Debug for corpus::set::page::ChecklistItem
+pub fn corpus::set::page::ChecklistItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::ChecklistItem
+pub struct corpus::set::page::Details
+pub corpus::set::page::Details::heading: alloc::string::String
+pub corpus::set::page::Details::items: alloc::vec::Vec<corpus::set::page::Text>
+impl core::clone::Clone for corpus::set::page::Details
+pub fn corpus::set::page::Details::clone(&self) -> corpus::set::page::Details
+impl core::cmp::Eq for corpus::set::page::Details
+impl core::cmp::PartialEq for corpus::set::page::Details
+pub fn corpus::set::page::Details::eq(&self, other: &corpus::set::page::Details) -> bool
+impl core::fmt::Debug for corpus::set::page::Details
+pub fn corpus::set::page::Details::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Details
+pub struct corpus::set::page::EmptyState
+pub corpus::set::page::EmptyState::body: corpus::set::page::Text
+pub corpus::set::page::EmptyState::title: alloc::string::String
+impl core::clone::Clone for corpus::set::page::EmptyState
+pub fn corpus::set::page::EmptyState::clone(&self) -> corpus::set::page::EmptyState
+impl core::cmp::Eq for corpus::set::page::EmptyState
+impl core::cmp::PartialEq for corpus::set::page::EmptyState
+pub fn corpus::set::page::EmptyState::eq(&self, other: &corpus::set::page::EmptyState) -> bool
+impl core::fmt::Debug for corpus::set::page::EmptyState
+pub fn corpus::set::page::EmptyState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::EmptyState
+pub struct corpus::set::page::Entry
+pub corpus::set::page::Entry::children: alloc::vec::Vec<corpus::set::page::Entry>
+pub corpus::set::page::Entry::details: core::option::Option<corpus::set::page::Details>
+pub corpus::set::page::Entry::href: core::option::Option<alloc::string::String>
+pub corpus::set::page::Entry::label: core::option::Option<corpus::set::page::Text>
+pub corpus::set::page::Entry::marks: alloc::vec::Vec<corpus::set::page::Mark>
+pub corpus::set::page::Entry::notes: alloc::vec::Vec<corpus::set::page::Text>
+pub corpus::set::page::Entry::path: core::option::Option<alloc::string::String>
+pub corpus::set::page::Entry::reveal: corpus::set::page::Reveal
+pub corpus::set::page::Entry::tag: core::option::Option<alloc::string::String>
+pub corpus::set::page::Entry::tokens: alloc::vec::Vec<corpus::set::page::Token>
+impl corpus::set::page::Entry
+pub fn corpus::set::page::Entry::link(href: &str) -> Self
+pub fn corpus::set::page::Entry::note(notes: alloc::vec::Vec<corpus::set::page::Text>) -> Self
+impl core::clone::Clone for corpus::set::page::Entry
+pub fn corpus::set::page::Entry::clone(&self) -> corpus::set::page::Entry
+impl core::cmp::Eq for corpus::set::page::Entry
+impl core::cmp::PartialEq for corpus::set::page::Entry
+pub fn corpus::set::page::Entry::eq(&self, other: &corpus::set::page::Entry) -> bool
+impl core::fmt::Debug for corpus::set::page::Entry
+pub fn corpus::set::page::Entry::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Entry
+pub struct corpus::set::page::Group
+pub corpus::set::page::Group::empty: core::option::Option<corpus::set::page::Text>
+pub corpus::set::page::Group::entries: alloc::vec::Vec<corpus::set::page::Entry>
+pub corpus::set::page::Group::heading: alloc::string::String
+pub corpus::set::page::Group::subheading: core::option::Option<alloc::string::String>
+pub corpus::set::page::Group::tag: core::option::Option<alloc::string::String>
+impl core::clone::Clone for corpus::set::page::Group
+pub fn corpus::set::page::Group::clone(&self) -> corpus::set::page::Group
+impl core::cmp::Eq for corpus::set::page::Group
+impl core::cmp::PartialEq for corpus::set::page::Group
+pub fn corpus::set::page::Group::eq(&self, other: &corpus::set::page::Group) -> bool
+impl core::fmt::Debug for corpus::set::page::Group
+pub fn corpus::set::page::Group::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Group
+pub struct corpus::set::page::Link
+pub corpus::set::page::Link::href: alloc::string::String
+pub corpus::set::page::Link::text: alloc::string::String
+impl core::clone::Clone for corpus::set::page::Link
+pub fn corpus::set::page::Link::clone(&self) -> corpus::set::page::Link
+impl core::cmp::Eq for corpus::set::page::Link
+impl core::cmp::PartialEq for corpus::set::page::Link
+pub fn corpus::set::page::Link::eq(&self, other: &corpus::set::page::Link) -> bool
+impl core::fmt::Debug for corpus::set::page::Link
+pub fn corpus::set::page::Link::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Link
+pub struct corpus::set::page::Mark
+pub corpus::set::page::Mark::detail: core::option::Option<alloc::string::String>
+pub corpus::set::page::Mark::href: core::option::Option<alloc::string::String>
+pub corpus::set::page::Mark::pip: core::option::Option<corpus::set::page::Pip>
+pub corpus::set::page::Mark::text: alloc::string::String
+pub corpus::set::page::Mark::tone: corpus::set::page::Tone
+impl corpus::set::page::Mark
+pub fn corpus::set::page::Mark::new(tone: corpus::set::page::Tone, text: &str) -> Self
+impl core::clone::Clone for corpus::set::page::Mark
+pub fn corpus::set::page::Mark::clone(&self) -> corpus::set::page::Mark
+impl core::cmp::Eq for corpus::set::page::Mark
+impl core::cmp::PartialEq for corpus::set::page::Mark
+pub fn corpus::set::page::Mark::eq(&self, other: &corpus::set::page::Mark) -> bool
+impl core::fmt::Debug for corpus::set::page::Mark
+pub fn corpus::set::page::Mark::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Mark
+pub struct corpus::set::page::MemberBody
+pub corpus::set::page::MemberBody::replacements: alloc::vec::Vec<corpus::set::page::Replacement>
+pub corpus::set::page::MemberBody::unreadable: core::option::Option<corpus::set::page::Notice>
+impl core::clone::Clone for corpus::set::page::MemberBody
+pub fn corpus::set::page::MemberBody::clone(&self) -> corpus::set::page::MemberBody
+impl core::cmp::Eq for corpus::set::page::MemberBody
+impl core::cmp::PartialEq for corpus::set::page::MemberBody
+pub fn corpus::set::page::MemberBody::eq(&self, other: &corpus::set::page::MemberBody) -> bool
+impl core::default::Default for corpus::set::page::MemberBody
+pub fn corpus::set::page::MemberBody::default() -> corpus::set::page::MemberBody
+impl core::fmt::Debug for corpus::set::page::MemberBody
+pub fn corpus::set::page::MemberBody::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::MemberBody
+pub struct corpus::set::page::MemberPresentation
+pub corpus::set::page::MemberPresentation::body: corpus::set::page::MemberBody
+pub corpus::set::page::MemberPresentation::marks: alloc::vec::Vec<corpus::set::page::Mark>
+pub corpus::set::page::MemberPresentation::notes: alloc::vec::Vec<corpus::set::page::Text>
+pub corpus::set::page::MemberPresentation::path: alloc::string::String
+pub corpus::set::page::MemberPresentation::title: core::option::Option<alloc::string::String>
+impl core::clone::Clone for corpus::set::page::MemberPresentation
+pub fn corpus::set::page::MemberPresentation::clone(&self) -> corpus::set::page::MemberPresentation
+impl core::cmp::Eq for corpus::set::page::MemberPresentation
+impl core::cmp::PartialEq for corpus::set::page::MemberPresentation
+pub fn corpus::set::page::MemberPresentation::eq(&self, other: &corpus::set::page::MemberPresentation) -> bool
+impl core::fmt::Debug for corpus::set::page::MemberPresentation
+pub fn corpus::set::page::MemberPresentation::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::MemberPresentation
+pub struct corpus::set::page::MemberRecord
+pub corpus::set::page::MemberRecord::frontmatter: corpus::frontmatter::FrontmatterState
+pub corpus::set::page::MemberRecord::path: alloc::string::String
+pub corpus::set::page::MemberRecord::title: alloc::string::String
+impl core::clone::Clone for corpus::set::page::MemberRecord
+pub fn corpus::set::page::MemberRecord::clone(&self) -> corpus::set::page::MemberRecord
+impl core::cmp::PartialEq for corpus::set::page::MemberRecord
+pub fn corpus::set::page::MemberRecord::eq(&self, other: &corpus::set::page::MemberRecord) -> bool
+impl core::fmt::Debug for corpus::set::page::MemberRecord
+pub fn corpus::set::page::MemberRecord::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::MemberRecord
+pub struct corpus::set::page::Notice
+pub corpus::set::page::Notice::body: corpus::set::page::Text
+pub corpus::set::page::Notice::link: core::option::Option<corpus::set::page::Link>
+pub corpus::set::page::Notice::title: core::option::Option<alloc::string::String>
+pub corpus::set::page::Notice::tone: corpus::set::page::NoticeTone
+impl core::clone::Clone for corpus::set::page::Notice
+pub fn corpus::set::page::Notice::clone(&self) -> corpus::set::page::Notice
+impl core::cmp::Eq for corpus::set::page::Notice
+impl core::cmp::PartialEq for corpus::set::page::Notice
+pub fn corpus::set::page::Notice::eq(&self, other: &corpus::set::page::Notice) -> bool
+impl core::fmt::Debug for corpus::set::page::Notice
+pub fn corpus::set::page::Notice::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Notice
+pub struct corpus::set::page::PageHeader
+pub corpus::set::page::PageHeader::marks: alloc::vec::Vec<corpus::set::page::Mark>
+pub corpus::set::page::PageHeader::meta: core::option::Option<corpus::set::page::Text>
+pub corpus::set::page::PageHeader::title: alloc::string::String
+impl core::clone::Clone for corpus::set::page::PageHeader
+pub fn corpus::set::page::PageHeader::clone(&self) -> corpus::set::page::PageHeader
+impl core::cmp::Eq for corpus::set::page::PageHeader
+impl core::cmp::PartialEq for corpus::set::page::PageHeader
+pub fn corpus::set::page::PageHeader::eq(&self, other: &corpus::set::page::PageHeader) -> bool
+impl core::fmt::Debug for corpus::set::page::PageHeader
+pub fn corpus::set::page::PageHeader::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::PageHeader
+pub struct corpus::set::page::Replacement
+pub corpus::set::page::Replacement::block: corpus::set::page::Block
+pub corpus::set::page::Replacement::first_line: usize
+pub corpus::set::page::Replacement::last_line: usize
+impl core::clone::Clone for corpus::set::page::Replacement
+pub fn corpus::set::page::Replacement::clone(&self) -> corpus::set::page::Replacement
+impl core::cmp::Eq for corpus::set::page::Replacement
+impl core::cmp::PartialEq for corpus::set::page::Replacement
+pub fn corpus::set::page::Replacement::eq(&self, other: &corpus::set::page::Replacement) -> bool
+impl core::fmt::Debug for corpus::set::page::Replacement
+pub fn corpus::set::page::Replacement::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Replacement
+pub struct corpus::set::page::Section
+pub corpus::set::page::Section::content: corpus::set::page::SectionContent
+pub corpus::set::page::Section::count: core::option::Option<u32>
+pub corpus::set::page::Section::empty: core::option::Option<corpus::set::page::EmptyState>
+pub corpus::set::page::Section::note: core::option::Option<corpus::set::page::Text>
+pub corpus::set::page::Section::title: alloc::string::String
+impl core::clone::Clone for corpus::set::page::Section
+pub fn corpus::set::page::Section::clone(&self) -> corpus::set::page::Section
+impl core::cmp::Eq for corpus::set::page::Section
+impl core::cmp::PartialEq for corpus::set::page::Section
+pub fn corpus::set::page::Section::eq(&self, other: &corpus::set::page::Section) -> bool
+impl core::fmt::Debug for corpus::set::page::Section
+pub fn corpus::set::page::Section::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Section
+pub struct corpus::set::page::SetPageDocument
+pub corpus::set::page::SetPageDocument::banner: core::option::Option<corpus::set::page::Notice>
+pub corpus::set::page::SetPageDocument::default_member: core::option::Option<alloc::string::String>
+pub corpus::set::page::SetPageDocument::header: corpus::set::page::PageHeader
+pub corpus::set::page::SetPageDocument::members: alloc::vec::Vec<corpus::set::page::MemberPresentation>
+pub corpus::set::page::SetPageDocument::sections: alloc::vec::Vec<corpus::set::page::Section>
+impl core::clone::Clone for corpus::set::page::SetPageDocument
+pub fn corpus::set::page::SetPageDocument::clone(&self) -> corpus::set::page::SetPageDocument
+impl core::cmp::Eq for corpus::set::page::SetPageDocument
+impl core::cmp::PartialEq for corpus::set::page::SetPageDocument
+pub fn corpus::set::page::SetPageDocument::eq(&self, other: &corpus::set::page::SetPageDocument) -> bool
+impl core::fmt::Debug for corpus::set::page::SetPageDocument
+pub fn corpus::set::page::SetPageDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SetPageDocument
+pub struct corpus::set::page::SetSnapshot
+pub corpus::set::page::SetSnapshot::members: alloc::vec::Vec<corpus::set::page::MemberRecord>
+pub corpus::set::page::SetSnapshot::root: corpus::set::page::MemberRecord
+pub corpus::set::page::SetSnapshot::set_id: alloc::string::String
+impl core::clone::Clone for corpus::set::page::SetSnapshot
+pub fn corpus::set::page::SetSnapshot::clone(&self) -> corpus::set::page::SetSnapshot
+impl core::cmp::PartialEq for corpus::set::page::SetSnapshot
+pub fn corpus::set::page::SetSnapshot::eq(&self, other: &corpus::set::page::SetSnapshot) -> bool
+impl core::fmt::Debug for corpus::set::page::SetSnapshot
+pub fn corpus::set::page::SetSnapshot::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SetSnapshot
+pub struct corpus::set::page::Text(pub alloc::vec::Vec<corpus::set::page::Span>)
+impl corpus::set::page::Text
+pub fn corpus::set::page::Text::plain(text: &str) -> Self
+impl core::clone::Clone for corpus::set::page::Text
+pub fn corpus::set::page::Text::clone(&self) -> corpus::set::page::Text
+impl core::cmp::Eq for corpus::set::page::Text
+impl core::cmp::PartialEq for corpus::set::page::Text
+pub fn corpus::set::page::Text::eq(&self, other: &corpus::set::page::Text) -> bool
+impl core::fmt::Debug for corpus::set::page::Text
+pub fn corpus::set::page::Text::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Text
+pub struct corpus::set::page::Token
+pub corpus::set::page::Token::style: corpus::set::page::TokenStyle
+pub corpus::set::page::Token::text: alloc::string::String
+impl core::clone::Clone for corpus::set::page::Token
+pub fn corpus::set::page::Token::clone(&self) -> corpus::set::page::Token
+impl core::cmp::Eq for corpus::set::page::Token
+impl core::cmp::PartialEq for corpus::set::page::Token
+pub fn corpus::set::page::Token::eq(&self, other: &corpus::set::page::Token) -> bool
+impl core::fmt::Debug for corpus::set::page::Token
+pub fn corpus::set::page::Token::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Token
+pub trait corpus::set::page::SetPresenter: core::marker::Send + core::marker::Sync
+pub fn corpus::set::page::SetPresenter::bodies_needed(&self, set: &corpus::set::page::SetSnapshot) -> alloc::vec::Vec<alloc::string::String>
+pub fn corpus::set::page::SetPresenter::declaration(&self) -> &'static corpus::set::SetDeclaration
+pub fn corpus::set::page::SetPresenter::name(&self) -> &'static str
+pub fn corpus::set::page::SetPresenter::present(&self, set: &corpus::set::page::SetSnapshot, bodies: &corpus::set::page::Bodies) -> corpus::set::page::SetPageDocument
 pub enum corpus::set::MemberKind
 pub corpus::set::MemberKind::Asset
 pub corpus::set::MemberKind::Document
@@ -1549,6 +1977,7 @@ impl corpus::DocTypeCatalogue
 pub fn corpus::DocTypeCatalogue::doc_types(&self) -> &[corpus::DocTypeKey]
 pub fn corpus::DocTypeCatalogue::from_config_path_key(&self, key: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_linkage_type_name(&self, name: &str) -> core::option::Option<corpus::DocTypeKey>
+pub fn corpus::DocTypeCatalogue::from_set_declaration(&self, declaration: &corpus::set::SetDeclaration) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_wire_token(&self, token: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::new(doc_types: &[corpus::DocTypeKey], set_declarations: &[corpus::doc_type::DeclaredSet]) -> core::result::Result<Self, corpus::doc_type::CatalogueError>
 pub fn corpus::DocTypeCatalogue::set_matcher(&self, kind: corpus::DocTypeKey) -> core::option::Option<&corpus::set::SetMatcher>

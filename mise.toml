@@ -551,7 +551,7 @@ depends = ["deps:install:python", "build:cli:dev"]
 run = "invoke eval.citing-once"
 
 [tasks."eval:ask-and-report"]
-description = "Run the ask-and-report behavioural eval: 119 multi-turn headless claude sessions consulting a reference corpus (needs claude, network and model usage, and the build:cli:dev binaries; ~18 min at the default 6 sessions at once)"
+description = "Run the ask-and-report behavioural eval: 125 multi-turn headless claude sessions consulting a reference corpus (needs claude, network and model usage, and the build:cli:dev binaries; ~19 min at the default 6 sessions at once)"
 depends = ["deps:install:python", "build:cli:dev"]
 run = "invoke eval.ask-and-report"
 

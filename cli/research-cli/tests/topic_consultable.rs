@@ -411,3 +411,87 @@ fn consultable_for_an_unknown_set_fails() -> Result<(), TestError> {
     );
     Ok(())
 }
+
+fn without_its_kind(
+    project: &Project,
+    document: &str,
+) -> Result<(), TestError> {
+    project.edit(
+        &format!("{document}.md"),
+        &format!("kind: \"{document}\"\n"),
+        "",
+    )
+}
+
+fn unread_without_kind(project: &Project, document: &str) -> Value {
+    json!({
+        "path": project.absolute(&format!("{document}.md")),
+        "document": document,
+        "code": "no-kind",
+        "message": format!("{document}.md was not read: it names no kind"),
+        "recovery": format!("add 'kind: {document}' to its frontmatter"),
+    })
+}
+
+#[test]
+fn an_outline_without_its_kind_refuses_consultation() -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    without_its_kind(&project, "outline")?;
+
+    assert_eq!(
+        project.consultable()?,
+        json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": [unread_without_kind(&project, "outline")],
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_brief_and_outline_without_their_kind_refuse_with_both_in_order(
+) -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    without_its_kind(&project, "outline")?;
+    without_its_kind(&project, "brief")?;
+
+    assert_eq!(
+        project.consultable()?,
+        json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": [
+                unread_without_kind(&project, "brief"),
+                unread_without_kind(&project, "outline"),
+            ],
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_finding_whose_extension_is_not_lower_case_md_is_named_and_refused(
+) -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    let findings = project.set(SET).join("findings");
+    fs::copy(
+        findings.join("03-third-focus.md"),
+        findings.join("10-x-web.MD"),
+    )?;
+    project.edit("manifest.md", "finding_count: 3", "finding_count: 4")?;
+
+    let output = project.consultable_output(SET)?;
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).trim_end(),
+        format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             not lower-case .md and was not read; rename it to 10-x-web.md, \
+             then re-run",
+            findings.join("10-x-web.MD").display()
+        )
+    );
+    Ok(())
+}

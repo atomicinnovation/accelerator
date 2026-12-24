@@ -13,18 +13,22 @@ use serde_json::json;
 use serde_json::Value;
 
 use crate::counts_wording;
+use crate::misnamed_gate::refuse_misnamed_extensions;
 use crate::topic_set::Printed;
 
 /// Prints the set's derived and stored counts and whether they agree.
 ///
 /// # Errors
 ///
-/// A message when the set's directories or files cannot be read; a stored
-/// count that is missing or unreadable is a mismatch, never an error.
+/// A message when the set's directories or files cannot be read, or naming
+/// each entry whose extension is not lower-case `.md`, which no count could
+/// include; a stored count that is missing or unreadable is a mismatch,
+/// never an error.
 pub fn run_counts<F: DirReader + FileReader + DirectoryProbe>(
     set_root: &Path,
     fs: &F,
 ) -> Result<Printed, String> {
+    refuse_misnamed_extensions(set_root, fs)?;
     let reading = read_counts(set_root, fs, &YamlFrontmatter)
         .map_err(|error| error.to_string())?;
     let freshness = reading.freshness();
