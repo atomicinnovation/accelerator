@@ -2,13 +2,13 @@ use std::ops::Range;
 
 use document::markdown::{events, MarkdownEvent, MarkdownTag};
 
-use super::dotted_tokens::DottedToken;
+use super::dotted_tokens::{linkable_tokens, DottedToken};
 use super::link_nesting::LinkNesting;
 use super::scheme_urls::SchemeUrl;
 use super::text_runs::TextRun;
 use super::{
-    dotted_tokens, escape_for_push, is_top_level_domain, proposed_escapes,
-    with_escapes, with_escapes_that_keep_the_reading, Escape,
+    escape_for_push, is_top_level_domain, proposed_escapes, with_escapes,
+    with_escapes_that_keep_the_reading, Escape,
 };
 
 const IANA_ROOT_ZONE: &str = include_str!("tlds-alpha-by-domain.txt");
@@ -682,8 +682,9 @@ fn an_entity_bounds_a_token() {
 #[test]
 fn dotted_tokens_in_plain_text_include_their_port() {
     let text = "see jql.rs:167, a.b.c and https://crates.io then www.foo.";
-    let tokens: Vec<&str> =
-        dotted_tokens(text).map(|token| &text[token]).collect();
+    let tokens: Vec<&str> = linkable_tokens(&TextRun::plain(text))
+        .map(|token| &text[token.source()])
+        .collect();
     assert_eq!(tokens, ["jql.rs:167", "www.foo"]);
 }
 

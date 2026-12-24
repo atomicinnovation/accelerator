@@ -46,6 +46,7 @@ impl TextRun {
         runs
     }
 
+    #[cfg(test)]
     pub(super) fn plain(text: &str) -> Self {
         let mut run = Self::default();
         run.read(text, text, 0);

@@ -3,8 +3,7 @@
 
 use std::fmt::Write as _;
 
-use markdown::linear::dotted_tokens;
-
+use crate::dotted_tokens::dotted_tokens;
 use crate::linear_autolinker::linear_leaves_bare;
 use crate::linear_autolinker::linked_span;
 

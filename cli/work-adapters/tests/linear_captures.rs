@@ -11,8 +11,8 @@ use std::ops::Range;
 
 use captures::{fixture, fragments, lines, read_back, Fragments, TestError};
 use document::markdown::{events, MarkdownEvent, MarkdownTag};
-use markdown::linear::{dotted_tokens, escape_for_push};
-use tracker_test_support::linear_leaves_bare;
+use markdown::linear::escape_for_push;
+use tracker_test_support::{dotted_tokens, linear_leaves_bare};
 
 struct Corpus {
     name: &'static str,
@@ -148,7 +148,7 @@ impl Pair<'_> {
                 link.kind == LinkKind::DottedToken
                     && !already_linked.contains(&link.text)
             })
-            .flat_map(|link| linked_hosts(link.text))
+            .map(|link| linked_host(link.text))
             .collect()
     }
 
@@ -187,17 +187,16 @@ fn is_dotted_escape(pushed: &str, offset: usize) -> bool {
             .is_some_and(|next| next.is_alphanumeric() || "-_".contains(next))
 }
 
-/// The hosts of the dotted tokens in `text`, or `text` itself when it holds
-/// none, so a link the recogniser cannot see is reported as missed.
-fn linked_hosts(text: String) -> Vec<String> {
-    let hosts: Vec<String> = dotted_tokens(&text)
-        .map(|token| host(&text[token]).to_owned())
-        .collect();
-    if hosts.is_empty() {
-        vec![text]
-    } else {
-        hosts
-    }
+/// The host a link's `text` names, before any path and after any address's
+/// local part, or `text` itself when it names none, so a link the
+/// recogniser cannot see is reported as missed.
+fn linked_host(text: String) -> String {
+    let authority = text.split(['/', '?', '#']).next().unwrap_or_default();
+    let name = authority.rsplit('@').next().unwrap_or_default();
+    dotted_tokens(name)
+        .first()
+        .map(|token| host(&name[token.clone()]).to_owned())
+        .unwrap_or(text)
 }
 
 struct LinearLink {
@@ -284,6 +283,7 @@ impl ReadText {
     /// The source range of each dotted token in the text.
     fn dotted_tokens(&self) -> Vec<Range<usize>> {
         dotted_tokens(&self.text)
+            .into_iter()
             .map(|token| {
                 self.sources[token.start]..self.sources[token.end - 1] + 1
             })

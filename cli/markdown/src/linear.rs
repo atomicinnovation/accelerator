@@ -13,9 +13,7 @@ use document::markdown::{events, MarkdownEvent};
 
 use crate::{spliced, Splice};
 
-pub use top_level_domains::is_top_level_domain;
-
-use self::text_runs::TextRun;
+use self::top_level_domains::is_top_level_domain;
 
 /// `markdown` with a backslash before each `.` or `)` that Linear's parser
 /// would read as an ordered-list marker or part of a link.
@@ -32,16 +30,6 @@ fn proposed_escapes(markdown: &str) -> Vec<Escape> {
     let mut escapes = digit_rule::escapes(markdown, &events);
     escapes.extend(dotted_tokens::escapes(markdown, &events));
     in_source_order(escapes)
-}
-
-/// The byte ranges of `text`, read as plain text rather than Markdown, that
-/// Linear's parser would link as bare host names, each with its port.
-pub fn dotted_tokens(text: &str) -> impl Iterator<Item = Range<usize>> {
-    let run = TextRun::plain(text);
-    dotted_tokens::linkable_tokens(&run)
-        .map(|token| token.source())
-        .collect::<Vec<_>>()
-        .into_iter()
 }
 
 fn with_escapes_that_keep_the_reading(

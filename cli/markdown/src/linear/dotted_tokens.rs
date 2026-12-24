@@ -154,6 +154,7 @@ impl<'run> DottedToken<'run> {
             .map(|run| run.source)
     }
 
+    #[cfg(test)]
     pub(super) fn source(&self) -> Range<usize> {
         let first = self.characters.first().map_or(0, |run| run.source);
         let end = self

@@ -8,12 +8,14 @@
 #![allow(clippy::expect_used, clippy::missing_panics_doc)]
 
 pub mod contract;
+mod dotted_tokens;
 pub mod evidence;
 mod linear_autolinker;
 mod rewrite;
 pub mod seed;
 mod shared;
 
+pub use crate::dotted_tokens::dotted_tokens;
 pub use crate::linear_autolinker::linear_leaves_bare;
 pub use crate::rewrite::Rewrite;
 

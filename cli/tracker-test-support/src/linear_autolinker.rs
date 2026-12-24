@@ -8,10 +8,12 @@ use document::markdown::events;
 use document::markdown::MarkdownEvent;
 use document::markdown::MarkdownTag;
 
+use crate::dotted_tokens::ends_in_a_top_level_domain;
+
 const BARE_LAST_LABELS: [&str; 2] = ["md", "merck"];
 
 /// Whether Linear leaves the dotted token at `token` in `text` as plain
-/// text, though its last label names a top-level domain.
+/// text.
 #[must_use]
 pub fn linear_leaves_bare(text: &str, token: Range<usize>) -> bool {
     let token_text = &text[token.clone()];
@@ -38,10 +40,11 @@ pub fn linear_leaves_bare(text: &str, token: Range<usize>) -> bool {
         .is_some_and(|character| "_~-+=$|^<`".contains(character))
         || (has_port && following == Some(':'));
     names_a_bare_file
-        || !last_label.is_ascii()
+        || !ends_in_a_top_level_domain(host)
         || follows_a_cancelling_character
         || precedes_a_cancelling_character
         || labels.iter().any(|label| !is_linkable_label(label))
+        || is_inside_a_url(before)
         || ends_with_html_tag(before)
         || ends_with_entity(before)
         || starts_with_entity(after)
@@ -93,6 +96,13 @@ fn is_linkable_label(label: &str) -> bool {
         && !label.starts_with('-')
         && !label.ends_with('-')
         && label.chars().count() <= 63
+}
+
+fn is_inside_a_url(before: &str) -> bool {
+    before
+        .rsplit(char::is_whitespace)
+        .next()
+        .is_some_and(|word| word.contains("://") || word.starts_with("//"))
 }
 
 fn ends_with_html_tag(before: &str) -> bool {
