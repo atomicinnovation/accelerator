@@ -2324,6 +2324,34 @@ passes only `--fail-safe` and keeps failing closed on a refusal. A block the
 sub-binary itself decides is unaffected, because the launcher `exec`s it and
 its own exit `2` reaches Claude Code directly.
 
+### Recovering a release finalise left unfinished
+
+`prerelease:finalise` and `release:finalise` say what reached the remote
+when they stop. Only two cases need a maintainer: a push whose outcome is
+unknown, and a failure after `main` and the version tag were published.
+Re-running either would fail on the existing tag, and nothing creates a
+release for an existing tag.
+
+1. Check the remote, read-only, from any clone:
+
+   ```bash
+   git ls-remote origin refs/heads/main refs/tags/vX.Y.Z
+   gh release view vX.Y.Z --json isDraft,assets
+   ```
+
+2. If the remote has no `vX.Y.Z`, nothing was published: re-run the
+   release.
+3. If it holds `vX.Y.Z`, do not re-run. The release belongs to the tag's
+   commit (`git rev-parse 'vX.Y.Z^{commit}'`), never to `main`'s head, which
+   may be the merge finalise made. Create the release with
+   `gh release create vX.Y.Z --verify-tag --draft --generate-notes`, or reuse
+   the draft finalise kept, upload the run's signed assets, verify every
+   asset against the signed manifest, and only then publish it with
+   `gh release edit vX.Y.Z --draft=false`.
+
+A failed `release:finalise` also skips the post-stable prerelease in the
+same job. The next push to `main` cuts it, so it needs no recovery.
+
 ### System prerequisites
 
 Beyond the `mise`-provisioned tools, `test:integration:research` runs the
@@ -2332,6 +2360,11 @@ and fails naming whichever is missing:
 
 - `bash`
 - `zsh` — preinstalled on macOS; `apt-get install zsh` on Debian and Ubuntu
+
+`mise` does not provision git, so every environment uses its system git.
+`prerelease:finalise`, `release:finalise` and `test:integration:tasks`
+need git 2.38 or later, for `git merge-tree --write-tree`, which merges the
+built commit into a moved `main` without touching the working tree.
 
 `build:frontend` swaps its build into `dist/` with an atomic directory
 exchange and guards it with `flock` (see "The frontend build's

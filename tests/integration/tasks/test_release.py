@@ -21,9 +21,15 @@ from tasks.release import (
     prerelease_prepare,
     prerelease_sign,
     release,
+    release_finalise,
     release_prepare,
 )
 from tasks.shared.errors import SigningError
+from tasks.shared.main_publication import (
+    MainUpdate,
+    PublishedMain,
+    ReleaseNotPublishedError,
+)
 from tasks.shared.paths import (
     BIN_DIR,
     DISPATCHED_SUBBINARIES,
@@ -324,7 +330,8 @@ class TestPrereleaseFinalise:
         )
         mocker.patch.object(tgit, "commit_version")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
         mocker.patch.object(gh, "create_release")
 
     def test_publish_calls_unified_upload(self, ctx, mocker, tmp_path):
@@ -340,6 +347,73 @@ class TestPrereleaseFinalise:
         prerelease_finalise(ctx)
         assert mock_commit.called
         assert mock_upload.called
+
+    @pytest.mark.parametrize(
+        ("finalise", "kind"),
+        [(prerelease_finalise, tr.PRERELEASE), (release_finalise, tr.STABLE)],
+        ids=["prerelease", "release"],
+    )
+    def test_each_finalise_publishes_as_its_release_kind(
+        self, ctx, mocker, tmp_path, finalise, kind
+    ):
+        self._setup(mocker, tmp_path)
+        mocker.patch.object(gh, "upload_and_verify_release")
+
+        finalise(ctx)
+
+        assert tr.publish_onto_main.call_args.args[2] is kind
+
+    def test_settles_the_checkout_only_after_the_release_is_verified(
+        self, ctx, mocker, tmp_path
+    ):
+        self._setup(mocker, tmp_path)
+        steps = MagicMock()
+        mocker.patch.object(gh, "create_release", steps.create_release)
+        mocker.patch.object(
+            gh, "upload_and_verify_release", steps.upload_and_verify_release
+        )
+        tr.publish_onto_main.return_value = steps.published
+
+        prerelease_finalise(ctx)
+
+        assert [name for name, *_ in steps.mock_calls] == [
+            "create_release",
+            "upload_and_verify_release",
+            "published.settle",
+        ]
+        steps.published.settle.assert_called_once_with(
+            tgit.ReleaseCheckout.return_value
+        )
+
+    @pytest.mark.parametrize(
+        "failing", ["create_release", "upload_and_verify_release"]
+    )
+    def test_a_failed_release_says_what_is_published_and_never_settles(
+        self, ctx, mocker, tmp_path, failing
+    ):
+        self._setup(mocker, tmp_path)
+        mocker.patch.object(gh, "upload_and_verify_release")
+        cause = RuntimeError(f"{failing} failed")
+        mocker.patch.object(gh, failing, side_effect=cause)
+        published = PublishedMain(
+            MainUpdate(commit="c" * 40, based_on="a" * 40, merges=True)
+        )
+        settle = mocker.patch.object(PublishedMain, "settle")
+        tr.publish_onto_main.return_value = published
+
+        with pytest.raises(ReleaseNotPublishedError) as unfinished:
+            prerelease_finalise(ctx)
+
+        assert unfinished.value.__cause__ is cause
+        assert unfinished.value.tip == "c" * 40
+        assert unfinished.value.tag == "v1.21.0-pre.1"
+        settle.assert_not_called()
+
+
+def test_a_stable_release_freezes_the_changelog():
+    assert tr.STABLE.frozen is not None
+    assert tr.STABLE.frozen.paths == ("CHANGELOG.md",)
+    assert tr.PRERELEASE.frozen is None
 
 
 # ── artifact-cleanliness guard ───────────────────────────────────────
@@ -392,10 +466,11 @@ class TestLeakedArtifactGuard:
         mocker.patch.object(gh, "create_release")
         mocker.patch.object(gh, "upload_and_verify_release")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
         mock_commit = mocker.patch.object(tgit, "commit_version")
         mock_guard = mocker.patch.object(tr, "_assert_no_leaked_artifacts")
-        tr._publish(ctx)
+        tr._publish(ctx, tr.PRERELEASE)
         assert mock_guard.called
         assert mock_commit.called
 
@@ -410,8 +485,9 @@ class TestStagedManifestGuard:
         mocker.patch.object(gh, "upload_and_verify_release")
         mocker.patch.object(tgit, "commit_version")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
-        tr._publish(ctx)
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
+        tr._publish(ctx, tr.PRERELEASE)
 
     def test_passes_when_the_manifest_agrees(self, ctx, mocker, tmp_path):
         _stage_manifest(mocker, tmp_path)
