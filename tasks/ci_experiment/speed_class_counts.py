@@ -2,6 +2,7 @@ import dataclasses
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from enum import StrEnum, unique
 from typing import Protocol, Self
 
 from tasks.shared.ci_timing.left_out import LeftOutReason
@@ -32,7 +33,15 @@ BEGUN_BEFORE_THE_PROBE = (
     "in a repetition job's log for why its probe step printed nothing"
 )
 
-type UnplacedReason = LeftOutReason | SpeedLeftOutReason | NotReportedReason
+
+@unique
+class RepetitionNotPlaced(StrEnum):
+    NO_JOB_ON_THE_STRATUMS_OS = "the repetition has no job on the stratum's OS"
+
+
+type UnplacedReason = (
+    LeftOutReason | SpeedLeftOutReason | NotReportedReason | RepetitionNotPlaced
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -102,6 +111,11 @@ def remedy_for(
                 "the runners ran off the stratum's CPU count: start a new "
                 "slug once runners of the stratum's CPU count are back"
             )
+        case RepetitionNotPlaced.NO_JOB_ON_THE_STRATUMS_OS:
+            return (
+                "the repetition's run holds no job of the stratum's OS: read "
+                "the run with mise run measure:ci-run <run> to see why"
+            )
         case LeftOutReason.CPU_COUNT_NOT_REPORTED:
             return (
                 "the jobs report no CPU count: look in a repetition job's "
@@ -146,10 +160,16 @@ class StratumCounts:
             arm: {} for arm in Arm
         }
         for repetition in landed:
-            for os in oses:
-                job = repetition.jobs.get(os)
-                if job is None:
-                    continue
+            jobs = [
+                job
+                for os in oses
+                if (job := repetition.jobs.get(os)) is not None
+            ]
+            if not jobs:
+                unplaced[repetition.arm][repetition.number] = (
+                    RepetitionNotPlaced.NO_JOB_ON_THE_STRATUMS_OS
+                )
+            for job in jobs:
                 placement = _placement_of(job, stratum, classification)
                 if isinstance(placement, Placed):
                     placed[placement.speed_class][repetition.arm].add(
@@ -196,19 +216,30 @@ class StratumCounts:
             return 0
         return self.shortfall(target, arm, self.class_to_top_up(target))
 
-    def placed_count(self, arm: Arm) -> int:
-        return len(
-            frozenset().union(*(arms[arm] for arms in self.placed.values()))
+    def _last_placed(self, arm: Arm) -> int:
+        return max(
+            (number for arms in self.placed.values() for number in arms[arm]),
+            default=0,
         )
 
     def unplaced_reasons(self, arm: Arm) -> tuple[UnplacedReason, ...]:
         return tuple(self.unplaced[arm].values())
 
+    def unplaced_since_the_last_placed(
+        self, arm: Arm
+    ) -> tuple[UnplacedReason, ...]:
+        last_placed = self._last_placed(arm)
+        return tuple(
+            reason
+            for number, reason in self.unplaced[arm].items()
+            if number > last_placed
+        )
+
     def unplaceable(
         self, target: int, arm: Arm
     ) -> UnplaceableRepetitions | None:
-        reasons = self.unplaced_reasons(arm)
-        if self.placed_count(arm) or len(reasons) < target:
+        reasons = self.unplaced_since_the_last_placed(arm)
+        if len(reasons) < target:
             return None
         [(commonest, _)] = Counter(reasons).most_common(1)
         return UnplaceableRepetitions(

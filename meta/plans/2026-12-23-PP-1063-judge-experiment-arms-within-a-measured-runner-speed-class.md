@@ -3698,7 +3698,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D63: An arm is unplaceable when at least the target of its landed repetitions in a stratum ran there and none was placed
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D79
 - **Alternatives**: count every settled repetition, landed or not
 - **Why**: only a landed repetition's jobs ran to be placed; one that did
   not land says nothing about whether the runners can be placed.
@@ -3964,3 +3964,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_an_uncalibrated_marker_disagreeing_with_the_judgement_is_refused`
   - `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_an_uncalibrated_strata_class_and_verdict_say_how_it_was_judged`
+
+### D79: An arm is unplaceable when the target of its landed repetitions in a stratum have not been placed since its last placed one, a repetition with no job on the stratum's OS among them
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**:
+  - keep D63, refusing only while nothing was ever placed
+  - refuse at the target of unplaced repetitions in all, placed or not
+- **Why**: under D63 a probe that broke after one repetition was placed
+  never refused, and a landed repetition with no job on the stratum's OS
+  was neither placed nor unplaced yet took room under the cap, so in both
+  cases the top-up pushed to three times the target, macOS minutes
+  included, for a fault the refusal exists to catch. Counting from the
+  last placed repetition catches a probe that breaks mid-experiment, and
+  a repetition with no job of the OS is unplaced under a reason of its
+  own. Repetition numbers rise with each push, so the repetitions after
+  the last placed one are the ones landed since.
+- **Cost**: an arm whose runners drift out of the spans for the target's
+  worth of repetitions in a row is refused even if they would return.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `reasons = self.unplaced_since_the_last_placed(arm)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_unplaced_since_the_last_placed_is_unplaceable`
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_repetitions_with_no_job_on_the_os_are_unplaceable`

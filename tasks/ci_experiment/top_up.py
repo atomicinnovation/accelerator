@@ -54,11 +54,12 @@ class RepetitionsCannotBePlacedError(ChangeRequiredError):
         self, unplaceable: UnplaceableRepetitions, resume: str
     ) -> None:
         super().__init__(
-            f"none of the {unplaceable.count} landed {unplaceable.arm} "
-            f"repetitions on {unplaceable.stratum} can be placed in a speed "
-            "class, so pushing more would not judge the experiment; most are "
-            f"left out because {unplaceable.reason}: {unplaceable.remedy}; "
-            f"then re-run: {resume}"
+            f"the {unplaceable.arm} arm's last {unplaceable.count} landed "
+            f"repetitions on {unplaceable.stratum} could not be placed in a "
+            "speed class, so pushing more would not judge the experiment; "
+            f"most are left out because {unplaceable.reason}: "
+            f"{unplaceable.remedy}; then, unless that starts a new slug, "
+            f"re-run: {resume}"
         )
 
 

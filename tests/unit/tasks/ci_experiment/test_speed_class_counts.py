@@ -6,6 +6,7 @@ from tasks.ci_experiment.branches import Arm
 from tasks.ci_experiment.speed_class_counts import (
     ClassCounts,
     LandedRepetition,
+    RepetitionNotPlaced,
     UnplaceableRepetitions,
     experiment_strata,
     remedy_for,
@@ -318,13 +319,41 @@ def test_the_commonest_reason_names_an_unplaceable_arm():
     assert "measure:calibrate-speed" in counts.unplaceable.remedy
 
 
+def test_target_many_unplaced_since_the_last_placed_is_unplaceable():
+    counts = _counts(_on_ubuntu(Arm.BASELINE, [FAST] + [BEYOND] * 5))
+
+    assert counts.unplaceable is not None
+    assert counts.unplaceable.count == 5
+    assert counts.unplaceable.reason is SpeedLeftOutReason.BEYOND_CLASS_SPANS
+
+
+def test_a_repetition_with_no_job_on_the_strata_os_is_unplaced():
+    counts = _counts([LandedRepetition(Arm.BASELINE, 1, {})])
+
+    assert counts.unplaced_reasons(UBUNTU, Arm.BASELINE) == (
+        RepetitionNotPlaced.NO_JOB_ON_THE_STRATUMS_OS,
+    )
+
+
+def test_target_many_repetitions_with_no_job_on_the_os_are_unplaceable():
+    counts = _counts(
+        LandedRepetition(Arm.BASELINE, number, {}) for number in range(1, 6)
+    )
+
+    assert counts.unplaceable is not None
+    assert counts.unplaceable.reason is (
+        RepetitionNotPlaced.NO_JOB_ON_THE_STRATUMS_OS
+    )
+
+
 @pytest.mark.parametrize(
     "landed",
     [
         _on_ubuntu(Arm.BASELINE, [BEYOND] * 4),
+        _on_ubuntu(Arm.BASELINE, [FAST] + [BEYOND] * 4),
         _on_ubuntu(Arm.BASELINE, [BEYOND] * 4 + [FAST]),
     ],
-    ids=["four unplaced", "five with one placed"],
+    ids=["four unplaced", "five with one placed", "four since one placed"],
 )
 def test_fewer_than_target_unplaced_or_one_placed_is_not_unplaceable(landed):
     assert _counts(landed).unplaceable is None
@@ -367,6 +396,10 @@ REMEDIES = {
     LeftOutReason.CPU_COUNT_NOT_REPORTED: (
         "the jobs report no CPU count: look in a repetition job's log for "
         "its logical CPUs line"
+    ),
+    RepetitionNotPlaced.NO_JOB_ON_THE_STRATUMS_OS: (
+        "the repetition's run holds no job of the stratum's OS: read the run "
+        "with mise run measure:ci-run <run> to see why"
     ),
     NotReportedReason.NO_JOB_LOG: (
         "read a repetition job's run with mise run measure:ci-run <run> to "

@@ -2014,11 +2014,12 @@ pass: a run concludes `success` only when every repetition job did.
   shortfall. At the cap, record the experiment as too few runs, or raise
   the cap with that command. Two refusals stop the top-up, exiting 1:
   `RepetitionsCannotBePlacedError`, when an arm has at least the target
-  of landed repetitions in a stratum and none of them placed, naming the
-  commonest reason and its remedy (recalibrate with
-  `measure:calibrate-speed`, push from a workspace whose probe matches
-  the arms', fix a probe that printed no figures, or start a new slug
-  with the calibrated `--os`); and `RepetitionsNotLandingError`, when an
+  of landed repetitions in a stratum since the last one placed there (or
+  since the first, when none was), a repetition with no job on the
+  stratum's OS counting among them, naming the commonest reason and its
+  remedy (recalibrate with `measure:calibrate-speed`, push from a
+  workspace whose probe matches the arms', fix a probe that printed no
+  figures, or start a new slug with the calibrated `--os`); and `RepetitionsNotLandingError`, when an
   arm's last 3 attempts in one invocation landed nothing.
 
   An experiment whose `--base` and `--candidate` are the same commit, an

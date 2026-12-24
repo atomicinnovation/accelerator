@@ -2581,7 +2581,7 @@ def test_a_class_holding_the_target_in_every_arm_pushes_nothing(world):
 def _baseline_capped(
     world: World, candidate: Sequence[float] = (FAST_RUNNER,) * 5
 ) -> None:
-    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 2 + [BEYOND_EVERY_CLASS] * 14)
+    _landed(world, Arm.BASELINE, [BEYOND_EVERY_CLASS] * 14 + [FAST_RUNNER] * 2)
     _landed(world, Arm.CANDIDATE, candidate)
 
 
@@ -2615,7 +2615,7 @@ def test_a_named_arm_at_its_cap_names_the_other_arm_that_can_push(world):
 
 
 def test_both_arms_capped_are_too_thin_even_for_one_named_arm(world):
-    _baseline_capped(world, [FAST_RUNNER] * 3 + [BEYOND_EVERY_CLASS] * 13)
+    _baseline_capped(world, [BEYOND_EVERY_CLASS] * 13 + [FAST_RUNNER] * 3)
 
     report = push_with(
         ExperimentRequest(slug=SLUG, arms=(Arm.BASELINE,)), world.ports()
@@ -2665,6 +2665,14 @@ def test_an_arm_none_of_whose_landed_repetitions_can_be_placed_is_refused(
     message = str(refusal.message)
     assert NotReportedReason.RUNNER_SPEED_CHECKSUM_DIFFERS in message
     assert "push from a workspace whose probe matches the arms'" in message
+    assert message.startswith(
+        "the baseline arm's last 5 landed repetitions on ubuntu could not be "
+        "placed in a speed class"
+    )
+    assert message.endswith(
+        "; then, unless that starts a new slug, re-run: mise run "
+        "ci-experiment:push -- --slug aa-check-cli --repetitions 5"
+    )
     assert world.repository.pushes == []
 
 
@@ -2769,7 +2777,7 @@ def _seed_ubuntu_in_flight(
 
 
 def _thirteen_settled_and_two_pending(world: World, script: RunScript) -> None:
-    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 4 + [BEYOND_EVERY_CLASS] * 9)
+    _landed(world, Arm.BASELINE, [BEYOND_EVERY_CLASS] * 9 + [FAST_RUNNER] * 4)
     _seed_ubuntu_in_flight(world, _branch(Arm.BASELINE, 2), 14, 15, script)
     for number in (14, 15):
         world.speeds.figures[Arm.BASELINE, number] = BEYOND_EVERY_CLASS
