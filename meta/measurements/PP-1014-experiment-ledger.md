@@ -38,10 +38,13 @@ fields.
   - candidate: <run IDs>
 - **Decision**: <accepted, rejected or pending, from the CI timing tool's
   comparison>
+- **Speed classes**: <each speed class's runs per arm, judged or too thin,
+  and the calibration's sha256; or pooled across speed classes, when the
+  comparison was made with `--pooled-stratum`>
 - **Measured saving**: <the saving the CI timing tool measured>
 - **Pull request**: <the pull request that merged the change, or none>
 - **Post-merge comparison**: <the CI timing tool's comparison after merge,
-  or not merged>
+  with each side's runs per speed class, or not merged>
 - **Status**: <open, or complete once the decision and, if the change
   merged, the post-merge comparison are recorded>
 

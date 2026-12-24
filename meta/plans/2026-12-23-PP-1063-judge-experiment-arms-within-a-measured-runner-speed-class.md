@@ -3496,3 +3496,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestPooledRecordLevelGolden::test_the_pooled_report_is_unchanged`
   - `tests/unit/tasks/test_measure.py::TestCompareCiTask::test_without_the_flag_nothing_is_pooled`
+
+### D59: An Iteration entry records its speed classes, or that it was pooled, after its decision
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fold the classes into the Decision field's text
+- **Why**: which classes were judged, and against which calibration, is
+  what makes a decision reproducible; a field of its own lets the
+  template test pin it, and PP-1017's entry says it was pooled there.
+- **Cost**: entries recorded before speed classes lack the field.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `- **Speed classes**: <each speed class's runs per arm, judged or too thin,`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_an_iteration_records_its_speed_classes_or_that_it_was_pooled`

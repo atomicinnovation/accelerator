@@ -1168,7 +1168,7 @@ set of runs with a candidate set:
 mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
   --candidate <run-ref> [--candidate <run-ref> ...] \
   --os <os> [--cpus <n>] --figure <figure> [--qualifying-only] \
-  [--offline] [--copies <root>] [--signatures <path>] \
+  [--pooled-stratum] [--offline] [--copies <root>] [--signatures <path>] \
   [--repository <owner>/<name>] [--json]
 ```
 
@@ -1198,13 +1198,43 @@ Figures are spelt the same way in `--figure`, the report and the JSON:
 `crates:<job>/<task>[#<step>]` (its third-party crates), `lane:<leaf>` (the
 tests a run's admitted jobs ran in the lane, summed) and `critical-path`. The
 figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
-is reported per arm as its median, minimum and maximum, computed exactly from
-the decimals the logs print.
+is reported per speed class and per arm as its median, minimum and maximum,
+computed exactly from the decimals the logs print; a lane's count is judged
+only by the test-count guard, over the whole stratum.
+
+**Speed classes.** Every admitted job of the stratum is placed in a speed
+class of the stratum's entry in
+`tasks/shared/ci_timing/runner_speed_calibration.toml` by its classifying
+part's figure, or left out for its runner speed, with the first reason that
+holds: its speed not reported (its probe printed no line, did not measure,
+or ran another probe), the entry calibrated on another probe, its runner
+label not the one calibrated, its figure between two class spans
+(unclassified) or beyond every class span. Since the shell-form jobs
+(`CI passed`, `Approve release` and `Deploy documentation site`) never run
+the probe, their figures are always left out. A left-out line for an unclassified job, or one
+beyond the spans, gives its classifying figure and the nearest class spans.
+A critical path is judged in a class when every job of the stratum on it is
+placed in that class; a path through a job left out for speed is left out
+with it, and one through two classes as spanning them. A stratum with no
+entry, such as every macOS stratum, which is one class by design, is judged
+as one class, `every runner (uncalibrated)`, and the report opens with
+`stratum not calibrated: every runner is judged as one class`; on ubuntu
+that line means the committed entry is missing. Only an entry on another
+probe or a figure beyond the class spans sets `recalibration_needed`, and
+the report then names the jobs and figures that set it and points to
+`measure:calibrate-speed`; a runner label not calibrated never sets it.
+
+
 
 `tests/unit/tasks/fixtures/ci-timing/compare-ci-golden/` pins the report
 and the JSON byte for byte, from synthetic records in each stratum and from
 saved copies through the task, so a change to the comparison code that
-alters either fails `test_compare_ci_golden.py`. The baseline inventory's
+alters either fails `test_compare_ci_golden.py`. The synthetic records are
+judged uncalibrated and, as `records-ubuntu-calibrated`, against the
+fixture calibration `fixtures/ci-timing/runner-speed-calibration.toml`; the
+saved copies predate the probe, so against it every job is left out as
+speed not reported. The `pooled-*` goldens pin `--pooled-stratum`, each
+text the rule from before speed classes with the pooled warning added. The baseline inventory's
 single-set figures reuse that code, so the goldens also guard them. When a
 change to the output is intended, write each failing test's new output
 over its golden file and review the diff before committing it.
@@ -1223,30 +1253,68 @@ pooled: runs that mix them are compared, not refused, with each slug and OS
 giving separate figures of its own. Gate jobs give no figure, are never left
 out and fail no candidate.
 
-The decision rule. A run, or in an experiment a repetition, counts towards an
-arm when it gives a value of the figure under test; an arm of fewer than 5
-counted runs gives **too few runs**
-and nothing is judged. Otherwise every figure with at least 5 values in each
-arm is judged, and one with fewer is listed as not judged. A job or the
-critical path regresses when the candidate median is above the baseline
+The decision rule. Each speed class is judged on its own. A run, or in an
+experiment a repetition, counts towards a class's arm when it gives a value
+of the figure under test placed in the class; a class with no run in either
+arm is not listed, and one with fewer than 5 counted runs in an arm is
+**too thin**, reported with the runs each arm needs and the top-up: raise
+the experiment's `--repetitions` by the larger need and re-run
+`ci-experiment:push`. In a judged class every figure with at least 5 values
+in each arm is judged, and one with fewer is listed as not judged. A job or
+the critical path regresses when the candidate median is above the baseline
 maximum; a task's time or crates regress when the candidate median is more
 than 5% above the baseline median, so a rise of exactly 5% does not and any
-rise from zero does; a lane's count falls when the candidate's lowest is
-below the baseline's lowest. A run's count sums its admitted jobs of the
-stratum's OS, and a run admitting such jobs, none of which ran the lane,
-counts zero. A run gives no count when a job that ran the lane in any
-compared run was left out of it, when an admitted job's log was not read,
-or when a failing task cut the lane short. The verdict is **rejected** when
-anything regressed or any task failed in a candidate run, even one
-`--qualifying-only` left out, naming each cause; otherwise **accepted** when
-the candidate median of the figure under test is below the baseline
-minimum, and **within noise** when it is not. Every verdict exits 0; a
-refusal exits 1. `--json` prints the comparison document instead of the
-report: `schema_version` 1, the stratum, the figure under test, whether only
+rise from zero does. A class is rejected when anything in it regressed,
+accepted when the candidate median of the figure under test is below the
+baseline minimum, and within noise when it is not.
+
+Two guards are judged over the whole stratum, whatever a job's speed class.
+The test-count guard reads every admitted job, whatever its speed class or
+speed reading, and judges a lane once the baseline has a count for it: a
+lane's count falls when the candidate's lowest is below the baseline's
+lowest, and a lane no admitted candidate job ran is absent from the
+candidate; a lane the candidate ran with no reported count is listed as not
+judged, and one only the candidate ran is not judged. A run's count sums its
+admitted jobs of the stratum's OS, and a run admitting such jobs, none of
+which ran the lane, counts zero. A run gives no count when a job that ran
+the lane in any compared run was left out of it by the stratum, when an
+admitted job's log was not read, or when a failing task cut the lane short.
+And any task that failed in a candidate run, even one `--qualifying-only`
+left out, rejects.
+
+The verdict is **rejected** when a guard rejects or any judged class is
+rejected, naming each cause, so a failed task rejects even when no class is
+judged; otherwise **too few runs** when no class is judged, and the report
+counts the jobs left out for speed by reason and arm; otherwise
+**accepted** when every judged class is accepted, and **within noise** when
+it is not. Every verdict exits 0; a refusal exits 1. `--json` prints the
+comparison document instead of the report, comparison document version 2
+(`schema_version` 2): the stratum, the figure under test, whether only
 qualifying runs were compared (`qualifying_only`), each arm's runs, the
-spreads, the left-out entries (each with the record's `not_reported` reason
-when it gives one), the failing candidate tasks, the regressions, the
-figures not judged and the verdict.
+judgement, the left-out entries (each with the record's `not_reported`
+reason when it gives one, and a job left out for speed with its `speed`
+placement), the failing candidate tasks, the verdict and
+`pooled_across_speed_classes`. The judgement is either per speed class,
+with its calibration source (the file's path and sha256, the runner label
+and the classifying part, or none when uncalibrated), each class's runs,
+needs, spreads, regressions, figures not judged and verdict, the
+test-count guard's regressions and lanes not judged, and
+`recalibration_needed`; or pooled across speed classes, with the spreads,
+regressions and figures not judged of the rule from before speed classes.
+
+`--pooled-stratum` judges the whole stratum as one pool by the rule from
+before speed classes: no job is left out for its speed and no calibration
+is read, an arm of fewer than 5 counted runs gives too few runs before a
+failed task can reject, and lanes are judged with the other figures, with
+their 5-value minimum. It is never the default, and nothing falls back to
+it. Its report opens with `pooled across speed classes: runner speed is not
+judged, so the verdict may have been decided by the runner draw`, its
+verdict line ends `(pooled across speed classes)`, and its document has
+`pooled_across_speed_classes` true. It exists only for the one exception
+the PP-1014 epic records, PP-1017, whose ledger entry says the comparison
+was pooled. An experiment or run set from before the probe, such as E1, is
+not judged with it: it is finished and judged from a workspace at its base,
+whose `measure:compare-ci` is the rule it was planned under.
 
 **The accuracy check.** `measure:check-ci-accuracy` checks that the tool
 reproduces every figure of the CI pipeline speed research's reference-runs
@@ -1376,8 +1444,9 @@ keys, a stratum named twice, a missing field, a malformed decimal and any
 upgraded.
 
 **When to recalibrate.** Recalibrate when the runner label changes, when
-the probe workload or the pinned Python changes, and when GitHub announces
-a change to the runner image. Recalibrating is a deliberate commit of the
+the probe workload or the pinned Python changes, when GitHub announces
+a change to the runner image, and when a comparison reports it
+(`recalibration_needed`). Recalibrating is a deliberate commit of the
 file's entry with its ledger entry.
 
 ##### Baseline inventory
