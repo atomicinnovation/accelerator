@@ -68,6 +68,36 @@ def test_the_counted_chain_follows_the_longer_branch(
     )
 
 
+UNEVEN_RELEASE = Workflow.parse("""\
+on: push
+jobs:
+  approve-release:
+    runs-on: ubuntu-latest
+  a:
+    runs-on: ubuntu-latest
+    needs: approve-release
+  b:
+    runs-on: ubuntu-latest
+    needs: approve-release
+  c:
+    runs-on: ubuntu-latest
+    needs: b
+  release:
+    runs-on: macos-latest
+    needs: [a, c]
+""")
+
+
+def test_a_two_job_branch_outweighs_one_longer_job() -> None:
+    path = ReleasePath.of(UNEVEN_RELEASE)
+
+    assert path.counted_chain(_totals(a=25, b=15, c=15, release=5)) == (
+        "b",
+        "c",
+        "release",
+    )
+
+
 def test_equal_branches_count_the_first_in_workflow_order() -> None:
     path = ReleasePath.of(BRANCHING_RELEASE)
 
