@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from tasks.shared.ci_timing.comparison import (
     MINIMUM_RUNS_PER_ARM,
+    NO_REGRESSION_FLOOR,
     Arm,
     ArmComparison,
     FailingTask,
@@ -86,7 +87,9 @@ def compare_arms_pooled(
         judgement = Judgement((), ())
         verdict = Verdict.TOO_FEW_RUNS
     else:
-        judgement = judge_figures(figures, before, after)
+        judgement = judge_figures(
+            figures, before, after, floor_seconds=NO_REGRESSION_FLOOR
+        )
         verdict = _verdict(under_test, before, after, judgement, failing)
     return ArmComparison(
         stratum=stratum,

@@ -2085,7 +2085,7 @@ no record reason is added here (decision 13).
 
 #### Manual Verification:
 
-- [ ] `measure:compare-ci --os ubuntu` over the calibration experiment's two
+- [x] `measure:compare-ci --os ubuntu` over the calibration experiment's two
       arms prints each class with runs per arm and a verdict. A/A arms
       should be within noise or too few runs, never rejected.
 - [x] Over E1's runs, every job is left out as speed not reported, and the
@@ -2131,6 +2131,11 @@ no record reason is added here (decision 13).
     5% task rule still rejects this A/A pair on two small, noisy tasks;
     the check's expectation (never rejected) does not hold, and is left
     unticked for the user's decision. The decision rule was not changed.
+  - After the user's decision to add a 2 s floor (D76), the same
+    comparison, run offline on 2026-12-24, is **within noise**: fast 9
+    baseline and 6 candidate runs, within noise; slow 1 and 4, too thin;
+    so the check is ticked. Pooled, it is still rejected, as the pooled
+    rule keeps no floor.
   - `speed-calibration-ubuntu-1` ran the probe before its re-pinned
     checksum, so all 20 repetitions are left out as speed not reported
     (checksum differs), and the verdict is too few runs.
@@ -3831,3 +3836,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   `ci-experiment:runs` and `ci-experiment:quota`.
 - **Enforced at**: `tasks/ci_experiment/commands.py` — `speed_classification = live_speed_classification()`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_an_unreadable_calibration_file_refuses_by_name`
+
+### D76: A job or task time regresses per class only when it also rose by more than 2 s
+
+- **Decided in**: implementation (the user's decision)
+- **Status**: active
+- **Alternatives**:
+  - keep the 5% task rule and the baseline-maximum job rule alone
+  - raise the task ratio above 5%
+- **Why**: the A/A experiment `speed-calibration-ubuntu-2` was rejected
+  within its fast class on `deps:install:python` (+0.18 s) and
+  `test:integration:hooks` (+1.28 s), both over 5% of a short, noisy
+  task; an absolute floor keeps such rises from rejecting, while a rise
+  that costs real time still does. A task's median must rise by more
+  than 5% and more than 2 s; a job's must pass the baseline maximum by
+  more than 2 s. Crate counts and the critical path keep their rules,
+  and `--pooled-stratum` keeps the rule from before speed classes, with
+  no floor, so its goldens are unchanged.
+- **Cost**: a real regression of under 2 s in a short task or job goes
+  unflagged per class; the document's regression kinds do not name the
+  floor.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `REGRESSION_FLOOR_SECONDS = Fraction(2)`
+  - `tasks/shared/ci_timing/comparison.py` — `baseline.maximum + floor_seconds,`
+  - `tasks/shared/ci_timing/comparison_pooled.py` — `figures, before, after, floor_seconds=NO_REGRESSION_FLOOR`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_but_1_28_s_slower_is_no_regression`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_and_2_5_s_slower_is_a_regression`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_pooled_a_task_6_percent_but_1_28_s_slower_is_still_a_regression`

@@ -327,10 +327,12 @@ judges, as distinct from a probe figure.
   uncalibrated) still counts toward both, and no speed reason removes a
   lane from the test-count guard.
 - A regression is judged within the class, as today's rule judges it
-  within the stratum: for a job, the candidate's median above the
-  baseline's maximum in the class; for a per-task timing or a
-  third-party crate compile count, a rise of more than 5% in its median
-  in the class.
+  within the stratum, with an absolute floor of 2 s on time figures: for
+  a job, the candidate's median more than 2 s above the baseline's
+  maximum in the class; for a per-task timing, a rise in its median in
+  the class of both more than 5% and more than 2 s; for a third-party
+  crate compile count, a rise of more than 5% in its median in the
+  class.
 - The JSON comparison document carries the classes, and its version
   rises.
 

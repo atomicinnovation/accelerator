@@ -1260,11 +1260,15 @@ arm is not listed, and one with fewer than 5 counted runs in an arm is
 **too thin**, reported with the runs each arm needs and the top-up:
 re-run `ci-experiment:push`, which tops up the class needing the fewest
 runs. In a judged class every figure with at least 5 values
-in each arm is judged, and one with fewer is listed as not judged. A job or
-the critical path regresses when the candidate median is above the baseline
-maximum; a task's time or crates regress when the candidate median is more
-than 5% above the baseline median, so a rise of exactly 5% does not and any
-rise from zero does. A class is rejected when anything in it regressed,
+in each arm is judged, and one with fewer is listed as not judged. A job
+regresses when the candidate median is more than 2 s above the baseline
+maximum, and the critical path when it is above the baseline maximum at
+all; a task's time regresses when the candidate median is both more than
+5% and more than 2 s above the baseline median, and its crates when they
+are more than 5% above, so a rise of exactly 5% does not and any rise of
+crates from zero does. The 2 s floor keeps a short, noisy task from being
+rejected for a rise of a second or so; `--pooled-stratum` judges by the
+rule from before speed classes, with no floor. A class is rejected when anything in it regressed,
 accepted when the candidate median of the figure under test is below the
 baseline minimum, and within noise when it is not.
 

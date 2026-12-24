@@ -587,7 +587,7 @@ class TestTheVerdict:
     def test_a_job_median_above_the_baseline_maximum_is_rejected(self, compare):
         comparison = compare(
             _timed(BASELINE_RUNS, [100.0, 101.0, 102.0, 103.0, 104.0]),
-            _timed(CANDIDATE_RUNS, [104.0, 104.5, 105.0, 105.0, 106.0]),
+            _timed(CANDIDATE_RUNS, [104.0, 104.5, 107.0, 107.0, 108.0]),
         )
 
         assert comparison.verdict is Verdict.REJECTED
@@ -596,7 +596,7 @@ class TestTheVerdict:
                 figure=INTEGRATION_FIGURE,
                 kind=RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
                 baseline=104.0,
-                candidate=105.0,
+                candidate=107.0,
             ),
         )
 
@@ -623,8 +623,8 @@ class TestTheVerdict:
 
     def test_a_task_rising_by_more_than_5_percent_is_rejected(self, compare):
         comparison = compare(
-            self._with_task(BASELINE_RUNS, 10.20),
-            self._with_task(CANDIDATE_RUNS, 10.72),
+            self._with_task(BASELINE_RUNS, 40.80),
+            self._with_task(CANDIDATE_RUNS, 42.88),
         )
 
         assert comparison.verdict is Verdict.REJECTED
@@ -632,8 +632,8 @@ class TestTheVerdict:
             Regression(
                 figure=f"task:{INTEGRATION}/build:cli:dev",
                 kind=RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
-                baseline=10.2,
-                candidate=10.72,
+                baseline=40.8,
+                candidate=42.88,
             ),
         )
 
@@ -2211,6 +2211,92 @@ class TestExperimentRuns:
 
 
 class TestPooledAndPerClassRulesDiffer:
+    @staticmethod
+    def _with_task(first: int, seconds: float) -> list:
+        return _steady(
+            first, tasks=[task_record("build:cli:dev", seconds=seconds)]
+        )
+
+    def test_per_class_a_task_6_percent_but_1_28_s_slower_is_no_regression(
+        self,
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                self._with_task(BASELINE_RUNS, 21.33),
+                self._with_task(CANDIDATE_RUNS, 22.61),
+            )
+        )
+
+        assert comparison.regressions == ()
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    def test_per_class_a_task_6_percent_and_2_5_s_slower_is_a_regression(
+        self,
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                self._with_task(BASELINE_RUNS, 41.67),
+                self._with_task(CANDIDATE_RUNS, 44.17),
+            )
+        )
+
+        assert comparison.verdict is Verdict.REJECTED
+        assert comparison.regressions == (
+            Regression(
+                figure=f"task:{INTEGRATION}/build:cli:dev",
+                kind=RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
+                baseline=41.67,
+                candidate=44.17,
+            ),
+        )
+
+    def test_per_class_a_task_3_s_but_4_percent_slower_is_no_regression(
+        self,
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                self._with_task(BASELINE_RUNS, 75.0),
+                self._with_task(CANDIDATE_RUNS, 78.0),
+            )
+        )
+
+        assert comparison.regressions == ()
+
+    def test_pooled_a_task_6_percent_but_1_28_s_slower_is_still_a_regression(
+        self,
+    ):
+        comparison = _compare_pooled(
+            self._with_task(BASELINE_RUNS, 21.33),
+            self._with_task(CANDIDATE_RUNS, 22.61),
+        )
+
+        assert comparison.verdict is Verdict.REJECTED
+
+    @pytest.mark.parametrize(
+        ("candidate", "regressed"), [(105.5, False), (106.5, True)]
+    )
+    def test_per_class_a_job_regresses_only_2_s_past_the_baseline_maximum(
+        self, candidate, regressed
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                _timed(BASELINE_RUNS, [100.0, 101.0, 102.0, 103.0, 104.0]),
+                _timed(CANDIDATE_RUNS, [candidate] * 5),
+            )
+        )
+
+        assert bool(comparison.regressions) is regressed
+
+    def test_pooled_a_job_past_the_baseline_maximum_by_under_2_s_regresses(
+        self,
+    ):
+        comparison = _compare_pooled(
+            _timed(BASELINE_RUNS, [100.0, 101.0, 102.0, 103.0, 104.0]),
+            _timed(CANDIDATE_RUNS, [105.5] * 5),
+        )
+
+        assert comparison.verdict is Verdict.REJECTED
+
     def test_a_lane_counts_toward_the_guard_summed_over_its_jobs_of_the_os(
         self,
     ):

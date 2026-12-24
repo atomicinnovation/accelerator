@@ -64,6 +64,8 @@ from tasks.shared.ci_timing.stratum import Stratum
 COMPARISON_DOCUMENT_VERSION: Final = 2
 MINIMUM_RUNS_PER_ARM = 5
 TASK_REGRESSION_RATIO = Fraction(105, 100)
+REGRESSION_FLOOR_SECONDS = Fraction(2)
+NO_REGRESSION_FLOOR = Fraction(0)
 
 
 @unique
@@ -315,41 +317,64 @@ def check_present(
     )
 
 
+type RisingFigure = JobFigure | CriticalPathFigure | TaskFigure | CratesFigure
+
+
+def _rise_limit(
+    figure: RisingFigure, baseline: ExactSpread, floor_seconds: Fraction
+) -> tuple[RegressionKind, Fraction, Fraction]:
+    match figure:
+        case JobFigure():
+            return (
+                RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
+                baseline.maximum,
+                baseline.maximum + floor_seconds,
+            )
+        case CriticalPathFigure():
+            return (
+                RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
+                baseline.maximum,
+                baseline.maximum,
+            )
+        case TaskFigure():
+            return (
+                RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
+                baseline.median,
+                max(
+                    baseline.median * TASK_REGRESSION_RATIO,
+                    baseline.median + floor_seconds,
+                ),
+            )
+        case CratesFigure():
+            return (
+                RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
+                baseline.median,
+                baseline.median * TASK_REGRESSION_RATIO,
+            )
+
+
 def _regression(
     figure: Figure,
     baseline: ExactSpread,
     candidate: ExactSpread,
     *,
     absent: bool,
+    floor_seconds: Fraction,
 ) -> Regression | None:
-    found: tuple[RegressionKind, Fraction, Fraction] | None = None
-    match figure:
-        case JobFigure() | CriticalPathFigure():
-            if candidate.median > baseline.maximum:
-                found = (
-                    RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
-                    baseline.maximum,
-                    candidate.median,
-                )
-        case TaskFigure() | CratesFigure():
-            if candidate.median > baseline.median * TASK_REGRESSION_RATIO:
-                found = (
-                    RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
-                    baseline.median,
-                    candidate.median,
-                )
-        case LaneFigure():
-            if candidate.minimum < baseline.minimum:
-                found = (
-                    RegressionKind.ABSENT_FROM_THE_CANDIDATE
-                    if absent
-                    else RegressionKind.LOWEST_COUNT_FELL,
-                    baseline.minimum,
-                    candidate.minimum,
-                )
-    if found is None:
-        return None
-    kind, was, now = found
+    if isinstance(figure, LaneFigure):
+        if candidate.minimum >= baseline.minimum:
+            return None
+        kind = (
+            RegressionKind.ABSENT_FROM_THE_CANDIDATE
+            if absent
+            else RegressionKind.LOWEST_COUNT_FELL
+        )
+        was, now = baseline.minimum, candidate.minimum
+    else:
+        kind, was, limit = _rise_limit(figure, baseline, floor_seconds)
+        if candidate.median <= limit:
+            return None
+        now = candidate.median
     return Regression(
         figure=str(figure), kind=kind, baseline=float(was), candidate=float(now)
     )
@@ -362,7 +387,11 @@ class Judgement:
 
 
 def judge_figures(
-    figures: Sequence[Figure], baseline: ArmFigures, candidate: ArmFigures
+    figures: Sequence[Figure],
+    baseline: ArmFigures,
+    candidate: ArmFigures,
+    *,
+    floor_seconds: Fraction,
 ) -> Judgement:
     regressions = []
     not_judged = []
@@ -381,6 +410,7 @@ def judge_figures(
             exact_spread(before),
             exact_spread(after),
             absent=figure not in candidate.lanes_ran,
+            floor_seconds=floor_seconds,
         ):
             regressions.append(regression)
     return Judgement(tuple(regressions), tuple(not_judged))
@@ -614,7 +644,11 @@ def _judge_class(
     figures = sorted(before.values.keys() | after.values.keys(), key=str)
     thin = min(baseline_runs, candidate_runs) < MINIMUM_RUNS_PER_ARM
     judgement = (
-        Judgement((), ()) if thin else judge_figures(figures, before, after)
+        Judgement((), ())
+        if thin
+        else judge_figures(
+            figures, before, after, floor_seconds=REGRESSION_FLOOR_SECONDS
+        )
     )
     return SpeedClassComparison(
         speed_class=speed_class,
