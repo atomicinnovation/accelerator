@@ -2010,8 +2010,8 @@ pass: a run concludes `success` only when every repetition job did.
   `--repetitions`"); or `nothing to push for <arm>; the <other> arm can
   push <n>`; or `cap reached (<cap> per arm): the experiment cannot be
   judged at this target`, with the class counts and a short-form command
-  whose `--repetitions` gives the arm short the most room for its
-  shortfall. At the cap, record the experiment as too few runs, or raise
+  whose `--repetitions` gives every short arm room for its shortfall at
+  that target. At the cap, record the experiment as too few runs, or raise
   the cap with that command. Two refusals stop the top-up, exiting 1:
   `RepetitionsCannotBePlacedError`, when an arm has at least the target
   of landed repetitions in a stratum since the last one placed there (or

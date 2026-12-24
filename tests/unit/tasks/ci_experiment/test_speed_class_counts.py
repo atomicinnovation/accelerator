@@ -444,6 +444,22 @@ def test_raising_the_cap_gives_the_arm_short_the_most_room_for_its_shortfall():
     assert after.room_under_cap(Arm.BASELINE) >= after.wanted_push(Arm.BASELINE)
 
 
+def test_raising_the_cap_gives_every_short_arm_room_by_the_target_it_needs():
+    landed = [
+        *_on_ubuntu(Arm.BASELINE, [BEYOND] * 13 + [FAST] * 2),
+        *_on_ubuntu(Arm.CANDIDATE, [BEYOND] * 15 + [FAST] * 3),
+    ]
+    counts = _counts(landed)
+
+    raised = counts.target_with_room
+    after = _counts(landed, target=raised)
+
+    assert raised == 8
+    assert all(
+        after.room_under_cap(arm) >= after.wanted_push(arm) for arm in Arm
+    )
+
+
 def test_an_arm_capped_on_one_stratum_leaves_the_other_arm_its_push():
     both = (UBUNTU_LATEST, MACOS_LATEST)
     capped = [

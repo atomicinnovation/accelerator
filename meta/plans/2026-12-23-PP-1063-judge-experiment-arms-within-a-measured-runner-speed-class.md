@@ -3710,7 +3710,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D64: The target that raises the cap gives the arm wanting the most pushes room for its shortfall at that target
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D80
 - **Alternatives**: raise the target by one, as "nothing to push" does
 - **Why**: raising `--repetitions` raises the shortfall with the cap, so
   the target `T'` must satisfy `3T' - landed >= shortfall + (T' - T)`;
@@ -3987,3 +3987,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_unplaced_since_the_last_placed_is_unplaceable`
   - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_repetitions_with_no_job_on_the_os_are_unplaceable`
+
+### D80: The target that raises the cap is the largest any short arm needs for room for its shortfall at that target
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**: keep D64, working the target out for the arm wanting
+  the most pushes
+- **Why**: the target an arm needs depends on its landed repetitions as
+  well as its shortfall: raising the target by one raises the arm's
+  shortfall by one and its cap by three, so it needs a target of at least
+  its landed count plus its push, less the target, over two. An arm with
+  the smaller shortfall but more landed, as after a re-run at a lower
+  `--repetitions`, can need the larger target, so the command D64 printed
+  could still leave it without room. Each arm with a push is worked out,
+  the largest kept, and never less than the target plus one.
+- **Cost**: none beyond D64's.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `def _target_with_room_for(self, arm: Arm) -> int:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_every_short_arm_room_by_the_target_it_needs`

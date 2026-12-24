@@ -365,13 +365,21 @@ class ClassCounts:
             None,
         )
 
+    def _target_with_room_for(self, arm: Arm) -> int:
+        landed_once_topped_up = len(self.landed[arm]) + self.wanted_push(arm)
+        return math.ceil(
+            (landed_once_topped_up - self.target) / (TOP_UP_CAP_MULTIPLE - 1)
+        )
+
     @property
     def target_with_room(self) -> int:
-        shortest = max(Arm, key=self.wanted_push)
-        needed = len(self.landed[shortest]) + self.wanted_push(shortest)
         return max(
             self.target + 1,
-            math.ceil((needed - self.target) / (TOP_UP_CAP_MULTIPLE - 1)),
+            *(
+                self._target_with_room_for(arm)
+                for arm in Arm
+                if self.wanted_push(arm) > 0
+            ),
         )
 
     @property
