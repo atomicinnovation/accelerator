@@ -3572,3 +3572,61 @@ append-only; a changed decision is a new entry that supersedes the old.
   on it.
 - **Enforced at**: `tasks/shared/ci_timing/stratum.py` — `def of_runner_os(cls, label: str) -> Self:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_stratum.py::test_every_os_a_main_job_runs_on_names_a_stratum`
+
+### D61: A stratum tops up the class with the smallest summed shortfall, the faster on a tie, and an arm pushes its largest shortfall up to its room under a cap of three times the target
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - top up the class nearest the target in either arm alone
+  - no cap, so a top-up runs until a class fills
+- **Why**: the class needing the fewest repetitions in all is the
+  cheapest to judge; the cap bounds what an unlucky runner draw can cost,
+  and room counts each landed repetition number once, whatever its class
+  or OS.
+- **Cost**: an experiment whose runners keep landing in another class
+  stops at the cap without a judged class.
+- **Enforced at**:
+  - `tasks/ci_experiment/speed_class_counts.py` — `def class_to_top_up(self, target: int) -> str:`
+  - `tasks/ci_experiment/speed_class_counts.py` — `def room_under_cap(self, arm: Arm) -> int:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_e1s_draw_tops_up_the_slow_class_by_one_baseline_repetition`
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_an_arm_two_below_its_cap_pushes_two_of_a_shortfall_of_three`
+
+### D62: A repetition's job is admitted by its stratum before it is placed, and is left out by the record's reason when its speed is not reported
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: place every job, whatever its CPU count
+- **Why**: the comparison admits a job the same way, so a class count is
+  what the comparison will judge; naming the record's reason lets the
+  stopping refusal tell a probe that differs from one that printed
+  nothing.
+- **Cost**: none beyond a reason type spanning three enumerations.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `admission = stratum.reason_to_leave_out(job)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_a_macos_job_off_the_strata_cpu_count_lands_in_no_class`
+
+### D63: An arm is unplaceable when at least the target of its landed repetitions in a stratum ran there and none was placed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count every settled repetition, landed or not
+- **Why**: only a landed repetition's jobs ran to be placed; one that did
+  not land says nothing about whether the runners can be placed.
+- **Cost**: an arm whose repetitions keep failing to land is stopped by
+  the not-landing refusal instead.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `if self.placed_count(arm) or len(reasons) < target:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_fewer_than_target_unplaced_or_one_placed_is_not_unplaceable`
+
+### D64: The target that raises the cap gives the arm wanting the most pushes room for its shortfall at that target
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: raise the target by one, as "nothing to push" does
+- **Why**: raising `--repetitions` raises the shortfall with the cap, so
+  the target `T'` must satisfy `3T' - landed >= shortfall + (T' - T)`;
+  one more would often leave the arm still capped.
+- **Cost**: the class to top up may change at the new target, so the
+  command can over-ask.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `math.ceil((needed - self.target) / (TOP_UP_CAP_MULTIPLE - 1)),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_the_arm_short_the_most_room_for_its_shortfall`
