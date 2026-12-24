@@ -151,6 +151,33 @@ def test_a_total_under_the_aim_meets_it() -> None:
     )
 
 
+def test_the_opening_line_says_how_much_of_the_total_is_from_allowances() -> (
+    None
+):
+    estimate = _estimate(
+        _step("Prepare", _median(PREPARE, "Prepare", 600)),
+        _step("Prepare stable release", _cited(EvidenceHolds(Fraction(5051)))),
+    )
+
+    assert _report(estimate)[0] == (
+        f"Release estimate for {WORKFLOW}: 94.2 min (5651 s), of which "
+        f"84.2 min (5051 s) is from allowances; aim 10-15 min: not met"
+    )
+
+
+def test_an_incomplete_opening_line_says_how_much_is_from_allowances() -> None:
+    estimate = _estimate(
+        *INCOMPLETE.steps,
+        _step("Prepare stable release", _cited(EvidenceHolds(Fraction(5051)))),
+    )
+
+    assert _report(estimate)[0].startswith(
+        f"Release estimate for {WORKFLOW}: INCOMPLETE: at least 94.2 min "
+        f"(5651 s), of which 84.2 min (5051 s) is from allowances, over 2 of "
+        f"4 steps; "
+    )
+
+
 def test_an_incomplete_estimate_says_so_in_its_opening_line() -> None:
     assert _report(INCOMPLETE)[0] == (
         f"Release estimate for {WORKFLOW}: INCOMPLETE: at least 10.0 min "
@@ -263,13 +290,14 @@ def test_every_step_is_listed_with_its_source() -> None:
         'prerelease:sign 0.3 min (20 s) from "Sign prerelease"'
     )
     assert _line_for(estimate, "Prepare stable release") == (
-        "    Prepare stable release: 84.2 min (5051 s); allowance, cited: "
-        '51522550007/2 "Create prerelease" / "Prepare prerelease", 5051 s; '
-        "re-read 5051 s, holds"
+        "    Prepare stable release: 84.2 min (5051 s); allowance: the "
+        "matching prerelease step does the same work; cited: 51522550007/2 "
+        '"Create prerelease" / "Prepare prerelease", 5051 s; re-read 5051 s, '
+        "holds"
     )
     assert _line_for(estimate, "Sign stable release") == (
-        "    Sign stable release: 0.2 min (13 s); allowance, accepted by "
-        "Toby Clemson: signing takes seconds"
+        "    Sign stable release: 0.2 min (13 s); allowance: signing takes "
+        "seconds; accepted by Toby Clemson"
     )
 
 
@@ -284,9 +312,10 @@ def test_a_cited_allowance_that_does_not_hold_shows_its_figure_and_why() -> (
     )
 
     assert _line_for(estimate, "Prepare stable release") == (
-        "    Prepare stable release: no time; allowance of 1.7 min (100 s), "
-        'cited: 51522550007/2 "Create prerelease" / "Prepare prerelease", '
-        "5051 s; does not hold: the run measures 13 s"
+        "    Prepare stable release: no time; allowance of 1.7 min (100 s): "
+        "the matching prerelease step does the same work; cited: "
+        '51522550007/2 "Create prerelease" / "Prepare prerelease", 5051 s; '
+        "does not hold: the run measures 13 s"
     )
 
 
@@ -490,10 +519,11 @@ def test_an_unavailable_cited_run_is_listed_with_its_remedy() -> None:
 
     incomplete_at = report.index("Incomplete:")
     assert report[incomplete_at + 1] == (
-        "  release / Prepare stable release: allowance of 84.2 min (5051 s), "
-        'cited: 51522550007/2 "Create prerelease" / "Prepare prerelease", '
-        "5051 s; the cited run is unavailable: no saved copy of run "
-        "51522550007 under /copies; save it with measure:ci-run"
+        "  release / Prepare stable release: allowance of 84.2 min (5051 s): "
+        "the matching prerelease step does the same work; cited: "
+        '51522550007/2 "Create prerelease" / "Prepare prerelease", 5051 s; '
+        "the cited run is unavailable: no saved copy of run 51522550007 "
+        "under /copies; save it with measure:ci-run"
     )
 
 

@@ -85,25 +85,27 @@ def _no_recorded_time(source: NoRecordedTime) -> str:
     )
 
 
-def _cited(source: CitedAllowance) -> str:
-    citation = source.citation
-    cited = (
-        f'cited: {citation.run} "{citation.job}" / "{citation.step}", '
-        f"{decimal_text(citation.measured_seconds)} s"
-    )
+def _check(source: CitedAllowance) -> str:
     match source.check:
         case EvidenceHolds(remeasured):
-            return (
-                f"allowance, {cited}; re-read {decimal_text(remeasured)} s, "
-                f"holds"
-            )
+            return f"re-read {decimal_text(remeasured)} s, holds"
         case EvidenceDoesNotHold(why):
-            outcome = f"does not hold: {why}"
+            return f"does not hold: {why}"
         case CitedRunUnavailable(why):
-            outcome = f"the cited run is unavailable: {why}"
+            return f"the cited run is unavailable: {why}"
+
+
+def _cited(source: CitedAllowance) -> str:
+    citation = source.citation
+    allowance = (
+        "allowance"
+        if source.seconds is not None
+        else f"allowance of {_duration(source.allowance_seconds)}"
+    )
     return (
-        f"allowance of {_duration(source.allowance_seconds)}, {cited}; "
-        f"{outcome}"
+        f"{allowance}: {citation.why}; cited: {citation.run} "
+        f'"{citation.job}" / "{citation.step}", '
+        f"{decimal_text(citation.measured_seconds)} s; {_check(source)}"
     )
 
 
@@ -123,8 +125,8 @@ def _source(source: StepSource) -> str:
             return _cited(source)
         case AcceptedAllowance(acceptance=acceptance):
             return (
-                f"allowance, accepted by {acceptance.accepted_by}: "
-                f"{acceptance.why}"
+                f"allowance: {acceptance.why}; accepted by "
+                f"{acceptance.accepted_by}"
             )
         case MissingAllowance():
             return "release-only, with no allowance"
@@ -198,21 +200,32 @@ def _section[T](
         yield from lines(entry)
 
 
+def _from_allowances(estimate: ReleaseEstimate) -> str:
+    if not (seconds := estimate.seconds_from_allowances):
+        return ""
+    return f", of which {_duration(seconds)} is from allowances"
+
+
 def _opening(estimate: ReleaseEstimate) -> str:
     total = estimate.total_seconds
     opening = f"Release estimate for {estimate.workflow}: "
     if estimate.complete:
         met = "met" if RELEASE_AIM.holds(total) else "not met"
-        return f"{opening}{_duration(total)}; {_aim()}: {met}"
+        return (
+            f"{opening}{_duration(total)}{_from_allowances(estimate)}; "
+            f"{_aim()}: {met}"
+        )
     counted = [
         step
         for step in estimate.counted_steps
         if not isinstance(step.source, ExcludedProbe)
     ]
     timed = [step for step in counted if not step.incomplete]
+    from_allowances = _from_allowances(estimate)
     return (
-        f"{opening}INCOMPLETE: at least {_duration(total)} over {len(timed)} "
-        f"of {_counted(len(counted), 'step')}; {_aim()}; "
+        f"{opening}INCOMPLETE: at least {_duration(total)}{from_allowances}"
+        f"{',' if from_allowances else ''} over {len(timed)} of "
+        f"{_counted(len(counted), 'step')}; {_aim()}; "
         f"{_without_a_time(estimate)}"
     )
 

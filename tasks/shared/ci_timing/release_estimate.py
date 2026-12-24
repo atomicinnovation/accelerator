@@ -156,6 +156,16 @@ class ReleaseEstimate:
         return _timed_seconds(self.counted_steps)
 
     @property
+    def seconds_from_allowances(self) -> Fraction:
+        return _timed_seconds(
+            [
+                step
+                for step in self.counted_steps
+                if isinstance(step.source, CitedAllowance | AcceptedAllowance)
+            ]
+        )
+
+    @property
     def incomplete_steps(self) -> tuple[EstimatedStep, ...]:
         return tuple(step for step in self.steps if step.incomplete)
 

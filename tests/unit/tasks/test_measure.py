@@ -5424,9 +5424,10 @@ class TestEstimateReleaseTask:
 
         out = capsys.readouterr().out
         assert (
-            "    Prepare stable release: 93.5 min (5607 s); allowance, "
-            f'cited: {MAIN_FIXTURE_RUN} "Create prerelease" / "Prepare '
-            'prerelease", 5607 s; re-read 5607 s, holds'
+            "    Prepare stable release: 93.5 min (5607 s); allowance: the "
+            "matching prerelease step does the same work; cited: "
+            f'{MAIN_FIXTURE_RUN} "Create prerelease" / "Prepare prerelease", '
+            "5607 s; re-read 5607 s, holds"
         ) in out
         assert "Incomplete: none" in out
 

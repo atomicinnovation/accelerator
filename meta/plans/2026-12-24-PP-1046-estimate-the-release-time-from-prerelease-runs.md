@@ -2044,3 +2044,25 @@ a changed decision is a new entry that supersedes the old.
 - **Pinned by**: `test_release_estimate_report.py::test_a_step_without_a_time_off_the_counted_chain_is_named_apart`,
   `::test_steps_without_a_time_on_and_off_the_chain_are_counted_apart`,
   `::test_the_probe_is_not_counted_among_the_steps`
+
+### D35: An allowance prints its `why`, and the opening line says how much of the total is from allowances
+
+- **Decided in**: PR #340 review
+- **Status**: active
+- **Alternatives**: print a cited allowance's run, job and step alone, as
+  before.
+- **Why**: the `why` is the only place that says no release has run and the
+  prerelease step stands in. Without it a cited allowance read like a
+  re-read release measurement, and half the total rested on such stand-ins
+  with nothing in the report to say so. Every allowance-sourced step now
+  opens `allowance: <why>`, and the opening line gives the share of the
+  total that comes from allowances on the counted chain.
+- **Cost**: the cited lines are longer.
+- **Enforced at**: `release_estimate.py` —
+  `def seconds_from_allowances(self) -> Fraction:`;
+  `release_estimate_report.py` — `def _cited(source: CitedAllowance) -> str:`
+- **Pinned by**: `test_release_estimate_report.py::test_every_step_is_listed_with_its_source`,
+  `::test_the_opening_line_says_how_much_of_the_total_is_from_allowances`,
+  `::test_an_incomplete_opening_line_says_how_much_is_from_allowances`;
+  `test_release_estimate.py::test_the_estimate_says_how_much_of_its_total_comes_from_allowances`,
+  `::test_allowances_off_the_counted_chain_are_not_part_of_the_total`

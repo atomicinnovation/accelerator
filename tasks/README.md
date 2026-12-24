@@ -1781,8 +1781,10 @@ listed as unused.
 aim, which any total of 15 minutes or under meets, or, when any path step has no time, `INCOMPLETE` with the total as "at
 least", how many of the counted steps (the probe aside) are timed, and how
 many have no time, with any untimed step off the counted chain counted
-apart, since timing it may change the chain. It lists every path step with
-its source and its time in minutes and seconds, what is incomplete, the
+apart, since timing it may change the chain. Either way it says how
+much of the total comes from allowances. It lists every path step with its
+source and its time in minutes and seconds, an allowance's source opening
+with `allowance:` and its `why`, what is incomplete, the
 unused allowances, and each run read with its qualification and whether its
 prerelease job succeeded. It ends with what the estimate leaves out: job
 setup, post steps, the runner queue and the wait for the

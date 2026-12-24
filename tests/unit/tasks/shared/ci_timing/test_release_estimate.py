@@ -295,6 +295,32 @@ def test_the_total_counts_every_timed_release_step() -> None:
     assert RELEASE_AIM.longest == 900
 
 
+def test_the_estimate_says_how_much_of_its_total_comes_from_allowances() -> (
+    None
+):
+    assert _estimate().seconds_from_allowances == 5051 + 13
+
+
+def test_allowances_off_the_counted_chain_are_not_part_of_the_total() -> None:
+    workflow = Workflow.parse(
+        BRANCHING_RELEASE_TEXT.replace(
+            "      - run: mise run g\n  assemble:",
+            "      - run: mise run g\n      - run: mise run h\n  assemble:",
+        )
+    )
+
+    estimate = estimate_release(
+        "branching.yml",
+        workflow,
+        _under(workflow, BRANCHING_RUN),
+        (ReleaseStepAllowance(TaskRun(("h",)), Fraction(7), SIGN_ACCEPTANCE),),
+        {},
+    )
+
+    assert _step(estimate, "Run mise run h").seconds == 7
+    assert estimate.seconds_from_allowances == 0
+
+
 def test_the_estimate_names_its_workflow_and_path() -> None:
     estimate = _estimate()
 
@@ -574,7 +600,7 @@ def test_the_aim_holds_at_or_under_its_longest(
     assert RELEASE_AIM.holds(Fraction(seconds)) is holds
 
 
-BRANCHING_RELEASE = Workflow.parse(f"""\
+BRANCHING_RELEASE_TEXT = f"""\
 on: push
 jobs:
   build:
@@ -623,7 +649,8 @@ jobs:
     needs: release
     steps:
       - run: mise run f
-""")
+"""
+BRANCHING_RELEASE = Workflow.parse(BRANCHING_RELEASE_TEXT)
 BRANCHING_RUN = _record(
     1,
     _ran("mise run a", 10),
