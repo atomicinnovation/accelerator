@@ -273,8 +273,13 @@ impl LinearClient {
     }
 
     #[must_use]
-    pub const fn transport(&self) -> &Transport {
+    pub(crate) const fn transport(&self) -> &Transport {
         &self.transport
+    }
+
+    #[must_use]
+    pub const fn transport_config(&self) -> &TransportConfig {
+        self.transport.config()
     }
 
     #[must_use]
