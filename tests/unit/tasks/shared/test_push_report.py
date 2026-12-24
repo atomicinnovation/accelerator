@@ -123,9 +123,9 @@ class TestAPushRejectedBecauseMainMoved:
         "lines",
         [
             (MAIN_FETCH_FIRST, TAG_ALREADY_EXISTS),
-            (MAIN_REMOTE_REJECTED, TAG_ATOMIC_FAILED),
+            (MAIN_HOOK_DECLINED, TAG_ATOMIC_FAILED),
         ],
-        ids=["the tag already exists", "the remote rejected main"],
+        ids=["the tag already exists", "the remote declined main"],
     )
     def test_any_other_rejection_beside_it_is_still_refused(self, lines):
         assert report(*lines, exited=1).verdict is PushVerdict.REFUSED
@@ -162,3 +162,87 @@ class TestAPushOfUnknownOutcome:
         assert report(*lines, exited=exited).verdict is (
             PushVerdict.OUTCOME_UNKNOWN
         )
+
+
+def main_remote_rejected(reason: str) -> str:
+    return f"!\tHEAD:refs/heads/main\t[remote rejected] ({reason})"
+
+
+def tag_remote_rejected(reason: str) -> str:
+    return f"!\t{TAG_REF}:{TAG_REF}\t[remote rejected] ({reason})"
+
+
+MAIN_LOCK_FAILED = (
+    f"cannot lock ref 'refs/heads/main': is at {NEW} but expected {OLD}"
+)
+TAG_LOCK_FAILED = f"cannot lock ref '{TAG_REF}': reference already exists"
+
+
+class TestAPushRejectedWhileMainMayHaveMoved:
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            (
+                main_remote_rejected("atomic transaction failed"),
+                tag_remote_rejected("atomic transaction failed"),
+            ),
+            (MAIN_REMOTE_REJECTED, TAG_ATOMIC_FAILED),
+            (
+                main_remote_rejected("failed to update ref"),
+                tag_remote_rejected("atomic push failure"),
+            ),
+            (
+                main_remote_rejected(MAIN_LOCK_FAILED),
+                tag_remote_rejected("atomic transaction failed"),
+            ),
+            (
+                main_remote_rejected("incorrect old value provided"),
+                tag_remote_rejected("atomic transaction failed"),
+            ),
+            (
+                main_remote_rejected("failed to update ref"),
+                tag_remote_rejected("failed to update ref"),
+            ),
+        ],
+        ids=[
+            "the transaction failed on both refs",
+            "the tag held back locally",
+            "main failed to update, the tag an atomic push failure",
+            "main's lock failed",
+            "main's old value was wrong",
+            "the tag given main's own reason",
+        ],
+    )
+    def test_a_ref_update_failure_on_main_may_mean_main_moved(self, lines):
+        assert report(*lines, exited=1).verdict is (
+            PushVerdict.MAIN_MAY_HAVE_MOVED
+        )
+
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            (MAIN_HOOK_DECLINED, TAG_HOOK_DECLINED),
+            (main_remote_rejected("failed to update ref"), TAG_ALREADY_EXISTS),
+            (
+                main_remote_rejected(MAIN_LOCK_FAILED),
+                tag_remote_rejected("failed to update ref"),
+            ),
+            (
+                main_remote_rejected("atomic transaction failed"),
+                tag_remote_rejected(TAG_LOCK_FAILED),
+            ),
+        ],
+        ids=[
+            "the hook declined",
+            "the tag already exists",
+            "the tag failed for a reason of its own",
+            "the tag's own lock failed",
+        ],
+    )
+    def test_any_rejection_of_the_tags_own_is_still_refused(self, lines):
+        assert report(*lines, exited=1).verdict is PushVerdict.REFUSED
+
+    def test_a_tag_the_remote_never_reported_is_still_unknown(self):
+        unreported = report(MAIN_REMOTE_REJECTED, TAG_UNREPORTED, exited=1)
+
+        assert unreported.verdict is PushVerdict.OUTCOME_UNKNOWN

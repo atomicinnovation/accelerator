@@ -43,6 +43,10 @@ MAIN_MOVED = (
     "!\tHEAD:refs/heads/main\t[rejected] (fetch first)\n"
     f"!\t{TAG_REF}:{TAG_REF}\t[rejected] (atomic push failed)"
 )
+MAIN_MAY_HAVE_MOVED = (
+    "!\tHEAD:refs/heads/main\t[remote rejected] (atomic transaction failed)\n"
+    f"!\t{TAG_REF}:{TAG_REF}\t[remote rejected] (atomic transaction failed)"
+)
 TAG_EXISTS = (
     "!\tHEAD:refs/heads/main\t[rejected] (atomic push failed)\n"
     f"!\t{TAG_REF}:{TAG_REF}\t[rejected] (already exists)"
@@ -352,6 +356,48 @@ class TestAMovedMain:
         )
         assert rewritten.value.based_on == FIRST_TIP
         assert len(publishing.checkout.merges) == 1
+
+
+class TestAPushRejectedWhileMainMayHaveMoved:
+    def test_a_moved_tip_is_merged_and_pushed_again(self):
+        publishing = publication(
+            replies=[(MAIN_MAY_HAVE_MOVED, 1), (ACCEPTED, 0)],
+            tips=[FIRST_TIP],
+        )
+
+        published = publishing.run()
+
+        assert published.merged
+        assert published.tip == merge_onto(FIRST_TIP)
+        assert len(publishing.checkout.pushed) == 2
+        assert publishing.announcements == [
+            f"main moved; merging into {FIRST_TIP}"
+        ]
+
+    def test_an_unmoved_tip_refuses_the_push_after_one_fetch(self):
+        publishing = publication(
+            replies=[(MAIN_MAY_HAVE_MOVED, 1)], tips=[PARENT_SHA]
+        )
+
+        with pytest.raises(PushRefusedError) as refused:
+            publishing.run()
+
+        assert "so main did not move" in str(refused.value)
+        assert publishing.checkout.fetches == 1
+        assert publishing.checkout.merges == []
+
+    def test_an_unmoved_tip_on_the_last_push_is_refused_not_kept_moving(self):
+        publishing = publication(
+            replies=[(MAIN_MOVED, 1)] * 3 + [(MAIN_MAY_HAVE_MOVED, 1)],
+            tips=[FIRST_TIP, SECOND_TIP, THIRD_TIP, THIRD_TIP],
+        )
+
+        with pytest.raises(PushRefusedError) as refused:
+            publishing.run()
+
+        assert not isinstance(refused.value, MainKeptMovingError)
+        assert f"a fetch found main still at {THIRD_TIP}" in str(refused.value)
+        assert len(publishing.checkout.pushed) == 4
 
 
 class TestAConflictWithMain:

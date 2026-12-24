@@ -262,7 +262,7 @@ def publish_onto_main(
                 raise PushRefusedError(report)
             case PushVerdict.OUTCOME_UNKNOWN:
                 raise PushOutcomeUnknownError(report, built)
-            case PushVerdict.MAIN_MOVED:
+            case PushVerdict.MAIN_MOVED | PushVerdict.MAIN_MAY_HAVE_MOVED:
                 tip = _confirm_main_moved(checkout, update, built, report)
             case _:
                 assert_never(verdict)

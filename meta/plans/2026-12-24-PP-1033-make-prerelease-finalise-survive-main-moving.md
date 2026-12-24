@@ -1268,15 +1268,36 @@ join expires or the thread never saw arrival.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:integration:tasks --filter in_flight` and
       `mise run test:unit:tasks --filter "push_report or main_publication"`
-- [ ] `mise run build-system:check` passes
+- [x] `mise run build-system:check` passes
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
+
+#### Implementation Notes
+
+- Red evidence: six `test_push_report.py` cases failed on the missing
+  `PushVerdict.MAIN_MAY_HAVE_MOVED`; the three `test_main_publication.py`
+  cases failed with `PushRefusedError` naming
+  `[remote rejected] (atomic transaction failed)` and no fetch; both
+  in-flight acceptance cases failed with `PushRefusedError`, git's stderr
+  reading `remote: error: cannot lock ref 'refs/heads/main': is at <C> but
+  expected <P>` — the real lock failure the harness was built to produce.
+  The refused and unknown guards passed before the change, as guards.
+- Phase 2's `test_push_report.py` case that expected `main`
+  `[remote rejected] (atomic transaction failed)` beside the tag's
+  `[rejected] (atomic push failed)` to be `REFUSED` now pairs a declined
+  `main` with that tag instead; the original pair is `MAIN_MAY_HAVE_MOVED`,
+  as this phase intends.
+- The in-flight handshake is joined at the end of `JobCheckout.finalise`
+  rather than in the fixture's teardown (D20).
+- The in-flight cases passed five consecutive runs, in 4–9 s each.
+- The bare `mise run` was taken once, at the end of Phase 5, for Phases 3
+  to 5.
 
 ---
 
@@ -1768,3 +1789,41 @@ reported as unknown; no workflow, prepare, sign or attest change.
 - **Pinned by**:
   `test_finalise_onto_a_moving_main.py::test_a_conflicting_advance_fails_naming_the_paths`,
   `tests/unit/tasks/test_git.py::TestReleaseCheckoutMerging`
+
+### D20: Join the in-flight handshake when finalise returns
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: join it in the `remote` fixture's teardown, as the plan
+  sketched
+- **Why**: by the time finalise returns, the held push has either reached
+  the hook or never will; joining there makes a stuck handshake fail the
+  test that scripted it, with `in-flight handshake timed out`, instead of
+  erroring in teardown after the test's own assertions have already run.
+- **Cost**: every finalise run asks the script for in-flight moves, which
+  most tests never schedule.
+- **Enforced at**: `tests/integration/tasks/moving_main.py` —
+  `self.remote.script.finish_in_flight_moves()`
+- **Pinned by**:
+  `test_finalise_onto_a_moving_main.py::test_main_moving_while_the_push_is_in_flight_takes_the_merge_path`
+
+### D21: A ref-update failure on `main` may mean it moved only when every other ref failed with it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - any `[remote rejected]` on `main` may mean it moved
+  - only `atomic transaction failed` on both refs
+- **Why**: receive-pack reports the ref lock failing as a ref-update
+  reason on `main`, and gives its companions `atomic push failure`,
+  `atomic transaction failed` or `main`'s own reason. A reason of the tag's
+  own, such as `already exists` or its own lock failing, is that ref's
+  rejection, which no merge can cure. The fetch (D10) then settles whether
+  `main` moved.
+- **Cost**: a server that reports transaction-wide failures identically on
+  every ref cannot be told apart from a tag's own failure, which costs at
+  most one more refused push.
+- **Enforced at**: `tasks/shared/push_report.py` —
+  `def _failed_with_mains_update(companion: Rejection, main: Rejection) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_push_report.py::TestAPushRejectedWhileMainMayHaveMoved`

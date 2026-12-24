@@ -143,6 +143,18 @@ def test_a_clean_change_to_a_bump_owned_file_is_merged(remote, finalise_task):
     assert_published_as_merge_onto(outcome, remote, checkout, tip)
 
 
+def test_main_moving_while_the_push_is_in_flight_takes_the_merge_path(
+    remote, finalise_task
+):
+    checkout = remote.checkout()
+    tip = remote.advance_main_while_push_in_flight(1)
+
+    outcome = checkout.finalise(finalise_task)
+
+    assert "[remote rejected]" in outcome.commands.pushes[0].stdout
+    assert_published_as_merge_onto(outcome, remote, checkout, tip)
+
+
 def test_main_moving_before_three_pushes_succeeds_on_the_fourth_push(
     remote, finalise_task
 ):

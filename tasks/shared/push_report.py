@@ -17,6 +17,16 @@ _REJECTION = re.compile(
 _UNREPORTED = "[remote failure]"
 _MAIN_BEHIND_THE_REMOTE = ("fetch first", "non-fast-forward")
 _HELD_BACK_BY_AN_ATOMIC_PUSH = "atomic push failed"
+_REF_UPDATE_FAILURES = (
+    "atomic transaction failed",
+    "failed to update ref",
+    "incorrect old value provided",
+)
+_MAIN_LOCK_FAILED = f"cannot lock ref '{MAIN_BRANCH_REF}'"
+_FAILED_WITH_THE_REMOTES_TRANSACTION = (
+    "atomic push failure",
+    "atomic transaction failed",
+)
 
 
 class PushVerdict(Enum):
@@ -24,6 +34,7 @@ class PushVerdict(Enum):
     REFUSED = auto()
     OUTCOME_UNKNOWN = auto()
     MAIN_MOVED = auto()
+    MAIN_MAY_HAVE_MOVED = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +114,8 @@ class PushReport:
             return PushVerdict.OUTCOME_UNKNOWN
         if self._main_moved:
             return PushVerdict.MAIN_MOVED
+        if self._main_may_have_moved:
+            return PushVerdict.MAIN_MAY_HAVE_MOVED
         if self.rejections:
             return PushVerdict.REFUSED
         if self.exited == 0 and self._updated({MAIN_BRANCH_REF, self.tag_ref}):
@@ -119,6 +132,20 @@ class PushReport:
             and main.reason in _MAIN_BEHIND_THE_REMOTE
             and all(
                 companion.reason == _HELD_BACK_BY_AN_ATOMIC_PUSH
+                for companion in rejected.values()
+            )
+        )
+
+    @property
+    def _main_may_have_moved(self) -> bool:
+        rejected = self._rejected_by_ref
+        main = rejected.pop(MAIN_BRANCH_REF, None)
+        return (
+            main is not None
+            and main.by_remote
+            and _is_a_ref_update_failure_on_main(main.reason)
+            and all(
+                _failed_with_mains_update(companion, main)
                 for companion in rejected.values()
             )
         )
@@ -141,3 +168,18 @@ class PushReport:
             for status in self.statuses
             if isinstance(status.outcome, Updated)
         }
+
+
+def _is_a_ref_update_failure_on_main(reason: str) -> bool:
+    return reason in _REF_UPDATE_FAILURES or reason.startswith(
+        _MAIN_LOCK_FAILED
+    )
+
+
+def _failed_with_mains_update(companion: Rejection, main: Rejection) -> bool:
+    if not companion.by_remote:
+        return companion.reason == _HELD_BACK_BY_AN_ATOMIC_PUSH
+    return companion.reason in (
+        *_FAILED_WITH_THE_REMOTES_TRANSACTION,
+        main.reason,
+    )

@@ -2,8 +2,10 @@
 
 The release job's checkout is a depth-1 `file://` clone of the remote. A
 receive-pack wrapper counts pushes and can move `main`, drop the connection
-or hand the push to a `pre-receive` hook that declines it, each scripted per
-push through files in a control directory beside the checkout.
+or hand the push to a `pre-receive` hook that declines or holds it, each
+scripted per push through files in a control directory beside the checkout.
+A held push waits in the hook while the test moves `main` from outside
+receive-pack's quarantine, so receive-pack's own ref lock then fails.
 """
 
 import io
@@ -12,6 +14,8 @@ import json
 import re
 import shlex
 import subprocess
+import threading
+import time
 from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
@@ -30,6 +34,8 @@ BUILT_VERSION = "1.2.3-pre.4"
 RELEASE_TAG = f"v{BUILT_VERSION}"
 GIT_FLOOR = (2, 38)
 SEEDED_COMMITS = 30
+IN_FLIGHT_HANDSHAKE_SECONDS = 30
+IN_FLIGHT_HANDSHAKE_TIMED_OUT = "in-flight handshake timed out"
 
 
 def _git(root: Path, *arguments: str) -> str:
@@ -79,6 +85,7 @@ class RemoteScript:
         hook.write_text(self._hook_script())
         hook.chmod(0o755)
         self.record_main()
+        self._in_flight_moves: list[InFlightMove] = []
 
     @property
     def _counter(self) -> Path:
@@ -99,6 +106,24 @@ class RemoteScript:
 
     def decline(self, push: int, message: str) -> None:
         self._scripted("decline", push).write_text(message + "\n")
+
+    def move_while_in_flight(self, push: int, sha: str) -> None:
+        self._scripted("hold", push).touch()
+        move = InFlightMove(
+            arrived=self._scripted("arrived", push),
+            released=self._scripted("released", push),
+            move=lambda: self._move_main(sha),
+        )
+        self._in_flight_moves.append(move)
+        move.start()
+
+    def finish_in_flight_moves(self) -> None:
+        for move in self._in_flight_moves:
+            move.finish()
+
+    def _move_main(self, sha: str) -> None:
+        _git(self.remote, "update-ref", "refs/heads/main", sha)
+        self.record_main()
 
     @property
     def pushes(self) -> int:
@@ -151,8 +176,53 @@ if [ -e "$control/decline-$push" ]; then
   cat "$control/decline-$push" >&2
   exit 1
 fi
+if [ -e "$control/hold-$push" ]; then
+  touch "$control/arrived-$push"
+  waited=0
+  while [ ! -e "$control/released-$push" ]; do
+    if [ "$waited" -ge {IN_FLIGHT_HANDSHAKE_SECONDS * 10} ]; then
+      echo "{IN_FLIGHT_HANDSHAKE_TIMED_OUT}" >&2
+      exit 1
+    fi
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+fi
 exit 0
 """
+
+
+class InFlightMove:
+    """Moves `main` once a held push reaches the hook, then releases it."""
+
+    def __init__(
+        self, arrived: Path, released: Path, move: Callable[[], None]
+    ) -> None:
+        self._arrived = arrived
+        self._released = released
+        self._move = move
+        self._saw_arrival = False
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def _run(self) -> None:
+        deadline = time.monotonic() + IN_FLIGHT_HANDSHAKE_SECONDS
+        while not self._arrived.exists():
+            if time.monotonic() > deadline:
+                return
+            time.sleep(0.05)
+        self._saw_arrival = True
+        try:
+            self._move()
+        finally:
+            self._released.touch()
+
+    def finish(self) -> None:
+        self._thread.join(timeout=IN_FLIGHT_HANDSHAKE_SECONDS + 5)
+        if self._thread.is_alive() or not self._saw_arrival:
+            pytest.fail(IN_FLIGHT_HANDSHAKE_TIMED_OUT)
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,6 +415,17 @@ class ReleaseRemote:
         tip = self._advance_upstream(commits, changes)
         self._hide_on_remote(tip)
         self.script.move_before(push, tip)
+        return tip
+
+    def advance_main_while_push_in_flight(
+        self,
+        push: int,
+        commits: int = 1,
+        changes: dict[str, str] | None = None,
+    ) -> str:
+        tip = self._advance_upstream(commits, changes)
+        self._hide_on_remote(tip)
+        self.script.move_while_in_flight(push, tip)
         return tip
 
     def rewrite_main_before_push(self, push: int) -> str:
@@ -551,6 +632,7 @@ class JobCheckout:
                 task(log)
             except (RuntimeError, UnexpectedExit) as failure:
                 error = failure
+        self.remote.script.finish_in_flight_moves()
         return FinaliseOutcome(
             commands=log,
             releases=list(self.releases),
