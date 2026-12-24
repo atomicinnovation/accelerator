@@ -106,6 +106,25 @@ pub struct IdentityRow {
 }
 
 impl IdentityRow {
+    /// `action` on the item `id`, now known by `settled_id`, with no rewrite
+    /// to report.
+    #[must_use]
+    pub fn of(
+        (id, settled_id): (&str, &str),
+        action: IdentityAction,
+        detail: String,
+        outcome: IdentityOutcome,
+    ) -> Self {
+        Self {
+            id: id.to_owned(),
+            settled_id: settled_id.to_owned(),
+            action,
+            detail,
+            outcome,
+            rewrite: None,
+        }
+    }
+
     /// A refused or failed change, and an issue the tracker cannot find,
     /// each need a person.
     #[must_use]
@@ -243,13 +262,13 @@ fn reconcile(
     let mut rows = Vec::new();
     for record in settlement.records.outstanding().map_err(internal)? {
         let retirement = record.retirement();
-        let row = |outcome| IdentityRow {
-            id: record.old.as_str().to_owned(),
-            settled_id: record.new.as_str().to_owned(),
-            action: IdentityAction::Resumed,
-            detail: arrow(record.old.as_str(), record.new.as_str()),
-            outcome,
-            rewrite: None,
+        let row = |outcome| {
+            IdentityRow::of(
+                (record.old.as_str(), record.new.as_str()),
+                IdentityAction::Resumed,
+                arrow(record.old.as_str(), record.new.as_str()),
+                outcome,
+            )
         };
         if mode == RunMode::Preview {
             if retirement_outstanding(&retirement, settlement.retirement)
@@ -314,13 +333,13 @@ fn reconcile_promotions(
         let PromotionStage::Retiring { key, .. } = &record.stage else {
             continue;
         };
-        let row = |outcome| IdentityRow {
-            id: record.draft_id.as_str().to_owned(),
-            settled_id: key.to_string(),
-            action: IdentityAction::Resumed,
-            detail: arrow(record.draft_id.as_str(), key.as_str()),
-            outcome,
-            rewrite: None,
+        let row = |outcome| {
+            IdentityRow::of(
+                (record.draft_id.as_str(), key.as_str()),
+                IdentityAction::Resumed,
+                arrow(record.draft_id.as_str(), key.as_str()),
+                outcome,
+            )
         };
         if mode == RunMode::Preview {
             rows.push(row(IdentityOutcome::NotApplied));
@@ -402,14 +421,12 @@ fn keys_held_by_promotions(
 }
 
 fn not_found_row(item: &str, key: &ExternalId) -> IdentityRow {
-    IdentityRow {
-        id: item.to_owned(),
-        settled_id: item.to_owned(),
-        action: IdentityAction::NotFound,
-        detail: key.to_string(),
-        outcome: IdentityOutcome::NotApplied,
-        rewrite: None,
-    }
+    IdentityRow::of(
+        (item, item),
+        IdentityAction::NotFound,
+        key.to_string(),
+        IdentityOutcome::NotApplied,
+    )
 }
 
 /// Reads the remote once over the run's items and decides, without
@@ -534,14 +551,12 @@ fn key_change_row(change: &KeyChange, outcome: IdentityOutcome) -> IdentityRow {
         }
         _ => change.item().to_owned(),
     };
-    IdentityRow {
-        id: change.item().to_owned(),
-        settled_id,
-        action: IdentityAction::KeyChanged,
-        detail: arrow(change.old().as_str(), change.new_key().as_str()),
+    IdentityRow::of(
+        (change.item(), &settled_id),
+        IdentityAction::KeyChanged,
+        arrow(change.old().as_str(), change.new_key().as_str()),
         outcome,
-        rewrite: None,
-    }
+    )
 }
 
 fn follow_external_id(

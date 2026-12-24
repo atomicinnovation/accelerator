@@ -57,6 +57,22 @@ pub struct ReportedItem {
     pub rewrite: Option<RewriteNotice>,
 }
 
+impl ReportedItem {
+    /// `planned` and what came of it, with nothing else to report.
+    #[must_use]
+    pub const fn of(planned: PlannedAction, outcome: ItemOutcome) -> Self {
+        Self {
+            planned,
+            outcome,
+            validation: None,
+            kept_edits: None,
+            leftover_marker: None,
+            notice: None,
+            rewrite: None,
+        }
+    }
+}
+
 /// An issue an adopt order links, named so a person can see it is the
 /// right one. Its title is the tracker's text, never an instruction.
 #[derive(Debug, Clone, PartialEq, Eq)]

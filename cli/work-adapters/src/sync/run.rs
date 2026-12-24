@@ -1104,23 +1104,13 @@ fn validate_pushes(
                     .flatten()
             };
             match checked {
-                Some(Err(refused)) => ReportedItem {
-                    planned: planned.clone(),
-                    outcome: ItemOutcome::Failed(refused),
-                    validation: None,
-                    kept_edits: None,
-                    leftover_marker: None,
-                    notice: None,
-                    rewrite: None,
-                },
+                Some(Err(refused)) => ReportedItem::of(
+                    planned.clone(),
+                    ItemOutcome::Failed(refused),
+                ),
                 validated => ReportedItem {
-                    planned: planned.clone(),
-                    outcome: ItemOutcome::NotApplied,
                     validation: validated.and_then(Result::ok),
-                    kept_edits: None,
-                    leftover_marker: None,
-                    notice: None,
-                    rewrite: None,
+                    ..not_applied(planned.clone())
                 },
             }
         })
@@ -1566,15 +1556,10 @@ fn create_report(
     action: Action,
     outcome: ItemOutcome,
 ) -> ReportedItem {
-    ReportedItem {
-        planned: PlannedAction::new(id, SyncState::Unsynced, action),
+    ReportedItem::of(
+        PlannedAction::new(id, SyncState::Unsynced, action),
         outcome,
-        validation: None,
-        kept_edits: None,
-        leftover_marker: None,
-        notice: None,
-        rewrite: None,
-    }
+    )
 }
 
 fn send_outcome(
@@ -1751,15 +1736,7 @@ fn noting_unsupported_recipe(
 }
 
 const fn not_applied(planned: PlannedAction) -> ReportedItem {
-    ReportedItem {
-        planned,
-        outcome: ItemOutcome::NotApplied,
-        validation: None,
-        kept_edits: None,
-        leftover_marker: None,
-        notice: None,
-        rewrite: None,
-    }
+    ReportedItem::of(planned, ItemOutcome::NotApplied)
 }
 
 /// Applies one id-keyed planned action, returning its report line. A `Conflict`

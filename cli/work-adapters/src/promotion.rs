@@ -146,15 +146,21 @@ impl From<FinishedPromotion> for PromotionAttempt {
 }
 
 impl PromotionRow {
+    /// `outcome` of promoting `draft`, with nothing else to report.
     #[must_use]
-    pub fn previewed(draft: &DraftId, path: PathBuf) -> Self {
+    pub fn new(draft: &str, path: PathBuf, outcome: PromotionOutcome) -> Self {
         Self {
-            draft: draft.as_str().to_owned(),
+            draft: draft.to_owned(),
             path,
-            outcome: PromotionOutcome::Previewed,
+            outcome,
             details: Vec::new(),
             rewrite: None,
         }
+    }
+
+    #[must_use]
+    pub fn previewed(draft: &DraftId, path: PathBuf) -> Self {
+        Self::new(draft.as_str(), path, PromotionOutcome::Previewed)
     }
 
     /// The row for a promotion that ran over `ports`, naming the key its
@@ -202,11 +208,9 @@ impl PromotionRow {
                     attempt.verdict.into_notice(&promoted, &key)
                 });
         Self {
-            draft: draft.as_str().to_owned(),
-            path,
-            outcome,
             details,
             rewrite,
+            ..Self::new(draft.as_str(), path, outcome)
         }
     }
 }

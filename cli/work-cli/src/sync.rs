@@ -3178,15 +3178,10 @@ mod tests {
     }
 
     fn reported(id: &str, state: SyncState, action: Action) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(id.to_owned(), state, action),
-            outcome: ItemOutcome::NotApplied,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-            rewrite: None,
-        }
+        ReportedItem::of(
+            PlannedAction::new(id.to_owned(), state, action),
+            ItemOutcome::NotApplied,
+        )
     }
 
     fn failed(
@@ -3194,20 +3189,15 @@ mod tests {
         state: SyncState,
         source: TrackerError,
     ) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(id.to_owned(), state, Action::Noop),
-            outcome: ItemOutcome::Failed(ApplyError::Tracker {
+        ReportedItem::of(
+            PlannedAction::new(id.to_owned(), state, Action::Noop),
+            ItemOutcome::Failed(ApplyError::Tracker {
                 item_id: id.to_owned(),
                 operation:
                     work_adapters::sync::operation::SyncOperation::Update,
                 source,
             }),
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-            rewrite: None,
-        }
+        )
     }
 
     #[test]
@@ -3632,14 +3622,12 @@ mod tests {
         detail: &str,
         outcome: work_adapters::sync::identity_settlement::IdentityOutcome,
     ) -> work_adapters::sync::identity_settlement::IdentityRow {
-        work_adapters::sync::identity_settlement::IdentityRow {
-            id: id.to_owned(),
-            settled_id: settled_id.to_owned(),
+        work_adapters::sync::identity_settlement::IdentityRow::of(
+            (id, settled_id),
             action,
-            detail: detail.to_owned(),
+            detail.to_owned(),
             outcome,
-            rewrite: None,
-        }
+        )
     }
 
     #[test]
@@ -3650,16 +3638,14 @@ mod tests {
         use work_adapters::sync::identity_settlement::IdentityOutcome;
         use work_adapters::sync::settled_run::SettledRunFailure;
 
-        let promoted = PromotionRow {
-            draft: "draft-k7mq3x".to_owned(),
-            path: PathBuf::from("meta/work/drafts/draft-k7mq3x-title.md"),
-            outcome: PromotionOutcome::Promoted(Promotion::Completed(
+        let promoted = PromotionRow::new(
+            "draft-k7mq3x",
+            PathBuf::from("meta/work/drafts/draft-k7mq3x-title.md"),
+            PromotionOutcome::Promoted(Promotion::Completed(
                 ExternalId::new("ENG-43".to_owned()),
                 SyncState::Synced,
             )),
-            details: Vec::new(),
-            rewrite: None,
-        };
+        );
         let failure = SettledRunFailure {
             error: work_adapters::sync::run::RunError::KeyedReadCapped,
             identity_applied: 2,
@@ -4264,13 +4250,7 @@ mod tests {
         }
 
         fn row(draft: &str, outcome: PromotionOutcome) -> PromotionRow {
-            PromotionRow {
-                draft: draft.to_owned(),
-                path: draft_path(draft),
-                outcome,
-                details: Vec::new(),
-                rewrite: None,
-            }
+            PromotionRow::new(draft, draft_path(draft), outcome)
         }
 
         fn not_promoted(draft: &str, reason: NotPromoted) -> PromotionRow {
@@ -5238,19 +5218,14 @@ mod tests {
     }
 
     fn failed_with(id: &str, error: ApplyError) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(
+        ReportedItem::of(
+            PlannedAction::new(
                 id.to_owned(),
                 SyncState::RemotelyModified,
                 Action::Pull,
             ),
-            outcome: ItemOutcome::Failed(error),
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-            rewrite: None,
-        }
+            ItemOutcome::Failed(error),
+        )
     }
 
     fn report_of(items: Vec<ReportedItem>) -> RunReport {
@@ -5261,19 +5236,14 @@ mod tests {
     }
 
     fn record(id: &str, outcome: ItemOutcome) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(
+        ReportedItem::of(
+            PlannedAction::new(
                 id.to_owned(),
                 SyncState::Synced,
                 Action::RecordBaseline,
             ),
             outcome,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-            rewrite: None,
-        }
+        )
     }
 
     #[test]
@@ -5301,19 +5271,14 @@ mod tests {
 
     #[test]
     fn a_recorded_locally_modified_item_reports_a_record_baseline_row() {
-        let report = report_of(vec![ReportedItem {
-            planned: PlannedAction::new(
+        let report = report_of(vec![ReportedItem::of(
+            PlannedAction::new(
                 "0001".to_owned(),
                 SyncState::LocallyModified,
                 Action::RecordBaseline,
             ),
-            outcome: ItemOutcome::Applied,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-            rewrite: None,
-        }]);
+            ItemOutcome::Applied,
+        )]);
 
         let rendered = render_report(
             &crate::finished_run::FinishedRun::for_report(&report),

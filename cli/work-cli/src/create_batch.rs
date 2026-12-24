@@ -71,6 +71,21 @@ pub struct BatchItem {
 }
 
 impl BatchItem {
+    /// `reference`'s entry as `keyword`, with nothing else to report.
+    fn of(reference: &str, keyword: BatchKeyword) -> Self {
+        Self {
+            reference: reference.to_owned(),
+            path: None,
+            keyword,
+            key: None,
+            resulting_id: None,
+            cause: None,
+            details: Vec::new(),
+            warning: None,
+            rewrite_warnings: Vec::new(),
+        }
+    }
+
     #[must_use]
     pub fn line(&self) -> String {
         format!(
@@ -396,15 +411,10 @@ impl Batch<'_> {
                 message,
                 existing_draft,
             }) => BatchItem {
-                reference: entry.reference.clone(),
                 resulting_id: existing_draft.as_deref().and_then(id_at),
                 path: existing_draft,
-                keyword: BatchKeyword::Pending,
-                key: None,
                 cause: Some(message),
-                details: Vec::new(),
-                warning: None,
-                rewrite_warnings: Vec::new(),
+                ..BatchItem::of(&entry.reference, BatchKeyword::Pending)
             },
             Err(CreateFailure::Failed(message)) => return Err(message),
         };
@@ -482,15 +492,10 @@ impl Batch<'_> {
             .or_else(|| recorded.key.as_deref().and_then(found));
         let item =
             |keyword, path, key: Option<String>, resulting_id| BatchItem {
-                reference: entry.reference.clone(),
                 path,
-                keyword,
                 key,
                 resulting_id,
-                cause: None,
-                details: Vec::new(),
-                warning: None,
-                rewrite_warnings: Vec::new(),
+                ..BatchItem::of(&entry.reference, keyword)
             };
         let reported = match (holder, recorded.key.clone()) {
             (Some(held), _) if DraftId::parse(&held.id).is_some() => item(
@@ -536,15 +541,9 @@ fn created(
     let id_on_disk = path.as_deref().and_then(id_at);
     let Some(report) = push else {
         return BatchItem {
-            reference: reference.to_owned(),
             path,
-            keyword: BatchKeyword::Declined,
-            key: None,
             resulting_id: id_on_disk,
-            cause: None,
-            details: Vec::new(),
-            warning: None,
-            rewrite_warnings: Vec::new(),
+            ..BatchItem::of(reference, BatchKeyword::Declined)
         };
     };
     let resulting_id = match report.outcome {
@@ -1173,15 +1172,8 @@ mod tests {
 
     fn item(keyword: BatchKeyword, key: Option<&str>) -> BatchItem {
         BatchItem {
-            reference: keyword.keyword().to_owned(),
-            path: None,
-            keyword,
             key: key.map(str::to_owned),
-            resulting_id: None,
-            cause: None,
-            details: Vec::new(),
-            warning: None,
-            rewrite_warnings: Vec::new(),
+            ..BatchItem::of(keyword.keyword(), keyword)
         }
     }
 
