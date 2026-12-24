@@ -1,7 +1,17 @@
 [[signature]]
+name = "main-kept-moving"
+step = "Finalise prerelease"
+pattern = 'main kept moving: \d+ pushes'
+
+[[signature]]
+name = "built-commit-conflicts-with-main"
+step = "Finalise prerelease"
+pattern = 'conflicts with main at [0-9a-f]{7,64} in: '
+
+[[signature]]
 name = "rejected-push"
 step = "Finalise prerelease"
-pattern = '! \[rejected\] +HEAD -> main \(fetch first\)'
+pattern = '! \[rejected\] +HEAD -> main \((?:fetch first|non-fast-forward)\)'
 
 [[signature]]
 name = "time-driven-policy-check"

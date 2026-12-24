@@ -1170,7 +1170,7 @@ reads the tree id.
       `mise run test:integration:tasks --filter "finalise_onto_a_moving_main and conflict"`
       and `mise run test:unit:tasks --filter "main_publication or ReleaseCheckout"`
 - [x] `mise run build-system:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1272,7 +1272,7 @@ join expires or the thread never saw arrival.
       `mise run test:integration:tasks --filter in_flight` and
       `mise run test:unit:tasks --filter "push_report or main_publication"`
 - [x] `mise run build-system:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1368,13 +1368,13 @@ exception, so rewording an exception fails these tests:
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks --filter "failures or signatures or accuracy or job_log"`
-- [ ] `mise run build-system:check` passes
-- [ ] `jj diff --from main --stat` lists neither
+- [x] `mise run build-system:check` passes
+- [x] `jj diff --from main --stat` lists neither
       `.github/workflows/main.yml` nor any change to the prepare, sign or
       attest functions in `tasks/release.py` (criterion 7)
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1382,6 +1382,36 @@ exception, so rewording an exception fails these tests:
       records and the job logs. The first merge-path and in-flight logs
       from GitHub show its real wording; a reason missing from Phase 4's
       lists is corrected from them.
+
+#### Implementation Notes
+
+- Red evidence: the kept-moving and conflict steps were `Unmatched`; with a
+  human-readable `fetch first` line beside either message they read as
+  `rejected-push`; the `non-fast-forward` line was `Unmatched`. The
+  merge-path guard and the committed `rejected-push` fixture passed before
+  the change, as guards.
+- The local `main` has moved on since this branch forked, so
+  `jj diff --from main` also lists files `main` changed. Against the fork
+  point, `jj diff --from 'heads(::@ & ::main)' --stat` lists only this
+  item's files: no `.github/workflows/main.yml`, and `tasks/release.py`
+  changes only `_publish`, the two finalise tasks' calls and the two
+  release kinds.
+- The synthetic steps frame each message as invoke prints an uncaught
+  exception under mise: the `[prerelease:finalise]` prefix, then the
+  exception's module-qualified class name, then `str(...)` of a real
+  `MainKeptMovingError` or `BuiltCommitConflictsWithMainError`.
+- Criterion 8 stays the maintainer's: no release job was run.
+- The three layout-v1 golden records under
+  `tests/unit/tasks/fixtures/ci-timing/layout-v1/` pin the committed
+  signature file's sha256, so they now carry the new digest. Re-reading
+  each preserved copy under the new signatures changed that digest and
+  nothing else: no job in them is attributed differently. The filtered
+  run in the first criterion missed `test_run_copy.py`; the bare run
+  caught it.
+- The bare `mise run` for Phases 3 to 5 exited 0 on its third attempt. The
+  first stopped on `test_dev_integration.py::test_stale_cleanup_after_out_of_band_kill`
+  (a SIGKILL escalation under load, in code this item does not touch; it
+  passed three runs alone); the second on the golden digests above.
 
 ---
 

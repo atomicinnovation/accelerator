@@ -40,6 +40,11 @@ from tasks.shared.ci_timing.record import (
     Reported,
     Unmatched,
 )
+from tasks.shared.main_publication import (
+    BuiltCommit,
+    BuiltCommitConflictsWithMainError,
+    MainKeptMovingError,
+)
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     PRERELEASE_OPENINGS,
@@ -197,6 +202,93 @@ class TestARejectedPush:
                 cause=MatchedSignature(signature="rejected-push"),
             )
         )
+
+
+FINALISE = "\x1b[38;5;13m[prerelease:finalise]\x1b[0m"
+FINALISE_FAILED = f"{FINALISE} \x1b[31mERROR\x1b[0m task failed"
+BUILT = BuiltCommit(sha="b" * 40, parent="a" * 40, tag="v1.2.3-pre.4")
+MOVED_TIP = "c" * 40
+MAIN_FETCH_FIRST = (
+    f"{FINALISE} !\tHEAD:refs/heads/main\t[rejected] (fetch first)"
+)
+TAG_HELD_BACK = (
+    f"{FINALISE} !\trefs/tags/v1.2.3-pre.4:refs/tags/v1.2.3-pre.4\t"
+    "[rejected] (atomic push failed)"
+)
+HUMAN_READABLE_FETCH_FIRST = (
+    f"{FINALISE}  ! [rejected]            HEAD -> main (fetch first)"
+)
+
+
+def _uncaught(failure: Exception) -> str:
+    qualified = f"{type(failure).__module__}.{type(failure).__qualname__}"
+    return f"{FINALISE} {qualified}: {failure}"
+
+
+def _finalise_failing(*lines: str) -> list[StepLines]:
+    return [
+        _step("Prepare prerelease", "prepared"),
+        _step("Finalise prerelease", *lines, FINALISE_FAILED, failed=True),
+    ]
+
+
+def _cause(*lines: str) -> MatchedSignature | Unmatched:
+    return attribute_failure(_finalise_failing(*lines), COMMITTED).cause
+
+
+KEPT_MOVING = _uncaught(MainKeptMovingError(BUILT, pushes=4))
+CONFLICTED = _uncaught(
+    BuiltCommitConflictsWithMainError(BUILT, MOVED_TIP, ("plugin.json",))
+)
+
+
+class TestAFinaliseThatCouldNotPublishOntoMain:
+    def test_main_kept_moving_is_named_over_its_rejected_pushes(self):
+        assert _cause(
+            MAIN_FETCH_FIRST, TAG_HELD_BACK, KEPT_MOVING
+        ) == MatchedSignature(signature="main-kept-moving")
+
+    def test_a_conflict_with_main_is_named(self):
+        assert _cause(CONFLICTED) == MatchedSignature(
+            signature="built-commit-conflicts-with-main"
+        )
+
+    @pytest.mark.parametrize(
+        ("failure", "signature"),
+        [
+            (KEPT_MOVING, "main-kept-moving"),
+            (CONFLICTED, "built-commit-conflicts-with-main"),
+        ],
+        ids=["kept moving", "conflicted"],
+    )
+    def test_is_named_ahead_of_a_rejected_push_in_the_same_step(
+        self, failure, signature
+    ):
+        assert _cause(HUMAN_READABLE_FETCH_FIRST, failure) == (
+            MatchedSignature(signature=signature)
+        )
+
+    def test_a_non_fast_forward_rejection_is_a_rejected_push(self):
+        assert _cause(
+            f"{FINALISE}  ! [rejected]            HEAD -> main "
+            "(non-fast-forward)"
+        ) == MatchedSignature(signature="rejected-push")
+
+    def test_a_merge_that_failed_later_in_the_upload_is_not_a_rejected_push(
+        self,
+    ):
+        cause = _cause(
+            MAIN_FETCH_FIRST,
+            TAG_HELD_BACK,
+            f"{FINALISE} main moved; merging into {MOVED_TIP}",
+            f"{FINALISE} \t{'d' * 40}:refs/heads/main\t{'c' * 7}..{'d' * 7}",
+            f"{FINALISE} *\trefs/tags/v1.2.3-pre.4:refs/tags/v1.2.3-pre.4\t"
+            "[new tag]",
+            f"{FINALISE} RuntimeError: uploading accelerator-darwin-arm64 "
+            "failed",
+        )
+
+        assert cause != MatchedSignature(signature="rejected-push")
 
 
 @pytest.mark.parametrize(
