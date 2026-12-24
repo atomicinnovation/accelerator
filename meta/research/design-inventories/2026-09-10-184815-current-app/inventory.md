@@ -5,7 +5,7 @@ title: "Design Inventory: current-app"
 date: "2026-09-10T17:48:15+00:00"
 author: "Toby Clemson"
 producer: "inventory-design"
-status: "draft"
+status: "superseded"
 relates_to: ["design-inventory:2026-05-21-004250-current-app", "design-inventory:2026-09-10-174311-claude-design-prototype"]
 source: "current-app"
 source_kind: "running-app"
