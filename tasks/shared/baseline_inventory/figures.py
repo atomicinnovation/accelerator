@@ -15,10 +15,8 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    LeftOutReason,
     SetFigures,
     SetLeftOut,
-    Stratum,
     exact_spread,
     set_figures,
 )
@@ -33,6 +31,7 @@ from tasks.shared.ci_timing.figures import (
     JobFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
@@ -47,6 +46,7 @@ from tasks.shared.ci_timing.record import (
     RunCriticalPath,
     WorkflowCriticalPath,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 
 _THREE_CPUS: Final = 3
 _MACOS_ON_3_CPUS: Final = Stratum(os=OperatingSystem.MACOS, cpus=_THREE_CPUS)

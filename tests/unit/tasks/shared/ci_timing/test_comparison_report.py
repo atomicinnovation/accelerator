@@ -3,14 +3,14 @@ from tasks.shared.ci_timing.comparison import (
     ArmComparison,
     FigureSpread,
     LeftOut,
-    LeftOutReason,
     Spread,
-    Stratum,
     Verdict,
 )
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnit
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import NotReportedReason, OperatingSystem
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.test_comparison import (
     INTEGRATION,
     INTEGRATION_FIGURE,

@@ -11,9 +11,9 @@ import tomlkit
 from tomlkit.items import Table
 
 from tasks.shared.ci_log_contract import ProbePart
-from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
 from tasks.shared.ci_timing.record import OperatingSystem
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.files import atomic_write_text
 
 RUNNER_SPEED_CALIBRATION_FILE: Final = Path(__file__).with_name(

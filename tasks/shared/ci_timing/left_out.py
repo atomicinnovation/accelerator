@@ -1,0 +1,11 @@
+from enum import StrEnum, unique
+
+
+@unique
+class LeftOutReason(StrEnum):
+    RUN_DOES_NOT_QUALIFY = "the run does not qualify"
+    DID_NOT_COMPLETE = "the job did not complete"
+    CPU_COUNT_NOT_REPORTED = "the job ran with no reported CPU count"
+    OFF_THE_STRATUMS_CPU_COUNT = "the job ran off the stratum's CPU count"
+    PATH_NOT_REPORTED = "the run's critical path is not reported"
+    VALUE_NOT_REPORTED = "the run does not report the value"

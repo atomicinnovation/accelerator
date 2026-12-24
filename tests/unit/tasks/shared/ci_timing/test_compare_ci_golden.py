@@ -6,7 +6,6 @@ from invoke import Context
 from tasks.measure import compare_ci as compare_ci_task
 from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.comparison import (
-    Stratum,
     compare_arms,
     comparison_text,
 )
@@ -20,6 +19,7 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,

@@ -123,9 +123,10 @@ from tasks.shared.ci_timing.calibration_report import (
     would_write_line,
     written_line,
 )
-from tasks.shared.ci_timing.comparison import Arm as ComparisonArm
 from tasks.shared.ci_timing.comparison import (
-    Stratum,
+    Arm as ComparisonArm,
+)
+from tasks.shared.ci_timing.comparison import (
     compare_arms,
     comparison_text,
 )
@@ -159,6 +160,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     calibration_repetitions,
     entry_of,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
     DiagnosticRunner,

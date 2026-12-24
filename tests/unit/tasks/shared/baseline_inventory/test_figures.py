@@ -18,15 +18,14 @@ from tasks.shared.baseline_inventory.figures import (
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    LeftOutReason,
     SetLeftOut,
-    Stratum,
 )
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     JobFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
@@ -41,6 +40,7 @@ from tasks.shared.ci_timing.record import (
     RunEvent,
     WorkflowCriticalPath,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.baseline_inventory.set_records import (
     MACOS,
     UBUNTU,

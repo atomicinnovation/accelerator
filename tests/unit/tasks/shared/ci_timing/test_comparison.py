@@ -14,12 +14,10 @@ from tasks.shared.ci_timing.comparison import (
     FailingTask,
     FigureSpread,
     LeftOut,
-    LeftOutReason,
     NotJudged,
     Regression,
     RegressionKind,
     Spread,
-    Stratum,
     Verdict,
     compare_arms,
     comparison_text,
@@ -41,6 +39,7 @@ from tasks.shared.ci_timing.figures import (
     JobFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
@@ -50,6 +49,7 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     RunCriticalPath,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,

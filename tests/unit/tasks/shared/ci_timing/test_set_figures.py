@@ -4,9 +4,7 @@ import pytest
 
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    LeftOutReason,
     SetLeftOut,
-    Stratum,
     compare_arms,
     set_figures,
 )
@@ -22,10 +20,12 @@ from tasks.shared.ci_timing.figures import (
     LaneFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     lane_record,

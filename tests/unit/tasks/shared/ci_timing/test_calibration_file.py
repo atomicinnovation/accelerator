@@ -13,7 +13,6 @@ from tasks.shared.ci_timing.calibration_file import (
     load_calibration_file,
     write_calibration_entry,
 )
-from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.ci_timing.speed_calibration import (
@@ -27,6 +26,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     calibration_repetitions,
     entry_of,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
     SLUG,
     draw,

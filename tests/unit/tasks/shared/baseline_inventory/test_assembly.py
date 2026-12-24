@@ -37,11 +37,10 @@ from tasks.shared.ci_timing.baseline_inventory import (
     escaped_field,
 )
 from tasks.shared.ci_timing.comparison import (
-    LeftOutReason,
     SetLeftOut,
-    Stratum,
 )
 from tasks.shared.ci_timing.figures import JobFigure
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     ExecutedTest,
     NotReported,
@@ -52,6 +51,7 @@ from tasks.shared.ci_timing.record import (
     RustCache,
     RustCacheRestore,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.baseline_inventory.assembly_runs import (
     ARM_ONLY_TEST,
     EXPERIMENT_RUN,
