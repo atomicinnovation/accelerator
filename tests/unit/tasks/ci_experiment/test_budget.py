@@ -29,7 +29,10 @@ def _plan(
 ) -> ExperimentRunPlan:
     os_counts = {
         os: count
-        for os, count in (("ubuntu-latest", ubuntu), ("macos-latest", macos))
+        for os, count in (
+            ("ubuntu-latest", ubuntu),
+            ("blacksmith-6vcpu-macos-27", macos),
+        )
         if count
     }
     return ExperimentRunPlan(

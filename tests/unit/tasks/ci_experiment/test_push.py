@@ -268,7 +268,7 @@ MACOS_PUSH = ExperimentRequest(
     base="base",
     candidate="base",
     job="test-unit",
-    oses=("macos-latest",),
+    oses=("blacksmith-6vcpu-macos-27",),
 )
 
 
@@ -285,7 +285,7 @@ def _another_macos_experiment_at_peak(world: World) -> ExperimentRequest:
             1,
             1,
             job="test-unit",
-            oses=("macos-latest",),
+            oses=("blacksmith-6vcpu-macos-27",),
             max_parallel=1,
         ),
     )
@@ -334,7 +334,7 @@ def _three_and_a_half_macos_hours_used(world: World) -> ExperimentRequest:
     world.github.jobs[1] = [
         job_record(
             "completed",
-            ["macos-latest"],
+            ["blacksmith-6vcpu-macos-27"],
             started,
             started_at=started,
             completed_at=started + timedelta(hours=3, minutes=30),
@@ -784,7 +784,7 @@ def _first_push(**changes) -> ExperimentRequest:
         ),
         (
             lambda repository: None,
-            _first_push(job="release", oses=("macos-latest",)),
+            _first_push(job="release", oses=("blacksmith-6vcpu-macos-27",)),
             ["release", "publish"],
         ),
     ],
@@ -1135,7 +1135,7 @@ def test_push_experiment_names_its_outcome(world):
 ALTERNATING_SLUG = "aa-test-unit"
 MACOS_DESIGN = {
     "job": "test-unit",
-    "oses": ("macos-latest",),
+    "oses": ("blacksmith-6vcpu-macos-27",),
     "max_parallel": 1,
     "timeout_minutes": 15,
 }
@@ -1147,7 +1147,7 @@ def _macos_request(**changes) -> ExperimentRequest:
         "base": "base",
         "candidate": "candidate",
         "job": "test-unit",
-        "oses": ("macos-latest",),
+        "oses": ("blacksmith-6vcpu-macos-27",),
         "timeout_minutes": 15,
     } | changes
     return ExperimentRequest(**fields)
@@ -1247,7 +1247,9 @@ def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):
     world.default_script = RunScript()
 
     push_with(
-        _macos_request(oses=("macos-latest", "ubuntu-latest"), repetitions=1),
+        _macos_request(
+            oses=("blacksmith-6vcpu-macos-27", "ubuntu-latest"), repetitions=1
+        ),
         world.ports(),
     )
 
@@ -1256,7 +1258,7 @@ def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):
     )
     for push in world.repository.pushes:
         assert set(plan_of(push[0]).os_counts) == {
-            "macos-latest",
+            "blacksmith-6vcpu-macos-27",
             "ubuntu-latest",
         }
 
@@ -1964,7 +1966,10 @@ def test_a_waited_on_cancelled_run_names_its_failed_repetition(world):
     assert refusal.code == 1
     message = str(refusal.message)
     assert "repetition 1" in message
-    assert "aa-test-unit / candidate / macos-latest / rep 1" in message
+    assert (
+        "aa-test-unit / candidate / blacksmith-6vcpu-macos-27 / rep 1"
+        in message
+    )
 
 
 def test_a_failed_baseline_repetition_refuses_a_push_for_the_candidate(world):
@@ -2016,7 +2021,10 @@ def test_a_repetition_failing_in_an_awaited_run_stops_the_alternation(world):
     assert candidate.name in message
     assert str(run_id) in message
     assert "repetition 1" in message
-    assert "aa-test-unit / candidate / macos-latest / rep 1" in message
+    assert (
+        "aa-test-unit / candidate / blacksmith-6vcpu-macos-27 / rep 1"
+        in message
+    )
     assert not any(f"run {run_id}" in line for line in progress.lines)
 
 
@@ -2082,9 +2090,11 @@ def test_a_repetition_failed_on_one_of_two_oses_refuses_the_push(world):
         1,
         conclusion="failure",
         job="test-unit",
-        oses=("macos-latest", "ubuntu-latest"),
+        oses=("blacksmith-6vcpu-macos-27", "ubuntu-latest"),
         repetition_jobs=[
-            *_repetitions(branch, {1: "success"}, os="macos-latest"),
+            *_repetitions(
+                branch, {1: "success"}, os="blacksmith-6vcpu-macos-27"
+            ),
             *_repetitions(branch, {1: "failure"}, os="ubuntu-latest"),
         ],
     )
@@ -2096,7 +2106,7 @@ def test_a_repetition_failed_on_one_of_two_oses_refuses_the_push(world):
     assert refusal.code == 1
     message = str(refusal.message)
     assert "aa-check-cli / baseline / ubuntu-latest / rep 1" in message
-    assert "macos-latest / rep 1" not in message
+    assert "blacksmith-6vcpu-macos-27 / rep 1" not in message
 
 
 def _planned_repetitions(outcome: object) -> list[tuple[str, RepetitionRange]]:
@@ -2183,9 +2193,11 @@ def test_a_repetition_cancelled_on_one_of_two_oses_is_topped_up(world):
         1,
         conclusion="failure",
         job="test-unit",
-        oses=("macos-latest", "ubuntu-latest"),
+        oses=("blacksmith-6vcpu-macos-27", "ubuntu-latest"),
         repetition_jobs=[
-            *_repetitions(branch, {1: "cancelled"}, os="macos-latest"),
+            *_repetitions(
+                branch, {1: "cancelled"}, os="blacksmith-6vcpu-macos-27"
+            ),
             *_repetitions(branch, {1: "success"}, os="ubuntu-latest"),
         ],
     )
@@ -2210,11 +2222,15 @@ def test_a_repetition_failed_in_a_run_still_in_flight_refuses_the_push(
         status="in_progress",
         repetition_jobs=[
             repetition_job(
-                branch, "macos-latest", 1, job_id=11, conclusion="failure"
+                branch,
+                "blacksmith-6vcpu-macos-27",
+                1,
+                job_id=11,
+                conclusion="failure",
             ),
             repetition_job(
                 branch,
-                "macos-latest",
+                "blacksmith-6vcpu-macos-27",
                 2,
                 job_id=12,
                 status="in_progress",
@@ -2233,7 +2249,9 @@ def test_a_repetition_failed_in_a_run_still_in_flight_refuses_the_push(
     assert branch.name in message
     assert str(run_id) in message
     assert "repetition 1" in message
-    assert "aa-test-unit / baseline / macos-latest / rep 1" in message
+    assert (
+        "aa-test-unit / baseline / blacksmith-6vcpu-macos-27 / rep 1" in message
+    )
     assert f"gh run cancel {run_id}" in message
 
 
@@ -2250,10 +2268,10 @@ def test_an_awaited_attempt_is_counted_once_when_its_run_completes(world):
         2,
         RunScript(),
         repetition_jobs=[
-            repetition_job(branch, "macos-latest", 1, job_id=11),
+            repetition_job(branch, "blacksmith-6vcpu-macos-27", 1, job_id=11),
             repetition_job(
                 branch,
-                "macos-latest",
+                "blacksmith-6vcpu-macos-27",
                 2,
                 job_id=12,
                 status="in_progress",
@@ -2311,9 +2329,10 @@ def test_a_runner_shortage_stops_the_alternation_after_two_attempts(world):
         branch = _attempt(Arm.BASELINE, number)
         assert branch.name in message
         assert str(runs[branch.name]) in message
-        assert f"aa-test-unit / baseline / macos-latest / rep {number}" in (
-            message
-        )
+        assert (
+            "aa-test-unit / baseline / blacksmith-6vcpu-macos-27 / "
+            f"rep {number}"
+        ) in message
     assert _macos_request().short_form in message
     assert "at most 1000 GitHub API requests" not in message
     assert _settled_lines(progress, runs[_attempt(Arm.BASELINE, 2).name])
@@ -2437,7 +2456,7 @@ def test_the_line_after_a_run_names_each_repetition_that_did_not_land(world):
     assert settled.endswith(
         "gate passed; landed repetitions: baseline 0, candidate 0; "
         "not landed: rep 1 cancelled "
-        "(aa-test-unit / baseline / macos-latest / rep 1)"
+        "(aa-test-unit / baseline / blacksmith-6vcpu-macos-27 / rep 1)"
     )
 
 
@@ -2467,5 +2486,6 @@ def test_each_line_of_a_runner_shortage_names_its_cancelled_repetition(world):
         )
         assert (
             f"rep {number} cancelled "
-            f"(aa-test-unit / baseline / macos-latest / rep {number})"
+            "(aa-test-unit / baseline / blacksmith-6vcpu-macos-27 / "
+            f"rep {number})"
         ) in settled

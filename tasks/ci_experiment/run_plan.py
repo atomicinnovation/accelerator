@@ -8,7 +8,7 @@ from .gate_job import GATE_JOB_ID, GATE_TIMEOUT_MINUTES
 from .refusals import ChangeRequiredError, RunPlanUnreadableError
 from .workflow import Workflow
 
-MACOS_PREFIX = "macos"
+MACOS = "macos"
 OS_AXIS = "os"
 REPETITION_AXIS = "rep"
 EXPERIMENT_WORKFLOW_FILE = "ci-experiment.yml"
@@ -26,7 +26,7 @@ class InvalidRepetitionRangeError(ChangeRequiredError):
 
 
 def is_macos(os: str) -> bool:
-    return os.startswith(MACOS_PREFIX)
+    return MACOS in os.split("-")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -73,7 +73,7 @@ class ExperimentRunPlan:
         size = max(WORST_CASE_PARALLEL_JOBS, listed_jobs)
         return cls(
             job_id="unreadable",
-            os_counts={f"{MACOS_PREFIX}-unreadable": size},
+            os_counts={f"{MACOS}-unreadable": size},
             max_parallel=size,
             timeout_minutes=WORST_CASE_TIMEOUT_MINUTES,
             repetitions=RepetitionRange(1, size),

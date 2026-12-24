@@ -222,7 +222,13 @@ def test_actionlint_reports_nothing_on_any_generated_workflow(tmp_path):
             files.append(str(path))
 
     result = subprocess.run(
-        ["actionlint", "-no-color", *files],
+        [
+            "actionlint",
+            "-no-color",
+            "-config-file",
+            ".github/actionlint.yaml",
+            *files,
+        ],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -831,11 +837,11 @@ def test_only_pushes_to_experiment_branches_trigger_the_workflow():
 
 def test_an_os_the_job_does_not_run_on_is_refused_naming_its_oses():
     with pytest.raises(UnsupportedOsError) as refused:
-        _generated("check-cli", oses=("macos-latest",))
+        _generated("check-cli", oses=("blacksmith-6vcpu-macos-27",))
 
     assert isinstance(refused.value, ChangeRequiredError)
     assert "check-cli" in str(refused.value)
-    assert "macos-latest" in str(refused.value)
+    assert "blacksmith-6vcpu-macos-27" in str(refused.value)
     assert "ubuntu-latest" in str(refused.value)
 
 

@@ -130,7 +130,7 @@ def test_pushed_attempts_hold_each_attempt_branch_once():
     )
 
 
-MACOS = "macos-latest"
+MACOS = "blacksmith-6vcpu-macos-27"
 UBUNTU = "ubuntu-latest"
 RUN_ID = 51145425368
 LATER = PUSHED_AT + timedelta(hours=1)

@@ -90,20 +90,20 @@ def test_an_ubuntu_experiment_pairs_its_arms_at_peak():
 
 
 def test_a_macos_experiment_alternates_at_peak():
-    assert schedule_policy(_pair("macos-latest"), PEAK, NOW) is (
+    assert schedule_policy(_pair("blacksmith-6vcpu-macos-27"), PEAK, NOW) is (
         Schedule.ALTERNATING
     )
 
 
 def test_a_macos_pair_that_fits_the_day_is_paired_off_peak():
-    assert schedule_policy(_pair("macos-latest"), OFF_PEAK, NOW) is (
-        Schedule.PAIRED
-    )
+    assert schedule_policy(
+        _pair("blacksmith-6vcpu-macos-27"), OFF_PEAK, NOW
+    ) is (Schedule.PAIRED)
 
 
 def test_a_macos_pair_beyond_the_days_hours_alternates_off_peak():
     assert schedule_policy(
-        _pair("macos-latest", timeout=60), OFF_PEAK, NOW
+        _pair("blacksmith-6vcpu-macos-27", timeout=60), OFF_PEAK, NOW
     ) is (Schedule.ALTERNATING)
 
 
@@ -114,7 +114,7 @@ def test_a_macos_pair_beyond_the_days_hours_alternates_off_peak():
 def test_a_pair_filling_the_days_macos_hours_exactly_still_fits(
     timeout, schedule
 ):
-    pair = _pair("macos-latest", repetitions=2, timeout=timeout)
+    pair = _pair("blacksmith-6vcpu-macos-27", repetitions=2, timeout=timeout)
 
     assert schedule_policy(pair, OFF_PEAK, NOW) is schedule
 
@@ -122,7 +122,7 @@ def test_a_pair_filling_the_days_macos_hours_exactly_still_fits(
 def test_the_macos_hours_already_used_today_count_against_the_pair():
     state = _with_macos_hours_used(2)
 
-    assert schedule_policy(_pair("macos-latest"), state, NOW) is (
+    assert schedule_policy(_pair("blacksmith-6vcpu-macos-27"), state, NOW) is (
         Schedule.ALTERNATING
     )
 
@@ -131,12 +131,12 @@ def test_another_macos_experiment_in_flight_off_peak_leaves_room_for_one():
     other = ExperimentRun(
         created_at=NOW,
         in_flight=True,
-        plan=_plan("macos-latest", repetitions=1),
+        plan=_plan("blacksmith-6vcpu-macos-27", repetitions=1),
         jobs=(),
     )
     state = ActionsState(real_runs=(), experiment_runs=(other,))
 
-    assert schedule_policy(_pair("macos-latest"), state, NOW) is (
+    assert schedule_policy(_pair("blacksmith-6vcpu-macos-27"), state, NOW) is (
         Schedule.ALTERNATING
     )
 
@@ -148,7 +148,7 @@ def test_another_macos_experiment_in_flight_off_peak_leaves_room_for_one():
 def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
     state, schedule
 ):
-    pair = _pair("macos-latest", "ubuntu-latest", repetitions=2)
+    pair = _pair("blacksmith-6vcpu-macos-27", "ubuntu-latest", repetitions=2)
 
     assert schedule_policy(pair, state, NOW) is schedule
 
@@ -217,7 +217,7 @@ def _awaited(
     return AwaitedAttempt(
         branch=BRANCH,
         pushed_at=NOW,
-        plan=plan or _plan("macos-latest", repetitions=1),
+        plan=plan or _plan("blacksmith-6vcpu-macos-27", repetitions=1),
         run_id=run_id,
     )
 
@@ -266,7 +266,7 @@ def test_an_attempt_never_listed_is_not_found_after_five_minutes():
     assert RESUME in str(not_found.value)
 
 
-TWO_OS_PLAN = _plan("macos-latest", "ubuntu-latest", repetitions=5)
+TWO_OS_PLAN = _plan("blacksmith-6vcpu-macos-27", "ubuntu-latest", repetitions=5)
 TWO_OS_ALLOWANCE = timedelta(minutes=10 + 10 * 15 + 30)
 
 
@@ -304,6 +304,6 @@ def test_a_run_past_its_plans_duration_and_grace_is_overdue():
 
 
 def test_a_one_arm_macos_top_up_alternates_at_peak():
-    assert schedule_policy([_plan("macos-latest")], PEAK, NOW) is (
+    assert schedule_policy([_plan("blacksmith-6vcpu-macos-27")], PEAK, NOW) is (
         Schedule.ALTERNATING
     )

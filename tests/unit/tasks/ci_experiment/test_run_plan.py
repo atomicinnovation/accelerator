@@ -54,14 +54,16 @@ def _generated(
 
 def test_a_plan_reads_back_what_the_generator_wrote():
     workflow = _generated(
-        "test-unit", ("ubuntu-latest", "macos-latest"), RepetitionRange(8, 12)
+        "test-unit",
+        ("ubuntu-latest", "blacksmith-6vcpu-macos-27"),
+        RepetitionRange(8, 12),
     )
 
     plan = ExperimentRunPlan.of(workflow)
 
     assert plan == ExperimentRunPlan(
         job_id="test-unit",
-        os_counts={"ubuntu-latest": 5, "macos-latest": 5},
+        os_counts={"ubuntu-latest": 5, "blacksmith-6vcpu-macos-27": 5},
         max_parallel=1,
         timeout_minutes=45,
         repetitions=RepetitionRange(8, 12),
@@ -145,9 +147,9 @@ def _plan(
     [
         ({"ubuntu-latest": 5}, 2, 2, 0),
         ({"ubuntu-latest": 1}, 2, 1, 0),
-        ({"ubuntu-latest": 3, "macos-latest": 3}, 4, 4, 3),
-        ({"ubuntu-latest": 3, "macos-latest": 3}, 2, 2, 2),
-        ({"macos-latest": 1, "macos-15-intel": 1}, 5, 2, 2),
+        ({"ubuntu-latest": 3, "blacksmith-6vcpu-macos-27": 3}, 4, 4, 3),
+        ({"ubuntu-latest": 3, "blacksmith-6vcpu-macos-27": 3}, 2, 2, 2),
+        ({"blacksmith-6vcpu-macos-27": 1, "macos-15-intel": 1}, 5, 2, 2),
     ],
 )
 def test_a_plan_contributes_its_parallelism_capped_by_its_jobs(
@@ -160,7 +162,7 @@ def test_a_plan_contributes_its_parallelism_capped_by_its_jobs(
 
 
 def test_planned_macos_job_hours_sum_the_macos_jobs_timeouts():
-    plan = _plan({"ubuntu-latest": 4, "macos-latest": 3}, 1, 50)
+    plan = _plan({"ubuntu-latest": 4, "blacksmith-6vcpu-macos-27": 3}, 1, 50)
 
     assert plan.macos_job_hours == timedelta(minutes=150)
 

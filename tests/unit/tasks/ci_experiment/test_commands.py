@@ -39,11 +39,11 @@ def _strategy(text: str, job: str) -> dict:
 
 
 def test_generating_prints_the_workflow_for_every_os_given():
-    text = _generate(oses=["ubuntu-latest", "macos-latest"])
+    text = _generate(oses=["ubuntu-latest", "blacksmith-6vcpu-macos-27"])
 
     assert _strategy(text, "test-unit")["matrix"]["os"] == [
         "ubuntu-latest",
-        "macos-latest",
+        "blacksmith-6vcpu-macos-27",
     ]
     assert Workflow.load(text).document["run-name"] == (
         "probe / baseline / attempt 1"
@@ -58,7 +58,10 @@ def test_generating_writes_the_repetition_range_given():
 
 @pytest.mark.parametrize(
     ("oses", "max_parallel"),
-    [(["ubuntu-latest"], 2), (["ubuntu-latest", "macos-latest"], 1)],
+    [
+        (["ubuntu-latest"], 2),
+        (["ubuntu-latest", "blacksmith-6vcpu-macos-27"], 1),
+    ],
 )
 def test_without_a_max_parallel_the_default_for_the_oses_applies(
     oses, max_parallel
@@ -77,7 +80,10 @@ def test_a_max_parallel_given_is_used():
 @pytest.mark.parametrize(
     ("options", "named"),
     [
-        ({"job": "release", "oses": ["macos-latest"]}, ["release", "publish"]),
+        (
+            {"job": "release", "oses": ["blacksmith-6vcpu-macos-27"]},
+            ["release", "publish"],
+        ),
         ({"slug": "Probe"}, [SLUG_PATTERN]),
         ({"arm": "control"}, ["control"]),
         ({"attempt": 0}, ["attempt 0"]),
@@ -168,7 +174,7 @@ def _refusals() -> dict[type, object]:
     )
     plan = run_plan.ExperimentRunPlan(
         job_id="test-unit",
-        os_counts={"macos-latest": 1},
+        os_counts={"blacksmith-6vcpu-macos-27": 1},
         max_parallel=1,
         timeout_minutes=15,
         repetitions=run_plan.RepetitionRange(1, 1),
@@ -205,7 +211,8 @@ def _refusals() -> dict[type, object]:
                             1,
                             history.RepetitionStanding.FAILED,
                             history.RepetitionJob(
-                                "s / baseline / macos-latest / rep 1",
+                                "s / baseline / blacksmith-6vcpu-macos-27"
+                                " / rep 1",
                                 "failure",
                             ),
                         ),
@@ -274,7 +281,9 @@ def _refusals() -> dict[type, object]:
                                     1,
                                     history.RepetitionStanding.CANCELLED,
                                     history.RepetitionJob(
-                                        "s / baseline / macos-latest / rep 1",
+                                        "s / baseline"
+                                        " / blacksmith-6vcpu-macos-27"
+                                        " / rep 1",
                                         "cancelled",
                                     ),
                                 ),
@@ -655,7 +664,7 @@ def _e1_world(tmp_path):
                     number,
                     number,
                     job="test-unit",
-                    oses=("macos-latest",),
+                    oses=("blacksmith-6vcpu-macos-27",),
                     max_parallel=1,
                     timeout_minutes=15,
                 ),
@@ -673,7 +682,7 @@ def _e1_world(tmp_path):
                 if gate == "failure"
                 else repetition_job(
                     branch,
-                    "macos-latest",
+                    "blacksmith-6vcpu-macos-27",
                     number,
                     job_id=number,
                     conclusion=repetition,
@@ -972,17 +981,22 @@ def test_runs_names_the_job_of_the_os_whose_repetition_was_cancelled(
             "repetitions": (1, 1),
             "design": {
                 "job": "test-unit",
-                "oses": ("macos-latest", "ubuntu-latest"),
+                "oses": ("blacksmith-6vcpu-macos-27", "ubuntu-latest"),
             },
             "jobs": [
-                *_repetition_jobs(baseline, {1: CANCELLED}, os="macos-latest"),
+                *_repetition_jobs(
+                    baseline, {1: CANCELLED}, os="blacksmith-6vcpu-macos-27"
+                ),
                 *_repetition_jobs(baseline, {1: SUCCEEDED}),
             ],
         },
     )
 
     assert "rep 1 cancelled" in lines[0]
-    assert "aa-check-cli / baseline / macos-latest / rep 1" in lines[0]
+    assert (
+        "aa-check-cli / baseline / blacksmith-6vcpu-macos-27 / rep 1"
+        in lines[0]
+    )
     assert "ubuntu-latest / rep 1" not in lines[0]
 
 
@@ -996,7 +1010,8 @@ def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
             if gate == "success" and repetition == "cancelled":
                 assert f"rep {number} cancelled" in line
                 assert (
-                    f"e1-release-guard-macos / {arm} / macos-latest / "
+                    f"e1-release-guard-macos / {arm} / "
+                    "blacksmith-6vcpu-macos-27 / "
                     f"rep {number}"
                 ) in line
             else:

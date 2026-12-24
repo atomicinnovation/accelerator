@@ -33,7 +33,9 @@ OWN_RUN = 999
 MAIN = Path(__file__).resolve().parents[4] / ".github/workflows/main.yml"
 
 
-def _experiment_workflow(oses: tuple[str, ...] = ("macos-latest",)) -> str:
+def _experiment_workflow(
+    oses: tuple[str, ...] = ("blacksmith-6vcpu-macos-27",),
+) -> str:
     main = Workflow.load(MAIN.read_text())
     return experiment_workflow(
         main,
@@ -328,6 +330,7 @@ def test_runs_are_experiment_runs_only_when_an_attempt_push_started_them(
     [
         (["macos-latest"], True),
         (["macos-15-intel"], True),
+        (["blacksmith-6vcpu-macos-27"], True),
         (["ubuntu-latest"], False),
         (["ubuntu-24.04-arm"], False),
         (["self-hosted", "linux"], True),
@@ -452,13 +455,20 @@ def test_an_experiment_run_is_in_flight_unless_completed(status, in_flight):
 def test_an_in_flight_siblings_plan_is_read_from_its_workflow():
     records = _records(
         experiment_run_record(5, "queued", NOW),
-        workflows={5: _experiment_workflow(("macos-latest", "ubuntu-latest"))},
+        workflows={
+            5: _experiment_workflow(
+                ("blacksmith-6vcpu-macos-27", "ubuntu-latest")
+            )
+        },
     )
 
     (run,) = actions_state_of(records, NOW).experiment_runs
 
     assert run.plan is not None
-    assert run.plan.os_counts == {"macos-latest": 3, "ubuntu-latest": 3}
+    assert run.plan.os_counts == {
+        "blacksmith-6vcpu-macos-27": 3,
+        "ubuntu-latest": 3,
+    }
 
 
 @pytest.mark.parametrize(

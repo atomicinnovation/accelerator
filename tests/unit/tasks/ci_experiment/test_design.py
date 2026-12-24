@@ -13,15 +13,17 @@ from tasks.ci_experiment.design import (
     [
         (("ubuntu-latest",), 2),
         (("ubuntu-latest", "ubuntu-24.04"), 2),
-        (("macos-latest",), 1),
-        (("ubuntu-latest", "macos-latest"), 1),
+        (("blacksmith-6vcpu-macos-27",), 1),
+        (("ubuntu-latest", "blacksmith-6vcpu-macos-27"), 1),
     ],
 )
 def test_macos_runs_one_repetition_at_a_time_and_ubuntu_two(oses, max_parallel):
     assert default_max_parallel(oses, CachePolicy.RESTORE_ONLY) == max_parallel
 
 
-@pytest.mark.parametrize("oses", [("ubuntu-latest",), ("macos-latest",)])
+@pytest.mark.parametrize(
+    "oses", [("ubuntu-latest",), ("blacksmith-6vcpu-macos-27",)]
+)
 def test_a_saving_experiment_runs_one_repetition_at_a_time(oses):
     assert default_max_parallel(oses, CachePolicy.SAVE_UNDER_PREFIX) == 1
 
@@ -31,7 +33,7 @@ def _settings(**changes) -> ExperimentSettings:
         "base": "b" * 40,
         "candidate": "c" * 40,
         "job_id": "test-unit",
-        "oses": ("macos-latest", "ubuntu-latest"),
+        "oses": ("blacksmith-6vcpu-macos-27", "ubuntu-latest"),
         "timeout_minutes": 15,
         "cache_policy": CachePolicy.RESTORE_ONLY,
     } | changes
@@ -44,7 +46,8 @@ def test_a_new_slug_after_a_failed_candidate_keeps_the_base():
     assert command == (
         "mise run ci-experiment:push -- --slug <new-slug> "
         f"--base {'b' * 40} --candidate <fixed-candidate> --job test-unit "
-        "--os macos-latest --os ubuntu-latest --timeout-minutes 15 "
+        "--os blacksmith-6vcpu-macos-27 --os ubuntu-latest "
+        "--timeout-minutes 15 "
         "--repetitions 5"
     )
 
