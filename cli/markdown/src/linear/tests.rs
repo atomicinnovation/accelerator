@@ -680,6 +680,26 @@ fn an_entity_bounds_a_token() {
 }
 
 #[test]
+fn an_entity_inside_a_scheme_url_does_not_end_it() {
+    for url in [
+        "https://example.com/?a=1&amp;next=foo.io",
+        "https://example.com/?a=1&#38;next=foo.io&amp;b=bar.rs",
+        "https://example.com/&copy;/foo.io",
+    ] {
+        assert_unescaped(&format!("See {url} now."));
+    }
+    assert_escapes(
+        "https://example.com/?a=1&amp;b crates.io",
+        "https://example.com/?a=1&amp;b crates\\.io",
+    );
+}
+
+#[test]
+fn a_dot_written_as_an_entity_is_in_no_token() {
+    assert_escapes("a.rs&#46;io foo&#46;io", "a\\.rs&#46;io foo&#46;io");
+}
+
+#[test]
 fn dotted_tokens_in_plain_text_include_their_port() {
     let text = "see jql.rs:167, a.b.c and https://crates.io then www.foo.";
     let tokens: Vec<&str> = linkable_tokens(&TextRun::plain(text))
@@ -714,10 +734,10 @@ fn a_text_run_marks_only_the_escaped_character() {
 }
 
 #[test]
-fn text_runs_end_at_breaks_tags_code_and_entities() {
+fn text_runs_end_at_breaks_tags_and_code_but_not_entities() {
     assert_eq!(
         run_texts("a\nb <i>c</i> `d` e&amp;f **g**"),
-        ["a", "b ", "c", " ", " e", "f ", "g"]
+        ["a", "b ", "c", " ", " e&f ", "g"]
     );
 }
 

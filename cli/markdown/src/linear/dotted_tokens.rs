@@ -46,7 +46,8 @@ fn words(characters: &[RunCharacter]) -> Vec<Word<'_>> {
     let mut words = Vec::new();
     let mut start = None;
     for (index, run) in characters.iter().enumerate() {
-        let is_word_character = !in_url[index] && is_word(run.character);
+        let is_word_character =
+            !in_url[index] && !run.from_entity && is_word(run.character);
         match (start, is_word_character) {
             (None, true) => start = Some(index),
             (Some(word_start), false) => {
