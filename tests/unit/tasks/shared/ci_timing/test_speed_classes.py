@@ -1,10 +1,13 @@
 import dataclasses
+from fractions import Fraction
 
 import pytest
 
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.calibration_file import (
     CalibrationEntry,
+    EntryClass,
+    Span,
     load_calibration_file,
     write_calibration_entry,
 )
@@ -18,6 +21,7 @@ from tasks.shared.ci_timing.speed_classes import (
     CalibratedClassification,
     CalibrationSource,
     LeftOutForSpeed,
+    NearestSpan,
     NotCalibratedFor,
     NotPlaceable,
     Placed,
@@ -32,9 +36,11 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     runner_speed,
 )
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
+    FAST,
     FAST_SPAN,
     LABEL,
     MACOS_ON_3,
+    SLOW,
     SLOW_SPAN,
     SOURCE,
     UBUNTU,
@@ -95,6 +101,30 @@ class TestPlacement:
                 classifying_part=ProbePart.ALL_CORE,
                 classifying_figure_seconds=1.35,
                 nearest_spans=(FAST_SPAN, SLOW_SPAN),
+            )
+        )
+
+    def test_a_figure_between_the_second_and_third_class_names_those(self):
+        slowest = EntryClass(
+            name="slowest",
+            observed=Span(Fraction("2.1"), Fraction("2.2")),
+            class_span=Span(Fraction("2.0"), Fraction("2.3")),
+        )
+        three = dataclasses.replace(
+            fast_and_slow_entry(), classes=(FAST, SLOW, slowest)
+        )
+
+        assert _calibrated(three).place(_job(1.9)) == LeftOutForSpeed(
+            NotPlaceable(
+                reason=SpeedLeftOutReason.UNCLASSIFIED,
+                classifying_part=ProbePart.ALL_CORE,
+                classifying_figure_seconds=1.9,
+                nearest_spans=(
+                    SLOW_SPAN,
+                    NearestSpan(
+                        name="slowest", lowest_seconds=2.0, highest_seconds=2.3
+                    ),
+                ),
             )
         )
 

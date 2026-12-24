@@ -24,6 +24,7 @@ from tasks.ci_experiment.speed_records import (
     SignaturesUnreadableError,
     SpeedRecords,
     SpeedRecordsUnreachableError,
+    SpeedRecordsUnreadableError,
     live_speed_classification,
     live_speed_records,
 )
@@ -222,3 +223,20 @@ def test_an_unreadable_calibration_file_refuses_by_name(tmp_path):
 
     assert isinstance(refused.value, ChangeRequiredError)
     assert "calibration.toml" in str(refused.value)
+
+
+def test_a_saved_copy_that_cannot_be_read_needs_a_change(tmp_path):
+    _speed_records(tmp_path, _settled_run().transport()).repetition_jobs(
+        BRANCH, _plan(), RUN_ID
+    )
+    (tmp_path / "ci" / str(RUN_ID) / "attempt-1" / "attempt.json").write_text(
+        "not json"
+    )
+
+    with pytest.raises(SpeedRecordsUnreadableError) as refused:
+        _speed_records(tmp_path, RecordedTransport()).repetition_jobs(
+            BRANCH, _plan(), RUN_ID
+        )
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert f"run {RUN_ID}" in str(refused.value)

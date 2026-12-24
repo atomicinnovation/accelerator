@@ -153,6 +153,31 @@ def test_one_class_holding_the_target_in_every_arm_pushes_nothing():
     assert _pushes(counts) == {Arm.BASELINE: 0, Arm.CANDIDATE: 0}
 
 
+def test_a_target_met_in_one_stratum_but_not_another_is_not_met():
+    both = (UBUNTU_LATEST, MACOS_LATEST)
+    landed = [
+        LandedRepetition(
+            arm,
+            number,
+            {
+                UBUNTU_LATEST: _ubuntu_job(number, arm),
+                **(
+                    {MACOS_LATEST: _macos_job(number, arm)}
+                    if number <= 4
+                    else {}
+                ),
+            },
+        )
+        for arm in Arm
+        for number in range(1, 6)
+    ]
+
+    counts = _counts(landed, oses=both)
+
+    assert not counts.target_met
+    assert _pushes(counts) == {Arm.BASELINE: 1, Arm.CANDIDATE: 1}
+
+
 def test_an_arm_short_in_two_strata_pushes_its_larger_shortfall():
     ubuntu_and_macos = (UBUNTU_LATEST, MACOS_LATEST)
     landed = [
