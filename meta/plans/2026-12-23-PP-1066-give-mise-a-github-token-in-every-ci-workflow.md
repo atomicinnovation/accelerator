@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "a5c104884bbf560d9d056179250559b52f5b5fcf"
 repository: "accelerator"
-last_updated: "2026-12-23T23:17:00+00:00"
+last_updated: "2026-12-24T17:42:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1394,12 +1394,15 @@ gh run view "$run" --log > "$SCRATCH/pr-run.log"
 - [ ] **`Main` on `main`** (after merge): in the first `Main` push run,
       every "Withdraw mise's copy of the job token" step is skipped and the
       sign steps' `env:` listings match a pre-merge `main` run's.
-- [ ] **Runtime-pin guard on `main`** (after merge, never dispatched): the
+- [x] **Runtime-pin guard on `main`** (after merge, never dispatched): the
       next scheduled run's log
       (`gh run list --workflow "Runtime pin guard" --branch main --limit 1`)
       shows `github_token: ***` for its mise-action step, no
       unauthenticated-request warning, no 403, and the withdrawal step
       skipped.
+      Met by scheduled run 51599311981 on `main` at 2026-12-24T13:56Z:
+      `github_token: ***`, the withdrawal step skipped, and "Guard the
+      vendored runtime pins" succeeded with no 403.
 - [x] The fork-PR path stays accepted on its assumption (work item);
       no step is added to test it.
 

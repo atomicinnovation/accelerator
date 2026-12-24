@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1039", "work-item:PP-1044", "work-item:PP-1024", "work-item:PP-1028"]
 tags: ["ci"]
-last_updated: "2026-12-23T14:10:44+00:00"
+last_updated: "2026-12-24T17:42:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -200,7 +200,7 @@ Terms used below:
   `MISE_GITHUB_TOKEN` is absent or blank in every job the run executes.
   Both PR-run checks read the run's logs read-only with `gh`; they are the
   live evidence for the 403 and for the `env:` blanks.
-- [ ] **Runtime-pin guard on `main`**: Given the invariant and its
+- [x] **Runtime-pin guard on `main`**: Given the invariant and its
   fixtures cover `runtime-pin-guard.yml`, and the change has merged, when
   the logs of that workflow's next scheduled run on `main` are read, then
   its mise-action step's logged inputs show `github_token` as `***`, no
@@ -211,7 +211,10 @@ Terms used below:
   and `--open-issues` is hard-coded), so it would act outside the
   repository. The generated ci-experiment workflows do not run on the
   pull request; for them the invariant's fixtures are the evidence.
-  Open until after merge: it reads the next scheduled run on `main`.
+  Met by scheduled run 51599311981 on `main` at 2026-12-24T13:56Z: the
+  mise-action step showed `github_token: ***`, "Withdraw mise's copy of
+  the job token" was skipped, and "Guard the vendored runtime pins"
+  succeeded with no 403.
 - [x] **Invariant passes**: Given every mise-action step in
   `.github/workflows/*.yml` and in the workflow generated for every
   `main.yml` job the generator supports, when the invariant test runs,
