@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1020", "work-item:PP-1029", "work-item:PP-1036", "wor
 tags: ["build-system", "ci", "measurement", "release", "ci-timing"]
 revision: "8f194778266cd9a674f5d7f99234c75ff855eccc"
 repository: "accelerator"
-last_updated: "2026-12-24T18:30:00+00:00"
+last_updated: "2026-12-24T18:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2125,3 +2125,24 @@ a changed decision is a new entry that supersedes the old.
   time.
 - **Enforced at**: `release_estimate.py` — `ASSUMED_BY_THE_ESTIMATE: Final = (`
 - **Pinned by**: `test_release_estimate_report.py::test_the_report_states_what_the_estimate_assumes`
+
+### D39: An incomplete estimate still exits 0
+
+- **Decided in**: PR #340 review
+- **Status**: active
+- **Alternatives**: exit non-zero when incomplete; an opt-in
+  `--require-complete`.
+- **Why**: across the `measure:*` family a command that reports a
+  measurement exits 0 whatever it measures (`measure:ci-run` with an
+  unmeasured runner speed, `measure:compare-ci` on every verdict,
+  `measure:calibrate-speed` on every result). Only checks exit 1 on
+  what they find: `measure:check-ci-accuracy`,
+  `measure:check-coverage` and `measure:baseline-inventory --check`.
+  An estimate is a measurement, not a check, and an incomplete one is still
+  a true lower bound. A caller that must refuse it reads `INCOMPLETE` in the
+  first line. A `--require-complete` flag has no caller yet; PP-1036's loop
+  can add one when it needs it.
+- **Cost**: a script that checks only `$?` cannot tell an "at least" figure
+  from a complete one.
+- **Enforced at**: `tasks/measure.py` — `def estimate_release(`
+- **Pinned by**: `test_measure.py::TestEstimateReleaseTask::test_an_incomplete_estimate_prints_and_exits_zero`
