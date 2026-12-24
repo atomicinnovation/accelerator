@@ -803,13 +803,45 @@ is given, so its saved copy must sit there; the README paragraph and
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
       `mise run test:unit:tasks --filter release_step_allowances`
-- [ ] `mise run build-system:check` and `mise run` exit 0
+- [x] `mise run build-system:check` and `mise run` exit 0
 
 #### Manual Verification
 
-- [ ] None beyond review.
+- [x] None beyond review.
+
+#### Implementation Notes
+
+- Refactor first: `UnreadableRun`, `DURATION_TOLERANCE` with
+  `within_duration_tolerance`, and `job_named_in`/`step_named_in` with
+  `RecordLookupFault` moved to their own modules. `accuracy.py` keeps its
+  job-id lookup and wraps a fault as `Unmeasured`; `measure.py` and
+  `test_accuracy.py` import `UnreadableRun` from its new home rather than
+  through `accuracy.py`. The 2934 accuracy and measure tests stayed green.
+- Red: with the error class absent the file failed to collect; against a
+  stub whose two functions raised `NotImplementedError`, all 39 of the
+  file's tests then written failed. Green: all 39 pass.
+- Refusal tests beyond the plan's list, added after the first green and
+  each seen passing against code already written: an unknown key in the
+  file and in a citation, a `tasks` that is not a list of task names, a
+  citation run that is not a run reference, a missing citation key, and a
+  value of the wrong kind (the allowances not tables, a non-string, an
+  evidence key that is not a table). 46 tests in all.
+- Mutating the check to take 5% of the allowance failed only
+  `test_the_tolerance_is_taken_of_the_measurement`; dropping the
+  stored-measurement comparison failed only
+  `test_cited_evidence_needs_the_stored_measurement_to_match_the_record`.
+- Seconds in a citation check's message are written with
+  `calibration_file.decimal_text`, so a fractional measurement reads as a
+  decimal, not a ratio.
+- The refactor is its own commit, green under the existing tests, before
+  the allowances commit.
+- End of phase: `mise run build-system:check` exited 0; the targeted tests
+  (3417) passed; the corpus check `this_repositorys_own_corpus_is_clean`
+  passed; the bare `mise run` exited 0 on its first attempt, its
+  `test:unit:tasks` lane at 11667 passed, 1 skipped. It covers Phases 3
+  and 4.
 
 ---
 
@@ -1682,3 +1714,52 @@ a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/ci_timing/prerelease_step_times.py` —
   `return conditions.pop() if len(conditions) == 1 else None`
 - **Pinned by**: `test_prerelease_step_times.py::test_a_condition_skip_needs_every_match_to_carry_the_condition`
+
+### D20: A missing allowances file is refused, never read as empty
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read a missing file as no allowances, as
+  `calibration_file.py` does.
+- **Why**: a mistyped `--allowances` path would otherwise pass for an
+  estimate with every allowance missing.
+- **Cost**: none; the committed file always exists.
+- **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.py` —
+  `except FileNotFoundError:`
+- **Pinned by**: `test_release_step_allowances.py::test_a_missing_file_is_refused_rather_than_read_as_empty`
+
+### D21: The citation check and the accuracy check share one tolerance and one record lookup
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a tolerance and name lookups private to each check.
+- **Why**: both judge a re-read measurement against a stated figure, so a
+  missing or ambiguous job or step should read the same in both, and the
+  5% band should not drift between them. The band is taken of the keyword
+  `of`: the reference figure for accuracy, the re-read measurement for a
+  citation.
+- **Cost**: a change to the band moves both checks at once.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/duration_tolerance.py` —
+    `def within_duration_tolerance(value: Fraction, *, of: Fraction) -> bool:`
+  - `tasks/shared/ci_timing/record_lookup.py` — `class RecordLookupFault:`
+- **Pinned by**: `test_release_step_allowances.py::test_the_tolerance_is_taken_of_the_measurement`;
+  the accuracy tests
+
+### D22: An allowance's `action` is taken as written
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: strip an `@ref` from it, as a recorded action is
+  stripped; classify it through `identity_of_command`.
+- **Why**: the file names the step the estimate reports, and the report
+  gives an action without its version, so an allowance is written the way
+  the estimate names it. A `command` goes through `identity_of_command`, so
+  a `mise run` command and a `tasks` list for the same tasks are one
+  identity and cannot both be allowed.
+- **Cost**: an `action` written with its `@ref` matches no step and shows
+  as an unused allowance.
+- **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.py` —
+  `return ActionUse(table.text(key))`
+- **Pinned by**: `test_release_step_allowances.py::test_an_allowance_keyed_by_action_or_command_is_read_as_that_identity`,
+  `::test_two_allowances_for_one_identity_are_refused`

@@ -138,3 +138,7 @@ class UnwritableBaselineInventoryError(CiTimingRefusedError):
 
 class NoReleasePathError(CiTimingRefusedError):
     pass
+
+
+class UnreadableReleaseStepAllowancesError(CiTimingRefusedError):
+    pass
