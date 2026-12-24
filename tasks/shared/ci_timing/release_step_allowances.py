@@ -26,6 +26,7 @@ from tasks.shared.ci_timing.record_lookup import (
 from tasks.shared.ci_timing.run_reference import RunReference
 from tasks.shared.ci_timing.step_identity import (
     ActionUse,
+    ShellCommand,
     StepIdentity,
     TaskRun,
     identity_of_command,
@@ -143,6 +144,16 @@ class _Table:
 
 def _step_key_text(key: str, value: object) -> str:
     return f"{key} = {json.dumps(value)}"
+
+
+def allowance_step_key(identity: StepIdentity) -> str:
+    match identity:
+        case TaskRun(tasks):
+            return _step_key_text("tasks", list(tasks))
+        case ActionUse(action):
+            return _step_key_text("action", action)
+        case ShellCommand(text):
+            return _step_key_text("command", text)
 
 
 def _identity(table: _Table, key: str) -> StepIdentity:

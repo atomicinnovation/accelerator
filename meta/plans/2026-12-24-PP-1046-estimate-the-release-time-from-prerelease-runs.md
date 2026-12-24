@@ -1095,14 +1095,47 @@ stanza to paste into the allowances file.
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
       `mise run test:unit:tasks --filter release_estimate`
-- [ ] `mise run build-system:check` and `mise run` exit 0
+- [x] `mise run build-system:check` and `mise run` exit 0
 
 #### Manual Verification
 
-- [ ] The report reads clearly for a fixture estimate printed in a test
+- [x] The report reads clearly for a fixture estimate printed in a test
       failure message.
+
+#### Implementation Notes
+
+- Red: with `NoPrereleaseJobError` absent the estimate file failed to
+  collect; against a stub whose properties and `estimate_release` raised
+  `NotImplementedError`, all 31 of its tests failed. With the report module
+  absent its file failed to collect; against a stub raising
+  `NotImplementedError`, all 25 of its tests failed. Green: all 56 pass.
+- Two of the plan's test names overrun the 80-column line and are renamed:
+  `test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
+  is `test_an_unavailable_cited_run_leaves_its_step_incomplete`, and
+  `test_an_incomplete_step_on_an_uncounted_branch_marks_the_estimate_incomplete`
+  is `test_an_incomplete_step_off_the_counted_chain_is_incomplete`. D13 and
+  D18 now point at the new names.
+- Tests beyond the plan's list: the estimate's workflow, path and counted
+  chain; the order its steps are listed in; a complete estimate with no
+  incomplete step; a total outside the aim reading "not met"; the singular
+  "1 step has no time"; a cited allowance that does not hold showing its
+  figure and why; a step without a recorded time, whole or by a part; "none"
+  for no unused allowance; and the whole report of a complete estimate, line
+  by line.
+- The aim reads "aim 10-15 min", with a hyphen rather than the plan's en
+  dash, which ruff refuses as an ambiguous character (D26).
+- The stanza for a missing allowance is written for each identity kind,
+  filled in, and read back by `load_release_step_allowances` to the same
+  identity. Its step key comes from a new `allowance_step_key` beside the
+  loader, so the file format is written and read in one module (D28).
+- The fixture estimate's report, printed while checking the manual item,
+  reads as the plan's layout with one step per line and the incomplete steps
+  repeated with their reasons under "Incomplete:".
+- End of phase: `mise run build-system:check` exited 0 and the whole
+  `test:unit:tasks` lane passed (11729 passed, 1 skipped). The bare `mise run` was run
+  once, at the end of Phase 6, over both phases.
 
 ---
 
@@ -1530,7 +1563,8 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: job setup, post steps, the runner queue and the release lock wait
   have no workflow definition to match. Naming them keeps the total honest.
 - **Cost**: the estimate is a lower bound on wall time.
-- **Enforced at**: `release_estimate.py` — `LEFT_OUT_OF_THE_ESTIMATE`
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
+  `LEFT_OUT_OF_THE_ESTIMATE: Final = (`
 - **Pinned by**: `test_release_estimate_report.py::test_the_report_names_what_the_estimate_leaves_out`
 
 ### D6: No workflow runs a `measure:*` task
@@ -1616,7 +1650,8 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: the work item takes "a given set" of records, and picking the
   runs belongs to the caller.
 - **Cost**: a caller can pass a non-qualifying run; the report shows it.
-- **Enforced at**: `release_estimate.py` — `class EstimatedFromRun:`
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
+  `class EstimatedFromRun:`
 - **Pinned by**: `test_release_estimate.py::test_the_estimate_lists_the_runs_read_with_their_qualification`
 
 ### D13: An incomplete step anywhere on the path marks the estimate incomplete
@@ -1627,8 +1662,9 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: an incomplete branch might be the longer one, so the counted
   chain cannot be trusted while any path step lacks a time.
 - **Cost**: none on today's single-job path.
-- **Enforced at**: `release_estimate.py` — `ReleaseEstimate.complete`
-- **Pinned by**: `test_release_estimate.py::test_an_incomplete_step_on_an_uncounted_branch_marks_the_estimate_incomplete`
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
+  `return tuple(step for step in self.steps if step.incomplete)`
+- **Pinned by**: `test_release_estimate.py::test_an_incomplete_step_off_the_counted_chain_is_incomplete`
 
 ### D14: No test fails when the release path gains an unallowed release-only step
 
@@ -1695,7 +1731,7 @@ a changed decision is a new entry that supersedes the old.
 - **Cost**: a contributor without the saved copies gets an incomplete
   estimate until they have them.
 - **Enforced at**: `release_step_allowances.py` — `class CitedRunUnavailable:`
-- **Pinned by**: `test_release_estimate.py::test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
+- **Pinned by**: `test_release_estimate.py::test_an_unavailable_cited_run_leaves_its_step_incomplete`
 
 ### D19: A pooled prerelease step's condition is the one all its matches share
 
@@ -1763,3 +1799,79 @@ a changed decision is a new entry that supersedes the old.
   `return ActionUse(table.text(key))`
 - **Pinned by**: `test_release_step_allowances.py::test_an_allowance_keyed_by_action_or_command_is_read_as_that_identity`,
   `::test_two_allowances_for_one_identity_are_refused`
+
+### D23: A step is incomplete exactly when its source gives no time
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a list of incomplete source kinds kept beside the step.
+- **Why**: each source says its own time, so a new source cannot be counted
+  without saying it. An incomplete step adds nothing to its job's total.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
+  `return self.source.seconds`
+- **Pinned by**: `test_release_estimate.py::test_a_release_only_step_with_no_allowance_is_incomplete`,
+  `::test_a_cited_allowance_that_does_not_hold_is_incomplete`
+
+### D24: A workflow without a prerelease job is refused
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every release step as release-only.
+- **Why**: without the prerelease job no step can be timed, and an estimate
+  of allowances alone would pass for a measured one.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
+  `if (prerelease := workflow.prerelease()) is None:`
+- **Pinned by**: `test_release_estimate.py::test_a_workflow_without_a_prerelease_job_has_no_estimate`
+
+### D25: The report rounds seconds and tenths of a minute half up
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: Python's `round`, which rounds a half to even.
+- **Why**: an even-count median is often a half second, and half up is what
+  a reader expects: 4320.5 s reads as 4321 s.
+- **Cost**: none; the domain keeps exact fractions.
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate_report.py` —
+  `def _nearest(value: Fraction) -> int:`
+- **Pinned by**: `test_release_estimate_report.py::test_each_step_shows_seconds_beside_minutes`
+
+### D26: The aim reads with an ASCII hyphen
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's en dash, with ruff's ambiguous-character rule
+  suppressed.
+- **Why**: ruff refuses an en dash in a string, and the report is plain
+  terminal text.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate_report.py` —
+  `def _aim() -> str:`
+- **Pinned by**: `test_release_estimate_report.py::test_the_report_opens_with_the_total_beside_the_aim`
+
+### D27: The incomplete opening line counts timed steps on the counted chain, and steps without a time on the whole path
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count both over the whole path, or both over the counted
+  chain.
+- **Why**: "at least N min over T of S steps" describes the total, which
+  sums the counted chain; "K steps have no time, listed below" matches the
+  "Incomplete" list, which covers the whole path (D13).
+- **Cost**: on a branching path the two counts are over different steps.
+- **Enforced at**: `tasks/shared/ci_timing/release_estimate_report.py` —
+  `f"{opening}INCOMPLETE: at least {_duration(total)} over {len(timed)} "`
+- **Pinned by**: `test_release_estimate_report.py::test_an_incomplete_estimate_says_so_in_its_opening_line`
+
+### D28: A missing allowance's stanza is written by the allowances module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: write the step key in the report module.
+- **Why**: the module that reads the file's step keys also writes them, so a
+  pasted stanza reads back to the step that asked for it.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.py` —
+  `def allowance_step_key(identity: StepIdentity) -> str:`
+- **Pinned by**: `test_release_estimate_report.py::test_a_missing_allowance_is_listed_with_a_stanza_to_paste`

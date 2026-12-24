@@ -142,3 +142,7 @@ class NoReleasePathError(CiTimingRefusedError):
 
 class UnreadableReleaseStepAllowancesError(CiTimingRefusedError):
     pass
+
+
+class NoPrereleaseJobError(CiTimingRefusedError):
+    pass
