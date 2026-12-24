@@ -864,8 +864,10 @@ fn an_unmatched_link_end_leaves_text_outside_every_link() {
 
 #[test]
 fn only_an_escape_that_changes_the_reading_is_withheld() {
+    let escaped = "See crates\\.io and [a.io]\n\n[a\\.io]: /u\n";
     assert_eq!(
         escape_for_push("See crates.io and [a.io]\n\n[a\\.io]: /u\n"),
-        "See crates\\.io and [a.io]\n\n[a\\.io]: /u\n"
+        escaped
     );
+    assert_eq!(escape_for_push(escaped), escaped, "idempotence");
 }
