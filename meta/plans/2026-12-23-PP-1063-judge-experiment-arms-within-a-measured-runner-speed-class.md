@@ -3479,3 +3479,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: comparing under another calibration needs the file edited.
 - **Enforced at**: `tasks/measure.py` — `stratum, load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE)`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestTaskLevelGolden::test_the_report_is_unchanged`
+
+### D58: `--pooled-stratum` runs the moved pre-speed-class rule unchanged, reads no calibration, and marks its report, verdict and document
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a pooled fallback when no class is judged
+- **Why**: PP-1017 is the one improvement the epic lets be judged by the
+  pooled rule; making the mode explicit, and saying in every output that
+  the verdict may have been decided by the runner draw, keeps pooling from
+  ever being silent.
+- **Cost**: two rules to keep, until PP-1017 is judged.
+- **Enforced at**:
+  - `tasks/measure.py` — `        if pooled_stratum:`
+  - `tasks/shared/ci_timing/comparison_report.py` — `yield f"Verdict: {comparison.verdict} (pooled across speed classes)"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestPooledRecordLevelGolden::test_the_pooled_report_is_unchanged`
+  - `tests/unit/tasks/test_measure.py::TestCompareCiTask::test_without_the_flag_nothing_is_pooled`

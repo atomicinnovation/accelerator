@@ -12,6 +12,7 @@ from tasks.shared.ci_timing.comparison import (
     compare_arms,
     comparison_text,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnderTest
 from tasks.shared.ci_timing.record import (
@@ -282,6 +283,46 @@ class TestRecordLevelGolden:
         )
 
 
+POOLED_WARNING = (
+    "pooled across speed classes: runner speed is not judged, so the "
+    "verdict may have been decided by the runner draw"
+)
+
+
+class TestPooledRecordLevelGolden:
+    @pytest.mark.parametrize("stratum_name", sorted(RECORD_COMPARISONS))
+    def test_the_pooled_document_is_unchanged(self, stratum_name):
+        stratum, figure = RECORD_COMPARISONS[stratum_name]
+        baseline, candidate = golden_records()
+
+        comparison = compare_arms_pooled(
+            baseline,
+            candidate,
+            stratum,
+            FigureUnderTest.parse(figure),
+            qualifying_only=True,
+        )
+
+        expected = GOLDEN / f"pooled-records-{stratum_name}.json"
+        assert comparison_text(comparison) == expected.read_text()
+
+    @pytest.mark.parametrize("stratum_name", sorted(RECORD_COMPARISONS))
+    def test_the_pooled_report_is_unchanged(self, stratum_name):
+        stratum, figure = RECORD_COMPARISONS[stratum_name]
+        baseline, candidate = golden_records()
+
+        comparison = compare_arms_pooled(
+            baseline,
+            candidate,
+            stratum,
+            FigureUnderTest.parse(figure),
+            qualifying_only=True,
+        )
+
+        expected = GOLDEN / f"pooled-records-{stratum_name}.txt"
+        assert arm_comparison_report(comparison) == expected.read_text()
+
+
 class TestTaskLevelGolden:
     @pytest.fixture(autouse=True)
     def fixture_calibration(self, monkeypatch):
@@ -320,3 +361,16 @@ class TestTaskLevelGolden:
 
         out = capsys.readouterr().out
         assert out == (GOLDEN / "copies-ubuntu.json").read_text()
+
+    def test_the_pooled_report_is_unchanged(self, copies, capsys):
+        self._compare(copies, pooled_stratum=True)
+
+        out = capsys.readouterr().out
+        assert out.splitlines()[0] == POOLED_WARNING
+        assert out == (GOLDEN / "pooled-copies-ubuntu.txt").read_text()
+
+    def test_the_pooled_document_is_unchanged(self, copies, capsys):
+        self._compare(copies, pooled_stratum=True, json=True)
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "pooled-copies-ubuntu.json").read_text()

@@ -5084,6 +5084,49 @@ class TestCompareCiTask:
         assert refusal.value.code == 1
         assert capsys.readouterr().err.startswith("API requests: ")
 
+    def test_pooled_the_report_and_verdict_say_it_was_pooled(
+        self, transport, capsys
+    ):
+        self._compare(pooled_stratum=True)
+
+        out = capsys.readouterr().out
+        assert out.splitlines()[0] == (
+            "pooled across speed classes: runner speed is not judged, so "
+            "the verdict may have been decided by the runner draw"
+        )
+        assert out.endswith(
+            "\nVerdict: within noise (pooled across speed classes)\n"
+        )
+
+    def test_pooled_the_document_says_it_was_pooled(self, transport, capsys):
+        self._compare(pooled_stratum=True, json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is True
+        assert document["judgement"]["kind"] == "pooled across speed classes"
+
+    def test_without_the_flag_nothing_is_pooled(self, transport, capsys):
+        self._compare(json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is False
+        assert document["judgement"]["kind"] == "per speed class"
+
+    def test_pooled_no_calibration_is_read(
+        self, transport, monkeypatch, tmp_path, capsys
+    ):
+        unreadable = tmp_path / "unreadable.toml"
+        unreadable.write_text("[[stratum]\n")
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", unreadable
+        )
+
+        self._compare(pooled_stratum=True)
+
+        assert capsys.readouterr().out.endswith(
+            "(pooled across speed classes)\n"
+        )
+
     def test_each_argument_has_help(self):
         assert set(compare_ci_task.help) == {
             "baseline",
@@ -5092,6 +5135,7 @@ class TestCompareCiTask:
             "cpus",
             "figure",
             "qualifying_only",
+            "pooled_stratum",
             "offline",
             "copies",
             "signatures",
@@ -5151,12 +5195,14 @@ class TestCompareCiTask:
                 "--figure",
                 "critical-path",
                 "--qualifying-only",
+                "--pooled-stratum",
                 "--offline",
                 "--copies",
                 "kept",
                 "--json",
             ]
         )
+        assert parsed.args.pooled_stratum.value is True
         assert parsed.args.baseline.value == ["1/1", "2"]
         assert parsed.args.candidate.value == ["3"]
         assert parsed.args.os.value == "macos"

@@ -131,6 +131,7 @@ from tasks.shared.ci_timing.comparison import (
     compare_arms,
     comparison_text,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
@@ -4131,6 +4132,13 @@ def ci_run(
         "qualifying_only": (
             "Compare only qualifying runs, listing the rest as left out."
         ),
+        "pooled_stratum": (
+            "Judge the whole stratum as one pool by the rule from before "
+            "speed classes, ignoring runner speed and reading no "
+            "calibration; the report and document say the comparison was "
+            "pooled. It exists only for the one exception the PP-1014 epic "
+            "records, PP-1017."
+        ),
         "offline": "Read saved copies only; make no request.",
         "copies": _COPIES_HELP,
         "signatures": _SIGNATURES_HELP,
@@ -4149,6 +4157,7 @@ def compare_ci(
     cpus: str | None = None,
     figure: str | None = None,
     qualifying_only: bool = False,
+    pooled_stratum: bool = False,
     offline: bool = False,
     copies: str | None = None,
     signatures: str | None = None,
@@ -4164,7 +4173,8 @@ def compare_ci(
     jobs, tasks and critical paths of each class on its own, and the lanes'
     test counts over the whole stratum. Prints each class's spreads per arm
     and verdict, the test-count guard, what was left out and why, and the
-    verdict. Every verdict exits 0.
+    verdict. With --pooled-stratum, judges the stratum as one pool instead.
+    Every verdict exits 0.
     """
     del context
     with counted_refusals() as transport:
@@ -4192,16 +4202,26 @@ def compare_ci(
                 for reference in references or ()
             ]
 
-        comparison = compare_arms(
-            records(baseline),
-            records(candidate),
-            stratum,
-            figure_under_test,
-            qualifying_only=qualifying_only,
-            classification=classification_for(
-                stratum, load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE)
-            ),
-        )
+        if pooled_stratum:
+            comparison = compare_arms_pooled(
+                records(baseline),
+                records(candidate),
+                stratum,
+                figure_under_test,
+                qualifying_only=qualifying_only,
+            )
+        else:
+            comparison = compare_arms(
+                records(baseline),
+                records(candidate),
+                stratum,
+                figure_under_test,
+                qualifying_only=qualifying_only,
+                classification=classification_for(
+                    stratum,
+                    load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE),
+                ),
+            )
         print(
             comparison_text(comparison)
             if json
