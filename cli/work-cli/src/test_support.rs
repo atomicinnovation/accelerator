@@ -628,6 +628,22 @@ pub fn printed(
     }
 }
 
+/// Asserts `lines` are one rewrite warning and its notes, each naming the
+/// item by `path`.
+#[track_caller]
+pub fn assert_rewrite_block(lines: &[String], path: &str) {
+    assert!(!lines.is_empty(), "no rewrite is warned of");
+    let (warning, notes) = (&lines[0], &lines[1..]);
+    assert!(
+        warning.starts_with(&format!("warning: {path}: rewritten on push: ")),
+        "{warning}"
+    );
+    assert!(notes.len() >= 3, "{notes:?}");
+    for note in notes {
+        assert!(note.starts_with(&format!("note: {path}: ")), "{note}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -648,22 +664,5 @@ mod tests {
             paths,
             [".accelerator/state/integrations/jira/pending-push/0001.json"]
         );
-    }
-}
-
-/// Asserts `lines` are one rewrite warning and its notes, each naming the
-/// item by `path`.
-#[track_caller]
-pub fn assert_rewrite_block(lines: &[String], path: &str) {
-    let [warning, notes @ ..] = lines else {
-        panic!("no rewrite is warned of");
-    };
-    assert!(
-        warning.starts_with(&format!("warning: {path}: rewritten on push: ")),
-        "{warning}"
-    );
-    assert!(notes.len() >= 3, "{notes:?}");
-    for note in notes {
-        assert!(note.starts_with(&format!("note: {path}: ")), "{note}");
     }
 }

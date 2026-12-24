@@ -82,8 +82,7 @@ pub fn differing_sections(
     out.extend(differing_body_sections(
         local,
         remote,
-        Unmatched::Apart,
-        |section| section.displayed_text(),
+        Purpose::ResolvingConflict,
     ));
     out
 }
@@ -99,26 +98,31 @@ pub fn differing_sections_as_written(
     local: &ComparableItem<'_>,
     remote: &ComparableItem<'_>,
 ) -> Vec<SectionDiff> {
-    differing_body_sections(
-        local,
-        remote,
-        Unmatched::PairedByPosition,
-        |section| section.written_text(),
-    )
+    differing_body_sections(local, remote, Purpose::ReadingAgain)
 }
 
-/// How sections whose heading the other side lacks are compared.
+/// What differing sections are found for.
 #[derive(Clone, Copy)]
-enum Unmatched {
-    Apart,
-    PairedByPosition,
+enum Purpose {
+    /// Each is displayed trimmed, a heading one side lacks as its own section.
+    ResolvingConflict,
+    /// Each is kept as written, a rewritten heading paired by its position.
+    ReadingAgain,
+}
+
+impl Purpose {
+    fn text(self, section: &KeyedSection<'_>) -> String {
+        match self {
+            Self::ResolvingConflict => section.displayed_text(),
+            Self::ReadingAgain => section.written_text(),
+        }
+    }
 }
 
 fn differing_body_sections(
     local: &ComparableItem<'_>,
     remote: &ComparableItem<'_>,
-    unmatched: Unmatched,
-    text: impl Fn(&KeyedSection<'_>) -> String,
+    purpose: Purpose,
 ) -> Vec<SectionDiff> {
     let local_sections = KeyedSection::all(local);
     let remote_sections = KeyedSection::all(remote);
@@ -132,9 +136,9 @@ fn differing_body_sections(
         let counterpart = remote_sections
             .iter()
             .find(|candidate| candidate.pairs_with(section))
-            .or_else(|| match unmatched {
-                Unmatched::Apart => None,
-                Unmatched::PairedByPosition => unmatched_remote.next(),
+            .or_else(|| match purpose {
+                Purpose::ResolvingConflict => None,
+                Purpose::ReadingAgain => unmatched_remote.next(),
             });
         if counterpart.is_some_and(|other| other.meaning == section.meaning) {
             continue;
@@ -142,15 +146,17 @@ fn differing_body_sections(
         out.push(SectionDiff {
             name: section.name(),
             local_line: section.first_line,
-            local: text(section),
-            remote: counterpart.map_or_else(String::new, &text),
+            local: purpose.text(section),
+            remote: counterpart
+                .map(|other| purpose.text(other))
+                .unwrap_or_default(),
         });
     }
     out.extend(unmatched_remote.map(|section| SectionDiff {
         name: section.name(),
         local_line: None,
         local: String::new(),
-        remote: text(section),
+        remote: purpose.text(section),
     }));
     out
 }

@@ -1,5 +1,6 @@
 //! Whether a tracker stored a pushed body with the meaning it was sent with,
 //! and which lines show the difference when it did not.
+#![allow(clippy::expect_used, clippy::panic)]
 
 mod captures;
 

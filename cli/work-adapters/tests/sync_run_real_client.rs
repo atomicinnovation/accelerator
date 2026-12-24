@@ -2423,7 +2423,7 @@ fn marked_lines(mark: &MarkState) -> Vec<(String, String)> {
             mark.rewritten_lines()
                 .lines
                 .into_iter()
-                .map(|line| (line.sent.clone(), line.stored.clone()))
+                .map(|line| (line.sent.clone(), line.stored))
                 .collect()
         })
         .unwrap_or_default()

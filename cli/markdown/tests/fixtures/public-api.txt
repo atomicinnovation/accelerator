@@ -2,4 +2,16 @@ pub mod markdown
 pub mod markdown::github
 pub fn markdown::github::unwrap_soft_line_breaks(markdown: &str) -> alloc::string::String
 pub mod markdown::linear
+pub struct markdown::linear::StoredBare
+pub markdown::linear::StoredBare::lost: alloc::vec::Vec<(usize, char)>
+pub markdown::linear::StoredBare::markdown: alloc::string::String
+impl core::clone::Clone for markdown::linear::StoredBare
+pub fn markdown::linear::StoredBare::clone(&self) -> markdown::linear::StoredBare
+impl core::cmp::Eq for markdown::linear::StoredBare
+impl core::cmp::PartialEq for markdown::linear::StoredBare
+pub fn markdown::linear::StoredBare::eq(&self, other: &markdown::linear::StoredBare) -> bool
+impl core::fmt::Debug for markdown::linear::StoredBare
+pub fn markdown::linear::StoredBare::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for markdown::linear::StoredBare
 pub fn markdown::linear::escape_for_push(markdown: &str) -> alloc::string::String
+pub fn markdown::linear::stored_bare(markdown: &str) -> core::option::Option<markdown::linear::StoredBare>

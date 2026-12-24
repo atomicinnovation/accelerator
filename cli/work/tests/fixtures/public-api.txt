@@ -1763,6 +1763,7 @@ pub fn work::section_diff::ComparableItem<'a>::fmt(&self, f: &mut core::fmt::For
 impl<'a> core::marker::Copy for work::section_diff::ComparableItem<'a>
 pub struct work::section_diff::SectionDiff
 pub work::section_diff::SectionDiff::local: alloc::string::String
+pub work::section_diff::SectionDiff::local_line: core::option::Option<usize>
 pub work::section_diff::SectionDiff::name: alloc::string::String
 pub work::section_diff::SectionDiff::remote: alloc::string::String
 impl core::clone::Clone for work::section_diff::SectionDiff
@@ -2312,41 +2313,69 @@ impl core::fmt::Debug for work::sync::push_fidelity::PushFidelity
 pub fn work::sync::push_fidelity::PushFidelity::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::PushFidelity
 pub struct work::sync::push_fidelity::ChangedLine
+pub work::sync::push_fidelity::ChangedLine::limit: core::option::Option<work::sync::push_fidelity::StorageLimit>
 pub work::sync::push_fidelity::ChangedLine::section: alloc::string::String
 pub work::sync::push_fidelity::ChangedLine::sent: alloc::string::String
+pub work::sync::push_fidelity::ChangedLine::span: core::option::Option<work::sync::push_fidelity::LineSpan>
 pub work::sync::push_fidelity::ChangedLine::stored: alloc::string::String
+impl work::sync::push_fidelity::ChangedLine
+pub fn work::sync::push_fidelity::ChangedLine::at(self, span: work::sync::push_fidelity::LineSpan) -> Self
+pub fn work::sync::push_fidelity::ChangedLine::limited_by(self, limit: core::option::Option<work::sync::push_fidelity::StorageLimit>) -> Self
+pub fn work::sync::push_fidelity::ChangedLine::new(section: impl core::convert::Into<alloc::string::String>, sent: impl core::convert::Into<alloc::string::String>, stored: impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::clone(&self) -> work::sync::push_fidelity::ChangedLine
 impl core::cmp::Eq for work::sync::push_fidelity::ChangedLine
 impl core::cmp::PartialEq for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::eq(&self, other: &work::sync::push_fidelity::ChangedLine) -> bool
-impl core::convert::From<work::sync::push_fidelity::ChangedLine> for work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::from(line: work::sync::push_fidelity::ChangedLine) -> Self
 impl core::fmt::Debug for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::ChangedLine
-pub struct work::sync::push_fidelity::ChangedLines(_)
+pub struct work::sync::push_fidelity::ChangedLines
 impl work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::across_whole_body(sent: &str, stored: &str) -> Self
 pub fn work::sync::push_fidelity::ChangedLines::as_slice(&self) -> &[work::sync::push_fidelity::ChangedLine]
-pub fn work::sync::push_fidelity::ChangedLines::into_vec(self) -> alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>
-pub fn work::sync::push_fidelity::ChangedLines::of(lines: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>) -> core::option::Option<Self>
+pub const fn work::sync::push_fidelity::ChangedLines::digest(&self) -> &work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::ChangedLines::of(first: work::sync::push_fidelity::ChangedLine, rest: impl core::iter::traits::collect::IntoIterator<Item = work::sync::push_fidelity::ChangedLine>, digest_of: impl core::ops::function::FnOnce(&[work::sync::push_fidelity::ChangedLine]) -> work::sync::push_fidelity::RewriteDigest) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::clone(&self) -> work::sync::push_fidelity::ChangedLines
 impl core::cmp::Eq for work::sync::push_fidelity::ChangedLines
 impl core::cmp::PartialEq for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::eq(&self, other: &work::sync::push_fidelity::ChangedLines) -> bool
-impl core::convert::From<work::sync::push_fidelity::ChangedLine> for work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::from(line: work::sync::push_fidelity::ChangedLine) -> Self
 impl core::fmt::Debug for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::ChangedLines
+pub struct work::sync::push_fidelity::LineSpan
+pub work::sync::push_fidelity::LineSpan::count: usize
+pub work::sync::push_fidelity::LineSpan::first: usize
+impl core::clone::Clone for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::clone(&self) -> work::sync::push_fidelity::LineSpan
+impl core::cmp::Eq for work::sync::push_fidelity::LineSpan
+impl core::cmp::PartialEq for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::eq(&self, other: &work::sync::push_fidelity::LineSpan) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::sync::push_fidelity::LineSpan
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::LineSpan
+pub struct work::sync::push_fidelity::RewriteDigest(_)
+impl work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::as_str(&self) -> &str
+pub const fn work::sync::push_fidelity::RewriteDigest::new(value: alloc::string::String) -> Self
+impl core::clone::Clone for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::clone(&self) -> work::sync::push_fidelity::RewriteDigest
+impl core::cmp::Eq for work::sync::push_fidelity::RewriteDigest
+impl core::cmp::PartialEq for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::eq(&self, other: &work::sync::push_fidelity::RewriteDigest) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::RewriteDigest
 pub struct work::sync::push_fidelity::RewrittenLines
+pub work::sync::push_fidelity::RewrittenLines::cut: bool
+pub work::sync::push_fidelity::RewrittenLines::digest: work::sync::push_fidelity::RewriteDigest
+pub work::sync::push_fidelity::RewrittenLines::limit: core::option::Option<work::sync::push_fidelity::StorageLimit>
 pub work::sync::push_fidelity::RewrittenLines::lines: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>
 pub work::sync::push_fidelity::RewrittenLines::more: usize
 pub work::sync::push_fidelity::RewrittenLines::sections: alloc::vec::Vec<alloc::string::String>
 impl work::sync::push_fidelity::RewrittenLines
-pub fn work::sync::push_fidelity::RewrittenLines::bounded(changes: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>) -> Self
+pub fn work::sync::push_fidelity::RewrittenLines::bounded(changes: &work::sync::push_fidelity::ChangedLines) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::RewrittenLines
 pub fn work::sync::push_fidelity::RewrittenLines::clone(&self) -> work::sync::push_fidelity::RewrittenLines
 impl core::cmp::Eq for work::sync::push_fidelity::RewrittenLines
@@ -2355,6 +2384,17 @@ pub fn work::sync::push_fidelity::RewrittenLines::eq(&self, other: &work::sync::
 impl core::fmt::Debug for work::sync::push_fidelity::RewrittenLines
 pub fn work::sync::push_fidelity::RewrittenLines::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::RewrittenLines
+pub struct work::sync::push_fidelity::StorageLimit
+pub work::sync::push_fidelity::StorageLimit::characters: alloc::vec::Vec<char>
+pub work::sync::push_fidelity::StorageLimit::is_sole_cause: bool
+impl core::clone::Clone for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::clone(&self) -> work::sync::push_fidelity::StorageLimit
+impl core::cmp::Eq for work::sync::push_fidelity::StorageLimit
+impl core::cmp::PartialEq for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::eq(&self, other: &work::sync::push_fidelity::StorageLimit) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::StorageLimit
 pub const work::sync::push_fidelity::LINE_BYTES: usize
 pub const work::sync::push_fidelity::SHOWN_LINES: usize
 pub fn work::sync::push_fidelity::sections_of(lines: &[work::sync::push_fidelity::ChangedLine]) -> alloc::vec::Vec<alloc::string::String>
@@ -2483,6 +2523,7 @@ impl core::marker::StructuralPartialEq for work::sync::push_verdict::PushOrigin
 pub enum work::sync::push_verdict::RewriteKind
 pub work::sync::push_verdict::RewriteKind::OnPush
 pub work::sync::push_verdict::RewriteKind::StillOnPush
+pub work::sync::push_verdict::RewriteKind::Suspected
 impl core::clone::Clone for work::sync::push_verdict::RewriteKind
 pub fn work::sync::push_verdict::RewriteKind::clone(&self) -> work::sync::push_verdict::RewriteKind
 impl core::cmp::Eq for work::sync::push_verdict::RewriteKind
@@ -2495,9 +2536,11 @@ impl core::marker::StructuralPartialEq for work::sync::push_verdict::RewriteKind
 pub struct work::sync::push_verdict::PushVerdict
 impl work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::into_fidelity(self) -> core::option::Option<work::sync::push_fidelity::PushFidelity>
-pub fn work::sync::push_verdict::PushVerdict::into_notice(self, path: &std::path::Path, external_id: &tracker::ExternalId) -> core::option::Option<work::sync::push_verdict::RewriteNotice>
+pub fn work::sync::push_verdict::PushVerdict::into_notice(self, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<work::sync::push_verdict::RewriteNotice>
+pub const fn work::sync::push_verdict::PushVerdict::is_rewritten(&self) -> bool
 pub const fn work::sync::push_verdict::PushVerdict::mark_change(&self) -> work::sync::rewrite_mark::MarkChange<'_>
 pub const fn work::sync::push_verdict::PushVerdict::on(origin: work::sync::push_verdict::PushOrigin, fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>) -> Self
+pub fn work::sync::push_verdict::PushVerdict::superseded_by(self, later: Self) -> Self
 pub const fn work::sync::push_verdict::PushVerdict::unread(origin: work::sync::push_verdict::PushOrigin) -> Self
 impl core::clone::Clone for work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::clone(&self) -> work::sync::push_verdict::PushVerdict
@@ -2507,13 +2550,22 @@ pub fn work::sync::push_verdict::PushVerdict::eq(&self, other: &work::sync::push
 impl core::fmt::Debug for work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_verdict::PushVerdict
+pub struct work::sync::push_verdict::PushedItem<'a>
+pub work::sync::push_verdict::PushedItem::external_id: &'a tracker::ExternalId
+pub work::sync::push_verdict::PushedItem::path: &'a std::path::Path
+impl<'a> core::clone::Clone for work::sync::push_verdict::PushedItem<'a>
+pub fn work::sync::push_verdict::PushedItem<'a>::clone(&self) -> work::sync::push_verdict::PushedItem<'a>
+impl<'a> core::fmt::Debug for work::sync::push_verdict::PushedItem<'a>
+pub fn work::sync::push_verdict::PushedItem<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for work::sync::push_verdict::PushedItem<'a>
 pub struct work::sync::push_verdict::RewriteNotice
 pub work::sync::push_verdict::RewriteNotice::external_id: tracker::ExternalId
 pub work::sync::push_verdict::RewriteNotice::kind: work::sync::push_verdict::RewriteKind
 pub work::sync::push_verdict::RewriteNotice::lines: work::sync::push_fidelity::RewrittenLines
 pub work::sync::push_verdict::RewriteNotice::path: std::path::PathBuf
 impl work::sync::push_verdict::RewriteNotice
-pub fn work::sync::push_verdict::RewriteNotice::on_push(fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>, path: &std::path::Path, external_id: &tracker::ExternalId) -> core::option::Option<Self>
+pub fn work::sync::push_verdict::RewriteNotice::on_push(fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<Self>
+pub fn work::sync::push_verdict::RewriteNotice::suspected(fidelity: work::sync::push_fidelity::PushFidelity, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<Self>
 impl core::clone::Clone for work::sync::push_verdict::RewriteNotice
 pub fn work::sync::push_verdict::RewriteNotice::clone(&self) -> work::sync::push_verdict::RewriteNotice
 impl core::cmp::Eq for work::sync::push_verdict::RewriteNotice
@@ -2540,7 +2592,7 @@ impl<'a> core::fmt::Debug for work::sync::rewrite_mark::MarkChange<'a>
 pub fn work::sync::rewrite_mark::MarkChange<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for work::sync::rewrite_mark::MarkChange<'a>
 pub enum work::sync::rewrite_mark::MarkStanding
-pub work::sync::rewrite_mark::MarkStanding::Accepted(work::sync::push_fidelity::RewrittenLines)
+pub work::sync::rewrite_mark::MarkStanding::Accepted(work::sync::push_fidelity::RewriteDigest)
 pub work::sync::rewrite_mark::MarkStanding::Marked
 pub work::sync::rewrite_mark::MarkStanding::Preserved
 pub work::sync::rewrite_mark::MarkStanding::Unjudgeable
@@ -2836,7 +2888,7 @@ impl<'a> core::fmt::Debug for work::sync::rewrite_mark::MarkChange<'a>
 pub fn work::sync::rewrite_mark::MarkChange<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::Copy for work::sync::rewrite_mark::MarkChange<'a>
 pub enum work::sync::MarkStanding
-pub work::sync::MarkStanding::Accepted(work::sync::push_fidelity::RewrittenLines)
+pub work::sync::MarkStanding::Accepted(work::sync::push_fidelity::RewriteDigest)
 pub work::sync::MarkStanding::Marked
 pub work::sync::MarkStanding::Preserved
 pub work::sync::MarkStanding::Unjudgeable
@@ -3056,6 +3108,7 @@ impl core::marker::StructuralPartialEq for work::sync::decide::Resolution
 pub enum work::sync::RewriteKind
 pub work::sync::RewriteKind::OnPush
 pub work::sync::RewriteKind::StillOnPush
+pub work::sync::RewriteKind::Suspected
 impl core::clone::Clone for work::sync::push_verdict::RewriteKind
 pub fn work::sync::push_verdict::RewriteKind::clone(&self) -> work::sync::push_verdict::RewriteKind
 impl core::cmp::Eq for work::sync::push_verdict::RewriteKind
@@ -3130,32 +3183,33 @@ pub struct work::sync::BaselineEntry<'a>
 pub work::sync::BaselineEntry::fingerprints: work::sync::baseline::BaselineFingerprints
 pub work::sync::BaselineEntry::remote_updated_at: &'a tracker::RemoteTimestamp
 pub struct work::sync::ChangedLine
+pub work::sync::ChangedLine::limit: core::option::Option<work::sync::push_fidelity::StorageLimit>
 pub work::sync::ChangedLine::section: alloc::string::String
 pub work::sync::ChangedLine::sent: alloc::string::String
+pub work::sync::ChangedLine::span: core::option::Option<work::sync::push_fidelity::LineSpan>
 pub work::sync::ChangedLine::stored: alloc::string::String
+impl work::sync::push_fidelity::ChangedLine
+pub fn work::sync::push_fidelity::ChangedLine::at(self, span: work::sync::push_fidelity::LineSpan) -> Self
+pub fn work::sync::push_fidelity::ChangedLine::limited_by(self, limit: core::option::Option<work::sync::push_fidelity::StorageLimit>) -> Self
+pub fn work::sync::push_fidelity::ChangedLine::new(section: impl core::convert::Into<alloc::string::String>, sent: impl core::convert::Into<alloc::string::String>, stored: impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::clone(&self) -> work::sync::push_fidelity::ChangedLine
 impl core::cmp::Eq for work::sync::push_fidelity::ChangedLine
 impl core::cmp::PartialEq for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::eq(&self, other: &work::sync::push_fidelity::ChangedLine) -> bool
-impl core::convert::From<work::sync::push_fidelity::ChangedLine> for work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::from(line: work::sync::push_fidelity::ChangedLine) -> Self
 impl core::fmt::Debug for work::sync::push_fidelity::ChangedLine
 pub fn work::sync::push_fidelity::ChangedLine::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::ChangedLine
-pub struct work::sync::ChangedLines(_)
+pub struct work::sync::ChangedLines
 impl work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::across_whole_body(sent: &str, stored: &str) -> Self
 pub fn work::sync::push_fidelity::ChangedLines::as_slice(&self) -> &[work::sync::push_fidelity::ChangedLine]
-pub fn work::sync::push_fidelity::ChangedLines::into_vec(self) -> alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>
-pub fn work::sync::push_fidelity::ChangedLines::of(lines: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>) -> core::option::Option<Self>
+pub const fn work::sync::push_fidelity::ChangedLines::digest(&self) -> &work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::ChangedLines::of(first: work::sync::push_fidelity::ChangedLine, rest: impl core::iter::traits::collect::IntoIterator<Item = work::sync::push_fidelity::ChangedLine>, digest_of: impl core::ops::function::FnOnce(&[work::sync::push_fidelity::ChangedLine]) -> work::sync::push_fidelity::RewriteDigest) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::clone(&self) -> work::sync::push_fidelity::ChangedLines
 impl core::cmp::Eq for work::sync::push_fidelity::ChangedLines
 impl core::cmp::PartialEq for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::eq(&self, other: &work::sync::push_fidelity::ChangedLines) -> bool
-impl core::convert::From<work::sync::push_fidelity::ChangedLine> for work::sync::push_fidelity::ChangedLines
-pub fn work::sync::push_fidelity::ChangedLines::from(line: work::sync::push_fidelity::ChangedLine) -> Self
 impl core::fmt::Debug for work::sync::push_fidelity::ChangedLines
 pub fn work::sync::push_fidelity::ChangedLines::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_fidelity::ChangedLines
@@ -3195,6 +3249,18 @@ pub fn work::sync::baseline::LegacyHashes::default() -> work::sync::baseline::Le
 impl core::fmt::Debug for work::sync::baseline::LegacyHashes
 pub fn work::sync::baseline::LegacyHashes::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::baseline::LegacyHashes
+pub struct work::sync::LineSpan
+pub work::sync::LineSpan::count: usize
+pub work::sync::LineSpan::first: usize
+impl core::clone::Clone for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::clone(&self) -> work::sync::push_fidelity::LineSpan
+impl core::cmp::Eq for work::sync::push_fidelity::LineSpan
+impl core::cmp::PartialEq for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::eq(&self, other: &work::sync::push_fidelity::LineSpan) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::LineSpan
+pub fn work::sync::push_fidelity::LineSpan::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for work::sync::push_fidelity::LineSpan
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::LineSpan
 pub struct work::sync::LocalChange
 pub work::sync::LocalChange::body: work::sync::classify::Change
 pub work::sync::LocalChange::fields: work::sync::classify::Change
@@ -3268,9 +3334,11 @@ impl core::marker::StructuralPartialEq for work::sync::plan::PlannedAction
 pub struct work::sync::PushVerdict
 impl work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::into_fidelity(self) -> core::option::Option<work::sync::push_fidelity::PushFidelity>
-pub fn work::sync::push_verdict::PushVerdict::into_notice(self, path: &std::path::Path, external_id: &tracker::ExternalId) -> core::option::Option<work::sync::push_verdict::RewriteNotice>
+pub fn work::sync::push_verdict::PushVerdict::into_notice(self, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<work::sync::push_verdict::RewriteNotice>
+pub const fn work::sync::push_verdict::PushVerdict::is_rewritten(&self) -> bool
 pub const fn work::sync::push_verdict::PushVerdict::mark_change(&self) -> work::sync::rewrite_mark::MarkChange<'_>
 pub const fn work::sync::push_verdict::PushVerdict::on(origin: work::sync::push_verdict::PushOrigin, fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>) -> Self
+pub fn work::sync::push_verdict::PushVerdict::superseded_by(self, later: Self) -> Self
 pub const fn work::sync::push_verdict::PushVerdict::unread(origin: work::sync::push_verdict::PushOrigin) -> Self
 impl core::clone::Clone for work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::clone(&self) -> work::sync::push_verdict::PushVerdict
@@ -3280,6 +3348,14 @@ pub fn work::sync::push_verdict::PushVerdict::eq(&self, other: &work::sync::push
 impl core::fmt::Debug for work::sync::push_verdict::PushVerdict
 pub fn work::sync::push_verdict::PushVerdict::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_verdict::PushVerdict
+pub struct work::sync::PushedItem<'a>
+pub work::sync::PushedItem::external_id: &'a tracker::ExternalId
+pub work::sync::PushedItem::path: &'a std::path::Path
+impl<'a> core::clone::Clone for work::sync::push_verdict::PushedItem<'a>
+pub fn work::sync::push_verdict::PushedItem<'a>::clone(&self) -> work::sync::push_verdict::PushedItem<'a>
+impl<'a> core::fmt::Debug for work::sync::push_verdict::PushedItem<'a>
+pub fn work::sync::push_verdict::PushedItem<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for work::sync::push_verdict::PushedItem<'a>
 pub struct work::sync::RemoteChange
 pub work::sync::RemoteChange::body: work::sync::classify::Change
 pub work::sync::RemoteChange::fields: work::sync::classify::Change
@@ -3319,13 +3395,26 @@ pub fn work::sync::push_precondition::RequestFingerprint::eq(&self, other: &work
 impl core::fmt::Debug for work::sync::push_precondition::RequestFingerprint
 pub fn work::sync::push_precondition::RequestFingerprint::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_precondition::RequestFingerprint
+pub struct work::sync::RewriteDigest(_)
+impl work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::as_str(&self) -> &str
+pub const fn work::sync::push_fidelity::RewriteDigest::new(value: alloc::string::String) -> Self
+impl core::clone::Clone for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::clone(&self) -> work::sync::push_fidelity::RewriteDigest
+impl core::cmp::Eq for work::sync::push_fidelity::RewriteDigest
+impl core::cmp::PartialEq for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::eq(&self, other: &work::sync::push_fidelity::RewriteDigest) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::RewriteDigest
+pub fn work::sync::push_fidelity::RewriteDigest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::RewriteDigest
 pub struct work::sync::RewriteNotice
 pub work::sync::RewriteNotice::external_id: tracker::ExternalId
 pub work::sync::RewriteNotice::kind: work::sync::push_verdict::RewriteKind
 pub work::sync::RewriteNotice::lines: work::sync::push_fidelity::RewrittenLines
 pub work::sync::RewriteNotice::path: std::path::PathBuf
 impl work::sync::push_verdict::RewriteNotice
-pub fn work::sync::push_verdict::RewriteNotice::on_push(fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>, path: &std::path::Path, external_id: &tracker::ExternalId) -> core::option::Option<Self>
+pub fn work::sync::push_verdict::RewriteNotice::on_push(fidelity: core::option::Option<work::sync::push_fidelity::PushFidelity>, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<Self>
+pub fn work::sync::push_verdict::RewriteNotice::suspected(fidelity: work::sync::push_fidelity::PushFidelity, item: work::sync::push_verdict::PushedItem<'_>) -> core::option::Option<Self>
 impl core::clone::Clone for work::sync::push_verdict::RewriteNotice
 pub fn work::sync::push_verdict::RewriteNotice::clone(&self) -> work::sync::push_verdict::RewriteNotice
 impl core::cmp::Eq for work::sync::push_verdict::RewriteNotice
@@ -3335,11 +3424,14 @@ impl core::fmt::Debug for work::sync::push_verdict::RewriteNotice
 pub fn work::sync::push_verdict::RewriteNotice::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::push_verdict::RewriteNotice
 pub struct work::sync::RewrittenLines
+pub work::sync::RewrittenLines::cut: bool
+pub work::sync::RewrittenLines::digest: work::sync::push_fidelity::RewriteDigest
+pub work::sync::RewrittenLines::limit: core::option::Option<work::sync::push_fidelity::StorageLimit>
 pub work::sync::RewrittenLines::lines: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>
 pub work::sync::RewrittenLines::more: usize
 pub work::sync::RewrittenLines::sections: alloc::vec::Vec<alloc::string::String>
 impl work::sync::push_fidelity::RewrittenLines
-pub fn work::sync::push_fidelity::RewrittenLines::bounded(changes: alloc::vec::Vec<work::sync::push_fidelity::ChangedLine>) -> Self
+pub fn work::sync::push_fidelity::RewrittenLines::bounded(changes: &work::sync::push_fidelity::ChangedLines) -> Self
 impl core::clone::Clone for work::sync::push_fidelity::RewrittenLines
 pub fn work::sync::push_fidelity::RewrittenLines::clone(&self) -> work::sync::push_fidelity::RewrittenLines
 impl core::cmp::Eq for work::sync::push_fidelity::RewrittenLines
@@ -3361,6 +3453,17 @@ pub fn work::sync::baseline::SplitFingerprints::default() -> work::sync::baselin
 impl core::fmt::Debug for work::sync::baseline::SplitFingerprints
 pub fn work::sync::baseline::SplitFingerprints::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for work::sync::baseline::SplitFingerprints
+pub struct work::sync::StorageLimit
+pub work::sync::StorageLimit::characters: alloc::vec::Vec<char>
+pub work::sync::StorageLimit::is_sole_cause: bool
+impl core::clone::Clone for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::clone(&self) -> work::sync::push_fidelity::StorageLimit
+impl core::cmp::Eq for work::sync::push_fidelity::StorageLimit
+impl core::cmp::PartialEq for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::eq(&self, other: &work::sync::push_fidelity::StorageLimit) -> bool
+impl core::fmt::Debug for work::sync::push_fidelity::StorageLimit
+pub fn work::sync::push_fidelity::StorageLimit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for work::sync::push_fidelity::StorageLimit
 pub struct work::sync::Subject<'a>
 pub work::sync::Subject::baseline_timestamp: u64
 pub work::sync::Subject::external_id: core::option::Option<&'a tracker::ExternalId>

@@ -223,6 +223,23 @@ struct PushedFields {
     title: Option<String>,
 }
 
+fn resolved_tracker(
+    registry: &dyn TrackerRegistry,
+    integration: &str,
+) -> Result<Box<dyn tracker::RemoteTracker>, TryRunError> {
+    registry.resolve(integration).map_err(|error| match error {
+        SelectionError::NotAvailable { .. } => {
+            TryRunError::NotAvailable(error.message())
+        }
+        SelectionError::Unconfigured { .. } => {
+            TryRunError::Unconfigured(error.message())
+        }
+        SelectionError::Unset | SelectionError::Unrecognised { .. } => {
+            TryRunError::Unrecognised(error.message())
+        }
+    })
+}
+
 fn push_update(
     start: &Path,
     config: &dyn ConfigAccess,
@@ -264,20 +281,7 @@ fn push_update(
 
     let integration = effective_nonempty(config, "work.integration")
         .map_err(|error| TryRunError::Generic(error.to_string()))?;
-    let tracker =
-        registry
-            .resolve(&integration)
-            .map_err(|error| match error {
-                SelectionError::NotAvailable { .. } => {
-                    TryRunError::NotAvailable(error.message())
-                }
-                SelectionError::Unconfigured { .. } => {
-                    TryRunError::Unconfigured(error.message())
-                }
-                SelectionError::Unset | SelectionError::Unrecognised { .. } => {
-                    TryRunError::Unrecognised(error.message())
-                }
-            })?;
+    let tracker = resolved_tracker(registry, &integration)?;
 
     let root = config_adapters::FileConfigStore::discover_root(start);
     let integrations_root = crate::sync::integrations_dir(config, &root)

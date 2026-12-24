@@ -1,5 +1,6 @@
 //! What a push's read-back means for the entry's rewrite mark and for the
 //! notice the push reports, by where the pushed body came from.
+#![allow(clippy::expect_used, clippy::panic)]
 
 use std::path::Path;
 
