@@ -10,6 +10,9 @@ from tasks.shared.paths import REPO_ROOT
 
 _MISE_RUN = re.compile(r"\bmise run (?P<task>[^\s;&|]+)")
 _INVOKE_RUN = re.compile(r"^invoke (?P<name>\S+)")
+_INVOCATION_SEPARATOR = re.compile(r"\n|&&|;|\|")
+_MISE_RUN_INVOCATION = re.compile(r"\bmise run\s+(?P<rest>.*)")
+_PARALLEL_TASKS = " ::: "
 
 
 @functools.cache
@@ -71,3 +74,24 @@ def tasks_reached_by(job: Mapping) -> frozenset[str]:
     roots = tasks_run_by(job)
     graph = task_graph()
     return frozenset(roots).union(*(graph.closure(root) for root in roots))
+
+
+def _tasks_of_invocation(invocation: str) -> tuple[str, ...]:
+    if (mise_run := _MISE_RUN_INVOCATION.search(invocation)) is None:
+        return ()
+    words = mise_run["rest"].split()
+    while words and words[0].startswith("-"):
+        words.pop(0)
+    return tuple(
+        group.split()[0]
+        for group in " ".join(words).split(_PARALLEL_TASKS)
+        if group.strip()
+    )
+
+
+def tasks_named_by_step(run: str) -> tuple[str, ...]:
+    return tuple(
+        task
+        for invocation in _INVOCATION_SEPARATOR.split(run)
+        for task in _tasks_of_invocation(invocation)
+    )

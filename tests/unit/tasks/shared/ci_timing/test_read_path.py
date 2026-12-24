@@ -7,9 +7,13 @@ from tasks.shared.ci_timing.errors import (
     IncompleteRunCopyError,
     NoSavedCopyError,
 )
-from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.read_path import (
+    record_for,
+    run_under_its_workflow_for,
+)
 from tasks.shared.ci_timing.run_copy import fetch_run_copy
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
+from tasks.shared.ci_timing.workflow import Workflow
 from tests.unit.tasks.shared.ci_timing.doubles import (
     REPOSITORY,
     RUN_ID,
@@ -176,3 +180,28 @@ def test_another_repository_is_named_in_every_request_and_the_manifest(
         entry["endpoint"].startswith("repos/fork/accel/")
         for entry in manifest["files"]
     )
+
+
+def test_a_run_is_read_with_the_workflow_it_ran_under(tmp_path):
+    source = _preserved(tmp_path)
+    copy_directory = source.attempt_directory(RUN_ID, 1)
+    [workflow_file] = (copy_directory / "workflow").iterdir()
+
+    run = run_under_its_workflow_for(
+        REPOSITORY,
+        REFERENCE,
+        RecordedTransport(),
+        source,
+        offline=True,
+        signatures=SIGNATURES,
+    )
+
+    assert run.record == record_for(
+        REPOSITORY,
+        REFERENCE,
+        RecordedTransport(),
+        source,
+        offline=True,
+        signatures=SIGNATURES,
+    )
+    assert run.workflow == Workflow.parse(workflow_file.read_text())

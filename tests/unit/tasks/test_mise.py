@@ -292,6 +292,7 @@ def test_the_measure_module_is_reached_by_at_least_one_task(mise):
         "measure:check-ci-accuracy",
         "measure:baseline-inventory",
         "measure:check-coverage",
+        "measure:estimate-release",
         "test:integration:measure",
     }
 

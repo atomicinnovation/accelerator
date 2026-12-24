@@ -134,3 +134,19 @@ class UnreadableCalibrationFileError(CiTimingRefusedError):
 
 class UnwritableBaselineInventoryError(CiTimingRefusedError):
     pass
+
+
+class NoReleasePathError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableReleaseStepAllowancesError(CiTimingRefusedError):
+    pass
+
+
+class NoPrereleaseJobError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableWorkflowFileError(CiTimingRefusedError):
+    pass
