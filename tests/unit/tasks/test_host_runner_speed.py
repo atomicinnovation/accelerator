@@ -196,6 +196,21 @@ def test_the_task_runs_each_part_as_its_profile_says(part):
     assert pool.runs == {REDUCED_UNITS.profile_of(part)}
 
 
+@pytest.mark.parametrize(
+    ("spread", "runs"), [(Spread.EVERY_CPU, 2), (Spread.ONE_CPU, 1)]
+)
+def test_the_pool_runs_a_unit_once_a_cpu_or_once(mocker, spread, runs):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=2
+    )
+    unit = Sha256Chain(rounds=1)
+
+    with WorkerPool() as pool:
+        digests = pool.run(PartProfile(unit, spread)).get(timeout=30)
+
+    assert digests == [unit()] * runs
+
+
 def test_a_memory_sweep_always_gives_the_same_digest():
     sweep = MemorySweep(passes=2, buffer_mebibytes=1)
 
