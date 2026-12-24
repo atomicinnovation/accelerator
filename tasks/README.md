@@ -1113,10 +1113,11 @@ slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
 one line, the parts in that order:
 
 ```text
-runner speed: all-core 0.2677 s (lowest 0.2581 s, highest 0.3035 s); single-core 0.1946 s (lowest 0.1924 s, highest 0.2091 s); memory 0.0581 s (lowest 0.0576 s, highest 0.0588 s); checksum 482fc653ee1595d1
+runner speed: all-core 0.2677 s (lowest 0.2581 s, highest 0.3035 s); single-core 0.1946 s (lowest 0.1924 s, highest 0.2091 s); memory 0.0581 s (lowest 0.0576 s, highest 0.0588 s); checksum 342c643f848e539d
 ```
 
-The checksum is taken over the unit digests the run produced, and every
+The checksum is taken over each part's name, whether it runs on every CPU
+or on one, and the unit digest the run produced, and every
 worker's digest must agree with the task's own, so it is the same on every
 runner whatever its CPU count. It is
 pinned in `tasks/shared/ci_log_contract.py`, and changes only when the

@@ -338,6 +338,15 @@ def test_the_shipped_workload_runs_every_probe_part_in_order():
     assert tuple(ProbePart) == SHIPPED_WORKLOAD
 
 
+def test_the_checksum_tells_apart_parts_that_run_the_same_unit():
+    assert REDUCED_UNITS.all_core == REDUCED_UNITS.single_core
+    assert workload_checksum(
+        (ProbePart.ALL_CORE, ProbePart.SINGLE_CORE), units=REDUCED_UNITS
+    ) != workload_checksum(
+        (ProbePart.SINGLE_CORE, ProbePart.ALL_CORE), units=REDUCED_UNITS
+    )
+
+
 def test_the_shipped_workload_has_the_pinned_checksum():
     assert workload_checksum(SHIPPED_WORKLOAD) == PINNED_CHECKSUM
 

@@ -150,11 +150,23 @@ SHIPPED_UNITS: Final = ProbeUnits()
 def workload_checksum(
     workload: Sequence[ProbePart], *, units: ProbeUnits = SHIPPED_UNITS
 ) -> str:
-    return _checksum_of([units.profile_of(part).unit() for part in workload])
+    checksummed_parts = []
+    for part in workload:
+        profile = units.profile_of(part)
+        checksummed_parts.append(
+            _checksummed_part(part, profile, profile.unit())
+        )
+    return _checksum_of(checksummed_parts)
 
 
-def _checksum_of(part_digests: Sequence[bytes]) -> str:
-    return hashlib.sha256(b"".join(part_digests)).hexdigest()[:16]
+def _checksummed_part(
+    part: ProbePart, profile: PartProfile, digest: bytes
+) -> bytes:
+    return f"{part} on {profile.spread}: ".encode() + digest
+
+
+def _checksum_of(checksummed_parts: Sequence[bytes]) -> str:
+    return hashlib.sha256(b"".join(checksummed_parts)).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
@@ -299,7 +311,7 @@ def measure_workload(
     parent_digests = _ParentDigests()
     with pool_factory() as pool:
         measurements = []
-        part_digests = []
+        checksummed_parts = []
         for part in workload:
             profile = units.profile_of(part)
             repeats = _PartRepeats(
@@ -311,9 +323,13 @@ def measure_workload(
             measurements.append(
                 measure_part(part, timed_repeat=repeats.timed_repeat)
             )
-            part_digests.append(parent_digests.of(profile.unit))
+            checksummed_parts.append(
+                _checksummed_part(
+                    part, profile, parent_digests.of(profile.unit)
+                )
+            )
     return ProbeMeasurement(
-        parts=tuple(measurements), checksum=_checksum_of(part_digests)
+        parts=tuple(measurements), checksum=_checksum_of(checksummed_parts)
     )
 
 

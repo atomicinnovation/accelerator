@@ -298,7 +298,8 @@ group observed". Phase 7 starts only after PP-1062 merges.
       The default, `WorkerPool`, wraps a `multiprocessing` spawn-context
       `Pool` sized by the logical CPU count, because a `Pool` can be
       terminated and a `ProcessPoolExecutor` cannot.
-    - The checksum covers one unit digest per part, and every worker's
+    - The checksum covers each part's name, whether it runs on every CPU
+      or on one, and its unit digest, and every worker's
       digest must agree with the parent's. The line carries the checksum of
       the digests the run produced, so it equals `PINNED_CHECKSUM` on every
       runner whatever its CPU count, and the reader's comparison is real. A
@@ -3064,7 +3065,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   step.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `SHIPPED_WORKLOAD: Final = (`
-  - `tasks/shared/ci_log_contract.py` — `PINNED_CHECKSUM: Final = "482fc653ee1595d1"`
+  - `tasks/shared/ci_log_contract.py` — `PINNED_CHECKSUM: Final = "342c643f848e539d"`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_runs_every_probe_part_in_order`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
@@ -3239,4 +3240,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_repeated_memory_sweep_allocates_no_buffer`
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_sweep_gives_the_digest_of_a_fresh_worker_after_other_sweeps`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D47: The checksum covers each part's name and spread with its digest
+
+- **Decided in**: review of PR #334
+- **Status**: active
+- **Alternatives**: cover only the unit digests, and record that a part's
+  name and spread are left out
+- **Why**: two parts can run the same unit, so with digests alone the
+  checksum would not change if they swapped places or a part moved between
+  every CPU and one; the spread is the part's, not the runner's CPU count,
+  so the checksum is still the same on every runner.
+- **Cost**: none; the name and spread are a few bytes a part.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `return f"{part} on {profile.spread}: ".encode() + digest`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_checksum_tells_apart_parts_that_run_the_same_unit`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
