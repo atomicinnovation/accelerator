@@ -2333,6 +2333,11 @@ and fails naming whichever is missing:
 - `bash`
 - `zsh` — preinstalled on macOS; `apt-get install zsh` on Debian and Ubuntu
 
+`mise` does not provision git, so every environment uses its system git.
+`prerelease:finalise`, `release:finalise` and `test:integration:tasks`
+need git 2.38 or later, for `git merge-tree --write-tree`, which merges the
+built commit into a moved `main` without touching the working tree.
+
 `build:frontend` swaps its build into `dist/` with an atomic directory
 exchange and guards it with `flock` (see "The frontend build's
 exchange"), so the checkout needs:

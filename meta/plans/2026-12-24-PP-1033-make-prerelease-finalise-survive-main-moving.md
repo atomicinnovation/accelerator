@@ -1085,15 +1085,38 @@ later (for `git merge-tree --write-tree`), which the finalise tasks and
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks --filter "push_report or main_publication or ReleaseCheckout"`
       and `mise run test:integration:tasks --filter "finalise_onto_a_moving_main or test_release"`
-- [ ] `mise run build-system:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` passes
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
+
+#### Implementation Notes
+
+- Red evidence: with the new failure names stubbed, all 19 merge-path and
+  CHANGELOG acceptance cases failed with
+  `PushRefusedError: ... refs/heads/main [rejected] (fetch first) ...`,
+  while Phase 1's cases and the existing-tag regression guard passed. The
+  unit layers failed on the missing `MAIN_MOVED` verdict, the missing
+  domain names, the missing `ReleaseCheckout` operations and the missing
+  `PRERELEASE`/`STABLE` kinds.
+- Two Phase 1 `test_push_report.py` cases that expected `fetch first` and
+  `non-fast-forward` beside `atomic push failed` to be `REFUSED` now assert
+  `MAIN_MOVED`, as this phase intends.
+- `test_main_advanced_by_a_pull_request_and_twenty_commits_gets_a_merge_without_deepening`
+  is named `test_a_pull_request_and_twenty_commits_on_main_merge_without_deepening`:
+  the plan's name does not fit the 80-column line ruff enforces.
+- The harness gained the moves (`advance_main`,
+  `advance_main_with_pull_request`, `advance_main_before_push`,
+  `rewrite_main_before_push`), `merges_into_main_by`,
+  `JobCheckout.fetch_main_into_a_ref` and `assert_published_as_merge_onto`.
+- The acceptance suite runs 29 real-git cases in about a minute alone; it
+  took about four minutes inside the bare `mise run`, alongside the other
+  lanes.
 
 ---
 
@@ -1467,7 +1490,7 @@ reported as unknown; no workflow, prepare, sign or attest change.
   through `merge-tree`'s error, pushing nothing.
 - **Enforced at**: `tasks/git.py` — `def fetch_main(self) -> str:`
 - **Pinned by**:
-  `test_main_advanced_by_a_pull_request_and_twenty_commits_gets_a_merge_without_deepening`,
+  `test_a_pull_request_and_twenty_commits_on_main_merge_without_deepening`,
   `tests/unit/tasks/test_git.py::TestReleaseCheckout` (anonymous fetch)
 
 ### D5: Simulate the in-flight move with a waiting hook and an outside mover

@@ -9,6 +9,7 @@ from tasks.shared.main_publication import (
     BuiltCommit,
     CheckoutCommandError,
     MainUpdate,
+    Merged,
 )
 from tasks.shared.push_report import PushVerdict
 
@@ -228,3 +229,192 @@ class TestReleaseCheckout:
     def test_anything_else_is_not_an_object_id(self, text):
         with pytest.raises(CheckoutCommandError, match="not an object id"):
             tg._object_id(text)
+
+
+TIP = "d" * 40
+TREE = "e" * 40
+FETCH_MAIN = (
+    "git -c credential.helper= fetch --no-tags https://github.com/o/r.git "
+    "refs/heads/main"
+)
+MERGE_TREE = (
+    f"git merge-tree --write-tree -z --name-only --no-messages {TIP} {BUILT}"
+)
+MERGE_MESSAGE = "Merge v1.2.3 into main [skip ci]"
+
+
+class TestReleaseCheckoutFetchingMain:
+    def test_fetches_only_main_anonymously_with_a_stall_bound(self):
+        git = ScriptedGit({"git rev-parse FETCH_HEAD": (f"{TIP}\n", 0)})
+
+        tip = tg.ReleaseCheckout(git.context).fetch_main()
+
+        command, options = git.only("git -c credential.helper= fetch")
+        assert command == FETCH_MAIN
+        assert options["env"] == {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
+            "GIT_HTTP_LOW_SPEED_TIME": "60",
+        }
+        assert tip == TIP
+
+    def test_never_fetches_with_the_releaser_token(self, monkeypatch):
+        monkeypatch.setenv("RELEASER_TOKEN", "ghs_secret_value")
+        git = ScriptedGit({"git rev-parse FETCH_HEAD": (TIP, 0)})
+
+        tg.ReleaseCheckout(git.context).fetch_main()
+
+        command, _ = git.only("git -c credential.helper= fetch")
+        assert "x-access-token" not in command
+        assert "RELEASER_TOKEN" not in command
+
+    def test_a_failed_fetch_never_reads_a_stale_fetch_head(self):
+        git = ScriptedGit(
+            {
+                "git -c credential.helper= fetch": ("", 128),
+                "git rev-parse FETCH_HEAD": (TIP, 0),
+            }
+        )
+
+        with pytest.raises(CheckoutCommandError):
+            tg.ReleaseCheckout(git.context).fetch_main()
+
+        assert "git rev-parse FETCH_HEAD" not in git.commands
+
+    def test_a_fetch_head_that_is_not_an_object_id_is_refused(self):
+        git = ScriptedGit({"git rev-parse FETCH_HEAD": ("FETCH_HEAD", 0)})
+
+        with pytest.raises(CheckoutCommandError, match="not an object id"):
+            tg.ReleaseCheckout(git.context).fetch_main()
+
+
+class TestReleaseCheckoutAncestry:
+    @pytest.mark.parametrize(("exited", "contained"), [(0, True), (1, False)])
+    def test_reads_containment_from_the_ancestry_check(self, exited, contained):
+        git = ScriptedGit({"git merge-base --is-ancestor": ("", exited)})
+
+        assert tg.ReleaseCheckout(git.context).contains(TIP, BUILT) is contained
+        assert git.commands == [f"git merge-base --is-ancestor {BUILT} {TIP}"]
+
+    def test_any_other_exit_is_a_git_failure(self):
+        git = ScriptedGit({"git merge-base --is-ancestor": ("", 128)})
+
+        with pytest.raises(CheckoutCommandError):
+            tg.ReleaseCheckout(git.context).contains(TIP, BUILT)
+
+
+class TestReleaseCheckoutChangedFiles:
+    def test_lists_the_named_paths_changed_between_two_commits(self):
+        git = ScriptedGit({"git diff --name-only": ("CHANGELOG.md\n", 0)})
+
+        changed = tg.ReleaseCheckout(git.context).files_changed(
+            PARENT, TIP, ("CHANGELOG.md", "my notes.md")
+        )
+
+        assert changed == ("CHANGELOG.md",)
+        assert git.commands == [
+            f"git diff --name-only {PARENT} {TIP} -- CHANGELOG.md 'my notes.md'"
+        ]
+
+    def test_nothing_changed_is_an_empty_list(self):
+        git = ScriptedGit({"git diff --name-only": ("", 0)})
+
+        assert (
+            tg.ReleaseCheckout(git.context).files_changed(
+                PARENT, TIP, ("CHANGELOG.md",)
+            )
+            == ()
+        )
+
+
+class TestReleaseCheckoutMerging:
+    def test_commits_the_merged_tree_with_main_first_and_the_built_second(
+        self,
+    ):
+        git = ScriptedGit(
+            {
+                "git merge-tree": (f"{TREE}\0", 0),
+                "git commit-tree": (f"{MERGE}\n", 0),
+            }
+        )
+
+        merged = tg.ReleaseCheckout(git.context).merge_onto(
+            TIP, BUILT, MERGE_MESSAGE
+        )
+
+        assert merged == Merged(commit=MERGE)
+        assert git.commands == [
+            MERGE_TREE,
+            f"git commit-tree {TREE} -p {TIP} -p {BUILT} -m '{MERGE_MESSAGE}'",
+        ]
+
+    @pytest.mark.parametrize("exited", [1, 2])
+    def test_a_failed_merge_never_commits(self, exited):
+        git = ScriptedGit(
+            {"git merge-tree": (f"{TREE}\0plugin.json\0", exited)}
+        )
+
+        with pytest.raises(CheckoutCommandError):
+            tg.ReleaseCheckout(git.context).merge_onto(
+                TIP, BUILT, MERGE_MESSAGE
+            )
+
+        assert not any(c.startswith("git commit-tree") for c in git.commands)
+
+    @pytest.mark.parametrize(
+        ("tree", "commit"),
+        [("not-a-tree\0", MERGE), (f"{TREE}\0", "not-a-commit")],
+        ids=["tree", "commit"],
+    )
+    def test_output_that_is_not_an_object_id_is_refused(self, tree, commit):
+        git = ScriptedGit(
+            {
+                "git merge-tree": (tree, 0),
+                "git commit-tree": (commit, 0),
+            }
+        )
+
+        with pytest.raises(CheckoutCommandError, match="not an object id"):
+            tg.ReleaseCheckout(git.context).merge_onto(
+                TIP, BUILT, MERGE_MESSAGE
+            )
+
+
+class TestReleaseCheckoutFastForwarding:
+    def test_fast_forwards_the_local_branch_only(self):
+        git = ScriptedGit()
+
+        tg.ReleaseCheckout(git.context).fast_forward_to(MERGE)
+
+        assert git.commands == [f"git merge --ff-only {MERGE}"]
+
+    def test_a_failed_fast_forward_is_a_git_failure(self):
+        git = ScriptedGit({"git merge --ff-only": ("", 128)})
+
+        with pytest.raises(CheckoutCommandError):
+            tg.ReleaseCheckout(git.context).fast_forward_to(MERGE)
+
+
+def test_no_release_checkout_command_persists_config(monkeypatch):
+    monkeypatch.setenv("RELEASER_TOKEN", "ghs_secret_value")
+    git = ScriptedGit(
+        {
+            "git rev-parse HEAD HEAD^": (f"{BUILT}\n{PARENT}", 0),
+            "git rev-parse FETCH_HEAD": (TIP, 0),
+            "git merge-tree": (f"{TREE}\0", 0),
+            "git commit-tree": (MERGE, 0),
+        }
+    )
+    checkout = tg.ReleaseCheckout(git.context)
+
+    checkout.built_commit("v1.2.3")
+    checkout.push(fast_forward(), "v1.2.3")
+    checkout.fetch_main()
+    checkout.contains(TIP, BUILT)
+    checkout.files_changed(PARENT, TIP, ("CHANGELOG.md",))
+    checkout.merge_onto(TIP, BUILT, MERGE_MESSAGE)
+    checkout.fast_forward_to(MERGE)
+
+    for command in git.commands:
+        assert not command.startswith("git config")
+        assert "remote set-url" not in command

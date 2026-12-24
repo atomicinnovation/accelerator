@@ -228,6 +228,8 @@ class ReleaseRemote:
         self.upstream = root / "upstream"
         self.path = root / "remote.git"
         self.script: RemoteScript
+        self._commits_made = 0
+        self._scripted_refs = 0
 
     @classmethod
     def seeded(
@@ -266,8 +268,91 @@ class ReleaseRemote:
         _git(self.upstream, "commit", "--quiet", "-m", message)
         return _git(self.upstream, "rev-parse", "HEAD")
 
+    def _advance_upstream(
+        self, commits: int, changes: dict[str, str] | None
+    ) -> str:
+        for number in range(1, commits + 1):
+            self._commits_made += 1
+            files = {f"notes/{self._commits_made}.txt": "merged mid-compile\n"}
+            if number == commits and changes:
+                files = changes
+            (self.upstream / "notes").mkdir(exist_ok=True)
+            self._commit_upstream(files, f"change {self._commits_made}")
+        return _git(self.upstream, "rev-parse", "HEAD")
+
+    def _publish_main(self, sha: str) -> None:
+        _git(
+            self.upstream, "push", "--quiet", "origin", f"{sha}:refs/heads/main"
+        )
+        self.script.record_main()
+
+    def _hide_on_remote(self, sha: str) -> None:
+        self._scripted_refs += 1
+        _git(
+            self.upstream,
+            "push",
+            "--quiet",
+            "origin",
+            f"{sha}:refs/scripted/{self._scripted_refs}",
+        )
+
     def checkout(self) -> JobCheckout:
         return JobCheckout.cloned_from(self)
+
+    def upstream_file(self, relative: str) -> str:
+        return (self.upstream / relative).read_text()
+
+    def advance_main(
+        self, commits: int = 1, changes: dict[str, str] | None = None
+    ) -> str:
+        tip = self._advance_upstream(commits, changes)
+        self._publish_main(tip)
+        return tip
+
+    def advance_main_with_pull_request(
+        self,
+        branch_commits: int = 3,
+        rooted_below: int = 10,
+        then_commits: int = 20,
+    ) -> str:
+        _git(
+            self.upstream,
+            "checkout",
+            "--quiet",
+            "-b",
+            "pull-request",
+            f"main~{rooted_below}",
+        )
+        self._advance_upstream(branch_commits, None)
+        _git(self.upstream, "checkout", "--quiet", "main")
+        _git(
+            self.upstream,
+            "merge",
+            "--quiet",
+            "--no-ff",
+            "-m",
+            "Merge pull request",
+            "pull-request",
+        )
+        return self.advance_main(commits=then_commits)
+
+    def advance_main_before_push(
+        self,
+        push: int,
+        commits: int = 1,
+        changes: dict[str, str] | None = None,
+    ) -> str:
+        tip = self._advance_upstream(commits, changes)
+        self._hide_on_remote(tip)
+        self.script.move_before(push, tip)
+        return tip
+
+    def rewrite_main_before_push(self, push: int) -> str:
+        _git(self.upstream, "reset", "--quiet", "--hard", "HEAD~1")
+        tip = self._advance_upstream(1, None)
+        self._hide_on_remote(tip)
+        self.script.move_before(push, tip)
+        return tip
 
     def tag(self, name: str, on: str = "main") -> None:
         _git(self.upstream, "tag", "-a", name, "-m", name, on)
@@ -311,6 +396,16 @@ class ReleaseRemote:
     def message(self, sha: str) -> str:
         return _git(self.path, "log", "-1", "--format=%B", sha)
 
+    def merges_into_main_by(self, message_fragment: str) -> list[str]:
+        return _git(
+            self.path,
+            "rev-list",
+            "--merges",
+            "--fixed-strings",
+            f"--grep={message_fragment}",
+            "refs/heads/main",
+        ).split()
+
     @property
     def main_history(self) -> list[str]:
         return self.script.main_history
@@ -331,6 +426,7 @@ class JobCheckout:
     remote: ReleaseRemote
     path: Path
     manifest: Path
+    based_on: str
     releases: list[ReleaseCall] = field(default_factory=list)
 
     @classmethod
@@ -370,7 +466,12 @@ class JobCheckout:
                 }
             )
         )
-        return cls(remote=remote, path=path, manifest=manifest)
+        return cls(
+            remote=remote,
+            path=path,
+            manifest=manifest,
+            based_on=_git(path, "rev-parse", "HEAD"),
+        )
 
     @property
     def head(self) -> str:
@@ -383,6 +484,16 @@ class JobCheckout:
     @property
     def shallow(self) -> str:
         return (self.path / ".git" / "shallow").read_text()
+
+    def fetch_main_into_a_ref(self) -> None:
+        _git(
+            self.path,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "origin",
+            "refs/heads/main:refs/remotes/origin/advanced",
+        )
 
     def _local_tag_object(self) -> str | None:
         found = subprocess.run(
@@ -497,3 +608,29 @@ def assert_failed_without_a_release(
     assert remote.pushes == pushes
     assert len(outcome.commands.pushes) == pushes
     assert outcome.releases == []
+
+
+def assert_published_as_merge_onto(
+    outcome: FinaliseOutcome,
+    remote: ReleaseRemote,
+    checkout: JobCheckout,
+    tip: str,
+) -> None:
+    assert outcome.error is None, outcome.stdout
+    merge = remote.main
+    built = remote.tag_target(RELEASE_TAG)
+    assert built is not None
+    assert remote.parents(merge) == [tip, built]
+    assert remote.parents(built) == [checkout.based_on]
+    assert "[skip ci]" in remote.message(merge)
+    assert outcome.stdout.count(f"main moved; merging into {tip}") == 1
+    assert outcome.commands.pushes[-1].command == (
+        f"git push --porcelain --atomic origin {merge}:refs/heads/main "
+        f"'refs/tags/{RELEASE_TAG}'"
+    )
+    assert outcome.tag_object is not None
+    assert remote.tag_object(RELEASE_TAG) == outcome.tag_object
+    _assert_released_after_publication(outcome, built=built, main=merge)
+    assert checkout.head == merge
+    assert checkout.clean
+    _assert_main_only_moved_forward(remote)

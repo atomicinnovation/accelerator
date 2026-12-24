@@ -14,11 +14,17 @@ from . import (
     signing,
     version,
 )
-from .shared.main_publication import publish_onto_main
+from .shared.main_publication import (
+    FrozenFiles,
+    ReleaseKind,
+    publish_onto_main,
+)
 from .shared.paths import (
+    CHANGELOG,
     DISPATCHED_SUBBINARIES,
     PINS_TOML,
     RELEASE_MANIFEST,
+    REPO_ROOT,
     TREE_ARTEFACTS,
     tree_artifact_asset_path,
 )
@@ -170,15 +176,18 @@ def _sign(context: Context) -> None:
         )
 
 
-def _publish(context: Context) -> None:
+def _publish(context: Context, kind: ReleaseKind) -> None:
     resolved_version = str(version.read(context, print_to_stdout=False))
     _assert_no_leaked_artifacts(context)
     _assert_staged_manifest_is_current(resolved_version)
     git.commit_version(context)
     git.tag_version(context)
     checkout = git.ReleaseCheckout(context)
-    publish_onto_main(checkout, checkout.built_commit(f"v{resolved_version}"))
+    published = publish_onto_main(
+        checkout, checkout.built_commit(f"v{resolved_version}"), kind, print
+    )
     _release_from_the_built_tree(context, resolved_version)
+    published.settle(checkout)
 
 
 def _release_from_the_built_tree(
@@ -189,6 +198,18 @@ def _release_from_the_built_tree(
 
 
 # ── CI split tasks ────────────────────────────────────────────────────
+
+PRERELEASE = ReleaseKind(frozen=None)
+STABLE = ReleaseKind(
+    frozen=FrozenFiles(
+        paths=(str(CHANGELOG.relative_to(REPO_ROOT)),),
+        why=(
+            "release:prepare filed every [Unreleased] entry under its "
+            "heading, so entries merged since would be filed under a "
+            "version that does not contain them"
+        ),
+    )
+)
 
 
 @task
@@ -219,7 +240,7 @@ def prerelease_sign(context: Context) -> None:
 @task
 def prerelease_finalise(context: Context) -> None:
     """CI prerelease step 3: commit, tag, push, release, publish."""
-    _publish(context)
+    _publish(context, PRERELEASE)
 
 
 @task
@@ -254,7 +275,7 @@ def release_sign(context: Context) -> None:
 @task
 def release_finalise(context: Context) -> None:
     """CI stable release step 3: commit, tag, push, release, publish."""
-    _publish(context)
+    _publish(context, STABLE)
 
 
 # ── Local-dev convenience wrappers ───────────────────────────────────

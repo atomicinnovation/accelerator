@@ -73,8 +73,6 @@ class TestARefusedPush:
     @pytest.mark.parametrize(
         ("lines", "reason"),
         [
-            ((MAIN_FETCH_FIRST, TAG_ATOMIC_FAILED), "fetch first"),
-            ((MAIN_NON_FAST_FORWARD, TAG_ATOMIC_FAILED), "non-fast-forward"),
             ((MAIN_FETCH_FIRST, TAG_ALREADY_EXISTS), "already exists"),
             (
                 (MAIN_HOOK_DECLINED, TAG_HOOK_DECLINED),
@@ -100,6 +98,37 @@ class TestARefusedPush:
             Rejection(by_remote=True, reason="pre-receive hook declined"),
             Rejection(by_remote=False, reason="atomic push failed"),
         ]
+
+
+MAIN_REMOTE_REJECTED = (
+    "!\tHEAD:refs/heads/main\t[remote rejected] (atomic transaction failed)"
+)
+
+
+class TestAPushRejectedBecauseMainMoved:
+    @pytest.mark.parametrize("main", [MAIN_FETCH_FIRST, MAIN_NON_FAST_FORWARD])
+    def test_main_behind_the_remote_with_the_tag_held_back_is_main_moved(
+        self, main
+    ):
+        assert report(main, TAG_ATOMIC_FAILED, exited=1).verdict is (
+            PushVerdict.MAIN_MOVED
+        )
+
+    def test_a_tag_the_remote_never_reported_is_still_unknown(self):
+        assert report(MAIN_FETCH_FIRST, TAG_UNREPORTED, exited=1).verdict is (
+            PushVerdict.OUTCOME_UNKNOWN
+        )
+
+    @pytest.mark.parametrize(
+        "lines",
+        [
+            (MAIN_FETCH_FIRST, TAG_ALREADY_EXISTS),
+            (MAIN_REMOTE_REJECTED, TAG_ATOMIC_FAILED),
+        ],
+        ids=["the tag already exists", "the remote rejected main"],
+    )
+    def test_any_other_rejection_beside_it_is_still_refused(self, lines):
+        assert report(*lines, exited=1).verdict is PushVerdict.REFUSED
 
 
 class TestAPushOfUnknownOutcome:

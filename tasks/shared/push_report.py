@@ -15,12 +15,15 @@ _REJECTION = re.compile(
     r"^\[(?P<by>rejected|remote rejected)\] \((?P<why>.*)\)$"
 )
 _UNREPORTED = "[remote failure]"
+_MAIN_BEHIND_THE_REMOTE = ("fetch first", "non-fast-forward")
+_HELD_BACK_BY_AN_ATOMIC_PUSH = "atomic push failed"
 
 
 class PushVerdict(Enum):
     ACCEPTED = auto()
     REFUSED = auto()
     OUTCOME_UNKNOWN = auto()
+    MAIN_MOVED = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,11 +101,35 @@ class PushReport:
     def verdict(self) -> PushVerdict:
         if self._any_unreported or (self.exited != 0 and not self.rejections):
             return PushVerdict.OUTCOME_UNKNOWN
+        if self._main_moved:
+            return PushVerdict.MAIN_MOVED
         if self.rejections:
             return PushVerdict.REFUSED
         if self.exited == 0 and self._updated({MAIN_BRANCH_REF, self.tag_ref}):
             return PushVerdict.ACCEPTED
         return PushVerdict.OUTCOME_UNKNOWN
+
+    @property
+    def _main_moved(self) -> bool:
+        rejected = self._rejected_by_ref
+        main = rejected.pop(MAIN_BRANCH_REF, None)
+        return (
+            main is not None
+            and not main.by_remote
+            and main.reason in _MAIN_BEHIND_THE_REMOTE
+            and all(
+                companion.reason == _HELD_BACK_BY_AN_ATOMIC_PUSH
+                for companion in rejected.values()
+            )
+        )
+
+    @property
+    def _rejected_by_ref(self) -> dict[str, Rejection]:
+        return {
+            status.destination: status.outcome
+            for status in self.statuses
+            if isinstance(status.outcome, Rejection)
+        }
 
     @property
     def _any_unreported(self) -> bool:

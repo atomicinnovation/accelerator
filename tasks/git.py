@@ -9,6 +9,7 @@ from .shared.main_publication import (
     BuiltCommit,
     CheckoutCommandError,
     MainUpdate,
+    Merged,
 )
 from .shared.push_report import MAIN_BRANCH_REF, PushReport
 
@@ -16,6 +17,10 @@ OBJECT_ID = re.compile(r"[0-9a-f]{40,64}")
 DEAD_CONNECTION_BOUND = {
     "GIT_HTTP_LOW_SPEED_LIMIT": "1",
     "GIT_HTTP_LOW_SPEED_TIME": "600",
+}
+STALLED_FETCH_BOUND = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
+    "GIT_HTTP_LOW_SPEED_TIME": "60",
 }
 NO_CREDENTIAL_HELPER = {
     "GIT_CONFIG_COUNT": "1",
@@ -99,6 +104,12 @@ class ReleaseCheckout:
     The push's environment bounds only a dead connection: receive-pack's
     keepalives always beat one byte a second while the server still works, so
     a push it is applying is never aborted.
+
+    After a rejection, `main` is fetched from the public origin URL with
+    credential helpers and prompts disabled, so no credential is offered,
+    stored or asked for. The merge is built with plumbing that touches neither
+    the index nor the working tree: the release is verified against the built
+    commit's tracked shim and key, and only then does the branch move.
     """
 
     def __init__(self, context: Context) -> None:
@@ -122,6 +133,58 @@ class ReleaseCheckout:
             warn=True,
         )
         return PushReport.of(result.stdout, result.exited, f"refs/tags/{tag}")
+
+    def fetch_main(self) -> str:
+        self._run_or_raise(
+            "git -c credential.helper= fetch --no-tags "
+            f"{shlex.quote(self._origin_url())} {MAIN_BRANCH_REF}",
+            env={"GIT_TERMINAL_PROMPT": "0", **STALLED_FETCH_BOUND},
+        )
+        return _object_id(self._output("git rev-parse FETCH_HEAD"))
+
+    def contains(self, tip: str, commit: str) -> bool:
+        command = f"git merge-base --is-ancestor {commit} {tip}"
+        result = self._context.run(command, hide=True, warn=True)
+        if result.exited not in (0, 1):
+            raise CheckoutCommandError(command)
+        return result.exited == 0
+
+    def files_changed(
+        self, base: str, tip: str, paths: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        listed = self._output(
+            f"git diff --name-only {base} {tip} -- {shlex.join(paths)}"
+        )
+        return tuple(listed.splitlines())
+
+    def merge_onto(self, tip: str, commit: str, message: str) -> Merged:
+        command = (
+            "git merge-tree --write-tree -z --name-only --no-messages "
+            f"{tip} {commit}"
+        )
+        result = self._context.run(command, hide=True, warn=True)
+        if result.exited != 0:
+            raise CheckoutCommandError(command)
+        tree = _object_id(result.stdout.split("\0")[0])
+        return Merged(
+            commit=_object_id(
+                self._output(
+                    f"git commit-tree {tree} -p {tip} -p {commit} "
+                    f"-m {shlex.quote(message)}"
+                )
+            )
+        )
+
+    def fast_forward_to(self, commit: str) -> None:
+        self._run_or_raise(f"git merge --ff-only {commit}")
+
+    def _run_or_raise(
+        self, command: str, env: dict[str, str] | None = None
+    ) -> None:
+        try:
+            self._context.run(command, env=env or {})
+        except UnexpectedExit as failure:
+            raise CheckoutCommandError(command) from failure
 
     def _output(self, command: str) -> str:
         try:
