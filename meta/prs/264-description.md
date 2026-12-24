@@ -169,13 +169,13 @@ Instead, the push reports the rewrite, and a pull adopts Linear's form.
 
 ## Testing
 
-- [x] The full `mise run` exits 0 after the second review's fixes: 9,185
+- [x] The full `mise run` exits 0 after the second review's fixes: 9,188
   `test:unit:cli` tests passed with 2 skipped, and `cli/` line coverage is
-  94.61%.
+  94.62%.
 - [x] Every behaviour change was written test-first. The probe and
   convergence tests were checked by mutation: breaking a recorded list made
   them fail and name the probe.
-- [x] Live captures on `TES` (`TES-38` to `TES-41`). Every scratch issue was
+- [x] Live captures on `TES` (`TES-38` to `TES-42`). Every scratch issue was
   deleted and confirmed `trashed: true`, and `.accelerator/config.local.md`
   was restored and checked with `cmp`.
 - [x] Settling across push → pull → push, measured live: every meaning-changing
