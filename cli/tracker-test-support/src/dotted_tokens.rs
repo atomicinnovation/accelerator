@@ -31,7 +31,8 @@ pub fn dotted_tokens(text: &str) -> Vec<Range<usize>> {
     tokens
 }
 
-/// Whether the last label of `host` names a top-level domain.
+/// Whether the last label of `host` names a top-level domain, which the root
+/// zone lists by its punycode.
 pub fn ends_in_a_top_level_domain(host: &str) -> bool {
     static LABELS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
         IANA_ROOT_ZONE
@@ -41,6 +42,7 @@ pub fn ends_in_a_top_level_domain(host: &str) -> bool {
     });
     host.rsplit('.')
         .next()
+        .and_then(|label| idna::domain_to_ascii(label).ok())
         .is_some_and(|label| LABELS.contains(&*label.to_ascii_uppercase()))
 }
 
@@ -87,6 +89,7 @@ fn port_length(text: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::dotted_tokens;
+    use super::ends_in_a_top_level_domain;
 
     fn texts(text: &str) -> Vec<&str> {
         dotted_tokens(text)
@@ -111,5 +114,12 @@ mod tests {
     #[test]
     fn a_recorded_separator_ends_a_label() {
         assert_eq!(texts("a·b.io—c.rs。"), ["b.io", "c.rs"]);
+    }
+
+    #[test]
+    fn a_top_level_domain_is_known_in_either_script() {
+        assert!(ends_in_a_top_level_domain("foo.рф"));
+        assert!(ends_in_a_top_level_domain("foo.xn--p1ai"));
+        assert!(!ends_in_a_top_level_domain("foo.café"));
     }
 }

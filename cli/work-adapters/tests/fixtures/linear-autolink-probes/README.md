@@ -25,7 +25,7 @@ A bare dotted token is linked as `[t](<http://t>)` when every condition holds:
 
 | Condition | Linked | Not linked |
 |---|---|---|
-| Last label | any IANA label in any case | bare `md` and `merck`, the only sweep exceptions (`T0731`, `T0741`); non-IANA labels |
+| Last label | any IANA label in any case, or its Unicode form (`foo.рф`) | bare `md` and `merck`, the only sweep exceptions (`T0731`, `T0741`); non-IANA labels |
 | `md` with a suffix | `foo.md:1`, `foo.md/`, `foo.md#x`, `foo.md?x`, `a@b.md` | `foo.md`, `a.b.md`, `www.md`, `foo.md:x` |
 | Labels | 1-63 characters of Unicode letters, digits, combining marks, format characters, `-` inside, and `~` (`café.io` composed or decomposed, `日本.jp`, `हिन्दी.com`, `a` U+200D `.io`, `[\~a.io](<http://~a.io>)`) | a 64-character label, `_`, a leading or trailing `-`, an empty label |
 | Preceding character | whitespace and most punctuation: `( [ { < " ' * + = ; , ! ? # $ % & \| ^`, `—`, `’`, `«`, `…`, no-break space | `-`, `_`, `:`, `@`, `/`, `\`, `.` |
@@ -62,8 +62,9 @@ character, whether the text is composed or decomposed:
 NFD `café.io`, `naïve.io`, `ñ.io` and `é.io`, `हिन्दी.com`, a leading mark
 (`N015`), a doubled mark (`N017`), an enclosing mark (`N018`) and a zero-width
 joiner (`N019`) are all linked, to the label's punycode. A mark opening the
-last label (`N016`) and a non-ASCII last label (`N008`, `N012`) are left
-bare. The escaped `N020` is stored as plain text.
+last label (`N016`) and a non-ASCII last label the root zone does not list
+(`N008`, `N012`) are left bare; `foo.рф`, listed as `XN--P1AI`, is linked
+(`Q203`). The escaped `N020` is stored as plain text.
 
 ## Escapes
 
