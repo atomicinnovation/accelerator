@@ -636,12 +636,34 @@ pub trait BodyDialect {
         false
     }
 
+    /// What the tracker stores in place of the characters of `body` it cannot
+    /// keep as text, however they are escaped; `None` when it keeps them all.
+    fn unstorable(&self, _body: &str) -> Option<Unstorable> {
+        None
+    }
+
     /// Whether `body` is the tracker's own stored document rather than local
     /// Markdown.
     ///
     /// No default, so an implementer delegating to a dialect cannot silently
     /// answer for it.
     fn is_wire_document(&self, body: &str) -> bool;
+}
+
+/// A body a tracker cannot store as sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unstorable {
+    /// The body with each such character as the tracker stores it, on the
+    /// lines it was sent on.
+    pub as_stored: String,
+    pub characters: Vec<UnstorableCharacter>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnstorableCharacter {
+    /// The index of its line in the body.
+    pub line: usize,
+    pub character: char,
 }
 
 /// The dialect of a tracker that stores Markdown descriptions verbatim.

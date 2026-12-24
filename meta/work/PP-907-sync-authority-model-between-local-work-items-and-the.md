@@ -17,7 +17,6 @@ schema_version: 1
 external_id: "PP-907"
 aliases: ["0321"]
 ---
-
 # PP-907: Sync Authority Model Between Local Work Items and the Tracker
 
 **Kind**: Task
@@ -46,13 +45,13 @@ equivalent".
 
 ## Requirements
 
-* One ADR states, per concern, which side is authoritative or that sync is
+- One ADR states, per concern, which side is authoritative or that sync is
   symmetric, with a rationale: body representation, body content, identity
   (`id` versus `external_id`, under the default pattern and `{tracker}`),
   field values (status, kind, priority), and conflict defaults.
-* The ADR resolves ADR-0044 against 0230: supersede 0044's `id` clause, or
+- The ADR resolves ADR-0044 against 0230: supersede 0044's `id` clause, or
   explain why not.
-* The decision's follow-on changes are listed, and any not already tracked are
+- The decision's follow-on changes are listed, and any not already tracked are
   raised as work items.
 
 ## Acceptance Criteria
@@ -70,34 +69,34 @@ equivalent".
 
 ## Dependencies
 
-* Blocked by: none.
-* Blocks: none.
-* Related: 0320 — Linear Push Corrupts Markdown Content proceeds without
+- Blocked by: none.
+- Blocks: none.
+- Related: 0320 — Linear Push Corrupts Markdown Content proceeds without
   waiting for this ADR. Its push-side escaper relies on the current
   representation rule; a revised rule could move that fix to the local file.
 
 ## Assumptions
 
-* 0296 does not wait for this ADR; its representation rule stands unless the
+- 0296 does not wait for this ADR; its representation rule stands unless the
   ADR overturns it.
 
 ## Technical Notes
 
-* Evidence: `meta/decisions/ADR-0044-remote-work-item-identity-in-external-id.md`,
+- Evidence: `meta/decisions/ADR-0044-remote-work-item-identity-in-external-id.md`,
   `meta/work/PP-760-tracker-owned-work-item-id-generation.md`,
   `meta/work/PP-876-bidirectional-field-mapping.md`,
   `meta/work/PP-73-sync-work-items-skill.md`,
   `meta/work/PP-743-conversational-conflict-resolution-flow.md`,
   `skills/work/sync-work-items/SKILL.md`.
-* Consumers anchoring on local markdown structure: `refine-work-item`'s
+- Consumers anchoring on local markdown structure: `refine-work-item`'s
   literal section anchors, the review lenses, and `section_diff.rs`.
 
 ## Drafting Notes
 
-* 0290's "template vocabularies are canonical" is treated as evidence for the
+- 0290's "template vocabularies are canonical" is treated as evidence for the
   ADR, not as a decision already taken.
 
 ## References
 
-* Parent: 0146 — Work Item Synchronisation Enhancements
-* Related: 0296, 0213, 0230, 0290; ADR-0044
+- Parent: 0146 — Work Item Synchronisation Enhancements
+- Related: 0296, 0213, 0230, 0290; ADR-0044

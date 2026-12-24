@@ -302,18 +302,14 @@ mod tests {
     }
 
     fn imported(id: &str, outcome: ItemOutcome) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(
+        ReportedItem::of(
+            PlannedAction::new(
                 id.to_owned(),
                 SyncState::Unsynced,
                 Action::CreateFromRemote,
             ),
             outcome,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }
+        )
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! `impl RemoteTracker for LinearClient`.
 //!
-//! No conversion layer in either direction: Linear is Markdown-native, so a
-//! body passes through verbatim.
+//! No conversion layer: Linear is Markdown-native. A body is sent escaped for
+//! Linear's parser and read back as stored.
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -32,6 +32,7 @@ use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 use tracker_support::port_body;
@@ -52,6 +53,7 @@ use crate::classify::classify;
 use crate::classify::classify_errors;
 use crate::classify::Operation;
 use crate::classify::Outcome;
+use crate::description::Description;
 use crate::discovery::TeamEntryFetch as _;
 use crate::error::ClientError;
 use crate::failure::LinearFailure;
@@ -271,8 +273,13 @@ impl LinearClient {
     }
 
     #[must_use]
-    pub const fn transport(&self) -> &Transport {
+    pub(crate) const fn transport(&self) -> &Transport {
         &self.transport
+    }
+
+    #[must_use]
+    pub const fn transport_config(&self) -> &TransportConfig {
+        self.transport.config()
     }
 
     #[must_use]
@@ -680,14 +687,14 @@ impl LinearClient {
     pub fn create_op(
         &self,
         title: &str,
-        body: &str,
+        description: Description<'_>,
         _kind: &str,
     ) -> Result<ExternalId, LinearFailure> {
         // Linear has no per-issue type: `kind` has no destination.
         let variables = json!({"input": {
             "teamId": self.credentials().team_id,
             "title": title,
-            "description": body,
+            "description": description.wire(),
         }});
         let response = self.call_unrepeatable_op(
             CREATE,
@@ -898,6 +905,10 @@ impl BodyDialect for LinearClient {
         LinearBodyDialect.rejects(body)
     }
 
+    fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        LinearBodyDialect.unstorable(body)
+    }
+
     fn is_wire_document(&self, body: &str) -> bool {
         LinearBodyDialect.is_wire_document(body)
     }
@@ -910,7 +921,7 @@ impl RemoteTracker for LinearClient {
         body: &str,
         kind: &str,
     ) -> Result<ExternalId, TrackerError> {
-        self.create_op(title, body, kind)
+        self.create_op(title, Description::Markdown(body), kind)
             .map_err(TrackerError::from)
     }
 
@@ -924,7 +935,7 @@ impl RemoteTracker for LinearClient {
             id,
             &UpdateFields {
                 title,
-                description: Some(body),
+                description: Some(Description::Markdown(body)),
                 ..UpdateFields::default()
             },
         )

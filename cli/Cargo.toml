@@ -135,6 +135,9 @@ icu_normalizer = { version = "=2.2.0", default-features = false, features = [
 icu_properties = { version = "=2.2.0", default-features = false, features = [
     "compiled_data",
 ] }
+# Punycode for the Linear simulator, which compares a label with the root
+# zone. Already in the lock through url.
+idna = "1.1"
 # HTML tokeniser behind the web page decoder. Exact-pinned because the decoder
 # relies on naively_switch_states entering script data without a tree builder,
 # so JSON-LD holding `<` stays text; a release must arrive as a deliberate

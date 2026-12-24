@@ -30,6 +30,8 @@ use work::sync::PendingPush;
 use work::sync::PendingPushOrder;
 use work::sync::PlanOrders;
 use work::sync::PlannedAction;
+use work::sync::PushFidelity;
+use work::sync::PushedItem;
 use work::sync::Resolution;
 use work::sync::RunClock;
 use work::sync::SyncDirection;
@@ -60,6 +62,7 @@ use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
+use crate::sync::baseline_store::RunSettlement;
 use crate::sync::body_comparison::BodyComparison;
 use crate::sync::create::canonical_external_key;
 use crate::sync::create::LocalAuthor;
@@ -93,6 +96,7 @@ use crate::sync::send_refusal::send_refusal;
 use crate::sync::send_refusal::EntryShape;
 use crate::sync::send_refusal::SendRefusal;
 use crate::sync::synced_fields::remote_fields;
+use work::sync::RewriteNotice;
 
 #[derive(Debug)]
 pub enum RunError {
@@ -338,6 +342,7 @@ fn finalise_baseline(
     baseline: &mut BaselineStore<'_>,
     reported: &[ReportedItem],
     blank_local_hash: &[String],
+    judged: &[(String, PushFidelity)],
     run_start_epoch: u64,
     selection: &ItemSelection<'_>,
 ) -> Finalisation {
@@ -353,16 +358,98 @@ fn finalise_baseline(
         ItemSelection::All | ItemSelection::Settled { .. }
     );
     baseline
-        .finalise_run(
-            &blank_refs,
-            &advance_ids,
+        .finalise_run(&RunSettlement {
+            blank: &blank_refs,
+            judged,
+            advance: &advance_ids,
             run_start_epoch,
             advance_document,
-        )
+        })
         .map_or_else(
             |error| Finalisation::Failed(error.to_string()),
             |()| Finalisation::Finalised,
         )
+}
+
+/// The verdicts on items whose entry in `recorded` holds none, each against
+/// the remote body this run read. Only an item classification found synced
+/// is judged, since its file still holds the body the tracker was last sent.
+fn judging_unjudged_entries(
+    reported: &[ReportedItem],
+    recorded: &crate::sync::baseline::Baseline,
+    knowledge: &RunKnowledge<'_>,
+) -> Vec<(String, PushFidelity)> {
+    reported
+        .iter()
+        .filter(|row| {
+            row.planned.state() == SyncState::Synced
+                && !matches!(row.outcome, ItemOutcome::Failed(_))
+        })
+        .filter_map(|row| {
+            let id = row.planned.id();
+            recorded.get(id).filter(|entry| entry.awaits_judgement())?;
+            let sent = knowledge.snapshot(id)?.read().ok()?;
+            let stored = knowledge.projection(id)?;
+            Some((
+                id.to_owned(),
+                knowledge.comparison.push_fidelity(sent, stored),
+            ))
+        })
+        .collect()
+}
+
+/// The notice for a conflicted item whose last push was never read back,
+/// when its file has not changed since: the remote it conflicts with may be
+/// the tracker's own rewrite of that push.
+fn suspected_rewrite(
+    entry: &Entry,
+    item: &LocalItem,
+    pushed: PushedItem<'_>,
+    knowledge: &RunKnowledge<'_>,
+) -> Option<RewriteNotice> {
+    let was_never_read_back = entry.awaits_judgement()
+        && entry.split().is_some_and(|split| split.remote.is_none());
+    if !was_never_read_back
+        || knowledge.unchanged_since_sync(&item.id) == UnchangedSinceSync::No
+    {
+        return None;
+    }
+    RewriteNotice::suspected(
+        knowledge.comparison.push_fidelity(
+            knowledge.local_content(item).ok()?,
+            knowledge.projection(&item.id)?,
+        ),
+        pushed,
+    )
+}
+
+/// Settles each reported item's rewrite notice against its recorded entry:
+/// silenced while the entry holds an accepted rewrite, else the push's own,
+/// else the rewrite the entry still stands on.
+fn settling_rewrite_notices(
+    reported: &mut [ReportedItem],
+    recorded: &crate::sync::baseline::Baseline,
+    knowledge: &RunKnowledge<'_>,
+) {
+    for row in reported.iter_mut() {
+        let Some(item) = knowledge.item(row.planned.id()) else {
+            continue;
+        };
+        let Some(external_id) = item.external_id.as_ref() else {
+            continue;
+        };
+        let Some(entry) = recorded.get(&item.id) else {
+            continue;
+        };
+        let pushed = PushedItem {
+            path: &item.path,
+            external_id,
+        };
+        row.rewrite = entry.rewrite_after_push(row.rewrite.take(), pushed);
+        if row.rewrite.is_none() && row.planned.state() == SyncState::Conflict {
+            row.rewrite = suspected_rewrite(entry, item, pushed, knowledge);
+        }
+    }
 }
 
 /// Whether a run settled `item`, so its watermark may move. A change the run
@@ -681,12 +768,10 @@ impl RecordedLocals {
                 .iter()
                 .filter_map(|item| {
                     let recorded = match baseline.get(&item.id)? {
-                        Entry::Split { split, legacy, .. } => {
-                            RecordedLocal::RecipeOne {
-                                fingerprints: split.local.clone()?,
-                                legacy: legacy.local.clone(),
-                            }
-                        }
+                        Entry::Split(entry) => RecordedLocal::RecipeOne {
+                            fingerprints: entry.split().local.clone()?,
+                            legacy: entry.legacy().local.clone(),
+                        },
                         Entry::Legacy { legacy, .. } => {
                             RecordedLocal::Legacy(legacy.local.clone()?)
                         }
@@ -1018,21 +1103,13 @@ fn validate_pushes(
                     .flatten()
             };
             match checked {
-                Some(Err(refused)) => ReportedItem {
-                    planned: planned.clone(),
-                    outcome: ItemOutcome::Failed(refused),
-                    validation: None,
-                    kept_edits: None,
-                    leftover_marker: None,
-                    notice: None,
-                },
+                Some(Err(refused)) => ReportedItem::of(
+                    planned.clone(),
+                    ItemOutcome::Failed(refused),
+                ),
                 validated => ReportedItem {
-                    planned: planned.clone(),
-                    outcome: ItemOutcome::NotApplied,
                     validation: validated.and_then(Result::ok),
-                    kept_edits: None,
-                    leftover_marker: None,
-                    notice: None,
+                    ..not_applied(planned.clone())
                 },
             }
         })
@@ -1478,14 +1555,10 @@ fn create_report(
     action: Action,
     outcome: ItemOutcome,
 ) -> ReportedItem {
-    ReportedItem {
-        planned: PlannedAction::new(id, SyncState::Unsynced, action),
+    ReportedItem::of(
+        PlannedAction::new(id, SyncState::Unsynced, action),
         outcome,
-        validation: None,
-        kept_edits: None,
-        leftover_marker: None,
-        notice: None,
-    }
+    )
 }
 
 fn send_outcome(
@@ -1494,34 +1567,41 @@ fn send_outcome(
     item: &LocalItem,
     external_id: &ExternalId,
     knowledge: &RunKnowledge<'_>,
-) -> ItemOutcome {
+) -> (ItemOutcome, Option<RewriteNotice>) {
     let prepared = match prepare_send(planned, item, external_id, knowledge) {
         Ok(prepared) => prepared,
-        Err(refused) => return ItemOutcome::Failed(refused),
+        Err(refused) => return (ItemOutcome::Failed(refused), None),
     };
-    let sent = match prepared.payload() {
+    match prepared.payload() {
         Some(Payload {
             title: Some(title),
             body: None,
-        }) => applier.retitle(&RetitleRequest {
-            id: &item.id,
-            external_id,
-            title,
-            sent_content: prepared.content,
-        }),
+        }) => {
+            let retitled = applier.retitle(&RetitleRequest {
+                id: &item.id,
+                external_id,
+                title,
+                sent_content: prepared.content,
+                agreement: planned.body_agreement(),
+            });
+            (outcome_of(retitled.result), None)
+        }
         Some(Payload {
             title,
             body: Some(body),
-        }) => applier.push(&PushRequest {
-            id: &item.id,
-            external_id,
-            title,
-            body,
-            sent_content: prepared.content,
-        }),
-        _ => return ItemOutcome::NotApplied,
-    };
-    outcome_of(sent.result)
+        }) => {
+            let pushed = applier.push(&PushRequest {
+                id: &item.id,
+                external_id,
+                title,
+                body,
+                sent_content: prepared.content,
+            });
+            let rewrite = pushed.rewrite_at(&item.path);
+            (outcome_of(pushed.result), rewrite)
+        }
+        _ => (ItemOutcome::NotApplied, None),
+    }
 }
 
 fn outcome_of<T>(result: Result<T, ApplyError>) -> ItemOutcome {
@@ -1607,6 +1687,7 @@ impl RunLabels<'_> {
 
 fn record_outcome(
     applier: &mut ItemApplier<'_, '_>,
+    planned: &PlannedAction,
     item: &LocalItem,
     snapshot: &ItemSnapshot<'_>,
     knowledge: &RunKnowledge<'_>,
@@ -1629,6 +1710,7 @@ fn record_outcome(
                 file_path: &item.path,
                 fingerprints,
                 remote_updated: knowledge.remote_updated(&item.id),
+                agreement: planned.body_agreement(),
             })
             .result,
     )
@@ -1653,14 +1735,7 @@ fn noting_unsupported_recipe(
 }
 
 const fn not_applied(planned: PlannedAction) -> ReportedItem {
-    ReportedItem {
-        planned,
-        outcome: ItemOutcome::NotApplied,
-        validation: None,
-        kept_edits: None,
-        leftover_marker: None,
-        notice: None,
-    }
+    ReportedItem::of(planned, ItemOutcome::NotApplied)
 }
 
 /// Applies one id-keyed planned action, returning its report line. A `Conflict`
@@ -1676,11 +1751,12 @@ fn apply_planned_action(
 ) -> ReportedItem {
     let item = knowledge.item(planned.id());
     let mut kept_edits = None;
+    let mut rewrite = None;
     let outcome = match planned.action() {
         Action::RecordBaseline => {
             match item.zip(knowledge.snapshot(planned.id())) {
                 Some((item, snapshot)) => {
-                    record_outcome(applier, item, snapshot, knowledge)
+                    record_outcome(applier, &planned, item, snapshot, knowledge)
                 }
                 None => return not_applied(planned),
             }
@@ -1689,7 +1765,15 @@ fn apply_planned_action(
             .and_then(|item| item.external_id.as_ref().map(|id| (item, id)))
         {
             Some((item, external_id)) => {
-                send_outcome(applier, &planned, item, external_id, knowledge)
+                let (outcome, noticed) = send_outcome(
+                    applier,
+                    &planned,
+                    item,
+                    external_id,
+                    knowledge,
+                );
+                rewrite = noticed;
+                outcome
             }
             None => return not_applied(planned),
         },
@@ -1726,6 +1810,7 @@ fn apply_planned_action(
         kept_edits,
         leftover_marker: None,
         notice: None,
+        rewrite,
     }
 }
 
@@ -1872,16 +1957,24 @@ fn apply_local_create(
             applier.create_from_local(&local_create)
         }
     };
+    let rewrite = attempted.rewrite_at(&create.item.path);
     match attempted.result {
         Ok(created) => (
             ReportedItem {
                 leftover_marker: created.leftover_marker,
                 notice: created.notice,
+                rewrite,
                 ..create.report(ItemOutcome::Applied)
             },
             created.adopted,
         ),
-        Err(error) => (create.report(ItemOutcome::Failed(error)), None),
+        Err(error) => (
+            ReportedItem {
+                rewrite,
+                ..create.report(ItemOutcome::Failed(error))
+            },
+            None,
+        ),
     }
 }
 
@@ -2473,6 +2566,14 @@ fn execute<'a>(
                 run_start_epoch,
             )));
         }
+        if let Ok((mut recorded, _)) = baseline.load() {
+            for (id, fidelity) in
+                judging_unjudged_entries(&reported, &recorded, &knowledge)
+            {
+                recorded.judge(&id, &fidelity);
+            }
+            settling_rewrite_notices(&mut reported, &recorded, &knowledge);
+        }
         let adoptions = previewed_adoptions(ports.tracker, &creates_from_local);
         let dossiers =
             build_dossiers(&reported, &knowledge, &unconfirmed_links);
@@ -2568,10 +2669,17 @@ fn execute<'a>(
         }
     }
 
+    let judged = baseline
+        .load()
+        .map(|(recorded, _)| {
+            judging_unjudged_entries(&reported, &recorded, &knowledge)
+        })
+        .unwrap_or_default();
     let finalisation = finalise_baseline(
         baseline,
         &reported,
         &blank_local_hash,
+        &judged,
         run_start_epoch,
         &request.selection,
     );
@@ -2580,6 +2688,9 @@ fn execute<'a>(
             retire_confirmed_adoptions(&adoption_records, ports, baseline);
     }
     let unretired_adoptions = unretired;
+    if let Ok((recorded, _)) = baseline.load() {
+        settling_rewrite_notices(&mut reported, &recorded, &knowledge);
+    }
     let dossiers = build_dossiers(&reported, &knowledge, &unconfirmed_links);
     let stale_dossier_ids = stale_dossier_ids(&reported);
 
@@ -2624,6 +2735,7 @@ mod tests {
     fn section(name: &str, local: &str, remote: &str) -> SectionDiff {
         SectionDiff {
             name: name.to_owned(),
+            local_line: None,
             local: local.to_owned(),
             remote: remote.to_owned(),
         }
