@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1066"
 parent: "work-item:PP-1066"
-relates_to: ["work-item:PP-1039", "work-item:PP-1044", "work-item:PP-1024", "work-item:PP-1028", "work-item:PP-1063"]
+relates_to: ["work-item:PP-1039", "work-item:PP-1044", "work-item:PP-1024", "work-item:PP-1028", "work-item:PP-1063", "work-item:PP-1067"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/333"
 pr_number: 333
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "11cc2ed3856a216e160ecb452f85160718ccf443"
 repository: "accelerator"
-last_updated: "2026-12-23T23:25:00+00:00"
+last_updated: "2026-12-24T00:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,10 +33,20 @@ This PR hands every mise-action step `github_token: ${{ secrets.GITHUB_TOKEN }}`
 on every ref: the 18 in `main.yml`, the one in `runtime-pin-guard.yml`,
 and the experiment gate's "Install mise". Off `main`, the step straight
 after each one withdraws the copy of the token the action exports to
-`$GITHUB_ENV`, under `always()`, so no later step can read it, even after
-a failed install. On `main` nothing changes. One test-enforced invariant,
+`$GITHUB_ENV`, under `always()`, so no later step can read that copy,
+even after a failed install. Every `actions/checkout` sets
+`persist-credentials: false`, so no later step finds the token in git's
+config either. On `main` nothing changes. One test-enforced invariant,
 over every workflow file and every generated ci-experiment workflow,
 replaces PP-1039's main-only rule.
+
+**What the invariant guarantees (plan D28).** It shows that off `main` no
+later step reads mise's exported copy, inherits the token from the
+workflow or job, has it passed on, or finds it in `.git/config` after a
+checkout. It does not show that no later step can read the token at all:
+on GitHub-hosted runners a step has passwordless `sudo` and can read the
+runner worker's memory. It guards against accidental exposure, not
+hostile code a pull request runs.
 
 **Accepted exposure (plan D14).** The user explicitly accepted that, off
 `main`, the job token is readable inside the mise-action step itself:
@@ -67,8 +77,9 @@ threat model.
   The `run:` is unquoted so `github_env_writes` reads the value as `""`,
   and the condition lives in `if:` because the pin guard forbids `${{` in
   any `run:`.
-- `installer_before` steps over exactly one such withdrawal. The CPU-count
-  report rule and the experiment generator use it, so every job reads
+- `has_its_tools_installed_by_mise` (`measured_setup.py`) steps over
+  exactly one such withdrawal. The CPU-count report rule and the
+  experiment generator use it, so every job reads
   install → withdrawal → CPU-count report → runner-speed probe. Any other
   step between them, two withdrawals or a malformed one are still
   refused.
@@ -76,7 +87,13 @@ threat model.
 ### Hand mise the job token everywhere
 
 - `main.yml`: all 18 mise-action steps take the job token on every ref,
-  each followed by the withdrawal step.
+  each followed by the withdrawal step. Every checkout sets
+  `persist-credentials: false`: `check-build-system`,
+  `check-supply-chain` and `check-visualiser-frontend` (pull-request jobs)
+  and `check-measure-harness`, `assemble-runtime` and `smoke-runtime`
+  persisted it before. No later step in any job needs git credentials:
+  the measure harness fetches only between local stores, the repository
+  is public, and the release job pushes with a token it mints later.
 - `runtime-pin-guard.yml`: its mise-action step takes the token
   explicitly, followed by the withdrawal step. It runs only on `main`,
   so the withdrawal is always skipped there.
@@ -89,9 +106,17 @@ threat model.
   therefore refuses any experiment whose base predates this change until
   it is rebased onto `main`.
 - The generator refuses, with `JobTokenNotWithdrawnError`, an arm whose
-  kept job hands mise the job token without withdrawing it. The check
+  kept job has a mise-action step that leaves mise a token off `main`
+  without the withdrawal straight after it. It decides by meaning, not
+  spelling: only a blank `github_token` or the main-only expression needs
+  no withdrawal. A step that leaves the input out (the action then
+  defaults to `${{ github.token }}`), `${{ github.token }}`,
+  `${{secrets.GITHUB_TOKEN}}` without spaces, or any other value is
+  refused (plan D25). The generator and the invariant share
+  `exports_a_token_off_main` and `hands_mise_the_job_token`. The check
   runs after the CPU-count and probe checks. Arms from before this change
-  carry the main-only token, export nothing off main and still generate.
+  carry the main-only token and still generate. **An arm whose mise step
+  leaves the input out is now refused: start a new slug.**
 
 ### One invariant over every workflow
 
@@ -100,8 +125,9 @@ threat model.
   workflow (13 jobs, their OSes, both cache policies) to the invariant.
   Every mise-action step must hand mise the job token, and the
   recognised withdrawal must follow it. Off `main`, no later step may
-  read the exported copy or re-export it under another name. On `main`,
-  the copy must not be withdrawn. The mise-action ref and mise `version:`
+  read the exported copy or re-export it under another name, and no
+  checkout may persist its credentials (plan D26). On `main`, the copy
+  must not be withdrawn. The mise-action ref and mise `version:`
   must be the audited ones, and no mise config may mention `GITHUB_TOKEN`
   or load `_.source` / `_.file` into `[env]`.
 - PP-1039's `MISE_TOKEN_NOT_MAIN_ONLY` and its two fixtures are gone.
@@ -154,6 +180,10 @@ signal, the response and a one-change rollback.
       `api.github.com`, every withdrawal step ran, and `MISE_GITHUB_TOKEN`
       blank or absent in every later step's `env:`.
 - [x] The bare `mise run` exited 0 on the final change.
+- [x] After review 1's response: `mise run build-system:check`, the
+      targeted tests, the corpus check and the bare `mise run` exit 0. The
+      PR run on the response is checked the same way, plus no checkout
+      persisting credentials, and reported in the PR conversation.
 - [ ] After merge: the first `Main` push run skips every withdrawal step,
       and the next scheduled runtime-pin guard run (never dispatched)
       shows the token and no unauthenticated-request warning.
@@ -167,3 +197,7 @@ signal, the response and a one-change rollback.
   `MISE_GITHUB_TOKEN: ""` blanks.
 - Caching mise's downloads (PP-1028) and teaching the merge tooling to
   tell a rate-limit 403 from the old per-IP one (PP-1024) are follow-ups.
+- Review 1's structural follow-ups are captured as PP-1067: a rate-limit
+  guard or recovery procedure for the release job, splitting
+  `JOB_TOKEN_READABLE_OFF_MAIN` into reading and passing-on rules, and
+  running the invariant's reachability check at generation time.
