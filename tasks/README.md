@@ -2002,7 +2002,8 @@ pass: a run concludes `success` only when every repetition job did.
   room; one that landed but is left out for its speed, unclassified or
   beyond the class spans takes room and lands in no class. Every push
   opens with its target line (`target: 5 landed repetitions per arm in
-  one speed class of each stratum, at most 15 per arm`), and each step
+  one speed class of each stratum, at most 15 per arm`, or for an A/A
+  experiment `target: 5 landed repetitions per arm`), and each step
   prints each stratum's class counts per arm with the calibration's path
   and sha256. A per-class target below the 5 runs per arm that
   `measure:compare-ci` judges a class by is pushed, but the target line,

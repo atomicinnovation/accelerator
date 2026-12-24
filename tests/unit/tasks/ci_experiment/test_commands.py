@@ -1057,12 +1057,13 @@ def test_nothing_to_push_counts_the_pending_repetitions_apart():
     )
 
 
-def test_the_repetitions_help_names_the_per_class_target_and_its_cap():
+def test_the_repetitions_help_names_both_targets_and_the_cap():
     from tasks.ci_experiment.commands import push
 
     assert push.help["repetitions"] == (
         "Landed repetitions each arm should reach in one speed class of "
-        "each stratum; pushes at most three times this per arm (default 5)."
+        "each stratum, pushing at most three times this per arm; for an "
+        "A/A experiment, repetitions landed or pending per arm (default 5)."
     )
 
 

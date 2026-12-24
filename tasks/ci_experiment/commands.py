@@ -322,7 +322,8 @@ def _described(attempt: AttemptCommit) -> str:
         "arm": "baseline or candidate; repeat for both (the default).",
         "repetitions": (
             "Landed repetitions each arm should reach in one speed class of "
-            "each stratum; pushes at most three times this per arm (default "
+            "each stratum, pushing at most three times this per arm; for an "
+            "A/A experiment, repetitions landed or pending per arm (default "
             "5)."
         ),
         "base": "The main commit both arms sit on (first push only).",
