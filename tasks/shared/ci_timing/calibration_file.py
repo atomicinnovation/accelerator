@@ -13,6 +13,7 @@ from tomlkit.items import Table
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
+from tasks.shared.ci_timing.exact_arithmetic import decimal_text
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.files import atomic_write_text
 
@@ -107,27 +108,6 @@ class CalibrationFile:
 class ReplacedEntry:
     outcome: CalibrationOutcome
     class_names: tuple[str, ...]
-
-
-def _has_a_finite_decimal(value: Fraction) -> bool:
-    denominator = value.denominator
-    for factor in (2, 5):
-        while denominator % factor == 0:
-            denominator //= factor
-    return denominator == 1
-
-
-def decimal_text(value: Fraction) -> str:
-    if not _has_a_finite_decimal(value):
-        raise ValueError(f"{value} has no finite decimal")
-    places = 0
-    while (value * 10**places).denominator != 1:
-        places += 1
-    digits = str(abs((value * 10**places).numerator)).rjust(places + 1, "0")
-    sign = "-" if value < 0 else ""
-    if places == 0:
-        return f"{sign}{digits}"
-    return f"{sign}{digits[:-places]}.{digits[-places:]}"
 
 
 @dataclass(frozen=True, slots=True)

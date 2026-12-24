@@ -2,7 +2,7 @@ import math
 from collections.abc import Callable, Iterator, Sequence
 from fractions import Fraction
 
-from tasks.shared.ci_timing.calibration_file import decimal_text
+from tasks.shared.ci_timing.exact_arithmetic import decimal_text
 from tasks.shared.ci_timing.prerelease_step_times import (
     ExcludedProbe,
     MedianOfPrereleaseSteps,

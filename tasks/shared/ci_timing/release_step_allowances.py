@@ -7,7 +7,6 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Final
 
-from tasks.shared.ci_timing.calibration_file import decimal_text
 from tasks.shared.ci_timing.duration_tolerance import (
     DURATION_TOLERANCE,
     within_duration_tolerance,
@@ -16,7 +15,7 @@ from tasks.shared.ci_timing.errors import (
     InvalidRunReferenceError,
     UnreadableReleaseStepAllowancesError,
 )
-from tasks.shared.ci_timing.exact_arithmetic import exactly
+from tasks.shared.ci_timing.exact_arithmetic import decimal_text, exactly
 from tasks.shared.ci_timing.record import CiRunRecord, NotReported
 from tasks.shared.ci_timing.record_lookup import (
     RecordLookupFault,
