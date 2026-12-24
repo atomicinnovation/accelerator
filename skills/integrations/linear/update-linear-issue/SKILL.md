@@ -6,7 +6,7 @@ description: >
   assignee, priority). This is a write skill with irreversible side effects — it
   must never be auto-invoked from conversational context. It shows a payload
   preview, requires explicit confirmation, then applies the update.
-argument-hint: "<IDENTIFIER> [--title TEXT] [--description TEXT | --body-file PATH] [--state NAME] [--assignee-id ID] [--priority N] [--verbatim] [--quiet]"
+argument-hint: "<IDENTIFIER> [--title TEXT] [--description TEXT | --body-file PATH] [--state NAME] [--assignee-id ID] [--priority N] [--quiet]"
 disable-model-invocation: true
 allowed-tools:
   - Bash

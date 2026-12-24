@@ -387,7 +387,7 @@
   promote`, `work create --push`, `work create-batch --push` and `work update
   --push`, the description read back is compared with the one sent. When the
   tracker turned text into a link or a wrapped number into a list, stderr
-  carries `warning: <id>: rewritten on push: <sections>`, a note per changed
+  carries `warning: <path>: rewritten on push: <sections>`, a note per changed
   line with its line number, as sent and as stored (up to five, each line
   break shown as `⏎`),
   and how to keep the meaning. The push still succeeds, its baseline is
@@ -397,8 +397,8 @@
   the rewrite until a push is stored faithfully or a sync finds the local
   file and the remote agree. A sync reads and judges any item with no such
   record, so a push that could not be read back is judged later. Every
-  later sync and `work update --push` print `warning: <id>: still rewritten
-  on push: <sections>` with the same lines, and `work list` shows the item
+  later sync and `work update --push` print `warning: <path>: still
+  rewritten on push: <sections>` with the same lines, and `work list` shows the item
   as `· rewritten on push`. A pull clears it only by writing the tracker's
   rewritten form into the local file. When every changed line holds
   something Linear cannot store as text (`<`, `&`, or a `|` in a table

@@ -2603,8 +2603,19 @@ condition with an explicit `if`, and ends by printing what it found.
    bash "$backup/refetch.sh" "$backup/ids.txt" "$backup/before"
    ```
 
-   Not-found items cannot be read and are listed in the PR. Keep `before/`
-   until step 6 passes, and name its location in the PR.
+   `before/` is the only copy of each description `repair.sh` overwrites, and
+   the working tree can be cleaned or removed, so archive it outside the tree
+   and check the archive before any repair:
+
+   ```bash
+   archive=~/pp-906-descriptions-before-repair-$(date +%F).tar.gz
+   tar -czf "$archive" -C "$backup" before
+   test "$(tar -tzf "$archive" | grep -c '\.json$')" \
+     -eq "$(find "$backup/before" -name '*.json' | wc -l)"
+   ```
+
+   Not-found items cannot be read and are listed in the PR. Keep the archive
+   until step 7's re-audit passes, and name its location in the PR.
 2. Write `audit.sh`. It proves its patterns against the captures, refuses a
    directory whose fetch is incomplete, and lists the affected ids.
    `accelerator linear show` nests the description at
