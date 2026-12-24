@@ -1416,6 +1416,9 @@ class TestMeasureNamespaceDocs:
             "`RunnerSpeedNotProbedError`",
             "finish it from a workspace at its base",
             "a job under test that does not probe its runner",
+            "Its single-core part runs one unit in one worker",
+            "Its memory part",
+            "at most 20 s on every ubuntu runner",
         ):
             assert required in section, required
 

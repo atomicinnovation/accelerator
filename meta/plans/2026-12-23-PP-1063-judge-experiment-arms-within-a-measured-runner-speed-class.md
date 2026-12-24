@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "wor
 tags: ["build-system", "ci", "measurement", "experiments"]
 revision: "14d935d9c31978583808014e667fd818363bd2df"
 repository: "accelerator"
-last_updated: "2026-12-23T04:36:00+00:00"
+last_updated: "2026-12-24T00:16:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -305,7 +305,7 @@ group observed". Phase 7 starts only after PP-1062 merges.
       disagreement is a workload error (decision 5).
     - One warm-up repeat is discarded; then `REPEATS = 5`. The unit size is
       tuned in Phase 1, so that a repeat takes about 0.5 s on this machine,
-      and Phase 3 confirms it against the 10 s ubuntu budget.
+      and Phase 3 confirms it against the 20 s ubuntu budget (D44).
 11. **Contract line format (planner).** One line:
 
     `runner speed: all-core 1.2345 s (lowest 1.2001 s, highest 1.3002 s); checksum 9f86d081884c7d65`
@@ -1094,7 +1094,7 @@ build-docs), add the one form of decision 29:
 
 - [ ] After merge, a `main` run's 18 measured jobs each log one probe line
       with the pinned checksum.
-- [ ] Every ubuntu probe step takes at most 10 s, and every macOS one at
+- [ ] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
       most 15 s, read from `measure:ci-run`'s per-step times.
 - [ ] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
@@ -1463,12 +1463,12 @@ Preconditions:
      commit the written `runner_speed_calibration.toml` entry with the
      ledger entry. Check that
      every probe line carried the pinned checksum, and that every probe step
-     took at most 10 s on runners of every group observed. Phases 6 and 7
+     took at most 20 s (D44) on runners of every group observed. Phases 6 and 7
      proceed.
    - **Fails (first experiment)**: record the entry, then add the
      single-core and memory parts to `SHIPPED_WORKLOAD`, re-pin
      `PINNED_CHECKSUM`, and re-tune so that the
-     whole probe stays within 10 s on slow runners. Each change starts from
+     whole probe stays within 20 s on slow runners (D44). Each change starts from
      a failing test in `test_host_runner_speed.py`. Merge to `main`, then run
      the second experiment, `speed-calibration-ubuntu-2`, from step 1.
    - **Fails (second experiment)**: follow the failure path:
@@ -1550,6 +1550,15 @@ Preconditions:
   experiment) is not started, and the macOS live check is deferred with
   it. The automated test over the committed file applies only on "holds"
   or "one group observed", so it was written red and then removed.
+- The user then chose the first-experiment fails path, with the probe
+  step's ubuntu budget raised from 10 s to 20 s (D44) and the separation
+  rule kept (D45). The workload now ships the all-core, single-core and
+  memory parts (D38 to D43), with the checksum re-pinned to
+  `482fc653ee1595d1`. Locally (16 CPUs) `mise run host:runner-speed`
+  takes 4.5 to 5.8 s, with all-core 0.27 to 0.33 s, single-core 0.19 to
+  0.20 s and memory 0.058 to 0.059 s a repeat. The second experiment,
+  `speed-calibration-ubuntu-2`, waits for this change to merge to `main`,
+  and the macOS live check runs with it.
 
 ---
 
@@ -2329,7 +2338,7 @@ fake `RepetitionSpeeds`:
 
 1. `mise run host:runner-speed` locally, twice, offline.
 2. After Phase 3 merges, read a `main` run with `measure:ci-run`, and check
-   probe lines, step times (at most 10 s on ubuntu, 15 s on macOS) and
+   probe lines, step times (at most 20 s on ubuntu, 15 s on macOS) and
    qualification.
 3. Phase 5's calibration and macOS check, as written there.
 4. After Phase 6, compare the calibration arms and E1's arms.
@@ -2337,7 +2346,7 @@ fake `RepetitionSpeeds`:
 
 ## Performance Considerations
 
-- The probe's budget is at most 10 s per ubuntu job and 15 s per macOS job,
+- The probe's budget is at most 20 s per ubuntu job (D44) and 15 s per macOS job,
   checked live in Phases 3 and 5. The all-core pool startup is outside the
   timed repeats, but inside the step's time. Its deadline (60 s) and step
   timeout (2 minutes) bound a hang.
@@ -2423,7 +2432,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D2: Three parts are named, and the workload ships the all-core part alone
 
 - **Decided in**: plan (planning decision 9)
-- **Status**: active
+- **Status**: superseded by D38
 - **Alternatives**: name only the part that ships, adding the others when
   they are built
 - **Why**: growing the workload then changes the checksum and the workload,
@@ -2526,7 +2535,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D8: A unit is 1,800,000 rounds of SHA-256
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D43
 - **Alternatives**: 1,000,000 rounds (0.29 s a repeat here) or 2,000,000
   (0.55 s)
 - **Why**: a repeat takes 0.51 to 0.55 s on the 16-CPU development machine
@@ -2541,7 +2550,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D9: The task computes its own unit digest once, after the first repeat returns
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D42
 - **Alternatives**:
   - compute it before the pool starts
   - take the first worker's digest as the reference
@@ -2618,7 +2627,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   and the choice of critical chain, free of the probe.
 - **Cost**: execution time no longer equals the API span of a probed job.
 - **Enforced at**:
-  - `tasks/shared/ci_timing/probe_step.py` — `if mapped_step.command == _PROBE_COMMAND`
+  - `tasks/shared/ci_timing/probe_step.py` — `if runs_the_probe(mapped_step.command)`
   - `tasks/shared/ci_timing/reading.py` — `probe_step_seconds(ran_as, workflow_job),`
   - `tasks/shared/ci_timing/job_graph.py` — `- self.probe_seconds`
 - **Pinned by**:
@@ -2724,7 +2733,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   repetition's release-guard time says nothing about the runner's speed.
 - **Cost**: a repetition whose log lost its rust-cache lines is never
   grouped.
-- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def _is_warm(cache: Reading[RustCache]) -> bool:`
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def _coldness(cache: Reading[RustCache]) -> Coldness | None:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestCalibrationRepetitions::test_a_repetition_is_warm_only_when_every_restore_fully_matched`
 
 ### D20: The first 40 repetitions that ran are considered, by repetition number then baseline first
@@ -3036,3 +3045,156 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### speed-calibration-ubuntu-1:`
 - **Pinned by**: none; a live experiment's base is recorded in its ledger
   entry
+
+### D38: The workload ships the all-core, single-core and memory parts
+
+- **Decided in**: plan (the first-experiment fails path), approved by the
+  user after `speed-calibration-ubuntu-1` failed
+- **Status**: active
+- **Supersedes**: D2
+- **Alternatives**:
+  - keep the all-core part alone and re-tune it
+  - follow the second-experiment failure path at once
+- **Why**: the all-core figures ordered the release-guard groups without
+  interleaving, but their gap was 0.17 guard bands; a part that times one
+  core alone, or memory rather than computation, may separate the groups
+  where the all-core part did not.
+- **Cost**: the checksum changes, so no all-core-only reading places
+  against a calibration of this probe, and every part adds time to the
+  step.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `SHIPPED_WORKLOAD: Final = (`
+  - `tasks/shared/ci_log_contract.py` — `PINNED_CHECKSUM: Final = "482fc653ee1595d1"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_runs_every_probe_part_in_order`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D39: A part's unit is a value that names its own size
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pass a round count for the SHA-256 unit and a pass
+  count for the memory unit through every layer
+- **Why**: the parts run units of two kinds; with each unit a frozen value
+  that runs itself, the pool runs whatever unit it is handed, tests size
+  every unit down through one argument, and a unit can key the digests the
+  task computes.
+- **Cost**: a unit must be picklable and hashable, which the frozen
+  dataclasses are.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `class ProbeUnits:`
+  - `tasks/shared/runner_speed_probe.py` — `def unit_of(self, part: ProbePart) -> Unit:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_memory_part_sweeps_memory_and_the_others_chain_sha256`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_workers_spawned_by_the_task_runner_can_load_the_workload`
+
+### D40: The single-core and memory parts each run one unit in one pool worker
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - run them in the task's own process
+  - run the memory part in every worker at once
+- **Why**: in a worker, the probe's one deadline can still kill a part
+  that hangs; in one worker, the memory part times one core moving memory,
+  not how the runner's neighbours share its memory bandwidth.
+- **Cost**: the memory part does not read a runner's whole memory
+  bandwidth.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `def _runner_of(`
+  - `tasks/shared/runner_speed_probe.py` — `return self._pool.map_async(_run, [unit])`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_each_part_runs_its_unit_on_every_cpu_or_on_one`
+
+### D41: The memory part rotates a 64 MiB buffer into another, and digests one byte a page
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a buffer of random bytes, built by a seeded generator
+  - a digest of the whole buffer
+  - a byte translation, which times the interpreter's loop over bytes
+- **Why**: two buffers of 64 MiB outgrow a runner's last-level cache, and
+  a rotation is a memory move, so the time is set by memory. The buffer
+  repeats one 64 KiB block from SHAKE-256, so building it is a copy; one
+  byte a page tells the passes and the size apart, where hashing the whole
+  buffer would time SHA-256 inside the memory part.
+- **Cost**: two digests of the same passes and size cannot differ in a
+  byte the sample skips, which only a faulty memory move would produce.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `class MemorySweep:`
+  - `tasks/shared/runner_speed_probe.py` — `return hashlib.sha256(source[::_PAGE_BYTES]).digest()`
+  - `tasks/shared/runner_speed_probe.py` — `MEMORY_BUFFER_MEBIBYTES: Final = 64`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_memory_sweep_always_gives_the_same_digest`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_memory_sweep_digest_differs_with_its_size`
+
+### D42: The task computes each distinct unit once, after its first repeat returns
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D9
+- **Alternatives**: compute a digest for each part, as D9 did for the one
+  part
+- **Why**: the all-core and single-core parts run the same unit, so a
+  digest per part would spend a second unit's time in the step; D9's
+  reason for computing after the first repeat still holds.
+- **Cost**: none beyond D9's.
+- **Enforced at**: `tasks/shared/runner_speed_probe.py` — `class _ParentDigests:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_task_computes_each_distinct_unit_once_to_check_the_workers`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_digest_that_disagrees_is_reported_as_not_measured`
+
+### D43: A SHA-256 unit is 1,000,000 rounds, and a memory unit 24 passes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D8
+- **Alternatives**:
+  - keep 1,800,000 rounds, and shrink only the new parts
+  - 32 memory passes
+- **Why**: at 1,800,000 rounds the all-core part alone took 7 to 14 s a
+  step on ubuntu. With 1,000,000 rounds and 24 passes, the slowest group's
+  step is estimated at about 16 s: all-core about 0.8 s and single-core
+  about 0.6 s a repeat, from the first experiment's figures, and memory
+  about 0.3 to 0.6 s, from 10 to 15 GB/s on one core, each run seven
+  times, with about 3 s of start-up. Here a repeat takes 0.27 s, 0.19 s
+  and 0.06 s, and the task 4.5 s.
+- **Cost**: the all-core figures are shorter than those the first
+  experiment read, so its spreads say little about this probe's; the
+  memory estimate is unchecked until the second experiment.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `UNIT_ROUNDS: Final = 1_000_000`
+  - `tasks/shared/runner_speed_probe.py` — `MEMORY_PASSES: Final = 24`
+- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D44: The probe step's ubuntu budget is 20 s, and its step timeout stays 2 minutes
+
+- **Decided in**: the user, after `speed-calibration-ubuntu-1`
+- **Status**: active
+- **Alternatives**:
+  - keep 10 s, which the all-core part alone exceeded on 8 of 20 steps
+  - raise `timeout-minutes` with it
+- **Why**: three parts cannot fit 10 s on the slow runners without units
+  too short to time; 20 s is still under 3% of the fastest release-guard
+  repetition. The 2-minute timeout is the backstop for a hang, tied to the
+  60 s deadline, not to the budget.
+- **Cost**: each measured ubuntu job may spend up to 20 s on the probe.
+- **Enforced at**:
+  - `tasks/README.md` — `five. The parts are sized to take at most 20 s on every ubuntu runner,`
+  - `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md` — `- It is cheap, whichever parts it runs: at most 20 s on every ubuntu`
+- **Pinned by**: `tests/unit/tasks/test_measure.py::TestMeasureNamespaceDocs::test_runner_speed_probe_is_documented`
+
+### D45: The separation rule stays more than twice the guard band
+
+- **Decided in**: the user, after `speed-calibration-ubuntu-1`
+- **Status**: active
+- **Alternatives**: loosen it, under which the first experiment's all-core
+  part, ordering the groups with a positive gap, would have held
+- **Why**: a class span is its observed span widened by the guard band on
+  each side, so a gap of twice the guard band is the least that keeps two
+  class spans from meeting; a looser rule would place a job whose repeats
+  spread as the guard band's did in either class.
+- **Cost**: the second experiment must find a part whose gap exceeds
+  twice its guard band, or the item closes on the failure path.
+- **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def separates(self) -> bool:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_a_gap_of_exactly_twice_the_guard_band_fails`

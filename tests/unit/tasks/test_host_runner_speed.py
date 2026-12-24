@@ -274,6 +274,10 @@ print(probe_line(measurement))
     assert RUNNER_SPEED_LINE.fullmatch(probe.stdout.strip()), probe.stderr
 
 
+def test_the_shipped_workload_runs_every_probe_part_in_order():
+    assert tuple(ProbePart) == SHIPPED_WORKLOAD
+
+
 def test_the_shipped_workload_has_the_pinned_checksum():
     assert workload_checksum(SHIPPED_WORKLOAD) == PINNED_CHECKSUM
 

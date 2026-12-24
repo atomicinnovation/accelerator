@@ -18,12 +18,16 @@ from tasks.shared.ci_log_contract import (
     runner_speed_not_measured_line,
 )
 
-SHIPPED_WORKLOAD: Final = (ProbePart.ALL_CORE,)
+SHIPPED_WORKLOAD: Final = (
+    ProbePart.ALL_CORE,
+    ProbePart.SINGLE_CORE,
+    ProbePart.MEMORY,
+)
 REPEATS: Final = 5
 WARM_UP_REPEATS: Final = 1
 PROBE_DEADLINE_SECONDS: Final = 60
-UNIT_ROUNDS: Final = 1_800_000
-MEMORY_PASSES: Final = 32
+UNIT_ROUNDS: Final = 1_000_000
+MEMORY_PASSES: Final = 24
 MEMORY_BUFFER_MEBIBYTES: Final = 64
 
 _UNIT_SEED: Final = b"accelerator runner speed probe"

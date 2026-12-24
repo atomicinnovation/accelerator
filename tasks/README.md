@@ -1096,20 +1096,26 @@ so of every experiment repetition job, which copies the job under test:
 
 Like the CPU-count step, it needs only what mise's postinstall installs, and
 it is unconditional with no `continue-on-error`. The jobs that report their
-CPU count in the shell form, without mise, run no probe. Its all-core part
-runs one unit of
-iterated SHA-256 in each of a pool of worker processes, one per logical CPU,
-and times the pool's wall time: one warm-up repeat is discarded, and the
-figure is the median of the next five. It prints one line:
+CPU count in the shell form, without mise, run no probe. It times three
+parts in one pool of worker processes, one per logical CPU. Its all-core
+part runs one unit of iterated SHA-256 in every worker at once, and times
+the pool's wall time. Its single-core part runs one unit in one worker, so
+it reads the speed of one core apart from how the cores share work.
+Its memory part, in one worker, rotates a 64 MiB buffer, larger than a
+runner's last-level cache, from one buffer into another pass after pass,
+so its time is set by how fast one core moves memory. For each part one
+warm-up repeat is discarded, and the figure is the median of the next
+five. The parts are sized to take at most 20 s on every ubuntu runner,
+slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
+one line, the parts in that order:
 
 ```text
-runner speed: all-core 0.5103 s (lowest 0.4471 s, highest 0.5615 s); checksum a072f0b89bc11f33
+runner speed: all-core 0.2677 s (lowest 0.2581 s, highest 0.3035 s); single-core 0.1946 s (lowest 0.1924 s, highest 0.2091 s); memory 0.0581 s (lowest 0.0576 s, highest 0.0588 s); checksum 482fc653ee1595d1
 ```
 
-Further parts repeat the `<part> <figure> s (lowest …, highest …)` group,
-separated by `; `, before the checksum. The checksum is taken over the unit
-digests the run produced, and every worker's digest must agree with the
-task's own, so it is the same on every runner whatever its CPU count. It is
+The checksum is taken over the unit digests the run produced, and every
+worker's digest must agree with the task's own, so it is the same on every
+runner whatever its CPU count. It is
 pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
 workload does. The probe never fails its step: a workload error, or a
 measurement still unfinished 60 s after the pool starts, prints
