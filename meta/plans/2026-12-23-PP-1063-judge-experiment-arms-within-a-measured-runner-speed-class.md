@@ -2363,13 +2363,13 @@ fake `RepetitionSpeeds`:
 
 #### Automated Verification:
 
-- [ ] Harness tests pass: `mise run test:unit:tasks --filter ci_experiment`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Harness tests pass: `mise run test:unit:tasks --filter ci_experiment`
+- [x] Build-system checks pass: `mise run build-system:check`
 - [ ] Full suite passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] After merge, `ci-experiment:push --dry-run` on the calibration slug
+- [x] After merge, `ci-experiment:push --dry-run` on the calibration slug
       prints the A/A line and would push nothing, since its target is
       met.
 - [ ] A live push for a new experiment's thin class pushes the expected arm
@@ -2377,6 +2377,51 @@ fake `RepetitionSpeeds`:
       the next top-up.
 - [ ] The request counts printed stay within the hourly limit for a two-run
       top-up.
+
+#### Implementation notes:
+
+- Built in six commits, each green: `Stratum.of_runner_os`; the class
+  counts (`speed_class_counts.py`); the speed records adapter
+  (`speed_records.py`); the push's top-up with its target policies, final
+  states and refusals (`top_up.py`, `push.py`, `commands.py`); the
+  comparison's too-thin wording; and the README (D60 to D75). The policies
+  and the final states live in a new `top_up.py`, and `experiment_strata`
+  beside the class counts rather than in `design.py` (D67, D74).
+- `push_world.py` serves each repetition job's record through
+  `FakeRepetitionSpeeds`, on a fast runner of the fixture calibration
+  unless a test says otherwise, reserving 4 requests on a run's first
+  read; the real adapter's caching and reservation are pinned in
+  `test_speed_records.py` over a `FixtureRun` copy.
+- Existing tests changed deliberately: the alternation test is rewritten
+  to the larger-push rule with a calibrated macOS stratum (one slow
+  baseline repetition makes the baseline go first); the landed-count test
+  of PP-1062's landing states is now an A/A experiment, the policy that
+  keeps landed-or-pending counting; the second command's pre-check test
+  became a dry run, since a real second push now waits for the first's
+  runs; two tests let their runs complete, as a push behind them now
+  waits; and the macOS alternation's final report and the shortage
+  test's line filter follow the new report and target line. PP-1062's
+  request-limit and polling tests needed no change: none of them reads a
+  run with a landed repetition.
+- Manual checks, run on 2026-12-24 (UTC) from this workspace before
+  merge:
+  - `ci-experiment:push --slug speed-calibration-ubuntu-2 --dry-run`
+    printed the target line and the A/A line, then "every arm named
+    meets the target of 5 repetitions landed or pending (baseline 10
+    landed, candidate 10 landed)", pushing nothing.
+  - With E1's four ubuntu copies copied (read only) from the `pp-1043`
+    workspace into this workspace's `.accelerator-measure/ci/`, so that
+    the speed reads made no request, `--dry-run` on
+    `e1-release-guard-ubuntu` refused with
+    `RepetitionsCannotBePlacedError`: none of the 10 landed baseline
+    repetitions can be placed, most because the log has no runner speed
+    line. E1 predates the probe, so the remedy's "fix the probe" points
+    at the probe rather than at the slug's age; the generator's
+    `RunnerSpeedNotProbedError` names the slug's age on a real push. The
+    copies were removed afterwards.
+  - The live top-up and its request counts were not run: no push was
+    allowed in this session. They wait for the first experiment after
+    merge.
 
 ---
 
@@ -2544,7 +2589,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: each run spawns as many processes as the runner has logical
   CPUs.
 - **Enforced at**:
-  - `tasks/shared/runner_speed_probe.py` — `self._pool = multiprocessing.get_context("spawn").Pool(`
+  - `tasks/shared/runner_speed_probe.py` — `return multiprocessing.get_context("spawn").Pool(`
   - `tasks/shared/runner_speed_probe.py` — `figure=statistics.median_low(timings),`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_part_takes_the_median_repeat_as_its_figure`
@@ -2579,7 +2624,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `tasks/host.py` — `except Exception as error:  # noqa: BLE001`
   - `tasks/shared/runner_speed_probe.py` — `PROBE_DEADLINE_SECONDS: Final = 60`
-  - `tasks/shared/runner_speed_probe.py` — `self._pool.terminate()`
+  - `tasks/shared/runner_speed_probe.py` — `pool.terminate()`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_that_never_returns_times_the_probe_out`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_deadline_bounds_the_whole_measurement_not_each_repeat`
@@ -2787,7 +2832,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   is refused as a missing CPU-count report, not as a misplaced probe; the
   "probe before the CPU-count step" refusal test places it before the
   tools are installed instead.
-- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:`
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused`
 
 ### D18: Push adds the advice for a slug begun before the probe when either arm has pushed
@@ -3221,7 +3266,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   byte the sample skips, which only a faulty memory move would produce.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `class MemorySweep:`
-  - `tasks/shared/runner_speed_probe.py` — `return hashlib.sha256(source[::_PAGE_BYTES]).digest()`
+  - `tasks/shared/runner_speed_probe.py` — `pages = self._source[first_byte % _PAGE_BYTES :: _PAGE_BYTES]`
   - `tasks/shared/runner_speed_probe.py` — `MEMORY_BUFFER_MEBIBYTES: Final = 64`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_memory_sweep_always_gives_the_same_digest`
