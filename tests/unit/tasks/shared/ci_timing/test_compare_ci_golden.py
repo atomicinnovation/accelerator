@@ -6,9 +6,9 @@ from invoke import Context
 from tasks.measure import compare_ci as compare_ci_task
 from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.comparison import (
-    compare_arms,
     comparison_text,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnderTest
 from tasks.shared.ci_timing.record import (
@@ -227,7 +227,7 @@ class TestRecordLevelGolden:
         stratum, figure = RECORD_COMPARISONS[stratum_name]
         baseline, candidate = golden_records()
 
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             candidate,
             stratum,
@@ -243,7 +243,7 @@ class TestRecordLevelGolden:
         stratum, figure = RECORD_COMPARISONS[stratum_name]
         baseline, candidate = golden_records()
 
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             candidate,
             stratum,

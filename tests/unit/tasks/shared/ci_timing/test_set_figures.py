@@ -4,9 +4,9 @@ import pytest
 
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    compare_arms,
     set_figures,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.errors import (
     IncomparableCriticalPathsError,
     RepeatedRunError,
@@ -51,7 +51,7 @@ class TestTheSameFiguresAsABaselineArm:
     def comparison_and_figures(self, request):
         stratum, figure = RECORD_COMPARISONS[request.param]
         baseline, _ = golden_records()
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             [],
             stratum,

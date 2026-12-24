@@ -19,10 +19,10 @@ from tasks.shared.ci_timing.comparison import (
     RegressionKind,
     Spread,
     Verdict,
-    compare_arms,
     comparison_text,
     exact_spread,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.errors import (
     AmbiguousFigureError,
     CriticalPathStratumError,
@@ -93,7 +93,7 @@ def _compare(
     stratum: Stratum = MACOS_ON_3,
     qualifying_only: bool = False,
 ) -> ArmComparison:
-    return compare_arms(
+    return compare_arms_pooled(
         baseline,
         candidate,
         stratum,

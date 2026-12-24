@@ -127,9 +127,9 @@ from tasks.shared.ci_timing.comparison import (
     Arm as ComparisonArm,
 )
 from tasks.shared.ci_timing.comparison import (
-    compare_arms,
     comparison_text,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
@@ -4187,7 +4187,7 @@ def compare_ci(
                 for reference in references or ()
             ]
 
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             records(baseline),
             records(candidate),
             stratum,

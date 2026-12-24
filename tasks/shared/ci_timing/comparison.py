@@ -173,7 +173,7 @@ class SetFigures:
         )
 
 
-def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
+def refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
     references = [run_reference(record) for record in records]
     if repeated := sorted(
         {each for each in references if references.count(each) > 1}
@@ -184,7 +184,7 @@ def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
         )
 
 
-def _refuse_misplaced_repetitions(
+def refuse_misplaced_repetitions(
     arm: Arm, records: Iterable[CiRunRecord]
 ) -> None:
     for record in records:
@@ -197,7 +197,7 @@ def _refuse_misplaced_repetitions(
                 )
 
 
-def _figures_under_test_present(
+def figures_under_test_present(
     stratum: Stratum,
     records: Iterable[CiRunRecord],
     figures: Iterable[Figure],
@@ -218,7 +218,7 @@ def _figures_under_test_present(
     return present
 
 
-def _check_present(
+def check_present(
     figure_under_test: FigureUnderTest, present: set[str]
 ) -> None:
     named = str(figure_under_test)
@@ -282,14 +282,14 @@ def _regression(
 
 
 @dataclass(frozen=True, slots=True)
-class _Judgement:
+class Judgement:
     regressions: tuple[Regression, ...]
     not_judged: tuple[NotJudged, ...]
 
 
-def _judge(
+def judge_figures(
     figures: Sequence[Figure], baseline: ArmFigures, candidate: ArmFigures
-) -> _Judgement:
+) -> Judgement:
     regressions = []
     not_judged = []
     for figure in figures:
@@ -309,10 +309,10 @@ def _judge(
             absent=figure not in candidate.lanes_ran,
         ):
             regressions.append(regression)
-    return _Judgement(tuple(regressions), tuple(not_judged))
+    return Judgement(tuple(regressions), tuple(not_judged))
 
 
-def _failing_tasks(
+def failing_tasks(
     records: Iterable[CiRunRecord],
 ) -> tuple[FailingTask, ...]:
     return tuple(
@@ -324,7 +324,7 @@ def _failing_tasks(
     )
 
 
-def _figure_spread(
+def figure_spread(
     figure: Figure, baseline: ArmFigures, candidate: ArmFigures
 ) -> FigureSpread:
     def shown(values: Sequence[Fraction]) -> Spread | None:
@@ -338,25 +338,9 @@ def _figure_spread(
     )
 
 
-def _verdict(
-    figure_under_test: Figure,
-    baseline: ArmFigures,
-    candidate: ArmFigures,
-    judgement: _Judgement,
-    failing: Sequence[FailingTask],
-) -> Verdict:
-    if judgement.regressions or failing:
-        return Verdict.REJECTED
-    improved = (
-        exact_spread(candidate.of(figure_under_test)).median
-        < exact_spread(baseline.of(figure_under_test)).minimum
-    )
-    return Verdict.ACCEPTED if improved else Verdict.WITHIN_NOISE
-
-
 def set_figures(records: Sequence[CiRunRecord], stratum: Stratum) -> SetFigures:
     """Gather one set's figures in the stratum, admitting every run."""
-    _refuse_repeated_runs(records)
+    refuse_repeated_runs(records)
     gathering = Gathering(stratum, [])
     runs = gathering.compared_runs(records, qualifying_only=False)
     if stratum.os is OperatingSystem.MACOS:
@@ -378,7 +362,7 @@ def set_figures(records: Sequence[CiRunRecord], stratum: Stratum) -> SetFigures:
     )
 
 
-def _attached_to_arms(
+def attached_to_arms(
     left_out: Iterable[SetLeftOut],
     baseline: Iterable[CiRunRecord],
     candidate: Iterable[CiRunRecord],
@@ -399,16 +383,9 @@ def _attached_to_arms(
     )
 
 
-def compare_arms(
-    baseline: Sequence[CiRunRecord],
-    candidate: Sequence[CiRunRecord],
-    stratum: Stratum,
-    figure_under_test: FigureUnderTest,
-    *,
-    qualifying_only: bool,
-) -> ArmComparison:
-    """Compare the arms' figures in the stratum under the decision rule."""
-    under_test = figure_under_test.figure
+def refuse_a_critical_path_outside_macos(
+    under_test: Figure, stratum: Stratum
+) -> None:
     if (
         isinstance(under_test, CriticalPathFigure)
         and stratum.os is not OperatingSystem.MACOS
@@ -417,45 +394,3 @@ def compare_arms(
             f"a critical path crosses both OSes and is compared only in a "
             f"macos stratum, not {stratum.os}"
         )
-    _refuse_repeated_runs([*baseline, *candidate])
-    _refuse_misplaced_repetitions(Arm.BASELINE, baseline)
-    _refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    gathering = Gathering(stratum, [])
-    baseline_runs = gathering.compared_runs(
-        baseline, qualifying_only=qualifying_only
-    )
-    candidate_runs = gathering.compared_runs(
-        candidate, qualifying_only=qualifying_only
-    )
-    every_run = [*baseline_runs, *candidate_runs]
-    if stratum.os is OperatingSystem.MACOS:
-        refuse_mixed_critical_paths(every_run)
-    seen = FiguresSeen.across(stratum, every_run)
-    before = gather_figures(gathering, baseline_runs, seen)
-    after = gather_figures(gathering, candidate_runs, seen)
-    figures = sorted(before.values.keys() | after.values.keys(), key=str)
-    _check_present(
-        figure_under_test,
-        _figures_under_test_present(stratum, [*baseline, *candidate], figures),
-    )
-    failing = _failing_tasks(candidate)
-    counted = min(len(before.of(under_test)), len(after.of(under_test)))
-    if counted < MINIMUM_RUNS_PER_ARM:
-        judgement = _Judgement((), ())
-        verdict = Verdict.TOO_FEW_RUNS
-    else:
-        judgement = _judge(figures, before, after)
-        verdict = _verdict(under_test, before, after, judgement, failing)
-    return ArmComparison(
-        stratum=stratum,
-        figure_under_test=str(figure_under_test),
-        qualifying_only=qualifying_only,
-        baseline_runs=tuple(run_reference(record) for record in baseline),
-        candidate_runs=tuple(run_reference(record) for record in candidate),
-        spreads=tuple(_figure_spread(f, before, after) for f in figures),
-        left_out=_attached_to_arms(gathering.left_out, baseline, candidate),
-        failing_candidate_tasks=failing,
-        regressions=judgement.regressions,
-        not_judged=judgement.not_judged,
-        verdict=verdict,
-    )
