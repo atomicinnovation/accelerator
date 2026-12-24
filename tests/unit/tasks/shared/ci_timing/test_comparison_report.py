@@ -168,9 +168,8 @@ def test_a_too_thin_class_names_the_runs_each_arm_needs_and_the_top_up():
     lines = _report_lines(example_comparison())
 
     assert (
-        "  needs 4 more baseline runs and 5 more candidate runs; to top it "
-        "up, raise the experiment's --repetitions by 5 and re-run "
-        "ci-experiment:push"
+        "  needs 4 more baseline runs and 5 more candidate runs; re-run "
+        "ci-experiment:push, which tops up the class needing the fewest runs"
     ) in lines
 
 
@@ -188,8 +187,8 @@ def test_a_too_thin_class_short_on_one_arm_names_that_arm_only():
     lines = _report_lines(_with_judgement(speed_classes=(fast, short)))
 
     assert (
-        "  needs 2 more candidate runs; to top it up, raise the "
-        "experiment's --repetitions by 2 and re-run ci-experiment:push"
+        "  needs 2 more candidate runs; re-run ci-experiment:push, which "
+        "tops up the class needing the fewest runs"
     ) in lines
 
 

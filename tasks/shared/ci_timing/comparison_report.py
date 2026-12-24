@@ -199,11 +199,9 @@ def _needs(speed_class: SpeedClassComparison) -> str:
         )
         if need
     ]
-    largest = max(speed_class.baseline_needs, speed_class.candidate_needs)
     return (
-        f"  needs {' and '.join(needs)}; to top it up, raise the "
-        f"experiment's --repetitions by {largest} and re-run "
-        f"ci-experiment:push"
+        f"  needs {' and '.join(needs)}; re-run ci-experiment:push, which "
+        "tops up the class needing the fewest runs"
     )
 
 
