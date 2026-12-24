@@ -106,4 +106,5 @@ def compare_arms_pooled(
         failing_candidate_tasks=failing,
         verdict=verdict,
         pooled_across_speed_classes=True,
+        stratum_uncalibrated=False,
     )

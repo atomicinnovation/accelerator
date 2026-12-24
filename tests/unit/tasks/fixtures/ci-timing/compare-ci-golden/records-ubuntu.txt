@@ -4,7 +4,7 @@ Figure under test: job:golden / ubuntu
 Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
 Candidate runs: 201/1 202/1 203/1 204/1 205/1
 Speed classes (median, minimum and maximum over the runs giving a value):
-Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise
+Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise; uncalibrated: judged as one class of unmeasured speed
   crates:Run unit tests (ubuntu-latest)/test:unit:cli (third-party crates)
     baseline: median 0.0, minimum 0.0, maximum 0.0 (4 runs)
     candidate: median 0.0, minimum 0.0, maximum 0.0 (3 runs)
@@ -55,4 +55,4 @@ Left out:
   candidate 205/1 lane:test:unit:cli: the job did not complete (Run unit tests (ubuntu-latest))
   candidate 205/1 lane:test:unit:tasks: the job did not complete (Run unit tests (ubuntu-latest))
 Failing candidate tasks: none
-Verdict: within noise
+Verdict: within noise (uncalibrated: judged as one class of unmeasured speed)

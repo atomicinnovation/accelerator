@@ -33,6 +33,7 @@ POOLED_WARNING = (
 UNCALIBRATED_LINE = (
     "stratum not calibrated: every runner is judged as one class"
 )
+JUDGED_UNCALIBRATED = "uncalibrated: judged as one class of unmeasured speed"
 
 _COMPARED_VALUES = MappingProxyType(
     {
@@ -205,12 +206,15 @@ def _needs(speed_class: SpeedClassComparison) -> str:
     )
 
 
-def _speed_class(speed_class: SpeedClassComparison) -> Iterator[str]:
+def _speed_class(
+    speed_class: SpeedClassComparison, *, uncalibrated: bool
+) -> Iterator[str]:
     yield (
         f"Speed class {speed_class.speed_class}: "
         f"{_runs(speed_class.baseline_runs, Arm.BASELINE)}, "
         f"{_runs(speed_class.candidate_runs, Arm.CANDIDATE)}; "
         f"{speed_class.verdict}"
+        + (f"; {JUDGED_UNCALIBRATED}" if uncalibrated else "")
     )
     for spread in speed_class.spreads:
         yield from _figure(spread)
@@ -284,7 +288,7 @@ def _heading(comparison: ArmComparison) -> Iterator[str]:
 def _per_speed_class_lines(
     comparison: ArmComparison, judgement: PerSpeedClassJudgement
 ) -> Iterator[str]:
-    if judgement.calibration is None:
+    if comparison.stratum_uncalibrated:
         yield UNCALIBRATED_LINE
     yield from _heading(comparison)
     if judgement.calibration is not None:
@@ -302,7 +306,9 @@ def _per_speed_class_lines(
     else:
         yield "Speed classes: none"
     for speed_class in judgement.speed_classes:
-        yield from _speed_class(speed_class)
+        yield from _speed_class(
+            speed_class, uncalibrated=comparison.stratum_uncalibrated
+        )
     yield from _section(
         "Test-count regressions (over every admitted job)",
         judgement.test_count_regressions,
@@ -322,7 +328,10 @@ def _per_speed_class_lines(
         for each in judgement.speed_classes
     ):
         yield _no_class_judged(comparison)
-    yield f"Verdict: {comparison.verdict}"
+    if comparison.stratum_uncalibrated:
+        yield f"Verdict: {comparison.verdict} ({JUDGED_UNCALIBRATED})"
+    else:
+        yield f"Verdict: {comparison.verdict}"
 
 
 def _pooled_lines(

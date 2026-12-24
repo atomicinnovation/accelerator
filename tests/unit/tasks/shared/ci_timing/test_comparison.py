@@ -1708,6 +1708,7 @@ def example_comparison() -> ArmComparison:
         ),
         verdict=Verdict.REJECTED,
         pooled_across_speed_classes=False,
+        stratum_uncalibrated=False,
     )
 
 
@@ -1727,7 +1728,12 @@ def example_pooled_comparison() -> ArmComparison:
         failing_candidate_tasks=(),
         verdict=Verdict.WITHIN_NOISE,
         pooled_across_speed_classes=True,
+        stratum_uncalibrated=False,
     )
+
+
+def example_uncalibrated_comparison() -> ArmComparison:
+    return _compare_per_class(_steady(BASELINE_RUNS), _steady(CANDIDATE_RUNS))
 
 
 class TestTheComparisonDocument:
@@ -1772,6 +1778,43 @@ class TestTheComparisonDocument:
         ]
 
         with pytest.raises(ValidationError, match="pooled"):
+            ArmComparison.model_validate_json(json.dumps(document))
+
+    @pytest.mark.parametrize(
+        ("example", "marker"),
+        [
+            (example_comparison, False),
+            (example_pooled_comparison, False),
+            (example_uncalibrated_comparison, True),
+        ],
+        ids=[PER_SPEED_CLASS, POOLED, "uncalibrated"],
+    )
+    def test_it_says_whether_the_stratum_was_judged_uncalibrated(
+        self, example, marker
+    ):
+        document = json.loads(comparison_text(example()))
+
+        assert document["stratum_uncalibrated"] is marker
+        assert document["pooled_across_speed_classes"] is (
+            example is example_pooled_comparison
+        )
+
+    @pytest.mark.parametrize(
+        "example",
+        [
+            example_comparison,
+            example_pooled_comparison,
+            example_uncalibrated_comparison,
+        ],
+        ids=[PER_SPEED_CLASS, POOLED, "uncalibrated"],
+    )
+    def test_an_uncalibrated_marker_disagreeing_with_the_judgement_is_refused(
+        self, example
+    ):
+        document = json.loads(comparison_text(example()))
+        document["stratum_uncalibrated"] = not document["stratum_uncalibrated"]
+
+        with pytest.raises(ValidationError, match="uncalibrated"):
             ArmComparison.model_validate_json(json.dumps(document))
 
     def test_a_left_out_for_speed_must_say_why(self):
@@ -2970,6 +3013,8 @@ class TestJobsLeftOutForSpeed:
         assert [c.speed_class for c in comparison.judgement.speed_classes] == [
             "every runner (uncalibrated)"
         ]
+        assert comparison.stratum_uncalibrated is True
+        assert comparison.pooled_across_speed_classes is False
 
 
 def _guard_arm(

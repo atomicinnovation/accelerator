@@ -203,6 +203,7 @@ class ArmComparison(RecordModel):
     failing_candidate_tasks: tuple[FailingTask, ...]
     verdict: Verdict
     pooled_across_speed_classes: bool
+    stratum_uncalibrated: bool
 
     @model_validator(mode="after")
     def _marked_as_pooled_exactly_when_pooled(self) -> Self:
@@ -211,6 +212,21 @@ class ArmComparison(RecordModel):
             raise ValueError(
                 "pooled_across_speed_classes must say whether the judgement "
                 "was pooled across speed classes"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _marked_as_uncalibrated_exactly_when_judged_with_no_calibration(
+        self,
+    ) -> Self:
+        uncalibrated = (
+            isinstance(self.judgement, PerSpeedClassJudgement)
+            and self.judgement.calibration is None
+        )
+        if uncalibrated != self.stratum_uncalibrated:
+            raise ValueError(
+                "stratum_uncalibrated must say whether the stratum was "
+                "judged per speed class with no calibration"
             )
         return self
 
@@ -900,4 +916,5 @@ def compare_arms(
             a_candidate_task_failed=bool(failing),
         ),
         pooled_across_speed_classes=False,
+        stratum_uncalibrated=placement.of_the_stratum.calibration is None,
     )

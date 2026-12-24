@@ -3935,3 +3935,32 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_paths_whose_ubuntu_jobs_differ_in_class_between_arms_are_left_out`
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_through_an_unplaced_job_of_another_stratum_is_left_out`
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_whose_other_strata_jobs_share_one_class_is_judged`
+
+### D78: An uncalibrated stratum is judged as one class with the 2 s floor, and the document and report say it was uncalibrated
+
+- **Decided in**: review of PR #336 (the coordinator's decision)
+- **Status**: active
+- **Alternatives**:
+  - make the floor a property of the classification, so an uncalibrated
+    stratum is judged with no floor, as `--pooled-stratum` is
+  - mark an uncalibrated stratum as pooled across speed classes
+- **Why**: D76 did not say whether its floor reaches a stratum with no
+  calibration, which judges every runner as one class whatever its speed.
+  The floor keeps a short task's noise from rejecting, and that noise does
+  not depend on whether the stratum's runner speeds were calibrated, so
+  the floor applies there too. What an uncalibrated judgement lacks is
+  said instead: the document's `stratum_uncalibrated`, validated against a
+  per-class judgement with no calibration, and the report's class and
+  verdict lines both say `uncalibrated: judged as one class of unmeasured
+  speed`. `pooled_across_speed_classes` stays false, since the rule judged
+  is the per-class one, not the pooled rule from before speed classes.
+- **Cost**: a `macos` rise of up to 2 s in a task or past a job's baseline
+  maximum is within noise where before speed classes it was rejected, on
+  runners whose speed is not classified; a reader must check
+  `stratum_uncalibrated` beside `pooled_across_speed_classes`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `stratum_uncalibrated=placement.of_the_stratum.calibration is None,`
+  - `tasks/shared/ci_timing/comparison_report.py` — `JUDGED_UNCALIBRATED = "uncalibrated: judged as one class of unmeasured speed"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_an_uncalibrated_marker_disagreeing_with_the_judgement_is_refused`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_an_uncalibrated_strata_class_and_verdict_say_how_it_was_judged`

@@ -28,6 +28,7 @@ from tests.unit.tasks.shared.ci_timing.test_comparison import (
     INTEGRATION_FIGURE,
     example_comparison,
     example_pooled_comparison,
+    example_uncalibrated_comparison,
 )
 
 FAST_SPAN = NearestSpan(name="fast", lowest_seconds=0.9, highest_seconds=1.3)
@@ -98,12 +99,31 @@ def test_it_names_the_calibration_it_applied():
 
 
 def test_an_uncalibrated_stratum_opens_saying_so():
-    lines = _report_lines(_with_judgement(calibration=None))
+    lines = _report_lines(example_uncalibrated_comparison())
 
     assert lines[0] == (
         "stratum not calibrated: every runner is judged as one class"
     )
     assert not any(line.startswith("Calibration:") for line in lines)
+
+
+UNCALIBRATED = "uncalibrated: judged as one class of unmeasured speed"
+
+
+def test_an_uncalibrated_strata_class_and_verdict_say_how_it_was_judged():
+    lines = _report_lines(example_uncalibrated_comparison())
+
+    assert (
+        "Speed class every runner (uncalibrated): 5 baseline runs, 5 "
+        f"candidate runs; within noise; {UNCALIBRATED}"
+    ) in lines
+    assert lines[-1] == f"Verdict: within noise ({UNCALIBRATED})"
+
+
+def test_a_calibrated_strata_class_and_verdict_say_nothing_of_it():
+    report = arm_comparison_report(example_comparison())
+
+    assert UNCALIBRATED not in report
 
 
 def test_each_class_names_its_runs_per_arm_and_its_verdict():

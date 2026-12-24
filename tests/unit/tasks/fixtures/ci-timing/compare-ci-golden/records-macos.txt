@@ -4,7 +4,7 @@ Figure under test: job:Run integration tests (macos-latest)
 Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
 Candidate runs: 201/1 202/1 203/1 204/1 205/1
 Speed classes (median, minimum and maximum over the runs giving a value):
-Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise
+Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise; uncalibrated: judged as one class of unmeasured speed
   crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests (third-party crates)
     baseline: no value
     candidate: median 6.0, minimum 6.0, maximum 6.0 (1 runs)
@@ -69,4 +69,4 @@ Left out:
   candidate 201/1 lane:test:unit:tasks: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
   candidate 205/1 lane:test:unit:tasks: the job ran with no reported CPU count (Run unit tests (macos-latest))
 Failing candidate tasks: none
-Verdict: within noise
+Verdict: within noise (uncalibrated: judged as one class of unmeasured speed)

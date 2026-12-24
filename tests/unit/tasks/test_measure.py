@@ -134,6 +134,7 @@ from tasks.shared.ci_log_contract import (
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
+from tasks.shared.ci_timing.comparison_report import JUDGED_UNCALIBRATED
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import RECORD_NAME
@@ -1626,7 +1627,7 @@ class TestMeasureNamespaceDocs:
             "a failed task rejects even when no class is judged",
             "the shell-form jobs",
             "stratum not calibrated: every runner is judged as one class",
-            "one class by design",
+            "uncalibrated: judged as one class of unmeasured speed",
             "the committed entry is missing",
             "`recalibration_needed`",
             "comparison document version 2",
@@ -4960,7 +4961,9 @@ class TestCompareCiTask:
         self._compare()
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 40\n"
 
     def test_offline_it_compares_saved_copies_with_no_request(
@@ -4974,7 +4977,9 @@ class TestCompareCiTask:
         self._compare(offline=True)
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 0\n"
         assert silent.requests == []
 
@@ -5031,7 +5036,9 @@ class TestCompareCiTask:
 
         out = capsys.readouterr().out
         assert f"  baseline {RUN_ID}/1: the run does not qualify\n" in out
-        assert out.endswith("\nVerdict: too few runs\n")
+        assert out.endswith(
+            f"\nVerdict: too few runs ({JUDGED_UNCALIBRATED})\n"
+        )
 
     @pytest.mark.parametrize(
         ("candidate_seconds", "verdict"),
@@ -5064,7 +5071,9 @@ class TestCompareCiTask:
             figure=f"job:{INTEGRATION_MACOS}",
         )
 
-        assert capsys.readouterr().out.endswith(f"\nVerdict: {verdict}\n")
+        assert capsys.readouterr().out.endswith(
+            f"\nVerdict: {verdict} ({JUDGED_UNCALIBRATED})\n"
+        )
 
     def test_mixed_critical_paths_exit_one(self, records, capsys):
         records["1/1"] = run_record(1, job_record(INTEGRATION_MACOS))

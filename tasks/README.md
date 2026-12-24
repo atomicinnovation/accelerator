@@ -1223,10 +1223,14 @@ fall in one class of that stratum across both arms; otherwise every path of
 the class is left out, as crossing another stratum's speed classes, so a
 path figure is never decided by another stratum's runner draw. Another
 stratum with no entry places its jobs in its one uncalibrated class. A stratum with no
-entry, such as every macOS stratum, which is one class by design, is judged
-as one class, `every runner (uncalibrated)`, and the report opens with
-`stratum not calibrated: every runner is judged as one class`; on ubuntu
-that line means the committed entry is missing. Only an entry on another
+entry, such as every macOS stratum until `measure:calibrate-speed --write`
+gives it one, is judged as one class, `every runner (uncalibrated)`, by the
+same rules as a calibrated class, the 2 s floor included: the report opens
+with `stratum not calibrated: every runner is judged as one class`, its
+class line and verdict line end `uncalibrated: judged as one class of
+unmeasured speed`, and its document has `stratum_uncalibrated` true and
+`pooled_across_speed_classes` false; on ubuntu that means the committed
+entry is missing. Only an entry on another
 probe or a figure beyond the class spans sets `recalibration_needed`, and
 the report then names the jobs and figures that set it and points to
 `measure:calibrate-speed`; a runner label not calibrated never sets it.
@@ -1304,8 +1308,9 @@ comparison document instead of the report, comparison document version 2
 qualifying runs were compared (`qualifying_only`), each arm's runs, the
 judgement, the left-out entries (each with the record's `not_reported`
 reason when it gives one, and a job left out for speed with its `speed`
-placement), the failing candidate tasks, the verdict and
-`pooled_across_speed_classes`. The judgement is either per speed class,
+placement), the failing candidate tasks, the verdict,
+`pooled_across_speed_classes` and `stratum_uncalibrated`, true exactly when
+the judgement is per speed class with no calibration. The judgement is either per speed class,
 with its calibration source (the file's path and sha256, the runner label
 and the classifying part, or none when uncalibrated), each class's runs,
 needs, spreads, regressions, figures not judged and verdict, the

@@ -417,5 +417,6 @@
   ],
   "failing_candidate_tasks": [],
   "verdict": "within noise",
-  "pooled_across_speed_classes": false
+  "pooled_across_speed_classes": false,
+  "stratum_uncalibrated": true
 }
