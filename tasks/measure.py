@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum, unique
@@ -4338,6 +4338,31 @@ def calibrate_speed(
             print(written_line(entry, path, replaced))
 
 
+def _records_by_reference(
+    references: Iterable[RunReference],
+    repository: str,
+    transport: CountingTransport,
+    source: CopySource,
+    *,
+    offline: bool,
+    signatures: Signatures,
+) -> dict[RunReference, CiRunRecord | UnreadableRun]:
+    records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
+    for reference in references:
+        try:
+            records[reference] = record_for(
+                repository,
+                reference,
+                transport,
+                source,
+                offline=offline,
+                signatures=signatures,
+            )
+        except CiTimingRefusedError as error:
+            records[reference] = UnreadableRun(str(error))
+    return records
+
+
 @task(
     name="check-ci-accuracy",
     help={
@@ -4365,21 +4390,14 @@ def check_ci_accuracy(
     del context
     with counted_refusals() as transport:
         figures = load_reference_figures(REFERENCE_FIGURES_FILE)
-        source = _copy_source(copies)
-        failure_signatures = _signatures(None)
-        records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
-        for run in runs_read_by(figures):
-            try:
-                records[run] = record_for(
-                    repository,
-                    run,
-                    transport,
-                    source,
-                    offline=offline,
-                    signatures=failure_signatures,
-                )
-            except CiTimingRefusedError as error:
-                records[run] = UnreadableRun(str(error))
+        records = _records_by_reference(
+            runs_read_by(figures),
+            repository,
+            transport,
+            _copy_source(copies),
+            offline=offline,
+            signatures=_signatures(None),
+        )
         report = evaluate(figures, records)
         print(accuracy_report(report), end="")
         if not report.passed:
