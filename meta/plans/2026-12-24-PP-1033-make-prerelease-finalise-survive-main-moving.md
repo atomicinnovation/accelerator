@@ -5,7 +5,7 @@ title: "Make Prerelease Finalise Survive Main Moving Implementation Plan"
 date: "2026-12-24T14:20:56+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1033"
 parent: "work-item:PP-1033"
 derived_from: ["codebase-research:2026-12-24-PP-1033-prerelease-finalise-survive-main-moving"]

@@ -7,7 +7,7 @@ title: "Make prerelease finalise survive `main` moving"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "in-progress"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -15,14 +15,14 @@ blocks: ["work-item:PP-1036"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1050", "work-item:PP-1029", "work-item:PP-1019", "work-item:PP-1026", "work-item:PP-1023", "work-item:PP-1042"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release", "urgent"]
-last_updated: "2026-12-24T14:20:56+00:00"
+last_updated: "2026-12-24T17:13:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1033: Make prerelease finalise survive `main` moving
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -197,11 +197,11 @@ call in order with the remote's ref updates and the checkout's commit.
 Criteria 1 to 6 each run for both `prerelease:finalise` and
 `release:finalise`; criterion 9 runs each task for its own case.
 
-- [ ] 1. Given a remote whose `main` has not moved, when finalise runs,
+- [x] 1. Given a remote whose `main` has not moved, when finalise runs,
       then it makes exactly one push (today's command with `--porcelain`)
       and no fetch, remote `main` is the built commit, the tag points at the recorded SHA, and no merge
       commit exists.
-- [ ] 2. Given a remote whose `main` advances after the pull and before
+- [x] 2. Given a remote whose `main` advances after the pull and before
       the push, when finalise runs, then it exits zero, remote `main` is a
       merge commit whose first parent is the advanced `main` tip and whose
       second parent is the recorded SHA, its message contains `[skip ci]`,
@@ -218,16 +218,16 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       past), and when `main` moves while the push is in flight (a
       `pre-receive` hook holds the push while the test advances `main`
       from outside the hook, so git's own ref-lock check rejects it).
-- [ ] 3. Given a remote whose `main` moves again after each of finalise's
+- [x] 3. Given a remote whose `main` moves again after each of finalise's
       first 2 merges and then stays still, when finalise runs, then it
       succeeds on its 4th push, every check in criterion 2 holds against
       the newest `main` tip, the log names each of the 3 fetched tips, and
       remote `main` contains exactly one merge commit made by finalise.
-- [ ] 4. Given a remote whose `main` moves before each of finalise's 4
+- [x] 4. Given a remote whose `main` moves before each of finalise's 4
       pushes, when finalise runs, then it makes exactly 4 pushes and exits
       non-zero saying `main` kept moving, the remote's `main` and tags are
       untouched by it, and no release is created.
-- [ ] 5. Given a remote whose `main` gains a commit that conflicts with
+- [x] 5. Given a remote whose `main` gains a commit that conflicts with
       the version bump, when finalise runs, then it exits non-zero naming
       the conflicting paths, pushes nothing and creates no release. Given
       instead a commit that changes a bump-owned file without conflicting,
@@ -235,7 +235,7 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       merges cleanly and a second advance that conflicts, finalise exits
       non-zero naming the paths after exactly 2 pushes, having pushed
       nothing.
-- [ ] 6. Given a remote that already has tag `v<version>` on another
+- [x] 6. Given a remote that already has tag `v<version>` on another
       commit, when finalise runs, then it exits non-zero after one push,
       with no fetch, no merge and no release created. The same holds when
       `main` has also moved, and when instead a remote hook rejects the
@@ -243,7 +243,7 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       before the first push and whose hook then rejects the second push
       with an unrelated message, finalise exits non-zero after exactly 2
       pushes, with no further fetch or merge and no release.
-- [ ] 7. The change touches neither `.github/workflows/main.yml` nor the
+- [x] 7. The change touches neither `.github/workflows/main.yml` nor the
       prepare, sign and attest tasks, and `mise run` exits 0.
 - [ ] 8. Observation, judged by the maintainer from the job logs. The
       maintainer, using the CI timing tool's failure signatures
@@ -264,12 +264,14 @@ Criteria 1 to 6 each run for both `prerelease:finalise` and
       item stays open and a follow-up item is raised for that case;
       counting, and the 30 days, restart from a new recorded date after
       the follow-up lands. Merges are not made or timed to force a race.
-- [ ] 9. Given a remote whose `main` advances with a change to
+      Open: the fix has not yet reached `main`; counting starts once it
+      merges, so this is observed after merge.
+- [x] 9. Given a remote whose `main` advances with a change to
       `CHANGELOG.md` that merges cleanly, when `release:finalise` runs,
       then it exits non-zero naming `CHANGELOG.md` after one push, pushes
       nothing and creates no release; when `prerelease:finalise` runs
       instead, it publishes as in criterion 2.
-- [ ] 10. The CI timing tool classifies a failed `Finalise prerelease` step
+- [x] 10. The CI timing tool classifies a failed `Finalise prerelease` step
       ending with the kept-moving message as `main-kept-moving`, one ending
       with the conflict message as `built-commit-conflicts-with-main`, and
       a human-readable `! [rejected] HEAD -> main (non-fast-forward)` line
