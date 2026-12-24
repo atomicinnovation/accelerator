@@ -7,7 +7,11 @@ tests must exercise real, declared keys.
 
 ``work-adapters/test-support`` seeds baseline entries without the rule that
 sets, keeps and clears their rewrite marks. Confined to ``work-adapters`` and
-``accelerator-work``' tests, no production write can bypass that rule.
+``accelerator-work``' tests, no production write can bypass that rule. This
+guard does not see a production call to ``seed`` in those two crates, which
+the lint and unit lanes also miss by compiling with every feature; the
+``build:cli:dev`` build that ``test:integration`` runs on compiles them
+without, so such a call fails there.
 
 A crate could forward a feature through one of its own, so every workspace
 package's ``[features]`` table is scanned too, including an optional

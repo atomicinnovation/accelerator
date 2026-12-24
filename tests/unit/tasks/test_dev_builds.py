@@ -210,3 +210,11 @@ def test_the_dev_build_task_runs_the_dev_build_printing_cargos_messages():
             "--message-format=json-render-diagnostics",
         ]
     ]
+
+
+def test_the_dev_build_compiles_the_work_crates_without_their_test_seams():
+    command = dev_build_command(DEV_BUILD)
+
+    assert "accelerator-work" in {binary.name for binary in DEV_BUILD}
+    assert not [part for part in command.arguments if "test-support" in part]
+    assert "--all-features" not in command.arguments
