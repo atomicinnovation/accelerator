@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "work-item:PP-1063"
 parent: "work-item:PP-1063"
-relates_to: ["work-item:PP-1014", "work-item:PP-1017", "work-item:PP-1065"]
+relates_to: ["work-item:PP-1014", "work-item:PP-1017", "work-item:PP-1065", "work-item:PP-1068"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/336"
 pr_number: 336
 tags: ["build-system", "ci", "measurement", "experiments"]
 revision: "c44b791733bec355b41521acc30343b28bd6952c"
 repository: "accelerator"
-last_updated: "2026-12-24T13:48:09+00:00"
+last_updated: "2026-12-24T15:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -133,6 +133,51 @@ is deferred, and the live top-up check waits until this is on `main`.
 - Push waits for every unsettled attempt before working out a push, on
   every OS. Alternation picks the arm with the larger push.
 
+### Review response (`meta/reviews/prs/336-review-1.md`)
+
+- **A critical path is never judged across speed classes silently
+  (D77).** Each job on a `macos` path is placed by its own stratum's
+  classification, so its ubuntu jobs by the ubuntu entry. A path through
+  an unplaced job, a job that reports no OS, or two classes of one stratum
+  is left out for that run. A class whose paths' ubuntu jobs fall in
+  different ubuntu classes between the arms leaves all its paths out,
+  under the new reason `PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES`.
+- **An uncalibrated stratum says so (D78).** It is still judged as one
+  class, with the 2 s floor, since the floor answers small-task noise,
+  which does not depend on calibration. The document gains
+  `stratum_uncalibrated`, validated against the judgement, and the report
+  ends its class line and verdict line with `uncalibrated: judged as one
+  class of unmeasured speed`. `pooled_across_speed_classes` stays false.
+- **The top-up refuses sooner and raises the cap correctly.**
+  - `RepetitionsCannotBePlacedError` now counts the repetitions landed
+    since the last placed one, and a repetition with no job on the
+    stratum's OS is unplaced under a reason of its own (D79).
+  - The raised target is the largest any short arm needs (D80).
+  - A per-class target below compare-ci's 5 runs per arm is warned of,
+    from `MINIMUM_RUNS_PER_ARM` (D81).
+- **Smaller fixes.**
+  - A class with no run of the figure under test leaves its placed jobs
+    out under a named reason, instead of dropping them.
+  - One label-to-OS rule (`runner_os.py`) serves records and strata.
+  - The calibration loader refuses classes not fastest first, or whose
+    spans meet or are inverted.
+  - Push's stop messages give copyable commands. "Raise the cap" now says
+    it raises `--repetitions`. A refusal whose remedy starts a new slug no
+    longer says to re-run the same one.
+  - The per-class report states the 2 s floor.
+  - The README lists every remedy, and the docs now cover the A/A target
+    line, the critical path's rule and a macOS calibration.
+- **New tests** pin the floor at exactly 2 s and just over it, for tasks
+  and jobs. They also pin the summed shortfall against the largest, a
+  target met in only one stratum, a figure between a second and third
+  class, and an unreadable speed copy.
+- **Deferred to PP-1065**: the left-out list's spliced sinks, the shared
+  admission preamble, the A/A decision made twice, a speed class as a
+  bare `str`, test-only accessors, richer left-out and run listings, a
+  thin-class advisory, the per-invocation landing count, and a job whose
+  speed lacks the classifying part.
+- **PP-1068** is new. It owns sizing the probe for Intel macOS runners.
+
 ### Docs and meta
 
 - `tasks/README.md` documents judging within classes, the pooled
@@ -144,7 +189,9 @@ is deferred, and the live top-up check waits until this is on `main`.
 - The PP-1063 work item ticks the criteria that hold. The rest carry
   notes on what is missing.
 - PP-1063, PP-1014 and PP-1065 are pushed to Linear, and the sync state
-  is committed.
+  is committed. PP-1068 is pushed too. PP-1065's additions from this
+  review were not pushed, because the Linear token command timed out
+  twice.
 
 ## Context
 
@@ -163,9 +210,12 @@ is deferred, and the live top-up check waits until this is on `main`.
       figures. An online run first saved copies of the 27 reference runs.
 - [x] Offline comparisons from saved copies:
   - `speed-calibration-ubuntu-2` is within noise per class, and rejected
-    when pooled;
+    when pooled. After the review changes it is unchanged: fast 9 and 6
+    runs, within noise; slow 1 and 4, too thin;
   - E1 leaves every job out as speed not reported, and with
-    `--pooled-stratum` it is rejected as recorded;
+    `--pooled-stratum` it is rejected as recorded. After the review
+    changes, it still gives too few runs, and it is still rejected when
+    pooled;
   - two `main` runs print each side's runs per class.
 - [x] On `main` runs 51522550007 and 51498542558, both after #334:
   - every one of the 23 probed jobs logs one probe line with the pinned
@@ -188,12 +238,14 @@ is deferred, and the live top-up check waits until this is on `main`.
 
 - **PP-1063 stays in progress.** It closes after the macOS probe check
   and the live top-up check.
-- **`macos-15-intel` is over budget.** On `main`, the one
-  `macos-15-intel` job (`Smoke vendored runtime (darwin-x64,
-  macos-15-intel)`) takes 55 to 64 s in its probe step. That is over the
-  15 s macOS budget and near the probe's 60 s deadline. `macos-latest`
-  takes 9 to 13 s. The Intel stratum's workload or budget needs a
-  decision.
+- **`macos-15-intel` is over budget, and that is accepted for now.** On
+  `main`, the one `macos-15-intel` job (`Smoke vendored runtime
+  (darwin-x64, macos-15-intel)`) takes 55 to 64 s in its probe step. That
+  is over the 15 s macOS budget and near the probe's 60 s deadline.
+  `macos-latest` takes 9 to 13 s. The user accepted the miss, since
+  nothing depends on Intel readings today. PP-1068 owns sizing the
+  workload for Intel without changing the ubuntu calibration's workload
+  or checksum.
 - **Some ubuntu jobs are left out.** `Run E2E tests (ubuntu-latest)` runs
   on `ubuntu-24.04`, and the arm smoke job on `ubuntu-24.04-arm`. Only
   `ubuntu-latest` is calibrated, so both are left out as not calibrated.
