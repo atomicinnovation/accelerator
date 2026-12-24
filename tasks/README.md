@@ -704,7 +704,8 @@ lines say why each unit rebuilt.
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
 tool behind `measure:ci-run`, `measure:compare-ci`,
 `measure:calibrate-speed`, `measure:check-ci-accuracy`,
-`measure:baseline-inventory` and `measure:check-coverage`. They are
+`measure:baseline-inventory`, `measure:check-coverage` and
+`measure:estimate-release`. They are
 deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
@@ -964,13 +965,17 @@ and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
 compares two sets of runs under the decision rule,
 `measure:calibrate-speed` calibrates a stratum's runner speed classes,
 `measure:check-ci-accuracy` checks the tool against the reference runs,
-`measure:baseline-inventory` regenerates the PP-1014 baseline inventory, and
-`measure:check-coverage` checks a set of runs still covers it. All
-six are operator-run on
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
+`measure:check-coverage` checks a set of runs still covers it, and
+`measure:estimate-release` estimates the release time from Main runs. All
+seven are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
-too.
+too. A second guard there keeps every `measure:*` task out of every workflow
+by its name: a step may not run one, alone, among parallel tasks or through
+a task that depends on one. `test:integration:measure`, which the
+`check-measure-harness` job runs on purpose, is outside that prefix.
 
 ```bash
 mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
@@ -1724,6 +1729,65 @@ jj git import
 
 `jj git fetch` does not fetch `refs/pull/*`, and `jj git import` makes the
 fetched commits visible to jj's revsets.
+
+##### Release estimate
+
+`measure:estimate-release` estimates the time from release approval to
+publication from saved Main runs:
+
+```bash
+mise run measure:estimate-release -- --run <run-id>/<attempt> \
+  [--run <run-id>/<attempt> ...] [--workflow <path>] [--allowances <path>] \
+  [--offline] [--copies <root>] [--signatures <path>] \
+  [--repository <owner>/<name>]
+```
+
+**The release path.** It reads the workflow file (default
+`.github/workflows/main.yml`, the checked-out file; it never reads a commit
+through VCS) and walks from the `approve-release` job's approval up to and
+including the `release` job. Where the path branches, the longer branch is
+counted and the report marks the jobs off it; a tie counts the job first in
+the workflow.
+
+**Matching steps.** Each `--run` is read the way `measure:ci-run` reads it.
+A path step takes its time from the `prerelease` job's steps in those runs,
+matched by what the step does rather than its name: a `run` of only `mise
+run` lines by its tasks in order, arguments included; a `uses` step by its
+action without its version or inputs; any other step by its command text. A
+matched step takes the median of every recorded execution of the matching
+prerelease steps, from runs whose prerelease job succeeded. A step running
+several tasks that each match a prerelease step takes the sum of their
+medians. A step its own `if:` skips on every Main run, with the same `if:`
+on its prerelease match, counts as zero and is named as skipped by its
+condition. The runner-speed probe is excluded and named. A step with no
+recorded time marks the estimate incomplete.
+
+**Allowances.** A release-only step, one matching no prerelease step, takes
+its allowance from `tasks/shared/ci_timing/release_step_allowances.toml`
+(or `--allowances`). Each allowance names its step by `tasks`, `action` or
+`command`, gives its `seconds`, and is backed either by a citation, a run,
+job, step and `measured_seconds` that the estimate re-reads, or by an
+acceptance, who accepted it and why. A cited allowance counts only while the
+re-read measurement equals `measured_seconds` and the allowance lies within
+5% of it. The cited run is re-read from the same copies root, so its saved
+copy must sit in the `--copies` root given. A cited run that cannot be read
+leaves its step incomplete and says how to restore the copy. A release-only
+step with no allowance is listed under "Incomplete" with an `[[allowance]]`
+stanza to paste into the file; an allowance no release-only step uses is
+listed as unused.
+
+**The report.** It opens with the total in minutes beside the 10-15 minute
+aim, or, when any path step has no time, `INCOMPLETE` with the total as "at
+least" and the count of steps without one. It lists every path step with
+its source and its time in minutes and seconds, what is incomplete, the
+unused allowances, and each run read with its qualification and whether its
+prerelease job succeeded. It ends with what the estimate leaves out: job
+setup, post steps, the runner queue and the wait for the
+`accelerator-release` lock. An estimate, complete or not, exits 0. A refusal
+(no `--run`, a run that cannot be read, an unreadable workflow or
+allowances file, or a workflow with no release path or no `prerelease` job)
+exits 1 naming the fault. Every invocation writes `API requests: <n>` to
+stderr.
 
 ### The eval namespace
 

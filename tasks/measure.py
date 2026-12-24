@@ -152,6 +152,17 @@ from tasks.shared.ci_timing.record import (
     Reported,
     write_record,
 )
+from tasks.shared.ci_timing.release_estimate import (
+    estimate_release as estimate_release_time,
+)
+from tasks.shared.ci_timing.release_estimate_report import (
+    release_estimate_report,
+)
+from tasks.shared.ci_timing.release_step_allowances import (
+    RELEASE_STEP_ALLOWANCES_FILE,
+    MeasurementCitation,
+    load_release_step_allowances,
+)
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.speed_calibration import (
     calibrate,
@@ -160,6 +171,7 @@ from tasks.shared.ci_timing.speed_calibration import (
 )
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.ci_timing.unreadable_run import UnreadableRun
+from tasks.shared.ci_timing.workflow import read_workflow_file
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
     ambient_diagnostic_runner,
@@ -4402,6 +4414,99 @@ def check_ci_accuracy(
         print(accuracy_report(report), end="")
         if not report.passed:
             raise Exit(code=1)
+
+
+DEFAULT_RELEASE_WORKFLOW = ".github/workflows/main.yml"
+
+
+@task(
+    name="estimate-release",
+    iterable=["run"],
+    help={
+        "run": (
+            "A Main run to estimate from, as <run-id>/<attempt>. Required; "
+            "repeat once per run."
+        ),
+        "workflow": (
+            "The workflow file to estimate (default "
+            ".github/workflows/main.yml)."
+        ),
+        "allowances": (
+            "The release step allowances file (default "
+            "tasks/shared/ci_timing/release_step_allowances.toml)."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": f"{_COPIES_HELP} Cited runs are re-read from this root too.",
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def estimate_release(
+    context: Context,
+    run: list[str] | None = None,
+    workflow: str | None = None,
+    allowances: str | None = None,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Estimate the release time from approval to publication.
+
+    Walks the release path of the workflow file from the approval to the
+    release job, times each step the prerelease job also runs by its median
+    over the named Main runs' saved copies, and each release-only step by
+    its allowance, re-reading a cited run from the same copies root. Prints
+    the estimate beside the aim. Exits 0 whenever it estimates, complete or
+    not.
+    """
+    del context
+    with counted_refusals() as transport:
+        if not run:
+            raise NoRunsNamedError
+        workflow_name = workflow or DEFAULT_RELEASE_WORKFLOW
+        release_workflow = read_workflow_file(
+            Path(workflow) if workflow else REPO_ROOT / workflow_name
+        )
+        release_step_allowances = load_release_step_allowances(
+            Path(allowances) if allowances else RELEASE_STEP_ALLOWANCES_FILE
+        )
+        source = _copy_source(copies)
+        failure_signatures = _signatures(signatures)
+        records = [
+            record_for(
+                repository,
+                RunReference.parse(reference),
+                transport,
+                source,
+                offline=offline,
+                signatures=failure_signatures,
+            )
+            for reference in run
+        ]
+        cited_runs = _records_by_reference(
+            {
+                allowance.evidence.run
+                for allowance in release_step_allowances
+                if isinstance(allowance.evidence, MeasurementCitation)
+            },
+            repository,
+            transport,
+            source,
+            offline=offline,
+            signatures=failure_signatures,
+        )
+        estimate = estimate_release_time(
+            workflow_name,
+            release_workflow,
+            records,
+            release_step_allowances,
+            cited_runs,
+        )
+        print(release_estimate_report(estimate), end="")
 
 
 def _measurement_path(path: str | None, name: str) -> Path:

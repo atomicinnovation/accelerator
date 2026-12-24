@@ -1285,14 +1285,53 @@ trimmed to the jobs, steps and log lines the estimate reads.
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
       `mise run test:unit:tasks --filter "EstimateReleaseTask or release_estimate_is_documented or measure_fence or measure_task or measure_module_is_reached or TasksNamedByStep"`
-- [ ] `mise run check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `mise run measure:estimate-release -- --help` names every option.
+- [x] `mise run measure:estimate-release -- --help` names every option.
+
+#### Implementation Notes
+
+- Refactor first: `check_ci_accuracy`'s read loop became
+  `_records_by_reference`, its own commit, with the 57 accuracy tests green.
+- Red: with the task absent, `test_measure.py` and `test_workflows.py`
+  failed to collect. Against a stub task raising `NotImplementedError`, 18
+  tests failed: every `TestEstimateReleaseTask` behaviour test, the
+  documentation test and the mise reach test. With `tasks_named_by_step`
+  absent its test file failed to collect; against a stub, its 10 cases
+  failed. Green: all pass.
+- The fence is test code, so its synthetic catch tests could not fail
+  before it existed. Each was instead seen to bite: ignoring the `depends`
+  closure failed both dependent cases, and finding tasks with
+  `tasks_run_by_step` instead of `tasks_named_by_step` failed both
+  multi-task cases and the `::: foo` dependent case. The fence over the real
+  workflows starts green, as the plan expected.
+- No new fixture copy is added. The existing `main` copy (run
+  48501144593/1) already holds a green "Create prerelease" job, and its own
+  workflow file has the `approve-release` and `release` jobs, so the command
+  tests estimate over it with the fixture workflow and an allowances file
+  citing its prerelease steps (5607 s, 12 s and 520 s). The estimate is
+  complete over it (D29).
+- The `UnreadableWorkflowFileError` refusals live in a new
+  `read_workflow_file` beside `Workflow`, so the task stays a thin reader.
+  The task imports the domain `estimate_release` as `estimate_release_time`,
+  since the task itself is `estimate_release`.
+- Tests beyond the plan's list: each argument has help, and the run's
+  qualification line appears in the printed report.
+- `test_runner_speed_calibration_is_documented` pinned the README's "All
+  six"; it now pins "All seven", as the plan's README change requires.
+- With no committed allowances file yet, an offline run against an empty
+  copies root refuses with exit 1, naming the missing
+  `release_step_allowances.toml`, until Phase 7 writes it.
+- End of phase: `mise run build-system:check` and `mise run check` exited 0;
+  the targeted tests (375) passed; the corpus check
+  `this_repositorys_own_corpus_is_clean` passed; the bare `mise run` exited
+  0 on its first attempt, its `test:unit:tasks` lane at 11765 passed, 1
+  skipped. It covers Phases 5 and 6.
 
 ---
 
@@ -1576,7 +1615,8 @@ a changed decision is a new entry that supersedes the old.
   prefix fence covers every `measure:*` task. `test:integration:measure`,
   which `check-measure-harness` runs on purpose, is outside it.
 - **Cost**: none.
-- **Enforced at**: `tests/unit/tasks/test_workflows.py`
+- **Enforced at**: `tests/unit/tasks/test_workflows.py` —
+  `def _measure_task_offences(workflow, reached):`
 - **Pinned by**: `test_workflows.py::test_no_workflow_runs_a_measure_task`,
   `::test_the_measure_fence_leaves_the_harness_smoke_check_alone`
 
@@ -1638,7 +1678,8 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: the tool stays offline and VCS-free. "The commit where this item
   merges" is the checked-out file at that commit.
 - **Cost**: estimating another commit means checking out its file.
-- **Enforced at**: `tasks/measure.py` — the `--workflow` option.
+- **Enforced at**: `tasks/measure.py` —
+  `workflow_name = workflow or DEFAULT_RELEASE_WORKFLOW`
 - **Pinned by**: `test_measure.py::TestEstimateReleaseTask`, the test of the
   `--workflow` and `--allowances` defaults
 
@@ -1875,3 +1916,31 @@ a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.py` —
   `def allowance_step_key(identity: StepIdentity) -> str:`
 - **Pinned by**: `test_release_estimate_report.py::test_a_missing_allowance_is_listed_with_a_stanza_to_paste`
+
+### D29: The command is tested over the existing `main` fixture copy
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add a trimmed copy under
+  `tests/unit/tasks/fixtures/ci-timing/copies/`, as the plan suggested.
+- **Why**: the `main` copy already holds a green "Create prerelease" job,
+  and its own workflow file has the release path, so a new copy would repeat
+  it.
+- **Cost**: the command tests depend on that copy's step times, and a change
+  to the copy changes their figures.
+- **Enforced at**: `tests/unit/tasks/test_measure.py` —
+  `MAIN_FIXTURE_RUN = "48501144593/1"`
+- **Pinned by**: `test_measure.py::TestEstimateReleaseTask::test_offline_it_prints_the_estimate`
+
+### D30: A workflow file that cannot be read as a workflow is refused before any run is read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let a YAML or attribute error escape.
+- **Why**: a missing, unreadable, non-YAML, empty or non-mapping file is an
+  operator's mistake, and a one-line refusal with exit 1 names it.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/ci_timing/workflow.py` —
+  `def read_workflow_file(path: Path) -> Workflow:`
+- **Pinned by**: `test_measure.py::TestEstimateReleaseTask::test_a_workflow_file_that_is_not_a_workflow_refuses`,
+  `::test_a_workflow_file_that_cannot_be_read_refuses`

@@ -146,3 +146,7 @@ class UnreadableReleaseStepAllowancesError(CiTimingRefusedError):
 
 class NoPrereleaseJobError(CiTimingRefusedError):
     pass
+
+
+class UnreadableWorkflowFileError(CiTimingRefusedError):
+    pass

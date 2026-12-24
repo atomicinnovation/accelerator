@@ -2,11 +2,15 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import product
+from pathlib import Path
 from typing import Any, Self
 
 import yaml
 
-from tasks.shared.ci_timing.errors import UnmappedJobError
+from tasks.shared.ci_timing.errors import (
+    UnmappedJobError,
+    UnreadableWorkflowFileError,
+)
 from tasks.shared.ci_timing.job_log import POST_STEP_OPENING, RUN_HEADER
 from tasks.shared.ci_timing.record import (
     NotReported,
@@ -300,3 +304,23 @@ class Workflow:
 
     def declares_group(self, api_name: str, group: str) -> bool:
         return self.group_of(api_name) == group
+
+
+def read_workflow_file(path: Path) -> Workflow:
+    try:
+        text = path.read_text()
+    except OSError as error:
+        raise UnreadableWorkflowFileError(
+            f"{path} cannot be read as a workflow: {error.strerror}"
+        ) from error
+    try:
+        document = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        raise UnreadableWorkflowFileError(
+            f"{path} is not YAML: {error}"
+        ) from error
+    if not isinstance(document, dict):
+        raise UnreadableWorkflowFileError(
+            f"{path} is not a workflow: it holds no mapping of jobs"
+        )
+    return Workflow.parse(text)
