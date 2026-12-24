@@ -387,6 +387,46 @@ def test_a_worker_digest_that_disagrees_is_reported_as_not_measured(
     assert "digest" in _not_measured(report)
 
 
+def _failing_only_the_memory_part(failure, *, others_take=0.0):
+    def repeat(unit):
+        if unit == REDUCED_UNITS.memory:
+            return failure(unit)
+        return _ReadyAfter(others_take, [unit()])
+
+    return repeat
+
+
+def test_a_memory_digest_that_disagrees_is_reported_as_not_measured(
+    mocker, capsys
+):
+    repeat = _failing_only_the_memory_part(
+        lambda unit: _Ready([b"another digest"])
+    )
+
+    report = _report(
+        mocker, capsys, pool_factory=lambda: _InProcessPool(repeat)
+    )
+
+    assert "digest" in _not_measured(report)
+
+
+def test_a_memory_part_that_never_returns_times_the_probe_out(mocker, capsys):
+    repeat = _failing_only_the_memory_part(
+        lambda unit: _NeverReady(), others_take=0.05
+    )
+
+    started = time.monotonic()
+    report = _report(
+        mocker,
+        capsys,
+        pool_factory=lambda: _InProcessPool(repeat),
+        deadline=1.0,
+    )
+
+    assert "timed out after 1 s" in _not_measured(report)
+    assert time.monotonic() - started < 1.5
+
+
 def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
     report = _report(
         mocker,
