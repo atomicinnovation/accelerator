@@ -1,4 +1,5 @@
 import shlex
+import subprocess
 from unittest.mock import MagicMock
 
 import pytest
@@ -157,6 +158,32 @@ class TestReleaseCheckout:
         assert shlex.split(command)[4] == (
             "https://x-access-token:${RELEASER_TOKEN}@host/my repo.git"
         )
+
+    def test_a_real_shell_expands_the_token_into_one_remote_word(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv("RELEASER_TOKEN", "ghs_test")
+        git = ScriptedGit(
+            {"git remote get-url origin": ("https://host/my repo.git", 0)}
+        )
+        tg.ReleaseCheckout(git.context).push(fast_forward(), "v1.2.3")
+        command, _ = git.only("git push")
+
+        arguments = subprocess.run(
+            ["sh", "-c", f'git() {{ printf "%s\\n" "$@"; }}; {command}'],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+
+        assert arguments == [
+            "push",
+            "--porcelain",
+            "--atomic",
+            "https://x-access-token:ghs_test@host/my repo.git",
+            "HEAD",
+            "refs/tags/v1.2.3",
+        ]
 
     def test_a_non_https_origin_never_carries_the_token(self, monkeypatch):
         monkeypatch.setenv("RELEASER_TOKEN", "ghs_secret_value")
