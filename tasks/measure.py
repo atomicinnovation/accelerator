@@ -101,7 +101,6 @@ from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import (
     REFERENCE_FIGURES_FILE,
-    UnreadableRun,
     evaluate,
     load_reference_figures,
     runs_read_by,
@@ -160,6 +159,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     entry_of,
 )
 from tasks.shared.ci_timing.transport import CountingTransport
+from tasks.shared.ci_timing.unreadable_run import UnreadableRun
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
     ambient_diagnostic_runner,

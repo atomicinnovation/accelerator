@@ -6,7 +6,6 @@ from tasks.shared.ci_timing.accuracy import (
     AccuracyReport,
     FigureStatus,
     ReferenceFigure,
-    UnreadableRun,
     evaluate,
     load_reference_figures,
 )
@@ -31,6 +30,7 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.unreadable_run import UnreadableRun
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     run_record,
