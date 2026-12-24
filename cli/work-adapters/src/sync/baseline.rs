@@ -34,6 +34,10 @@ impl DigestRecipe {
     /// the parser's output, so a parser release joins the current recipe
     /// only when its upstream diff touches nothing but disabled extensions
     /// or non-parse code and every golden digest still holds.
+    ///
+    /// Bumped too by a new key derived from an entry's digests or stamps: a
+    /// build that does not know the key carries it over unchanged when it
+    /// replaces them, so under the same recipe it would come back stale.
     pub const CURRENT: u64 = 1;
     const KEY: &'static str = "digest_recipe";
 }
@@ -80,20 +84,6 @@ pub struct SplitEntry {
 }
 
 impl SplitEntry {
-    const KNOWN_KEYS: [&'static str; 11] = [
-        DigestRecipe::KEY,
-        "local_body_hash",
-        "local_fields_hash",
-        "local_frontmatter_hash",
-        "local_hash",
-        "local_synced_at",
-        "remote_body_hash",
-        "remote_fields_hash",
-        "remote_hash",
-        "remote_updated_at",
-        RewriteMark::KEY,
-    ];
-
     const fn unmarked(
         stamps: SyncStamps,
         legacy: LegacyHashes,
@@ -194,28 +184,27 @@ impl SplitEntry {
         stamps: SyncStamps,
         legacy: LegacyHashes,
     ) -> Self {
-        Self {
-            stamps,
-            legacy,
-            split: split_from(object),
+        let entry = Self {
             mark: MarkState::parse(object),
-            unknown: object
-                .iter()
-                .filter(|(key, _)| !Self::KNOWN_KEYS.contains(&key.as_str()))
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-        }
+            ..Self::unmarked(stamps, legacy, split_from(object))
+        };
+        let recorded = entry.recorded_fields();
+        let unknown = object
+            .iter()
+            .filter(|(key, _)| {
+                *key != RewriteMark::KEY && !recorded.contains_key(*key)
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        Self { unknown, ..entry }
     }
 
-    fn render(&self) -> String {
+    /// Every field this build records but the mark, rendered: an absent
+    /// digest still has its key, so these are also the keys it knows.
+    fn recorded_fields(&self) -> BTreeMap<String, String> {
         let local = self.split.local.as_ref();
         let remote = self.split.remote.as_ref();
-        let mut fields: BTreeMap<String, String> = self
-            .unknown
-            .iter()
-            .map(|(key, value)| (key.clone(), value.to_string()))
-            .collect();
-        for (key, value) in [
+        [
             (DigestRecipe::KEY, DigestRecipe::CURRENT.to_string()),
             (
                 "local_body_hash",
@@ -244,9 +233,19 @@ impl SplitEntry {
                 "remote_updated_at",
                 render_string(stamp_to_json(&self.stamps.remote_updated_at)),
             ),
-        ] {
-            fields.insert(key.to_owned(), value);
-        }
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
+    }
+
+    fn render(&self) -> String {
+        let mut fields: BTreeMap<String, String> = self
+            .unknown
+            .iter()
+            .map(|(key, value)| (key.clone(), value.to_string()))
+            .collect();
+        fields.extend(self.recorded_fields());
         if let Some(mark) = self.mark.rendered() {
             fields.insert(RewriteMark::KEY.to_owned(), mark);
         }
