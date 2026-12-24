@@ -1455,8 +1455,9 @@ macOS, runner label, probe checksum, outcome, classifying part and why,
 guard band, grouping task, experiment and runs) with a `[[stratum.class]]`
 table per class holding its name, observed span and class span. Seconds
 are decimal strings, so they reproduce exactly. The loader refuses unknown
-keys, a stratum named twice, a missing field, a malformed decimal and any
-`format_version` but 1: a change to the file's shape bumps
+keys, a stratum named twice, a missing field, a malformed decimal, a
+class span whose lowest is above its highest, classes not listed fastest
+first with their spans apart, and any `format_version` but 1: a change to the file's shape bumps
 `format_version`, and a file of another version is regenerated, never
 upgraded.
 

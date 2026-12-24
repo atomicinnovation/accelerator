@@ -1,10 +1,11 @@
 import hashlib
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import Final, Self
 
@@ -224,8 +225,32 @@ def _runs(table: _Table) -> tuple[str, ...]:
     return tuple(runs)
 
 
+def _refuse_unordered_classes(
+    table: _Table, classes: Sequence[EntryClass]
+) -> None:
+    for speed_class in classes:
+        span = speed_class.class_span
+        if span.lowest > span.highest:
+            raise table.refused(
+                f"gives the class {speed_class.name!r} a lowest above its "
+                f"highest"
+            )
+    for faster, slower in pairwise(classes):
+        if faster.class_span.highest >= slower.class_span.lowest:
+            raise table.refused(
+                f"gives the class {slower.name!r} a span not wholly above "
+                f"{faster.name!r}'s; give the classes fastest first, their "
+                f"spans apart"
+            )
+
+
 def _entry(table: _Table) -> CalibrationEntry:
     table.refuse_unknown(_STRATUM_KEYS)
+    classes = tuple(
+        _entry_class(_Table(table.path, f"{table.where}, class {index},", each))
+        for index, each in enumerate(table.tables("class"), start=1)
+    )
+    _refuse_unordered_classes(table, classes)
     return CalibrationEntry(
         stratum=_stratum(table),
         runner_label=table.text("runner_label"),
@@ -237,12 +262,7 @@ def _entry(table: _Table) -> CalibrationEntry:
         grouping_task=table.text("grouping_task"),
         experiment=table.text("experiment"),
         runs=_runs(table),
-        classes=tuple(
-            _entry_class(
-                _Table(table.path, f"{table.where}, class {index},", each)
-            )
-            for index, each in enumerate(table.tables("class"), start=1)
-        ),
+        classes=classes,
     )
 
 

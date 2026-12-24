@@ -168,7 +168,26 @@ highest_seconds = "1.2"
 """
 
 
+def _second_class(lowest: str, highest: str) -> str:
+    return f"""
+[[stratum.class]]
+name = "another group"
+observed_lowest_seconds = "{lowest}"
+observed_highest_seconds = "{highest}"
+lowest_seconds = "{lowest}"
+highest_seconds = "{highest}"
+"""
+
+
 class TestRefusals:
+    def test_classes_fastest_first_with_spans_apart_load(self, tmp_path):
+        path = tmp_path / "calibration.toml"
+        path.write_text(_VALID + _second_class("1.3", "1.5"))
+
+        [entry] = load_calibration_file(path).entries
+
+        assert entry.class_names == ("one group", "another group")
+
     def test_the_valid_example_loads(self, tmp_path):
         path = tmp_path / "calibration.toml"
         path.write_text(_VALID)
@@ -204,6 +223,14 @@ class TestRefusals:
             (_VALID.replace('"all-core"', '"gpu"'), "gpu"),
             (_VALID.replace('os = "ubuntu"', 'os = "macos"'), "cpus"),
             ("[[stratum]\n", "not TOML"),
+            (_VALID + _second_class("1.2", "1.5"), "fastest first"),
+            (_VALID + _second_class("0.1", "0.5"), "fastest first"),
+            (
+                _VALID.replace(
+                    'lowest_seconds = "0.9"', 'lowest_seconds = "1.3"'
+                ),
+                "lowest above its highest",
+            ),
         ],
     )
     def test_a_malformed_file_is_refused_naming_it(self, tmp_path, text, named):
