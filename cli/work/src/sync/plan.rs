@@ -326,7 +326,7 @@ pub fn plan(
             .filter(|_| action == Action::Prompt)
             .and_then(|resolution| AppliedResolution::of(*resolution));
         let state = classified.classification.state();
-        actions.push(match (orders.pending_push.get(&item.id), resolution) {
+        let planned = match (orders.pending_push.get(&item.id), resolution) {
             (Some(order), _) if orders.unconfirmed_links.contains(&item.id) => {
                 PlannedAction::relink(item.id.clone(), state, order.clone())
             }
@@ -336,9 +336,9 @@ pub fn plan(
             (_, Some(resolution)) => {
                 PlannedAction::resolved(item.id.clone(), state, resolution)
             }
-            (_, None) => PlannedAction::new(item.id.clone(), state, action)
-                .with_body_agreement(classified.body_agreement),
-        });
+            (_, None) => PlannedAction::new(item.id.clone(), state, action),
+        };
+        actions.push(planned.with_body_agreement(classified.body_agreement));
     }
     SyncPlan {
         actions,
