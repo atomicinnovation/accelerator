@@ -3,6 +3,7 @@ from typing import Self, override
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.ci_timing.errors import InvalidStratumError
 from tasks.shared.ci_timing.left_out import LeftOutReason
+from tasks.shared.ci_timing.qualification import QUALIFYING_MACOS_CPUS
 from tasks.shared.ci_timing.record import JobRecord, OperatingSystem, Reported
 
 
@@ -37,6 +38,18 @@ class Stratum(RecordModel):
         if not cpus.isdecimal() or int(cpus) == 0:
             raise InvalidStratumError(f"--cpus {cpus!r} is not a CPU count")
         return cls(os=system, cpus=int(cpus))
+
+    @classmethod
+    def of_runner_os(cls, label: str) -> Self:
+        if label.startswith("ubuntu-"):
+            return cls(os=OperatingSystem.UBUNTU, cpus=None)
+        if label.startswith("macos-") and label.endswith("-intel"):
+            return cls(os=OperatingSystem.MACOS_INTEL, cpus=None)
+        if label.startswith("macos-"):
+            return cls(os=OperatingSystem.MACOS, cpus=QUALIFYING_MACOS_CPUS)
+        raise InvalidStratumError(
+            f"{label!r} names no runner OS a stratum is drawn from"
+        )
 
     def cpu_count_reason_to_leave_out(
         self, job: JobRecord

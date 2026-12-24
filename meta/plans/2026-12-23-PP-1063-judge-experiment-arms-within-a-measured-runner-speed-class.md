@@ -3558,3 +3558,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: entries recorded before speed classes lack the field.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `- **Speed classes**: <each speed class's runs per arm, judged or too thin,`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_an_iteration_records_its_speed_classes_or_that_it_was_pooled`
+
+### D60: An experiment's OS label names its stratum by prefix, and a label naming no known OS is refused
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read the stratum from each repetition job's record
+- **Why**: the harness must know an experiment's strata before any of its
+  repetitions has run, to say which class each still lacks; `ubuntu-*`,
+  `macos-*-intel` and every other `macos-*` label are the runners the
+  generator can be given.
+- **Cost**: a new runner family needs a rule before an experiment can run
+  on it.
+- **Enforced at**: `tasks/shared/ci_timing/stratum.py` — `def of_runner_os(cls, label: str) -> Self:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_stratum.py::test_every_os_a_main_job_runs_on_names_a_stratum`
