@@ -1,7 +1,6 @@
 import hashlib
-import re
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from fractions import Fraction
@@ -14,17 +13,21 @@ from tomlkit.items import Table
 
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
+from tasks.shared.ci_timing.exact_arithmetic import decimal_text
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.ci_timing.shown_path import shown_path
 from tasks.shared.ci_timing.stratum import Stratum
+from tasks.shared.ci_timing.strict_toml import StrictFileKind, StrictTable
 from tasks.shared.files import atomic_write_text
 
 RUNNER_SPEED_CALIBRATION_FILE: Final = Path(__file__).with_name(
     "runner_speed_calibration.toml"
 )
 CALIBRATION_FORMAT_VERSION: Final = 1
+_CALIBRATION_FILE = StrictFileKind(
+    "a runner speed calibration file", UnreadableCalibrationFileError
+)
 
-_DECIMAL = re.compile(r"-?[0-9]+(?:\.[0-9]+)?")
 _FILE_KEYS = frozenset({"format_version", "stratum"})
 _STRATUM_KEYS = frozenset(
     {
@@ -114,81 +117,7 @@ class ReplacedEntry:
     class_names: tuple[str, ...]
 
 
-def _has_a_finite_decimal(value: Fraction) -> bool:
-    denominator = value.denominator
-    for factor in (2, 5):
-        while denominator % factor == 0:
-            denominator //= factor
-    return denominator == 1
-
-
-def decimal_text(value: Fraction) -> str:
-    if not _has_a_finite_decimal(value):
-        raise ValueError(f"{value} has no finite decimal")
-    places = 0
-    while (value * 10**places).denominator != 1:
-        places += 1
-    digits = str(abs((value * 10**places).numerator)).rjust(places + 1, "0")
-    sign = "-" if value < 0 else ""
-    if places == 0:
-        return f"{sign}{digits}"
-    return f"{sign}{digits[:-places]}.{digits[-places:]}"
-
-
-@dataclass(frozen=True, slots=True)
-class _Table:
-    path: Path
-    where: str
-    fields: Mapping[str, object]
-
-    def refused(self, why: str) -> UnreadableCalibrationFileError:
-        return UnreadableCalibrationFileError(
-            f"{self.path} is not a runner speed calibration file: "
-            f"{self.where} {why}"
-        )
-
-    def refuse_unknown(self, known: frozenset[str]) -> None:
-        if unknown := self.fields.keys() - known:
-            raise self.refused(f"has unknown keys {sorted(unknown)}")
-
-    def value(self, key: str) -> object:
-        if key not in self.fields:
-            raise self.refused(f"has no {key}")
-        return self.fields[key]
-
-    def text(self, key: str) -> str:
-        value = self.value(key)
-        if not isinstance(value, str):
-            raise self.refused(f"gives {key} as {value!r}, not a string")
-        return value
-
-    def seconds(self, key: str) -> Fraction:
-        value = self.value(key)
-        if not isinstance(value, str) or not _DECIMAL.fullmatch(value):
-            raise self.refused(
-                f"gives {key} as {value!r}, not a decimal string"
-            )
-        return Fraction(value)
-
-    def member[E: StrEnum](self, kind: type[E], key: str) -> E:
-        value = self.text(key)
-        try:
-            return kind(value)
-        except ValueError:
-            raise self.refused(
-                f"gives {key} as {value!r}, not one of {', '.join(kind)}"
-            ) from None
-
-    def tables(self, key: str) -> list[Mapping[str, object]]:
-        value = self.fields.get(key, [])
-        if not isinstance(value, list) or not all(
-            isinstance(each, dict) for each in value
-        ):
-            raise self.refused(f"gives {key} as {value!r}, not tables")
-        return value
-
-
-def _stratum(table: _Table) -> Stratum:
+def _stratum(table: StrictTable) -> Stratum:
     system = table.member(OperatingSystem, "os")
     cpus = table.fields.get("cpus")
     if (system is OperatingSystem.MACOS) != (cpus is not None):
@@ -202,21 +131,21 @@ def _stratum(table: _Table) -> Stratum:
     return Stratum(os=system, cpus=cpus)
 
 
-def _entry_class(table: _Table) -> EntryClass:
+def _entry_class(table: StrictTable) -> EntryClass:
     table.refuse_unknown(_CLASS_KEYS)
     return EntryClass(
         name=table.text("name"),
         observed=Span(
-            table.seconds("observed_lowest_seconds"),
-            table.seconds("observed_highest_seconds"),
+            table.decimal("observed_lowest_seconds"),
+            table.decimal("observed_highest_seconds"),
         ),
         class_span=Span(
-            table.seconds("lowest_seconds"), table.seconds("highest_seconds")
+            table.decimal("lowest_seconds"), table.decimal("highest_seconds")
         ),
     )
 
 
-def _runs(table: _Table) -> tuple[str, ...]:
+def _runs(table: StrictTable) -> tuple[str, ...]:
     runs = table.value("runs")
     if not isinstance(runs, list) or not all(
         isinstance(run, str) for run in runs
@@ -226,7 +155,7 @@ def _runs(table: _Table) -> tuple[str, ...]:
 
 
 def _refuse_unordered_classes(
-    table: _Table, classes: Sequence[EntryClass]
+    table: StrictTable, classes: Sequence[EntryClass]
 ) -> None:
     for speed_class in classes:
         span = speed_class.class_span
@@ -244,10 +173,10 @@ def _refuse_unordered_classes(
             )
 
 
-def _entry(table: _Table) -> CalibrationEntry:
+def _entry(table: StrictTable) -> CalibrationEntry:
     table.refuse_unknown(_STRATUM_KEYS)
     classes = tuple(
-        _entry_class(_Table(table.path, f"{table.where}, class {index},", each))
+        _entry_class(table.within(f"{table.where}, class {index},", each))
         for index, each in enumerate(table.tables("class"), start=1)
     )
     _refuse_unordered_classes(table, classes)
@@ -258,7 +187,7 @@ def _entry(table: _Table) -> CalibrationEntry:
         outcome=table.member(CalibrationOutcome, "outcome"),
         classifying_part=table.member(ProbePart, "classifying_part"),
         why_this_part=table.text("why_this_part"),
-        guard_band_seconds=table.seconds("guard_band_seconds"),
+        guard_band_seconds=table.decimal("guard_band_seconds"),
         grouping_task=table.text("grouping_task"),
         experiment=table.text("experiment"),
         runs=_runs(table),
@@ -291,7 +220,7 @@ def load_calibration_file(path: Path) -> CalibrationFile:
     if content is None:
         return CalibrationFile(entries=(), path=shown_path(path), sha256=None)
     document = _document(path, content)
-    whole = _Table(path, "the file", document)
+    whole = StrictTable(_CALIBRATION_FILE, path, "the file", document)
     whole.refuse_unknown(_FILE_KEYS)
     version = whole.value("format_version")
     if version != CALIBRATION_FORMAT_VERSION:
@@ -301,7 +230,7 @@ def load_calibration_file(path: Path) -> CalibrationFile:
             f"version is regenerated, never upgraded"
         )
     entries = tuple(
-        _entry(_Table(path, f"stratum {index}", each))
+        _entry(whole.within(f"stratum {index}", each))
         for index, each in enumerate(whole.tables("stratum"), start=1)
     )
     strata = [entry.stratum for entry in entries]

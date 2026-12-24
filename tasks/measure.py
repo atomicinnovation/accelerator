@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum, unique
@@ -102,7 +102,6 @@ from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import (
     REFERENCE_FIGURES_FILE,
-    UnreadableRun,
     evaluate,
     load_reference_figures,
     runs_read_by,
@@ -149,13 +148,27 @@ from tasks.shared.ci_timing.locations import (
     CI_COPIES_ROOT,
     default_record_path,
 )
-from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.read_path import (
+    record_for,
+    run_under_its_workflow_for,
+)
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
     Reading,
     Reported,
     write_record,
+)
+from tasks.shared.ci_timing.release_estimate import (
+    estimate_release as estimate_release_time,
+)
+from tasks.shared.ci_timing.release_estimate_report import (
+    release_estimate_report,
+)
+from tasks.shared.ci_timing.release_step_allowances import (
+    RELEASE_STEP_ALLOWANCES_FILE,
+    MeasurementCitation,
+    load_release_step_allowances,
 )
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.speed_calibration import (
@@ -166,6 +179,8 @@ from tasks.shared.ci_timing.speed_calibration import (
 from tasks.shared.ci_timing.speed_classes import classification_for
 from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.ci_timing.transport import CountingTransport
+from tasks.shared.ci_timing.unreadable_run import UnreadableRun
+from tasks.shared.ci_timing.workflow import read_workflow_file
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
     ambient_diagnostic_runner,
@@ -4371,6 +4386,31 @@ def calibrate_speed(
             print(written_line(entry, path, replaced))
 
 
+def _records_by_reference(
+    references: Iterable[RunReference],
+    repository: str,
+    transport: CountingTransport,
+    source: CopySource,
+    *,
+    offline: bool,
+    signatures: Signatures,
+) -> dict[RunReference, CiRunRecord | UnreadableRun]:
+    records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
+    for reference in references:
+        try:
+            records[reference] = record_for(
+                repository,
+                reference,
+                transport,
+                source,
+                offline=offline,
+                signatures=signatures,
+            )
+        except CiTimingRefusedError as error:
+            records[reference] = UnreadableRun(str(error))
+    return records
+
+
 @task(
     name="check-ci-accuracy",
     help={
@@ -4398,25 +4438,111 @@ def check_ci_accuracy(
     del context
     with counted_refusals() as transport:
         figures = load_reference_figures(REFERENCE_FIGURES_FILE)
-        source = _copy_source(copies)
-        failure_signatures = _signatures(None)
-        records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
-        for run in runs_read_by(figures):
-            try:
-                records[run] = record_for(
-                    repository,
-                    run,
-                    transport,
-                    source,
-                    offline=offline,
-                    signatures=failure_signatures,
-                )
-            except CiTimingRefusedError as error:
-                records[run] = UnreadableRun(str(error))
+        records = _records_by_reference(
+            runs_read_by(figures),
+            repository,
+            transport,
+            _copy_source(copies),
+            offline=offline,
+            signatures=_signatures(None),
+        )
         report = evaluate(figures, records)
         print(accuracy_report(report), end="")
         if not report.passed:
             raise Exit(code=1)
+
+
+DEFAULT_RELEASE_WORKFLOW = ".github/workflows/main.yml"
+
+
+@task(
+    name="estimate-release",
+    iterable=["run"],
+    help={
+        "run": (
+            "A Main run to estimate from: <run-id>, or <run-id>/<attempt>. "
+            "Required; repeat once per run."
+        ),
+        "workflow": (
+            f"The workflow file to estimate (default "
+            f"{DEFAULT_RELEASE_WORKFLOW})."
+        ),
+        "allowances": (
+            f"The release step allowances file (default "
+            f"{RELEASE_STEP_ALLOWANCES_FILE.relative_to(REPO_ROOT)})."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": f"{_COPIES_HELP} Cited runs are re-read from this root too.",
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def estimate_release(
+    context: Context,
+    run: list[str] | None = None,
+    workflow: str | None = None,
+    allowances: str | None = None,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Estimate the release time from approval to publication.
+
+    Walks the release path of the workflow file from the approval to the
+    release job, times each step the prerelease job also runs by its median
+    over the named Main runs' saved copies, and each release-only step by
+    its allowance, re-reading a cited run from the same copies root. Prints
+    the estimate beside the aim. Exits 0 whenever it estimates, complete or
+    not.
+    """
+    del context
+    with counted_refusals() as transport:
+        if not run:
+            raise NoRunsNamedError
+        workflow_name = workflow or DEFAULT_RELEASE_WORKFLOW
+        release_workflow = read_workflow_file(
+            Path(workflow) if workflow else REPO_ROOT / workflow_name
+        )
+        release_step_allowances = load_release_step_allowances(
+            Path(allowances) if allowances else RELEASE_STEP_ALLOWANCES_FILE
+        )
+        source = _copy_source(copies)
+        failure_signatures = _signatures(signatures)
+        runs = [
+            run_under_its_workflow_for(
+                repository,
+                RunReference.parse(reference),
+                transport,
+                source,
+                offline=offline,
+                signatures=failure_signatures,
+            )
+            for reference in run
+        ]
+        cited_runs = _records_by_reference(
+            {
+                allowance.evidence.run
+                for allowance in release_step_allowances
+                if isinstance(allowance.evidence, MeasurementCitation)
+            },
+            repository,
+            transport,
+            source,
+            offline=offline,
+            signatures=failure_signatures,
+        )
+        estimate = estimate_release_time(
+            workflow_name,
+            release_workflow,
+            runs,
+            release_step_allowances,
+            cited_runs,
+        )
+        print(release_estimate_report(estimate), end="")
 
 
 def _measurement_path(path: str | None, name: str) -> Path:

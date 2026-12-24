@@ -5,6 +5,7 @@ from enum import StrEnum, unique
 from fractions import Fraction
 from pathlib import Path
 
+from tasks.shared.ci_timing.duration_tolerance import within_duration_tolerance
 from tasks.shared.ci_timing.errors import UnreadableReferenceFiguresError
 from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.record import (
@@ -21,11 +22,16 @@ from tasks.shared.ci_timing.record import (
     RustCacheRestore,
     TaskRecord,
 )
+from tasks.shared.ci_timing.record_lookup import (
+    RecordLookupFault,
+    job_named_in,
+    step_named_in,
+)
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.unreadable_run import UnreadableRun
 from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE_NAME
 
 REFERENCE_FIGURES_FILE = Path(__file__).with_name("reference_figures.toml")
-DURATION_TOLERANCE = Fraction(5, 100)
 _SECONDS_IN_A_MINUTE = 60
 
 
@@ -96,16 +102,16 @@ def _minutes(reading: Reading[float], what: str) -> Fraction | Unmeasured:
 
 
 def _job(record: CiRunRecord, job: str | int | None) -> JobRecord | Unmeasured:
-    matching = [
-        each
-        for each in record.jobs
-        if (each.job_id if isinstance(job, int) else each.name) == job
-    ]
+    if not isinstance(job, int):
+        found = job_named_in(record, str(job))
+        if isinstance(found, RecordLookupFault):
+            return Unmeasured(found.why)
+        return found
+    matching = [each for each in record.jobs if each.job_id == job]
     if len(matching) == 1:
         return matching[0]
-    described = f"job {job}" if isinstance(job, int) else f"job named {job!r}"
     if not matching:
-        return Unmeasured(f"no {described}")
+        return Unmeasured(f"no job {job}")
     return Unmeasured(f"{len(matching)} jobs named {job!r}")
 
 
@@ -203,10 +209,10 @@ def _failure_signature(job: JobRecord, _: Output) -> Value | Unmeasured:
 
 
 def _step_execution(job: JobRecord, output: Output) -> Value | Unmeasured:
-    steps = [step for step in job.steps if step.name == output.step]
-    if len(steps) != 1:
-        return Unmeasured(f"{len(steps)} steps named {output.step!r}")
-    return _minutes(steps[0].execution_seconds, "the step's execution")
+    step = step_named_in(job, str(output.step))
+    if isinstance(step, RecordLookupFault):
+        return Unmeasured(step.why)
+    return _minutes(step.execution_seconds, "the step's execution")
 
 
 def _task(
@@ -626,11 +632,6 @@ def load_reference_figures(path: Path) -> tuple[ReferenceFigure, ...]:
 
 
 @dataclass(frozen=True, slots=True)
-class UnreadableRun:
-    why: str
-
-
-@dataclass(frozen=True, slots=True)
 class FigureResult:
     figure_id: str
     status: FigureStatus
@@ -670,7 +671,7 @@ def shown(value: Expected) -> str:
 def _within(measured: Value, expected: Value, tolerance: Tolerance) -> bool:
     if isinstance(measured, Fraction) and isinstance(expected, Fraction):
         if tolerance is Tolerance.DURATION:
-            return abs(measured - expected) <= expected * DURATION_TOLERANCE
+            return within_duration_tolerance(measured, of=expected)
         return measured == expected
     return type(measured) is type(expected) and measured == expected
 
