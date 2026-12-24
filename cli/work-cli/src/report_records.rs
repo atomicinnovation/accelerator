@@ -96,9 +96,13 @@ pub fn rewrite_lines(
     let note = |text: String| format!("note: {label}: {text}");
     let rewritten = &notice.lines;
     let standing = notice.kind == RewriteKind::StillOnPush;
+    let certainty = match notice.kind {
+        RewriteKind::OnPush => "",
+        RewriteKind::StillOnPush => "still ",
+        RewriteKind::Suspected => "possibly ",
+    };
     let mut lines = vec![format!(
-        "warning: {label}: {}rewritten on push: {}",
-        if standing { "still " } else { "" },
+        "warning: {label}: {certainty}rewritten on push: {}",
         shown(&rewritten.sections.join(", "))
     )];
     lines.extend(rewritten.lines.iter().map(|line| {
@@ -117,6 +121,15 @@ pub fn rewrite_lines(
             shown(tracker),
             shown(notice.external_id.as_str())
         )));
+    }
+    if notice.kind == RewriteKind::Suspected {
+        lines.push(note(format!(
+            "the last push was not read back, so this is either {}'s rewrite \
+             of it or a later edit there; compare the lines above before \
+             resolving the conflict",
+            shown(&tracker_name(tracker))
+        )));
+        return lines;
     }
     if !standing {
         lines.push(note(format!(
@@ -541,5 +554,26 @@ mod tests {
             TsvRecord::of(["#", "kept-edits", "0001", "a\nb\tc\x1bd.md"]);
 
         assert_eq!(record.to_string(), "#\tkept-edits\t0001\ta b c\\u{1b}d.md");
+    }
+
+    #[test]
+    fn a_suspected_rewrite_says_why_it_is_unsure_and_offers_no_push() {
+        let suspected = RewriteNotice {
+            kind: RewriteKind::Suspected,
+            ..notice(vec![changed("Notes", "See crates.io.", "See x.")])
+        };
+
+        let lines = rewrite_lines(&suspected, "0001", "linear");
+
+        assert_eq!(
+            lines[0],
+            "warning: 0001: possibly rewritten on push: Notes"
+        );
+        assert_eq!(
+            lines[2..],
+            ["note: 0001: the last push was not read back, so this is either \
+              Linear's rewrite of it or a later edit there; compare the \
+              lines above before resolving the conflict"]
+        );
     }
 }

@@ -883,7 +883,17 @@ pub fn create_local_item(
         local,
         remote,
         &verdict,
-    )?;
+    )
+    .map_err(|cause| {
+        if verdict.is_rewritten() {
+            format!(
+                "{cause}; the tracker also stored the body of {key} with a \
+                 different meaning"
+            )
+        } else {
+            cause
+        }
+    })?;
     if let Some(path) = push.marker {
         LegacyMarker {
             store: (creation.store_at)(

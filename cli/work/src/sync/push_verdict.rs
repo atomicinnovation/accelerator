@@ -98,12 +98,16 @@ pub struct RewriteNotice {
     pub lines: RewrittenLines,
 }
 
-/// Whether a notice is of the push this run made, or of an earlier push
-/// whose rewrite the tracker still holds.
+/// Which push a notice is of, and how sure it is of a rewrite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RewriteKind {
+    /// The push this run made.
     OnPush,
+    /// An earlier push, whose rewrite the tracker still holds.
     StillOnPush,
+    /// An earlier push never read back: the remote differs from the body
+    /// sent, by the tracker's rewrite or by a later edit.
+    Suspected,
 }
 
 impl RewriteNotice {
@@ -115,11 +119,30 @@ impl RewriteNotice {
         path: &Path,
         external_id: &ExternalId,
     ) -> Option<Self> {
-        let Some(PushFidelity::Rewritten { changes }) = fidelity else {
+        Self::of(RewriteKind::OnPush, fidelity?, path, external_id)
+    }
+
+    /// The notice of a rewrite nothing proves is the tracker's.
+    #[must_use]
+    pub fn suspected(
+        fidelity: PushFidelity,
+        path: &Path,
+        external_id: &ExternalId,
+    ) -> Option<Self> {
+        Self::of(RewriteKind::Suspected, fidelity, path, external_id)
+    }
+
+    fn of(
+        kind: RewriteKind,
+        fidelity: PushFidelity,
+        path: &Path,
+        external_id: &ExternalId,
+    ) -> Option<Self> {
+        let PushFidelity::Rewritten { changes } = fidelity else {
             return None;
         };
         Some(Self {
-            kind: RewriteKind::OnPush,
+            kind,
             path: path.to_path_buf(),
             external_id: external_id.clone(),
             lines: RewrittenLines::bounded(changes.into_vec()),

@@ -318,7 +318,20 @@ fn push_update(
             pushed_entry(remote, fingerprints),
             verdict.mark_change(),
         )
-        .map_err(|error| TryRunError::Generic(error.to_string()))?;
+        .map_err(|error| {
+            let rewrite = rewrite_warnings(
+                verdict.clone(),
+                None,
+                (path, &external_id),
+                &integration,
+            );
+            TryRunError::Generic(
+                std::iter::once(error.to_string())
+                    .chain(rewrite)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        })?;
     work_adapters::sync::adoption_records::retire_confirmed(
         &integrations_root,
         &integration,

@@ -61,10 +61,8 @@ use crate::sync::recovery_label::RecoveryLabel;
 use crate::sync::report::Adoption;
 use crate::sync::report::CreateNotice;
 use work::sync::MarkChange;
-use work::sync::PushFidelity;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
-use work::sync::RewriteNotice;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureClass {
@@ -576,8 +574,6 @@ pub struct CreatedLocally {
     pub leftover_marker: Option<LeftoverMarker>,
     pub notice: Option<CreateNotice>,
     pub adopted: Option<Adoption>,
-    /// The tracker's rewrite of the body the linked issue was created with.
-    pub rewrite: Option<RewriteNotice>,
 }
 
 /// What a refused marker shows, without a remedy: the person decides what
@@ -917,11 +913,8 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
     /// [`RemoteTimestamp::NotRead`] — the only place that variant is
     /// written.
     ///
-    /// The push succeeds with what its read-back says of the body sent.
-    pub fn push(
-        &mut self,
-        request: &PushRequest<'_>,
-    ) -> Attempted<Option<PushFidelity>> {
+    /// The attempt keeps what the read-back says of the body sent.
+    pub fn push(&mut self, request: &PushRequest<'_>) -> Attempted<()> {
         let mut attempt = ItemAttempt::begin(request.id);
         let result = self.push_steps(request, &mut attempt);
         attempt.finish(result)
@@ -931,7 +924,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
         &self,
         request: &PushRequest<'_>,
         attempt: &mut ItemAttempt,
-    ) -> Result<Option<PushFidelity>, ApplyError> {
+    ) -> Result<(), ApplyError> {
         attempt.land_tracker(
             SyncOperation::Update,
             Some(Landing::Push),
@@ -973,20 +966,20 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
 
     fn record_pushed_read_back(
         &self,
-        attempt: &ItemAttempt,
+        attempt: &mut ItemAttempt,
         external_id: &ExternalId,
         sent_content: &str,
-    ) -> Result<Option<PushFidelity>, ApplyError> {
+    ) -> Result<(), ApplyError> {
         let remote = self.tracker.show(external_id).ok();
         let verdict =
             self.verdict_of(PushOrigin::Pushed, sent_content, remote.as_ref());
+        attempt.judge(external_id, &verdict);
         self.record(
             attempt,
             sent_content,
             remote.as_ref(),
             verdict.mark_change(),
-        )?;
-        Ok(verdict.into_fidelity())
+        )
     }
 
     fn record_retitled_read_back(
@@ -1484,7 +1477,6 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
                 key: key.clone(),
                 title: issue_title(&issue),
             }),
-            rewrite: None,
         })
     }
 
@@ -1701,6 +1693,7 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             &local_content,
             remote.as_ref(),
         );
+        attempt.judge(external_id, &verdict);
         self.record(
             attempt,
             &local_content,
@@ -1711,7 +1704,6 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
             leftover_marker: self.clear_marker(request.marker_path).err(),
             notice: None,
             adopted: None,
-            rewrite: verdict.into_notice(request.file_path, external_id),
         })
     }
 

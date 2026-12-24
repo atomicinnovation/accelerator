@@ -708,15 +708,17 @@ fn pushed_body_text(fake: &Fake) -> Result<Option<PushFidelity>, TestError> {
         BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
     let external_id = ExternalId::new("ENG-1".to_owned());
     let mut applier = ItemApplier::new(ports(fake), &mut store, 1_700_000_000);
-    Ok(applier
-        .push(&PushRequest {
-            id: "0001",
-            external_id: &external_id,
-            title: Some("Title"),
-            body: "Body text\n",
-            sent_content: item_content(),
-        })
-        .result?)
+    let pushed = applier.push(&PushRequest {
+        id: "0001",
+        external_id: &external_id,
+        title: Some("Title"),
+        body: "Body text\n",
+        sent_content: item_content(),
+    });
+    pushed.result?;
+    Ok(pushed
+        .judged
+        .and_then(|judged| judged.verdict.into_fidelity()))
 }
 
 fn shown(body: &str) -> RemoteIssue {
@@ -1725,19 +1727,34 @@ fn classification_is_total() {
     );
 }
 
-fn push_through(fake: &Fake) -> Result<Option<PushFidelity>, ApplyError> {
+fn push_through(fake: &Fake) -> Attempted<()> {
     let mut store =
         BaselineStore::new(PathBuf::from(BASELINE_PATH), fake, fake);
     let external_id = ExternalId::new("ENG-1".to_owned());
-    ItemApplier::new(ports(fake), &mut store, 1_700_000_000)
-        .push(&PushRequest {
+    ItemApplier::new(ports(fake), &mut store, 1_700_000_000).push(
+        &PushRequest {
             id: "0001",
             external_id: &external_id,
             title: Some("Title"),
             body: "Body text\n",
             sent_content: item_content(),
-        })
-        .result
+        },
+    )
+}
+
+#[test]
+fn a_failed_baseline_write_after_a_push_keeps_its_verdict() {
+    let fake = Fake::default();
+    fake.set_show_result(shown("Title\nOther text\n"));
+    fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
+
+    let pushed = push_through(&fake);
+
+    assert!(pushed.result.is_err());
+    let notice = pushed
+        .rewrite_at(Path::new("meta/work/0001.md"))
+        .expect("the push was rewritten");
+    assert_eq!(notice.lines.lines[0].stored, "Other text");
 }
 
 #[test]
@@ -1745,7 +1762,9 @@ fn a_failed_baseline_write_after_a_push_is_terminal() {
     let fake = Fake::default();
     fake.fail_nth_write_to(Path::new(BASELINE_PATH), 1);
 
-    let error = push_through(&fake).expect_err("the baseline write fails");
+    let error = push_through(&fake)
+        .result
+        .expect_err("the baseline write fails");
 
     assert_eq!(error.class(), FailureClass::Terminal);
     let (operation, detail) = io_failure_of(&error);
@@ -1772,7 +1791,7 @@ fn a_failed_push_mutation_keeps_the_trackers_class() {
         let fake = Fake::default();
         fake.fail_update(source);
 
-        let error = push_through(&fake).expect_err("the update fails");
+        let error = push_through(&fake).result.expect_err("the update fails");
 
         assert_eq!(error.class(), class);
         assert!(matches!(

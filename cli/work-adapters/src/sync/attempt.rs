@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use tracker::ExternalId;
 use tracker::TrackerError;
+use work::sync::PushVerdict;
+use work::sync::RewriteNotice;
 
 use crate::sync::apply::ApplyError;
 use crate::sync::operation::SyncOperation;
@@ -54,12 +56,33 @@ pub enum PublishError<E> {
 }
 
 /// An apply's result, with the facts that outlive a failure: where the
-/// item's local edits were kept and which issue a create made.
+/// item's local edits were kept, which issue a create made, and what a
+/// push's read-back said of the body sent.
 #[derive(Debug)]
 pub struct Attempted<T> {
     pub result: Result<T, ApplyError>,
     pub kept_edits: Option<PathBuf>,
     pub created: Option<ExternalId>,
+    pub judged: Option<JudgedPush>,
+}
+
+/// The issue a push was read back from, and what it says of the body sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedPush {
+    pub external_id: ExternalId,
+    pub verdict: PushVerdict,
+}
+
+impl<T> Attempted<T> {
+    /// The notice of the push this attempt made for the item at `path`: one
+    /// only when the tracker rewrote it, whether or not the attempt then
+    /// succeeded.
+    #[must_use]
+    pub fn rewrite_at(&self, path: &Path) -> Option<RewriteNotice> {
+        self.judged.clone().and_then(|judged| {
+            judged.verdict.into_notice(path, &judged.external_id)
+        })
+    }
 }
 
 /// What had landed at a point in an attempt, to return to once a later
@@ -79,6 +102,7 @@ pub struct ItemAttempt {
     last_landing: Option<Landing>,
     kept_edits: Option<PathBuf>,
     marker: Option<PathBuf>,
+    judged: Option<JudgedPush>,
 }
 
 impl ItemAttempt {
@@ -90,6 +114,7 @@ impl ItemAttempt {
             last_landing: None,
             kept_edits: None,
             marker: None,
+            judged: None,
         }
     }
 
@@ -167,6 +192,13 @@ impl ItemAttempt {
         Ok(key)
     }
 
+    pub fn judge(&mut self, external_id: &ExternalId, verdict: &PushVerdict) {
+        self.judged = Some(JudgedPush {
+            external_id: external_id.clone(),
+            verdict: verdict.clone(),
+        });
+    }
+
     pub const fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             progress: self.progress,
@@ -192,6 +224,7 @@ impl ItemAttempt {
             result,
             kept_edits: self.kept_edits,
             created: self.created,
+            judged: self.judged,
         }
     }
 

@@ -372,3 +372,46 @@ fn a_preview_notices_a_marked_item() {
         [(RewriteKind::StillOnPush, earlier_lines())]
     );
 }
+
+/// The baseline a push leaves when its read-back failed, then `remote` as
+/// the next sync finds it.
+fn after_a_push_never_read_back(local: &str, remote: &str) -> Repo {
+    Repo::with_item(
+        Tracker::Linear,
+        1,
+        local,
+        issue(1, remote, MOVED_STAMP),
+        &Recorded::Split {
+            local: Some(&as_pushed()),
+            projection: None,
+        },
+    )
+}
+
+#[test]
+fn a_conflict_after_a_push_never_read_back_names_the_possible_rewrite() {
+    let repo =
+        after_a_push_never_read_back(&as_pushed(), &projected("Item", LINKED));
+
+    let report = repo.sync_once();
+
+    assert_eq!(outcome_of(&report, 1).0, SyncState::Conflict);
+    assert_eq!(
+        notices(&report),
+        [(RewriteKind::Suspected, earlier_lines())]
+    );
+    assert_eq!(repo.mark(1), MarkState::Unjudged);
+}
+
+#[test]
+fn a_conflict_with_a_file_edited_since_its_push_suspects_no_rewrite() {
+    let repo = after_a_push_never_read_back(
+        &work_item(1, "Item", "", "Edited locally\n"),
+        &projected("Item", LINKED),
+    );
+
+    let report = repo.sync_once();
+
+    assert_eq!(outcome_of(&report, 1).0, SyncState::Conflict);
+    assert_eq!(notices(&report), []);
+}

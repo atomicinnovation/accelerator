@@ -397,6 +397,32 @@ fn judging_unjudged_entries(
         .collect()
 }
 
+/// The notice for a conflicted item whose last push was never read back,
+/// when its file has not changed since: the remote it conflicts with may be
+/// the tracker's own rewrite of that push.
+fn suspected_rewrite(
+    entry: &Entry,
+    item: &LocalItem,
+    external_id: &ExternalId,
+    knowledge: &RunKnowledge<'_>,
+) -> Option<RewriteNotice> {
+    let was_never_read_back = entry.awaits_judgement()
+        && entry.split().is_some_and(|split| split.remote.is_none());
+    if !was_never_read_back
+        || knowledge.unchanged_since_sync(&item.id) == UnchangedSinceSync::No
+    {
+        return None;
+    }
+    RewriteNotice::suspected(
+        knowledge.comparison.push_fidelity(
+            knowledge.local_content(item).ok()?,
+            knowledge.projection(&item.id)?,
+        ),
+        &item.path,
+        external_id,
+    )
+}
+
 /// Settles each reported item's rewrite notice against its recorded entry:
 /// silenced while the entry holds an accepted rewrite, else the push's own,
 /// else the rewrite the entry still stands on.
@@ -420,6 +446,10 @@ fn settling_rewrite_notices(
             &item.path,
             external_id,
         );
+        if row.rewrite.is_none() && row.planned.state() == SyncState::Conflict {
+            row.rewrite =
+                suspected_rewrite(entry, item, external_id, knowledge);
+        }
     }
 }
 
@@ -1583,13 +1613,8 @@ fn send_outcome(
                 body,
                 sent_content: prepared.content,
             });
-            match pushed.result {
-                Ok(fidelity) => (
-                    ItemOutcome::Applied,
-                    RewriteNotice::on_push(fidelity, &item.path, external_id),
-                ),
-                Err(error) => (ItemOutcome::Failed(error), None),
-            }
+            let rewrite = pushed.rewrite_at(&item.path);
+            (outcome_of(pushed.result), rewrite)
         }
         _ => (ItemOutcome::NotApplied, None),
     }
@@ -1956,17 +1981,24 @@ fn apply_local_create(
             applier.create_from_local(&local_create)
         }
     };
+    let rewrite = attempted.rewrite_at(&create.item.path);
     match attempted.result {
         Ok(created) => (
             ReportedItem {
                 leftover_marker: created.leftover_marker,
                 notice: created.notice,
-                rewrite: created.rewrite,
+                rewrite,
                 ..create.report(ItemOutcome::Applied)
             },
             created.adopted,
         ),
-        Err(error) => (create.report(ItemOutcome::Failed(error)), None),
+        Err(error) => (
+            ReportedItem {
+                rewrite,
+                ..create.report(ItemOutcome::Failed(error))
+            },
+            None,
+        ),
     }
 }
 
