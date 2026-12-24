@@ -1,0 +1,75 @@
+{
+  "leaf": "test:integration:research",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_lexer_differential.py::test_no_string_the_guard_passes_smuggles_anything"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_an_overridden_guard_is_used_without_claiming"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_every_profile_invocation_passes_the_guard[arxiv]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_every_profile_invocation_passes_the_guard[openalex]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_every_profile_invocation_passes_the_guard[web]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_the_guard_confines_the_researcher_here"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/research/test_profile_invocations.py::test_without_an_override_the_guard_is_a_claimed_copy"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

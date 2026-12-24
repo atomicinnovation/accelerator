@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-23T02:11:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -193,6 +193,11 @@ decisions on the candidate gate changes follow them.
   tests records which baseline tests its replacements cover, so a test
   that moves lane or level still counts, and lane counts are compared
   after applying those mappings.
+- A baseline test that a later change that is not a CI change removes or
+  renames counts as accounted for when the commit that removed or renamed
+  it is named and is not a CI change (the user's decision, 21 December
+  2026). Coverage against the baseline is checked with the coverage check
+  built from the CI timing tool's records, never by hand mapping.
 
 ### Gate-change decisions
 
@@ -255,8 +260,11 @@ The user decided which candidate gate changes go ahead:
   that every job reports its CPU count, so records can be stratified; that
   change merges before the baseline inventory is recorded.
 - **Stratification.** Comparisons are made within one OS and runner-size
-  stratum. Per-task timings and compile counts, which are less noisy than
-  job wall time, are preferred where they show the effect.
+  stratum and, within it, one runner speed class, set by a speed probe
+  that every experiment repetition and every measured `main.yml` job
+  runs, against a checked-in calibration (PP-1063). Per-task timings and
+  compile counts, which are less noisy than job wall time, are preferred
+  where they show the effect.
 - **Experiment harness.** A branch-only workflow, triggered by pushes to
   `ci-experiment/**`, that runs only the jobs under test, with a
   repetitions matrix and paired arms from the same base commit. Experiment
@@ -265,17 +273,24 @@ The user decided which candidate gate changes go ahead:
   secret-holding environment or references a release secret. A separate
   check pins that experiment workflows save caches only under their own
   key prefix.
-- **Decision rule.** A candidate is accepted when, with at least 5 runs per
-  arm in the same stratum, its median is below the baseline's minimum, no
-  lane's test count falls, and it causes no regression. A regression is
-  noise-aware, mirroring the acceptance rule: for a job, the candidate's
-  median above the baseline's maximum in the stratum; for a per-task
-  timing or a third-party crate compile count, a rise of more than 5% in
-  its median. Before merge, a regression rejects the candidate. After a
-  change merges, the next 8 qualifying runs are compared with its
-  prediction and with the 8 qualifying runs before the merge; a regression
+- **Decision rule.** Each speed class in which both arms have at least 5
+  runs is judged on its own; a class with fewer in either arm is reported
+  as too thin and never pooled. A candidate is accepted when at least one
+  class is judged, in every judged class its median is below the
+  baseline's minimum in that class, no lane's test count falls, no task
+  fails in any of its runs, and it causes no regression in any judged
+  class. A regression is noise-aware, mirroring the acceptance rule: for
+  a job, the candidate's median above the baseline's maximum in the
+  class; for a per-task timing or a third-party crate compile count, a
+  rise of more than 5% in its median in the class. Before merge, a
+  regression rejects the candidate. After a change merges, the next 8
+  qualifying runs are compared with its prediction and with the 8
+  qualifying runs before the merge, judged within class in the same way;
+  a regression
   against those earlier runs is recorded in the ledger as a post-merge
-  shortfall, and a revert is proposed to the user.
+  shortfall, and a revert is proposed to the user. PP-1017 alone is
+  judged within the stratum by the pooled rule from before PP-1063, as
+  PP-1063's calibration may depend on it; its ledger entry says so.
 - **Experiment ledger.** One document under `meta/` records every
   iteration of the improvement loop: the hypothesis, predicted saving and
   falsifier, the experiment run IDs, the decision and measured saving, and,
@@ -398,9 +413,9 @@ children:
   writable; the user will raise it when it is needed.
 
 **Tooling and preconditions.** Closes against the criteria for the CI
-timing tool, the experiment harness and the baseline inventory. Every
-improvement except [1] and [2] waits for this group's tool, inventory and
-harness. The harness in turn needs a writable cache.
+timing tool, the experiment harness, the baseline inventory and coverage
+against it. Every improvement except [1] and [2] waits for this group's
+tool, inventory and harness. The harness in turn needs a writable cache.
 - PP-1045: Make every CI job report its CPU count and every test
   lane name its tests, before the tool and the baseline inventory.
 - PP-1020: Build the CI timing tool. Refinement: it includes the accuracy
@@ -412,13 +427,29 @@ harness. The harness in turn needs a writable cache.
   2027.
 - PP-1050: Qualify a `main` run on its prerelease, not on its release
   approval, before the baseline inventory gathers its `main` runs.
+- PP-1051: Build the baseline inventory model and generator: the shared
+  module that writes and reads the inventory and the offline `measure:`
+  task that regenerates it. After the CI timing tool; before the baseline
+  inventory and the coverage check.
 - PP-1027: Record the baseline inventory with it before any
   improvement other than [1] and [2] merges.
+- PP-1049: Check coverage against the baseline inventory: given the
+  inventory, the ledger's gate-change mappings and a set of runs' records,
+  list every baseline test and check no longer running on its platforms,
+  on pull requests or on `main`. After the baseline inventory and the CI
+  timing tool; before the first gate change merges ([3], [10]) and the
+  evidence cases for [16] and [19].
 - PP-1015: Build the experiment harness, its guard test and its
   cache-prefix check, following the cache plan, and create the experiment
   ledger. Refinement: the guard derives its secrets and
   environments from the real workflows, and each check is shown failing on
   a violating fixture.
+- PP-1063: Judge experiment arms within a measured runner speed class:
+  a speed probe in every experiment repetition and measured `main.yml`
+  job, a checked-in calibration, per-class comparison and per-class
+  top-up. Before PP-1022's option comparisons, the improvement loops and
+  every improvement but PP-1017 are decided by the rule; PP-1017 is not
+  blocked, as PP-1063's calibration may need it to restore warm caches.
 
 **Stage 1: tuning what exists.** Closes when stage 1's target holds or the
 user closes it below target.
@@ -579,7 +610,10 @@ target.
       and the baseline tests its replacements cover, and no lane's test
       count falls otherwise, once those mappings are applied. Unless such a
       gate change removes it, every test macOS runs in the baseline still
-      runs on macOS, on pull requests or on `main`.
+      runs on macOS, on pull requests or on `main`. A baseline test that
+      a change that is not a CI change removed or renamed is accounted for
+      when that commit is named. Coverage is shown by the coverage check
+      (PP-1049) from the CI timing tool's records.
 - [ ] The CI timing tool produces a record from a run's ID and compares a
       baseline set of runs with a candidate set within an OS and
       runner-size stratum, and every figure in these criteria comes from
@@ -631,6 +665,11 @@ target.
   provisions it, scoped no wider than the guardrails allow. Moving
   sccache to R2, if its GitHub Actions backend reaches its limits, needs
   a Cloudflare account, an owner for its bill and CI secrets.
+- Coverage ordering: the coverage check (PP-1049) follows the baseline
+  inventory (PP-1027), its model and generator (PP-1051) and the CI
+  timing tool (PP-1020), and precedes the
+  first gate changes to merge, [3] (PP-1022) and [10] (PP-1024), and the
+  evidence cases for [16] (PP-1018) and [19] (PP-1031).
 - Blocks: none
 - Related: PP-953, whose CI criterion this epic took over; PP-961, which
   adds CI-only tasks to `default`. Every child that restructures CI keeps
@@ -736,6 +775,11 @@ target.
     every reader of the layout
   - the Actions budget, which the user will raise when needed, now
     recorded as a risk rather than a blocker
+
+- Stratified the decision rule by runner speed class, as the user
+  decided on 23 December 2026 after E1's ubuntu comparison (PP-1043) was
+  decided by which arm drew more slow runners. PP-1063 owns the
+  amendment and the probe, record and comparison that carry it out.
 
 ## References
 

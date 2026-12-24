@@ -1,0 +1,23 @@
+{
+  "leaf": "test:unit:frontend",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "src/lane.test.ts > a lane > fails"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "src/lane.test.ts > a lane > passes"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    }
+  ]
+}

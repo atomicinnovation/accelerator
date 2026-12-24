@@ -1,0 +1,355 @@
+{
+  "leaf": "test:integration:conformance",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_claimed_binaries.py::test_the_overlay_hands_over_claimed_copies_of_the_dev_build"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_a_topic_research_template_declares_exactly_its_schema_row[topic-research-finding.md-finding]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_a_topic_research_template_declares_exactly_its_schema_row[topic-research-level-note.md-level-note]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_a_topic_research_template_declares_exactly_its_schema_row[topic-research-manifest.md-manifest]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_a_topic_research_template_declares_exactly_its_schema_row[topic-research-report.md-report]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_an_overridden_launcher_is_used_without_claiming"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_conditional_axis_linkage"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_conditional_axis_omit_when_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_conditional_axis_provenance"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_contract_is_sourced_not_reencoded"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/decisions/create-adr/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/decisions/extract-adrs/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/design/analyse-design-gaps/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/design/inventory-design/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/github/describe-pr/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/github/review-pr/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/notes/create-note/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/planning/create-plan/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/planning/review-plan/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/planning/validate-plan/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/research/research-codebase/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/research/research-issue/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/work/create-work-item/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/work/extract-work-items/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/work/refine-work-item/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/work/review-work-item/SKILL.md]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_negative_self_test_axis[extra-MISSING-EXTRA-^kind: .*-None]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_negative_self_test_axis[schema_version-BAD-SCHEMA-VERSION-^schema_version: 1$-schema_version: \"1\"]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_negative_self_test_axis[status-BAD-STATUS-^status: .*-status: bogus]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_negative_self_test_axis[type-INVALID-TYPE-^type: \"work-item\"$-type: \"nonsense\"]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_producer_set_reconciliation"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_review_adr_status_axis"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_the_plan_row_still_enforces_its_provenance_fields"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_validate_plan_plan_status_axis"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/conformance/test_conformance.py::test_without_an_override_the_launcher_is_a_claimed_copy"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

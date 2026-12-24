@@ -37,10 +37,13 @@ class WorkflowStep:
     name: str | None
     run: str | None
     uses: str | None
+    condition: str | None
 
     @classmethod
     def from_yaml(cls, step: Mapping[str, Any]) -> Self:
-        return cls(step.get("name"), step.get("run"), step.get("uses"))
+        return cls(
+            step.get("name"), step.get("run"), step.get("uses"), step.get("if")
+        )
 
     @property
     def _invocation(self) -> str:
@@ -53,10 +56,13 @@ class WorkflowStep:
         return self.name or f"Run {self._invocation}"
 
     @property
+    def command(self) -> str:
+        return self.run.strip() if self.run is not None else str(self.uses)
+
+    @property
     def mapped(self) -> MappedStep:
-        command = self.run.strip() if self.run is not None else str(self.uses)
         return MappedStep(
-            command=Reported(value=command),
+            command=Reported(value=self.command),
             opened_by=f"{RUN_HEADER}{self._invocation}",
         )
 
@@ -126,6 +132,21 @@ def _rendered(name: str, combination: Combination) -> str:
     return f"{name} ({values})"
 
 
+@dataclass(frozen=True, slots=True)
+class JobInstance:
+    name: str
+    combination: Combination
+
+
+def job_instances(key: str, job: Mapping[str, Any]) -> tuple[JobInstance, ...]:
+    display_name = str(job.get("name") or key)
+    matrix = (job.get("strategy") or {}).get("matrix")
+    return tuple(
+        JobInstance(_rendered(display_name, combination), combination)
+        for combination in _combinations(matrix)
+    ) or (JobInstance(display_name, {}),)
+
+
 def _needs(job: Mapping[str, Any]) -> tuple[str, ...]:
     needs = job.get("needs") or ()
     return (needs,) if isinstance(needs, str) else tuple(needs)
@@ -138,6 +159,20 @@ def _concurrency_group(job: Mapping[str, Any]) -> str | None:
     return concurrency
 
 
+def _runs_on(job: Mapping[str, Any]) -> str | tuple[str, ...]:
+    runs_on = job.get("runs-on") or ()
+    if isinstance(runs_on, str):
+        return runs_on
+    return tuple(str(label) for label in runs_on)
+
+
+def _environment(job: Mapping[str, Any]) -> str | None:
+    environment = job.get("environment")
+    if isinstance(environment, Mapping):
+        return environment.get("name")
+    return environment
+
+
 @dataclass(frozen=True, slots=True)
 class WorkflowJob:
     key: str
@@ -146,15 +181,16 @@ class WorkflowJob:
     steps: tuple[WorkflowStep, ...]
     needs: tuple[str, ...]
     concurrency_group: str | None
+    instances: tuple[JobInstance, ...]
+    runs_on: str | tuple[str, ...]
+    condition: str | None
+    environment: str | None
 
     @classmethod
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
         display_name = str(job.get("name") or key)
-        matrix = (job.get("strategy") or {}).get("matrix")
-        instance_names = frozenset(
-            _rendered(display_name, combination)
-            for combination in _combinations(matrix)
-        ) or frozenset({display_name})
+        instances = job_instances(key, job)
+        instance_names = frozenset(instance.name for instance in instances)
         return cls(
             key=key,
             listed_names=instance_names | {display_name},
@@ -164,6 +200,10 @@ class WorkflowJob:
             ),
             needs=_needs(job),
             concurrency_group=_concurrency_group(job),
+            instances=instances,
+            runs_on=_runs_on(job),
+            condition=job.get("if"),
+            environment=_environment(job),
         )
 
     def map_steps(

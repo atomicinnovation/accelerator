@@ -1,0 +1,7413 @@
+{
+  "leaf": "test:unit:visualiser",
+  "tests": [
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::at_capacity_returns_all_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::concurrent_pushes_from_many_threads_preserve_all_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::doc_changed_payload_projects_to_activity_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::doc_invalid_payload_projects_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::empty_buffer_returns_empty_vec"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::limit_truncates_response"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::over_capacity_evicts_oldest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs activity_feed::tests::recent_returns_newest_first"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::at_capacity_returns_fifty_newest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::default_limit_returns_up_to_capacity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::limit_non_numeric_returns_400"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::limit_zero_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::oversized_limit_is_clamped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::restart_with_no_pushes_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::activity::tests::returns_newest_first_capped_at_limit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::editor_config::tests::absent_editor_is_null_and_project_defaults_to_basename"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::editor_config::tests::configured_editor_and_project_round_trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::editor_config::tests::whitespace_only_editor_treated_as_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::editor_config::tests::whitespace_only_project_falls_back_to_basename"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::events::tests::events_endpoint_returns_text_event_stream"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::events::tests::hub_event_arrives_on_sse_stream"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::info::tests::info_returns_name_and_version_with_no_cache"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::kanban_config::tests::empty_kanban_columns_rejects_at_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::kanban_config::tests::returns_configured_columns_with_derived_labels"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::kanban_config::tests::returns_seven_defaults_when_no_kanban_columns_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::duplicate_options_preserve_duplicates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::empty_value_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::malformed_shapes_are_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::parses_empty_string_to_empty_selection"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::parses_repeated_keys_accumulating_into_a_single_facet"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::parses_single_selection_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::parses_two_facets_under_one_doc_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::percent_encoded_reserved_characters_round_trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::unknown_doc_type_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::unrelated_query_params_are_ignored"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::library::tests::url_encoded_value_round_trips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::related::tests::decode_path_decodes_percent_slash_and_nul"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::related::tests::decode_path_passes_plain_through"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::related::tests::decode_path_rejects_truncated_or_non_hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::a_converged_corpus_reports_no_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::a_corpus_off_the_pattern_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::a_malformed_work_item_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::a_trusted_corpus_serves_its_id_grammar"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::an_unreadable_scheme_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::an_untrusted_corpus_serves_no_id_grammar"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::each_malformed_work_item_is_listed_apart_from_the_summary"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::returns_empty_object_when_no_project_code_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::returns_the_key_when_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::the_commands_an_untrusted_corpus_stops_are_served"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs api::work_item_config::tests::the_problem_follows_the_corpus_after_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::dev_frontend_tests::known_static_file_is_served"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::dev_frontend_tests::root_path_serves_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::dev_frontend_tests::unknown_path_falls_back_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::path_normalisation_tests::empty_maps_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::path_normalisation_tests::leading_slash_is_stripped_for_asset_paths"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::path_normalisation_tests::nested_client_routes_are_preserved_as_keys"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::path_normalisation_tests::root_maps_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs assets::path_normalisation_tests::traversal_segments_passed_through_by_design"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::backfill_map_carries_cluster_completeness_for_every_clustered_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::canonical_ordering_is_work_item_then_plan_then_review"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::cluster_entries_completeness_matches_backfill_for_same_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::cluster_key_field_serialises_as_camelcase_on_wire"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::cluster_key_is_backfilled_onto_every_clustered_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::cluster_key_serialises_as_null_when_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::cluster_without_work_item_uses_alphabetically_first_slug"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::clusters_are_sorted_by_slug_alphabetically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::completeness_camelcase_field_names_match_typescript_interface"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::completeness_flags_track_present_types"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::entries_in_distinct_clusters_get_distinct_completeness"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::entries_without_slug_are_excluded"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_for_single_entry_is_that_entry_mtime"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_is_max_mtime_across_entries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_is_per_cluster_and_survives_slug_sort"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::lifecycle_type_with_no_linkage_still_slug_merges_with_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::mtime_breaks_ties_within_a_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::notes_remain_orphaned_when_they_carry_no_linkage"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::orphan_by_design_type_joins_typed_cluster_when_slug_matches"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::orphan_entries_are_absent_from_backfill_map"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::orphan_types_with_colliding_slugs_do_not_merge"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::path_shape_parent_resolves_to_work_item_cluster"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::phase_1_id_prefixed_and_bare_slugs_now_cluster_into_one_bucket"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::plan_with_parent_work_item_id_clusters_with_the_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::plan_without_typed_linkage_falls_back_to_slug_bucket"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::present_canonical_ordering_for_all_flags_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::present_contains_workflow_keys_in_canonical_order"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::present_for_solitary_work_item_is_single_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::project_prefixed_workspace_clusters_correctly"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::research_with_no_parent_merges_with_work_item_via_slug_match"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::same_slug_clusters_into_one_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::templates_are_excluded_from_clusters"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::validation_with_target_path_clusters_via_plan_parent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs clusters::tests::work_item_review_no_date_filename_clusters_via_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs compose::work_item_scheme_tests::a_work_setting_that_cannot_be_read_refuses_to_compose"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_bare_number_displays_as_the_pattern_renders_it_without_a_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_bare_number_displays_under_the_project_code"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_displayed_id_is_trimmed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_foreign_key_displays_as_written_when_the_pattern_has_a_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_keyed_id_displays_nothing_under_the_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::a_value_the_pattern_does_not_read_displays_nothing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::an_unreadable_scheme_reads_no_work_item_ids"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::default_impl_matches_default_numeric"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::each_served_id_token_is_the_one_the_frontend_is_tested_against"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::editor_fields_absent_resolve_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::editor_fields_parse_when_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_absent_field_defaults_to_8h"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_bare_zero_disables"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_compound_duration"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_days_and_weeks_are_24_hour_days"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_invalid_values_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_months_and_years_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_negative_durations_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_never_token_is_case_insensitive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_simple_minutes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_sub_millisecond_floors_to_one_ms"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_surrounding_whitespace_trimmed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_the_longest_window_resolves_exactly"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::idle_timeout_zero_length_durations_disable"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::kanban_columns_empty_list_rejected_at_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::kanban_columns_labels_derived_from_keys"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::kanban_columns_missing_field_falls_back_to_defaults"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::kanban_columns_read_from_config"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs config::tests::no_id_token_is_served_while_no_ids_are_read"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::etag_is_stable_hex_sha256"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::list_missing_directory_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::list_returns_only_md_files"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::list_unconfigured_type_is_not_configured_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::read_missing_file_is_notfound"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::read_rejects_path_outside_any_configured_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::read_rejects_symlink_escape"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::read_returns_bytes_and_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::tests::work_items_are_listed_with_the_drafts_beside_them"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::concurrent_writes_with_same_if_match_one_returns_etag_mismatch"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::idempotent_same_value_short_circuits"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::preserves_crlf_line_endings_and_non_default_mode"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::preserves_other_frontmatter_and_body"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::preserves_unix_file_permissions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::propagates_patcher_error_for_missing_status_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::propagates_patcher_error_when_frontmatter_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::rejects_etag_mismatch_with_current_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::rejects_path_escape_via_symlink"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::rejects_path_outside_work_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::returns_new_etag_and_mtime_in_filecontent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::tolerates_quoted_etag_in_if_match"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs file_driver::write_tests::writes_status_to_disk_atomically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_of_201_chars_truncates_with_ellipsis"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_of_exactly_200_chars_is_not_truncated"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_with_only_headings_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::collapses_internal_whitespace"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::empty_body_returns_empty_string"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::heading_after_content_terminates_the_preview"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::joins_multi_line_first_paragraph_with_single_spaces"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::skips_leading_h1_to_avoid_duplicating_title"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::takes_first_non_heading_paragraph"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::truncates_with_ellipsis_at_200_chars"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::body_preview_tests::truncation_respects_utf8_boundaries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::absent_when_no_leading_fence"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::block_sequences_survive_round_trip_to_json"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::empty_frontmatter_parses_as_empty_mapping"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::invalid_utf8_falls_back_to_lossy_decode"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_no_closing_fence"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_yaml_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_yaml_root_is_not_mapping"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::parsed_extracts_mapping_and_body"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::quoted_scalar_with_trailing_whitespace_parses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_absent_frontmatter_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_aggregates_work_item_id_and_parent_and_related"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_empty_work_item_prefix_id_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_extracts_work_item_id_from_target_when_no_alias"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_array_parent_as_multi_element"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_int_and_string_as_equivalent_raw"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_null_and_empty_string_as_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_scalar_related_as_single_element"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_ignores_non_work_item_target_prefix"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_ignores_pr_target_prefix"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_prefers_work_item_id_alias_over_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_reads_parent_and_related"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_reads_work_item_id_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_returns_empty_when_neither_key_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_target_and_alias_same_value_no_double_counting"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_blank_frontmatter_title_falls_through_to_humanised_stem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_falls_back_to_filename_stem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_falls_back_to_first_h1"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_humanises_stem_for_every_doc_kind"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_prefers_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs frontmatter::tests::windows_crlf_line_endings_are_tolerated"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_dated_slug_keeps_words_that_look_like_ids"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_dated_slug_strips_the_configured_key_in_any_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_foreign_key_reference_does_not_join_under_a_keyless_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_free_text_parent_forms_no_cluster_under_tracker"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_lower_case_key_filename_belongs_to_the_configured_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_malformed_item_takes_every_items_ids_away"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_refreshed_item_keeps_its_identity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_rescan_that_fails_after_trust_flips_is_retried_on_the_next_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_review_by_identity_key_follows_the_key_to_its_next_holder"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_review_by_identity_key_moves_to_a_new_lower_holder"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_shared_identity_key_goes_to_the_lower_path_and_passes_on"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_short_reference_clusters_with_its_padded_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_work_item_that_is_not_utf8_takes_every_items_ids_away"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::a_work_item_under_another_key_gets_a_slug"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::an_items_filename_id_and_references_share_one_identity_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::an_untrusted_corpus_serves_no_work_item_ids_and_says_why"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::every_spelling_of_an_item_joins_its_cluster"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::fixing_the_corpus_restores_its_ids_on_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::the_served_cluster_key_is_the_canonical_identity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::the_served_work_item_id_is_the_id_as_written"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_join_tests::the_visualiser_indexes_an_upper_case_md_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_dedups_after_canonicalisation"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drop_a_foreign_key_under_a_keyless_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drops_malformed_input"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drops_prefixed_input_under_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_pads_bare_numeric_under_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_prefixes_default_project_under_project_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_does_not_disturb_unrelated_entries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_picks_up_external_edit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_rebuilds_secondary_indexes_for_work_items_and_decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_removes_deleted_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_serialises_with_concurrent_rescan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_updates_etag_on_change"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::composition_plan_review_and_work_item_ref_both_surface"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::concurrent_rescan_and_target_migration_under_rescan_lock"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::delete_target_plan_with_inbound_reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_bare_digits_is_off_pattern_and_shows_no_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_foreign_prefix_passes_through"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_shape_invalid_resolves_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_uses_frontmatter_when_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::normalize_absolute_collapses_dot_and_dotdot_lexically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::plans_by_id_lifecycle_on_refresh_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_adds_review_to_reverse_index"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_on_renamed_review_with_unchanged_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_on_unchanged_review_keeps_set_size_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_removes_review_from_reverse_index_on_deletion"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_removes_review_from_reverse_index_on_target_change"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_target_migration_is_atomic_under_single_writer_lock"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::rescan_clears_all_three_secondary_maps_before_repopulating"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_dedups_within_same_source_doc"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_excludes_self_reference"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_handles_two_way_cycle"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_index_populates_work_item_refs_by_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_to_unknown_id_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_admits_every_target_carrying_doc_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_excludes_reviews_without_target_field"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_populated_on_initial_scan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_resolves_typed_work_item_target_on_rescan_and_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_round_trips_via_canonical_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_supports_multiple_reviews_per_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_survives_full_rescan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_tolerates_target_pointing_at_missing_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_from_entry_rejects_malformed_values"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_legacy_path_form_still_resolves"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_resolves_typed_linkage_plan_form"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_empty_id_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_resolves_regardless_of_iteration_order"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_unknown_id_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::work_item_id_none_when_id_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::reverse_index_tests::work_item_identity_resolves_via_unified_id_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::entry_without_target_field_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::non_target_carrying_doc_types_return_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::path_target_resolves_against_supplied_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::path_target_with_traversal_is_rejected_by_normalize_target_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::plan_review_with_typed_plan_id_resolves_via_plans_by_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::pr_review_with_path_target_resolves_to_target_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::typed_adr_and_pr_targets_return_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::typed_work_item_target_resolves_via_work_item_by_identity_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::validation_with_path_target_resolves_to_plan_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::work_item_review_with_path_target_resolves_to_work_item_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::a_prefixless_id_is_served_under_the_configured_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::adr_by_id_is_populated_from_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::counts_by_type_returns_entry_count_per_configured_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::design_inventories_indexed_from_nested_directories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_empty_options_is_no_filter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_except_skips_named_facet"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_returns_true_when_selection_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::etag_is_content_hash"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::extract_facet_value_project_returns_none_when_work_item_id_is_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::facets_for_returns_expected_facets"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::frontmatter_state_distinguishes_absent_malformed_parsed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::index_entry_carries_body_preview"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::library_aggregates_empty_options_array_disables_facet_filter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::library_aggregates_filtered_count_reflects_selection"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::library_aggregates_returns_counts_and_latest_per_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::library_aggregates_returns_empty_map_for_empty_index"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::library_aggregates_status_facet_skips_non_parsed_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::malformed_entry_is_still_addressable_by_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::no_key_is_served_for_an_id_without_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::rescan_picks_up_filesystem_mutations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::scan_2000_files_does_not_blow_up"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::scan_populates_entries_for_configured_types"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::slug_stripped_per_type_and_review_suffix_edge_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::the_project_facet_is_the_served_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::the_served_key_folds_case_as_links_and_the_cli_do"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::the_served_key_is_the_one_the_id_holds"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::title_fallback_to_first_h1_when_fm_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs indexer::tests::topic_research_indexes_one_entry_per_set_from_its_manifest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs lifecycle::tests::own_pid_is_alive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs lifecycle::tests::reaped_child_pid_is_dead"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs lifecycle::tests::start_time_mismatch_treats_pid_as_dead"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::active_and_rotated_segments_are_owner_only"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::emits_json_lines_with_message_and_field"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::make_writer_errors_when_parent_path_is_a_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::pre_existing_oversized_log_rotates_on_first_write"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::retains_at_most_three_rotated_segments"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs log::tests::rotates_when_active_segment_crosses_5_megabytes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::lock::tests::second_acquire_is_refused_while_first_is_held"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::process::tests::identity_matches_own_process"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::process::tests::own_process_is_alive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::process::tests::terminate_kills_a_sleeping_child"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::process::tests::terminate_reports_already_dead_for_unused_pid"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::tests::loopback_url_recognises_genuine_loopback_only"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::tests::owner_pid_falls_back_to_parent_under_exec_replace"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs orchestration::tests::owner_pid_prefers_explicit_flag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::bind_host_allowed_only_for_loopback_unless_insecure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::host_header_allowed_only_for_loopback_unless_insecure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::idle_timeout_resolves_into_app_state"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::non_loopback_host_is_rejected"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::origin_guard_accepts_genuine_loopback_origins"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::origin_guard_rejects_lookalikes_userinfo_and_foreign"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::serves_spa_root_and_writes_info"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::shutdown_preserves_info_when_stopped_write_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::spa_asset_is_brotli_encoded_for_br_clients"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::spa_fallback_is_covered_by_host_header_guard"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::spa_fallback_updates_activity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::unmatched_api_path_returns_json_404_not_spa_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::write_pid_file_roundtrips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::write_server_info_roundtrips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs server::tests::write_server_stopped_produces_parseable_json"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs sse_hub::tests::multiple_subscribers_all_receive_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs sse_hub::tests::send_with_no_subscribers_does_not_panic"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs sse_hub::tests::single_subscriber_receives_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs sse_hub::tests::slow_consumer_gets_lagged_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs sse_hub::tests::sse_payload_json_wire_format"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::display_path_tests::path_outside_both_roots_passes_through_verbatim"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::display_path_tests::plugin_default_falls_back_to_project_root_strip_when_outside_plugin_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::display_path_tests::plugin_root_prefix_used_for_plugin_default_outside_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::display_path_tests::plugin_root_prefix_wins_for_plugin_default_tier_even_when_path_is_under_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::display_path_tests::project_root_strip_wins_for_user_override_tier"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::all_three_tiers_present_picks_config_override_as_active"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::detail_of_unknown_name_is_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::detail_sha256_cached_at_build_time"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::detail_sha256_matches_winning_tier_content_prefixed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::detail_sha256_omitted_when_winning_content_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::etag_is_stable_across_reads"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::list_omits_content_but_detail_includes_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::list_sorts_names_alphabetically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::only_plugin_default_present_picks_plugin_default_active"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs templates::tests::user_override_wins_when_config_override_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::template_change_handler_tests::empty_content_transition_broadcasts_without_sha256"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::template_change_handler_tests::shared_tier_file_broadcasts_per_template"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::template_change_handler_tests::unchanged_winning_content_produces_no_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::template_change_handler_tests::unrelated_path_is_not_handled"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::template_change_handler_tests::winning_tier_change_broadcasts_with_new_sha"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::a_change_another_files_rescan_absorbed_still_broadcasts"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::a_markdown_file_is_watched_whatever_its_extensions_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::a_watcher_that_cannot_open_gives_up_registering_and_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::create_edit_delete_chain_emits_three_distinct_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::file_change_produces_doc_changed_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::file_deletion_produces_doc_changed_without_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::malformed_frontmatter_produces_doc_invalid_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::new_file_in_watched_dir_produces_doc_changed_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::rapid_writes_coalesce_to_one_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::starting_does_not_wait_for_watch_registration"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::the_os_watcher_reports_a_write_under_a_registered_directory"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tests::unchanged_content_rewrite_is_suppressed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tier_path_index_tests::a_tier_registered_through_a_symlinked_root_is_found_from_the_canonical_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tier_path_index_tests::absent_at_startup_tier_file_is_keyed_by_canonical_ancestor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tier_path_index_tests::path_referenced_by_two_templates_returns_both_names"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs watcher::tier_path_index_tests::unrelated_path_returns_empty_slice"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::fifo_cap_evicts_oldest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::mark_then_suppress_returns_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::suppress_after_ttl_returns_false"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::suppress_is_non_consuming_within_ttl"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::suppress_without_mark_returns_false"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "dev-frontend",
+        "name": "src/lib.rs write_coordinator::tests::unmark_prevents_suppress"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::at_capacity_returns_all_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::concurrent_pushes_from_many_threads_preserve_all_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::doc_changed_payload_projects_to_activity_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::doc_invalid_payload_projects_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::empty_buffer_returns_empty_vec"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::limit_truncates_response"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::over_capacity_evicts_oldest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs activity_feed::tests::recent_returns_newest_first"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::at_capacity_returns_fifty_newest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::default_limit_returns_up_to_capacity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::limit_non_numeric_returns_400"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::limit_zero_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::oversized_limit_is_clamped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::restart_with_no_pushes_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::activity::tests::returns_newest_first_capped_at_limit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::editor_config::tests::absent_editor_is_null_and_project_defaults_to_basename"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::editor_config::tests::configured_editor_and_project_round_trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::editor_config::tests::whitespace_only_editor_treated_as_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::editor_config::tests::whitespace_only_project_falls_back_to_basename"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::events::tests::events_endpoint_returns_text_event_stream"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::events::tests::hub_event_arrives_on_sse_stream"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::info::tests::info_returns_name_and_version_with_no_cache"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::kanban_config::tests::empty_kanban_columns_rejects_at_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::kanban_config::tests::returns_configured_columns_with_derived_labels"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::kanban_config::tests::returns_seven_defaults_when_no_kanban_columns_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::duplicate_options_preserve_duplicates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::empty_value_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::malformed_shapes_are_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::parses_empty_string_to_empty_selection"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::parses_repeated_keys_accumulating_into_a_single_facet"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::parses_single_selection_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::parses_two_facets_under_one_doc_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::percent_encoded_reserved_characters_round_trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::unknown_doc_type_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::unrelated_query_params_are_ignored"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::library::tests::url_encoded_value_round_trips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::related::tests::decode_path_decodes_percent_slash_and_nul"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::related::tests::decode_path_passes_plain_through"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::related::tests::decode_path_rejects_truncated_or_non_hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::a_converged_corpus_reports_no_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::a_corpus_off_the_pattern_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::a_malformed_work_item_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::a_trusted_corpus_serves_its_id_grammar"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::an_unreadable_scheme_is_reported_as_the_problem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::an_untrusted_corpus_serves_no_id_grammar"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::each_malformed_work_item_is_listed_apart_from_the_summary"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::returns_empty_object_when_no_project_code_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::returns_the_key_when_configured"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::the_commands_an_untrusted_corpus_stops_are_served"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs api::work_item_config::tests::the_problem_follows_the_corpus_after_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::embed_tests::known_asset_is_served_with_mime_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::embed_tests::root_path_serves_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::embed_tests::traversal_path_falls_back_to_index_html_no_os_read"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::embed_tests::unknown_path_falls_back_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::path_normalisation_tests::empty_maps_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::path_normalisation_tests::leading_slash_is_stripped_for_asset_paths"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::path_normalisation_tests::nested_client_routes_are_preserved_as_keys"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::path_normalisation_tests::root_maps_to_index_html"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::path_normalisation_tests::traversal_segments_passed_through_by_design"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs assets::shipped_frontend_tests::the_build_stamp_is_left_out_of_the_embedded_frontend"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::backfill_map_carries_cluster_completeness_for_every_clustered_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::canonical_ordering_is_work_item_then_plan_then_review"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::cluster_entries_completeness_matches_backfill_for_same_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::cluster_key_field_serialises_as_camelcase_on_wire"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::cluster_key_is_backfilled_onto_every_clustered_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::cluster_key_serialises_as_null_when_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::cluster_without_work_item_uses_alphabetically_first_slug"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::clusters_are_sorted_by_slug_alphabetically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::completeness_camelcase_field_names_match_typescript_interface"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::completeness_flags_track_present_types"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::entries_in_distinct_clusters_get_distinct_completeness"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::entries_without_slug_are_excluded"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_for_single_entry_is_that_entry_mtime"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_is_max_mtime_across_entries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::last_changed_ms_is_per_cluster_and_survives_slug_sort"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::lifecycle_type_with_no_linkage_still_slug_merges_with_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::mtime_breaks_ties_within_a_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::notes_remain_orphaned_when_they_carry_no_linkage"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::orphan_by_design_type_joins_typed_cluster_when_slug_matches"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::orphan_entries_are_absent_from_backfill_map"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::orphan_types_with_colliding_slugs_do_not_merge"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::path_shape_parent_resolves_to_work_item_cluster"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::phase_1_id_prefixed_and_bare_slugs_now_cluster_into_one_bucket"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::plan_with_parent_work_item_id_clusters_with_the_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::plan_without_typed_linkage_falls_back_to_slug_bucket"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::present_canonical_ordering_for_all_flags_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::present_contains_workflow_keys_in_canonical_order"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::present_for_solitary_work_item_is_single_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::project_prefixed_workspace_clusters_correctly"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::research_with_no_parent_merges_with_work_item_via_slug_match"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::same_slug_clusters_into_one_entry"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::templates_are_excluded_from_clusters"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::validation_with_target_path_clusters_via_plan_parent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs clusters::tests::work_item_review_no_date_filename_clusters_via_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs compose::work_item_scheme_tests::a_work_setting_that_cannot_be_read_refuses_to_compose"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_bare_number_displays_as_the_pattern_renders_it_without_a_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_bare_number_displays_under_the_project_code"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_displayed_id_is_trimmed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_foreign_key_displays_as_written_when_the_pattern_has_a_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_keyed_id_displays_nothing_under_the_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::a_value_the_pattern_does_not_read_displays_nothing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::an_unreadable_scheme_reads_no_work_item_ids"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::default_impl_matches_default_numeric"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::each_served_id_token_is_the_one_the_frontend_is_tested_against"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::editor_fields_absent_resolve_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::editor_fields_parse_when_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_absent_field_defaults_to_8h"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_bare_zero_disables"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_compound_duration"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_days_and_weeks_are_24_hour_days"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_invalid_values_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_months_and_years_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_negative_durations_fail_fast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_never_token_is_case_insensitive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_simple_minutes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_sub_millisecond_floors_to_one_ms"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_surrounding_whitespace_trimmed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_the_longest_window_resolves_exactly"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::idle_timeout_zero_length_durations_disable"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::kanban_columns_empty_list_rejected_at_boot"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::kanban_columns_labels_derived_from_keys"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::kanban_columns_missing_field_falls_back_to_defaults"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::kanban_columns_read_from_config"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs config::tests::no_id_token_is_served_while_no_ids_are_read"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::etag_is_stable_hex_sha256"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::list_missing_directory_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::list_returns_only_md_files"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::list_unconfigured_type_is_not_configured_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::read_missing_file_is_notfound"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::read_rejects_path_outside_any_configured_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::read_rejects_symlink_escape"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::read_returns_bytes_and_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::tests::work_items_are_listed_with_the_drafts_beside_them"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::concurrent_writes_with_same_if_match_one_returns_etag_mismatch"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::idempotent_same_value_short_circuits"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::preserves_crlf_line_endings_and_non_default_mode"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::preserves_other_frontmatter_and_body"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::preserves_unix_file_permissions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::propagates_patcher_error_for_missing_status_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::propagates_patcher_error_when_frontmatter_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::rejects_etag_mismatch_with_current_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::rejects_path_escape_via_symlink"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::rejects_path_outside_work_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::returns_new_etag_and_mtime_in_filecontent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::tolerates_quoted_etag_in_if_match"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs file_driver::write_tests::writes_status_to_disk_atomically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_of_201_chars_truncates_with_ellipsis"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_of_exactly_200_chars_is_not_truncated"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::body_with_only_headings_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::collapses_internal_whitespace"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::empty_body_returns_empty_string"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::heading_after_content_terminates_the_preview"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::joins_multi_line_first_paragraph_with_single_spaces"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::skips_leading_h1_to_avoid_duplicating_title"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::takes_first_non_heading_paragraph"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::truncates_with_ellipsis_at_200_chars"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::body_preview_tests::truncation_respects_utf8_boundaries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::absent_when_no_leading_fence"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::block_sequences_survive_round_trip_to_json"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::empty_frontmatter_parses_as_empty_mapping"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::invalid_utf8_falls_back_to_lossy_decode"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_no_closing_fence"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_yaml_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::malformed_when_yaml_root_is_not_mapping"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::parsed_extracts_mapping_and_body"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::quoted_scalar_with_trailing_whitespace_parses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_absent_frontmatter_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_aggregates_work_item_id_and_parent_and_related"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_empty_work_item_prefix_id_returns_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_extracts_work_item_id_from_target_when_no_alias"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_array_parent_as_multi_element"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_int_and_string_as_equivalent_raw"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_null_and_empty_string_as_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_handles_scalar_related_as_single_element"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_ignores_non_work_item_target_prefix"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_ignores_pr_target_prefix"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_prefers_work_item_id_alias_over_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_reads_parent_and_related"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_reads_work_item_id_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_returns_empty_when_neither_key_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::read_ref_keys_target_and_alias_same_value_no_double_counting"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_blank_frontmatter_title_falls_through_to_humanised_stem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_falls_back_to_filename_stem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_falls_back_to_first_h1"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_humanises_stem_for_every_doc_kind"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::title_cascade_prefers_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs frontmatter::tests::windows_crlf_line_endings_are_tolerated"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_dated_slug_keeps_words_that_look_like_ids"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_dated_slug_strips_the_configured_key_in_any_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_foreign_key_reference_does_not_join_under_a_keyless_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_free_text_parent_forms_no_cluster_under_tracker"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_lower_case_key_filename_belongs_to_the_configured_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_malformed_item_takes_every_items_ids_away"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_refreshed_item_keeps_its_identity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_rescan_that_fails_after_trust_flips_is_retried_on_the_next_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_review_by_identity_key_follows_the_key_to_its_next_holder"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_review_by_identity_key_moves_to_a_new_lower_holder"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_shared_identity_key_goes_to_the_lower_path_and_passes_on"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_short_reference_clusters_with_its_padded_work_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_work_item_that_is_not_utf8_takes_every_items_ids_away"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::a_work_item_under_another_key_gets_a_slug"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::an_items_filename_id_and_references_share_one_identity_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::an_untrusted_corpus_serves_no_work_item_ids_and_says_why"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::every_spelling_of_an_item_joins_its_cluster"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::fixing_the_corpus_restores_its_ids_on_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::the_served_cluster_key_is_the_canonical_identity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::the_served_work_item_id_is_the_id_as_written"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_join_tests::the_visualiser_indexes_an_upper_case_md_item"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_dedups_after_canonicalisation"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drop_a_foreign_key_under_a_keyless_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drops_malformed_input"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_drops_prefixed_input_under_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_pads_bare_numeric_under_default_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::identity_key_tests::identity_keys_of_prefixes_default_project_under_project_pattern"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_does_not_disturb_unrelated_entries"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_picks_up_external_edit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_rebuilds_secondary_indexes_for_work_items_and_decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_removes_deleted_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_serialises_with_concurrent_rescan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::refresh_tests::refresh_one_updates_etag_on_change"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::composition_plan_review_and_work_item_ref_both_surface"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::concurrent_rescan_and_target_migration_under_rescan_lock"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::delete_target_plan_with_inbound_reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_bare_digits_is_off_pattern_and_shows_no_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_foreign_prefix_passes_through"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_frontmatter_shape_invalid_resolves_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::id_uses_frontmatter_when_present"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::normalize_absolute_collapses_dot_and_dotdot_lexically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::plans_by_id_lifecycle_on_refresh_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_adds_review_to_reverse_index"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_on_renamed_review_with_unchanged_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_on_unchanged_review_keeps_set_size_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_removes_review_from_reverse_index_on_deletion"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_removes_review_from_reverse_index_on_target_change"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::refresh_one_target_migration_is_atomic_under_single_writer_lock"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::rescan_clears_all_three_secondary_maps_before_repopulating"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_dedups_within_same_source_doc"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_excludes_self_reference"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_handles_two_way_cycle"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_index_populates_work_item_refs_by_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reverse_cross_ref_to_unknown_id_is_silently_dropped"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_admits_every_target_carrying_doc_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_excludes_reviews_without_target_field"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_populated_on_initial_scan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_resolves_typed_work_item_target_on_rescan_and_refresh"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_round_trips_via_canonical_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_supports_multiple_reviews_per_target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_survives_full_rescan"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::reviews_by_target_tolerates_target_pointing_at_missing_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_from_entry_rejects_malformed_values"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_legacy_path_form_still_resolves"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_resolves_typed_linkage_plan_form"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_empty_id_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_resolves_regardless_of_iteration_order"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::target_path_typed_linkage_unknown_id_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::work_item_id_none_when_id_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::reverse_index_tests::work_item_identity_resolves_via_unified_id_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::entry_without_target_field_resolves_to_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::non_target_carrying_doc_types_return_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::path_target_resolves_against_supplied_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::path_target_with_traversal_is_rejected_by_normalize_target_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::plan_review_with_typed_plan_id_resolves_via_plans_by_id"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::pr_review_with_path_target_resolves_to_target_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::typed_adr_and_pr_targets_return_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::typed_work_item_target_resolves_via_work_item_by_identity_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::validation_with_path_target_resolves_to_plan_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::target_path_resolution_tests::work_item_review_with_path_target_resolves_to_work_item_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::a_prefixless_id_is_served_under_the_configured_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::adr_by_id_is_populated_from_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::counts_by_type_returns_entry_count_per_configured_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::design_inventories_indexed_from_nested_directories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_empty_options_is_no_filter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_except_skips_named_facet"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::entry_matches_all_returns_true_when_selection_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::etag_is_content_hash"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::extract_facet_value_project_returns_none_when_work_item_id_is_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::facets_for_returns_expected_facets"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::frontmatter_state_distinguishes_absent_malformed_parsed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::index_entry_carries_body_preview"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::library_aggregates_empty_options_array_disables_facet_filter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::library_aggregates_filtered_count_reflects_selection"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::library_aggregates_returns_counts_and_latest_per_type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::library_aggregates_returns_empty_map_for_empty_index"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::library_aggregates_status_facet_skips_non_parsed_frontmatter"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::malformed_entry_is_still_addressable_by_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::no_key_is_served_for_an_id_without_one"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::rescan_picks_up_filesystem_mutations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::scan_2000_files_does_not_blow_up"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::scan_populates_entries_for_configured_types"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::slug_stripped_per_type_and_review_suffix_edge_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::the_project_facet_is_the_served_key"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::the_served_key_folds_case_as_links_and_the_cli_do"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::the_served_key_is_the_one_the_id_holds"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::title_fallback_to_first_h1_when_fm_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs indexer::tests::topic_research_indexes_one_entry_per_set_from_its_manifest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs lifecycle::tests::own_pid_is_alive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs lifecycle::tests::reaped_child_pid_is_dead"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs lifecycle::tests::start_time_mismatch_treats_pid_as_dead"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::active_and_rotated_segments_are_owner_only"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::emits_json_lines_with_message_and_field"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::make_writer_errors_when_parent_path_is_a_file"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::pre_existing_oversized_log_rotates_on_first_write"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::retains_at_most_three_rotated_segments"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs log::tests::rotates_when_active_segment_crosses_5_megabytes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::lock::tests::second_acquire_is_refused_while_first_is_held"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::process::tests::identity_matches_own_process"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::process::tests::own_process_is_alive"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::process::tests::terminate_kills_a_sleeping_child"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::process::tests::terminate_reports_already_dead_for_unused_pid"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::tests::loopback_url_recognises_genuine_loopback_only"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::tests::owner_pid_falls_back_to_parent_under_exec_replace"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs orchestration::tests::owner_pid_prefers_explicit_flag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::bind_host_allowed_only_for_loopback_unless_insecure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::host_header_allowed_only_for_loopback_unless_insecure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::idle_timeout_resolves_into_app_state"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::non_loopback_host_is_rejected"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::origin_guard_accepts_genuine_loopback_origins"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::origin_guard_rejects_lookalikes_userinfo_and_foreign"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::shutdown_preserves_info_when_stopped_write_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::write_pid_file_roundtrips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::write_server_info_roundtrips"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs server::tests::write_server_stopped_produces_parseable_json"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs sse_hub::tests::multiple_subscribers_all_receive_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs sse_hub::tests::send_with_no_subscribers_does_not_panic"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs sse_hub::tests::single_subscriber_receives_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs sse_hub::tests::slow_consumer_gets_lagged_error"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs sse_hub::tests::sse_payload_json_wire_format"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::display_path_tests::path_outside_both_roots_passes_through_verbatim"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::display_path_tests::plugin_default_falls_back_to_project_root_strip_when_outside_plugin_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::display_path_tests::plugin_root_prefix_used_for_plugin_default_outside_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::display_path_tests::plugin_root_prefix_wins_for_plugin_default_tier_even_when_path_is_under_project_root"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::display_path_tests::project_root_strip_wins_for_user_override_tier"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::all_three_tiers_present_picks_config_override_as_active"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::detail_of_unknown_name_is_none"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::detail_sha256_cached_at_build_time"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::detail_sha256_matches_winning_tier_content_prefixed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::detail_sha256_omitted_when_winning_content_empty"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::etag_is_stable_across_reads"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::list_omits_content_but_detail_includes_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::list_sorts_names_alphabetically"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::only_plugin_default_present_picks_plugin_default_active"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs templates::tests::user_override_wins_when_config_override_absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::template_change_handler_tests::empty_content_transition_broadcasts_without_sha256"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::template_change_handler_tests::shared_tier_file_broadcasts_per_template"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::template_change_handler_tests::unchanged_winning_content_produces_no_broadcast"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::template_change_handler_tests::unrelated_path_is_not_handled"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::template_change_handler_tests::winning_tier_change_broadcasts_with_new_sha"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::a_change_another_files_rescan_absorbed_still_broadcasts"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::a_markdown_file_is_watched_whatever_its_extensions_case"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::a_watcher_that_cannot_open_gives_up_registering_and_fails"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::create_edit_delete_chain_emits_three_distinct_events"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::file_change_produces_doc_changed_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::file_deletion_produces_doc_changed_without_etag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::malformed_frontmatter_produces_doc_invalid_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::new_file_in_watched_dir_produces_doc_changed_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::rapid_writes_coalesce_to_one_event"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::starting_does_not_wait_for_watch_registration"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::the_os_watcher_reports_a_write_under_a_registered_directory"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tests::unchanged_content_rewrite_is_suppressed"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tier_path_index_tests::a_tier_registered_through_a_symlinked_root_is_found_from_the_canonical_path"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tier_path_index_tests::absent_at_startup_tier_file_is_keyed_by_canonical_ancestor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tier_path_index_tests::path_referenced_by_two_templates_returns_both_names"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs watcher::tier_path_index_tests::unrelated_path_returns_empty_slice"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::fifo_cap_evicts_oldest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::mark_then_suppress_returns_true"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::suppress_after_ttl_returns_false"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::suppress_is_non_consuming_within_ttl"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::suppress_without_mark_returns_false"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/lib.rs write_coordinator::tests::unmark_prevents_suppress"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

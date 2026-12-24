@@ -1,0 +1,44 @@
+{
+  "leaf": "test:unit:tasks",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test_lane.py::test_a_failing_test"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test_lane.py::test_a_macos_only_test"
+      },
+      "oses": [
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test_lane.py::test_a_passing_test[1]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test_lane.py::test_a_passing_test[2]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

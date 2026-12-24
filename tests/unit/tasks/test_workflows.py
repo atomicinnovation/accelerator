@@ -42,7 +42,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_run_by,
 )
 from tests.unit.tasks.workflow_model import (
-    MISE_ACTION,
+    MISE_ACTION_USES_PREFIX,
     push_branches_of,
     steps_of,
     workflow_paths,
@@ -740,7 +740,7 @@ def test_every_mise_action_installs_the_mise_floor(workflow_path):
     versions = [
         (step.get("with") or {}).get("version")
         for _, step in _all_steps(workflow["jobs"])
-        if step.get("uses", "").startswith(MISE_ACTION)
+        if step.get("uses", "").startswith(MISE_ACTION_USES_PREFIX)
     ]
 
     assert versions == [_mise_floor()] * len(versions)
@@ -900,7 +900,10 @@ CI_TIMING_TASK_BODIES = frozenset(
     {
         measure.ci_run.body,
         measure.compare_ci.body,
+        measure.calibrate_speed.body,
         measure.check_ci_accuracy.body,
+        measure.baseline_inventory.body,
+        measure.check_coverage.body,
     }
 )
 _INVOKE_TARGET = re.compile(r"\binvoke (?P<name>[\w.-]+)")

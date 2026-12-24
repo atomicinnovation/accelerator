@@ -1,0 +1,165 @@
+{
+  "leaf": "test:integration:release-guard",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-jira]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-linear]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-research]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-shortcut]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-jira]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-linear]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-research]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-shortcut]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_build_with_test_loopback_does_not_compile[accelerator-jira]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_build_with_test_loopback_does_not_compile[accelerator-linear]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_build_with_test_loopback_does_not_compile[accelerator-research]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_build_with_test_loopback_does_not_compile[accelerator-shortcut]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_build_with_test_loopback_does_not_compile[accelerator]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/release_guard/test_release_guard.py::test_a_release_launcher_reports_its_commit_and_build_time"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

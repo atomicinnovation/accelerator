@@ -1,0 +1,3944 @@
+{
+  "format_version": 2,
+  "baseline_commit": "5682cc351c9c621fc56d9371d5b3f67ed3f2bfa4",
+  "baseline_main_run": "50716900970/1",
+  "runs": [
+    {
+      "run": "50686327383/1",
+      "event": "push",
+      "commit": "2022045a6bf7a158948bd9016b077f124921d831"
+    },
+    {
+      "run": "50704395322/1",
+      "event": "pull_request",
+      "commit": "e4d749accb559046098e6a53086c7504f11c2150"
+    },
+    {
+      "run": "50708091811/1",
+      "event": "push",
+      "commit": "49eb86db8a02088d8435b0a3029b8ead0ddb0460"
+    },
+    {
+      "run": "50710528049/1",
+      "event": "push",
+      "commit": "ef4a91340eef840af97f4d08594952baeeef5e78"
+    },
+    {
+      "run": "50713213444/2",
+      "event": "pull_request",
+      "commit": "a1581d1bfcdc738da2381faadee54ea1e8bd2ae3"
+    },
+    {
+      "run": "50716900970/1",
+      "event": "push",
+      "commit": "5682cc351c9c621fc56d9371d5b3f67ed3f2bfa4"
+    },
+    {
+      "run": "50769643014/1",
+      "event": "pull_request",
+      "commit": "5b789eebc7ca7f2bc15dbee4a5dbe0252ea30140"
+    },
+    {
+      "run": "50776856222/2",
+      "event": "pull_request",
+      "commit": "889184bead6ac187b736c603265958ffa4a51980"
+    },
+    {
+      "run": "50811313535/1",
+      "event": "pull_request",
+      "commit": "96a4ced228959ea4ad5a4ff649094543eb374009"
+    },
+    {
+      "run": "50806924766/2",
+      "event": "pull_request",
+      "commit": "a36d8dfec825bb0d3701510817459bbb635678ac"
+    },
+    {
+      "run": "50949589488/2",
+      "event": "pull_request",
+      "commit": "ddc796c71426b617c8c0433678cbd6b651f9daee"
+    },
+    {
+      "run": "51029416431/3",
+      "event": "pull_request",
+      "commit": "28c60e0baa3d4150a2c5634059b053db3f32dc7f"
+    },
+    {
+      "run": "51034252140/3",
+      "event": "pull_request",
+      "commit": "9759aec2fd4686d1679d5efd0afa3172b0f5b5b4"
+    },
+    {
+      "run": "51046905365/7",
+      "event": "pull_request",
+      "commit": "9baac18e4e1ce562cae8e787093c3e0b1613dbdd"
+    },
+    {
+      "run": "51046993132/7",
+      "event": "pull_request",
+      "commit": "526af5bc6cb78759bcfe5dac0436c8a602d32432"
+    },
+    {
+      "run": "51096919930/4",
+      "event": "push",
+      "commit": "731c233920123e49722886318ac2e4952eab3dc4"
+    }
+  ],
+  "runtime_pin_guard_run": {
+    "run": "50624496037/1",
+    "event": "schedule",
+    "commit": "e51f6a6f0b1b24b2a8f1f87ca4c33068ba38f73a"
+  },
+  "test_files": [
+    {
+      "leaf": "test:e2e:visualiser",
+      "file": "PP-1014-baseline-inventory/tests/test%3Ae2e%3Avisualiser.json",
+      "digest": "sha256:366b62fecad05ed42e2e67dd3733308b94426ebd15fc8cbbe768459e5b87bd25"
+    },
+    {
+      "leaf": "test:e2e:visualiser:docker",
+      "file": "PP-1014-baseline-inventory/tests/test%3Ae2e%3Avisualiser%3Adocker.json",
+      "digest": "sha256:71c9e8e551a9cb4f3e1be015fd2ce2828a00746b3d8b21a36aa0694ba6e5a409"
+    },
+    {
+      "leaf": "test:integration:conformance",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Aconformance.json",
+      "digest": "sha256:fcc31e0ad67f090fa7792897efd13edd5728efdd879670e09f88199ede342b6c"
+    },
+    {
+      "leaf": "test:integration:deny",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Adeny.json",
+      "digest": "sha256:27c7620ce31c282d2a6c50d3f4a8d322e7ffb10c9cb45080826fb1d071ceebda"
+    },
+    {
+      "leaf": "test:integration:design-automation",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Adesign-automation.json",
+      "digest": "sha256:c7c2edc26653a573669320d64f82a6df95ec513e6776390481589771486ccfe0"
+    },
+    {
+      "leaf": "test:integration:dev",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Adev.json",
+      "digest": "sha256:3cb07448c61e5f72b408e959c78adb9a4ba4c77c87324b8fade74e8cdb0d1fab"
+    },
+    {
+      "leaf": "test:integration:entrypoint",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Aentrypoint.json",
+      "digest": "sha256:05c4e71473845bea0355cb686fe59130b8ec0d331ca77f95451f3a4e6afed2af"
+    },
+    {
+      "leaf": "test:integration:eval-fixtures",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Aeval-fixtures.json",
+      "digest": "sha256:2353df6b3fe20d072508a2b284949a0d43aa6352d2571824223d92995faf88dc"
+    },
+    {
+      "leaf": "test:integration:evals",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Aevals.json",
+      "digest": "sha256:8792bf60c3341a5ba6e72a462076aca4263c649463060da1b20d730035405cf6"
+    },
+    {
+      "leaf": "test:integration:fixture-size",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Afixture-size.json",
+      "digest": "sha256:c4eaaf57d46562d08277dbed5db0e3b716d3753c992a7c116ae2bce58f389e4e"
+    },
+    {
+      "leaf": "test:integration:hooks",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Ahooks.json",
+      "digest": "sha256:dd40632c249f4c9c4ef13ad1576890e91bd7d085e51e6969d420df2d9ae62efd"
+    },
+    {
+      "leaf": "test:integration:pup",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Apup.json",
+      "digest": "sha256:392491573ae1b484d432b792fb1515e99bbf9dfa06bf07b0ef13085d8afdfdc2"
+    },
+    {
+      "leaf": "test:integration:release-guard",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Arelease-guard.json",
+      "digest": "sha256:1097938e99b5bf639e26e2e6c72ea36e73f3e9f8544396506fb3a27240ede215"
+    },
+    {
+      "leaf": "test:integration:research",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Aresearch.json",
+      "digest": "sha256:e1735d745753e82a8d267ef1d158ff264e5af311614ddfcf724942d2f2cfbcd9"
+    },
+    {
+      "leaf": "test:integration:skill-invocation",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Askill-invocation.json",
+      "digest": "sha256:4b988615a9e1c10403780fe5f47b2ca03773b997bf0a8af467bdd6a1feb4dd64"
+    },
+    {
+      "leaf": "test:integration:tasks",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Atasks.json",
+      "digest": "sha256:e48abb01b126f794135d2d33a1b6a41e8cc9017c801c573eed91f95fcb9bba9a"
+    },
+    {
+      "leaf": "test:integration:visualiser",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Avisualiser.json",
+      "digest": "sha256:04acfb717e2ceea3af8a1849f7217ddeb02a286aacba0b14b8f89c8fef3a8afa"
+    },
+    {
+      "leaf": "test:unit:cli",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Acli.json",
+      "digest": "sha256:bfa251a6770fe1a4aae4d8005ebdc75c294510d06d1bb85b0ea144b94d6f3cdd"
+    },
+    {
+      "leaf": "test:unit:design-automation",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Adesign-automation.json",
+      "digest": "sha256:684184643860246079f9ccedb6bc37581c1c239f5debbfa0cb82dde0ee689600"
+    },
+    {
+      "leaf": "test:unit:frontend",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json",
+      "digest": "sha256:9c81d6e5276f0dea4b906ff849a5267aa59bdd6b4d6a934023284b8f89706672"
+    },
+    {
+      "leaf": "test:unit:frontend-licenses",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend-licenses.json",
+      "digest": "sha256:16c8267e94ae9fe01d695c882ed76b8a3362f1b01d518fe0d8ce5cc67e20a997"
+    },
+    {
+      "leaf": "test:unit:tasks",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Atasks.json",
+      "digest": "sha256:911219f52ad7d0001a42d0c675f09015b1116fcdae0ea7d3e70eb961c8cd5971"
+    },
+    {
+      "leaf": "test:unit:vcs",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Avcs.json",
+      "digest": "sha256:1c27a6f4b132243f5d3632f73af9a2e1528ccfbe1c5c35cf299bbb08d9032aa8"
+    },
+    {
+      "leaf": "test:unit:visualiser",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Avisualiser.json",
+      "digest": "sha256:bbe6a44cd546b2b1738f90829eecb8c873b8f4eeb04384a23ddb0e1c38c780cf"
+    }
+  ],
+  "lanes": [
+    {
+      "lane": {
+        "leaf": "test:e2e:visualiser",
+        "os": "ubuntu"
+      },
+      "baseline_count": 355,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:e2e:visualiser",
+        "os": "macos"
+      },
+      "baseline_count": 355,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:e2e:visualiser:docker",
+        "os": "ubuntu"
+      },
+      "baseline_count": 225,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:conformance",
+        "os": "ubuntu"
+      },
+      "baseline_count": 35,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:conformance",
+        "os": "macos"
+      },
+      "baseline_count": 35,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:deny",
+        "os": "ubuntu"
+      },
+      "baseline_count": 117,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:deny",
+        "os": "macos"
+      },
+      "baseline_count": 117,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:design-automation",
+        "os": "ubuntu"
+      },
+      "baseline_count": 39,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:design-automation",
+        "os": "macos"
+      },
+      "baseline_count": 39,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:dev",
+        "os": "ubuntu"
+      },
+      "baseline_count": 26,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:dev",
+        "os": "macos"
+      },
+      "baseline_count": 26,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:entrypoint",
+        "os": "ubuntu"
+      },
+      "baseline_count": 78,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:entrypoint",
+        "os": "macos"
+      },
+      "baseline_count": 79,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:eval-fixtures",
+        "os": "ubuntu"
+      },
+      "baseline_count": 193,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:eval-fixtures",
+        "os": "macos"
+      },
+      "baseline_count": 193,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:evals",
+        "os": "ubuntu"
+      },
+      "baseline_count": 9,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:evals",
+        "os": "macos"
+      },
+      "baseline_count": 9,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:fixture-size",
+        "os": "ubuntu"
+      },
+      "baseline_count": 1,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:fixture-size",
+        "os": "macos"
+      },
+      "baseline_count": 1,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:hooks",
+        "os": "ubuntu"
+      },
+      "baseline_count": 32,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:hooks",
+        "os": "macos"
+      },
+      "baseline_count": 32,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:pup",
+        "os": "ubuntu"
+      },
+      "baseline_count": 152,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:release-guard",
+        "os": "ubuntu"
+      },
+      "baseline_count": 16,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:release-guard",
+        "os": "macos"
+      },
+      "baseline_count": 16,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:research",
+        "os": "ubuntu"
+      },
+      "baseline_count": 7,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:research",
+        "os": "macos"
+      },
+      "baseline_count": 7,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:skill-invocation",
+        "os": "ubuntu"
+      },
+      "baseline_count": 158,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:skill-invocation",
+        "os": "macos"
+      },
+      "baseline_count": 158,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:tasks",
+        "os": "ubuntu"
+      },
+      "baseline_count": 90,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:tasks",
+        "os": "macos"
+      },
+      "baseline_count": 90,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:visualiser",
+        "os": "ubuntu"
+      },
+      "baseline_count": 146,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:visualiser",
+        "os": "macos"
+      },
+      "baseline_count": 146,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:cli",
+        "os": "ubuntu"
+      },
+      "baseline_count": 8847,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:cli",
+        "os": "macos"
+      },
+      "baseline_count": 8848,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:design-automation",
+        "os": "ubuntu"
+      },
+      "baseline_count": 118,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:design-automation",
+        "os": "macos"
+      },
+      "baseline_count": 118,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:frontend",
+        "os": "ubuntu"
+      },
+      "baseline_count": 2723,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:frontend",
+        "os": "macos"
+      },
+      "baseline_count": 2723,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:frontend-licenses",
+        "os": "ubuntu"
+      },
+      "baseline_count": 4,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:frontend-licenses",
+        "os": "macos"
+      },
+      "baseline_count": 4,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "ubuntu"
+      },
+      "baseline_count": 8852,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "macos"
+      },
+      "baseline_count": 8852,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:vcs",
+        "os": "ubuntu"
+      },
+      "baseline_count": 2,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:vcs",
+        "os": "macos"
+      },
+      "baseline_count": 2,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:visualiser",
+        "os": "ubuntu"
+      },
+      "baseline_count": 741,
+      "source": "50716900970/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:visualiser",
+        "os": "macos"
+      },
+      "baseline_count": 739,
+      "source": "50716900970/1"
+    }
+  ],
+  "pipelines": [
+    {
+      "pipeline": "pull request",
+      "check_source": "51046993132/7",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:conformance",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:conformance",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:deny",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:deny",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:design-automation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:design-automation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:dev",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:dev",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:entrypoint",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:entrypoint",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:eval-fixtures",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:eval-fixtures",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:evals",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:evals",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:fixture-size",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:fixture-size",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:hooks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:hooks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:pup",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:release-guard",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:release-guard",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:research",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:research",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:skill-invocation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:skill-invocation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:cli",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:cli",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:design-automation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:design-automation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend-licenses",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend-licenses",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:vcs",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:vcs",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        }
+      ]
+    },
+    {
+      "pipeline": "push to main",
+      "check_source": "50716900970/1",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:conformance",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:conformance",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:deny",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:deny",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:design-automation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:design-automation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:dev",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:dev",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:entrypoint",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:entrypoint",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:eval-fixtures",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:eval-fixtures",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:evals",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:evals",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:fixture-size",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:fixture-size",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:hooks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:hooks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:pup",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:release-guard",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:release-guard",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:research",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:research",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:skill-invocation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:skill-invocation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:cli",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:cli",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:design-automation",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:design-automation",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend-licenses",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend-licenses",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:vcs",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:vcs",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:visualiser",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-x64, macos-15-intel)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-x64, macos-15-intel)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "step command",
+          "command": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-x64, macos-15-intel)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "mise task",
+          "task": "host:cpu-counts"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-x64, macos-15-intel)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:smoke-runtime"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-x64, macos-15-intel)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (macos-latest)",
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)",
+        "Smoke vendored runtime (darwin-arm64, macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release",
+        "Smoke vendored runtime (darwin-arm64, macos-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-arm64, macos-latest)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "command -v sha256sum || echo \"sha256sum absent on this runner\""
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (macos-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Check measurement harness (macos-latest)",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (macos-latest)",
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)",
+        "Smoke vendored runtime (darwin-arm64, macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "step command",
+          "command": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:cli:dev"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:cli:fixture-size"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:frontend"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:server:dev"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:cargo-sources"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:node"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:playwright"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:python"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:rust-components"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:rust-targets"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "git:check-clean"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "github:check-auth"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "host:cpu-counts"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (macos-latest)",
+        "Create prerelease",
+        "Run E2E tests (macos-latest)",
+        "Run integration tests (macos-latest)",
+        "Run unit tests (macos-latest)",
+        "Smoke vendored runtime (darwin-arm64, macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "prerelease:finalise"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "prerelease:prepare"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "prerelease:sign"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease",
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "release:finalise"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "release:prepare"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "release:sign"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release",
+            "assemble-runtime",
+            "smoke-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:smoke-runtime"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (darwin-arm64, macos-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (darwin-arm64, macos-latest)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check third-party attribution",
+        "Check visualiser server",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [
+        "runtime-pin-guard.yml"
+      ],
+      "jobs": [
+        "Assemble vendored runtime",
+        "Check architecture",
+        "Check build system",
+        "Check cli",
+        "Check documentation site",
+        "Check measurement harness (ubuntu-latest)",
+        "Check supply chain",
+        "Check third-party attribution",
+        "Check visualiser frontend",
+        "Check visualiser server",
+        "Guard vendored runtime pins",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests",
+        "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+        "Smoke vendored runtime (linux-x64, ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Deploy documentation site"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Deploy documentation site",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "build-docs"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Deploy documentation site",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Deploy documentation site"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Deploy documentation site",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "build-docs"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Deploy documentation site",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+        "Smoke vendored runtime (linux-x64, ubuntu-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (linux-x64, ubuntu-latest)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Assemble vendored runtime"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Assemble vendored runtime",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Build documentation site"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Build documentation site",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "release"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Build documentation site",
+          "step": null,
+          "reason": "no run listed it",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "command -v sha256sum || echo \"sha256sum absent on this runner\""
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check measurement harness (ubuntu-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Check measurement harness (ubuntu-latest)",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT\" >> \"$GITHUB_ENV\"\necho \"ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY\" >> \"$GITHUB_ENV\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check third-party attribution",
+        "Check visualiser server",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"RUSTUP_HOME=$HOME/.local/share/mise/rustup\" >> \"$GITHUB_ENV\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check supply chain",
+        "Check third-party attribution",
+        "Check visualiser server",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"Stable release approved\""
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Approve release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Approve release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "prerelease"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Approve release",
+          "step": null,
+          "reason": "it awaited an environment approval",
+          "condition": null,
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo \"logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "CI passed"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "if [ -f \"$RUNNER_TEMP/workflow-annotations\" ]; then cat \"$RUNNER_TEMP/workflow-annotations\"; fi"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check visualiser server",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [
+        "runtime-pin-guard.yml"
+      ],
+      "jobs": [
+        "Assemble vendored runtime",
+        "Check architecture",
+        "Check build system",
+        "Check cli",
+        "Check documentation site",
+        "Check measurement harness (ubuntu-latest)",
+        "Check supply chain",
+        "Check third-party attribution",
+        "Check visualiser frontend",
+        "Check visualiser server",
+        "Guard vendored runtime pins",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests",
+        "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+        "Smoke vendored runtime (linux-x64, ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "jq --exit-status 'all(. == \"success\")' <<< \"$CHECK_RESULTS\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "CI passed"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "sudo apt-get install --yes zsh"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "sudo apt-get update\nsudo apt-get install --yes acl"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run unit tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "uv run --frozen --only-group build python -m tasks.shared.cache_pins \"$GITHUB_JOB\" >> \"$GITHUB_OUTPUT\""
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check third-party attribution",
+        "Check visualiser server",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:cli:dev"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:cli:fixture-size"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run integration tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:frontend"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:frontend:stub"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check cli",
+        "Check visualiser server"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:server:dev"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deny:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check supply chain"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:cargo-about"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check third-party attribution"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:cargo-sources"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check third-party attribution",
+        "Run integration tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:docs"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:docs-playwright"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:nightly"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:node"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check third-party attribution",
+        "Check visualiser frontend",
+        "Run E2E tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:playwright"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run E2E tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:public-api"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:pup"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:python"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture",
+        "Check build system",
+        "Check cli",
+        "Check documentation site",
+        "Check measurement harness (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:rust-components"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli",
+        "Run unit tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "docs:audit:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "docs:build"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "docs:generate"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "docs:generate:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check documentation site"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:build-system:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:cli:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:frontend:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check visualiser frontend"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:scripts:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:server:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check visualiser server"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "host:cpu-counts"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Assemble vendored runtime",
+        "Check architecture",
+        "Check build system",
+        "Check cli",
+        "Check documentation site",
+        "Check measurement harness (ubuntu-latest)",
+        "Check supply chain",
+        "Check third-party attribution",
+        "Check visualiser frontend",
+        "Check visualiser server",
+        "Run E2E tests (ubuntu-latest)",
+        "Run integration tests (ubuntu-latest)",
+        "Run unit tests (ubuntu-latest)",
+        "Run visual regression tests",
+        "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+        "Smoke vendored runtime (linux-x64, ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:bare-invocation:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:build-system:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:claude-coupling:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:cli:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:config-test-support:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:corpus-identity:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:crate-dependencies:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:dispatch-coherence:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:frontend:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check visualiser frontend"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:git-tokens:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:integration-skills:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:scripts:bashisms:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:scripts:shellcheck:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:server:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check visualiser server"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:skill-cli-refs:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:store-duplication:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:vcs-settings:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:vendor-shims:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:workflows:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "notices:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check third-party attribution"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "public-api:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "pup:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check architecture"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "types:build-system:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check build system"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "types:frontend:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check visualiser frontend"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:assemble-tree-artifacts"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Assemble vendored runtime"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Assemble vendored runtime",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:check-trust-anchors"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Assemble vendored runtime"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Assemble vendored runtime",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:guard-pins"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [
+        "runtime-pin-guard.yml"
+      ],
+      "jobs": [
+        "Guard vendored runtime pins"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:smoke-runtime"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+        "Smoke vendored runtime (linux-x64, ubuntu-latest)"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (linux-arm64, ubuntu-24.04-arm)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Smoke vendored runtime (linux-x64, ubuntu-latest)",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "assemble-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:verify-upstream-inputs"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Assemble vendored runtime"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Assemble vendored runtime",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    }
+  ]
+}

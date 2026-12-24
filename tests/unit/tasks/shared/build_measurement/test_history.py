@@ -137,6 +137,51 @@ def test_a_failing_command_names_its_argv_and_stderr(repository):
     assert shlex.join(refused.value.argv) in str(refused.value)
 
 
+_ABSENT = "0123456789abcdef" * 2 + "01234567"
+
+
+def test_a_held_commit_is_held_and_an_absent_one_is_not(repository):
+    repo, history = repository
+    code = repo.commit({"a.txt": "a"}, "code")
+    assert history.has_commit(code)
+    assert not history.has_commit(_ABSENT)
+
+
+def test_a_commit_is_its_own_ancestor_and_its_parents(repository):
+    repo, history = repository
+    base = repo.commit({"a.txt": "a"}, "base")
+    child = repo.commit({"b.txt": "b"}, "child")
+    assert history.is_ancestor(base, child)
+    assert history.is_ancestor(child, child)
+    assert not history.is_ancestor(child, base)
+
+
+def test_a_merges_second_parent_is_its_ancestor_and_a_sibling_is_not(
+    repository,
+):
+    repo, history = repository
+    base = repo.commit({"a.txt": "a"}, "base")
+    side = repo.commit({"b.txt": "b"}, "side")
+    repo.checkout(base)
+    main = repo.commit({"c.txt": "c"}, "main")
+    merge = repo.merge(main, side)
+    assert history.is_ancestor(side, merge)
+    assert not history.is_ancestor(side, main)
+    assert not history.is_ancestor(main, side)
+
+
+@pytest.mark.parametrize("adapter", [JjHistory, GitHistory])
+def test_asking_ancestry_outside_a_repository_is_refused(
+    adapter, monkeypatch, tmp_path
+):
+    isolate(monkeypatch, tmp_path)
+    history = adapter(tmp_path)
+    with pytest.raises(HistoryError):
+        history.has_commit(_ABSENT)
+    with pytest.raises(HistoryError):
+        history.is_ancestor(_ABSENT, _ABSENT)
+
+
 def _subcommand(argv: Sequence[str]) -> str:
     return next(arg for arg in argv[1:] if not arg.startswith("-"))
 
@@ -158,6 +203,8 @@ def test_the_adapters_only_issue_read_only_commands(monkeypatch, tmp_path):
         history = adapter(repo.root, run=recording_run)
         commit = measured_commit(history)
         differing_paths(history, commit)
+        assert history.has_commit(code)
+        assert history.is_ancestor(code, commit)
         assert commit == code
 
     assert {_subcommand(argv) for argv in issued} <= {

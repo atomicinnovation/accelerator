@@ -103,6 +103,11 @@ After pull request 2:
   environment cargo runs in. mise-action receives the same main-only token,
   so pull-request runs export no `MISE_GITHUB_TOKEN`. No step carries both
   the token and the signing secret.
+  *Superseded for mise-action by PP-1066*
+  (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+  every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+  ref, a withdrawal step clears its exported copy off `main`, and
+  `MISE_TOKEN_NOT_MAIN_ONLY` is gone.
 - The workflow test also enforces cases (f) to (i), and case (j): no step
   that carries `ACCELERATOR_RELEASE_SECRET_KEY` also carries `GH_TOKEN` or
   can receive `MISE_GITHUB_TOKEN`.
@@ -324,6 +329,20 @@ to the plan.
     and `build-docs` already do, so no job granted `actions: write` leaves
     its token in the checkout's git configuration (coordinator decision
     after plan review 1, pass 2).
+
+    *Superseded for mise-action by PP-1066*
+    (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+    every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+    ref, a withdrawal step clears its exported copy off `main`, and
+    `MISE_TOKEN_NOT_MAIN_ONLY` is gone. Threat model since then: off `main`
+    the token stays readable inside the mise-action step itself (`mise
+    install`, the `postinstall` `uv sync`, the evaluation of `mise env`), so
+    code a pull request changes and that runs there can copy it on under
+    another name. The user explicitly accepted this (PP-1066's D14):
+    same-repository authors already have write access, and fork pull
+    requests get a read-only token. The withdrawal guards against accidental
+    exposure in every later step, sign steps included, not against hostile
+    code inside the install. On `main` the exposure is unchanged.
 15. **`notices:update`** runs in the patch-removal phase, and its output is
     committed with the lockfile change.
 16. **`cargo public-api` output location** cannot be shown statically. Phase 4
@@ -420,6 +439,12 @@ same way:
 `JOB_TOKEN_BESIDE_SIGNING_SECRET`. The test
 asserts the real repository yields none,
 and that each named fixture yields exactly its own rule.
+
+*Superseded for mise-action by PP-1066*
+(`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+ref, a withdrawal step clears its exported copy off `main`, and
+`MISE_TOKEN_NOT_MAIN_ONLY` is gone.
 
 The rules module holds only the rules and `Finding`. Its inputs live in four
 test-support modules, each with its own small unit tests:
@@ -1608,7 +1633,12 @@ and token.
   `github_token` input is absent, or whose parsed value, with whitespace
   runs collapsed, is anything other than
   `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
-  (Decision 14);
+  (Decision 14).
+  *Superseded for mise-action by PP-1066*
+  (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+  every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+  ref, a withdrawal step clears its exported copy off `main`, and
+  `MISE_TOKEN_NOT_MAIN_ONLY` is gone.
 - **(j)** no step whose effective environment (workflow, job and step
   `env:` blocks) holds `ACCELERATOR_RELEASE_SECRET_KEY` also holds
   `GH_TOKEN`, or can receive `MISE_GITHUB_TOKEN`. A step can receive it when
@@ -1637,7 +1667,8 @@ dropped from a step that reaches the helper only through a mise `depends`
 edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
 for `MISE_TOKEN_NOT_MAIN_ONLY`, `github_token` dropped from `check-cli`'s
 mise-action step, and set to plain `${{ secrets.GITHUB_TOKEN }}` on
-`test-e2e`'s;
+`test-e2e`'s (*Superseded for mise-action by PP-1066*, which removed both
+fixtures with the rule);
 for (j), `GH_TOKEN` added to "Sign prerelease", and
 `MISE_GITHUB_TOKEN: ""` dropped from "Sign stable release". Fixtures (a) from Phase 2
 change the hand-over together with the input they break, so each still
@@ -1672,6 +1703,11 @@ set `MISE_GITHUB_TOKEN: ""` in a block-style `env:`, and the finalise steps
 keep theirs unchanged. Every mise-action step gains
 `github_token: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
 (Decision 14).
+*Superseded for mise-action by PP-1066*
+(`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+ref, a withdrawal step clears its exported copy off `main`, and
+`MISE_TOKEN_NOT_MAIN_ONLY` is gone.
 
 Before relying on the sign steps' blank value, the implementer confirms on
 a CI run of pull request 2 that a step's `env:` value overrides a value
@@ -1691,6 +1727,13 @@ its parsed value.
 ### Success Criteria
 
 #### Automated Verification
+
+*Superseded for mise-action by PP-1066*
+(`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+ref, a withdrawal step clears its exported copy off `main`, and
+`MISE_TOKEN_NOT_MAIN_ONLY` is gone. The results below are this plan's
+record.
 
 - [x] Cases (g) to (i) and `MISE_TOKEN_NOT_MAIN_ONLY` fail before the
       workflow change and pass after;
@@ -1725,11 +1768,20 @@ its parsed value.
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
       mise-action exports no `MISE_GITHUB_TOKEN`, and the guard makes no
       `gh` call. (Phase 8 step 3: pull request #309 run 50466776732.)
+      *Superseded for mise-action by PP-1066*: pull-request runs'
+      mise-action now exports the job token, withdrawn by the next step.
 
 The env-precedence check waits for a CI run (Phase 8's open follow-ups);
 its probe steps have not been added, since no CI run is made here.
 
 #### Deviations
+
+*Superseded for mise-action by PP-1066*
+(`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`):
+every mise-action step now passes `${{ secrets.GITHUB_TOKEN }}` on every
+ref, a withdrawal step clears its exported copy off `main`, and
+`MISE_TOKEN_NOT_MAIN_ONLY` is gone. The deviations below are this plan's
+record.
 
 - Each rule landed in its own commit with the workflow change that turns
   it green: (g) with the hand-over steps, (h) and
@@ -1803,7 +1855,9 @@ while the Actions cache is read-only.
    `test-visual-regression`, `check-visualiser-server`, `check-cli` and
    `check-architecture` (`pup:check`). `check-attribution` makes no guarded
    call and is not expected to warn. On a pull request the guard warns
-   without the job token, which those runs never carry. Re-derive this list
+   without the job token, which those runs never carry. (*Superseded for
+   mise-action by PP-1066*: pull-request runs now carry the job token in
+   mise-action, but still carry no guard token.) Re-derive this list
    from the code at the time; this list is the plan's expectation, not the
    record.
    **Result**: #309's description records these 10 jobs.
@@ -2484,7 +2538,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D33: Stand in for the cache with a token fault on an unauthenticated run
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: active; a pull-request run carries no guard token, though
+  since PP-1066 its mise-action step carries the job token
 - **Alternatives**: check `GH_TOKEN` inside the guard on every call
 - **Why**: the guard reaches the cache only on `main`, so wiring an entries
   stand-in that raises `MissingJobTokenError` when `GH_TOKEN` is unset
@@ -2681,7 +2736,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D44: Grant every cached job `actions: write`, and keep it out of the checkout
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: active; see PP-1066 (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`) for pull-request runs'
+  mise-action token
 - **Alternatives**:
   - grant `actions: write` only on `main`, which job permissions cannot
     express
@@ -2705,7 +2761,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D45: Hand the job token to the guard and to mise-action on `main` only
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: mise-action half superseded by PP-1066
+  (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`);
+  active for the cache guard
 - **Alternatives**:
   - give the steps that run the guard `secrets.GITHUB_TOKEN` on every ref
   - leave mise-action's `github_token` at its default, `github.token`
@@ -2717,13 +2775,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   limit.
 - **Enforced at**:
   - `tests/unit/tasks/rust_cache_rules.py` — `GUARD_WITHOUT_JOB_TOKEN = (`
-  - `tests/unit/tasks/rust_cache_rules.py` — `MISE_TOKEN_NOT_MAIN_ONLY = (`
   - `tests/unit/tasks/rust_cache_rules.py` —
     `"${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"`
 - **Pinned by**:
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-step-reaching-the-guard-through-a-dependency-without-the-token]`
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-step-running-the-guard-with-the-token-on-every-ref]`
-  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-mise-action-given-the-token-on-every-ref]`
 
 ### D46: Fold the main-only token expression as a `>-` block scalar
 
@@ -2743,7 +2799,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D47: Keep the job token out of every step that holds the signing secret
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: active; see PP-1066 (`meta/plans/2026-12-23-PP-1066-give-mise-a-github-token-in-every-ci-workflow.md`) for pull-request runs'
+  mise-action token
 - **Alternatives**: rely on `test_signing_secret_only_in_sign_steps` and
   on the sign tasks not reaching the guard
 - **Why**: the sign steps run after mise-action, which on `main` exports

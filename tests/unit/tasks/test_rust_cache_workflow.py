@@ -23,9 +23,9 @@ from tests.unit.tasks.rust_cache_rules import (
     rust_cache_findings,
 )
 from tests.unit.tasks.workflow_model import (
-    CHECKOUT_ACTION,
-    MISE_ACTION,
-    RUST_CACHE_ACTION,
+    CHECKOUT_ACTION_USES_PREFIX,
+    MISE_ACTION_USES_PREFIX,
+    RUST_CACHE_ACTION_USES_PREFIX,
     index_of_step_using,
     index_of_step_with_id,
 )
@@ -49,9 +49,9 @@ def repository() -> Repository:
 
 def _rust_cache_inputs(wf: Workflow, job: str) -> dict:
     steps = wf["jobs"][job]["steps"]
-    return steps[index_of_step_using(wf["jobs"][job], RUST_CACHE_ACTION)][
-        "with"
-    ]
+    return steps[
+        index_of_step_using(wf["jobs"][job], RUST_CACHE_ACTION_USES_PREFIX)
+    ]["with"]
 
 
 def _move_step(wf: Workflow, job: str, index: int | None, to: int) -> None:
@@ -61,13 +61,17 @@ def _move_step(wf: Workflow, job: str, index: int | None, to: int) -> None:
 
 
 def _move_after_rust_cache(wf: Workflow, job: str, index: int | None) -> None:
-    rust_cache = index_of_step_using(wf["jobs"][job], RUST_CACHE_ACTION)
+    rust_cache = index_of_step_using(
+        wf["jobs"][job], RUST_CACHE_ACTION_USES_PREFIX
+    )
     assert rust_cache is not None
     _move_step(wf, job, index, rust_cache)
 
 
 def _insert_after_rust_cache(wf: Workflow, job: str, step: dict) -> None:
-    rust_cache = index_of_step_using(wf["jobs"][job], RUST_CACHE_ACTION)
+    rust_cache = index_of_step_using(
+        wf["jobs"][job], RUST_CACHE_ACTION_USES_PREFIX
+    )
     assert rust_cache is not None
     wf["jobs"][job]["steps"].insert(rust_cache + 1, step)
 
@@ -175,7 +179,7 @@ def _cache_deletion_not_permitted(wf, repository, tmp_path) -> Broken:
 
 def _checkout_persists_the_token(wf, repository, tmp_path) -> Broken:
     job = wf["jobs"]["check-cli"]
-    checkout = index_of_step_using(job, CHECKOUT_ACTION)
+    checkout = index_of_step_using(job, CHECKOUT_ACTION_USES_PREFIX)
     assert checkout is not None
     del job["steps"][checkout]["with"]["persist-credentials"]
     return wf, repository
@@ -199,24 +203,6 @@ def _job_token_dropped_from_a_dependent_build(
 
 def _job_token_on_every_ref(wf, repository, tmp_path) -> Broken:
     _step_named(wf, "test-unit", "Run unit tests")["env"]["GH_TOKEN"] = (
-        "${{ secrets.GITHUB_TOKEN }}"
-    )
-    return wf, repository
-
-
-def _mise_action_inputs(wf: Workflow, job: str) -> dict:
-    index = index_of_step_using(wf["jobs"][job], MISE_ACTION)
-    assert index is not None
-    return wf["jobs"][job]["steps"][index]["with"]
-
-
-def _mise_token_left_to_its_default(wf, repository, tmp_path) -> Broken:
-    del _mise_action_inputs(wf, "check-cli")["github_token"]
-    return wf, repository
-
-
-def _mise_token_on_every_ref(wf, repository, tmp_path) -> Broken:
-    _mise_action_inputs(wf, "test-e2e")["github_token"] = (
         "${{ secrets.GITHUB_TOKEN }}"
     )
     return wf, repository
@@ -267,16 +253,16 @@ def _nightly_after_rust_cache(wf, repository, tmp_path) -> Broken:
 def _mise_action_after_rust_cache(wf, repository, tmp_path) -> Broken:
     job = wf["jobs"]["check-cli"]
     _move_after_rust_cache(
-        wf, "check-cli", index_of_step_using(job, MISE_ACTION)
+        wf, "check-cli", index_of_step_using(job, MISE_ACTION_USES_PREFIX)
     )
     return wf, repository
 
 
 def _unverified_rust_cache_commit(wf, repository, tmp_path) -> Broken:
     job = wf["jobs"]["prerelease"]
-    index = index_of_step_using(job, RUST_CACHE_ACTION)
+    index = index_of_step_using(job, RUST_CACHE_ACTION_USES_PREFIX)
     assert index is not None
-    job["steps"][index]["uses"] = RUST_CACHE_ACTION + "f" * 40
+    job["steps"][index]["uses"] = RUST_CACHE_ACTION_USES_PREFIX + "f" * 40
     return wf, repository
 
 
@@ -425,16 +411,6 @@ RULE_FIXTURES = [
         _job_token_on_every_ref,
         Rule.GUARD_WITHOUT_JOB_TOKEN,
         id="a-step-running-the-guard-with-the-token-on-every-ref",
-    ),
-    pytest.param(
-        _mise_token_left_to_its_default,
-        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-        id="a-mise-action-left-to-its-default-token",
-    ),
-    pytest.param(
-        _mise_token_on_every_ref,
-        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-        id="a-mise-action-given-the-token-on-every-ref",
     ),
     pytest.param(
         _job_token_beside_the_signing_secret,

@@ -541,7 +541,7 @@ class RunCopy:
         if not directory.is_dir():
             raise NoSavedCopyError(
                 f"no saved copy of run {address} under {source.root}; "
-                f"{source.remedy}"
+                f"{source.remedy(str(address))}"
             )
         manifest = _read_manifest(directory)
         settled = _derive(address, directory).settled_in(directory)
@@ -551,7 +551,7 @@ class RunCopy:
         if manifest is None or settled is None or missing:
             raise IncompleteRunCopyError(
                 f"the copy of run {address} under {directory} is missing "
-                f"{', '.join(missing)}; {source.remedy}"
+                f"{', '.join(missing)}; {source.remedy(str(address))}"
             )
         return cls(
             directory,

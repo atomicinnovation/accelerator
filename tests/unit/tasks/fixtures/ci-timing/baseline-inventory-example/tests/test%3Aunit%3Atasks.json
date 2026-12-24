@@ -1,0 +1,25 @@
+{
+  "leaf": "test:unit:tasks",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/x.py::test_a[b c]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/x.py::test_b"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

@@ -510,6 +510,11 @@ description = "Compare a baseline and a candidate set of GitHub Actions runs wit
 depends = ["deps:install:python"]
 run = "invoke measure.compare-ci"
 
+[tasks."measure:calibrate-speed"]
+description = "Calibrate a stratum's runner speed classes from an A/A experiment's saved records, writing the calibration file only with --write (network unless --offline, gh auth, jj)"
+depends = ["deps:install:python"]
+run = "invoke measure.calibrate-speed"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or any
 # workflow: an operator-run check of the CI timing tool against the reference
 # runs, read over the network with a `gh` login unless --offline.
@@ -518,6 +523,24 @@ run = "invoke measure.compare-ci"
 description = "Check the CI timing tool reproduces every figure of the CI pipeline speed research's reference-runs appendix, or names why it is left out (network unless --offline, gh auth)"
 depends = ["deps:install:python"]
 run = "invoke measure.check-ci-accuracy"
+
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run regeneration of the baseline inventory from the
+# operator's saved copies, offline.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:baseline-inventory"]
+description = "Regenerate the baseline inventory of CI checks, tests and timings (PP-1014) from saved CI run copies and recorded choices (offline)"
+depends = ["deps:install:python"]
+run = "invoke measure.baseline-inventory"
+
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run judgement of named CI runs against the baseline
+# inventory, reading GitHub and the local history.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:check-coverage"]
+description = "Check named CI runs still cover the PP-1014 baseline inventory, applying the ledger's gate changes (network unless --offline, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.check-coverage"
 
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
@@ -929,6 +952,10 @@ run = "invoke github.check-auth"
 [tasks."host:cpu-counts"]
 description = "Report the CPU counts that size the parallel test workers"
 run = "invoke host.cpu-counts"
+
+[tasks."host:runner-speed"]
+description = "Report how fast this runner runs the fixed speed-probe workload"
+run = "invoke host.runner-speed"
 
 [tasks."keys:generate"]
 description = "Generate a -W release signing keypair (writes keys/accelerator-release.{pub,sec}; does not print the secret)"

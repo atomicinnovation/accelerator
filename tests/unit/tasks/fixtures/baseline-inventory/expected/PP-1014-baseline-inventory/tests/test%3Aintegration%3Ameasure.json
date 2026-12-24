@@ -1,0 +1,15 @@
+{
+  "leaf": "test:integration:measure",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "test:integration:measure"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

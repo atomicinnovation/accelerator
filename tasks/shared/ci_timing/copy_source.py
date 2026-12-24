@@ -14,6 +14,7 @@ def attempt_directory_name(attempt: int) -> str:
 class CopySource:
     root: Path
     writable: bool
+    filled_by_ci_run: bool = False
 
     def run_directory(self, run_id: int) -> Path:
         return self.root / str(run_id)
@@ -34,8 +35,9 @@ class CopySource:
             )
         )
 
-    @property
-    def remedy(self) -> str:
+    def remedy(self, run: str) -> str:
         if self.writable:
             return "run measure:ci-run without --offline to fetch it"
+        if self.filled_by_ci_run:
+            return f"fetch it first with mise run measure:ci-run {run}"
         return f"preserve the copy under {self.root} again"

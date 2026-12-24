@@ -1,0 +1,9 @@
+from typing import Protocol
+
+
+class CommitHistory(Protocol):
+    def has_commit(self, commit: str) -> bool: ...
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool: ...
+
+    def changed_paths(self, commit: str) -> tuple[str, ...]: ...

@@ -1,9 +1,15 @@
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from enum import StrEnum, unique
 
 from .branches import Arm, ExperimentBranch
 from .run_plan import RepetitionRange, is_macos
+
+PUSH_COMMAND = "mise run ci-experiment:push --"
+NEW_SLUG = "<new-slug>"
+FIXED_BASE = "<fixed-base>"
+FIXED_CANDIDATE = "<fixed-candidate>"
+CANDIDATE_ON_FIXED_BASE = "<candidate-on-fixed-base>"
 
 
 @unique
@@ -45,3 +51,31 @@ class ExperimentSettings:
 
     def revision_of(self, arm: Arm) -> str:
         return self.base if arm is Arm.BASELINE else self.candidate
+
+    def new_slug_command(
+        self, repetitions: int, failed: Collection[Arm]
+    ) -> str:
+        base, candidate = self._revisions_after_fixing(failed)
+        oses = "".join(f" --os {os}" for os in self.oses)
+        timeout = (
+            ""
+            if self.timeout_minutes is None
+            else f" --timeout-minutes {self.timeout_minutes}"
+        )
+        saving = (
+            " --save-caches"
+            if self.cache_policy is CachePolicy.SAVE_UNDER_PREFIX
+            else ""
+        )
+        return (
+            f"{PUSH_COMMAND} --slug {NEW_SLUG} --base {base} "
+            f"--candidate {candidate} --job {self.job_id}{oses}{timeout}"
+            f"{saving} --repetitions {repetitions}"
+        )
+
+    def _revisions_after_fixing(
+        self, failed: Collection[Arm]
+    ) -> tuple[str, str]:
+        if Arm.BASELINE in failed:
+            return FIXED_BASE, CANDIDATE_ON_FIXED_BASE
+        return self.base, FIXED_CANDIDATE

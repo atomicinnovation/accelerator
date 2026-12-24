@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "atomicinnovation/accelerator",
   "run_id": 48501144593,
   "attempt": 1,
@@ -124,6 +124,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -299,6 +303,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -486,6 +494,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 3.0
@@ -561,6 +573,10 @@
       "cpu_count": {
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
+      },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
       },
       "queue_seconds": {
         "standing": "reported",
@@ -785,6 +801,10 @@
         "ubuntu-latest"
       ],
       "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "runner_speed": {
         "standing": "not reported",
         "reason": "the job did not run"
       },

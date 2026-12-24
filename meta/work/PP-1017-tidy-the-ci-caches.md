@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1020", "work-item:PP-1027", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching"]
-last_updated: "2026-12-20T16:27:54+00:00"
+last_updated: "2026-12-23T02:11:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -71,6 +71,10 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
   every entry its runs save has a key under the experiments' prefix; a
   child that adds a cache mechanism extends PP-1015's guard cache rule
   and the harness's cache rewriting to cover it.
+- Not blocked by PP-1063, unlike the epic's other improvements: its
+  experiment is judged within the stratum by the epic's pooled rule from
+  before PP-1063, because PP-1063's calibration may need this item to
+  bring `main`'s Rust cache entries back, and its ledger entry must say so.
 
 ## Drafting Notes
 

@@ -1,0 +1,325 @@
+{
+  "leaf": "test:integration:hooks",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDataBinGuards::test_a_regular_file_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDataBinGuards::test_a_symlink_to_a_directory_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDataBinGuards::test_an_existing_directory_keeps_its_mode"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDataBinGuards::test_an_unwritable_directory_reports_and_stages_nothing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDestinationGuards::test_a_regular_file_is_refused_and_left_untouched"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDestinationGuards::test_a_stale_staging_path_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestDestinationGuards::test_a_symlink_to_a_directory_is_replaced_not_written_into"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestInertness::test_a_relative_plugin_data_is_inert"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestInertness::test_an_unset_plugin_data_is_inert"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestLauncherValidation::test_a_non_executable_launcher_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestLauncherValidation::test_a_removed_launcher_is_refused"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestRefresh::test_a_first_refresh_creates_the_link_and_says_nothing"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestRefresh::test_a_second_root_repoints_the_link_and_names_both"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestRegistration::test_the_group_holds_exactly_one_command_hook"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestRegistration::test_the_hook_is_a_session_start_group"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestUnverifiedLog::test_a_non_empty_log_is_reported"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestUnverifiedLog::test_a_zero_length_log_produces_no_notice"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestUnverifiedLog::test_an_absent_log_produces_no_notice"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestUnverifiedLog::test_two_notices_emit_exactly_one_json_object"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::TestUnverifiedLog::test_without_jq_the_notices_degrade_to_stderr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::test_nothing_outside_plugin_data_is_created_or_modified"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_launcher_link_refresh.py::test_the_hook_reads_no_plugin_root_from_the_environment"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_a_researcher_block_survives_both_launcher_flags"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_a_researcher_fetch_passes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_an_unresolvable_guard_never_blocks"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_the_guard_is_registered_once_per_matcher[Bash]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_the_guard_is_registered_once_per_matcher[Write|Edit|MultiEdit|NotebookEdit]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_the_launcher_is_a_claimed_copy"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_research_guard_registration.py::test_the_research_guard_is_a_claimed_copy"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_vcs_detect_hook.py::test_a_launcher_signed_with_a_non_release_key_is_refused_under_fail_safe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_vcs_detect_hook.py::test_hooks_json_vcs_detect_registration_integrity"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/hooks/test_vcs_detect_hook.py::test_launcher_dispatch_smoke_on_a_plain_non_repo_dir"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

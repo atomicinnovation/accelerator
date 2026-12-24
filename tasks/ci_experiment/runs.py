@@ -1,9 +1,10 @@
 import dataclasses
+import functools
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum, unique
-from typing import Any
+from typing import Any, Self
 from urllib.parse import urlencode
 
 from .actions_state import COMPLETED, PAGE_SIZE, PUSH_EVENT
@@ -35,12 +36,56 @@ class AttemptRunState(StrEnum):
 
 
 @dataclasses.dataclass(frozen=True)
+class RunJob:
+    name: str
+    status: str
+    conclusion: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class RunJobs:
+    by_name: Mapping[str, RunJob]
+
+    @classmethod
+    def of(cls, jobs: Iterable[RunJob]) -> Self:
+        return cls({job.name: job for job in jobs})
+
+    def named(self, name: str) -> RunJob | None:
+        return self.by_name.get(name)
+
+
+@unique
+class JobsNotRead(StrEnum):
+    RUN_SUCCEEDED = "the run succeeded, so every job did"
+    RUN_FAILED_TO_START = "the run started no job"
+
+
+@dataclasses.dataclass(frozen=True)
 class AttemptRun:
     id: int
     status: str
     conclusion: str | None
     state: AttemptRunState
+    jobs: RunJobs | JobsNotRead
     gate_job_id: int | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class InFlightRun:
+    id: int
+    status: str
+
+    def with_jobs(self, jobs: RunJobs) -> AttemptRun:
+        return AttemptRun(
+            id=self.id,
+            status=self.status,
+            conclusion=None,
+            state=AttemptRunState.IN_FLIGHT,
+            jobs=jobs,
+        )
+
+
+type PolledRun = InFlightRun | AttemptRun
 
 
 @dataclasses.dataclass(frozen=True)
@@ -156,6 +201,29 @@ class RunTracker:
         self._run = run
 
     def run_for(self, branch: ExperimentBranch) -> AttemptRun | None:
+        run = self.run_listed_for(branch)
+        if isinstance(run, InFlightRun):
+            jobs, _ = self._jobs_of(branch, run.id)
+            return run.with_jobs(jobs)
+        return run
+
+    def run_listed_for(self, branch: ExperimentBranch) -> PolledRun | None:
+        listed = self._latest_listed_run(branch)
+        if listed is None:
+            return None
+        run, endpoint = listed
+        return self._classified(branch, run, endpoint)
+
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> PolledRun:
+        endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
+        run = self._read(endpoint)
+        if not isinstance(run, Mapping):
+            raise GhRequestFailedError(endpoint, "its answer is not a run")
+        return self._classified(branch, run, endpoint)
+
+    def _latest_listed_run(
+        self, branch: ExperimentBranch
+    ) -> tuple[Mapping[str, Any], str] | None:
         query = urlencode(
             {
                 "branch": branch.name,
@@ -173,15 +241,7 @@ class RunTracker:
         ]
         if not runs:
             return None
-        run = max(runs, key=lambda run: _id_of(run, endpoint))
-        return self._classified(branch, run, endpoint)
-
-    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
-        endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
-        run = self._read(endpoint)
-        if not isinstance(run, Mapping):
-            raise GhRequestFailedError(endpoint, "its answer is not a run")
-        return self._classified(branch, run, endpoint)
+        return max(runs, key=lambda run: _id_of(run, endpoint)), endpoint
 
     def gate_reasons(self, gate_job_id: int) -> GateReasons:
         endpoint = (
@@ -211,47 +271,45 @@ class RunTracker:
 
     def _classified(
         self, branch: ExperimentBranch, run: Mapping[str, Any], endpoint: str
-    ) -> AttemptRun:
+    ) -> PolledRun:
         run_id = _id_of(run, endpoint)
         status = str(run.get("status"))
-        conclusion = run.get("conclusion")
-        attempt = AttemptRun(
-            id=run_id,
-            status=status,
-            conclusion=None if conclusion is None else str(conclusion),
-            state=AttemptRunState.IN_FLIGHT,
-        )
         if status != COMPLETED:
-            return attempt
+            return InFlightRun(run_id, status)
+        listed_conclusion = run.get("conclusion")
+        conclusion = (
+            None if listed_conclusion is None else str(listed_conclusion)
+        )
+        completed = functools.partial(AttemptRun, run_id, status, conclusion)
         if conclusion == SUCCESS:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.GATE_PASSED
+            return completed(
+                AttemptRunState.GATE_PASSED, JobsNotRead.RUN_SUCCEEDED
             )
         if conclusion == STARTUP_FAILURE:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.FAILED_TO_START
+            return completed(
+                AttemptRunState.FAILED_TO_START,
+                JobsNotRead.RUN_FAILED_TO_START,
             )
-        found = self._gate_job_of(branch, run_id)
-        if found is None:
-            return dataclasses.replace(
-                attempt, state=AttemptRunState.FAILED_TO_START
-            )
-        gate, listing = found
-        gate_id = _id_of(gate, listing)
+        jobs, gate_id = self._jobs_of(branch, run_id)
+        gate = jobs.named(gate_job_name(branch))
+        if gate is None:
+            return completed(AttemptRunState.FAILED_TO_START, jobs)
         if conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
-        elif gate.get("conclusion") == SUCCESS:
+        elif gate.conclusion == SUCCESS:
             state = AttemptRunState.GATE_PASSED
-        elif gate.get("conclusion") == CANCELLED:
+        elif gate.conclusion == CANCELLED:
             state = AttemptRunState.CANCELLED
         else:
             state = AttemptRunState.REJECTED
-        return dataclasses.replace(attempt, state=state, gate_job_id=gate_id)
+        return completed(state, jobs, gate_id)
 
-    def _gate_job_of(
+    def _jobs_of(
         self, branch: ExperimentBranch, run_id: int
-    ) -> tuple[Mapping[str, Any], str] | None:
-        name = gate_job_name(branch)
+    ) -> tuple[RunJobs, int | None]:
+        gate_name = gate_job_name(branch)
+        listed: list[RunJob] = []
+        gate_id = None
         page = 1
         while True:
             query = urlencode({"per_page": PAGE_SIZE, "page": page})
@@ -259,11 +317,12 @@ class RunTracker:
                 f"repos/{self._repository}/actions/runs/{run_id}/jobs?{query}"
             )
             jobs = _listed(self._read(endpoint), "jobs", endpoint)
-            gate = next((job for job in jobs if job.get("name") == name), None)
-            if gate is not None:
-                return gate, endpoint
+            for job in jobs:
+                if job.get("name") == gate_name:
+                    gate_id = _id_of(job, endpoint)
+                listed.append(_run_job(job))
             if len(jobs) < PAGE_SIZE:
-                return None
+                return RunJobs.of(listed), gate_id
             page += 1
 
     def _read(self, endpoint: str) -> object:
@@ -285,6 +344,15 @@ def _listed(
     if not all(isinstance(record, Mapping) for record in listed):
         raise GhRequestFailedError(endpoint, f"its {key} are not all objects")
     return listed
+
+
+def _run_job(record: Mapping[str, Any]) -> RunJob:
+    conclusion = record.get("conclusion")
+    return RunJob(
+        name=str(record.get("name")),
+        status=str(record.get("status")),
+        conclusion=None if conclusion is None else str(conclusion),
+    )
 
 
 def _id_of(record: Mapping[str, Any], endpoint: str) -> int:

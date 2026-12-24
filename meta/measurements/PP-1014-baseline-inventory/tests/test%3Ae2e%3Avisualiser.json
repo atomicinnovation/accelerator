@@ -1,0 +1,3555 @@
+{
+  "leaf": "test:e2e:visualiser",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/cross-refs.spec.ts › work-item parent/child cross-references in library view › child story shows parent as a declared row"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/cross-refs.spec.ts › work-item parent/child cross-references in library view › parent epic shows all three children as declared rows"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/default-pattern.spec.ts › Scenario A — default ID pattern, default columns › GET /api/types lists work-items and work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/default-pattern.spec.ts › Scenario A — default ID pattern, default columns › PATCH to a valid default status returns 200"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/default-pattern.spec.ts › Scenario A — default ID pattern, default columns › PATCH to an unknown status returns 400 with unknown_kanban_status"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/default-pattern.spec.ts › Scenario A — default ID pattern, default columns › kanban renders all seven default columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/default-pattern.spec.ts › Scenario A — default ID pattern, default columns › work-item-reviews tab appears and shows empty state when directory absent"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/dev-design-system.spec.ts › DevDesignSystem (/dev) › deep-link /dev#colors lands on the page with Colours active"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/dev-design-system.spec.ts › DevDesignSystem (/dev) › scroll-spy advances the active section + hash, never pinned to Colours"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/dev-design-system.spec.ts › DevDesignSystem (/dev) › scrolling back to the top clears the hash to bare /dev"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/dev-design-system.spec.ts › DevDesignSystem (/dev) › the Overview theme flip changes data-theme and the --ac-bg surface swatch"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-click-vs-drag.spec.ts › clicking a card (no drag) navigates to its library page"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-click-vs-drag.spec.ts › dragging a card and releasing does NOT navigate"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-columns.spec.ts › renders the four configured columns when kanban_columns is set"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-conflict.spec.ts › stale ETag produces an assertive error toast and reverts the card to draft"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 3-column config › drag + drop raises a success toast and the card stays"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 3-column config › keyboard move completes across columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 3-column config › renders exactly the configured columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 5-column (wrapping label) config › drag + drop raises a success toast and the card stays"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 5-column (wrapping label) config › keyboard move completes across columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › kanban 5-column (wrapping label) config › renders exactly the configured columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-cross-config.spec.ts › the ≥30-char column label wraps to ≥2 lines without breaking the drop target"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-drag-overlay.spec.ts › Escape-cancelling a drag clears the SSE gate so later updates still render"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-drag-overlay.spec.ts › source card persists in its column while the lifted overlay clone renders (A1/A3)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-keyboard.spec.ts › focus returns to the moved card anchor in its resting column after settle (C3)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban-keyboard.spec.ts › keyboard: Space → arrows → Space completes a cross-column move (C1)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban.spec.ts › drag todo card to in-progress column"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/kanban.spec.ts › second tab receives SSE update after drag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/legacy-schema.spec.ts › Regression — legacy-schema work-items › PATCH with an unknown status returns 400 even for legacy files"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/legacy-schema.spec.ts › Regression — legacy-schema work-items › legacy work-item with non-configured status lands in the Other swimlane"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/legacy-schema.spec.ts › Regression — legacy-schema work-items › library view of a legacy-type work-item renders without errors"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/mermaid.spec.ts › mermaid code block is rendered (not shown as raw syntax)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/navigation.spec.ts › library → RCA listing → RCA detail with status colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/navigation.spec.ts › library → lifecycle → library deep-link round trip"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/project-pattern-custom-columns.spec.ts › Scenario B — project ID pattern + custom columns › PATCH with label-cased status returns 400 (case sensitive)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/project-pattern-custom-columns.spec.ts › Scenario B — project ID pattern + custom columns › PATCH with status outside the seven defaults returns 400"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/project-pattern-custom-columns.spec.ts › Scenario B — project ID pattern + custom columns › PROJ-prefixed work-item cards render in the correct columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/project-pattern-custom-columns.spec.ts › Scenario B — project ID pattern + custom columns › renders only the four configured columns"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/smoke.spec.ts › app loads and redirects to /library"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/wiki-links.spec.ts › resolved wiki-link [[ADR-0001]] renders as a clickable anchor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/wiki-links.spec.ts › resolved wiki-link [[WORK-ITEM-0001]] renders as a clickable anchor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/wiki-links.spec.ts › unresolved wiki-link [[ADR-9999]] renders as a span, not an anchor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › inferred rows surface one row per other non-virtual doc type"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts container invariance › row hover-card reads as chrome-free at rest"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts container invariance › row uses align-items: center for icon/text/chevron alignment"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — dark › row icon for work-items (via sibling anchor)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/aside-row-resolved-colours.spec.ts › related-artifacts row icon colour — light › row icon for work-items (via sibling anchor)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-actions-nowrap.spec.ts › L1: action buttons don't wrap and the actions row doesn't shrink"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — dark › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow icon colour — light › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow label text colour is --ac-fg-faint — dark"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts › eyebrow label text colour is --ac-fg-faint — light"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › amber: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › amber: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › green: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › green: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › indigo: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › indigo: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › red: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › red: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › violet: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (dark) › violet: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › amber: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › amber: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › green: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › green: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › indigo: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › indigo: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › red: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › red: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › violet: background sits between --ac-bg and the semantic colour"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-chip-resolved-colours.spec.ts › chip-resolved-colours (light) › violet: foreground matches the resolved token hex"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (dark theme) › <pre> background resolves to --code-bg"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (dark theme) › labelled-fence header band background resolves to --code-bg-head"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (dark theme) › labelled-fence wrapper border-color resolves to --code-stroke (rgba canonical)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (light theme) › <pre> background resolves to --code-bg"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (light theme) › labelled-fence header band background resolves to --code-bg-head"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › <pre> chrome (light theme) › labelled-fence wrapper border-color resolves to --code-stroke (rgba canonical)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-attr in yaml cell resolves to --tk-attr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-attribute in css cell resolves to --tk-attr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-built_in in python cell resolves to --tk-bn"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-bullet in markdown cell resolves to --tk-com"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-comment in python cell resolves to --tk-com"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-function in typescript cell resolves to --tk-fn"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-keyword in python cell resolves to --tk-kw"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-link in markdown cell resolves to --tk-anchor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-literal in yaml cell resolves to --tk-lit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-meta in html cell resolves to --tk-deco"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-name in html cell resolves to --tk-tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-number in python cell resolves to --tk-num"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-property in typescript cell resolves to --tk-prop"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-punctuation in json cell resolves to --tk-pun"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-section in markdown cell resolves to --tk-header"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-selector-class in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-selector-id in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-selector-pseudo in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-string in python cell resolves to --tk-str"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (dark theme) › .hljs-tag in html cell resolves to --tk-tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-attr in yaml cell resolves to --tk-attr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-attribute in css cell resolves to --tk-attr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-built_in in python cell resolves to --tk-bn"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-bullet in markdown cell resolves to --tk-com"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-comment in python cell resolves to --tk-com"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-function in typescript cell resolves to --tk-fn"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-keyword in python cell resolves to --tk-kw"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-link in markdown cell resolves to --tk-anchor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-literal in yaml cell resolves to --tk-lit"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-meta in html cell resolves to --tk-deco"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-name in html cell resolves to --tk-tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-number in python cell resolves to --tk-num"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-property in typescript cell resolves to --tk-prop"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-punctuation in json cell resolves to --tk-pun"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-section in markdown cell resolves to --tk-header"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-selector-class in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-selector-id in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-selector-pseudo in css cell resolves to --tk-sel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-string in python cell resolves to --tk-str"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC2 — resolved colours (light theme) › .hljs-tag in html cell resolves to --tk-tag"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (dark theme) › .hljs-addition resolves to --tk-dadd"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (dark theme) › .hljs-comment inside .language-diff resolves to --tk-dhunk"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (dark theme) › .hljs-deletion resolves to --tk-ddel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (dark theme) › .hljs-meta OUTSIDE .language-diff still resolves to --tk-deco"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (dark theme) › .hljs-meta inside .language-diff resolves to --tk-dhdr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (light theme) › .hljs-addition resolves to --tk-dadd"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (light theme) › .hljs-comment inside .language-diff resolves to --tk-dhunk"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (light theme) › .hljs-deletion resolves to --tk-ddel"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (light theme) › .hljs-meta OUTSIDE .language-diff still resolves to --tk-deco"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-code-block-resolved-colours.spec.ts › AC3 — diff overrides (light theme) › .hljs-meta inside .language-diff resolves to --tk-dhdr"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — dark › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-glyph-resolved-fill.spec.ts › glyph resolved fill — light › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (dark) › dragging card: rotate(1.5deg) scale(1.02), lift shadow, accent border"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (dark) › overlay clone: opacity 0.8 and grabbing cursor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (dark) › resting card uses the grab cursor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (light) › dragging card: rotate(1.5deg) scale(1.02), lift shadow, accent border"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (light) › overlay clone: opacity 0.8 and grabbing cursor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/dev-design-system-kanban-card-resolved-styles.spec.ts › kanban-card-resolved-styles (light) › resting card uses the grab cursor"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/eyebrow-unification-resolved.spec.ts › eyebrow unification — dark › inactive panel rail label shares the recipe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/eyebrow-unification-resolved.spec.ts › eyebrow unification — dark › page eyebrow and aside section label share the recipe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/eyebrow-unification-resolved.spec.ts › eyebrow unification — light › inactive panel rail label shares the recipe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/eyebrow-unification-resolved.spec.ts › eyebrow unification — light › page eyebrow and aside section label share the recipe"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › detail route renders for work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/fixture-coverage.spec.ts › listing route renders for work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/inline-code-resolved-styles.spec.ts › fenced code is not pill-styled"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/inline-code-resolved-styles.spec.ts › inline code is a monospace pill (dark)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/inline-code-resolved-styles.spec.ts › inline code is a monospace pill (light)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/inline-code-resolved-styles.spec.ts › inline-code pill colours diverge between light and dark"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/inline-code-resolved-styles.spec.ts › table-body inline code is 11px, header + prose stay at the 11.5px base"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/markdown-table-resolved-styles.spec.ts › M1: table wrapper clips with overflow:hidden + a rounded, bordered frame"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/markdown-table-resolved-styles.spec.ts › M3: horizontal rule resolves to --ac-stroke (dark)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/markdown-table-resolved-styles.spec.ts › M3: horizontal rule resolves to --ac-stroke (light)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › templates hub card has NO glyph"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — dark › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › templates hub card has NO glyph"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › hub-card glyph colour — light › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — dark › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › codebase-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › decisions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › design-gaps"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › design-inventories"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › notes"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › plan-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › plans"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › pr-descriptions"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › pr-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › root-cause-analyses"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › templates"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › topic-research"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › validations"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › work-item-reviews"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/non-regression-glyph-consumers.spec.ts › listing-route eyebrow glyph colour — light › work-items"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: Breadcrumbs .link:focus-visible (2px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: FilterPill .checkbox (2px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: FilterPill .option (3px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: LibraryOverviewHub .card (6px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: LibraryTemplatesIndex .tierPillBullet (50%)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: LifecycleClusterView .pipelinePanel (6px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: LifecycleClusterView .timelineTile (6px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: LifecycleIndex .card (6px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: MarkdownRenderer .codeblock pre reset (0)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: MarkdownRenderer .codeblock wrapper (6px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: MarkdownRenderer inline-code pill (3px)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/radius-resolved-radii.spec.ts › computed border-radius: PipelineMini .dot (50%)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/root-resolved-tokens.spec.ts › root resolved tokens › values resolve under [data-theme=\"dark\"]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/root-resolved-tokens.spec.ts › root resolved tokens › values resolve under [data-theme=\"light\"]"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/root-resolved-tokens.spec.ts › root resolved tokens › values resolve under prefers-color-scheme: dark (no data-theme)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/sidebar-meta-muted.spec.ts › L4: META block carries the compounded dampening + reduced link (dark)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/sidebar-meta-muted.spec.ts › L4: META block carries the compounded dampening + reduced link (light)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/task-list-resolved-styles.spec.ts › task-list boxes are token-driven (dark)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/task-list-resolved-styles.spec.ts › task-list boxes are token-driven (light)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/task-list-resolved-styles.spec.ts › task-list colours diverge between light and dark"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: ActivityFeed heading"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: ActivityFeed live badge"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Brand .brandSub"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: FilterPill .option"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Kanban card id (mono meta)"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Kanban card title"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Kanban column title"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Kanban kind badge"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: LibraryTypeView .row"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: MarkdownRenderer H1"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: MarkdownRenderer body p"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Page .eyebrow"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Page .subtitle"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: Sidebar .phaseHeading"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[resolved-styles] › tests/resolved-styles/typography-resolved-sizes.spec.ts › computed font-size: SortPill .menuItem"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2633 @@
+{
+  "format_version": 2,
+  "repository": "atomicinnovation/accelerator",
+  "window_opening": {
+    "opening_run": "50686327383/1",
+    "opening_marker": "PP-1045"
+  },
+  "the_set": [
+    "50686327383/1",
+    "50704395322/1",
+    "50708091811/1",
+    "50710528049/1",
+    "50713213444/2",
+    "50716900970/1",
+    "50769643014/1",
+    "50776856222/2",
+    "50806924766/2",
+    "50811313535/1",
+    "50949589488/2",
+    "51029416431/3",
+    "51034252140/3",
+    "51046905365/7",
+    "51046993132/7",
+    "51096919930/4"
+  ],
+  "runs_left_out": [
+    {
+      "run": "50689280246/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50689368151/1",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50694704059/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50695509838/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50695509838/2",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50701171976/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50701307449/1",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50702243563/1",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50704839025/1",
+      "reason": "unverifiable-pull-request-head"
+    },
+    {
+      "run": "50705009289/1",
+      "reason": "unverifiable-pull-request-head"
+    },
+    {
+      "run": "50705009770/1",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50705035781/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50705035781/2",
+      "reason": "pull-request-names-an-improvement"
+    },
+    {
+      "run": "50707163701/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50710060563/1",
+      "reason": "unverifiable-pull-request-head"
+    },
+    {
+      "run": "50711749767/1",
+      "reason": "unverifiable-pull-request-head"
+    },
+    {
+      "run": "50713213444/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50769260811/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50776856222/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50784307113/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50800510024/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50800711933/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50804615556/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50805156514/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50806924766/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50815226194/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50816839859/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50948041780/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50948251182/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "50949589488/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51019510160/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51019510160/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51019999422/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51025045280/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51025294497/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51025521431/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51025937320/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51025937320/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51029416431/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51029416431/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51034252140/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51034252140/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51037804054/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51038030187/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51041516604/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51041516604/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51041516604/3",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51044333784/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/3",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/4",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/5",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046905365/6",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/3",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/4",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/5",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51046993132/6",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51073007561/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51096919930/1",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51096919930/2",
+      "reason": "does-not-qualify"
+    },
+    {
+      "run": "51096919930/3",
+      "reason": "does-not-qualify"
+    }
+  ],
+  "runtime_pin_guard_run": "50624496037/1",
+  "cut_off": "2026-12-22T16:50:51Z",
+  "listing": {
+    "taken_at": "2026-12-22T19:11:32Z",
+    "files": [
+      "main-runs-5",
+      "main-runs-6",
+      "main-runs-7",
+      "main-runs-8",
+      "all-runs-5",
+      "all-runs-6",
+      "all-runs-7",
+      "all-runs-8",
+      "runtime-pin-guard-runs-2"
+    ],
+    "contending_workflows": [
+      "ci-experiment.yml"
+    ]
+  },
+  "first_improvement_merge": null,
+  "children_checked": {
+    "items": [
+      "PP-1015",
+      "PP-1016",
+      "PP-1017",
+      "PP-1018",
+      "PP-1019",
+      "PP-1020",
+      "PP-1021",
+      "PP-1022",
+      "PP-1023",
+      "PP-1024",
+      "PP-1026",
+      "PP-1027",
+      "PP-1028",
+      "PP-1029",
+      "PP-1030",
+      "PP-1031",
+      "PP-1033",
+      "PP-1034",
+      "PP-1035",
+      "PP-1037",
+      "PP-1039",
+      "PP-1040",
+      "PP-1041",
+      "PP-1042",
+      "PP-1043",
+      "PP-1044",
+      "PP-1045",
+      "PP-1046",
+      "PP-1047",
+      "PP-1049",
+      "PP-1050",
+      "PP-1051",
+      "PP-1052",
+      "PP-1057",
+      "PP-1058",
+      "PP-1059"
+    ],
+    "improvements": [
+      {
+        "item": "PP-1039",
+        "number": 1,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1033",
+        "number": 2,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1022",
+        "number": 3,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1026",
+        "number": 4,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1023",
+        "number": 5,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1035",
+        "number": 6,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1021",
+        "number": 7,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1041",
+        "number": 8,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1040",
+        "number": 9,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1024",
+        "number": 10,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1017",
+        "number": 11,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1028",
+        "number": 12,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1042",
+        "number": 13,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1030",
+        "number": 14,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1018",
+        "number": 16,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1016",
+        "number": 17,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1019",
+        "number": 18,
+        "pull_request": null
+      },
+      {
+        "item": "PP-1031",
+        "number": 19,
+        "pull_request": null
+      }
+    ],
+    "checked_at": "2026-12-22T19:28:00Z"
+  },
+  "api_reads": [
+    {
+      "span": {
+        "started_at": "2026-12-21T09:30:00Z",
+        "ended_at": "2026-12-21T09:41:04Z"
+      },
+      "request": "measure:ci-run 50686327383/1",
+      "outcome": "succeeded",
+      "requests_made": 31,
+      "counted_by": "copy-manifest",
+      "fetched": "50686327383/1",
+      "detail": "PP-1050's fetch, a bound and not a measurement: its copy's 29 saved responses plus 2 for the status check and attempt lookup, spanning from the previous evidence copy's save to its own"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-21T09:41:04Z",
+        "ended_at": "2026-12-21T09:41:44Z"
+      },
+      "request": "measure:ci-run 50708091811/1",
+      "outcome": "succeeded",
+      "requests_made": 34,
+      "counted_by": "copy-manifest",
+      "fetched": "50708091811/1",
+      "detail": "PP-1050's fetch, a bound and not a measurement: its copy's 32 saved responses plus 2 for the status check and attempt lookup, spanning from the previous evidence copy's save to its own"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-21T09:41:44Z",
+        "ended_at": "2026-12-21T09:42:22Z"
+      },
+      "request": "measure:ci-run 50710528049/1",
+      "outcome": "succeeded",
+      "requests_made": 34,
+      "counted_by": "copy-manifest",
+      "fetched": "50710528049/1",
+      "detail": "PP-1050's fetch, a bound and not a measurement: its copy's 32 saved responses plus 2 for the status check and attempt lookup, spanning from the previous evidence copy's save to its own"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-21T09:42:22Z",
+        "ended_at": "2026-12-21T09:43:02Z"
+      },
+      "request": "measure:ci-run 50716900970/1",
+      "outcome": "succeeded",
+      "requests_made": 34,
+      "counted_by": "copy-manifest",
+      "fetched": "50716900970/1",
+      "detail": "PP-1050's fetch, a bound and not a measurement: its copy's 32 saved responses plus 2 for the status check and attempt lookup, spanning from the previous evidence copy's save to its own"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:40:42Z",
+        "ended_at": "2026-12-22T01:40:46Z"
+      },
+      "request": "listing main-runs-1 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-11-20..2026-11-30&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:40:51Z",
+        "ended_at": "2026-12-22T01:40:56Z"
+      },
+      "request": "listing main-runs-2 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-01..2026-12-10&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:40:57Z",
+        "ended_at": "2026-12-22T01:41:02Z"
+      },
+      "request": "listing main-runs-3 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-11..2026-12-19&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 3,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:41:03Z",
+        "ended_at": "2026-12-22T01:41:04Z"
+      },
+      "request": "listing main-runs-4 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-20..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:42:05Z",
+        "ended_at": "2026-12-22T01:42:11Z"
+      },
+      "request": "listing all-runs-1 repos/atomicinnovation/accelerator/actions/runs?created=2026-11-20..2026-11-30&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:42:12Z",
+        "ended_at": "2026-12-22T01:42:18Z"
+      },
+      "request": "listing all-runs-2 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-01..2026-12-10&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:42:19Z",
+        "ended_at": "2026-12-22T01:42:26Z"
+      },
+      "request": "listing all-runs-3 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-11..2026-12-19&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:42:33Z",
+        "ended_at": "2026-12-22T01:42:36Z"
+      },
+      "request": "listing all-runs-4 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-20..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:42:59Z",
+        "ended_at": "2026-12-22T01:42:59Z"
+      },
+      "request": "listing runtime-pin-guard-runs-1 repos/atomicinnovation/accelerator/actions/workflows/runtime-pin-guard.yml/runs?created=2026-12-18..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 14 before and 14 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:43:07Z",
+        "ended_at": "2026-12-22T01:43:13Z"
+      },
+      "request": "measure:ci-run 50689280246/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50689280246/1",
+      "detail": "rate limit used 14 before and 18 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:43:21Z",
+        "ended_at": "2026-12-22T01:43:39Z"
+      },
+      "request": "measure:ci-run 50689368151/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50689368151/1",
+      "detail": "rate limit used 18 before and 22 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:43:41Z",
+        "ended_at": "2026-12-22T01:43:55Z"
+      },
+      "request": "measure:ci-run 50694704059/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50694704059/1",
+      "detail": "rate limit used 22 before and 25 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:43:57Z",
+        "ended_at": "2026-12-22T01:44:05Z"
+      },
+      "request": "measure:ci-run 50695509838/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50695509838/1",
+      "detail": "rate limit used 25 before and 29 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:44:06Z",
+        "ended_at": "2026-12-22T01:44:20Z"
+      },
+      "request": "measure:ci-run 50695509838/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50695509838/2",
+      "detail": "rate limit used 29 before and 34 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:44:21Z",
+        "ended_at": "2026-12-22T01:44:29Z"
+      },
+      "request": "measure:ci-run 50701171976/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50701171976/1",
+      "detail": "rate limit used 34 before and 38 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:44:31Z",
+        "ended_at": "2026-12-22T01:44:52Z"
+      },
+      "request": "measure:ci-run 50701307449/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50701307449/1",
+      "detail": "rate limit used 38 before and 42 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:44:53Z",
+        "ended_at": "2026-12-22T01:45:15Z"
+      },
+      "request": "measure:ci-run 50702243563/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50702243563/1",
+      "detail": "rate limit used 42 before and 45 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:45:17Z",
+        "ended_at": "2026-12-22T01:45:31Z"
+      },
+      "request": "measure:ci-run 50704395322/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50704395322/1",
+      "detail": "rate limit used 45 before and 49 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:45:37Z",
+        "ended_at": "2026-12-22T01:45:45Z"
+      },
+      "request": "measure:ci-run 50704839025/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50704839025/1",
+      "detail": "rate limit used 49 before and 53 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:45:46Z",
+        "ended_at": "2026-12-22T01:45:55Z"
+      },
+      "request": "measure:ci-run 50705009289/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50705009289/1",
+      "detail": "rate limit used 53 before and 57 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:45:57Z",
+        "ended_at": "2026-12-22T01:46:05Z"
+      },
+      "request": "measure:ci-run 50705009770/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50705009770/1",
+      "detail": "rate limit used 57 before and 60 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:46:06Z",
+        "ended_at": "2026-12-22T01:46:15Z"
+      },
+      "request": "measure:ci-run 50705035781/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50705035781/1",
+      "detail": "rate limit used 60 before and 64 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:46:17Z",
+        "ended_at": "2026-12-22T01:46:33Z"
+      },
+      "request": "measure:ci-run 50705035781/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50705035781/2",
+      "detail": "rate limit used 64 before and 69 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:46:35Z",
+        "ended_at": "2026-12-22T01:46:44Z"
+      },
+      "request": "measure:ci-run 50710060563/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50710060563/1",
+      "detail": "rate limit used 69 before and 73 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:46:46Z",
+        "ended_at": "2026-12-22T01:46:56Z"
+      },
+      "request": "measure:ci-run 50711749767/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50711749767/1",
+      "detail": "rate limit used 73 before and 76 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:46:57Z",
+        "ended_at": "2026-12-22T01:47:07Z"
+      },
+      "request": "measure:ci-run 50713213444/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50713213444/1",
+      "detail": "rate limit used 76 before and 79 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:47:08Z",
+        "ended_at": "2026-12-22T01:47:23Z"
+      },
+      "request": "measure:ci-run 50713213444/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50713213444/2",
+      "detail": "rate limit used 79 before and 83 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:47:24Z",
+        "ended_at": "2026-12-22T01:47:30Z"
+      },
+      "request": "measure:ci-run 50769260811/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50769260811/1",
+      "detail": "rate limit used 83 before and 87 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:47:31Z",
+        "ended_at": "2026-12-22T01:47:40Z"
+      },
+      "request": "measure:ci-run 50769643014/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50769643014/1",
+      "detail": "rate limit used 87 before and 90 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:47:42Z",
+        "ended_at": "2026-12-22T01:47:50Z"
+      },
+      "request": "measure:ci-run 50776856222/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50776856222/1",
+      "detail": "rate limit used 90 before and 93 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:47:50Z",
+        "ended_at": "2026-12-22T01:48:03Z"
+      },
+      "request": "measure:ci-run 50776856222/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50776856222/2",
+      "detail": "rate limit used 93 before and 97 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:48:04Z",
+        "ended_at": "2026-12-22T01:48:12Z"
+      },
+      "request": "measure:ci-run 50800510024/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50800510024/1",
+      "detail": "rate limit used 97 before and 101 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:48:15Z",
+        "ended_at": "2026-12-22T01:48:29Z"
+      },
+      "request": "measure:ci-run 50800711933/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50800711933/1",
+      "detail": "rate limit used 101 before and 104 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:48:30Z",
+        "ended_at": "2026-12-22T01:48:41Z"
+      },
+      "request": "measure:ci-run 50804615556/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50804615556/1",
+      "detail": "rate limit used 104 before and 108 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:48:43Z",
+        "ended_at": "2026-12-22T01:48:56Z"
+      },
+      "request": "measure:ci-run 50805156514/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50805156514/1",
+      "detail": "rate limit used 108 before and 111 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:48:57Z",
+        "ended_at": "2026-12-22T01:49:04Z"
+      },
+      "request": "measure:ci-run 50806924766/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50806924766/1",
+      "detail": "rate limit used 111 before and 115 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:49:05Z",
+        "ended_at": "2026-12-22T01:49:19Z"
+      },
+      "request": "measure:ci-run 50806924766/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50806924766/2",
+      "detail": "rate limit used 115 before and 119 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:49:20Z",
+        "ended_at": "2026-12-22T01:49:29Z"
+      },
+      "request": "measure:ci-run 50811313535/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50811313535/1",
+      "detail": "rate limit used 119 before and 123 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:49:37Z",
+        "ended_at": "2026-12-22T01:49:54Z"
+      },
+      "request": "measure:ci-run 50707163701/1",
+      "outcome": "succeeded",
+      "requests_made": 8,
+      "counted_by": "tool",
+      "fetched": "50707163701/1",
+      "detail": "rate limit used 123 before and 126 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:49:54Z",
+        "ended_at": "2026-12-22T01:50:03Z"
+      },
+      "request": "measure:ci-run 50784307113/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50784307113/1",
+      "detail": "rate limit used 126 before and 129 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:50:04Z",
+        "ended_at": "2026-12-22T01:50:13Z"
+      },
+      "request": "measure:ci-run 50815226194/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50815226194/1",
+      "detail": "rate limit used 129 before and 132 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:50:14Z",
+        "ended_at": "2026-12-22T01:50:23Z"
+      },
+      "request": "measure:ci-run 50816839859/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50816839859/1",
+      "detail": "rate limit used 132 before and 136 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:03Z",
+        "ended_at": "2026-12-22T01:51:03Z"
+      },
+      "request": "pull request 315",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 140 before and 141 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:04Z",
+        "ended_at": "2026-12-22T01:51:05Z"
+      },
+      "request": "pull request 315 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 141 before and 141 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:06Z",
+        "ended_at": "2026-12-22T01:51:06Z"
+      },
+      "request": "pull request 316",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 141 before and 142 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:07Z",
+        "ended_at": "2026-12-22T01:51:08Z"
+      },
+      "request": "pull request 316 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 142 before and 142 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:09Z",
+        "ended_at": "2026-12-22T01:51:10Z"
+      },
+      "request": "pull request 317",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 142 before and 143 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:11Z",
+        "ended_at": "2026-12-22T01:51:11Z"
+      },
+      "request": "pull request 317 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 143 before and 143 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:12Z",
+        "ended_at": "2026-12-22T01:51:13Z"
+      },
+      "request": "pull request 318",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 143 before and 144 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:14Z",
+        "ended_at": "2026-12-22T01:51:15Z"
+      },
+      "request": "pull request 318 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 144 before and 144 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:16Z",
+        "ended_at": "2026-12-22T01:51:16Z"
+      },
+      "request": "pull request 319",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 144 before and 145 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:17Z",
+        "ended_at": "2026-12-22T01:51:18Z"
+      },
+      "request": "pull request 319 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 145 before and 145 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:19Z",
+        "ended_at": "2026-12-22T01:51:20Z"
+      },
+      "request": "pull request 320",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 145 before and 146 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:22Z",
+        "ended_at": "2026-12-22T01:51:23Z"
+      },
+      "request": "pull request 320 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 146 before and 146 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:24Z",
+        "ended_at": "2026-12-22T01:51:24Z"
+      },
+      "request": "pull request 321",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 146 before and 147 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:25Z",
+        "ended_at": "2026-12-22T01:51:26Z"
+      },
+      "request": "pull request 321 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 147 before and 147 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:27Z",
+        "ended_at": "2026-12-22T01:51:28Z"
+      },
+      "request": "pull request 322",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 147 before and 148 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:29Z",
+        "ended_at": "2026-12-22T01:51:29Z"
+      },
+      "request": "pull request 322 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 148 before and 148 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:56Z",
+        "ended_at": "2026-12-22T01:51:56Z"
+      },
+      "request": "jobs of 50765005041/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 148 before and 149 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:51:57Z",
+        "ended_at": "2026-12-22T01:51:59Z"
+      },
+      "request": "jobs of 50765005104/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 149 before and 150 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:52:00Z",
+        "ended_at": "2026-12-22T01:52:01Z"
+      },
+      "request": "jobs of 50794145018/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 150 before and 152 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T01:52:03Z",
+        "ended_at": "2026-12-22T01:52:05Z"
+      },
+      "request": "jobs of 50794144508/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 153 before and 154 after; reset 1797905234 before and 1797905234 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:10:17Z",
+        "ended_at": "2026-12-22T19:10:22Z"
+      },
+      "request": "listing main-runs-5 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-11-20..2026-11-30&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:10:23Z",
+        "ended_at": "2026-12-22T19:10:28Z"
+      },
+      "request": "listing main-runs-6 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-01..2026-12-10&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:10:28Z",
+        "ended_at": "2026-12-22T19:10:34Z"
+      },
+      "request": "listing main-runs-7 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-11..2026-12-19&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 3,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:10:35Z",
+        "ended_at": "2026-12-22T19:10:37Z"
+      },
+      "request": "listing main-runs-8 repos/atomicinnovation/accelerator/actions/workflows/main.yml/runs?created=2026-12-20..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:10:38Z",
+        "ended_at": "2026-12-22T19:10:38Z"
+      },
+      "request": "listing runtime-pin-guard-runs-2 repos/atomicinnovation/accelerator/actions/workflows/runtime-pin-guard.yml/runs?created=2026-12-18..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:11:07Z",
+        "ended_at": "2026-12-22T19:11:13Z"
+      },
+      "request": "listing all-runs-5 repos/atomicinnovation/accelerator/actions/runs?created=2026-11-20..2026-11-30&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:11:14Z",
+        "ended_at": "2026-12-22T19:11:20Z"
+      },
+      "request": "listing all-runs-6 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-01..2026-12-10&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:11:21Z",
+        "ended_at": "2026-12-22T19:11:28Z"
+      },
+      "request": "listing all-runs-7 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-11..2026-12-19&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:11:29Z",
+        "ended_at": "2026-12-22T19:11:32Z"
+      },
+      "request": "listing all-runs-8 repos/atomicinnovation/accelerator/actions/runs?created=2026-12-20..2026-12-22&per_page=100",
+      "outcome": "succeeded",
+      "requests_made": 2,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 16 before and 16 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:11:57Z",
+        "ended_at": "2026-12-22T19:12:04Z"
+      },
+      "request": "measure:ci-run 51096919930/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51096919930/1",
+      "detail": "rate limit used 16 before and 20 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:12:05Z",
+        "ended_at": "2026-12-22T19:12:21Z"
+      },
+      "request": "measure:ci-run 51096919930/2",
+      "outcome": "failed",
+      "requests_made": 3,
+      "counted_by": "tool",
+      "fetched": "51096919930/2",
+      "detail": "rate limit used 20 before and 22 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:12:22Z",
+        "ended_at": "2026-12-22T19:12:43Z"
+      },
+      "request": "measure:ci-run 51096919930/3",
+      "outcome": "succeeded",
+      "requests_made": 8,
+      "counted_by": "tool",
+      "fetched": "51096919930/3",
+      "detail": "rate limit used 22 before and 28 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:12:44Z",
+        "ended_at": "2026-12-22T19:12:59Z"
+      },
+      "request": "measure:ci-run 51096919930/4",
+      "outcome": "failed",
+      "requests_made": 3,
+      "counted_by": "tool",
+      "fetched": "51096919930/4",
+      "detail": "rate limit used 28 before and 30 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:13:08Z",
+        "ended_at": "2026-12-22T19:13:19Z"
+      },
+      "request": "measure:ci-run 51096919930/2",
+      "outcome": "failed",
+      "requests_made": 1,
+      "counted_by": "tool",
+      "fetched": "51096919930/2",
+      "detail": "rate limit used 30 before and 30 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:13:20Z",
+        "ended_at": "2026-12-22T19:14:13Z"
+      },
+      "request": "measure:ci-run 51096919930/4",
+      "outcome": "succeeded",
+      "requests_made": 31,
+      "counted_by": "tool",
+      "fetched": "51096919930/4",
+      "detail": "rate limit used 30 before and 33 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:14:17Z",
+        "ended_at": "2026-12-22T19:14:33Z"
+      },
+      "request": "measure:ci-run 51096919930/2",
+      "outcome": "succeeded",
+      "requests_made": 5,
+      "counted_by": "tool",
+      "fetched": "51096919930/2",
+      "detail": "rate limit used 33 before and 35 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:14:54Z",
+        "ended_at": "2026-12-22T19:15:02Z"
+      },
+      "request": "measure:ci-run 51019510160/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51019510160/1",
+      "detail": "rate limit used 35 before and 39 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:15:03Z",
+        "ended_at": "2026-12-22T19:15:18Z"
+      },
+      "request": "measure:ci-run 51019510160/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51019510160/2",
+      "detail": "rate limit used 39 before and 44 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:15:19Z",
+        "ended_at": "2026-12-22T19:15:27Z"
+      },
+      "request": "measure:ci-run 51041516604/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51041516604/1",
+      "detail": "rate limit used 44 before and 47 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:15:28Z",
+        "ended_at": "2026-12-22T19:15:46Z"
+      },
+      "request": "measure:ci-run 51041516604/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51041516604/2",
+      "detail": "rate limit used 47 before and 51 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:15:47Z",
+        "ended_at": "2026-12-22T19:16:05Z"
+      },
+      "request": "measure:ci-run 51041516604/3",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51041516604/3",
+      "detail": "rate limit used 51 before and 57 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:06Z",
+        "ended_at": "2026-12-22T19:16:17Z"
+      },
+      "request": "measure:ci-run 51073007561/1",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51073007561/1",
+      "detail": "rate limit used 57 before and 61 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:21Z",
+        "ended_at": "2026-12-22T19:16:27Z"
+      },
+      "request": "measure:ci-run 50948041780/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50948041780/1",
+      "detail": "rate limit used 61 before and 64 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:28Z",
+        "ended_at": "2026-12-22T19:16:36Z"
+      },
+      "request": "measure:ci-run 50948251182/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50948251182/1",
+      "detail": "rate limit used 64 before and 67 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:36Z",
+        "ended_at": "2026-12-22T19:16:44Z"
+      },
+      "request": "measure:ci-run 50949589488/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50949589488/1",
+      "detail": "rate limit used 67 before and 70 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:45Z",
+        "ended_at": "2026-12-22T19:16:58Z"
+      },
+      "request": "measure:ci-run 50949589488/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "50949589488/2",
+      "detail": "rate limit used 70 before and 74 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:16:59Z",
+        "ended_at": "2026-12-22T19:17:06Z"
+      },
+      "request": "measure:ci-run 51019999422/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51019999422/1",
+      "detail": "rate limit used 74 before and 77 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:06Z",
+        "ended_at": "2026-12-22T19:17:13Z"
+      },
+      "request": "measure:ci-run 51025045280/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51025045280/1",
+      "detail": "rate limit used 77 before and 80 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:14Z",
+        "ended_at": "2026-12-22T19:17:23Z"
+      },
+      "request": "measure:ci-run 51025294497/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51025294497/1",
+      "detail": "rate limit used 80 before and 83 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:24Z",
+        "ended_at": "2026-12-22T19:17:30Z"
+      },
+      "request": "measure:ci-run 51025521431/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51025521431/1",
+      "detail": "rate limit used 83 before and 86 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:31Z",
+        "ended_at": "2026-12-22T19:17:38Z"
+      },
+      "request": "measure:ci-run 51025937320/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51025937320/1",
+      "detail": "rate limit used 86 before and 89 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:39Z",
+        "ended_at": "2026-12-22T19:17:52Z"
+      },
+      "request": "measure:ci-run 51025937320/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51025937320/2",
+      "detail": "rate limit used 89 before and 93 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:17:52Z",
+        "ended_at": "2026-12-22T19:18:00Z"
+      },
+      "request": "measure:ci-run 51029416431/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51029416431/1",
+      "detail": "rate limit used 93 before and 96 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:18:01Z",
+        "ended_at": "2026-12-22T19:18:17Z"
+      },
+      "request": "measure:ci-run 51029416431/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51029416431/2",
+      "detail": "rate limit used 96 before and 101 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:18:18Z",
+        "ended_at": "2026-12-22T19:18:32Z"
+      },
+      "request": "measure:ci-run 51029416431/3",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51029416431/3",
+      "detail": "rate limit used 101 before and 105 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:18:33Z",
+        "ended_at": "2026-12-22T19:18:40Z"
+      },
+      "request": "measure:ci-run 51034252140/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51034252140/1",
+      "detail": "rate limit used 105 before and 109 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:18:41Z",
+        "ended_at": "2026-12-22T19:18:54Z"
+      },
+      "request": "measure:ci-run 51034252140/2",
+      "outcome": "succeeded",
+      "requests_made": 6,
+      "counted_by": "tool",
+      "fetched": "51034252140/2",
+      "detail": "rate limit used 109 before and 114 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:18:55Z",
+        "ended_at": "2026-12-22T19:19:10Z"
+      },
+      "request": "measure:ci-run 51034252140/3",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51034252140/3",
+      "detail": "rate limit used 114 before and 120 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:19:11Z",
+        "ended_at": "2026-12-22T19:19:17Z"
+      },
+      "request": "measure:ci-run 51037804054/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51037804054/1",
+      "detail": "rate limit used 120 before and 124 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:19:18Z",
+        "ended_at": "2026-12-22T19:19:25Z"
+      },
+      "request": "measure:ci-run 51038030187/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51038030187/1",
+      "detail": "rate limit used 124 before and 128 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:19:26Z",
+        "ended_at": "2026-12-22T19:19:33Z"
+      },
+      "request": "measure:ci-run 51044333784/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51044333784/1",
+      "detail": "rate limit used 128 before and 132 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:20:17Z",
+        "ended_at": "2026-12-22T19:20:24Z"
+      },
+      "request": "measure:ci-run 51046905365/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51046905365/1",
+      "detail": "rate limit used 132 before and 136 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:20:24Z",
+        "ended_at": "2026-12-22T19:20:52Z"
+      },
+      "request": "measure:ci-run 51046905365/2",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/2",
+      "detail": "rate limit used 136 before and 140 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:20:53Z",
+        "ended_at": "2026-12-22T19:21:15Z"
+      },
+      "request": "measure:ci-run 51046905365/3",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/3",
+      "detail": "rate limit used 140 before and 145 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:21:16Z",
+        "ended_at": "2026-12-22T19:21:40Z"
+      },
+      "request": "measure:ci-run 51046905365/4",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/4",
+      "detail": "rate limit used 145 before and 150 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:21:40Z",
+        "ended_at": "2026-12-22T19:22:03Z"
+      },
+      "request": "measure:ci-run 51046905365/5",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/5",
+      "detail": "rate limit used 150 before and 155 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:22:04Z",
+        "ended_at": "2026-12-22T19:22:26Z"
+      },
+      "request": "measure:ci-run 51046905365/6",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/6",
+      "detail": "rate limit used 155 before and 159 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:22:27Z",
+        "ended_at": "2026-12-22T19:22:52Z"
+      },
+      "request": "measure:ci-run 51046905365/7",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046905365/7",
+      "detail": "rate limit used 159 before and 163 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:22:53Z",
+        "ended_at": "2026-12-22T19:22:59Z"
+      },
+      "request": "measure:ci-run 51046993132/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "51046993132/1",
+      "detail": "rate limit used 163 before and 167 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:23:00Z",
+        "ended_at": "2026-12-22T19:23:28Z"
+      },
+      "request": "measure:ci-run 51046993132/2",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046993132/2",
+      "detail": "rate limit used 167 before and 172 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:23:29Z",
+        "ended_at": "2026-12-22T19:23:50Z"
+      },
+      "request": "measure:ci-run 51046993132/3",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046993132/3",
+      "detail": "rate limit used 172 before and 176 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:23:51Z",
+        "ended_at": "2026-12-22T19:24:12Z"
+      },
+      "request": "measure:ci-run 51046993132/4",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046993132/4",
+      "detail": "rate limit used 176 before and 180 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:24:13Z",
+        "ended_at": "2026-12-22T19:24:36Z"
+      },
+      "request": "measure:ci-run 51046993132/5",
+      "outcome": "succeeded",
+      "requests_made": 7,
+      "counted_by": "tool",
+      "fetched": "51046993132/5",
+      "detail": "rate limit used 180 before and 185 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:24:37Z",
+        "ended_at": "2026-12-22T19:25:01Z"
+      },
+      "request": "measure:ci-run 51046993132/6",
+      "outcome": "succeeded",
+      "requests_made": 8,
+      "counted_by": "tool",
+      "fetched": "51046993132/6",
+      "detail": "rate limit used 185 before and 191 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:02Z",
+        "ended_at": "2026-12-22T19:25:25Z"
+      },
+      "request": "measure:ci-run 51046993132/7",
+      "outcome": "succeeded",
+      "requests_made": 8,
+      "counted_by": "tool",
+      "fetched": "51046993132/7",
+      "detail": "rate limit used 191 before and 197 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:37Z",
+        "ended_at": "2026-12-22T19:25:38Z"
+      },
+      "request": "pull request 323",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 197 before and 198 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:38Z",
+        "ended_at": "2026-12-22T19:25:39Z"
+      },
+      "request": "pull request 323 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 198 before and 198 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:40Z",
+        "ended_at": "2026-12-22T19:25:40Z"
+      },
+      "request": "pull request 324",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 198 before and 199 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:41Z",
+        "ended_at": "2026-12-22T19:25:41Z"
+      },
+      "request": "pull request 324 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 199 before and 199 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:42Z",
+        "ended_at": "2026-12-22T19:25:42Z"
+      },
+      "request": "pull request 325",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 199 before and 200 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:43Z",
+        "ended_at": "2026-12-22T19:25:43Z"
+      },
+      "request": "pull request 325 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 200 before and 200 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:44Z",
+        "ended_at": "2026-12-22T19:25:45Z"
+      },
+      "request": "pull request 326",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 200 before and 201 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:45Z",
+        "ended_at": "2026-12-22T19:25:46Z"
+      },
+      "request": "pull request 326 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 201 before and 201 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:46Z",
+        "ended_at": "2026-12-22T19:25:47Z"
+      },
+      "request": "pull request 327",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "single-request",
+      "fetched": null,
+      "detail": "rate limit used 201 before and 202 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:47Z",
+        "ended_at": "2026-12-22T19:25:48Z"
+      },
+      "request": "pull request 327 commits",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 202 before and 202 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:49Z",
+        "ended_at": "2026-12-22T19:25:49Z"
+      },
+      "request": "jobs of 50869219661/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 202 before and 203 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:50Z",
+        "ended_at": "2026-12-22T19:25:51Z"
+      },
+      "request": "jobs of 50869223385/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 203 before and 204 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:52Z",
+        "ended_at": "2026-12-22T19:25:52Z"
+      },
+      "request": "jobs of 50871087817/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 204 before and 205 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:53Z",
+        "ended_at": "2026-12-22T19:25:54Z"
+      },
+      "request": "jobs of 50871088433/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 205 before and 206 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:55Z",
+        "ended_at": "2026-12-22T19:25:55Z"
+      },
+      "request": "jobs of 50872900408/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 206 before and 207 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:56Z",
+        "ended_at": "2026-12-22T19:25:56Z"
+      },
+      "request": "jobs of 50873464441/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 207 before and 208 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:57Z",
+        "ended_at": "2026-12-22T19:25:58Z"
+      },
+      "request": "jobs of 50932548156/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 208 before and 209 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:25:59Z",
+        "ended_at": "2026-12-22T19:25:59Z"
+      },
+      "request": "jobs of 50932548267/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 209 before and 210 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:00Z",
+        "ended_at": "2026-12-22T19:26:00Z"
+      },
+      "request": "jobs of 50941781142/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 210 before and 211 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:01Z",
+        "ended_at": "2026-12-22T19:26:02Z"
+      },
+      "request": "jobs of 50948930316/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 211 before and 212 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:03Z",
+        "ended_at": "2026-12-22T19:26:03Z"
+      },
+      "request": "jobs of 50955231667/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 212 before and 213 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:04Z",
+        "ended_at": "2026-12-22T19:26:05Z"
+      },
+      "request": "jobs of 50955231981/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 213 before and 214 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:05Z",
+        "ended_at": "2026-12-22T19:26:06Z"
+      },
+      "request": "jobs of 51019499274/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 214 before and 215 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:07Z",
+        "ended_at": "2026-12-22T19:26:07Z"
+      },
+      "request": "jobs of 51106342399/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 215 before and 216 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:08Z",
+        "ended_at": "2026-12-22T19:26:08Z"
+      },
+      "request": "jobs of 51114887796/1",
+      "outcome": "succeeded",
+      "requests_made": 1,
+      "counted_by": "pages",
+      "fetched": null,
+      "detail": "rate limit used 216 before and 217 after; reset 1797968223 before and 1797968223 after"
+    },
+    {
+      "span": {
+        "started_at": "2026-12-22T19:26:09Z",
+        "ended_at": "2026-12-22T19:26:12Z"
+      },
+      "request": "measure:ci-run 50624496037/1",
+      "outcome": "succeeded",
+      "requests_made": 4,
+      "counted_by": "tool",
+      "fetched": "50624496037/1",
+      "detail": "rate limit used 217 before and 221 after; reset 1797968223 before and 1797968223 after"
+    }
+  ],
+  "pull_request_evidence": [
+    {
+      "run": "50689368151/1",
+      "pull_request": 315,
+      "evidence": "pull request #315's body names PP-1042"
+    },
+    {
+      "run": "50695509838/2",
+      "pull_request": 316,
+      "evidence": "pull request #316's body names PP-1017"
+    },
+    {
+      "run": "50701307449/1",
+      "pull_request": 317,
+      "evidence": "pull request #317's body names PP-1041"
+    },
+    {
+      "run": "50702243563/1",
+      "pull_request": 316,
+      "evidence": "pull request #316's body names PP-1017"
+    },
+    {
+      "run": "50704395322/1",
+      "pull_request": 318,
+      "evidence": "pull request #318's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50704839025/1",
+      "pull_request": 319,
+      "evidence": "pull request #319's saved commits no longer hold the run's head commit, force-pushed away"
+    },
+    {
+      "run": "50705009289/1",
+      "pull_request": 319,
+      "evidence": "pull request #319's saved commits no longer hold the run's head commit, force-pushed away"
+    },
+    {
+      "run": "50705009770/1",
+      "pull_request": 317,
+      "evidence": "pull request #317's body names PP-1041"
+    },
+    {
+      "run": "50705035781/2",
+      "pull_request": 316,
+      "evidence": "pull request #316's body names PP-1017"
+    },
+    {
+      "run": "50710060563/1",
+      "pull_request": 319,
+      "evidence": "pull request #319's saved commits no longer hold the run's head commit, force-pushed away"
+    },
+    {
+      "run": "50711749767/1",
+      "pull_request": 319,
+      "evidence": "pull request #319's saved commits no longer hold the run's head commit, force-pushed away"
+    },
+    {
+      "run": "50713213444/2",
+      "pull_request": 319,
+      "evidence": "pull request #319's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50769643014/1",
+      "pull_request": 320,
+      "evidence": "pull request #320's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50776856222/2",
+      "pull_request": 320,
+      "evidence": "pull request #320's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50806924766/2",
+      "pull_request": 321,
+      "evidence": "pull request #321's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50811313535/1",
+      "pull_request": 322,
+      "evidence": "pull request #322's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "50949589488/2",
+      "pull_request": 323,
+      "evidence": "pull request #323's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "51029416431/3",
+      "pull_request": 325,
+      "evidence": "pull request #325's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "51034252140/3",
+      "pull_request": 326,
+      "evidence": "pull request #326's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "51046905365/7",
+      "pull_request": 326,
+      "evidence": "pull request #326's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    },
+    {
+      "run": "51046993132/7",
+      "pull_request": 327,
+      "evidence": "pull request #327's title, body, head branch and every saved commit message, the run's head commit among them, name no improvement other than [1] and [2]"
+    }
+  ],
+  "contract_fixes": [],
+  "contract_bugs": [],
+  "contending_runs": [
+    {
+      "run": "50765005041/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50765005104/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50794144508/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50794145018/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50869219661/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50869223385/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50871087817/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50871088433/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50872900408/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50873464441/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50932548156/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "50932548267/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "50941781142/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "50948930316/1",
+      "kind": "harness"
+    },
+    {
+      "run": "50955231667/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "50955231981/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "51019499274/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "51106342399/1",
+      "kind": "experiment"
+    },
+    {
+      "run": "51114887796/1",
+      "kind": "experiment"
+    }
+  ],
+  "ancestry_markers": [
+    {
+      "name": "PP-1045",
+      "merge": {
+        "standing": "merged",
+        "commit": "2022045a6bf7a158948bd9016b077f124921d831",
+        "merged_at": "2026-12-20T22:06:47Z"
+      }
+    },
+    {
+      "name": "PP-1033",
+      "merge": {
+        "standing": "not merged",
+        "checked_at": "2026-12-22T19:28:00Z"
+      }
+    }
+  ],
+  "ancestry": [
+    {
+      "run": "50686327383/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50704395322/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50708091811/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50710528049/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50713213444/2",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50716900970/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50769643014/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50776856222/2",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50806924766/2",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50811313535/1",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "50949589488/2",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "51029416431/3",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "51034252140/3",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "51046905365/7",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "51046993132/7",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    },
+    {
+      "run": "51096919930/4",
+      "recorded_at": "2026-12-22T19:35:00Z",
+      "contains": [
+        {
+          "marker": "PP-1045",
+          "contained": true
+        },
+        {
+          "marker": "PP-1033",
+          "contained": false
+        }
+      ]
+    }
+  ]
+}

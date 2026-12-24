@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.errors import (
     UnknownApiValueError,
     UnreadableCiRecordError,
@@ -21,11 +22,14 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbeDidNotMeasure,
+    ProbePartFigure,
     PullRequestCriticalPath,
     Qualification,
     Reading,
     Reported,
     RunEvent,
+    RunnerSpeed,
     RustCache,
     RustCacheRestore,
     SignaturesSource,
@@ -91,6 +95,18 @@ def example_record() -> CiRunRecord:
                 os=Reported(value=OperatingSystem.MACOS),
                 runner_labels=("macos-latest",),
                 cpu_count=Reported(value=3),
+                runner_speed=Reported(
+                    value=RunnerSpeed(
+                        parts=(
+                            ProbePartFigure(
+                                part=ProbePart.ALL_CORE,
+                                figure_seconds=0.5103,
+                                lowest_seconds=0.4471,
+                                highest_seconds=0.5615,
+                            ),
+                        )
+                    )
+                ),
                 queue_seconds=Reported(value=4.0),
                 queue_split=None,
                 execution_seconds=Reported(value=1998.0),
@@ -182,6 +198,9 @@ def example_record() -> CiRunRecord:
                 os=NotReported(reason=NotReportedReason.NO_OS_LABEL),
                 runner_labels=(),
                 cpu_count=NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN),
+                runner_speed=NotReported(
+                    reason=NotReportedReason.JOB_DID_NOT_RUN
+                ),
                 queue_seconds=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),
@@ -208,13 +227,31 @@ def test_a_record_round_trips_through_its_text():
     assert parse_record(record_text(record), source=EXAMPLE) == record
 
 
+def test_a_probe_that_did_not_measure_round_trips_with_its_why():
+    record = example_record()
+    [first, *rest] = record.jobs
+    unmeasured = first.model_copy(
+        update={"runner_speed": ProbeDidNotMeasure(why="timed out after 60 s")}
+    )
+    record = record.model_copy(update={"jobs": (unmeasured, *rest)})
+
+    assert parse_record(record_text(record), source=EXAMPLE) == record
+
+
 def test_the_text_matches_the_committed_example_key_for_key():
     assert record_text(example_record()) == EXAMPLE.read_text()
 
 
-def test_a_later_schema_version_is_unreadable_naming_the_file(tmp_path):
+def test_the_record_is_at_schema_version_2():
+    assert example_record().schema_version == 2
+
+
+@pytest.mark.parametrize("version", [1, 3])
+def test_any_other_schema_version_is_unreadable_naming_the_file(
+    tmp_path, version
+):
     document = json.loads(record_text(example_record()))
-    document["schema_version"] = 2
+    document["schema_version"] = version
     source = tmp_path / "record.json"
 
     with pytest.raises(UnreadableCiRecordError, match=str(source)):

@@ -5,6 +5,7 @@ from functools import cache
 from typing import Self
 
 from tasks.shared.ci_timing.api_resources import ApiJob, RunAttempt
+from tasks.shared.ci_timing.probe_step import probe_step_seconds
 from tasks.shared.ci_timing.record import (
     CriticalPath,
     MainCriticalPath,
@@ -22,6 +23,7 @@ from tasks.shared.ci_timing.record import (
 from tasks.shared.ci_timing.workflow import (
     REQUIRED_CHECKS_GATE_NAME,
     Workflow,
+    WorkflowJob,
 )
 
 _SUCCESS = "success"
@@ -43,6 +45,21 @@ class _GraphJob:
     job: ApiJob
     key: str
     queue_split: QueueSplit | None
+    probe_seconds: float
+
+    @classmethod
+    def of(
+        cls,
+        job: ApiJob,
+        workflow_job: WorkflowJob,
+        queue_split: QueueSplit | None,
+    ) -> Self:
+        return cls(
+            job,
+            workflow_job.key,
+            queue_split,
+            probe_step_seconds(job, workflow_job),
+        )
 
     @property
     def ran_in_attempt(self) -> bool:
@@ -52,7 +69,10 @@ class _GraphJob:
     def execution_seconds(self) -> float:
         if not self.ran_in_attempt:
             return 0.0
-        return _seconds(self.job.started_at, self.job.completed_at)
+        return (
+            _seconds(self.job.started_at, self.job.completed_at)
+            - self.probe_seconds
+        )
 
     @property
     def lock_wait_seconds(self) -> float:
@@ -99,10 +119,8 @@ class JobGraph:
             job.key: index for index, job in enumerate(workflow.jobs)
         }
         keyed = [
-            _GraphJob(
-                job,
-                workflow.job_named(job.name).key,
-                queue_splits.get(job.job_id),
+            _GraphJob.of(
+                job, workflow.job_named(job.name), queue_splits.get(job.job_id)
             )
             for job in jobs
         ]

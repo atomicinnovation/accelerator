@@ -1,0 +1,59 @@
+Baseline inventory: meta/measurements/PP-1014-baseline-inventory.json
+Baseline commit: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Gate-change ledger: meta/measurements/PP-1014-experiment-ledger.md
+Runs counted:
+  20/1 (pull request)
+  21/1 (push to main)
+  30/1 (runtime-pin-guard.yml)
+Runs listed apart: none
+Runs not read: none
+Malformed gate-change entries: none
+Named commits:
+  removed test:unit:tasks|macos|tests/test_a.py::test_b at cccccccccccccccccccccccccccccccccccccccc: accepted
+  renamed test:unit:visualiser|ubuntu|tests/visualiser.rs::renders at cccccccccccccccccccccccccccccccccccccccc: accepted
+Readings not reported: none
+Missing references:
+  test:unit:visualiser|macos|tests/visualiser.rs::renders
+    not found in a counted run of pull request
+    not found in a counted run of push to main
+Missing checks:
+  ubuntu|task|package:check
+    not found on ubuntu in a counted run of pull request
+    not found on ubuntu in a counted run of push to main
+Fallen lane counts: none
+Checks not run at the baseline:
+  ubuntu|task|deploy:check
+    in push to main, job Check: its if: condition was not met (if: false)
+Mapping:
+  References:
+    test:unit:tasks|macos|tests/test_a.py::test_a: replaced by a gate change
+      entry: Gate change: split test_a on macos
+      replacement test:unit:tasks|macos|tests/test_a.py::test_a_fast found in 20/1 (pull request) on macos, job Tests macos
+      replacement test:unit:tasks|macos|tests/test_a.py::test_a_fast found in 21/1 (push to main) on macos, job Tests macos
+    test:unit:tasks|macos|tests/test_a.py::test_b: removed by a named commit
+      named commit: removed at cccccccccccccccccccccccccccccccccccccccc
+    test:unit:tasks|ubuntu|tests/test_a.py::test_a: still runs
+      entry: Gate change: run test_a on main only
+      found in 21/1 (push to main) on ubuntu, job Tests ubuntu
+    test:unit:tasks|ubuntu|tests/test_a.py::test_b: removed by a gate change
+      entry: Gate change: drop test_b, format and the audit's job
+    test:unit:visualiser|macos|tests/visualiser.rs::renders: missing
+      not found in a counted run of pull request
+      not found in a counted run of push to main
+    test:unit:visualiser|ubuntu|tests/visualiser.rs::renders: renamed by a named commit
+      named commit: renamed at cccccccccccccccccccccccccccccccccccccccc
+  Checks:
+    ubuntu|task|audit:check: moved by a gate change
+      entry: Gate change: drop test_b, format and the audit's job
+      found in 30/1 (runtime-pin-guard.yml) on ubuntu, job Audit
+    ubuntu|task|deploy:check: not run at the baseline
+      in push to main, job Check: its if: condition was not met (if: false)
+    ubuntu|task|format:check: removed by a gate change
+      entry: Gate change: drop test_b, format and the audit's job
+    ubuntu|task|lint:check: still runs
+      found in 20/1 (pull request) on ubuntu, job Tests ubuntu
+      found in 21/1 (push to main) on ubuntu, job Tests ubuntu
+    ubuntu|task|package:check: missing
+      not found on ubuntu in a counted run of pull request
+      not found on ubuntu in a counted run of push to main
+Coverage: lost (missing references 1, missing checks 1, fallen lane counts 0, malformed entries 0, runs not read 0)

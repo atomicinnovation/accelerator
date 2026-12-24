@@ -362,13 +362,19 @@ class TestOpen:
             RunCopy.open(ADDRESS, source)
 
     @pytest.mark.parametrize(
-        ("writable", "remedy"),
-        [(True, "without --offline"), (False, "preserve the copy")],
+        ("writable", "filled_by_ci_run", "remedy"),
+        [
+            (True, True, "without --offline"),
+            (False, True, f"mise run measure:ci-run {RUN_ID}/1"),
+            (False, False, "preserve the copy"),
+        ],
     )
     def test_an_incomplete_copy_names_what_is_missing_and_the_remedy(
-        self, tmp_path, writable, remedy
+        self, tmp_path, writable, filled_by_ci_run, remedy
     ):
-        source = CopySource(tmp_path, writable=writable)
+        source = CopySource(
+            tmp_path, writable=writable, filled_by_ci_run=filled_by_ci_run
+        )
         directory = source.attempt_directory(RUN_ID, 1)
         fetch_run_copy(ADDRESS, FixtureRun().transport(), directory)
         (directory / "logs/attempt-1.zip").unlink()

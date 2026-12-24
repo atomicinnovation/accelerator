@@ -1,0 +1,619 @@
+{
+  "format_version": 2,
+  "baseline_commit": "1111111111111111111111111111111111111111",
+  "baseline_main_run": "103/2",
+  "runs": [
+    {
+      "run": "101/1",
+      "event": "push",
+      "commit": "3333333333333333333333333333333333333333"
+    },
+    {
+      "run": "102/1",
+      "event": "pull_request",
+      "commit": "2222222222222222222222222222222222222222"
+    },
+    {
+      "run": "103/2",
+      "event": "push",
+      "commit": "1111111111111111111111111111111111111111"
+    },
+    {
+      "run": "106/1",
+      "event": "pull_request",
+      "commit": "6666666666666666666666666666666666666666"
+    },
+    {
+      "run": "107/1",
+      "event": "push",
+      "commit": "7777777777777777777777777777777777777777"
+    }
+  ],
+  "runtime_pin_guard_run": {
+    "run": "100/1",
+    "event": "schedule",
+    "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "test_files": [
+    {
+      "leaf": "test:e2e:visualiser:docker",
+      "file": "PP-1014-baseline-inventory/tests/test%3Ae2e%3Avisualiser%3Adocker.json",
+      "digest": "sha256:f4cf71e336fd1696bf3213953f9ea411c311a9ae19323a695b7d5280bdab3d7e"
+    },
+    {
+      "leaf": "test:integration:measure",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aintegration%3Ameasure.json",
+      "digest": "sha256:7e97011e010e12646cff2b61f1a7d3af02ceb149a42f7bcd2989a8d708ebd23e"
+    },
+    {
+      "leaf": "test:unit:cli",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Acli.json",
+      "digest": "sha256:1a190b81b68416a22684eba7ea9b15161306a83fc340baa19f8b1741925db97d"
+    },
+    {
+      "leaf": "test:unit:frontend",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Afrontend.json",
+      "digest": "sha256:389c06374d9c451e3ac045a3d855b135602c64fcdee97e9ae87f05a8bb831257"
+    },
+    {
+      "leaf": "test:unit:tasks",
+      "file": "PP-1014-baseline-inventory/tests/test%3Aunit%3Atasks.json",
+      "digest": "sha256:b163848ad92d80cdad66462e12859c80f01acb4cf3e3868821bf0ecbae2caf3d"
+    }
+  ],
+  "lanes": [
+    {
+      "lane": {
+        "leaf": "test:e2e:visualiser:docker",
+        "os": "ubuntu"
+      },
+      "baseline_count": 3,
+      "source": "101/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:measure",
+        "os": "ubuntu"
+      },
+      "baseline_count": 1,
+      "source": "103/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:integration:measure",
+        "os": "macos"
+      },
+      "baseline_count": 1,
+      "source": "103/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:cli",
+        "os": "ubuntu"
+      },
+      "baseline_count": 3,
+      "source": "106/1"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:frontend",
+        "os": "ubuntu"
+      },
+      "baseline_count": 2,
+      "source": "103/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "ubuntu"
+      },
+      "baseline_count": 3,
+      "source": "103/2"
+    },
+    {
+      "lane": {
+        "leaf": "test:unit:tasks",
+        "os": "macos"
+      },
+      "baseline_count": 4,
+      "source": "103/2"
+    }
+  ],
+  "pipelines": [
+    {
+      "pipeline": "pull request",
+      "check_source": "106/1",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:cli",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        }
+      ]
+    },
+    {
+      "pipeline": "push to main",
+      "check_source": "103/2",
+      "lanes": [
+        {
+          "lane": {
+            "leaf": "test:e2e:visualiser:docker",
+            "os": "ubuntu"
+          },
+          "ran_only_in": [
+            "101/1"
+          ]
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:measure",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:integration:measure",
+            "os": "macos"
+          },
+          "ran_only_in": [
+            "101/1",
+            "103/2"
+          ]
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:frontend",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "ubuntu"
+          },
+          "ran_only_in": []
+        },
+        {
+          "lane": {
+            "leaf": "test:unit:tasks",
+            "os": "macos"
+          },
+          "ran_only_in": []
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "key": {
+        "os": "macos-intel",
+        "subject": {
+          "kind": "mise task",
+          "task": "smoke:runtime"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke runtime (macos-15-intel)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:python"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run unit tests (macos-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "prerelease:prepare"
+        }
+      },
+      "pipelines": [
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create prerelease"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create prerelease",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "macos",
+        "subject": {
+          "kind": "mise task",
+          "task": "release:publish"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Create release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Create release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "approve-release"
+          ]
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "Swatinem/rust-cache@v2"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Test frontend (ubuntu-24.04-arm)",
+        "Test frontend (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "actions/checkout@v4"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo approved"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Approve release"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "pull request"
+          },
+          "job": "Approve release",
+          "step": null,
+          "reason": "a job it needs did not succeed",
+          "condition": null,
+          "needs": [
+            "prerelease"
+          ]
+        },
+        {
+          "venue": {
+            "kind": "pipeline",
+            "pipeline": "push to main"
+          },
+          "job": "Approve release",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "github.event_name == 'push' && vars.RELEASE_READY == 'true'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "echo passed"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "CI passed"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "step command",
+          "command": "mise run deny:check && cargo tree"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "build:visualiser:docker"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Test visualiser in Docker"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deny:check"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "deps:install:python"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Run unit tests (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "format:cli"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "lint:cli"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Check cli"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "smoke:runtime"
+        }
+      },
+      "pipelines": [
+        "pull request",
+        "push to main"
+      ],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Smoke runtime (ubuntu-latest)"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:guard-pins"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [
+        "runtime-pin-guard.yml"
+      ],
+      "jobs": [
+        "Guard vendored runtime pins"
+      ],
+      "not_run": []
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:open-issues"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Guard vendored runtime pins"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "scheduled workflow",
+            "workflow": "runtime-pin-guard.yml"
+          },
+          "job": "Guard vendored runtime pins",
+          "step": "Open finding issues",
+          "reason": "its if: condition was not met",
+          "condition": "steps.guard.outputs.findings != '0'",
+          "needs": []
+        }
+      ]
+    },
+    {
+      "key": {
+        "os": "ubuntu",
+        "subject": {
+          "kind": "mise task",
+          "task": "vendor:report"
+        }
+      },
+      "pipelines": [],
+      "scheduled_workflows": [],
+      "jobs": [
+        "Report"
+      ],
+      "not_run": [
+        {
+          "venue": {
+            "kind": "scheduled workflow",
+            "workflow": "runtime-pin-guard.yml"
+          },
+          "job": "Report",
+          "step": null,
+          "reason": "its if: condition was not met",
+          "condition": "failure()",
+          "needs": []
+        }
+      ]
+    }
+  ]
+}

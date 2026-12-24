@@ -13,8 +13,9 @@ from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
+from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import gate_job_name
-from tasks.ci_experiment.generator import cache_policy_of
+from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
@@ -25,9 +26,11 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
+from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
+    RepetitionRange,
 )
 from tasks.ci_experiment.runs import RunTracker
 from tasks.ci_experiment.vcs import (
@@ -113,6 +116,45 @@ def harness_files() -> dict[str, str]:
     }
 
 
+def experiment_base_files() -> dict[str, str]:
+    return {
+        PIPELINE_PATH: MAIN_TEXT,
+        "src/code.txt": "original\n",
+        "pyproject.toml": "[project]\n",
+        "uv.lock": "lock\n",
+        **harness_files(),
+    }
+
+
+def experiment_candidate_files() -> dict[str, str]:
+    return {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"}
+
+
+def generated_workflow(
+    branch: ExperimentBranch,
+    first: int,
+    last: int,
+    *,
+    pipeline: str = MAIN_TEXT,
+    job: str = "check-cli",
+    oses: tuple[str, ...] = ("ubuntu-latest",),
+    max_parallel: int = 2,
+    timeout_minutes: int = 60,
+) -> str:
+    return experiment_workflow(
+        Workflow.load(pipeline),
+        ExperimentDesign(
+            branch=branch,
+            job_id=job,
+            oses=oses,
+            repetitions=RepetitionRange(first, last),
+            max_parallel=max_parallel,
+            timeout_minutes=timeout_minutes,
+            cache_policy=CachePolicy.RESTORE_ONLY,
+        ),
+    ).dump()
+
+
 class FakeRepository:
     def __init__(self, time: FakeTime) -> None:
         self.time = time
@@ -124,22 +166,11 @@ class FakeRepository:
         self.origin_hangs = False
         self.on_push: list[Callable[[AttemptCommit, str], None]] = []
         self.workflows_by_commit: dict[str, str] = {}
-        base_files = {
-            PIPELINE_PATH: MAIN_TEXT,
-            "src/code.txt": "original\n",
-            "pyproject.toml": "[project]\n",
-            "uv.lock": "lock\n",
-            **harness_files(),
-        }
+        base_files = experiment_base_files()
         self.add("old-main", base_files, None)
         self.add("base", base_files, "old-main")
         self.names["main@origin"] = "base"
-        self.add(
-            "candidate",
-            base_files
-            | {PIPELINE_PATH: candidate_pipeline(), "src/code.txt": "new\n"},
-            "base",
-        )
+        self.add("candidate", base_files | experiment_candidate_files(), "base")
 
     def add(
         self, commit: str, files: dict[str, str], parent: str | None
@@ -217,6 +248,9 @@ class FakeRepository:
             )
         )
 
+    def local_history(self, slug: str, arm: Arm) -> PushedAttempts:
+        return FakeRepository.history(self, slug, arm)
+
     def push_attempts(self, attempts: Sequence[AttemptCommit]) -> None:
         self.pushes.append(list(attempts))
         if self.origin_hangs:
@@ -258,6 +292,29 @@ class FakeRepository:
         return [attempt.branch.name for push in self.pushes for attempt in push]
 
 
+def repetition_job(
+    branch: ExperimentBranch,
+    os: str,
+    repetition: int,
+    *,
+    job_id: int,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    started_at: datetime | None = None,
+    completed_at: datetime | None = None,
+) -> dict[str, object]:
+    return job_record(
+        status,
+        [os],
+        started_at or NOW,
+        started_at=started_at,
+        completed_at=completed_at,
+        name=repetition_job_name(branch, os, repetition),
+        job_id=job_id,
+        conclusion=conclusion,
+    )
+
+
 @dataclasses.dataclass
 class RunScript:
     """How a run progresses as its status is read, one read at a time."""
@@ -266,6 +323,11 @@ class RunScript:
     conclusion: str = "success"
     gate: str = "success"
     annotations: Sequence[dict[str, object]] = ()
+    repetitions: Mapping[int, str] = dataclasses.field(default_factory=dict)
+    other_repetitions: str = "success"
+
+    def conclusion_of(self, repetition: int) -> str:
+        return self.repetitions.get(repetition, self.other_repetitions)
 
 
 class FakeGitHub(FakeActionsApi):
@@ -319,43 +381,46 @@ class FakeGitHub(FakeActionsApi):
         run["conclusion"] = script.conclusion
         run["updated_at"] = stamp(self.time.now())
         gate_job_id = run_id * 10
+        branch = ExperimentBranch.parse(str(run["head_branch"]))
         self.jobs[run_id] = [
             job_record(
                 "completed",
                 ["ubuntu-latest"],
                 self.time.now(),
-                name=gate_job_name(
-                    ExperimentBranch.parse(str(run["head_branch"]))
-                ),
+                name=gate_job_name(branch),
                 job_id=gate_job_id,
                 conclusion=script.gate,
             ),
-            *self._repetitions_of(run, gate_job_id),
+            *self._repetitions_of(run, branch, gate_job_id, script),
         ]
         self.annotations[gate_job_id] = list(script.annotations)
 
     def _repetitions_of(
-        self, run: dict[str, object], gate_job_id: int
+        self,
+        run: dict[str, object],
+        branch: ExperimentBranch,
+        gate_job_id: int,
+        script: RunScript,
     ) -> list[dict[str, object]]:
         plan = ExperimentRunPlan.of(
             Workflow.load(self.workflows[str(run["head_sha"])])
         )
         started = self.time.now() - REPETITION_DURATION
         return [
-            job_record(
-                "completed",
-                [os],
-                started,
+            repetition_job(
+                branch,
+                os,
+                repetition,
+                job_id=gate_job_id + index,
+                conclusion=script.conclusion_of(repetition),
                 started_at=started,
                 completed_at=self.time.now(),
-                job_id=gate_job_id + index,
-                conclusion="success",
             )
-            for index, os in enumerate(
+            for index, (os, repetition) in enumerate(
                 (
-                    os
-                    for os, count in plan.os_counts.items()
-                    for _ in range(count)
+                    (os, repetition)
+                    for os in plan.os_counts
+                    for repetition in plan.repetitions.repetitions
                 ),
                 start=1,
             )
@@ -371,6 +436,7 @@ class FakeGitHub(FakeActionsApi):
         created_at: datetime = NOW,
         gate_conclusion: str | None = None,
         gate_name: str | None = None,
+        repetition_jobs: Sequence[dict[str, object]] = (),
     ) -> int:
         self.next_run_id += 1
         run_id = self.next_run_id
@@ -379,8 +445,10 @@ class FakeGitHub(FakeActionsApi):
         )
         run["head_sha"] = commit
         self.runs.append(run)
-        if gate_conclusion is not None:
-            self.jobs[run_id] = [
+        gate = (
+            []
+            if gate_conclusion is None
+            else [
                 job_record(
                     "completed",
                     ["ubuntu-latest"],
@@ -390,6 +458,9 @@ class FakeGitHub(FakeActionsApi):
                     conclusion=gate_conclusion,
                 )
             ]
+        )
+        if gate or repetition_jobs:
+            self.jobs[run_id] = [*gate, *repetition_jobs]
         return run_id
 
 

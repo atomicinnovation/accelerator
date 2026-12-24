@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -14,8 +15,11 @@ from tasks.ci_experiment.gate_job import (
     VERIFIED_MISE_ACTION_REF,
 )
 from tasks.ci_experiment.generator import (
+    PROBE_RUNNER_SPEED,
     CpuCountsNotReportedError,
+    JobTokenNotWithdrawnError,
     PublishingJobRefusedError,
+    RunnerSpeedNotProbedError,
     TimeoutSetByTheJobError,
     UnsupportedCacheStepError,
     UnsupportedJobError,
@@ -30,6 +34,10 @@ from tasks.ci_experiment.guard import (
     guard_findings,
     is_experiment_workflow,
 )
+from tasks.ci_experiment.job_token import (
+    MAIN_ONLY_JOB_TOKEN,
+    job_token_withdrawal,
+)
 from tasks.ci_experiment.refusals import ChangeRequiredError
 from tasks.ci_experiment.run_plan import RepetitionRange
 from tasks.ci_experiment.workflow import (
@@ -39,12 +47,26 @@ from tasks.ci_experiment.workflow import (
     Step,
     Workflow,
 )
+from tasks.shared.ci_log_contract import RUNNER_SPEED_COMMAND
 from tests.unit.tasks.cpu_count_report_rules import (
     REPORT_STEP_NAME,
     is_ci_experiment_workflow,
     jobs_with_the_wrong_cpu_count_form,
     jobs_without_an_early_cpu_count_report,
     reports_cpu_counts,
+)
+from tests.unit.tasks.runner_speed_probe_rules import (
+    jobs_probing_after_another_task,
+    jobs_without_a_runner_speed_probe,
+    probes_straight_after_reporting_cpu_counts,
+)
+from tests.unit.tasks.withdrawal_sequences import (
+    a_withdrawal_that_runs_on_main_before_the_report,
+    set_up_the_runner_between_mise_and_the_report,
+    set_up_the_runner_between_the_withdrawal_and_the_report,
+    withdraw_before_the_report,
+    withdraw_the_token_twice_before_the_report,
+    without_withdrawals,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -393,6 +415,27 @@ def test_each_job_is_named_for_its_attempt_and_repetition():
     assert generated.document["run-name"] == "probe / candidate / attempt 3"
 
 
+def test_the_job_under_test_runs_unconditionally_and_must_pass():
+    arm = _main()
+    arm.document["jobs"]["check-cli"] |= {
+        "continue-on-error": True,
+        "if": "github.event_name == 'pull_request'",
+    }
+
+    job = _job_under_test(_generated("check-cli", arm), "check-cli")
+
+    assert "continue-on-error" not in job
+    assert "if" not in job
+
+
+def test_a_job_under_test_without_a_condition_keeps_its_other_keys():
+    main_job = _main().document["jobs"]["check-cli"]
+
+    job = _job_under_test(_generated("check-cli"), "check-cli")
+
+    assert set(main_job) <= set(job)
+
+
 def test_the_job_under_test_waits_for_the_gate():
     job = _job_under_test(_generated("check-cli"), "check-cli")
 
@@ -425,10 +468,7 @@ def _report_before_installing_tools(steps: list[dict]) -> None:
 
 
 def _set_up_the_runner_before_reporting(steps: list[dict]) -> None:
-    steps.insert(
-        _cpu_count_report_index(steps),
-        {"run": "sudo apt-get install --yes acl"},
-    )
+    set_up_the_runner_between_mise_and_the_report(steps)
 
 
 @pytest.mark.parametrize(
@@ -439,6 +479,9 @@ def _set_up_the_runner_before_reporting(steps: list[dict]) -> None:
         _let_the_report_fail,
         _report_before_installing_tools,
         _set_up_the_runner_before_reporting,
+        set_up_the_runner_between_the_withdrawal_and_the_report,
+        withdraw_the_token_twice_before_the_report,
+        a_withdrawal_that_runs_on_main_before_the_report,
     ],
     ids=lambda unreport: unreport.__name__,
 )
@@ -454,6 +497,238 @@ def test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused(
     assert isinstance(refused.value, ChangeRequiredError)
     assert "check-cli" in str(refused.value)
     assert CPU_COUNTS in str(refused.value)
+
+
+def _step_names_from_the_install(job: dict) -> list[str]:
+    names = [step.get("name") for step in job["steps"]]
+    return names[names.index("Install dependencies") :]
+
+
+def test_a_job_installing_withdrawing_reporting_and_probing_is_generated():
+    document = copy.deepcopy(_main().document)
+    withdraw_before_the_report(document["jobs"]["check-cli"]["steps"])
+
+    job = _job_under_test(
+        _generated("check-cli", Workflow(document)), "check-cli"
+    )
+
+    assert _step_names_from_the_install(job)[:4] == [
+        "Install dependencies",
+        "Withdraw mise's copy of the job token",
+        REPORT_STEP_NAME,
+        "Probe the runner's speed",
+    ]
+
+
+def _mise_install(steps: list[dict]) -> dict:
+    return next(step for step in steps if Step(step).action == MISE_ACTION)
+
+
+def test_an_arm_without_the_withdrawal_still_generates():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    without_withdrawals(steps)
+    _mise_install(steps)["with"]["github_token"] = MAIN_ONLY_JOB_TOKEN
+
+    job = _job_under_test(
+        _generated("check-cli", Workflow(document)), "check-cli"
+    )
+
+    assert _step_names_from_the_install(job)[:3] == [
+        "Install dependencies",
+        REPORT_STEP_NAME,
+        "Probe the runner's speed",
+    ]
+
+
+def test_an_arm_handing_mise_the_token_without_withdrawing_it_is_refused():
+    document = copy.deepcopy(_main().document)
+    without_withdrawals(document["jobs"]["check-cli"]["steps"])
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    message = str(refused.value)
+    assert "check-cli" in message
+    assert "Withdraw mise's copy of the job token" in message
+
+
+def _hand_mise(given: str | None) -> Callable[[dict], None]:
+    def hand(install: dict) -> None:
+        inputs = install.setdefault("with", {})
+        inputs.pop("github_token", None)
+        if given is not None:
+            inputs["github_token"] = given
+
+    return hand
+
+
+_TOKENS_MISE_EXPORTS_OFF_MAIN = [
+    pytest.param(None, id="without-the-token-input"),
+    pytest.param("${{ github.token }}", id="the-default-token"),
+    pytest.param("${{secrets.GITHUB_TOKEN}}", id="the-job-token-unspaced"),
+]
+
+
+@pytest.mark.parametrize("given", _TOKENS_MISE_EXPORTS_OFF_MAIN)
+def test_an_arm_leaving_mise_a_token_off_main_without_withdrawing_it_is_refused(
+    given,
+):
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    without_withdrawals(steps)
+    _hand_mise(given)(_mise_install(steps))
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install dependencies" in str(refused.value)
+
+
+@pytest.mark.parametrize("given", _TOKENS_MISE_EXPORTS_OFF_MAIN)
+def test_an_arm_withdrawing_whatever_token_mise_exports_is_generated(given):
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    _hand_mise(given)(_mise_install(steps))
+
+    _generated("check-cli", Workflow(document))
+
+
+def _a_second_install(name: str) -> dict:
+    return {
+        **_mise_install(_main().jobs["check-cli"].definition["steps"]),
+        "name": name,
+    }
+
+
+def test_an_arm_ending_on_an_install_it_does_not_withdraw_is_refused():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps.append(_a_second_install("Install the last tools"))
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install the last tools" in str(refused.value)
+
+
+def test_an_arm_with_a_second_install_it_does_not_withdraw_is_refused():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps[-1:-1] = [
+        _a_second_install("Install more tools"),
+        {"name": "Use them", "run": "true"},
+    ]
+
+    with pytest.raises(JobTokenNotWithdrawnError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert "Install more tools" in str(refused.value)
+
+
+def test_an_arm_withdrawing_after_each_install_is_generated():
+    document = copy.deepcopy(_main().document)
+    steps = document["jobs"]["check-cli"]["steps"]
+    steps.extend(
+        [_a_second_install("Install the last tools"), job_token_withdrawal()]
+    )
+
+    _generated("check-cli", Workflow(document))
+
+
+def _probe_index(steps: list[dict]) -> int:
+    return next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("run") == PROBE_RUNNER_SPEED
+    )
+
+
+def _drop_the_probe(steps: list[dict]) -> None:
+    steps.pop(_probe_index(steps))
+
+
+def _probe_after_the_cache_key_step(steps: list[dict]) -> None:
+    probe = steps.pop(_probe_index(steps))
+    cache_key = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("id") == "cache-pins"
+    )
+    steps.insert(cache_key + 1, probe)
+
+
+def _make_the_probe_conditional(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["if"] = "runner.os == 'Linux'"
+
+
+def _let_the_probe_fail(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["continue-on-error"] = True
+
+
+def _drop_the_probes_timeout(steps: list[dict]) -> None:
+    del steps[_probe_index(steps)]["timeout-minutes"]
+
+
+def _lengthen_the_probes_timeout(steps: list[dict]) -> None:
+    steps[_probe_index(steps)]["timeout-minutes"] = 10
+
+
+def _probe_before_reporting_cpu_counts(steps: list[dict]) -> None:
+    probe = steps.pop(_probe_index(steps))
+    steps.insert(0, probe)
+
+
+@pytest.mark.parametrize(
+    "install", [without_withdrawals, withdraw_before_the_report]
+)
+@pytest.mark.parametrize(
+    "unprobe",
+    [
+        _drop_the_probe,
+        _probe_after_the_cache_key_step,
+        _make_the_probe_conditional,
+        _let_the_probe_fail,
+        _drop_the_probes_timeout,
+        _lengthen_the_probes_timeout,
+        _probe_before_reporting_cpu_counts,
+    ],
+    ids=lambda unprobe: unprobe.__name__,
+)
+def test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused(
+    install, unprobe
+):
+    document = copy.deepcopy(_main().document)
+    install(document["jobs"]["check-cli"]["steps"])
+    unprobe(document["jobs"]["check-cli"]["steps"])
+
+    with pytest.raises(RunnerSpeedNotProbedError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    message = str(refused.value)
+    assert "check-cli" in message
+    assert PROBE_RUNNER_SPEED in message
+    assert "timeout-minutes: 2" in message
+    assert "runner speed class" in message
+    assert "workspace at its base" not in message
+
+
+def test_a_slug_begun_before_the_probe_is_told_how_to_finish():
+    refusal = RunnerSpeedNotProbedError("check-cli").begun_before_the_probe(
+        "e1-check-cli"
+    )
+
+    message = str(refusal)
+    assert "check-cli" in message
+    assert "e1-check-cli" in message
+    assert "workspace at its base" in message
+    assert "new slug" in message
+
+
+def test_the_generator_runs_the_probe_the_contract_names():
+    assert PROBE_RUNNER_SPEED == RUNNER_SPEED_COMMAND
 
 
 def _every_generated_text() -> list[tuple[str, str]]:
@@ -499,6 +774,20 @@ def test_every_generated_workflow_holds_to_the_cpu_count_report(text):
     assert jobs_without_an_early_cpu_count_report(document) == []
     assert jobs_with_the_wrong_cpu_count_form(document) == []
     assert reporting_steps == {REPORT_STEP_NAME}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [text for _, text in _GENERATED_TEXTS],
+    ids=[name for name, _ in _GENERATED_TEXTS],
+)
+def test_every_generated_workflow_probes_its_runner_after_its_cpu_counts(text):
+    document = yaml.safe_load(text)
+    (job_id,) = (job for job in document["jobs"] if job != GATE_JOB_ID)
+
+    assert jobs_without_a_runner_speed_probe(document) == []
+    assert jobs_probing_after_another_task(document) == []
+    assert probes_straight_after_reporting_cpu_counts(document["jobs"][job_id])
 
 
 def test_permissions_are_narrowed_to_what_each_job_needs():

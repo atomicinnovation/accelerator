@@ -6,6 +6,7 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import Self
 
+from tasks.ci_experiment.job_token import MAIN_ONLY_JOB_TOKEN
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
@@ -25,9 +26,9 @@ from tests.unit.tasks.task_source_scan import (
     environment_assignments,
 )
 from tests.unit.tasks.workflow_model import (
-    CHECKOUT_ACTION,
-    MISE_ACTION,
-    RUST_CACHE_ACTION,
+    CHECKOUT_ACTION_USES_PREFIX,
+    MISE_ACTION_USES_PREFIX,
+    RUST_CACHE_ACTION_USES_PREFIX,
     github_env_writes,
     index_of_step_using,
     index_of_step_with_id,
@@ -38,9 +39,6 @@ from tests.unit.tasks.workflow_model import (
 CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"
 CACHE_HIT_OUTPUT = "${{ steps.rust-cache.outputs.cache-hit }}"
 SIGNING_SECRET = "ACCELERATOR_RELEASE_SECRET_KEY"
-MAIN_ONLY_JOB_TOKEN = (
-    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
-)
 HANDED_CACHE_HIT = "ACCELERATOR_RUST_CACHE_HIT"
 HANDED_KEY_INPUTS = {
     "key": "ACCELERATOR_RUST_CACHE_KEY",
@@ -108,9 +106,6 @@ class Rule(StrEnum):
     GUARD_WITHOUT_JOB_TOKEN = (
         "a step running the cargo guard lacks the job token on main, or "
         "carries it off main"
-    )
-    MISE_TOKEN_NOT_MAIN_ONLY = (
-        "mise-action exports the job token on runs outside main"
     )
     JOB_TOKEN_BESIDE_SIGNING_SECRET = (
         "a step carrying the signing secret holds or can receive the job token"
@@ -193,7 +188,6 @@ def rust_cache_findings(
         *_checkout_findings(workflow),
         *(finding for job in jobs for finding in _job_token_findings(job)),
         *_annotation_findings(workflow, jobs),
-        *_mise_token_findings(workflow),
         *_signing_secret_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
@@ -207,7 +201,9 @@ def rust_cache_findings(
 def _cached_jobs(workflow: Mapping) -> Iterator[CachedJob]:
     for name in sorted(RUST_CACHE_JOBS):
         definition = workflow["jobs"].get(name, {})
-        rust_cache = index_of_step_using(definition, RUST_CACHE_ACTION)
+        rust_cache = index_of_step_using(
+            definition, RUST_CACHE_ACTION_USES_PREFIX
+        )
         if rust_cache is not None:
             yield CachedJob(name, definition, rust_cache)
 
@@ -252,7 +248,7 @@ def _late_variable_findings(job: CachedJob) -> Iterator[Finding]:
 
 
 def _late_toolchain_findings(job: CachedJob) -> Iterator[Finding]:
-    mise_action = index_of_step_using(job.definition, MISE_ACTION)
+    mise_action = index_of_step_using(job.definition, MISE_ACTION_USES_PREFIX)
     if mise_action is None or mise_action > job.rust_cache:
         yield Finding(
             Rule.TOOLCHAIN_INSTALLED_LATE,
@@ -269,7 +265,7 @@ def _late_toolchain_findings(job: CachedJob) -> Iterator[Finding]:
 
 def _commit_findings(job: CachedJob) -> Iterator[Finding]:
     action = job.rust_cache_step["uses"]
-    if action != RUST_CACHE_ACTION + VERIFIED_RUST_CACHE_COMMIT:
+    if action != RUST_CACHE_ACTION_USES_PREFIX + VERIFIED_RUST_CACHE_COMMIT:
         yield Finding(
             Rule.UNVERIFIED_RUST_CACHE_COMMIT, f"{job.name}: uses {action}"
         )
@@ -328,9 +324,9 @@ def _checkout_findings(workflow: Mapping) -> Iterator[Finding]:
             continue
         for step in steps_of(job):
             inputs = step.get("with") or {}
-            if step.get("uses", "").startswith(CHECKOUT_ACTION) and (
-                inputs.get("persist-credentials") is not False
-            ):
+            if step.get("uses", "").startswith(
+                CHECKOUT_ACTION_USES_PREFIX
+            ) and (inputs.get("persist-credentials") is not False):
                 yield Finding(
                     Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
                     f"{name}: {step.get('name', 'a checkout')!r} does not "
@@ -377,24 +373,11 @@ def _annotates(job: Mapping) -> bool:
     return any(reaches_annotate(task) for task in tasks_reached_by(job))
 
 
-def _mise_token_findings(workflow: Mapping) -> Iterator[Finding]:
-    for name, job in workflow["jobs"].items():
-        for step in steps_of(job):
-            if not step.get("uses", "").startswith(MISE_ACTION):
-                continue
-            token = (step.get("with") or {}).get("github_token")
-            if not _is_main_only_job_token(token):
-                yield Finding(
-                    Rule.MISE_TOKEN_NOT_MAIN_ONLY,
-                    f"{name}: mise-action's github_token is {token!r}",
-                )
-
-
 def _signing_secret_findings(workflow: Mapping) -> Iterator[Finding]:
     for name, job in workflow["jobs"].items():
         mise_exports_the_token = False
         for step in steps_of(job):
-            if step.get("uses", "").startswith(MISE_ACTION):
+            if step.get("uses", "").startswith(MISE_ACTION_USES_PREFIX):
                 token = (step.get("with") or {}).get("github_token")
                 mise_exports_the_token |= token != ""
             environment = {

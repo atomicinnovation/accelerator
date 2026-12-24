@@ -630,7 +630,7 @@ GUARD_BREAKAGES = [
             _tools_install_moved_to(position),
             Rule.BYPASSES_THE_GATE,
         )
-        for position in (3, 5)
+        for position in (3, 6)
     ),
     _breakage(
         "the gate step's working-directory changed",

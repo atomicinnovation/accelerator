@@ -702,8 +702,10 @@ lines say why each unit rebuilt.
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
-tool behind `measure:ci-run`, `measure:compare-ci` and
-`measure:check-ci-accuracy`. They are deliberately in **neither** the
+tool behind `measure:ci-run`, `measure:compare-ci`,
+`measure:calibrate-speed`, `measure:check-ci-accuracy`,
+`measure:baseline-inventory` and `measure:check-coverage`. They are
+deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
@@ -959,9 +961,12 @@ to compare with the baseline):
 
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
 and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
-compares two sets of runs under the decision rule, and
-`measure:check-ci-accuracy` checks the tool against the reference runs. All
-three are operator-run on
+compares two sets of runs under the decision rule,
+`measure:calibrate-speed` calibrates a stratum's runner speed classes,
+`measure:check-ci-accuracy` checks the tool against the reference runs,
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory, and
+`measure:check-coverage` checks a set of runs still covers it. All
+six are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1052,18 +1057,78 @@ under the default root even when the copy was read from another `--copies`
 root, or wherever `[--record <path>]` names. The record is an output for
 people and later tools, never an input: every reader rebuilds it from the
 copy. It holds, per job, the runner's OS and labels, the logical CPU count
-the job's log reports, its queue and execution times and conclusion; per
-step, its execution time and the workflow command it ran; and per mise task,
-the step that ran it, its `Finished in` time, its outcome, the distinct
-third-party crates it compiled (a `Compiling` line whose source is not under
-the checkout's `cli/`) and each cargo build it ran, timed by cargo's
-`Finished` line, with the workspace crates the build compiled. A value that
-applies but cannot be read is recorded as `not reported` with its reason,
-never dropped: a job whose log was not read records its tasks and lanes as
-not reported, not as none. A log line belongs to the
+the job's log reports, the runner speed the job's probe line reports (each
+part's figure, lowest and highest repeat, read only when the line's
+checksum is the pinned one), its queue and execution times and conclusion;
+per step, its execution time and the workflow command it ran; and per mise
+task, the step that ran it, its `Finished in` time, its outcome, the
+distinct third-party crates it compiled (a `Compiling` line whose source is
+not under the checkout's `cli/`) and each cargo build it ran, timed by
+cargo's `Finished` line, with the workspace crates the build compiled. A
+value that applies but cannot be read is recorded as `not reported` with its
+reason, never dropped: a job whose log was not read records its tasks and
+lanes as not reported, not as none. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
-past the step's end, and skipped steps receive none.
+past the step's end, and skipped steps receive none. A job's execution time
+runs from its start to its completion, less the probe step's duration (the
+steps whose command is `mise run host:runner-speed`; one that was skipped or
+has no timestamps counts nothing), and the critical path sums those
+probe-free times, so a probe never decides which chain is critical; the
+probe step stays among the job's steps, but the probe yields no task figure.
+The record is at `schema_version` 2. A change to the record's shape bumps its
+`schema_version`, adding a reason to the not-reported reasons included, and
+no older version is upgraded: the record is never an input, so a copy saved
+under an earlier version simply rebuilds at the current one, a copy saved
+before the probe reading every job's speed as not reported.
+
+**Runner speed probe.** `mise run host:runner-speed` times a fixed workload
+built into the task, reading nothing from the repository, a cache or the
+network, so it runs the same way locally as on a runner. It is the very
+next step of every `main.yml` job that runs `mise run host:cpu-counts`, and
+so of every experiment repetition job, which copies the job under test:
+
+```yaml
+- name: Probe the runner's speed
+  run: mise run host:runner-speed
+  timeout-minutes: 2
+```
+
+Like the CPU-count step, it needs only what mise's postinstall installs, and
+it is unconditional with no `continue-on-error`. The jobs that report their
+CPU count in the shell form, without mise, run no probe. It times three
+parts in worker processes: a pool of one per logical CPU, and one lone
+worker. Its all-core part runs one unit of iterated SHA-256 in every worker
+of the pool at once, and times the pool's wall time. Its single-core part
+runs one unit in one worker, the lone one, so it reads the speed of one core
+apart from how the cores share work. Its memory part, in the lone worker,
+rotates a 64 MiB buffer, larger than a
+runner's last-level cache, from one buffer into another pass after pass,
+so its time is set by how fast one core moves memory. The worker builds
+the two buffers once, in the warm-up repeat, so a timed repeat only moves
+memory. For each part one
+warm-up repeat is discarded, and the figure is the median of the next
+five. The parts are sized to take at most 20 s on every ubuntu runner,
+slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
+one line, the parts in that order:
+
+```text
+runner speed: all-core 0.5703 s (lowest 0.5365 s, highest 0.5888 s); single-core 0.0660 s (lowest 0.0631 s, highest 0.0677 s); memory 0.0239 s (lowest 0.0235 s, highest 0.0249 s); checksum cd057ad050d3ab64
+```
+
+The checksum is taken over each part's name, whether it runs on every CPU
+or on one, and the unit digest the run produced, and every
+worker's digest must agree with the task's own, so it is the same on every
+runner whatever its CPU count. It is
+pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
+workload does. The probe never fails its step: a workload error, or a
+measurement still unfinished 60 s after the pool starts, prints
+`runner speed: not measured (<why>)` instead and exits 0, with every worker
+killed. The record reads that line as not reported because the probe did
+not measure, keeping the probe's `<why>`, apart from a log with no runner
+speed line at all. The step's `timeout-minutes: 2` is the backstop for a hang the task
+cannot catch, so a hung probe cannot hold a job for GitHub's 360-minute
+default.
 
 **Qualification.** A run qualifies when its required jobs (the jobs the
 `CI passed` gate needs) all finished, succeeding or failing, its macOS jobs
@@ -1135,6 +1200,14 @@ tests a run's admitted jobs ran in the lane, summed) and `critical-path`. The
 figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
 is reported per arm as its median, minimum and maximum, computed exactly from
 the decimals the logs print.
+
+`tests/unit/tasks/fixtures/ci-timing/compare-ci-golden/` pins the report
+and the JSON byte for byte, from synthetic records in each stratum and from
+saved copies through the task, so a change to the comparison code that
+alters either fails `test_compare_ci_golden.py`. The baseline inventory's
+single-set figures reuse that code, so the goldens also guard them. When a
+change to the output is intended, write each failing test's new output
+over its golden file and review the diff before committing it.
 
 An experiment run names each repetition of its job under test
 `<slug> / <arm> / <os> / rep <n>` and its gate job
@@ -1217,6 +1290,440 @@ prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
 `tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
 refuses to print a text response holding escape sequences without
 `--allow-escape-sequences`; no request the tool makes returns one.
+
+##### Runner speed calibration
+
+`measure:calibrate-speed` reads an A/A experiment's repetitions and works
+out the runner speed classes of one stratum from their probe figures:
+
+```bash
+mise run measure:calibrate-speed -- --experiment <slug> \
+  [--run <run-ref>]... --os <os> [--cpus <n>] [--write] [--offline] \
+  [--copies <root>] [--signatures <path>] [--repository <owner>/<name>]
+```
+
+The experiment is an A/A experiment: the harness's own push with both arms
+at one commit, `--base X --candidate X`. The task resolves the slug's runs
+through the harness: its attempts are read with jj (fetched from `origin`,
+or as last fetched with `--offline`), and their settled runs through the
+`gh` login, as `ci-experiment:runs` reads them. Without `--run` every
+settled run of the slug is read, and the report lists them; `--run`
+narrows the set. Each run's record is rebuilt from its saved copy, as
+`measure:compare-ci` rebuilds it. `--offline` makes no request and needs
+`--run`, and since no run standings exist offline, the arms' counts toward
+the target (repetitions landed or pending) are unknown. Among its
+refusals are `UnknownSlugError` (a slug with no attempts),
+`InvalidStratumError` (a missing or invalid `--os` or `--cpus`),
+`NotAnAaExperimentError` (an attempt whose baseline and candidate differ),
+`RunNotInExperimentError` (a `--run` that is no settled run of the slug),
+`RunsRequiredOfflineError`, `NoRepetitionInTheStratumError` (no
+repetition of the stratum to consider, naming why any were left out),
+`MixedRunnerLabelsError` (usable repetitions that do not share one
+single runner label) and, under `--write`,
+`UnreadableCalibrationFileError`; a refusal exits 1.
+
+Only repetition jobs of the stratum that ran are considered, ordered by
+repetition number, baseline before candidate, and the first 40 are taken;
+later ones are listed as ignored, and those that did not run or that the
+stratum leaves out are listed apart. A considered repetition with no probe
+reading or no `test:integration:release-guard` `Finished in` figure is
+unusable: it is listed with every reason, and still holds its place among
+the 40. A usable repetition is warm when its rust-cache reading is reported,
+holds a restore, and every restore fully matched; any other is cold, and
+the report says which of the three it lacks. Only warm repetitions
+are grouped. Sorted by their release-guard figures, they split into speed
+groups wherever the next figure is more than 10% above the one before. A
+part's guard band is the widest spread (highest less lowest) of its
+repeats among the warm repetitions. A part separates the groups when its
+figures order them as the release-guard figures do and every adjacent gap
+is more than twice its guard band; with a guard band of 0, any positive
+gap separates. The classifying part is the separating part with the widest
+narrowest gap, ties going to the earlier part (all-core first). Classes are
+named fastest first: `one group`, or `fast` and `slow`, with `middle 1`,
+`middle 2` … between. A class's span is its observed span of classifying
+figures widened by the guard band on both sides. All arithmetic is exact.
+
+The result is one of five:
+
+- **holds**: a part separates the groups; the report names it and why.
+- **one group observed**: one speed group, classified by the all-core
+  part.
+- **fails**: no part separates the groups; the report gives each part's
+  overlap or shortfall, and a group order that does not match.
+- **too few warm yet**: fewer than 20 warm, with room left among the 40;
+  the report prints the `ci-experiment:push` command whose
+  `--repetitions` is the total each arm should reach: the larger arm's
+  count toward the target (repetitions landed or pending) plus half the
+  warm still needed, rounded up. Under `--offline` the counts are unknown,
+  so it prints no command and says to calibrate online for it.
+- **too cold**: 20 warm can no longer be reached within the first 40; the
+  report says to push a new A/A slug once the arms' rust caches are warm.
+
+Every result exits 0. Without `--write` the task writes nothing, and its
+last line says what `--write` would write. With `--write`, holds, and one
+group observed outside macOS, write the stratum's entry into
+`tasks/shared/ci_timing/runner_speed_calibration.toml`, replacing only that
+stratum's table, and the last line names what it replaced; any other
+result writes nothing and says why. The file holds `format_version = 1`
+and one `[[stratum]]` table per calibrated stratum (its OS, CPU count on
+macOS, runner label, probe checksum, outcome, classifying part and why,
+guard band, grouping task, experiment and runs) with a `[[stratum.class]]`
+table per class holding its name, observed span and class span. Seconds
+are decimal strings, so they reproduce exactly. The loader refuses unknown
+keys, a stratum named twice, a missing field, a malformed decimal and any
+`format_version` but 1: a change to the file's shape bumps
+`format_version`, and a file of another version is regenerated, never
+upgraded.
+
+**When to recalibrate.** Recalibrate when the runner label changes, when
+the probe workload or the pinned Python changes, and when GitHub announces
+a change to the runner image. Recalibrating is a deliberate commit of the
+file's entry with its ledger entry.
+
+##### Baseline inventory
+
+`measure:baseline-inventory` regenerates the PP-1014 baseline inventory,
+the inventory file `PP-1014-baseline-inventory.json`, its test files under
+`PP-1014-baseline-inventory/tests/` and its index
+`PP-1014-baseline-inventory.md`, from saved copies and the operator's
+recorded choices:
+
+```bash
+mise run measure:baseline-inventory [-- [--copies <root>] \
+  [--choices <path>] [--output <directory>] [--check]]
+```
+
+It reads three things. The copies root (default `.accelerator-measure/ci/`)
+is always read read-only and offline, so a run absent from it, or an
+incomplete copy, is refused rather than fetched. Beside the run copies the
+root holds the saved evidence, each answer as GitHub gave it and
+`gh api --paginate --slurp` saved it, and the read log:
+
+| Saved file | The `request` of its read |
+|---|---|
+| `listings/<name>.json` | `listing <name> <API path>` |
+| `pull-requests/<n>/pull.json` | `pull request <n>` |
+| `pull-requests/<n>/commits.json` | `pull request <n> commits` |
+| `contending-runs/<run-id>/attempt-<n>/jobs.json` | `jobs of <run-id>/<n>` |
+| `<run-id>/attempt-<n>/` | `measure:ci-run <run-id>/<attempt>` |
+| `reads/api-reads.jsonl` | none: one API read a line |
+
+The committed inventory's copies root is not in the repository. The
+operator who recorded the baseline keeps it in a baseline directory
+outside any checkout, with a `SHA256SUMS` of its files, beside the
+operator script `pp-1014-baseline.sh` that gathered it. The script makes
+every read and logs it in the read log: `save_listing` saves a listing
+slice, `save_pull_request <n>` a pull request, `save_contending_jobs` a
+contending run's jobs page, and `fetch_run` then `copy_fetched_run` a run
+copy. `seal` makes the root read-only, the sealed root that the task reads
+and that a damaged or lost file is restored from. A remedy that asks for a
+new save runs `reopen`, and `reopen_run <id>` for a run already saved, to
+open the reopened root, makes the save through the script, then runs
+`seal` again. GitHub keeps a run's logs for about 90 days, so the GitHub
+originals of the committed inventory's copies expire from about late
+March 2027; after that, the sealed root is the only source the inventory
+regenerates from.
+
+A listing slice's API path carries its scope, every workflow
+(`actions/runs`) or one (`actions/workflows/<file>/runs`), and its
+`created=<from>..<to>` dates, which the task reads from the slice's read.
+The recorded choices
+(default `meta/measurements/PP-1014-baseline-inventory-choices.json`,
+`format_version` 2) name the runs in the set, the runs left out, the
+`runtime-pin-guard.yml` run and every fact the operator recorded about
+them. Git, or jj, is read for the ancestry check: a recorded containment is
+refused when both commits are in the checkout and the history contradicts
+it, and used as recorded otherwise. The task runs offline and always
+reports `API requests: 0`. Every file is written to `--output` (default
+`meta/measurements/`). With `--check` it writes nothing, and exits 1
+naming the first file that is missing or differs from what it would write,
+or an unlisted test file in the test directory.
+
+The inventory is stored in inventory format version 2, which holds each
+baseline test once. The inventory file holds the `format_version`, the
+baseline commit and `main` run, the runs, the `runtime-pin-guard.yml` run,
+the lanes, the pipelines, the checks and `test_files`: for every leaf the
+lanes list, sorted by leaf, the `leaf`, the `file` that holds its tests,
+relative to the inventory file, and that file's `digest`, as
+`sha256:<hex>` of its bytes. Each test file,
+`<inventory file's stem>/tests/<name>.json`, holds one leaf's tests, each
+named once with the OSes it ran on; a leaf whose lanes hold no test still
+has one. A test file's name is the leaf's UTF-8 bytes with every byte other
+than a lower-case ASCII letter, a digit or a hyphen percent-encoded in
+uppercase hex, then `.json`, so `test:unit:tasks` is stored as
+`test%3Aunit%3Atasks.json`. A test's per-OS references are not stored:
+each is derived from the lane sources, the test on each of its OSes
+sourced from that lane's `source` run. The test files are written first
+and the inventory file last, so a write cut short leaves digests that
+refuse the half-written files; then any other file in the test directory,
+but names starting with `.`, is removed. Reading checks every listed test
+file against its digest, and reads no other. A copy of the inventory keeps
+its file name and its `<stem>/tests/` directory beside it. Some test files
+are larger than jj's default `snapshot.max-new-file-size` of 2 MiB, and jj
+does not snapshot a new file over that limit but only warns of it, so a
+regenerated inventory committed without the option can leave a test file
+behind, which a fresh checkout then refuses. Run every jj command that
+snapshots the regenerated files with
+`--config snapshot.max-new-file-size=32MiB`.
+
+The recorded choices are written by hand, and
+`tests/unit/tasks/fixtures/baseline-inventory/choices.json` is a complete
+example. `the_set` lists the runs the inventory is built from, each as
+`<run-id>/<attempt>`; `runs_left_out` lists each run left out with the
+`reason` that left it out: one of the five window rules
+(`before-opening-marker`, `after-first-improvement-merge`,
+`after-the-cut-off`, `experiment-branch`,
+`pull-request-names-an-improvement`), `does-not-qualify`,
+`superseded-scheduled-run` or `unverifiable-pull-request-head`;
+`runtime_pin_guard_run` names the
+`runtime-pin-guard.yml` run. `window_opening` names the run and the merged
+marker that open the window, and the window starts at that run's attempt
+time. The rest records what the operator checked: the `cut_off`; the
+`listing`, with the time it was `taken_at`, the listing `files` read and
+the `contending_workflows`; the `first_improvement_merge`; the
+`children_checked`, with each improvement's number and pull request; every
+`api_reads` request, with its `span`, its `requests_made`, how they were
+`counted_by` (`tool`, `pages`, `single-request`, `rate-limit` or
+`copy-manifest`) and the run it `fetched`; the `pull_request_evidence`
+that each pull-request run's pull request merged; the `contract_fixes` and
+`contract_bugs` found; the `contending_runs`, each an experiment, probe or
+harness run; and the `ancestry` of each run against the named
+`ancestry_markers`. A marker is `merged`, with its commit and `merged_at`,
+or `not merged`, with when that was checked, and a run never contains a
+marker that is not merged. Which contending runs overlapped each run in
+the set is derived, not recorded: a run in the set spans from its attempt
+time to its last job's completion, and a contending run from its first
+job's creation to its last job's completion, or to the set's last job
+completion while any of its jobs is unfinished. Each run is named once, in
+exactly one of `the_set`, `runs_left_out` and `runtime_pin_guard_run`, and
+every run a succeeded read fetched is named.
+
+Every refusal ends with what to do next, then `(remedy: <kind>)`, where the
+kind is one of four: `choices`, correct the recorded choices; `evidence`,
+gather what the task reads but lacks, a saved copy or evidence file or the
+repository's history; `regenerate`, run the task without `--check` and
+commit its output; `stop`, a gap no edit closes, to raise as a bug or
+report to the coordinator before recording goes on.
+
+Before it builds any record, the task refuses choices whose checks are
+stale: the `children_checked`, and every `not merged` marker, must have
+been checked at or after the cut-off. It refuses an opening marker other
+than the latest contract fix's, when any contract fix is recorded. Once
+the records are built, it refuses:
+
+- a run of the wrong workflow: every run in the set, and every run left
+  out but as `superseded-scheduled-run`, must be a
+  `.github/workflows/main.yml` run, and the scheduled run and every
+  `superseded-scheduled-run` a `.github/workflows/runtime-pin-guard.yml`
+  run;
+- a run in the set that does not qualify for the baseline. It must
+  qualify as `measure:ci-run` judges it, and every `macos-latest` job
+  that ran, judged or not, ran on 3 CPUs, with its CPU count reported;
+  the Intel class is outside the rule. `measure:ci-run`'s own
+  qualification is unchanged. A run may be left out as
+  `does-not-qualify` only when it does not qualify for the baseline;
+- a run in the set outside the window. The window opens at the opening
+  run's attempt time, and nothing in the set may start before it. Every
+  run in the set must contain the opening marker, and must have started
+  before the first improvement merged;
+- a `cut_off` other than the latest attempt time in the set, printing
+  the one to record;
+- a change of runners: each job instance's labels, resolved from its
+  `runs-on` (a literal, `${{ matrix.os }}`, or
+  `${{ matrix.os == '<a>' && '<b>' || matrix.os }}`), must be the same
+  in every set run's workflow as in the baseline `main` run's workflow,
+  and every job that ran must have run on them. A `runs-on` that
+  resolves to no labels stops the inventory.
+
+It also checks the saved evidence. Before any record is built, every copy
+and saved file must have exactly one succeeded read naming it in the read
+log, and `api_reads` must hold every line of the read log, unchanged. The
+one exception is a `copy-manifest` read, which counts a copy whose fetch
+the log does not hold: at most one for each such copy, counting its saved
+responses plus 2. No hour, of any 60 minutes, may hold more than 1,000
+requests among `api_reads`. Each listing slice must hold every run its
+`total_count` says, and at most 1,000, and `listing.taken_at` must be the
+latest end among the reads of the slices `listing.files` names. The
+`first_improvement_merge`, and the standing of each marker named for an
+improvement, must agree with the improvement merges the saved pull
+requests show, each read at or after the cut-off. Once the records are
+built, it refuses:
+
+- a listing slice of a repository other than the recorded `repository`,
+  a listing slice whose runs lie outside its scope or dates, a scope
+  whose slices leave a required day uncovered (`main.yml` from 30 days
+  before the window to the cut-off, every workflow to the set's last job
+  completion, `runtime-pin-guard.yml` from 2 days before the window to
+  the baseline `main` run), and a slice read before the set's last job
+  completed;
+- every listed attempt of `main.yml` the window requires but has no copy,
+  and every such attempt copied but in no list;
+- an earlier push run on `main` that already contains the opening marker;
+- a scheduled run other than the latest `runtime-pin-guard.yml` run
+  created before the baseline `main` run, and a `superseded-scheduled-run`
+  that no `runtime-pin-guard.yml` slice lists;
+- a pull-request run in the set, or one left out as
+  `pull-request-names-an-improvement` or `unverifiable-pull-request-head`,
+  whose pull request is not its own: its listed number, when the listing
+  gives one, and the head branch of the saved pull request must be the
+  run's;
+- a pull-request run in the set whose head commit its saved pull request's
+  commits no longer hold, since whether that commit names an improvement
+  cannot be checked; it is left out as `unverifiable-pull-request-head`,
+  which is refused when the commits do hold the head;
+- a pull-request run in the set whose saved pull request's title, body,
+  head branch or any commit message names an improvement other than [1]
+  and [2], as `PP-NNNN` or `[n]`;
+- a contending run listed between the window's start and the set's last
+  job completion, on a `ci-experiment/` branch or of a
+  `contending_workflows` workflow, with an attempt whose jobs page is not
+  saved, or saved but not in `contending_runs`;
+- a run left out for a window rule its evidence does not confirm.
+
+The index lists the listing slices, the improvement patterns each
+pull-request run was checked for, the busiest hour, and each saved
+evidence file's digest.
+
+The regeneration fixture under
+`tests/unit/tasks/fixtures/baseline-inventory/` holds synthetic saved
+copies, their recorded choices, the expected files and
+`format-digests.toml`. A unit test regenerates the expected files from it
+byte for byte. The copies are written by `inventory_fixture.py` beside the
+test. To refresh the fixture, rewrite the copies, then regenerate the
+expected files from them, in that order:
+
+```bash
+uv run python -m tests.unit.tasks.shared.baseline_inventory.inventory_fixture
+mise run measure:baseline-inventory -- \
+  --copies tests/unit/tasks/fixtures/baseline-inventory/copies \
+  --choices tests/unit/tasks/fixtures/baseline-inventory/choices.json \
+  --output tests/unit/tasks/fixtures/baseline-inventory/expected
+```
+
+`format-digests.toml` pins each released format by a digest that depends
+on the format alone, never on the fixture's data. The inventory's digest is
+the SHA-256 of the schemas of its two stored documents,
+`InventoryDocument` and `LeafTestsDocument`, and of the test files' layout,
+the paths a probe inventory gives a few fixed leaves, serialised together
+with sorted keys. The index's digest is the SHA-256 of the index
+`index_format_probe.py` renders from the synthetic runs of the assembly
+tests. A refresh of the fixture's copies or choices therefore changes
+neither. When a digest test fails, the format changed: bump
+`INVENTORY_FORMAT_VERSION` for a change to the JSON's shape, which also
+changes the index, whose header prints it, or `INDEX_FORMAT_VERSION` for a
+change to the index alone, and add the new version's digest, which the
+failure prints, to `format-digests.toml`. Never edit the digest of a
+version that has been merged. A change to the assembly tests' synthetic
+runs that changes the probe's index, with no change to how the index
+renders, re-pins the current index digest instead.
+
+The record-building code in `tasks/shared/ci_timing/` can change what a
+copy reads as. So after a change to `tasks/shared/ci_timing/`, whoever holds
+the baseline copies reruns the task with `--check` to confirm the committed
+inventory still regenerates.
+
+##### Coverage against the baseline inventory
+
+`measure:check-coverage` checks that a set of CI runs still runs every test
+and check of the PP-1014 baseline inventory, or that something accounts for
+each one that no longer runs:
+
+```bash
+mise run measure:check-coverage -- --run <run-ref> \
+  [--run <run-ref> ...] [--removed '<leaf>|<os>|<identity>=<commit>' ...] \
+  [--renamed '<leaf>|<os>|<identity>=<commit>' ...] [--mapping] [--json] \
+  [--offline] [--copies <root>] [--inventory <path>] [--ledger <path>] \
+  [--checkout <path>] [--signatures <path>] [--repository <owner>/<name>]
+```
+
+A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>` for one attempt;
+the run id alone names its latest attempt. Name each attempt once.
+
+It reads four things. Each run is read the way `measure:ci-run` reads it,
+fetching what its copy under `.accelerator-measure/ci/` lacks unless
+`--offline`, or from a preserved copies root with `--copies`, which is never
+written to. The inventory (default
+`meta/measurements/PP-1014-baseline-inventory.json`) is read only through
+the shared inventory module, `tasks/shared/ci_timing/baseline_inventory.py`,
+with the test files beside it. An inventory given with `--inventory` keeps
+its file name, and its `<stem>/tests/` directory sits beside it.
+The experiment ledger (default
+`meta/measurements/PP-1014-experiment-ledger.md`) gives the gate changes,
+under its `## Gate changes` section. The checkout's history (default the
+working repository, or `--checkout`) is read through jj or git, read-only.
+
+**What counts.** A run of `main.yml` for `pull_request` or `push` counts for
+its pipeline when it qualifies and its commit contains the baseline commit. A
+`schedule` or `workflow_dispatch` run of another workflow counts for the
+checks its completed jobs ran when its commit contains the baseline commit;
+when a job did not complete it is also listed apart, naming the checks it
+does not count for. Every other run is listed apart with its reasons. The
+inventory's own source runs count for what the inventory takes from them,
+whatever their commit or qualification, since the baseline was read from
+them: a lane's source for that lane, each run of the set for its pipeline's
+checks, and the `runtime-pin-guard.yml` run for its workflow's checks. So a
+gate-change author names later runs, which show what changed since: a set of
+source runs alone only judges the baseline against itself.
+
+**Gate changes.** Each entry of the ledger's `## Gate changes` follows the
+ledger's "Gate change" template, which states each list field's item syntax
+and gives an example item. An entry with a field missing or an item that
+does not parse is listed as malformed, and its well-formed items still
+apply.
+
+**Ordinary removals and renames.** A test removed or renamed by an ordinary
+commit, rather than a gate change, is named with `--removed` or `--renamed`
+as its reference and the full 40-character SHA of the commit, split at the
+last `=`. Quote it, since reference text holds `|`. A removal also lowers
+its lane's expected count; a rename does not, since the renamed test still
+runs in the lane, and nothing checks that the new name runs:
+
+```bash
+mise run measure:check-coverage -- --run 123/1 \
+  --removed '<leaf>|<os>|<identity>=<commit>'
+```
+
+The commit is accepted only when the checkout holds it, the baseline commit
+does not already contain it, a counted pipeline run's commit contains it,
+and it is no CI change: its first-parent diff touches no path under
+`.github/` or `tasks/` and not the root `mise.toml`. A CI change goes
+through a gate change instead.
+
+**The report.** It lists the runs counted, listed apart and not read, the
+malformed entries, the named commits and how each was judged, the readings
+not reported that could hide a test or check, the missing references and
+checks with their reasons, the lanes whose count fell below the count
+expected after the gate changes and accepted removals, and the checks not
+run at the baseline. `--mapping` also prints how every baseline reference
+and check is accounted for, and `--json` prints the versioned document
+(`schema_version` 1) instead. It exits 1 when it lists a missing reference,
+a missing check, a fallen lane count, a malformed entry or a run not read;
+runs listed apart and checks not run at the baseline alone leave it at 0.
+A refusal (no `--run`, a run attempt named more than once, an unreadable
+inventory, ledger, `--removed` or `--renamed`, a baseline commit the
+checkout does not hold, or a checkout whose history cannot be read) exits 1
+naming its remedy. A `--run` that does
+not parse is listed under the runs not read.
+Every invocation writes `API requests: <n>` to stderr.
+
+**Fetching pull-request heads.** A pull-request run's commit is often not in
+the checkout, and such a run is listed apart until it is fetched. In a git
+checkout:
+
+```bash
+git fetch origin '+refs/pull/*/head:refs/remotes/origin/pull/*'
+```
+
+In a jj workspace, which has no `.git` of its own:
+
+```bash
+git --git-dir="$(jj git root)" fetch origin \
+  '+refs/pull/*/head:refs/remotes/origin/pull/*'
+jj git import
+```
+
+`jj git fetch` does not fetch `refs/pull/*`, and `jj git import` makes the
+fetched commits visible to jj's revsets.
 
 ### The eval namespace
 
@@ -1373,7 +1880,9 @@ GH_REPO=<owner>/<throwaway> mise run vendor:guard-pins -- --open-issues --issue-
 The CI experiment harness (`tasks/ci_experiment/`) measures a change to one
 `main.yml` job against the job as it is: it pushes a baseline arm and a
 candidate arm as attempt branches `ci-experiment/<slug>/<arm>/<attempt>`,
-whose runs repeat the job under test.
+whose runs repeat the job under test. The experiment drops the job's own
+job-level `if:` and `continue-on-error`, so every repetition runs and must
+pass: a run concludes `success` only when every repetition job did.
 
 - **`ci-experiment:generate`** prints an attempt's workflow from the working
   copy's `main.yml`, offline.
@@ -1389,17 +1898,39 @@ whose runs repeat the job under test.
     --repetitions 6
   ```
 
-  `--repetitions` is always a per-arm target of *landed* repetitions
-  (default 5): those whose run is in flight, whose attempt was pushed under
-  5 minutes ago and has no run listed yet, or whose run passed its gate. A
-  push pushes only what each named arm lacks, so re-running any push of a
-  slug resumes it after an interruption, a rejected attempt or a partial
-  pair; a repetition number is never reused. `--dry-run` reads everything,
+  `--repetitions` is always a per-arm target of repetitions *landed or
+  pending* (default 5). A repetition has landed when its attempt's run was
+  not rejected by its gate, cancelled as a whole or failed to start, and
+  every job of the repetition (one per OS) concluded `success`. It is
+  pending when its attempt was pushed under 5 minutes ago and has no run
+  listed yet, or its run is in flight and one of its jobs is queued, in
+  progress or not yet listed; a pending repetition counts toward the
+  target, so it is not pushed again unless it ends without landing. Every
+  command prints the two counts apart, under "landed" and "pending". A
+  repetition whose jobs were cancelled, skipped or
+  missing from a completed run is owed again; a failed one refuses (see
+  **Failed repetitions**). A push pushes only what each named arm lacks, so
+  re-running any push of a slug resumes it after an interruption, a
+  rejected attempt, a partial pair, or a repetition cancelled, skipped or
+  missing from its run, unless a repetition failed; a repetition number is
+  never reused. `--dry-run` reads everything,
   pushes nothing, and prints each attempt it would push with the headroom
   against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
   status and, for a run its gate rejected, the rule or limit the gate
-  named, then each arm's landed repetitions.
+  named, then each arm's landed repetitions and how many are pending. For
+  an attempt whose run passed its gate or is in flight and has a
+  repetition that did not land, the line adds how many landed and how many
+  are pending, and each that did not land, with its reason (`cancelled`,
+  `failed`, `skipped`, `missing`) and job. `cancelled` also covers any
+  other unsuccessful conclusion, such as `neutral` or `action_required`,
+  and a job a completed run left unfinished; when what GitHub showed
+  differs from the reason, it follows in brackets, as in
+  `rep 2 cancelled [action_required]`. A rejected, cancelled or
+  failed-to-start attempt lands none of its repetitions, as its run status
+  says, and its line names only a repetition that failed. When a
+  repetition failed, the output ends by saying the push refuses the slug,
+  and that the next step is to fix the task and start a new slug.
 - **`ci-experiment:quota`** deletes cache entries under the experiments'
   key prefix, `ci-experiment-`, least recently used first (the oldest
   created among ties), until they total at most 20 × 10^9 bytes. It prints
@@ -1448,6 +1979,27 @@ whose condition calls any status function (`success()`, `failure()`,
 implicit `success()` check, and refuses reusable workflows and local
 actions, whose code it cannot see.
 
+**The runner speed probe.** The generator refuses a job under test with
+`RunnerSpeedNotProbedError` unless the step straight after its CPU-count
+step runs `mise run host:runner-speed` in its one form: `name`, `run` and
+`timeout-minutes: 2`, with no `if:` and no `continue-on-error`. Without it,
+the job's repetitions could not be placed in a runner speed class. The job
+is read from the arm's own `main.yml`, so a slug begun from arms that predate
+the probe is refused on its next push; finish it from a workspace at its
+base, whose generator does not require the probe, or start a new slug. An
+experiment may name the same commit as `--base` and `--candidate`: such an
+A/A experiment measures the runners themselves.
+
+**The job token's withdrawal.** The generator refuses a job under test with
+`JobTokenNotWithdrawnError` when one of its `jdx/mise-action` steps leaves
+mise a GitHub token off `main` and the step straight after it is not
+"Withdraw mise's copy of the job token". Only a `github_token` that is
+blank, or blank off `main` (`${{ github.ref == 'refs/heads/main' &&
+secrets.GITHUB_TOKEN || '' }}`), needs no withdrawal. Any other value is
+refused, and so is a step that leaves the input out, since the action then
+falls back to `${{ github.token }}`. A slug begun from arms whose mise step
+leaves the input out is refused on its next push: start a new slug.
+
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
 concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
 day, and 2 experiment runs in flight. Experiments pause while a real run has
@@ -1457,7 +2009,8 @@ a job queued for over 3 minutes or a macOS job queued or running, and while
 **macOS alternation.** A job under test on macOS pushes both arms together
 only when the pair fits: off-peak, within the macOS concurrency limit and
 the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with fewer landed repetitions first
+single-repetition attempts, the arm with fewer repetitions landed or
+pending first
 (baseline on a tie), each pushed only after the previous attempt's run has
 finished. It polls each run every 30 seconds without holding the push lock,
 and gives up on a run not listed within 5 minutes of its push or not
@@ -1474,8 +2027,24 @@ nohup mise run ci-experiment:push -- --slug aa-test-unit \
 ```
 
 It stops, naming the reasons and the command that resumes it, when a gate
-rejects an attempt or a run is cancelled, and every poll counts against the
-API-request limit.
+rejects an attempt or a run is cancelled as a whole, and every poll counts
+against the API-request limit. A repetition cancelled for want of a runner
+does not by itself stop the push: it is owed again. But after 2 waits in a
+row in which every run waited on completed with no repetition landed and
+one or more cancelled, the push stops with exit 75, naming the likely
+runner shortage and each cancelled job, rather than spend the hour's API
+requests, which every `ci-experiment` command and every other reader of
+the token shares. The count is of waits, not attempts: a push that finds
+an attempt of each arm in flight waits on both at once, so up to 3
+attempts, each spending one of the day's experiment runs, can be lost
+before it stops. Re-run it once the repository's queued jobs have cleared
+(`gh run list --status queued`); a re-run starts the count afresh, so it
+stops again after 2 more such waits.
+Each line after a run names the repetitions that did not land, with
+their reasons and jobs, so a `cancelled` line warns of a possible runner
+shortage before the push stops for it.
+
+It also stops for good on a failed repetition (see **Failed repetitions**).
 
 **Caches.** An experiment restores `main`'s cache entries under the keys
 `main` computes and saves nothing, unless its first push passes
@@ -1509,24 +2078,61 @@ hour, counted in a record every workspace on the machine shares, at
 One push runs at a time per repository, under a lock beside the record; a
 second command reports that it is waiting for the lock. A push whose run
 listing reaches the limit still exits 0: its attempts were pushed and count
-as pending.
+as pending. A push's history costs one request per attempt, and one per
+page of up to 100 jobs for each run in flight or completed with a
+conclusion other than `success` or `startup_failure` (pages are read until
+one holds fewer than 100, so a run of exactly 100 jobs costs two);
+`ci-experiment:runs` costs the same plus one for each rejected attempt's
+gate reasons. Polling a run, and listing a freshly pushed run, cost one
+request while the run is in flight, plus one per page of up to 100 jobs
+once it has completed with a conclusion other than `success` or
+`startup_failure`.
+
+**Failed repetitions.** Any repetition job concluded `failure` or
+`timed_out`, in either arm and in any run, in flight or completed,
+cancelled runs included, makes every `ci-experiment:push`, dry runs
+included, refuse with exit 1, naming the attempt, its run, the repetition
+and the job; for a run still in flight it adds that `gh run cancel <id>`
+stops it. A push already waiting on a run reads no jobs while the run is
+in flight, so it sees a failure in the middle of a run only once the run
+completes; a new push, or `ci-experiment:runs`, reads the jobs of a run in
+flight and sees it sooner. An attempt pushed by an older harness may still
+let its repetition jobs continue on error: its run can then conclude
+`success` with a repetition failed, and since the jobs of a successful run
+are not read, that failure goes unseen. The slug
+can no longer be pushed, because the failed job stays in its history: fix
+the task, then start a new slug; the refusal ends with the first-push
+command for one. That command keeps the recorded base and puts
+`<fixed-candidate>` where the fixed candidate goes, or, when the baseline
+failed, `<fixed-base>` and `<candidate-on-fixed-base>`; it passes
+`--timeout-minutes` only when the job sets no timeout of its own, since a
+fix may change one the job sets. A failed candidate task rules the
+candidate out; a failed baseline task leaves the experiment without a
+valid baseline.
+`ci-experiment:runs` does not refuse.
 
 **Exit codes.** A refusal that clears by waiting exits 75: a budget limit,
 the request limit, too little room under the repository's cache limit for
 a saving push, a GitHub read that timed out, met a network failure, a rate
 limit or a 5xx answer, an origin jj could not reach or that gave no answer
-within 5 minutes, a run not listed or not complete in time, or a partial
-push. Re-run the same command later; a refusal that can name a narrower
+within 5 minutes, a run not listed or not complete in time, a partial
+push, or 2 waits in a row in which every run waited on completed with no
+repetition landed and one or more cancelled (a likely runner shortage). Re-run the
+same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
-unsupported job, OS or timeout, the trust boundary, a loosened `publish`
-policy, conflicting flags, an unknown slug, a cancelled run, a missing `gh`
-or `jj`, a `gh` login that is missing or refused, any other 4xx answer, or
-a push `origin` refused. A gate's rejection exits 75 when every reason it
-named clears by waiting, and 1 otherwise. A gate that failed without
+unsupported job, OS or timeout, a job under test that does not probe its
+runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened
+`publish` policy, conflicting flags, an unknown slug, a run cancelled as a
+whole, a failed repetition, a missing `gh` or `jj`, a `gh` login that is
+missing or refused, any other 4xx answer, or a push `origin` refused. A
+gate's rejection exits 75 when every reason it named clears by waiting, and
+1 otherwise. A gate that failed without
 naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
 be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before
-re-running, and do not leave a retry loop pushing through it. A dry run
+re-running, and do not leave a retry loop pushing through it. A
+runner-shortage stop also exits 75, but each re-run pushes up to 2 more
+attempts while the shortage lasts; do not retry it in a loop. A dry run
 exits 0 even when it
 marks a limit breached, since it reports headroom.
 

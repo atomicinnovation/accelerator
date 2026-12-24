@@ -1,0 +1,32 @@
+{
+  "leaf": "test:e2e:visualiser:docker",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/lane.spec.js › a lane › a failing test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/lane.spec.js › a lane › a flaky test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "[chromium] › e2e/lane.spec.js › a lane › a passing test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    }
+  ]
+}

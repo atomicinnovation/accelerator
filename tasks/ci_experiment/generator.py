@@ -1,7 +1,6 @@
 import copy
-import itertools
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from typing import Any, Self
 
 from .branches import EXPERIMENT_BRANCH_ROOT, PUSH, ExperimentBranch
 from .cache_actions import (
@@ -12,30 +11,40 @@ from .cache_actions import (
 )
 from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
+from .job_token import (
+    WITHDRAWAL_STEP_NAME,
+    exports_a_token_off_main,
+    withdraws_the_exported_job_token,
+)
+from .measured_setup import has_its_tools_installed_by_mise
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
+from .repetition_job import matrix_repetition_job_name
 from .run_plan import OS_AXIS, REPETITION_AXIS
-from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
+from .workflow import TRIGGERS_KEY, Document, Job, Step, Workflow
 
 WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
+PROBE_RUNNER_SPEED = "mise run host:runner-speed"
+PROBE_TIMEOUT_MINUTES = 2
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
 DEFAULT_TIMEOUT_MINUTES = 60
 TIMEOUT_KEY = "timeout-minutes"
+EXCUSES_TO_SKIP_OR_FAIL = ("if", "continue-on-error")
 
 type Rewrite = Callable[[Workflow], Workflow]
 type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
 
+_PROBE_STEP_KEYS = frozenset({"name", "run", TIMEOUT_KEY})
+
 _JOB_READING_ORDER = (
     "name",
     "needs",
-    "if",
     "strategy",
     "runs-on",
     "timeout-minutes",
     "permissions",
-    "continue-on-error",
     "env",
 )
 
@@ -81,6 +90,35 @@ class CpuCountsNotReportedError(ChangeRequiredError):
         )
 
 
+class RunnerSpeedNotProbedError(ChangeRequiredError):
+    def __init__(self, job_id: str, advice: str = "") -> None:
+        self.job_id = job_id
+        super().__init__(
+            f"the job {job_id} does not run {PROBE_RUNNER_SPEED!r}, "
+            f"unconditionally, with {TIMEOUT_KEY}: {PROBE_TIMEOUT_MINUTES}, "
+            "straight after its CPU-count step, so its repetitions could not "
+            f"be placed in a runner speed class{advice}"
+        )
+
+    def begun_before_the_probe(self, slug: str) -> Self:
+        return type(self)(
+            self.job_id,
+            f"; the slug {slug} was begun from arms that do not probe their "
+            "runners, so finish it from a workspace at its base, whose "
+            "generator does not require the probe, or start a new slug",
+        )
+
+
+class JobTokenNotWithdrawnError(ChangeRequiredError):
+    def __init__(self, job_id: str, install: Step) -> None:
+        super().__init__(
+            f"the job {job_id}'s step {install.name!r} leaves mise a GitHub "
+            f"token off main but is not followed straight away by "
+            f"{WITHDRAWAL_STEP_NAME!r}, so its later steps could read mise's "
+            "copy of the token"
+        )
+
+
 class TimeoutSetByTheJobError(ChangeRequiredError):
     def __init__(self, job_id: str, own: object, requested: int) -> None:
         super().__init__(
@@ -121,6 +159,7 @@ def experiment_workflow(
     _require_testable(arm_pipeline, design)
     rewrites: Sequence[Rewrite] = (
         keep_only_job(design.job_id),
+        run_unconditionally_and_required_to_pass,
         trigger_on_experiment_pushes,
         repeat_over(design),
         name_by_repetition(design.branch),
@@ -152,9 +191,27 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     for os in design.oses:
         if os not in oses_of(job):
             raise UnsupportedOsError(job_id, os, oses_of(job))
-    if not _reports_cpu_counts_once_its_tools_are_installed(job):
+    steps_after_reporting_cpu_counts = [
+        probes
+        for reports, probes in _measured_setups(job)
+        if _reports_cpu_counts_once_its_tools_are_installed(reports)
+    ]
+    if not steps_after_reporting_cpu_counts:
         raise CpuCountsNotReportedError(job_id)
+    if not any(
+        _probes_runner_speed_after_reporting_cpu_counts(probes)
+        for probes in steps_after_reporting_cpu_counts
+    ):
+        raise RunnerSpeedNotProbedError(job_id)
+    install = next(_installs_leaving_a_token_exported_off_main(job), None)
+    if install is not None:
+        raise JobTokenNotWithdrawnError(job_id, install)
     _require_no_second_timeout(job, design.timeout_minutes)
+
+
+def sets_its_own_timeout(pipeline: Workflow, job_id: str) -> bool:
+    job = pipeline.jobs.get(job_id)
+    return job is not None and TIMEOUT_KEY in job.definition
 
 
 def _require_no_second_timeout(job: Job, requested: int | None) -> None:
@@ -163,14 +220,40 @@ def _require_no_second_timeout(job: Job, requested: int | None) -> None:
         raise TimeoutSetByTheJobError(job.id, own, requested)
 
 
-def _reports_cpu_counts_once_its_tools_are_installed(job: Job) -> bool:
+def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:
     steps = job.steps
-    return any(
-        installs.action == MISE_ACTION
-        and reports.run_text.strip() == REPORT_CPU_COUNTS
+    for index, reports in enumerate(steps):
+        if has_its_tools_installed_by_mise(steps, index):
+            probes = steps[index + 1] if index + 1 < len(steps) else None
+            yield reports, probes
+
+
+def _installs_leaving_a_token_exported_off_main(job: Job) -> Iterator[Step]:
+    steps = job.steps
+    for index, install in enumerate(steps):
+        following = steps[index + 1 : index + 2]
+        if exports_a_token_off_main(install) and not (
+            following and withdraws_the_exported_job_token(following[0])
+        ):
+            yield install
+
+
+def _reports_cpu_counts_once_its_tools_are_installed(reports: Step) -> bool:
+    return (
+        reports.run_text.strip() == REPORT_CPU_COUNTS
         and reports.condition is None
         and not reports.continues_on_error
-        for installs, reports in itertools.pairwise(steps)
+    )
+
+
+def _probes_runner_speed_after_reporting_cpu_counts(
+    probes: Step | None,
+) -> bool:
+    return (
+        probes is not None
+        and probes.run_text.strip() == PROBE_RUNNER_SPEED
+        and probes.definition.get(TIMEOUT_KEY) == PROBE_TIMEOUT_MINUTES
+        and set(probes.definition) == _PROBE_STEP_KEYS
     )
 
 
@@ -221,6 +304,16 @@ def keep_only_job(job_id: str) -> Rewrite:
     return rewrite
 
 
+def _drop_excuses_to_skip_or_fail(job: dict[str, Any]) -> None:
+    for key in EXCUSES_TO_SKIP_OR_FAIL:
+        job.pop(key, None)
+
+
+run_unconditionally_and_required_to_pass = _rewriting_the_job(
+    _drop_excuses_to_skip_or_fail
+)
+
+
 def trigger_on_experiment_pushes(workflow: Workflow) -> Workflow:
     return Workflow(
         {
@@ -249,10 +342,7 @@ def name_by_repetition(branch: ExperimentBranch) -> Rewrite:
     def rewrite(workflow: Workflow) -> Workflow:
         document = copy.deepcopy(workflow.document)
         _, job = _the_job(document)
-        job["name"] = (
-            f"{branch.slug} / {branch.arm} / ${{{{ matrix.{OS_AXIS} }}}} / "
-            f"rep ${{{{ matrix.{REPETITION_AXIS} }}}}"
-        )
+        job["name"] = matrix_repetition_job_name(branch)
         return Workflow(
             {
                 "name": document.pop("name"),

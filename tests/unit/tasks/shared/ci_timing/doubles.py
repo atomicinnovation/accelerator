@@ -7,6 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
+from tasks.shared.ci_log_contract import ProbePart
+from tasks.shared.ci_timing.baseline_inventory import (
+    BaselineInventory,
+    inventory_texts,
+    write_inventory_texts,
+)
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.failures import SIGNATURES_FILE, load_signatures
@@ -30,6 +36,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    ProbePartFigure,
     PullRequestCriticalPath,
     Qualification,
     QueueSplit,
@@ -37,6 +44,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
     RunCriticalPath,
     RunEvent,
+    RunnerSpeed,
     RustCache,
     StepRecord,
     TaskRecord,
@@ -137,6 +145,10 @@ def attempt_document(
     event: str = "pull_request",
     status: str = "completed",
     run_id: int = RUN_ID,
+    head_sha: str = HEAD_SHA,
+    created_at: str = "2026-12-16T17:14:50Z",
+    run_started_at: str = "2026-12-16T17:14:50Z",
+    path: str = WORKFLOW_PATH,
     conclusion: str | None = "success",
 ) -> bytes:
     return json.dumps(
@@ -145,13 +157,13 @@ def attempt_document(
             "run_attempt": attempt,
             "event": event,
             "status": status,
-            "head_sha": HEAD_SHA,
+            "head_sha": head_sha,
             "head_branch": "main" if event == "push" else "feature",
             "workflow_id": 11,
-            "path": WORKFLOW_PATH,
+            "path": path,
             "conclusion": conclusion if status == "completed" else None,
-            "created_at": "2026-12-16T17:14:50Z",
-            "run_started_at": "2026-12-16T17:14:50Z",
+            "created_at": created_at,
+            "run_started_at": run_started_at,
         }
     ).encode()
 
@@ -274,8 +286,10 @@ def all_jobs_endpoint(
     )
 
 
-def workflow_endpoint(sha: str, repository: str = REPOSITORY) -> str:
-    return f"repos/{repository}/contents/{WORKFLOW_PATH}?ref={sha}"
+def workflow_endpoint(
+    sha: str, repository: str = REPOSITORY, path: str = WORKFLOW_PATH
+) -> str:
+    return f"repos/{repository}/contents/{path}?ref={sha}"
 
 
 @dataclass
@@ -295,6 +309,11 @@ class FixtureRun:
         default_factory=lambda: {MERGE_SHA: WORKFLOW}
     )
     job_logs: Mapping[int, str] = field(default_factory=dict)
+    head_sha: str = HEAD_SHA
+    created_at: str = "2026-12-16T17:14:50Z"
+    run_started_at: str = "2026-12-16T17:14:50Z"
+    workflow_path: str = WORKFLOW_PATH
+    holder_lookups: Mapping[str, bytes] = field(default_factory=dict)
 
     def answer(self, transport: RecordedTransport) -> None:
         transport.answer(
@@ -308,6 +327,10 @@ class FixtureRun:
                 event=self.event,
                 status=self.status,
                 run_id=self.run_id,
+                head_sha=self.head_sha,
+                created_at=self.created_at,
+                run_started_at=self.run_started_at,
+                path=self.workflow_path,
                 conclusion=self.conclusion,
             ),
         )
@@ -332,10 +355,12 @@ class FixtureRun:
             )
         for sha, content in self.workflows.items():
             transport.answer(
-                workflow_endpoint(sha, self.repository),
+                workflow_endpoint(sha, self.repository, self.workflow_path),
                 content,
                 MediaType.RAW,
             )
+        for endpoint, lookup in self.holder_lookups.items():
+            transport.answer(endpoint, lookup)
 
     def transport(self) -> RecordedTransport:
         transport = RecordedTransport()
@@ -455,6 +480,24 @@ def lane_record(leaf: str, count: int | NotReportedReason) -> LaneRecord:
 
 
 NO_CACHE_STEP = NotReported(reason=NotReportedReason.NO_CACHE_STEP)
+NO_RUNNER_SPEED_LINE = NotReported(
+    reason=NotReportedReason.NO_RUNNER_SPEED_LINE
+)
+
+
+def runner_speed(all_core_seconds: float = 1.0) -> Reported[RunnerSpeed]:
+    return Reported(
+        value=RunnerSpeed(
+            parts=(
+                ProbePartFigure(
+                    part=ProbePart.ALL_CORE,
+                    figure_seconds=all_core_seconds,
+                    lowest_seconds=all_core_seconds,
+                    highest_seconds=all_core_seconds,
+                ),
+            )
+        )
+    )
 
 
 def job_record(
@@ -470,14 +513,16 @@ def job_record(
     steps: Sequence[StepRecord] = (),
     queue_split: QueueSplit | None = None,
     rust_cache: Reading[RustCache] = NO_CACHE_STEP,
+    speed: Reading[RunnerSpeed] | None = None,
     failure: Reading[FailureAttribution] | None = None,
     unread_log: NotReportedReason | None = None,
 ) -> JobRecord:
     """A job's record with only the figures a comparison or check reads.
 
-    A job concluded `skipped` did not run, so it reports no time or CPUs,
-    and a job whose log was not read, `unread_log` saying why, reports no
-    tasks or lanes.
+    A job concluded `skipped` did not run, so it reports no time, CPUs or
+    speed, and a job whose log was not read, `unread_log` saying why,
+    reports no tasks, lanes or speed. Otherwise its speed is `speed`, or an
+    all-core figure of 1 s.
     """
     did_not_run = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
     ran = conclusion is not JobConclusion.SKIPPED
@@ -498,6 +543,7 @@ def job_record(
         )
         if ran
         else did_not_run,
+        runner_speed=unread or speed or runner_speed(),
         queue_seconds=Reported(value=5.0) if ran else did_not_run,
         queue_split=None
         if queue_split is None
@@ -557,18 +603,27 @@ def run_record(
     attempt: int = 1,
     critical_path: RunCriticalPath | None = None,
     qualifying: bool = True,
+    workflow_path: str = WORKFLOW_PATH,
+    event: RunEvent = RunEvent.PULL_REQUEST,
+    head_sha: str = HEAD_SHA,
+    reasons: Sequence[NonQualifyingReason] = (
+        NonQualifyingReason(kind=NonQualifyingKind.RED_RESULT, job=None),
+    ),
 ) -> CiRunRecord:
-    """A run's record holding `jobs`, built for a comparison to read."""
+    """A run's record holding `jobs`, built for a comparison to read.
+
+    A run that does not qualify gives `reasons` as why.
+    """
     at = datetime(2026, 12, 16, 17, 14, 50, tzinfo=UTC)
     return CiRunRecord(
         repository=REPOSITORY,
         run_id=run_id,
         attempt=attempt,
-        workflow_path=WORKFLOW_PATH,
+        workflow_path=workflow_path,
         workflow_commit=MERGE_SHA,
         workflow_commit_source=WorkflowCommitSource.MERGE_COMMIT,
-        head_sha=HEAD_SHA,
-        event=RunEvent.PULL_REQUEST,
+        head_sha=head_sha,
+        event=event,
         created_at=at,
         attempt_started_at=at,
         conclusion=Reported(value=JobConclusion.SUCCESS),
@@ -577,14 +632,7 @@ def run_record(
         else critical_path,
         qualification=Qualification(qualifying=True, reasons=())
         if qualifying
-        else Qualification(
-            qualifying=False,
-            reasons=(
-                NonQualifyingReason(
-                    kind=NonQualifyingKind.RED_RESULT, job=None
-                ),
-            ),
-        ),
+        else Qualification(qualifying=False, reasons=tuple(reasons)),
         signatures=SIGNATURES.source,
         jobs=tuple(jobs),
     )
@@ -662,3 +710,7 @@ def logged_steps(job: dict, openings: Mapping[str, str]) -> list[LoggedStep]:
         )
         for step in job["steps"]
     ]
+
+
+def write_inventory(inventory: BaselineInventory, path: Path) -> None:
+    write_inventory_texts(inventory_texts(inventory, name=path.name), path)

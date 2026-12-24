@@ -1,0 +1,95 @@
+{
+  "leaf": "test:integration:evals",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_a_printed_line_belongs_to_the_code_above_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_a_quoted_block_is_read_as_its_generic_lines"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_a_quoted_code_takes_the_exit_status_quoted_nearest_before_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_an_overridden_work_binary_is_used_without_claiming"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_every_quoted_block_reads_as_lines_the_cli_prints"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_every_quoted_code_is_elicited_or_named_as_not"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_every_quoted_refusal_exits_as_the_cli_exits_it"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_every_quoted_verdict_has_the_fields_its_kind_prints"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/integration/evals/test_work_skill_eval_contract.py::test_without_an_override_the_work_binary_is_a_claimed_copy"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

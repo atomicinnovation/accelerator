@@ -1,0 +1,25 @@
+{
+  "leaf": "test:unit:vcs",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/vcs/test_masks.py::test_each_pattern_matches_its_positive_sample_and_not_negative"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "tests/unit/vcs/test_masks.py::test_masks_toml_defines_every_named_category"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

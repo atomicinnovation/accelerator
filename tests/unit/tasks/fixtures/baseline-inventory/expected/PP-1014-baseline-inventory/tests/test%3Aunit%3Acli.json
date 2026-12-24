@@ -1,0 +1,32 @@
+{
+  "leaf": "test:unit:cli",
+  "tests": [
+    {
+      "test": {
+        "pass_label": null,
+        "name": "lanes tests::a_failing_test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "lanes tests::a_flaky_test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    },
+    {
+      "test": {
+        "pass_label": null,
+        "name": "lanes tests::a_passing_test"
+      },
+      "oses": [
+        "ubuntu"
+      ]
+    }
+  ]
+}

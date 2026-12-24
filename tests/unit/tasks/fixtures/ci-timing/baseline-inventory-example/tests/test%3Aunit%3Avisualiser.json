@@ -1,0 +1,15 @@
+{
+  "leaf": "test:unit:visualiser",
+  "tests": [
+    {
+      "test": {
+        "pass_label": "embed-dist",
+        "name": "src/a.rs tests::b"
+      },
+      "oses": [
+        "ubuntu",
+        "macos"
+      ]
+    }
+  ]
+}

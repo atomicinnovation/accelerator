@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "o/r",
   "run_id": 7,
   "attempt": 2,
@@ -64,6 +64,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 2.0
@@ -106,6 +110,10 @@
         "standing": "not reported",
         "reason": "the job's log has no logical CPUs line"
       },
+      "runner_speed": {
+        "standing": "not reported",
+        "reason": "the job's log has no runner speed line"
+      },
       "queue_seconds": {
         "standing": "reported",
         "value": 604.0
@@ -145,6 +153,10 @@
         "ubuntu-latest"
       ],
       "cpu_count": {
+        "standing": "not reported",
+        "reason": "an environment approval is still pending"
+      },
+      "runner_speed": {
         "standing": "not reported",
         "reason": "an environment approval is still pending"
       },

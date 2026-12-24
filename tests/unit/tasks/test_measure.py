@@ -126,6 +126,11 @@ from tasks.shared.build_measurement.tracked_processes import (
     with_ide_patterns,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_log_contract import (
+    PINNED_CHECKSUM,
+    RUNNER_SPEED_LINE,
+    RUNNER_SPEED_PART,
+)
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
@@ -188,6 +193,7 @@ from tasks.shared.measurement import (
 )
 from tasks.shared.paths import REPO_ROOT
 from tasks.shared.repository import RepositoryKind
+from tasks.shared.runner_speed_probe import SHIPPED_WORKLOAD
 from tests.unit.tasks.shared.build_measurement.doubles import (
     CLEAN_BUILD,
     TEST_FAILS,
@@ -1395,6 +1401,81 @@ class TestMeasureNamespaceDocs:
             "gh auth login",
             "gh auth status",
             "(HTTP 404)",
+            "the runner speed the job's probe line reports",
+            "`schema_version` 2",
+            "less the probe step's duration",
+            "the probe yields no task figure",
+            "A change to the record's shape bumps its `schema_version`",
+        ):
+            assert required in section, required
+
+    def test_runner_speed_probe_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run host:runner-speed",
+            "runner speed:",
+            "checksum",
+            "not measured",
+            "every `main.yml` job that runs `mise run host:cpu-counts`",
+            "every experiment repetition job",
+            "`timeout-minutes: 2`",
+            "`RunnerSpeedNotProbedError`",
+            "finish it from a workspace at its base",
+            "a job under test that does not probe its runner",
+            "Its single-core part runs one unit in one worker",
+            "Its memory part",
+            "at most 20 s on every ubuntu runner",
+        ):
+            assert required in section, required
+
+    def test_the_example_probe_line_is_a_pinned_contract_line(self):
+        examples = re.findall(
+            r"```text\n(runner speed: [^\n]*)\n```", README.read_text()
+        )
+
+        assert len(examples) == 1, examples
+        line = RUNNER_SPEED_LINE.fullmatch(examples[0])
+        assert line is not None, examples[0]
+        assert [
+            part["part"] for part in RUNNER_SPEED_PART.finditer(line["parts"])
+        ] == list(SHIPPED_WORKLOAD)
+        assert line["checksum"] == PINNED_CHECKSUM
+
+    def test_runner_speed_calibration_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:calibrate-speed -- --experiment <slug>",
+            "[--run <run-ref>]",
+            "--os <os> [--cpus <n>]",
+            "[--write]",
+            "[--offline]",
+            "runner_speed_calibration.toml",
+            "`format_version`",
+            "A/A experiment",
+            "`--base X --candidate X`",
+            "warm",
+            "10%",
+            "guard band",
+            "twice its guard band",
+            "holds",
+            "one group observed",
+            "fails",
+            "too cold",
+            "too few warm yet",
+            "Every result exits 0",
+            "a refusal exits 1",
+            "`NotAnAaExperimentError`",
+            "`RunNotInExperimentError`",
+            "`RunsRequiredOfflineError`",
+            "`UnknownSlugError`",
+            "`InvalidStratumError`",
+            "`NoRepetitionInTheStratumError`",
+            "`MixedRunnerLabelsError`",
+            "`UnreadableCalibrationFileError`",
+            "When to recalibrate",
+            "the pinned Python",
+            "with its ledger entry",
+            "All six",
         ):
             assert required in section, required
 
@@ -1409,6 +1490,109 @@ class TestMeasureNamespaceDocs:
             "`unmatched`",
             "`##[error]`",
             "SHA-256",
+        ):
+            assert required in section, required
+
+    def test_baseline_inventory_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:baseline-inventory",
+            "PP-1014-baseline-inventory-choices.json",
+            "--check",
+            "runs offline",
+            "API requests: 0",
+            "after a change to `tasks/shared/ci_timing/`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_stored_form_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "inventory format version 2",
+            "PP-1014-baseline-inventory/tests/",
+            "`<inventory file's stem>/tests/<name>.json`",
+            "`test%3Aunit%3Atasks.json`",
+            "`test_files`",
+            "`sha256:<hex>`",
+            "derived from the lane sources",
+            "an unlisted test file",
+            "keeps its file name and its `<stem>/tests/` directory",
+            "`InventoryDocument` and `LeafTestsDocument`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_choices_format_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "`format_version` 2",
+            "`window_opening`",
+            "`listing`",
+            "`contending_runs`",
+            "`counted_by`",
+            "`not merged`",
+            "contending-runs/<run-id>/attempt-<n>/jobs.json",
+            "(remedy: <kind>)",
+            "`choices`",
+            "`evidence`",
+            "`regenerate`",
+            "`stop`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_window_and_runner_checks_are_documented(
+        self,
+    ):
+        section = _measure_prose()
+        for required in (
+            "every `macos-latest` job that ran, judged or not, ran on 3 CPUs",
+            "the Intel class is outside the rule",
+            "`measure:ci-run`'s own qualification is unchanged",
+            "`does-not-qualify` only when it does not qualify",
+            "`.github/workflows/main.yml`",
+            "`.github/workflows/runtime-pin-guard.yml`",
+            "nothing in the set may start before it",
+            "before the first improvement merged",
+            "the latest attempt time in the set",
+            "the latest contract fix",
+            "at or after the cut-off",
+            "the baseline `main` run's workflow",
+            "`${{ matrix.os }}`",
+        ):
+            assert required in section, required
+
+    def test_the_baseline_inventory_evidence_checks_are_documented(self):
+        section = _measure_prose()
+        for required in (
+            "listings/<name>.json",
+            "pull-requests/<n>/pull.json",
+            "pull-requests/<n>/commits.json",
+            "reads/api-reads.jsonl",
+            "`listing <name> <API path>`",
+            "`pull request <n> commits`",
+            "`measure:ci-run <run-id>/<attempt>`",
+            "exactly one succeeded read",
+            "1,000 requests",
+            "`unverifiable-pull-request-head`",
+            "the head branch",
+            "the improvement merges",
+            "the scheduled run",
+            "every listed attempt",
+        ):
+            assert required in section, required
+
+    def test_the_coverage_check_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "mise run measure:check-coverage",
+            "--removed '<leaf>|<os>|<identity>=<commit>'",
+            "A `<run-ref>` is `<run-id>`, or `<run-id>/<attempt>`",
+            "A removal also lowers its lane's expected count; a rename "
+            "does not",
+            "nothing checks that the new name runs",
+            "Fetching pull-request heads",
+            "--mapping",
+            "jj git import",
+            "refs/pull/*/head",
         ):
             assert required in section, required
 
