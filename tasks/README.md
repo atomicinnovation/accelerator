@@ -1096,20 +1096,30 @@ so of every experiment repetition job, which copies the job under test:
 
 Like the CPU-count step, it needs only what mise's postinstall installs, and
 it is unconditional with no `continue-on-error`. The jobs that report their
-CPU count in the shell form, without mise, run no probe. Its all-core part
-runs one unit of
-iterated SHA-256 in each of a pool of worker processes, one per logical CPU,
-and times the pool's wall time: one warm-up repeat is discarded, and the
-figure is the median of the next five. It prints one line:
+CPU count in the shell form, without mise, run no probe. It times three
+parts in worker processes: a pool of one per logical CPU, and one lone
+worker. Its all-core part runs one unit of iterated SHA-256 in every worker
+of the pool at once, and times the pool's wall time. Its single-core part
+runs one unit in one worker, the lone one, so it reads the speed of one core
+apart from how the cores share work. Its memory part, in the lone worker,
+rotates a 64 MiB buffer, larger than a
+runner's last-level cache, from one buffer into another pass after pass,
+so its time is set by how fast one core moves memory. The worker builds
+the two buffers once, in the warm-up repeat, so a timed repeat only moves
+memory. For each part one
+warm-up repeat is discarded, and the figure is the median of the next
+five. The parts are sized to take at most 20 s on every ubuntu runner,
+slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
+one line, the parts in that order:
 
 ```text
-runner speed: all-core 0.5103 s (lowest 0.4471 s, highest 0.5615 s); checksum a072f0b89bc11f33
+runner speed: all-core 0.5703 s (lowest 0.5365 s, highest 0.5888 s); single-core 0.0660 s (lowest 0.0631 s, highest 0.0677 s); memory 0.0239 s (lowest 0.0235 s, highest 0.0249 s); checksum cd057ad050d3ab64
 ```
 
-Further parts repeat the `<part> <figure> s (lowest …, highest …)` group,
-separated by `; `, before the checksum. The checksum is taken over the unit
-digests the run produced, and every worker's digest must agree with the
-task's own, so it is the same on every runner whatever its CPU count. It is
+The checksum is taken over each part's name, whether it runs on every CPU
+or on one, and the unit digest the run produced, and every
+worker's digest must agree with the task's own, so it is the same on every
+runner whatever its CPU count. It is
 pinned in `tasks/shared/ci_log_contract.py`, and changes only when the
 workload does. The probe never fails its step: a workload error, or a
 measurement still unfinished 60 s after the pool starts, prints
@@ -1979,6 +1989,16 @@ the probe is refused on its next push; finish it from a workspace at its
 base, whose generator does not require the probe, or start a new slug. An
 experiment may name the same commit as `--base` and `--candidate`: such an
 A/A experiment measures the runners themselves.
+
+**The job token's withdrawal.** The generator refuses a job under test with
+`JobTokenNotWithdrawnError` when one of its `jdx/mise-action` steps leaves
+mise a GitHub token off `main` and the step straight after it is not
+"Withdraw mise's copy of the job token". Only a `github_token` that is
+blank, or blank off `main` (`${{ github.ref == 'refs/heads/main' &&
+secrets.GITHUB_TOKEN || '' }}`), needs no withdrawal. Any other value is
+refused, and so is a step that leaves the input out, since the action then
+falls back to `${{ github.token }}`. A slug begun from arms whose mise step
+leaves the input out is refused on its next push: start a new slug.
 
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
 concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC

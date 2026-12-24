@@ -11,11 +11,17 @@ from .cache_actions import (
 )
 from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
+from .job_token import (
+    WITHDRAWAL_STEP_NAME,
+    exports_a_token_off_main,
+    withdraws_the_exported_job_token,
+)
+from .measured_setup import has_its_tools_installed_by_mise
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
 from .repetition_job import matrix_repetition_job_name
 from .run_plan import OS_AXIS, REPETITION_AXIS
-from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
+from .workflow import TRIGGERS_KEY, Document, Job, Step, Workflow
 
 WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
@@ -103,6 +109,16 @@ class RunnerSpeedNotProbedError(ChangeRequiredError):
         )
 
 
+class JobTokenNotWithdrawnError(ChangeRequiredError):
+    def __init__(self, job_id: str, install: Step) -> None:
+        super().__init__(
+            f"the job {job_id}'s step {install.name!r} leaves mise a GitHub "
+            f"token off main but is not followed straight away by "
+            f"{WITHDRAWAL_STEP_NAME!r}, so its later steps could read mise's "
+            "copy of the token"
+        )
+
+
 class TimeoutSetByTheJobError(ChangeRequiredError):
     def __init__(self, job_id: str, own: object, requested: int) -> None:
         super().__init__(
@@ -177,8 +193,8 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
             raise UnsupportedOsError(job_id, os, oses_of(job))
     steps_after_reporting_cpu_counts = [
         probes
-        for installs, reports, probes in _measured_setups(job)
-        if _reports_cpu_counts_once_its_tools_are_installed(installs, reports)
+        for reports, probes in _measured_setups(job)
+        if _reports_cpu_counts_once_its_tools_are_installed(reports)
     ]
     if not steps_after_reporting_cpu_counts:
         raise CpuCountsNotReportedError(job_id)
@@ -187,6 +203,9 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
         for probes in steps_after_reporting_cpu_counts
     ):
         raise RunnerSpeedNotProbedError(job_id)
+    install = next(_installs_leaving_a_token_exported_off_main(job), None)
+    if install is not None:
+        raise JobTokenNotWithdrawnError(job_id, install)
     _require_no_second_timeout(job, design.timeout_minutes)
 
 
@@ -201,17 +220,27 @@ def _require_no_second_timeout(job: Job, requested: int | None) -> None:
         raise TimeoutSetByTheJobError(job.id, own, requested)
 
 
-def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:
+def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:
     steps = job.steps
-    return zip(steps, steps[1:], (*steps[2:], None), strict=False)
+    for index, reports in enumerate(steps):
+        if has_its_tools_installed_by_mise(steps, index):
+            probes = steps[index + 1] if index + 1 < len(steps) else None
+            yield reports, probes
 
 
-def _reports_cpu_counts_once_its_tools_are_installed(
-    installs: Step, reports: Step
-) -> bool:
+def _installs_leaving_a_token_exported_off_main(job: Job) -> Iterator[Step]:
+    steps = job.steps
+    for index, install in enumerate(steps):
+        following = steps[index + 1 : index + 2]
+        if exports_a_token_off_main(install) and not (
+            following and withdraws_the_exported_job_token(following[0])
+        ):
+            yield install
+
+
+def _reports_cpu_counts_once_its_tools_are_installed(reports: Step) -> bool:
     return (
-        installs.action == MISE_ACTION
-        and reports.run_text.strip() == REPORT_CPU_COUNTS
+        reports.run_text.strip() == REPORT_CPU_COUNTS
         and reports.condition is None
         and not reports.continues_on_error
     )

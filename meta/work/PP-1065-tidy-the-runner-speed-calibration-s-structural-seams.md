@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-qxnmja"
+id: "PP-1065"
+external_id: "PP-1065"
+aliases: ["draft-qxnmja"]
 title: "Tidy the runner speed calibration's structural seams"
 date: "2026-12-23T12:00:49+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-23T12:00:49+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-qxnmja: Tidy the runner speed calibration's structural seams
+# PP-1065: Tidy the runner speed calibration's structural seams
 
 **Kind**: Task
 **Status**: Draft
@@ -56,6 +58,10 @@ these placements were chosen in the first place.
   begin with `"; "`, with a typed refusal.
 - Replace the run, job, repetition and arm fields repeated across the four
   calibration repetition types with one shared value.
+- Build a workload's checksum in one place: `workload_checksum` and
+  `measure_workload` in `tasks/shared/runner_speed_probe.py` each assemble
+  the checksummed parts, one from units it runs itself and the other from
+  the digests the task computed to check its workers.
 
 ## Acceptance Criteria
 
@@ -69,6 +75,8 @@ these placements were chosen in the first place.
   the refusal is printed, then it names the arm and the revision read.
 - [ ] Given the four repetition types, when they are read, then their
   place in the experiment (run, job, repetition, arm) is one field.
+- [ ] Given the probe, when a workload's checksum is computed with or
+  without a measurement, then one function assembles its parts.
 - [ ] `mise run` exits 0, with the calibration report goldens unchanged.
 
 ## Dependencies
@@ -91,5 +99,7 @@ these placements were chosen in the first place.
 ## References
 
 - Review: `meta/reviews/prs/332-review-1.md`
+- Review: `meta/reviews/prs/334-review-1.md`, whose structural remainder
+  is the checksum's assembly
 - Plan: `meta/plans/2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`
 - Related: PP-1063

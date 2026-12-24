@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .branches import ExperimentBranch
+from .job_token import JOB_TOKEN, MISE_TOKEN_VARIABLE, job_token_withdrawal
 from .workflow import CHECKOUT_ACTION, MISE_ACTION
 
 GATE_JOB_ID = "experiment-gate"
@@ -59,6 +60,7 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                 "uses": f"{MISE_ACTION}@{VERIFIED_MISE_ACTION_REF}",
                 "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
                 "with": {
+                    "github_token": JOB_TOKEN,
                     "version": GATE_MISE_VERSION,
                     "sha256": GATE_MISE_LINUX_X64_SHA256,
                     "working_directory": GATE_DIRECTORY,
@@ -67,10 +69,14 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                     "env": False,
                 },
             },
+            job_token_withdrawal(),
             {
                 "name": "Install the gate's tools",
                 "working-directory": GATE_DIRECTORY,
-                "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
+                "env": {
+                    **MISE_TRUSTS_THE_GATE_DIRECTORY,
+                    MISE_TOKEN_VARIABLE: JOB_TOKEN,
+                },
                 "run": _writing("mise.toml", _gate_mise_toml_lines())
                 + "mise install\n",
             },
@@ -79,7 +85,7 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                 "working-directory": GATE_DIRECTORY,
                 "env": {
                     **MISE_TRUSTS_THE_GATE_DIRECTORY,
-                    "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+                    "GH_TOKEN": JOB_TOKEN,
                 },
                 "run": GATE_COMMAND,
             },

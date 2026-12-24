@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1062"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1034", "work-item:PP-1046", "work-item:PP-1049", "work-item:PP-1051", "work-item:PP-1050", "work-item:PP-1052", "work-item:PP-1017"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-23T03:10:00+00:00"
+last_updated: "2026-12-24T00:16:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -151,7 +151,7 @@ judges, as distinct from a probe figure.
   workload's results. The checksum's pinned value lives in the probe's
   code beside the workload and changes only when the workload does; a
   line whose checksum differs from it is read as not reported.
-- It is cheap, whichever parts it runs: at most 10 s on every ubuntu
+- It is cheap, whichever parts it runs: at most 20 s on every ubuntu
   runner, slow runners included, and at most 15 s on every macOS runner
   the live check draws.
 - It runs the same way locally, as `mise run host:runner-speed`, so it
@@ -465,7 +465,7 @@ are the epic's; the third is how this item applies its post-merge rule:
       experiment ID and cold count before the experiment is run again.
 - [ ] Given the ubuntu calibration experiment, run with the shipped
       workload, then every probe line matches the contract pattern with
-      the pinned checksum, every probe step takes at most 10 s on runners
+      the pinned checksum, every probe step takes at most 20 s on runners
       of every group it observed, and its ledger entry carries every
       repetition's figures and the outcome Requirement 3 names.
 - [ ] Given a live experiment of at least 3 repetitions landed on 3-CPU
@@ -693,7 +693,7 @@ are the epic's; the third is how this item applies its post-merge rule:
   experiments, plus any too-cold re-runs, are needed. The calibration
   experiments, the live check and any top-up repetitions spend
   experiment runs and, on macOS, macOS job time within the epic's
-  budget; the probe adds at most 10 s to each measured
+  budget; the probe adds at most 20 s to each measured
   `main.yml` ubuntu job and at most 15 s to each macOS one.
 
 ## Assumptions
@@ -753,7 +753,9 @@ are the epic's; the third is how this item applies its post-merge rule:
   because the macOS budget makes 20 dedicated repetitions costly and E1
   holds too few macOS repetitions to show groups.
 - Took the probe's cost limits (10 s ubuntu, 15 s macOS) as about 1% of
-  E1's release-guard repetitions.
+  E1's release-guard repetitions, then raised ubuntu's to 20 s, under 3%
+  of them, when the first calibration failed and the probe grew to three
+  parts.
 - Set the speed-group gap at 10%, below E1's 18% gap between groups
   (915 s to 1,078 s) and above the steps within them.
 - Delivery order: the probe and its record first, then the ubuntu

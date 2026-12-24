@@ -33,16 +33,23 @@ jobs:
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
         with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           version: "2026.10.8"
           sha256: c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428
           working_directory: ${{ runner.temp }}/gate
           install: false
           cache: false
           env: false
+      - name: Withdraw mise's copy of the job token
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          MISE_GITHUB_TOKEN: ""
+        run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
       - name: Install the gate's tools
         working-directory: ${{ runner.temp }}/gate
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
+          MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat > mise.toml <<'EOF'
           [tools]

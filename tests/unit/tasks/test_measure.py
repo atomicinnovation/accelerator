@@ -126,6 +126,11 @@ from tasks.shared.build_measurement.tracked_processes import (
     with_ide_patterns,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_log_contract import (
+    PINNED_CHECKSUM,
+    RUNNER_SPEED_LINE,
+    RUNNER_SPEED_PART,
+)
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
@@ -188,6 +193,7 @@ from tasks.shared.measurement import (
 )
 from tasks.shared.paths import REPO_ROOT
 from tasks.shared.repository import RepositoryKind
+from tasks.shared.runner_speed_probe import SHIPPED_WORKLOAD
 from tests.unit.tasks.shared.build_measurement.doubles import (
     CLEAN_BUILD,
     TEST_FAILS,
@@ -1416,8 +1422,24 @@ class TestMeasureNamespaceDocs:
             "`RunnerSpeedNotProbedError`",
             "finish it from a workspace at its base",
             "a job under test that does not probe its runner",
+            "Its single-core part runs one unit in one worker",
+            "Its memory part",
+            "at most 20 s on every ubuntu runner",
         ):
             assert required in section, required
+
+    def test_the_example_probe_line_is_a_pinned_contract_line(self):
+        examples = re.findall(
+            r"```text\n(runner speed: [^\n]*)\n```", README.read_text()
+        )
+
+        assert len(examples) == 1, examples
+        line = RUNNER_SPEED_LINE.fullmatch(examples[0])
+        assert line is not None, examples[0]
+        assert [
+            part["part"] for part in RUNNER_SPEED_PART.finditer(line["parts"])
+        ] == list(SHIPPED_WORKLOAD)
+        assert line["checksum"] == PINNED_CHECKSUM
 
     def test_runner_speed_calibration_is_documented(self):
         section = _measure_prose()
