@@ -8,7 +8,7 @@ use super::scheme_urls::SchemeUrl;
 use super::text_runs::TextRun;
 use super::{
     dotted_tokens, escape_for_push, is_top_level_domain, proposed_escapes,
-    reads_alike, with_escapes, with_escapes_that_keep_the_reading, Escape,
+    with_escapes, with_escapes_that_keep_the_reading, Escape,
 };
 
 const IANA_ROOT_ZONE: &str = include_str!("tlds-alpha-by-domain.txt");
@@ -115,6 +115,10 @@ fn reading(markdown: &str) -> Vec<MarkdownEvent> {
     reading
 }
 
+fn reads_alike(one: &str, other: &str) -> bool {
+    reading(one) == reading(other)
+}
+
 fn is_insertion_of_backslashes(input: &str, output: &str) -> bool {
     let mut unmatched = input.bytes().peekable();
     for byte in output.bytes() {
@@ -134,7 +138,7 @@ fn assert_escapes_with_line_endings(
     expected: &str,
 ) {
     assert_eq!(
-        with_escapes(input, proposed_escapes(input)),
+        with_escapes(input, &proposed_escapes(input)),
         expected,
         "proposed escapes ({line_endings}) of {input:?}"
     );
@@ -804,7 +808,7 @@ fn every_work_item_body_escapes_safely() -> std::io::Result<()> {
         let path = path.display();
         let escaped = escape_for_push(&body);
         assert_eq!(
-            with_escapes(&body, proposed_escapes(&body)),
+            with_escapes(&body, &proposed_escapes(&body)),
             escaped,
             "{path}: some escapes were withheld"
         );

@@ -31,7 +31,7 @@ fn proposed_escapes(markdown: &str) -> Vec<Escape> {
     let events = events(markdown);
     let mut escapes = digit_rule::escapes(markdown, &events);
     escapes.extend(dotted_tokens::escapes(markdown, &events));
-    escapes
+    in_source_order(escapes)
 }
 
 /// The byte ranges of `text`, read as plain text rather than Markdown, that
@@ -48,19 +48,20 @@ fn with_escapes_that_keep_the_reading(
     markdown: &str,
     escapes: Vec<Escape>,
 ) -> String {
-    let escapes = in_source_order(escapes);
-    let candidate = with_escapes(markdown, escapes.clone());
-    if reads_alike(markdown, &candidate) {
-        return candidate;
+    let original = reading(markdown);
+    let keeps_the_reading = |escaped: &str| reading(escaped) == original;
+    let all_escaped = with_escapes(markdown, &escapes);
+    if keeps_the_reading(&all_escaped) {
+        return all_escaped;
     }
     let mut kept: Vec<Escape> = Vec::new();
     for escape in escapes {
         kept.push(escape);
-        if !reads_alike(markdown, &with_escapes(markdown, kept.clone())) {
+        if !keeps_the_reading(&with_escapes(markdown, &kept)) {
             kept.pop();
         }
     }
-    with_escapes(markdown, kept)
+    with_escapes(markdown, &kept)
 }
 
 fn in_source_order(mut escapes: Vec<Escape>) -> Vec<Escape> {
@@ -69,15 +70,9 @@ fn in_source_order(mut escapes: Vec<Escape>) -> Vec<Escape> {
     escapes
 }
 
-fn with_escapes(markdown: &str, escapes: Vec<Escape>) -> String {
-    spliced(
-        markdown,
-        in_source_order(escapes).into_iter().map(Escape::splice),
-    )
-}
-
-fn reads_alike(original: &str, escaped: &str) -> bool {
-    reading(original) == reading(escaped)
+/// `markdown` with each of `escapes`, which are in source order.
+fn with_escapes(markdown: &str, escapes: &[Escape]) -> String {
+    spliced(markdown, escapes.iter().copied().map(Escape::splice))
 }
 
 fn reading(markdown: &str) -> Vec<MarkdownEvent> {
