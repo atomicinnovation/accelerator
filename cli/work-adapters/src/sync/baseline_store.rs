@@ -31,6 +31,13 @@ pub struct BaselineStore<'a> {
     writer: &'a dyn AtomicWrite,
 }
 
+/// Where a baseline document that could not be parsed is kept once a write
+/// replaces it.
+#[must_use]
+pub fn unparseable_copy(baseline: &Path) -> PathBuf {
+    baseline.with_extension("unparseable.json")
+}
+
 /// What a finished run leaves on the entries it did not write item by item.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RunSettlement<'a> {
@@ -71,14 +78,31 @@ impl<'a> BaselineStore<'a> {
     /// [`StoreError`] when the underlying read fails for a reason other
     /// than "the file does not exist".
     pub fn load(&self) -> Result<(Baseline, Degradation), StoreError> {
-        let content =
-            self.reader
-                .read(&self.path)
-                .map_err(|error| StoreError::Io {
-                    path: self.path.display().to_string(),
-                    detail: error.to_string(),
-                })?;
-        Ok(Baseline::read(content.as_deref()))
+        Ok(Baseline::read(self.content()?.as_deref()))
+    }
+
+    fn content(&self) -> Result<Option<String>, StoreError> {
+        self.reader
+            .read(&self.path)
+            .map_err(|error| StoreError::Io {
+                path: self.path.display().to_string(),
+                detail: error.to_string(),
+            })
+    }
+
+    /// Reads the document a write is about to replace. One that cannot be
+    /// parsed, such as one holding conflict markers, is first copied to
+    /// [`unparseable_copy`], since what it recorded is about to be lost.
+    fn load_for_writing(&self) -> Result<Baseline, StoreError> {
+        let content = self.content()?;
+        let (baseline, degradation) = Baseline::read(content.as_deref());
+        if let (Degradation::Unparseable { .. }, Some(content)) =
+            (degradation, content)
+        {
+            self.writer
+                .write(&unparseable_copy(&self.path), content.as_bytes())?;
+        }
+        Ok(baseline)
     }
 
     #[must_use]
@@ -103,7 +127,7 @@ impl<'a> BaselineStore<'a> {
         entry: Entry,
         change: MarkChange<'_>,
     ) -> Result<Baseline, StoreError> {
-        let (mut baseline, _) = self.load()?;
+        let mut baseline = self.load_for_writing()?;
         let entry = match (entry, baseline.get(id)) {
             (Entry::Split(recorded), Some(Entry::Split(previous))) => {
                 Entry::Split(recorded.superseding(previous, change))
@@ -128,7 +152,13 @@ impl<'a> BaselineStore<'a> {
         &self,
         id: &str,
     ) -> Result<RewriteAcceptance, StoreError> {
-        let (mut baseline, _) = self.load()?;
+        let (mut baseline, degradation) = self.load()?;
+        if let Degradation::Unparseable { detail } = degradation {
+            return Err(StoreError::Io {
+                path: self.path.display().to_string(),
+                detail,
+            });
+        }
         let Some(Entry::Split(entry)) = baseline.get(id) else {
             return Ok(RewriteAcceptance::NothingMarked);
         };
@@ -156,7 +186,7 @@ impl<'a> BaselineStore<'a> {
     /// [`StoreError`] on either the read or the write.
     #[cfg(feature = "test-support")]
     pub fn seed(&self, id: &str, entry: Entry) -> Result<(), StoreError> {
-        let (mut baseline, _) = self.load()?;
+        let mut baseline = self.load_for_writing()?;
         baseline.set(id, entry);
         self.write_document(&baseline)
     }
@@ -165,7 +195,7 @@ impl<'a> BaselineStore<'a> {
     ///
     /// [`StoreError`] on either the read or the write.
     pub fn remove(&self, id: &str) -> Result<(), StoreError> {
-        let (mut baseline, _) = self.load()?;
+        let mut baseline = self.load_for_writing()?;
         baseline.remove(id);
         self.write_document(&baseline)
     }
@@ -238,7 +268,7 @@ impl<'a> BaselineStore<'a> {
             run_start_epoch,
             advance_document,
         } = *settlement;
-        let (mut baseline, _) = self.load()?;
+        let mut baseline = self.load_for_writing()?;
         for id in blank {
             if let Some(entry) = baseline.get(id).cloned() {
                 baseline.set(id, entry.without_local_digests());
@@ -729,6 +759,58 @@ mod tests {
              \"local_hash\":\"pushed\",\"local_synced_at\":0}}}\n"
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_write_keeps_a_copy_of_a_document_it_cannot_parse(
+    ) -> Result<(), StoreError> {
+        let conflicted = "<<<<<<< ours\n{}\n=======\n{}\n>>>>>>> theirs\n";
+        for write in [
+            |store: &mut BaselineStore<'_>| {
+                store
+                    .record("0001", recorded_entry(), MarkChange::Keep)
+                    .map(drop)
+            },
+            |store: &mut BaselineStore<'_>| store.remove("0001"),
+            |store: &mut BaselineStore<'_>| {
+                store.finalise_run(&RunSettlement::default())
+            },
+        ] {
+            let file = MemoryFile::default();
+            file.files
+                .borrow_mut()
+                .insert(PathBuf::from("last-sync.json"), conflicted.to_owned());
+            let mut store = BaselineStore::new(
+                PathBuf::from("last-sync.json"),
+                &file,
+                &file,
+            );
+
+            write(&mut store)?;
+
+            assert_eq!(
+                file.files
+                    .borrow()
+                    .get(Path::new("last-sync.unparseable.json"))
+                    .map(String::as_str),
+                Some(conflicted)
+            );
+            assert!(stored(&file).starts_with("{\"timestamp\""));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn accepting_from_a_document_that_cannot_be_parsed_fails() {
+        let file = MemoryFile::default();
+        file.files
+            .borrow_mut()
+            .insert(PathBuf::from("last-sync.json"), "<<<<<<< ours".to_owned());
+        let store =
+            BaselineStore::new(PathBuf::from("last-sync.json"), &file, &file);
+
+        assert!(store.accept_rewrite("0001").is_err());
+        assert_eq!(*file.writes.borrow(), 0);
     }
 
     #[test]

@@ -2499,17 +2499,18 @@ fn report_finished_run(
 ) -> ExitCode {
     match &report.baseline_degradation {
         baseline::Degradation::Unparseable { detail } => {
+            let path =
+                baseline::path(context.integrations_root, context.integration);
+            let kept =
+                work_adapters::sync::baseline_store::unparseable_copy(&path);
             console.warn(format_args!(
-                "warning: {} could not be parsed ({}); treating as empty",
-                single_line(
-                    &baseline::path(
-                        context.integrations_root,
-                        context.integration
-                    )
-                    .display()
-                    .to_string()
-                ),
-                single_line(detail)
+                "warning: {} could not be parsed ({}); treating as empty, so \
+                 every item is read again and a rewrite accepted with \
+                 --accept-rewrite must be accepted again. A sync that writes \
+                 keeps the document as {}",
+                single_line(&path.display().to_string()),
+                single_line(detail),
+                single_line(&kept.display().to_string())
             ));
         }
         baseline::Degradation::EntriesDiscarded { ids } => {
