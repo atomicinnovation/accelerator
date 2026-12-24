@@ -268,7 +268,6 @@ class _PartRepeats:
         self._profile = profile
         self._deadline = deadline
         self._parent_digests = parent_digests
-        self._agreed_digest: bytes | None = None
 
     def timed_repeat(self) -> float:
         started = time.perf_counter()
@@ -281,15 +280,9 @@ class _PartRepeats:
         self._check_agreement(digests)
         return elapsed
 
-    def agreed_digest(self) -> bytes:
-        if self._agreed_digest is None:
-            raise ProbeFailedError("no repeat produced a digest")
-        return self._agreed_digest
-
     def _check_agreement(self, digests: Sequence[bytes]) -> None:
-        if self._agreed_digest is None:
-            self._agreed_digest = self._parent_digests.of(self._profile.unit)
-        if any(digest != self._agreed_digest for digest in digests):
+        parent_digest = self._parent_digests.of(self._profile.unit)
+        if any(digest != parent_digest for digest in digests):
             raise ProbeFailedError(
                 "a worker's unit digest disagrees with the parent's"
             )
@@ -308,16 +301,17 @@ def measure_workload(
         measurements = []
         part_digests = []
         for part in workload:
+            profile = units.profile_of(part)
             repeats = _PartRepeats(
                 pool,
-                units.profile_of(part),
+                profile,
                 deadline=budget,
                 parent_digests=parent_digests,
             )
             measurements.append(
                 measure_part(part, timed_repeat=repeats.timed_repeat)
             )
-            part_digests.append(repeats.agreed_digest())
+            part_digests.append(parent_digests.of(profile.unit))
     return ProbeMeasurement(
         parts=tuple(measurements), checksum=_checksum_of(part_digests)
     )
