@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1033"
 parent: "work-item:PP-1033"
-relates_to: ["work-item:PP-1014", "work-item:PP-1036"]
+relates_to: ["work-item:PP-1014", "work-item:PP-1036", "work-item:PP-1070"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/339"
 pr_number: 339
 tags: ["build-system", "ci", "release", "prerelease", "git", "ci-timing"]
-revision: "3736ccc19bf91455c2953f2bc349e3a7b83dd341"
+revision: "89049de8a58079f5a7d0738b5d18affef56d67bc"
 repository: "accelerator"
-last_updated: "2026-12-24T17:31:57+00:00"
+last_updated: "2026-12-24T18:29:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -71,11 +71,23 @@ This is the design the maintainer approved:
   - git fails on the merge path;
   - any other refusal, such as an existing tag or a hook rejection.
 - **Unknown outcomes are reported as unknown.** If a push ends without a
-  definite status for every ref, finalise says the outcome is unknown and what
-  to check. It does not claim that nothing was pushed.
-- **CI timing tool.** It now names the `main-kept-moving` and
-  `built-commit-conflicts-with-main` failures, and `rejected-push` also
-  matches a `non-fast-forward` rejection. The historical `race-rejected-pushes`
+  definite status for every ref, or updates one ref while rejecting another,
+  finalise says the outcome is unknown. It names the `main` commit it tried
+  to push and the read-only `git ls-remote` that settles it. It does not
+  claim that nothing was pushed.
+- **The release is created only against the pushed tag.** `gh release
+  create` runs with `--verify-tag`, so a tag GitHub cannot see fails the
+  release instead of being created from `main`'s head, which may now be the
+  merge.
+- **A failure after publication says what is published.** If creating,
+  uploading or verifying the release fails once `main` and the tag are out,
+  finalise names `main`'s commit and the tag, says not to re-run, and points
+  at a new recovery section in `tasks/README.md`, "Recovering a release
+  finalise left unfinished".
+- **CI timing tool.** It names each failure finalise can end with by the
+  exception's qualified class name, in all three finalise steps (prerelease,
+  stable and post-stable). `rejected-push` keeps its original pattern for
+  logs from before `--porcelain`. The historical `race-rejected-pushes`
   figure stays 7.
 
 ## What does not change
@@ -98,15 +110,25 @@ This is the design the maintainer approved:
   - quotes the `RELEASER_TOKEN` URL;
   - bounds a dead push connection, and a stalled fetch, through the
     environment;
-  - disables credential helpers on the fetch;
+  - fetches anonymously whatever the checkout persisted: credential
+    helpers, the unscoped `http.extraheader` and the one scoped to the
+    origin URL are all reset, since a URL-scoped header survives an unscoped
+    reset;
   - validates every object id it reads;
-  - turns any git failure into `CheckoutCommandError`.
+  - turns any git failure into `CheckoutCommandError`, carrying git's exit
+    code and stderr, so an old git is told apart from a missing object.
 - `tasks/release.py`: `_publish(context, kind)` composes publishing, the
   release from the built tree, and settling the checkout. `PRERELEASE` and
   `STABLE` (which freezes `CHANGELOG.md`) are defined beside prepare.
-- `tasks/shared/ci_timing/failure_signatures.toml`: the two new signatures,
-  placed before `rejected-push`, and the widened `rejected-push`. The three
-  layout-v1 golden records carry the new signature file digest.
+- `tasks/github.py`: `create_release` passes `--verify-tag`.
+- `tasks/README.md`: the git 2.38 prerequisite and the recovery section.
+- `tasks/shared/ci_timing/failure_signatures.toml`: one signature per
+  finalise failure, matched on the exception's class name and scoped to the
+  two finalise tasks, placed before `rejected-push`. The three layout-v1
+  golden records carry the new signature file digest.
+- `.accelerator/state/integrations/linear/last-sync.json` records Linear
+  syncs of this PR's work items (PP-1033's refinement and PP-1070). It is
+  state, not code.
 - Tests: an in-memory unit suite for the loop and the report, recording-context
   unit tests for `ReleaseCheckout`, and the real-git acceptance suite
   `tests/integration/tasks/test_finalise_onto_a_moving_main.py` with its
@@ -151,6 +173,31 @@ cancelled.**
       maintainer counts real prerelease runs from the job logs and the CI
       timing tool's signatures, as the work item describes. The work item
       stays `in-progress` until then.
+
+## Review response
+
+Review 1 (`meta/reviews/prs/339-review-1.md`) was worked through in full:
+the `--verify-tag` gap, git's lost stderr, the mixed updated-and-rejected
+verdict, the CI timing signatures, the fail-closed acceptance helper (which
+now also checks the tag object is unchanged and that every push only moved
+`main` forward), the anonymous fetch, recovery guidance, a real-shell
+expansion test of the token URL, and the `pop` on a property. The remaining
+structural findings are deferred to PP-1070 (low priority): translating a
+push failure on a retry, the unreachable `AssertionError`, an explicit
+`<commit>:refs/heads/main` refspec on every push, consistent next steps
+across fail-closed messages, `url.*.insteadOf` on the fetch, and an
+acceptance push through the CI push environment.
+
+Two things to confirm outside the code:
+
+- **The releaser app's ruleset bypass must allow merge commits on `main`.**
+  If `main` requires linear history, every release whose compile overlapped
+  a merge fails closed as `PushRefusedError`. That publishes nothing and the
+  message is accurate, but the merge path would never succeed.
+- **A failed `release:finalise` skips the post-stable prerelease** in the
+  same job, including when only `settle()` failed after publication. The
+  "do not re-run" messages now say so, and that the next push to `main` cuts
+  the prerelease.
 
 ## Notes for Reviewers
 
