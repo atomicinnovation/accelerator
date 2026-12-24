@@ -4,6 +4,12 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import { FetchError } from "../../api/fetch";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../../test/doc-types";
+import { NOTES_SET } from "../../test/notes-set";
 import { MemoryRouter } from "../../test/router-helpers";
 import { SearchResultsPanel } from "./SearchResultsPanel";
 
@@ -51,6 +57,7 @@ describe("SearchResultsPanel", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.restoreAllMocks();
+    declareNoSets();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -128,6 +135,93 @@ describe("SearchResultsPanel", () => {
 
     expect(screen.getAllByRole("option")).toHaveLength(3);
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  describe("with topic research declared as a set", () => {
+    const researchRow = (setRelativePath: string) => ({
+      docType: "topic-research" as const,
+      title: setRelativePath,
+      slug: "caching",
+      id: "caching",
+      relPath: `meta/research/topics/caching/${setRelativePath}`,
+      mtimeMs: 1,
+      setId: "caching",
+      setRelativePath,
+    });
+
+    beforeEach(() => {
+      declareSet("topic-research", TOPIC_RESEARCH_SET);
+    });
+
+    it("a member row opens the member's own URL", async () => {
+      vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
+        researchRow("findings/01-cost.md"),
+      ]);
+      render(
+        <Wrap qc={makeClient()}>
+          <SearchResultsPanel query="caching" />
+        </Wrap>,
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await flushMicrotasks();
+
+      expect(screen.getByRole("option")).toHaveAttribute(
+        "href",
+        "/library/topic-research/caching/findings/01-cost.md",
+      );
+    });
+
+    it("a root row opens its set", async () => {
+      vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
+        researchRow("manifest.md"),
+      ]);
+      render(
+        <Wrap qc={makeClient()}>
+          <SearchResultsPanel query="caching" />
+        </Wrap>,
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await flushMicrotasks();
+
+      expect(screen.getByRole("option")).toHaveAttribute(
+        "href",
+        "/library/topic-research/caching",
+      );
+    });
+  });
+
+  it("a search result for a notes member opens the member URL", async () => {
+    declareSet("notes", NOTES_SET);
+    vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
+      {
+        docType: "notes",
+        title: "doc.md",
+        slug: "x",
+        id: "x",
+        relPath: "meta/notes/x/a/b/c/doc.md",
+        mtimeMs: 1,
+        setId: "x",
+        setRelativePath: "a/b/c/doc.md",
+      },
+    ]);
+    render(
+      <Wrap qc={makeClient()}>
+        <SearchResultsPanel query="doc" />
+      </Wrap>,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    await flushMicrotasks();
+
+    expect(screen.getByRole("option")).toHaveAttribute(
+      "href",
+      "/library/notes/x/a/b/c/doc.md",
+    );
   });
 
   it("renders one row per result with the expected href in response order", async () => {

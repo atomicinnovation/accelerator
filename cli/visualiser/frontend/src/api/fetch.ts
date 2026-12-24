@@ -9,13 +9,14 @@ import type {
   LibraryStructureResponse,
   LifecycleCluster,
   RelatedArtifactsResponse,
+  SetResponse,
   TemplateDetail,
   TemplateSummaryListResponse,
 } from "./types";
 
 /** Typed error thrown by fetch helpers on non-2xx responses, so
- *  callers can branch on `err instanceof FetchError && err.status === 404`
- *  rather than substring-matching the message. */
+ *  callers can branch on its status rather than substring-matching the
+ *  message. */
 export class FetchError extends Error {
   constructor(
     public readonly status: number,
@@ -24,6 +25,10 @@ export class FetchError extends Error {
     super(message);
     this.name = "FetchError";
   }
+}
+
+export function isGoneFromServer(error: unknown): boolean {
+  return error instanceof FetchError && error.status === 404;
 }
 
 export class ConflictError extends FetchError {
@@ -162,6 +167,16 @@ export async function fetchDocs(type: DocTypeKey): Promise<IndexEntry[]> {
     throw new FetchError(r.status, `GET /api/docs?type=${type}: ${r.status}`);
   const body: { docs: WireIndexEntry[] } = await r.json();
   return body.docs.map(normaliseEntry);
+}
+
+export async function fetchSet(
+  type: DocTypeKey,
+  setId: string,
+): Promise<SetResponse> {
+  const path = `/api/sets/${encodeURIComponent(type)}/${encodeURIComponent(setId)}`;
+  const r = await fetch(path);
+  if (!r.ok) throw new FetchError(r.status, `GET ${path}: ${r.status}`);
+  return r.json() as Promise<SetResponse>;
 }
 
 export async function fetchDocContent(

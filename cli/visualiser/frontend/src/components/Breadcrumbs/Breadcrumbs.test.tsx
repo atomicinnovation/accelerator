@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Breadcrumbs } from "./Breadcrumbs";
 import breadcrumbsCss from "./Breadcrumbs.module.css?raw";
+import { NO_CRUMB } from "./no-crumb";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual =
@@ -379,6 +380,52 @@ describe("dev-warn predicate", () => {
     ] as any);
     render(<Breadcrumbs />);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("does NOT warn for a match whose crumb is deliberately empty", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library/$type/$documentId/$",
+        routeId: "/library/$type/$documentId/$",
+        status: "success",
+        loaderData: { crumb: NO_CRUMB },
+      }),
+    ] as any);
+    const { container } = render(<Breadcrumbs />);
+    expect(spy).not.toHaveBeenCalled();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("still warns for a crumb resolver that returns undefined", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library/$type/$documentId",
+        routeId: "/library/$type/$documentId",
+        status: "success",
+        loaderData: { crumb: undefined },
+      }),
+    ] as any);
+    render(<Breadcrumbs />);
+    expect(spy).toHaveBeenCalledOnce();
+  });
+
+  it("names the way to show no crumb on purpose when it warns", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library/$type/$documentId",
+        routeId: "/library/$type/$documentId",
+        status: "success",
+        loaderData: { crumb: undefined },
+      }),
+    ] as any);
+    render(<Breadcrumbs />);
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining("NO_CRUMB"));
   });
 
   it("does NOT warn when crumb contract is fulfilled", () => {

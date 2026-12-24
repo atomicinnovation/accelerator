@@ -10,7 +10,19 @@ import {
 import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../test/doc-types";
+import {
+  documentInSet,
+  NOTES_SET,
+  notesRoot,
+  notesSet,
+} from "../test/notes-set";
 import * as fetchModule from "./fetch";
+import { queryKeys } from "./query-keys";
 import type { IndexEntry } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
 
@@ -67,7 +79,12 @@ function makeRouterWrapper(atUrl: string) {
     path: "/library/$type/$documentId",
     component: () => <Capture captureRef={captureRef} />,
   });
-  const tree = root.addChildren([indexRoute, typeRoute, docRoute]);
+  const memberRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/library/$type/$documentId/$",
+    component: () => <Capture captureRef={captureRef} />,
+  });
+  const tree = root.addChildren([indexRoute, typeRoute, docRoute, memberRoute]);
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [atUrl] }),
@@ -91,11 +108,57 @@ function renderAt(atUrl: string) {
   const qc = new QueryClient();
   const { Wrapper, captureRef } = makeWrapper(qc, atUrl);
   const utils = renderHook(() => null, { wrapper: Wrapper as any });
-  return { captureRef, utils };
+  return { captureRef, utils, qc };
 }
 
 describe("useActiveDocRelPath", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    declareNoSets();
+  });
+
+  it("returns nothing for a set root's filename", async () => {
+    declareSet("topic-research", TOPIC_RESEARCH_SET);
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      entry({
+        type: "topic-research",
+        relPath: "meta/research/topics/x/manifest.md",
+        id: "x",
+        slug: null,
+        setId: "x",
+        setRelativePath: "manifest.md",
+      }),
+    ]);
+    const { captureRef, qc } = renderAt("/library/topic-research/manifest");
+    await waitFor(() => {
+      expect(qc.getQueryState(queryKeys.types())?.status).toBe("success");
+      expect(qc.getQueryState(queryKeys.docs("topic-research"))?.status).toBe(
+        "success",
+      );
+    });
+    expect(captureRef.current).toBeUndefined();
+  });
+
+  it("returns a member's project-relative path at its URL", async () => {
+    declareSet("notes", NOTES_SET);
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [documentInSet("a/b/c/doc.md")]),
+    );
+    const { captureRef } = renderAt("/library/notes/x/a/b/c/doc.md");
+    await waitFor(() =>
+      expect(captureRef.current).toBe("meta/notes/x/a/b/c/doc.md"),
+    );
+  });
+
+  it("returns the root's path at the set's URL", async () => {
+    declareSet("notes", NOTES_SET);
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    const { captureRef } = renderAt("/library/notes/x");
+    await waitFor(() =>
+      expect(captureRef.current).toBe("meta/notes/x/index.md"),
+    );
+  });
 
   it("returns entry.relPath when slug matches", async () => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
