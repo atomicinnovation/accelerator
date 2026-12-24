@@ -416,3 +416,95 @@ fn merged_paragraphs_are_shown_with_the_lines_they_join() {
         rewritten(vec![placed("(preamble)", 6, "a\n\nb", "a\nb")])
     );
 }
+
+fn linear() -> BodyComparison<'static> {
+    BodyComparison::new(&linear_client::LinearBodyDialect, &CommonMarkBody)
+}
+
+fn limit_of(sent: &str, stored: &str) -> Option<(Vec<char>, bool)> {
+    let PushFidelity::Rewritten { changes } = fidelity(&linear(), sent, stored)
+    else {
+        panic!("a rewrite: {sent}");
+    };
+    RewrittenLines::bounded(&changes)
+        .limit
+        .map(|limit| (limit.characters, limit.is_sole_cause))
+}
+
+#[test]
+fn every_captured_entity_rewrite_is_owed_to_a_storage_limit_alone(
+) -> Result<(), TestError> {
+    let pushed =
+        fragments(&fixture("linear-autolink-probes/entities.md")?, "#### ");
+    let stored = fragments(
+        &read_back("linear-autolink-probes/entities.read-back.json")?,
+        "#### ",
+    );
+    let mut rewritten = Vec::new();
+    for (code, sent) in &pushed {
+        let sent = format!("{sent}\n");
+        let stored = format!("{}\n", stored[code]);
+        if fidelity(&linear(), &sent, &stored) == PushFidelity::Preserved {
+            continue;
+        }
+        rewritten.push(code.as_str());
+        assert!(
+            limit_of(&sent, &stored)
+                .is_some_and(|(_, is_sole_cause)| is_sole_cause),
+            "{code}: {sent:?} stored as {stored:?}"
+        );
+    }
+    assert_eq!(
+        rewritten,
+        ["E001", "E002", "E004", "E009", "E015", "E016", "E018", "E023"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_line_rewritten_otherwise_too_is_not_owed_to_the_limit_alone() {
+    assert_eq!(
+        limit_of(
+            "x &lt;b&gt; y crates.io\n",
+            "x <b> y [crates.io](<http://crates.io>)\n"
+        ),
+        Some((vec!['<'], false))
+    );
+    assert_eq!(
+        limit_of(
+            "x &lt;b&gt; y\nSee crates.io.\n",
+            "x <b> y\nSee [crates.io](<http://crates.io>).\n"
+        ),
+        Some((vec!['<'], false))
+    );
+}
+
+#[test]
+fn a_limit_past_the_cut_of_a_long_line_is_still_found() {
+    let long = "word ".repeat(60);
+    assert_eq!(
+        limit_of(&format!("{long}&lt;b&gt;\n"), &format!("{long}<b>\n")),
+        Some((vec!['<'], true))
+    );
+}
+
+#[test]
+fn a_line_that_only_looks_escaped_owes_nothing_to_a_limit() {
+    assert_eq!(
+        limit_of(
+            "Use `&amp;` with crates.io\n",
+            "Use `&amp;` with [crates.io](<http://crates.io>)\n"
+        ),
+        None
+    );
+}
+
+#[test]
+fn only_a_tracker_with_limits_names_them() {
+    let PushFidelity::Rewritten { changes } =
+        fidelity(&plain(), "x &lt;b&gt; y\n", "x <b> y\n")
+    else {
+        panic!("a rewrite");
+    };
+    assert_eq!(RewrittenLines::bounded(&changes).limit, None);
+}

@@ -32,6 +32,7 @@ use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 use tracker_support::port_body;
@@ -897,6 +898,10 @@ impl BodyDialect for LinearClient {
 
     fn rejects(&self, body: &str) -> bool {
         LinearBodyDialect.rejects(body)
+    }
+
+    fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        LinearBodyDialect.unstorable(body)
     }
 
     fn is_wire_document(&self, body: &str) -> bool {

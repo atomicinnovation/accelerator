@@ -21,6 +21,39 @@ pub struct LineSpan {
     pub count: usize,
 }
 
+/// What a rewrite owes to characters the tracker cannot store as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageLimit {
+    /// Each such character sent, once.
+    pub characters: Vec<char>,
+    /// Whether they account for the whole rewrite, so nothing sent as text
+    /// could avoid it.
+    pub is_sole_cause: bool,
+}
+
+impl StorageLimit {
+    /// The limit over all `lines`: their only cause when it is each one's.
+    fn over(lines: &[ChangedLine]) -> Option<Self> {
+        let mut characters: Vec<char> = lines
+            .iter()
+            .filter_map(|line| line.limit.as_ref())
+            .flat_map(|limit| limit.characters.iter().copied())
+            .collect();
+        characters.sort_unstable();
+        characters.dedup();
+        if characters.is_empty() {
+            return None;
+        }
+        let is_sole_cause = lines.iter().all(|line| {
+            line.limit.as_ref().is_some_and(|limit| limit.is_sole_cause)
+        });
+        Some(Self {
+            characters,
+            is_sole_cause,
+        })
+    }
+}
+
 /// Lines of one section that the tracker stored with a different meaning.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedLine {
@@ -30,6 +63,7 @@ pub struct ChangedLine {
     pub span: Option<LineSpan>,
     pub sent: String,
     pub stored: String,
+    pub limit: Option<StorageLimit>,
 }
 
 impl ChangedLine {
@@ -44,7 +78,13 @@ impl ChangedLine {
             span: None,
             sent: sent.into(),
             stored: stored.into(),
+            limit: None,
         }
+    }
+
+    #[must_use]
+    pub fn limited_by(self, limit: Option<StorageLimit>) -> Self {
+        Self { limit, ..self }
     }
 
     #[must_use]
@@ -126,6 +166,8 @@ pub struct RewrittenLines {
     pub more: usize,
     /// Whether any shown line is an excerpt.
     pub cut: bool,
+    /// What every changed line, shown or not, owes to the tracker's limits.
+    pub limit: Option<StorageLimit>,
     pub digest: RewriteDigest,
 }
 
@@ -138,7 +180,10 @@ impl RewrittenLines {
         Self {
             sections: sections_of(all),
             more: all.len().saturating_sub(SHOWN_LINES),
-            cut: lines.iter().zip(all).any(|(shown, whole)| shown != whole),
+            cut: lines.iter().zip(all).any(|(shown, whole)| {
+                (&shown.sent, &shown.stored) != (&whole.sent, &whole.stored)
+            }),
+            limit: StorageLimit::over(all),
             lines,
             digest: changes.digest().clone(),
         }
@@ -175,6 +220,7 @@ fn excerpt_of(line: &ChangedLine) -> ChangedLine {
     ChangedLine {
         sent: excerpt(&line.sent, start),
         stored: excerpt(&line.stored, start),
+        limit: None,
         ..line.clone()
     }
 }
@@ -203,6 +249,7 @@ mod tests {
     use super::ChangedLines;
     use super::RewriteDigest;
     use super::RewrittenLines;
+    use super::StorageLimit;
 
     fn bounded(lines: impl IntoIterator<Item = ChangedLine>) -> RewrittenLines {
         let mut lines = lines.into_iter();
@@ -265,5 +312,39 @@ mod tests {
         assert_eq!(bounded.lines.len(), 5);
         assert_eq!(bounded.more, 7);
         assert_eq!(bounded.sections, ["S0", "S1"]);
+    }
+
+    fn limited(character: char, is_sole_cause: bool) -> ChangedLine {
+        ChangedLine::new("A", "sent", "stored").limited_by(Some(StorageLimit {
+            characters: vec![character],
+            is_sole_cause,
+        }))
+    }
+
+    #[test]
+    fn a_limit_is_the_sole_cause_only_when_it_is_every_lines() {
+        let ordinary = ChangedLine::new("A", "sent", "stored");
+        let mut ordinary_unshown = vec![limited('<', true); 5];
+        ordinary_unshown.push(ordinary.clone());
+        for (lines, expected) in [
+            (vec![ordinary], None),
+            (
+                vec![limited('|', true), limited('&', true)],
+                Some((vec!['&', '|'], true)),
+            ),
+            (
+                vec![limited('<', true), limited('<', false)],
+                Some((vec!['<'], false)),
+            ),
+            (vec![limited('<', true); 6], Some((vec!['<'], true))),
+            (ordinary_unshown, Some((vec!['<'], false))),
+        ] {
+            assert_eq!(
+                bounded(lines)
+                    .limit
+                    .map(|limit| (limit.characters, limit.is_sole_cause)),
+                expected
+            );
+        }
     }
 }

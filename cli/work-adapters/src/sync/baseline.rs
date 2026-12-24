@@ -1158,6 +1158,7 @@ mod tests {
             more,
             cut: false,
             digest: RewriteDigest::new("whole".to_owned()),
+            limit: None,
         })
     }
 

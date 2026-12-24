@@ -4,8 +4,10 @@
 use std::ops::Range;
 
 use corpus::body::equivalent;
+use corpus::body::Body;
 use similar::DiffOp;
 use similar::TextDiff;
+use tracker::Unstorable;
 use work::section_diff::frontmatter_and_body;
 use work::section_diff::SectionDiff;
 use work::sync::BodyEquivalence;
@@ -16,6 +18,7 @@ use work::sync::PushFidelity;
 use work::sync::PushOrigin;
 use work::sync::PushVerdict;
 use work::sync::RewriteDigest;
+use work::sync::StorageLimit;
 
 use crate::sync::body_comparison::BodyComparison;
 use crate::sync::digest;
@@ -149,10 +152,7 @@ pub fn changed_lines(
 ) -> Vec<ChangedLine> {
     let meaningful = meaningful_hunks(section, comparison);
     if meaningful.is_empty() {
-        SectionLines::of(section)
-            .hunks()
-            .map(|hunk| hunk.changed_line(section))
-            .collect()
+        SectionReading::of(section, comparison).changed_lines(|_| true)
     } else {
         meaningful
     }
@@ -165,15 +165,82 @@ pub fn meaningful_hunks(
     section: &SectionDiff,
     comparison: &BodyComparison<'_>,
 ) -> Vec<ChangedLine> {
-    let lines = SectionLines::of(section);
     let sent = comparison.as_stored(&section.local);
-    lines
-        .hunks()
-        .filter(|hunk| {
-            !equivalent(&sent, &comparison.as_stored(&lines.spliced(hunk)))
+    SectionReading::of(section, comparison)
+        .changed_lines(|as_stored| !equivalent(&sent, as_stored))
+}
+
+/// A section's hunks, each read in the section it was sent in.
+struct SectionReading<'a> {
+    section: &'a SectionDiff,
+    comparison: &'a BodyComparison<'a>,
+    lines: SectionLines<'a>,
+    unstorable: Option<Unstorable>,
+}
+
+impl<'a> SectionReading<'a> {
+    fn of(
+        section: &'a SectionDiff,
+        comparison: &'a BodyComparison<'a>,
+    ) -> Self {
+        Self {
+            section,
+            comparison,
+            lines: SectionLines::of(section),
+            unstorable: comparison.unstorable(&section.local),
+        }
+    }
+
+    /// The changed line of each hunk whose section, read with only that hunk
+    /// as stored, `is_shown`.
+    fn changed_lines(
+        &self,
+        is_shown: impl Fn(&Body) -> bool,
+    ) -> Vec<ChangedLine> {
+        self.lines
+            .hunks()
+            .filter_map(|hunk| {
+                let as_stored = self.read_with(&hunk, &hunk.stored);
+                is_shown(&as_stored).then(|| {
+                    hunk.changed_line(self.section)
+                        .limited_by(self.limit_of(&hunk, &as_stored))
+                })
+            })
+            .collect()
+    }
+
+    fn read_with(&self, hunk: &Hunk, lines: &str) -> Body {
+        self.comparison.as_stored(&self.lines.spliced(hunk, lines))
+    }
+
+    /// What `hunk`, which reads `as_stored`, owes to characters the tracker
+    /// cannot store: the whole change when storing only them otherwise reads
+    /// the same.
+    fn limit_of(&self, hunk: &Hunk, as_stored: &Body) -> Option<StorageLimit> {
+        let unstorable = self.unstorable.as_ref()?;
+        let characters: Vec<char> = unstorable
+            .characters
+            .iter()
+            .filter(|lost| hunk.sent_lines.contains(&lost.line))
+            .map(|lost| lost.character)
+            .collect();
+        if characters.is_empty() {
+            return None;
+        }
+        let unavoidable: String = unstorable
+            .as_stored
+            .split_inclusive('\n')
+            .skip(hunk.sent_lines.start)
+            .take(hunk.sent_lines.len())
+            .collect();
+        Some(StorageLimit {
+            characters,
+            is_sole_cause: equivalent(
+                as_stored,
+                &self.read_with(hunk, &unavoidable),
+            ),
         })
-        .map(|hunk| hunk.changed_line(section))
-        .collect()
+    }
 }
 
 struct SectionLines<'a> {
@@ -251,11 +318,10 @@ impl<'a> SectionLines<'a> {
         (sent, stored)
     }
 
-    /// The sent section with `hunk`'s stored lines in place of its sent
-    /// ones.
-    fn spliced(&self, hunk: &Hunk) -> String {
+    /// The sent section with `lines` in place of `hunk`'s sent ones.
+    fn spliced(&self, hunk: &Hunk, lines: &str) -> String {
         let mut spliced = self.sent[..hunk.sent_lines.start].concat();
-        spliced.push_str(&hunk.stored);
+        spliced.push_str(lines);
         spliced.push_str(&self.sent[hunk.sent_lines.end..].concat());
         spliced
     }

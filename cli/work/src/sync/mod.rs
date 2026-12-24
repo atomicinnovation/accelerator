@@ -78,6 +78,7 @@ pub use crate::sync::push_fidelity::LineSpan;
 pub use crate::sync::push_fidelity::PushFidelity;
 pub use crate::sync::push_fidelity::RewriteDigest;
 pub use crate::sync::push_fidelity::RewrittenLines;
+pub use crate::sync::push_fidelity::StorageLimit;
 pub use crate::sync::push_precondition::order_precondition;
 pub use crate::sync::push_precondition::push_precondition;
 pub use crate::sync::push_precondition::resolve_pending_push_token;

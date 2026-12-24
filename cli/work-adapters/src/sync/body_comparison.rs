@@ -7,6 +7,7 @@ use remote_projection::split_projected;
 use serde_json::Value;
 use tracker::BodyDialect;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use work::section_diff::frontmatter_and_body;
 use work::section_diff::ComparableItem;
 use work::section_diff::SectionDiff;
@@ -148,6 +149,10 @@ impl<'a> BodyComparison<'a> {
     /// `body` read as the tracker would store it once pushed.
     pub(crate) fn as_stored(&self, body: &str) -> Body {
         self.parser.parse(&self.dialect.as_pushed(body))
+    }
+
+    pub(crate) fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        self.dialect.unstorable(body)
     }
 
     pub(crate) fn rejects(&self, body: &str) -> bool {

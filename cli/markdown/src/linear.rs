@@ -4,6 +4,7 @@ mod digit_rule;
 mod dotted_tokens;
 mod link_nesting;
 mod scheme_urls;
+mod stored_bare;
 mod text_runs;
 mod top_level_domains;
 
@@ -12,6 +13,8 @@ use std::ops::Range;
 use document::markdown::{events, MarkdownEvent};
 
 use crate::{spliced, Splice};
+
+pub use stored_bare::{stored_bare, StoredBare};
 
 use self::top_level_domains::is_top_level_domain;
 

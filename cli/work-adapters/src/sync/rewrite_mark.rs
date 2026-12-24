@@ -16,6 +16,7 @@ use work::sync::RewriteDigest;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
 use work::sync::RewrittenLines;
+use work::sync::StorageLimit;
 
 /// The rewrite a push left on the tracker, as persisted with the entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub struct RewriteMark {
     more: usize,
     cut: bool,
     digest: RewriteDigest,
+    limit: Option<StorageLimit>,
     acceptance: Acceptance,
     extra: BTreeMap<String, Value>,
 }
@@ -63,8 +65,16 @@ pub enum MarkState {
 
 impl RewriteMark {
     pub(crate) const KEY: &'static str = "rewritten_on_push";
-    const FIELDS: [&'static str; 6] =
-        ["accepted", "cut", "digest", "lines", "more", "sections"];
+    const FIELDS: [&'static str; 8] = [
+        "accepted",
+        "cannot_store",
+        "cut",
+        "digest",
+        "lines",
+        "more",
+        "sections",
+        "unavoidable",
+    ];
 
     #[must_use]
     pub fn is_accepted(&self) -> bool {
@@ -100,6 +110,7 @@ impl RewriteMark {
             more: self.more,
             cut: self.cut,
             digest: self.digest.clone(),
+            limit: self.limit.clone(),
         }
     }
 
@@ -119,6 +130,15 @@ impl RewriteMark {
             .iter()
             .map(|section| section.as_str().map(str::to_owned))
             .collect::<Option<Vec<_>>>()?;
+        let is_sole_cause = flag_field(object, "unavoidable")?;
+        let limit = match object.get("cannot_store") {
+            None if is_sole_cause => return None,
+            None => None,
+            Some(characters) => Some(StorageLimit {
+                characters: characters.as_str()?.chars().collect(),
+                is_sole_cause,
+            }),
+        };
         Some(Self {
             sections,
             lines,
@@ -127,6 +147,7 @@ impl RewriteMark {
             digest: RewriteDigest::new(
                 object.get("digest")?.as_str()?.to_owned(),
             ),
+            limit,
             acceptance: if flag_field(object, "accepted")? {
                 Acceptance::Accepted
             } else {
@@ -143,6 +164,15 @@ impl RewriteMark {
         fields.insert("lines".to_owned(), format!("[{}]", lines.join(",")));
         fields.insert("more".to_owned(), self.more.to_string());
         fields.insert("digest".to_owned(), render_string(self.digest.as_str()));
+        if let Some(limit) = &self.limit {
+            fields.insert(
+                "cannot_store".to_owned(),
+                render_string(&String::from_iter(&limit.characters)),
+            );
+            if limit.is_sole_cause {
+                fields.insert("unavoidable".to_owned(), "true".to_owned());
+            }
+        }
         if self.cut {
             fields.insert("cut".to_owned(), "true".to_owned());
         }
@@ -172,6 +202,7 @@ impl From<RewrittenLines> for RewriteMark {
             more: rewritten.more,
             cut: rewritten.cut,
             digest: rewritten.digest,
+            limit: rewritten.limit,
             acceptance: Acceptance::Unaccepted,
             extra: BTreeMap::new(),
         }
@@ -346,6 +377,7 @@ mod tests {
     use work::sync::LineSpan;
     use work::sync::PushFidelity;
     use work::sync::RewrittenLines;
+    use work::sync::StorageLimit;
 
     fn change(section: &str) -> ChangedLine {
         ChangedLine::new(
@@ -415,6 +447,23 @@ mod tests {
         )));
 
         assert_eq!(persisted(&state)?, state);
+        Ok(())
+    }
+
+    #[test]
+    fn a_mark_persists_what_its_rewrite_owes_to_a_storage_limit(
+    ) -> serde_json::Result<()> {
+        for is_sole_cause in [true, false] {
+            let limited = change("Notes").limited_by(Some(StorageLimit {
+                characters: vec!['&', '<'],
+                is_sole_cause,
+            }));
+            let state = MarkState::Marked(Box::new(RewriteMark::from(
+                RewrittenLines::bounded(&changes([limited])),
+            )));
+
+            assert_eq!(persisted(&state)?, state);
+        }
         Ok(())
     }
 

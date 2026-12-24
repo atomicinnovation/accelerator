@@ -4,11 +4,9 @@
 use std::fmt::Display;
 use std::fmt::Formatter;
 
-use linear_client::storage_limit::StorageLimit;
 use work::sync::LineSpan;
 use work::sync::RewriteKind;
 use work::sync::RewriteNotice;
-use work::sync::RewrittenLines;
 
 #[derive(Debug, Default)]
 pub struct TsvRecord {
@@ -144,83 +142,52 @@ pub fn rewrite_lines(
         )));
     }
     let path = shown(&notice.path.display().to_string());
-    let limits = StorageLimits::of(rewritten, tracker);
-    if let Some(characters) = limits.characters() {
-        let cannot_store = format!(
-            "{} cannot store {characters} as text",
-            shown(&tracker_name(tracker))
-        );
-        if limits.explain_every_line() {
+    let others = match &rewritten.limit {
+        Some(limit) => {
+            let cannot_store = format!(
+                "{} cannot store {} as text",
+                shown(&tracker_name(tracker)),
+                alternatives(&limit.characters)
+            );
+            if limit.is_sole_cause {
+                lines.push(note(format!(
+                    "{cannot_store}, so this rewrite cannot be avoided; to \
+                     stop warning of it, run `accelerator work update {path} \
+                     --accept-rewrite`"
+                )));
+                return lines;
+            }
             lines.push(note(format!(
-                "{cannot_store}, so this rewrite cannot be avoided; to stop \
-                 warning of it, run `accelerator work update {path} \
-                 --accept-rewrite`"
+                "{cannot_store}, so nothing sent keeps a line that holds it; \
+                 the notes below are for the other changes"
             )));
-            return lines;
+            true
         }
-        lines.push(note(cannot_store));
-    }
+        None => false,
+    };
     lines.push(note(format!(
         "to keep the meaning, put the sent text in backticks or reword it, \
          then run `accelerator work update {path} --push`"
     )));
     if !standing {
         lines.push(note(format!(
-            "please report it at {ISSUES} with the lines above"
+            "please report {} at {ISSUES} with the lines above",
+            if others { "the other changes" } else { "it" }
         )));
     }
     lines
 }
 
-/// The characters a rewrite's shown lines hold that the tracker cannot
-/// store as text; known only for Linear.
-struct StorageLimits {
-    per_line: Vec<Vec<StorageLimit>>,
-    unshown: usize,
-}
-
-impl StorageLimits {
-    fn of(rewritten: &RewrittenLines, tracker: &str) -> Self {
-        let per_line = rewritten
-            .lines
-            .iter()
-            .map(|line| {
-                if tracker == "linear" {
-                    StorageLimit::in_sent(&line.sent)
-                } else {
-                    Vec::new()
-                }
-            })
-            .collect();
-        Self {
-            per_line,
-            unshown: rewritten.more,
-        }
-    }
-
-    /// Whether every changed line meets a limit, so nothing the person
-    /// sends could avoid the rewrite.
-    fn explain_every_line(&self) -> bool {
-        self.unshown == 0
-            && !self.per_line.is_empty()
-            && self.per_line.iter().all(|limits| !limits.is_empty())
-    }
-
-    /// The characters met, as `` `<` ``, `` `<` or `&` `` or
-    /// `` `<`, `&` or `|` ``.
-    fn characters(&self) -> Option<String> {
-        let named: Vec<String> = StorageLimit::ALL
-            .into_iter()
-            .filter(|limit| {
-                self.per_line.iter().flatten().any(|met| met == limit)
-            })
-            .map(|limit| format!("`{}`", limit.character()))
-            .collect();
-        match named.as_slice() {
-            [] => None,
-            [only] => Some(only.clone()),
-            [rest @ .., last] => Some(format!("{} or {last}", rest.join(", "))),
-        }
+/// `` `<` ``, `` `<` or `&` `` or `` `<`, `&` or `|` ``.
+fn alternatives(characters: &[char]) -> String {
+    let named: Vec<String> = characters
+        .iter()
+        .map(|character| format!("`{}`", printable(&character.to_string())))
+        .collect();
+    match named.as_slice() {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., last] => format!("{} or {last}", rest.join(", ")),
     }
 }
 
@@ -280,6 +247,7 @@ mod tests {
     use work::sync::RewriteKind;
     use work::sync::RewriteNotice;
     use work::sync::RewrittenLines;
+    use work::sync::StorageLimit;
 
     use work_adapters::sync::push_fidelity::digested;
 
@@ -307,6 +275,18 @@ mod tests {
 
     fn changed(section: &str, sent: &str, stored: &str) -> ChangedLine {
         ChangedLine::new(section, sent, stored)
+    }
+
+    fn limited(
+        sent: &str,
+        stored: &str,
+        characters: &[char],
+        is_sole_cause: bool,
+    ) -> ChangedLine {
+        changed("Notes", sent, stored).limited_by(Some(StorageLimit {
+            characters: characters.to_vec(),
+            is_sole_cause,
+        }))
     }
 
     fn numbered(count: usize) -> Vec<ChangedLine> {
@@ -373,7 +353,7 @@ mod tests {
     #[test]
     fn a_rewrite_linear_cannot_avoid_offers_acceptance_not_a_remedy() {
         let lines = rewrite_lines(
-            &notice(vec![changed("Notes", "x &lt;b&gt; y", "x <b> y")]),
+            &notice(vec![limited("x &lt;b&gt; y", "x <b> y", &['<'], true)]),
             "0001",
             "linear",
         );
@@ -397,8 +377,8 @@ mod tests {
     fn a_standing_rewrite_linear_cannot_avoid_offers_acceptance() {
         let lines = rewrite_lines(
             &still(vec![
-                changed("Notes", "| a \\| b | c |", "| a | b | c |"),
-                changed("Notes", "x &amp;lt; y", "x &lt; y"),
+                limited("| a \\| b | c |", "| a | b | c |", &['|'], true),
+                limited("x &amp;lt; y", "x &lt; y", &['&'], true),
             ]),
             "0001",
             "linear",
@@ -420,7 +400,7 @@ mod tests {
     fn a_rewrite_with_an_unexplained_line_keeps_the_remedy() {
         let lines = rewrite_lines(
             &notice(vec![
-                changed("Notes", "x &lt;b&gt; y", "x <b> y"),
+                limited("x &lt;b&gt; y", "x <b> y", &['<'], true),
                 changed("Notes", "See crates.io.", "See [crates.io](x)."),
             ]),
             "0001",
@@ -428,34 +408,27 @@ mod tests {
         );
 
         assert!(lines.contains(
-            &"note: 0001: Linear cannot store `<` as text".to_owned()
+            &"note: 0001: Linear cannot store `<` as text, so nothing sent \
+              keeps a line that holds it; the notes below are for the other \
+              changes"
+                .to_owned()
         ));
         assert!(lines.iter().any(|line| line.contains("backticks")));
-        assert!(lines.iter().any(|line| line.contains("please report it")));
+        assert!(lines
+            .iter()
+            .any(|line| line.contains("please report the other changes")));
         assert!(!lines.iter().any(|line| line.contains("--accept-rewrite")));
     }
 
     #[test]
-    fn a_rewrite_with_unshown_lines_keeps_the_remedy() {
-        let mut changes = vec![changed("Notes", "x &lt;b&gt; y", "x <b> y"); 5];
-        changes.push(changed("Notes", "See crates.io.", "See [crates.io](x)."));
+    fn a_rewrite_with_unshown_lines_all_unavoidable_offers_acceptance() {
+        let changes =
+            vec![limited("x &lt;b&gt; y", "x <b> y", &['<'], true); 6];
 
         let lines = rewrite_lines(&notice(changes), "0001", "linear");
 
-        assert!(lines.iter().any(|line| line.contains("backticks")));
-        assert!(!lines.iter().any(|line| line.contains("--accept-rewrite")));
-    }
-
-    #[test]
-    fn only_linear_names_its_storage_limits() {
-        let lines = rewrite_lines(
-            &notice(vec![changed("Notes", "x &lt;b&gt; y", "x <b> y")]),
-            "0001",
-            "jira",
-        );
-
-        assert!(!lines.iter().any(|line| line.contains("cannot store")));
-        assert!(lines.iter().any(|line| line.contains("backticks")));
+        assert!(!lines.iter().any(|line| line.contains("backticks")));
+        assert!(lines.iter().any(|line| line.contains("--accept-rewrite")));
     }
 
     #[test]
