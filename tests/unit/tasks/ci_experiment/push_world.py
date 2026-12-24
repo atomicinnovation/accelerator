@@ -33,6 +33,7 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.runs import RunTracker
+from tasks.ci_experiment.speed_class_counts import RepetitionOnOs
 from tasks.ci_experiment.vcs import (
     HARNESS_DIRECTORY,
     AttemptCommit,
@@ -41,6 +42,16 @@ from tasks.ci_experiment.vcs import (
     RevisionUnresolvableError,
 )
 from tasks.ci_experiment.workflow import Workflow
+from tasks.shared.ci_timing.record import (
+    JobRecord,
+    OperatingSystem,
+    RunnerSpeedReading,
+)
+from tasks.shared.ci_timing.speed_classes import (
+    RunnerSpeedClassification,
+    UncalibratedClassification,
+)
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.clock import Clock
 from tests.unit.tasks.ci_experiment.actions_api import (
     REPOSITORY,
@@ -50,6 +61,11 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     stamp,
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
+from tests.unit.tasks.shared.ci_timing import calibration_doubles
+from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
+    UBUNTU,
+    fast_and_slow,
+)
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 REPETITION_DURATION = timedelta(minutes=10)
@@ -67,6 +83,9 @@ MAIN_ONLY_ENVIRONMENT = {
         "custom_branch_policies": True,
     },
 }
+FAST_RUNNER = 1.0
+SLOW_RUNNER = 1.6
+REQUESTS_PER_SPEED_READ = 4
 SINGLE_RUN = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)")
 MAIN_ONLY_POLICIES = {
     "total_count": 1,
@@ -464,6 +483,63 @@ class FakeGitHub(FakeActionsApi):
         return run_id
 
 
+def calibrated_ubuntu(stratum: Stratum) -> RunnerSpeedClassification:
+    """The fixture calibration: `fast` and `slow` on ubuntu, else none."""
+    if stratum == UBUNTU:
+        return fast_and_slow()
+    return UncalibratedClassification()
+
+
+def _runner_os(label: str) -> tuple[OperatingSystem, int]:
+    if label.startswith("macos-"):
+        return OperatingSystem.MACOS, 3
+    return OperatingSystem.UBUNTU, 4
+
+
+class FakeRepetitionSpeeds:
+    """Each repetition job's record, on a fast runner unless told otherwise.
+
+    The first read of a run reserves `REQUESTS_PER_SPEED_READ` requests, as
+    fetching its copy would; a later read of it reads the saved copy.
+    """
+
+    def __init__(self, record: ApiRequestRecord) -> None:
+        self._record = record
+        self.figures: dict[tuple[Arm, int], float] = {}
+        self.speeds: dict[tuple[Arm, int], RunnerSpeedReading] = {}
+        self.cpus: dict[tuple[Arm, int], int] = {}
+        self.fetched: list[int] = []
+
+    def repetition_jobs(
+        self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
+    ) -> Mapping[RepetitionOnOs, JobRecord]:
+        if run_id not in self.fetched:
+            for _ in range(REQUESTS_PER_SPEED_READ):
+                self._record.reserve()
+            self.fetched.append(run_id)
+        return {
+            RepetitionOnOs(os, repetition): self._job(branch, os, repetition)
+            for os in plan.os_counts
+            for repetition in plan.repetitions.repetitions
+        }
+
+    def _job(
+        self, branch: ExperimentBranch, os: str, repetition: int
+    ) -> JobRecord:
+        key = (branch.arm, repetition)
+        system, cpus = _runner_os(os)
+        return calibration_doubles.repetition_job(
+            repetition,
+            str(branch.arm),
+            all_core=self.figures.get(key, FAST_RUNNER),
+            speed=self.speeds.get(key),
+            labels=(os,),
+            os=system,
+            cpus=self.cpus.get(key, cpus),
+            slug=branch.slug,
+        )
+
+
 class RecordedProgress:
     def __init__(self) -> None:
         self.lines: list[str] = []
@@ -488,6 +564,10 @@ class World:
         )
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
+        self.speeds = FakeRepetitionSpeeds(self.record)
+        self.classification: Callable[[Stratum], RunnerSpeedClassification] = (
+            calibrated_ubuntu
+        )
 
     def _start_run(self, attempt: AttemptCommit, commit: str) -> None:
         if self.start_runs_on_push:
@@ -515,6 +595,8 @@ class World:
             progress=progress or RecordedProgress(),
             now=self.time.now,
             clock=self.time.clock(),
+            repetition_speeds=self.speeds,
+            speed_classification=self.classification,
         )
 
     def seed(

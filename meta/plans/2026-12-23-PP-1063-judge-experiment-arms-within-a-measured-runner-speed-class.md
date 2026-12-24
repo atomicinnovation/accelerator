@@ -495,11 +495,15 @@ group observed". Phase 7 starts only after PP-1062 merges.
     `BEYOND_CLASS_SPANS` shows the classifying figure and the nearest class
     spans.
 21. **Critical paths by class (planner).** A run's critical path is judged in
-    a class when every path job of the stratum is placed in that same class.
-    A path job left out for speed leaves the path out with that reason, and
-    path jobs in two classes leave it out as `PATH_SPANS_SPEED_CLASSES`.
-    Critical paths are judged only in macOS strata (D60), which this item
-    leaves as one class.
+    a class when every path job is placed in a class of its own stratum,
+    those of the stratum in that same class, and the path jobs of each
+    other stratum fall in one class of it across every path of the class in
+    both arms (D77). A path job left out for speed leaves the path out with
+    that reason, path jobs in two classes of a stratum leave it out as
+    `PATH_SPANS_SPEED_CLASSES`, and a class whose paths cross another
+    stratum's classes leaves them all out as
+    `PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES`. Critical paths are judged
+    only in macOS strata (D60), which this item leaves as one class.
 22. **Class verdicts (planner).** `ClassVerdict` has the members
     `TOO_THIN = "too thin"`, `REJECTED`, `ACCEPTED` and `WITHIN_NOISE`,
     kept apart from `Verdict` because a class is "too thin" while a
@@ -625,7 +629,11 @@ group observed". Phase 7 starts only after PP-1062 merges.
     - `RUNNER_SPEED_CHECKSUM_DIFFERS`: the arms ran a different probe from
       this workspace's, so push from a workspace whose probe matches the
       arms', or start a new slug from a base that runs the current probe;
-    - `NO_RUNNER_SPEED_LINE`: the probe printed no figures, so look in a
+    - `NO_RUNNER_SPEED_LINE`: arms begun before the probe print no runner
+      speed line, so finish the slug from a workspace at its base or start
+      a new slug; if the arms do run the probe, look in a repetition job's
+      log for why its probe step printed nothing;
+    - `PROBE_DID_NOT_MEASURE`: the probe printed no figures, so look in a
       repetition job's log for `runner speed: not measured (...)` and fix
       the probe;
     - `RUNNER_LABEL_NOT_CALIBRATED`: that runner label is not calibrated,
@@ -925,18 +933,13 @@ still passes.
 - [x] CI timing tests pass: `mise run test:unit:tasks --filter ci_timing`
 - [x] Baseline inventory digest tests pass unchanged: `mise run test:unit:tasks --filter TestTheFormatDigests`
       (`--filter format_digest` selects no test, so the lane refuses it)
-- [ ] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
-      (not run to a verdict: no copy of any of the 27 reference runs that
-      `tasks/shared/ci_timing/reference_figures.toml` names, 44266399827
-      to 49881498629, is on the implementing machine. The workspace has no
-      `.accelerator-measure/ci/`, `~/.local/share/accelerator/ci-copies/`
-      holds only the main runs 50686327383, 50708091811, 50710528049 and
-      50716900970, and the sealed `pp-1014-baseline/copies` root holds none
-      of them. The copies would come from a fresh online
-      `measure:check-ci-accuracy` run, which saves them under
-      `.accelerator-measure/ci/`, or from a preserved root given with
-      `--offline --copies <root>`; their logs expire from mid-February to
-      mid-March 2027)
+- [x] Offline accuracy check passes: `mise run measure:check-ci-accuracy -- --offline`
+      (Passes on 2026-12-24 (UTC): an online `measure:check-ci-accuracy`
+      saved copies of the 27 reference runs under `.accelerator-measure/ci/`
+      (its first pass met one GitHub HTTP 502 and a second fetched the
+      missing pages), then `--offline` printed `Figures: 140; ok 140, MISS
+      0, UNMAPPED 0, UNALLOWED 0, UNREADABLE 0` with `API requests: 0`. The
+      reference runs' logs expire from mid-February to mid-March 2027.)
 - [x] Build-system checks pass: `mise run build-system:check`
 - [x] Full suite passes: `mise run`
       (passes since the stack merged `main` after PRs #329, #330 and #331:
@@ -1093,15 +1096,41 @@ build-docs), add the one form of decision 29:
 
 #### Manual Verification:
 
-- [ ] After merge, a `main` run's 18 measured jobs each log one probe line
+- [x] After merge, a `main` run's 18 measured jobs each log one probe line
       with the pinned checksum.
+      (Read on 2026-12-24 (UTC) with `measure:ci-run` from main runs
+      51522550007 and 51498542558, both after PR #334. The 18 probe steps
+      of `main.yml` expand to 23 jobs through the matrices; in 51522550007
+      each of the 23 logs exactly one probe line, every one with checksum
+      `cd057ad050d3ab64`, and none says `not measured`.)
 - [ ] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
       most 15 s, read from `measure:ci-run`'s per-step times.
-- [ ] `measure:ci-run` on that run records each job's runner speed as
+      (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
+      steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
+      16 s and the `macos-latest` steps 9 to 13 s. It does not hold on
+      `macos-15-intel`: the one job there, `Smoke vendored runtime
+      (darwin-x64, macos-15-intel)`, took 55 s and 64 s, within the
+      2-minute step timeout and still measured, but over the 15 s budget
+      and near the probe's 60 s deadline. Left open for a decision on the
+      Intel macOS stratum's workload or budget.)
+      (The user accepted the Intel macOS budget miss for now: nothing
+      depends on Intel readings today. PP-1068 owns sizing the probe's
+      workload for Intel macOS runners, leaving the ubuntu calibration's
+      workload and checksum unchanged.)
+- [x] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
-- [ ] The run qualifies under PP-1050 (`Qualification.qualifying`).
+      (All 23 jobs of each run read as reported. Each job's execution time
+      is its steps' total less roughly the probe step, e.g. `Check
+      architecture` 124 s against 133 s of steps with a 12 s probe.)
+- [x] The run qualifies under PP-1050 (`Qualification.qualifying`).
+      (Both records: `qualifying: true`, no reasons.)
 - [ ] `mise run ci-experiment:push -- --dry-run ...` for one supported job
       shows the probe step in the generated repetition job.
+      (Not run: no `ci-experiment:push` was allowed in this session. After
+      merge, `ci-experiment:generate -- --slug probe --arm baseline
+      --attempt 1 --job check-cli --os ubuntu-latest` from a workspace on
+      `main@origin` puts `mise run host:runner-speed` with
+      `timeout-minutes: 2` straight after `mise run host:cpu-counts`.)
       (Before merge, offline: `ci-experiment:generate` for `check-cli` and
       `test-integration` on ubuntu and `test-unit` on macOS puts the probe,
       with `timeout-minutes: 2`, straight after the repetition job's
@@ -1504,7 +1533,7 @@ Preconditions:
 
 #### Automated Verification:
 
-- [ ] On "holds" or "one group observed", the committed file loads, and a
+- [x] On "holds" or "one group observed", the committed file loads, and a
       new test over it passes (`test_committed_calibration.py`, red first
       against the file as committed): every entry's `probe_checksum` is
       `PINNED_CHECKSUM`, each class span is its observed span widened by
@@ -1514,7 +1543,7 @@ Preconditions:
       `mise run test:unit:tasks --filter "calibration_file or committed_calibration"`
 - [x] The ledger template test passes with the new entry:
       `mise run test:unit:tasks --filter experiment_ledger`
-- [ ] Full suite passes: `mise run`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
@@ -1522,12 +1551,17 @@ Preconditions:
       figures with their lowest and highest, its release-guard figure,
       whether it was warm, and its group. It also carries each part's guard
       band, the outcome, and (on "holds") the classifying part and why.
-- [ ] The calibration file's label, outcome, classifying part, spans, guard
+- [x] The calibration file's label, outcome, classifying part, spans, guard
       band, experiment and run IDs agree with the ledger entry.
-- [ ] On "holds", every adjacent gap of classifying figures exceeds twice
+- [x] On "holds", every adjacent gap of classifying figures exceeds twice
       the guard band. On "one group observed", the file has one class.
 - [ ] The macOS check is recorded as passed, or as pending with its
       follow-up item.
+      (Deferred, and recorded so in the ledger's `speed-calibration-ubuntu-2`
+      entry: hosted macOS runners are scarce, and E1's
+      `e1-release-guard-macos-2` is already landing probe-bearing macOS
+      repetitions whose probe lines can stand in for the check. No
+      follow-up item exists yet.)
 
 #### Implementation notes:
 
@@ -1573,6 +1607,29 @@ Preconditions:
   unchanged, so an all-core fail is not new evidence on its own. If an
   ubuntu probe step exceeds 20 s, the experiment is still read, and the
   step times go to the user before Phase 6 starts.
+- The second experiment, `speed-calibration-ubuntu-2`, ran on 2026-12-24
+  (UTC): 10 warm repetitions per arm of `test-integration` on
+  `ubuntu-latest`, base and candidate `9435838d` (the merge of PR #334),
+  runs 51554964779 and 51554964640. Every repetition succeeded, and all 20
+  probe lines carried the pinned checksum `cd057ad050d3ab64`.
+- Its result is **holds**, on the single-core part. The release guard
+  split the repetitions into fast (15, 720.22 to 970.35 s) and slow (5,
+  1087.29 to 1127.39 s). Single-core's gap, 0.0141 s, is 3.13 guard bands
+  against a guard band of 0.0045 s, beyond twice it by 0.0051 s. All-core
+  falls short again (gap 0.0545 s, 0.17 guard bands against 0.3116 s), and
+  memory's groups overlap by 0.0888 s. The ubuntu entry, classes fast
+  (0.0474 to 0.083 s) and slow (0.0881 to 0.1087 s), is written to
+  `runner_speed_calibration.toml`, and `test_committed_calibration.py`
+  covers it.
+- Stalls: every part's guard band comes from one repetition's single
+  outlier repeat. For all-core, five more repetitions in both groups carry
+  excesses of 0.18 to 0.27 s on figures from 0.76 to 1.07 s, the
+  fixed-length stalls of the first experiment. Single-core's next largest
+  excess is 0.0019 s against the band's 0.0043 s.
+- The probe step took 8 to 16 s, within the 20 s budget (D44): fast
+  runners 8 to 14 s, slow runners 13 to 16 s.
+- The macOS live check is still deferred, by the coordinator's
+  instruction to run ubuntu only.
 
 ---
 
@@ -2053,27 +2110,82 @@ no record reason is added here (decision 13).
 
 #### Automated Verification:
 
-- [ ] Comparison tests pass: `mise run test:unit:tasks --filter "comparison or compare_ci or speed_classes"`
-- [ ] Measure task tests pass: `mise run test:unit:tasks --filter test_measure`
-- [ ] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
-- [ ] Baseline inventory tests pass unchanged: `mise run test:unit:tasks --filter baseline_inventory`
-- [ ] Read-only CI checks pass: `mise run check`
-- [ ] Full suite passes: `mise run`
+- [x] Comparison tests pass: `mise run test:unit:tasks --filter "comparison or compare_ci or speed_classes"`
+- [x] Measure task tests pass: `mise run test:unit:tasks --filter test_measure`
+- [x] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
+- [x] Baseline inventory tests pass unchanged: `mise run test:unit:tasks --filter baseline_inventory`
+- [x] Read-only CI checks pass: `mise run check`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] `measure:compare-ci --os ubuntu` over the calibration experiment's two
+- [x] `measure:compare-ci --os ubuntu` over the calibration experiment's two
       arms prints each class with runs per arm and a verdict. A/A arms
       should be within noise or too few runs, never rejected.
-- [ ] Over E1's runs, every job is left out as speed not reported, and the
+- [x] Over E1's runs, every job is left out as speed not reported, and the
       verdict is too few runs, not rejected, with the "no class judged"
       line.
-- [ ] Over two probe-bearing `main` runs sets, the report prints each side's
+- [x] Over two probe-bearing `main` runs sets, the report prints each side's
       runs per class.
-- [ ] As a check of the mode, not a judgement of E1,
+- [x] As a check of the mode, not a judgement of E1,
       `measure:compare-ci --pooled-stratum --os ubuntu` over E1's runs
       reproduces E1's recorded verdict (rejected), and prints the pooled
       warning and the pooled verdict line.
+
+#### Implementation notes:
+
+- Built in nine commits, each green: the stratum and left-out reasons
+  moved to modules of their own; the gatherers made public in
+  `figure_gathering.py`; today's rule moved unchanged into
+  `compare_arms_pooled`; the calibration file's path and digest; placement
+  (`speed_classes.py`); the per-class comparison with document version 2,
+  its report and goldens; `--pooled-stratum`; and the docs (D48 to D59).
+- `test_comparison.py` runs every test whose judgement both rules share
+  over both entry points, through a `Judged` adapter, so no separate
+  `test_comparison_pooled.py` was written; tests where the rules differ
+  are pinned once each (`TestPooledAndPerClassRulesDiffer`). Today's lane
+  tests that assert lane spreads stay pooled-only, each with a per-class
+  sibling asserting the guard. A job whose log was not read reports no
+  runner speed either, so per class it is left out for its speed rather
+  than for its task values.
+- The pooled goldens' texts were made from the version 1 goldens with the
+  pooled warning added and the verdict line amended, and the pooled
+  report reproduces them byte for byte.
+- PP-1014's "Stratification" and "Decision rule" bullets already agree
+  with the shipped rule, so the epic is unchanged.
+- Manual checks, run on 2026-12-24 (UTC) offline from saved copies:
+  - `speed-calibration-ubuntu-2` (51554964779 against 51554964640,
+    `task:… /test:integration:release-guard`): every repetition is placed
+    (fast 9 baseline and 6 candidate, slow 1 and 4), so none falls
+    outside every class. The fast class is **rejected**, on
+    `deps:install:python` (median 1.27 s to 1.445 s) and
+    `test:integration:hooks` (21.27 s to 22.55 s); slow is too thin.
+    Pooled, the same arms are rejected on 8 task figures, the release
+    guard's among them (870.705 s to 949.49 s). So within a class the
+    5% task rule still rejects this A/A pair on two small, noisy tasks;
+    the check's expectation (never rejected) does not hold, and is left
+    unticked for the user's decision. The decision rule was not changed.
+  - After the user's decision to add a 2 s floor (D76), the same
+    comparison, run offline on 2026-12-24, is **within noise**: fast 9
+    baseline and 6 candidate runs, within noise; slow 1 and 4, too thin;
+    so the check is ticked. Pooled, it is still rejected, as the pooled
+    rule keeps no floor.
+  - `speed-calibration-ubuntu-1` ran the probe before its re-pinned
+    checksum, so all 20 repetitions are left out as speed not reported
+    (checksum differs), and the verdict is too few runs.
+  - E1 (`e1-release-guard-ubuntu`, from the `pp-1043` workspace's saved
+    copies, read-only): every repetition is left out as speed not
+    reported, "no class judged: 10 baseline and 10 candidate jobs left
+    out as speed not reported", too few runs. With `--pooled-stratum`
+    it is rejected as recorded (release guard 885.12 s to 1095.715 s),
+    with the pooled warning and verdict line.
+  - `main` runs 51498542558/4 against 51522550007/2 (`job:Run unit tests
+    (ubuntu-latest)`): each side's runs per class are printed (baseline
+    slow 1, candidate fast 1). `Run E2E tests (ubuntu-latest)` runs on
+    `ubuntu-24.04` and the arm smoke job on `ubuntu-24.04-arm`, so both
+    are left out as runner label not calibrated; `CI passed` as speed
+    not reported. Fetching the two copies took 64 API requests, as both
+    runs were still awaiting approval and were read with per-job logs.
 
 ---
 
@@ -2290,13 +2402,13 @@ fake `RepetitionSpeeds`:
 
 #### Automated Verification:
 
-- [ ] Harness tests pass: `mise run test:unit:tasks --filter ci_experiment`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
+- [x] Harness tests pass: `mise run test:unit:tasks --filter ci_experiment`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] After merge, `ci-experiment:push --dry-run` on the calibration slug
+- [x] After merge, `ci-experiment:push --dry-run` on the calibration slug
       prints the A/A line and would push nothing, since its target is
       met.
 - [ ] A live push for a new experiment's thin class pushes the expected arm
@@ -2304,6 +2416,60 @@ fake `RepetitionSpeeds`:
       the next top-up.
 - [ ] The request counts printed stay within the hourly limit for a two-run
       top-up.
+      (This and the live push above wait for the first experiment after
+      this stack merges: the generator and push must be on `main` before a
+      live experiment uses them.)
+
+#### Implementation notes:
+
+- Built in six commits, each green: `Stratum.of_runner_os`; the class
+  counts (`speed_class_counts.py`); the speed records adapter
+  (`speed_records.py`); the push's top-up with its target policies, final
+  states and refusals (`top_up.py`, `push.py`, `commands.py`); the
+  comparison's too-thin wording; and the README (D60 to D75). The policies
+  and the final states live in a new `top_up.py`, and `experiment_strata`
+  beside the class counts rather than in `design.py` (D67, D74).
+- `push_world.py` serves each repetition job's record through
+  `FakeRepetitionSpeeds`, on a fast runner of the fixture calibration
+  unless a test says otherwise, reserving 4 requests on a run's first
+  read; the real adapter's caching and reservation are pinned in
+  `test_speed_records.py` over a `FixtureRun` copy.
+- Existing tests changed deliberately: the alternation test is rewritten
+  to the larger-push rule with a calibrated macOS stratum (one slow
+  baseline repetition makes the baseline go first); the landed-count test
+  of PP-1062's landing states is now an A/A experiment, the policy that
+  keeps landed-or-pending counting; the second command's pre-check test
+  became a dry run, since a real second push now waits for the first's
+  runs; two tests let their runs complete, as a push behind them now
+  waits; and the macOS alternation's final report and the shortage
+  test's line filter follow the new report and target line. PP-1062's
+  request-limit and polling tests needed no change: none of them reads a
+  run with a landed repetition.
+- Manual checks, run on 2026-12-24 (UTC) from this workspace before
+  merge:
+  - `ci-experiment:push --slug speed-calibration-ubuntu-2 --dry-run`
+    printed the target line and the A/A line, then "every arm named
+    meets the target of 5 repetitions landed or pending (baseline 10
+    landed, candidate 10 landed)", pushing nothing.
+  - With E1's four ubuntu copies copied (read only) from the `pp-1043`
+    workspace into this workspace's `.accelerator-measure/ci/`, so that
+    the speed reads made no request, `--dry-run` on
+    `e1-release-guard-ubuntu` refused with
+    `RepetitionsCannotBePlacedError`: none of the 10 landed baseline
+    repetitions can be placed, most because the log has no runner speed
+    line. E1 predates the probe, and the remedy then said "fix the
+    probe", pointing at the probe rather than at the slug's age; it now
+    names the slug's age first (finish from a workspace at the slug's
+    base, or start a new slug), as `RunnerSpeedNotProbedError` does on a
+    real push, and keeps "fix the probe" for `PROBE_DID_NOT_MEASURE`. The
+    copies were removed afterwards.
+  - The live top-up and its request counts were not run: no push was
+    allowed in this session. They wait for the first experiment after
+    merge.
+- The first bare `mise run` failed only on `test:unit:cli`'s coverage
+  floor (every test passed) after Rust coverage data went stale; after
+  `cargo llvm-cov clean --workspace` the next bare `mise run`, with the
+  2 s floor (D76) in, exited 0.
 
 ---
 
@@ -2471,7 +2637,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: each run spawns as many processes as the runner has logical
   CPUs.
 - **Enforced at**:
-  - `tasks/shared/runner_speed_probe.py` — `self._pool = multiprocessing.get_context("spawn").Pool(`
+  - `tasks/shared/runner_speed_probe.py` — `return multiprocessing.get_context("spawn").Pool(`
   - `tasks/shared/runner_speed_probe.py` — `figure=statistics.median_low(timings),`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_part_takes_the_median_repeat_as_its_figure`
@@ -2506,7 +2672,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `tasks/host.py` — `except Exception as error:  # noqa: BLE001`
   - `tasks/shared/runner_speed_probe.py` — `PROBE_DEADLINE_SECONDS: Final = 60`
-  - `tasks/shared/runner_speed_probe.py` — `self._pool.terminate()`
+  - `tasks/shared/runner_speed_probe.py` — `pool.terminate()`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_worker_that_never_returns_times_the_probe_out`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_deadline_bounds_the_whole_measurement_not_each_repeat`
@@ -2714,7 +2880,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   is refused as a missing CPU-count report, not as a misplaced probe; the
   "probe before the CPU-count step" refusal test places it before the
   tools are installed instead.
-- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step, Step | None]]:`
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _measured_setups(job: Job) -> Iterator[tuple[Step, Step | None]]:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_probing_its_runner_after_its_cpu_counts_is_refused`
 
 ### D18: Push adds the advice for a slug begun before the probe when either arm has pushed
@@ -3148,7 +3314,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   byte the sample skips, which only a faulty memory move would produce.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `class MemorySweep:`
-  - `tasks/shared/runner_speed_probe.py` — `return hashlib.sha256(source[::_PAGE_BYTES]).digest()`
+  - `tasks/shared/runner_speed_probe.py` — `pages = self._source[first_byte % _PAGE_BYTES :: _PAGE_BYTES]`
   - `tasks/shared/runner_speed_probe.py` — `MEMORY_BUFFER_MEBIBYTES: Final = 64`
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_memory_sweep_always_gives_the_same_digest`
@@ -3290,3 +3456,578 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_checksum_tells_apart_parts_that_run_the_same_unit`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D48: The stratum, the left-out reasons, figure gathering, placement and the pooled rule each have a module, and depend one way
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `Stratum`, `LeftOutReason` and the gatherers in
+  `comparison.py`, beside the per-class rule
+- **Why**: placement reads the calibration file, which names its stratum,
+  so with `Stratum` in `comparison.py` the file would import the
+  comparison that reads it. With the modules split, `comparison` and
+  `comparison_pooled` build on `figure_gathering` and `speed_classes`,
+  and nothing they build on imports a comparison.
+- **Cost**: the importers of `Stratum`, `LeftOutReason` and `SetLeftOut`
+  name the new modules.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/stratum.py` — `class Stratum(RecordModel):`
+  - `tasks/shared/ci_timing/left_out.py` — `class LeftOutReason(StrEnum):`
+  - `tasks/shared/ci_timing/figure_gathering.py` — `def gather_figures(`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_imports.py::test_what_a_comparison_builds_on_never_imports_a_comparison`
+
+### D49: A loaded calibration file names its shown path and the sha256 of its bytes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: have the comparison task hash the file itself and pass
+  the digest beside the loaded file
+- **Why**: the document must name the calibration it applied, and the
+  bytes the loader parsed are the ones to digest; the path is shown as the
+  failure signatures' path is, relative to the repository when inside it.
+- **Cost**: `CalibrationFile` gains two fields; an absent file has no
+  digest, so a stratum is never classified from it.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/calibration_file.py` — `sha256=hashlib.sha256(content).hexdigest(),`
+  - `tasks/shared/ci_timing/shown_path.py` — `def shown_path(path: Path) -> str:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestWritingAndLoading::test_a_loaded_file_names_its_path_and_digest`
+
+### D50: A job left out as speed not reported keeps the record's reason and what the probe said
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep only the record's reason, as the plan's
+  `SpeedNotReported(not_reported)` reads
+- **Why**: D33 gave a probe that did not measure its own reading with the
+  probe's why; dropping the why at placement would leave a comparison's
+  left-out line unable to say why a probe failed.
+- **Cost**: one optional field, empty for every other reason.
+- **Enforced at**: `tasks/shared/ci_timing/speed_classes.py` — `    probe_said: str | None = None`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_a_probe_that_did_not_measure_keeps_what_it_said`
+
+### D51: Placement compares the classifying figure with each closed class span in exact arithmetic, first rule that holds deciding
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare floats; place a figure between spans in the
+  nearer class
+- **Why**: the spans are decimal strings and a record's figure a float
+  printed to 4 places, so `exactly()` on both keeps a figure on a span's
+  edge placed; a figure between spans is no evidence for either class.
+- **Cost**: a job between spans or beyond them is not judged at all.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_classes.py` — `if span.lowest <= figure <= span.highest:`
+  - `tasks/shared/ci_timing/speed_classes.py` — `if self.entry.probe_checksum != PINNED_CHECKSUM:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_a_figure_exactly_on_a_class_spans_edge_is_placed`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_another_probe_is_named_before_another_runner_label`
+
+### D52: Each speed class is judged on its own, and the overall verdict rejects first, then needs a judged class
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep today's order, deciding too few runs before a
+  failed task or a fallen test count can reject
+- **Why**: a class is judged only on the jobs placed in it, so an uneven
+  runner draw cannot decide it; a failed candidate task or a fallen test
+  count is a regression whatever the classes, so it rejects even when no
+  class has 5 runs an arm.
+- **Cost**: an experiment needs 5 runs an arm in some class, not in the
+  stratum, before it is judged.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `def overall_verdict(`
+  - `tasks/shared/ci_timing/comparison.py` — `def _judge_class(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheOverallVerdict::test_the_class_verdicts_and_guards_map_to_one_verdict`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestJudgingWithinSpeedClasses::test_equal_arms_on_an_uneven_draw_are_within_noise`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_a_failed_task_rejects_even_when_no_class_is_judged`
+
+### D53: The test-count guard reads every admitted job of the stratum, and judges a lane once the baseline has a count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge lanes within each class, with the 5-run minimum
+- **Why**: a test count does not depend on runner speed, so a run left out
+  for its speed still says whether a test went missing; and since
+  rejection comes before too few runs, waiting for 5 runs would only hide
+  a fallen count.
+- **Cost**: lanes leave the per-class figures and are reported only by the
+  guard.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `def _test_count_guard(before: ArmFigures, after: ArmFigures) -> Judgement:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheTestCountGuard::test_a_job_speed_not_reported_still_counts_toward_the_guard`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_the_test_count_guard_judges_a_lane_with_fewer_than_5_runs`
+
+### D54: A critical path with no placed job of the stratum is judged only when the stratum has one class
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave such a path out under a reason of its own
+  - judge it in every class
+- **Why**: decision 21 places a path by its jobs, and a path whose jobs all
+  lie outside the stratum, or were left out by its admission, has none to
+  place it by. With one class there is only one place for it; with
+  several, it is left out as spanning the classes, since nothing puts it
+  in any one of them. Critical paths are judged only in macOS strata,
+  which are one class today.
+- **Cost**: a calibrated macOS stratum would leave out such paths.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `if not own and len(self.of_the_stratum.speed_classes) == 1:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsInSpeedClasses::test_a_path_through_two_classes_is_left_out`
+
+### D55: The comparison document is at version 2, its judgement a tagged union, and its pooled marker a stored field tied to it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep version 1's flat fields beside an optional list
+  of classes
+- **Why**: per-class and pooled judgements hold different figures, so a
+  tagged union admits no mixed shape; `RecordModel` forbids extra keys, so
+  a computed marker would not validate back, and a validator ties the
+  stored marker to the judgement both ways.
+- **Cost**: every reader of a version 1 document reads the judgement's
+  fields instead.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `class PerSpeedClassJudgement(RecordModel):`
+  - `tasks/shared/ci_timing/comparison.py` — `def _marked_as_pooled_exactly_when_pooled(self) -> Self:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_a_marker_disagreeing_with_its_judgement_is_refused`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_it_matches_the_committed_example`
+
+### D56: A too-thin class still shows its spreads, and the left-out list runs admission, speed, then values
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - list a too-thin class's runs per arm only
+  - interleave speed left-outs with each run's value left-outs
+- **Why**: a thin class's figures are what an operator reads to decide
+  whether to top it up; and grouping the left-out list by stage keeps the
+  jobs left out for speed together, as the "no class judged" line counts
+  them.
+- **Cost**: a report of many thin classes is longer.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `spreads=tuple(figure_spread(f, before, after) for f in figures),`
+  - `tasks/shared/ci_timing/comparison.py` — `*placement.left_out,`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestRecordLevelGolden::test_the_comparison_report_is_unchanged`
+
+### D57: `measure:compare-ci` reads the committed calibration file through a module constant
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a `--calibration` option
+- **Why**: a comparison judged by any calibration but the committed one
+  would not be the shipped rule; tests point the constant at an absent
+  path or a fixture instead.
+- **Cost**: comparing under another calibration needs the file edited.
+- **Enforced at**: `tasks/measure.py` — `load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE),`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestTaskLevelGolden::test_the_report_is_unchanged`
+
+### D58: `--pooled-stratum` runs the moved pre-speed-class rule unchanged, reads no calibration, and marks its report, verdict and document
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a pooled fallback when no class is judged
+- **Why**: PP-1017 is the one improvement the epic lets be judged by the
+  pooled rule; making the mode explicit, and saying in every output that
+  the verdict may have been decided by the runner draw, keeps pooling from
+  ever being silent.
+- **Cost**: two rules to keep, until PP-1017 is judged.
+- **Enforced at**:
+  - `tasks/measure.py` — `        if pooled_stratum:`
+  - `tasks/shared/ci_timing/comparison_report.py` — `yield f"Verdict: {comparison.verdict} (pooled across speed classes)"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestPooledRecordLevelGolden::test_the_pooled_report_is_unchanged`
+  - `tests/unit/tasks/test_measure.py::TestCompareCiTask::test_without_the_flag_nothing_is_pooled`
+
+### D59: An Iteration entry records its speed classes, or that it was pooled, after its decision
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fold the classes into the Decision field's text
+- **Why**: which classes were judged, and against which calibration, is
+  what makes a decision reproducible; a field of its own lets the
+  template test pin it, and PP-1017's entry says it was pooled there.
+- **Cost**: entries recorded before speed classes lack the field.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `- **Speed classes**: <each speed class's runs per arm, judged or too thin,`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_an_iteration_records_its_speed_classes_or_that_it_was_pooled`
+
+### D60: An experiment's OS label names its stratum by prefix, and a label naming no known OS is refused
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read the stratum from each repetition job's record
+- **Why**: the harness must know an experiment's strata before any of its
+  repetitions has run, to say which class each still lacks; `ubuntu-*`,
+  `macos-*-intel` and every other `macos-*` label are the runners the
+  generator can be given.
+- **Cost**: a new runner family needs a rule before an experiment can run
+  on it.
+- **Enforced at**: `tasks/shared/ci_timing/stratum.py` — `def of_runner_os(cls, label: str) -> Self:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_stratum.py::test_every_os_a_main_job_runs_on_names_a_stratum`
+
+### D61: A stratum tops up the class with the smallest summed shortfall, the faster on a tie, and an arm pushes its largest shortfall up to its room under a cap of three times the target
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - top up the class nearest the target in either arm alone
+  - no cap, so a top-up runs until a class fills
+- **Why**: the class needing the fewest repetitions in all is the
+  cheapest to judge; the cap bounds what an unlucky runner draw can cost,
+  and room counts each landed repetition number once, whatever its class
+  or OS.
+- **Cost**: an experiment whose runners keep landing in another class
+  stops at the cap without a judged class.
+- **Enforced at**:
+  - `tasks/ci_experiment/speed_class_counts.py` — `def class_to_top_up(self, target: int) -> str:`
+  - `tasks/ci_experiment/speed_class_counts.py` — `def room_under_cap(self, arm: Arm) -> int:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_e1s_draw_tops_up_the_slow_class_by_one_baseline_repetition`
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_an_arm_two_below_its_cap_pushes_two_of_a_shortfall_of_three`
+
+### D62: A repetition's job is admitted by its stratum before it is placed, and is left out by the record's reason when its speed is not reported
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: place every job, whatever its CPU count
+- **Why**: the comparison admits a job the same way, so a class count is
+  what the comparison will judge; naming the record's reason lets the
+  stopping refusal tell a probe that differs from one that printed
+  nothing.
+- **Cost**: none beyond a reason type spanning three enumerations.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `admission = stratum.reason_to_leave_out(job)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_a_macos_job_off_the_strata_cpu_count_lands_in_no_class`
+
+### D63: An arm is unplaceable when at least the target of its landed repetitions in a stratum ran there and none was placed
+
+- **Decided in**: implementation
+- **Status**: superseded by D79
+- **Alternatives**: count every settled repetition, landed or not
+- **Why**: only a landed repetition's jobs ran to be placed; one that did
+  not land says nothing about whether the runners can be placed.
+- **Cost**: an arm whose repetitions keep failing to land is stopped by
+  the not-landing refusal instead.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `if self.placed_count(arm) or len(reasons) < target:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_fewer_than_target_unplaced_or_one_placed_is_not_unplaceable`
+
+### D64: The target that raises the cap gives the arm wanting the most pushes room for its shortfall at that target
+
+- **Decided in**: implementation
+- **Status**: superseded by D80
+- **Alternatives**: raise the target by one, as "nothing to push" does
+- **Why**: raising `--repetitions` raises the shortfall with the cap, so
+  the target `T'` must satisfy `3T' - landed >= shortfall + (T' - T)`;
+  one more would often leave the arm still capped.
+- **Cost**: the class to top up may change at the new target, so the
+  command can over-ask.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `math.ceil((needed - self.target) / (TOP_UP_CAP_MULTIPLE - 1)),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_the_arm_short_the_most_room_for_its_shortfall`
+
+### D65: The top-up reads a settled run's repetition jobs from its saved copy, fetching only a run with none, through a transport that reserves every request
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - fetch a fresh copy at every push step
+  - count the speed reads apart from the harness's hourly limit
+- **Why**: a settled run's copy never changes, so a later push step or
+  push reads it with no request; the harness's one hourly limit then
+  covers everything a push asks of GitHub, and a read that reaches it
+  stops before its next request.
+- **Cost**: a copy saved under the default root is trusted as settled;
+  removing it costs one fetch again.
+- **Enforced at**:
+  - `tasks/ci_experiment/speed_records.py` — `offline=bool(saved),`
+  - `tasks/ci_experiment/speed_records.py` — `self._record.reserve()`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_records.py::test_a_saved_copy_of_a_settled_run_is_never_fetched_again`
+  - `tests/unit/tasks/ci_experiment/test_speed_records.py::test_every_request_is_reserved_against_the_harness_record`
+
+### D66: A failed speed read is transient when GitHub did not answer, and needs a change otherwise
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let the CI timing tool's refusals end the push uncaught
+- **Why**: the push's exit codes already sort refusals into "wait" and
+  "change something"; a 5xx or a timeout clears by waiting, a copy that
+  cannot be read does not.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/speed_records.py` — `raise SpeedRecordsUnreachableError(run_id, str(error)) from error`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_a_github_read_that_fails_is_a_transient_refusal`
+
+### D67: The target policy is chosen once per push step, landed count for an A/A experiment and speed classes otherwise, in a module of its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - top up every experiment by speed class
+  - keep the policies in `push.py`, as the plan placed them
+- **Why**: an A/A experiment measures the runners, so topping it up by
+  the calibration it may be checking would presume its answer; the
+  policies and the final states they return sit in `top_up.py` so that
+  `push.py` and `commands.py` share them without a cycle.
+- **Cost**: two policies behind one interface.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `    if settings.measures_one_commit_against_itself:`
+  - `tasks/ci_experiment/top_up.py` — `class SpeedClassTarget:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_an_aa_experiment_tops_up_by_landed_count_and_reads_no_speed`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_e1s_draw_tops_up_the_slow_class_by_one_baseline_repetition`
+
+### D68: Every push step waits for its unsettled attempts before working out a push, whatever the OS
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wait only for macOS, as before
+- **Why**: a pending repetition cannot be placed in a class until its run
+  completes, so a push that did not wait could push for a class its
+  pending repetitions would fill.
+- **Cost**: an ubuntu push behind a run in flight now waits for it; a
+  dry run still does not, and sizes its push as though the pending
+  repetitions land in no class.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `def _awaited_before_pushing(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_push_waits_for_pending_repetitions_then_counts_them_at_the_cap`
+
+### D69: Alternation picks the arm with the larger actual push, the baseline on a tie
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the arm with fewer repetitions landed or pending
+- **Why**: an arm with no room, or no shortfall in its class, has nothing
+  to push however few it has landed; under the landed-count policy the
+  larger push is the arm behind, as before.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/schedule.py` — `return max(pushing, key=lambda arm: (pushes[arm], -order.index(arm)))`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_re_running_after_a_rejection_alternates_by_the_larger_push`
+
+### D70: With nothing for the named arms to push, push reports the target met, the other arm that can push, or the cap reached, and exits 0
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse at the cap, exiting 1
+- **Why**: the cap is a final state of the experiment, not a fault to
+  retry, and an `--arm` naming only an arm with nothing to push should
+  say what the other arm could do rather than call the experiment stuck.
+- **Cost**: a caller must read the report, not the exit code, to tell
+  the three apart.
+- **Enforced at**: `tasks/ci_experiment/top_up.py` — `return AnotherArmCanPush(self.named, other, self.actual_push(other))`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_every_arm_short_and_capped_is_classes_too_thin`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_named_arm_at_its_cap_names_the_other_arm_that_can_push`
+
+### D71: An arm's attempts that land nothing are counted in a row per arm over one invocation, under either target policy
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - count attempts of both arms together
+  - stop only a speed-class top-up
+- **Why**: alternation can push one arm several times running, and an
+  arm whose repetitions keep being skipped or missing would otherwise
+  spend the day's runs; the stop protects an A/A experiment as much.
+- **Cost**: an A/A experiment can now stop where it did not before.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `counts[arm] = 0 if attempt.tally.landed else counts.get(arm, 0) + 1`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_three_attempts_of_an_arm_in_a_row_that_land_nothing_stop_the_push`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_attempts_that_land_nothing_do_not_stop_a_push_a_landing_interrupts`
+
+### D72: Only a completed run with a landed repetition has its repetition jobs read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read every listed run
+- **Why**: a repetition that did not land lands in no class, and a run
+  in flight has no copy to save, so reading either costs requests for
+  nothing.
+- **Cost**: a dry run behind a run in flight does not count that run's
+  landed repetitions.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `or run.state is AttemptRunState.IN_FLIGHT`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_repetition_not_landed_takes_no_place_and_its_run_is_not_read`
+
+### D73: The target line opens each invocation once, not each push step
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: print it at every push step
+- **Why**: an alternating push takes many steps, and one line saying what
+  the target means is enough for a slug begun under the older meaning.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `_announce_the_target(request, settings, ports)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_every_push_opens_with_its_target_line`
+
+### D74: An experiment's strata are mapped beside the class counts, not in `design.py`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `experiment_strata` in `design.py`, as the plan placed it
+- **Why**: `design.py` is imported across the harness; keeping the one
+  function that needs `ci_timing` beside its only user leaves the rest
+  of the harness free of it.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `def experiment_strata(oses: Iterable[str]) -> dict[Stratum, tuple[str, ...]]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_experiment_strata_map_each_os_label_to_its_stratum`
+
+### D75: The live ports load the committed calibration and the default signatures for every task that builds them
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build the speed ports for `ci-experiment:push` alone
+- **Why**: one composition root keeps the ports in step; both files are
+  committed and small.
+- **Cost**: a malformed signatures or calibration file also refuses
+  `ci-experiment:runs` and `ci-experiment:quota`.
+- **Enforced at**: `tasks/ci_experiment/commands.py` — `speed_classification = live_speed_classification()`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_an_unreadable_calibration_file_refuses_by_name`
+
+### D76: A job or task time regresses per class only when it also rose by more than 2 s
+
+- **Decided in**: implementation (the user's decision)
+- **Status**: active
+- **Alternatives**:
+  - keep the 5% task rule and the baseline-maximum job rule alone
+  - raise the task ratio above 5%
+- **Why**: the A/A experiment `speed-calibration-ubuntu-2` was rejected
+  within its fast class on `deps:install:python` (+0.18 s) and
+  `test:integration:hooks` (+1.28 s), both over 5% of a short, noisy
+  task; an absolute floor keeps such rises from rejecting, while a rise
+  that costs real time still does. A task's median must rise by more
+  than 5% and more than 2 s; a job's must pass the baseline maximum by
+  more than 2 s. Crate counts and the critical path keep their rules,
+  and `--pooled-stratum` keeps the rule from before speed classes, with
+  no floor, so its goldens are unchanged.
+- **Cost**: a real regression of under 2 s in a short task or job goes
+  unflagged per class; the document's regression kinds do not name the
+  floor.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `REGRESSION_FLOOR_SECONDS = Fraction(2)`
+  - `tasks/shared/ci_timing/comparison.py` — `baseline.maximum + floor_seconds,`
+  - `tasks/shared/ci_timing/comparison_pooled.py` — `figures, before, after, floor_seconds=NO_REGRESSION_FLOOR`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_but_1_28_s_slower_is_no_regression`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_and_2_5_s_slower_is_a_regression`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_pooled_a_task_6_percent_but_1_28_s_slower_is_still_a_regression`
+
+### D77: A critical path is judged only when every job on it is placed in a class of its own stratum, and its other strata's jobs agree across the arms
+
+- **Decided in**: review of PR #336 (the coordinator's decision)
+- **Status**: active
+- **Alternatives**:
+  - place only the stratum's own jobs on the path, as before (decision 21
+    as first written), judging a `macos` path across ubuntu's two classes
+  - record the pooling and warn on a critical-path comparison
+  - judge each class's paths only among runs whose other strata's classes
+    match, leaving the rest out
+- **Why**: a `macos` critical path runs through ubuntu jobs, and ubuntu is
+  now calibrated into two classes, so placing only the `macos` jobs let
+  the ubuntu runner draw decide a critical-path figure with nothing saying
+  so. Each path job is now placed by its own stratum's classification. A
+  path through an unplaced job, a job that reports no OS, or two classes of
+  one stratum is left out for that run; a class whose paths' jobs of
+  another stratum fall in more than one of its classes across the arms is
+  left out whole, under a reason of its own, so a critical path is never
+  judged silently across speed classes. Another stratum with no entry is
+  its one uncalibrated class. A left-out path job of another stratum never
+  sets `recalibration_needed`, which speaks for the stratum compared.
+- **Cost**: a `macos` critical path is judged only once the ubuntu path
+  jobs of both arms drew one class; until then a mixed draw leaves the
+  class's paths out, and records from before the probe give none.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `def _paths_judged_in(`
+  - `tasks/shared/ci_timing/comparison.py` — `return self.classification(stratum).place(job)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_paths_whose_ubuntu_jobs_differ_in_class_between_arms_are_left_out`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_through_an_unplaced_job_of_another_stratum_is_left_out`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_whose_other_strata_jobs_share_one_class_is_judged`
+
+### D78: An uncalibrated stratum is judged as one class with the 2 s floor, and the document and report say it was uncalibrated
+
+- **Decided in**: review of PR #336 (the coordinator's decision)
+- **Status**: active
+- **Alternatives**:
+  - make the floor a property of the classification, so an uncalibrated
+    stratum is judged with no floor, as `--pooled-stratum` is
+  - mark an uncalibrated stratum as pooled across speed classes
+- **Why**: D76 did not say whether its floor reaches a stratum with no
+  calibration, which judges every runner as one class whatever its speed.
+  The floor keeps a short task's noise from rejecting, and that noise does
+  not depend on whether the stratum's runner speeds were calibrated, so
+  the floor applies there too. What an uncalibrated judgement lacks is
+  said instead: the document's `stratum_uncalibrated`, validated against a
+  per-class judgement with no calibration, and the report's class and
+  verdict lines both say `uncalibrated: judged as one class of unmeasured
+  speed`. `pooled_across_speed_classes` stays false, since the rule judged
+  is the per-class one, not the pooled rule from before speed classes.
+- **Cost**: a `macos` rise of up to 2 s in a task or past a job's baseline
+  maximum is within noise where before speed classes it was rejected, on
+  runners whose speed is not classified; a reader must check
+  `stratum_uncalibrated` beside `pooled_across_speed_classes`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `stratum_uncalibrated=placement.of_the_stratum.calibration is None,`
+  - `tasks/shared/ci_timing/comparison_report.py` — `JUDGED_UNCALIBRATED = "uncalibrated: judged as one class of unmeasured speed"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_an_uncalibrated_marker_disagreeing_with_the_judgement_is_refused`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_an_uncalibrated_strata_class_and_verdict_say_how_it_was_judged`
+
+### D79: An arm is unplaceable when the target of its landed repetitions in a stratum have not been placed since its last placed one, a repetition with no job on the stratum's OS among them
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**:
+  - keep D63, refusing only while nothing was ever placed
+  - refuse at the target of unplaced repetitions in all, placed or not
+- **Why**: under D63 a probe that broke after one repetition was placed
+  never refused, and a landed repetition with no job on the stratum's OS
+  was neither placed nor unplaced yet took room under the cap, so in both
+  cases the top-up pushed to three times the target, macOS minutes
+  included, for a fault the refusal exists to catch. Counting from the
+  last placed repetition catches a probe that breaks mid-experiment, and
+  a repetition with no job of the OS is unplaced under a reason of its
+  own. Repetition numbers rise with each push, so the repetitions after
+  the last placed one are the ones landed since.
+- **Cost**: an arm whose runners drift out of the spans for the target's
+  worth of repetitions in a row is refused even if they would return.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `reasons = self.unplaced_since_the_last_placed(arm)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_unplaced_since_the_last_placed_is_unplaceable`
+  - `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_target_many_repetitions_with_no_job_on_the_os_are_unplaceable`
+
+### D80: The target that raises the cap is the largest any short arm needs for room for its shortfall at that target
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**: keep D64, working the target out for the arm wanting
+  the most pushes
+- **Why**: the target an arm needs depends on its landed repetitions as
+  well as its shortfall: raising the target by one raises the arm's
+  shortfall by one and its cap by three, so it needs a target of at least
+  its landed count plus its push, less the target, over two. An arm with
+  the smaller shortfall but more landed, as after a re-run at a lower
+  `--repetitions`, can need the larger target, so the command D64 printed
+  could still leave it without room. Each arm with a push is worked out,
+  the largest kept, and never less than the target plus one.
+- **Cost**: none beyond D64's.
+- **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `def _target_with_room_for(self, arm: Arm) -> int:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_every_short_arm_room_by_the_target_it_needs`
+
+### D81: A per-class target below compare-ci's minimum is warned of, not refused
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**:
+  - refuse a per-class target below `MINIMUM_RUNS_PER_ARM`
+  - leave the two numbers to agree only through `DEFAULT_REPETITIONS`
+- **Why**: with `--repetitions 3` push reported the target met while
+  compare-ci called every class too thin and pointed back at push. The
+  warning reads compare-ci's `MINIMUM_RUNS_PER_ARM`, so the two cannot
+  drift apart, and it is printed both where the target is announced and
+  where it is reported met. A refusal would also stop the small targets
+  a dry run or a deliberately short experiment uses, which still push
+  and land as asked; an A/A target is a landed count compare-ci never
+  judges per class, so it gives no warning.
+- **Cost**: a push below the minimum still spends runs that cannot be
+  judged per class.
+- **Enforced at**: `tasks/ci_experiment/top_up.py` — `def too_thin_to_judge(target: int) -> tuple[str, ...]:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_per_class_target_below_what_compare_ci_judges_warns`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin`

@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 from fractions import Fraction
 
 import pytest
@@ -13,7 +14,6 @@ from tasks.shared.ci_timing.calibration_file import (
     load_calibration_file,
     write_calibration_entry,
 )
-from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.errors import UnreadableCalibrationFileError
 from tasks.shared.ci_timing.record import OperatingSystem
 from tasks.shared.ci_timing.speed_calibration import (
@@ -27,6 +27,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     calibration_repetitions,
     entry_of,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
     SLUG,
     draw,
@@ -80,6 +81,18 @@ class TestWritingAndLoading:
 
         assert loaded.entries == ()
         assert loaded.entry_for(UBUNTU) is None
+
+    def test_a_loaded_file_names_its_path_and_digest(self, tmp_path):
+        path = tmp_path / "calibration.toml"
+        write_calibration_entry(path, _entry())
+
+        loaded = load_calibration_file(path)
+
+        assert loaded.path == str(path.resolve())
+        assert loaded.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def test_an_absent_file_has_no_digest(self, tmp_path):
+        assert load_calibration_file(tmp_path / "absent.toml").sha256 is None
 
     def test_writing_then_loading_round_trips_exact_decimals(self, tmp_path):
         path = tmp_path / "calibration.toml"
@@ -155,7 +168,26 @@ highest_seconds = "1.2"
 """
 
 
+def _second_class(lowest: str, highest: str) -> str:
+    return f"""
+[[stratum.class]]
+name = "another group"
+observed_lowest_seconds = "{lowest}"
+observed_highest_seconds = "{highest}"
+lowest_seconds = "{lowest}"
+highest_seconds = "{highest}"
+"""
+
+
 class TestRefusals:
+    def test_classes_fastest_first_with_spans_apart_load(self, tmp_path):
+        path = tmp_path / "calibration.toml"
+        path.write_text(_VALID + _second_class("1.3", "1.5"))
+
+        [entry] = load_calibration_file(path).entries
+
+        assert entry.class_names == ("one group", "another group")
+
     def test_the_valid_example_loads(self, tmp_path):
         path = tmp_path / "calibration.toml"
         path.write_text(_VALID)
@@ -191,6 +223,14 @@ class TestRefusals:
             (_VALID.replace('"all-core"', '"gpu"'), "gpu"),
             (_VALID.replace('os = "ubuntu"', 'os = "macos"'), "cpus"),
             ("[[stratum]\n", "not TOML"),
+            (_VALID + _second_class("1.2", "1.5"), "fastest first"),
+            (_VALID + _second_class("0.1", "0.5"), "fastest first"),
+            (
+                _VALID.replace(
+                    'lowest_seconds = "0.9"', 'lowest_seconds = "1.3"'
+                ),
+                "lowest above its highest",
+            ),
         ],
     )
     def test_a_malformed_file_is_refused_naming_it(self, tmp_path, text, named):

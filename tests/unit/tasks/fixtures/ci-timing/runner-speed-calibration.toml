@@ -1,0 +1,26 @@
+format_version = 1
+[[stratum]]
+os = "ubuntu"
+runner_label = "ubuntu-latest"
+probe_checksum = "cd057ad050d3ab64"
+outcome = "holds"
+classifying_part = "all-core"
+why_this_part = "all-core is the only part that separates the groups by more than twice its guard band"
+guard_band_seconds = "0.05"
+grouping_task = "test:integration:release-guard"
+experiment = "speed-calibration-fixture"
+runs = ["1000/1", "1001/1"]
+
+[[stratum.class]]
+name = "fast"
+observed_lowest_seconds = "0.95"
+observed_highest_seconds = "1.05"
+lowest_seconds = "0.9"
+highest_seconds = "1.1"
+
+[[stratum.class]]
+name = "slow"
+observed_lowest_seconds = "1.3"
+observed_highest_seconds = "1.4"
+lowest_seconds = "1.25"
+highest_seconds = "1.45"

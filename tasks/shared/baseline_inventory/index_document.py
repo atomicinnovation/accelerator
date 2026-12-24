@@ -55,10 +55,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    SetLeftOut,
-    Stratum,
 )
 from tasks.shared.ci_timing.exact_arithmetic import exactly
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.record import (
     CriticalPath,
     ExecutedTest,
@@ -72,6 +71,7 @@ from tasks.shared.ci_timing.record import (
     RustCacheRestore,
     WorkflowCriticalPath,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 
 INDEX_FORMAT_VERSION: Final = 2
 INDEX_FILE_NAME: Final = "PP-1014-baseline-inventory.md"

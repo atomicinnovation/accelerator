@@ -1,25 +1,39 @@
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from fractions import Fraction
-from typing import Literal, Self, override
+from typing import Annotated, Final, Literal, Self
+
+from pydantic import Field, model_validator
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.errors import (
     AmbiguousFigureError,
     CriticalPathStratumError,
-    IncomparableCriticalPathsError,
-    InvalidStratumError,
     MisplacedRepetitionError,
     RepeatedRunError,
     UnknownFigureError,
 )
 from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.experiment_jobs import (
-    is_experiment_gate,
     repetition_arm,
-    repetition_figure,
+)
+from tasks.shared.ci_timing.figure_gathering import (
+    ArmFigures,
+    ComparedRun,
+    FiguresSeen,
+    Gathering,
+    SetLeftOut,
+    compared_jobs,
+    figure_job,
+    gather_figures,
+    gather_job_and_task_figures,
+    gather_lane_counts,
+    jobs_on_the_path,
+    refuse_mixed_critical_paths,
+    reported_items,
+    run_reference,
 )
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
@@ -31,18 +45,30 @@ from tasks.shared.ci_timing.figures import (
     LaneFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobRecord,
-    NotReported,
     NotReportedReason,
     OperatingSystem,
-    Reading,
     Reported,
 )
+from tasks.shared.ci_timing.speed_classes import (
+    CalibrationSource,
+    LeftOutForSpeed,
+    Placed,
+    Placement,
+    RunnerSpeedClassification,
+    SpeedClassification,
+    SpeedLeftOut,
+)
+from tasks.shared.ci_timing.stratum import Stratum
 
+COMPARISON_DOCUMENT_VERSION: Final = 2
 MINIMUM_RUNS_PER_ARM = 5
 TASK_REGRESSION_RATIO = Fraction(105, 100)
+REGRESSION_FLOOR_SECONDS = Fraction(2)
+NO_REGRESSION_FLOOR = Fraction(0)
 
 
 @unique
@@ -60,16 +86,6 @@ class Arm(StrEnum):
 
 
 @unique
-class LeftOutReason(StrEnum):
-    RUN_DOES_NOT_QUALIFY = "the run does not qualify"
-    DID_NOT_COMPLETE = "the job did not complete"
-    CPU_COUNT_NOT_REPORTED = "the job ran with no reported CPU count"
-    OFF_THE_STRATUMS_CPU_COUNT = "the job ran off the stratum's CPU count"
-    PATH_NOT_REPORTED = "the run's critical path is not reported"
-    VALUE_NOT_REPORTED = "the run does not report the value"
-
-
-@unique
 class RegressionKind(StrEnum):
     ABOVE_THE_BASELINE_MAXIMUM = (
         "the candidate median is above the baseline maximum"
@@ -81,62 +97,6 @@ class RegressionKind(StrEnum):
         "the candidate's lowest count is below the baseline's lowest"
     )
     ABSENT_FROM_THE_CANDIDATE = "no candidate run ran the lane"
-
-
-class Stratum(RecordModel):
-    os: OperatingSystem
-    cpus: int | None
-
-    @classmethod
-    def parse(cls, os: str | None, cpus: str | None) -> Self:
-        systems = ", ".join(OperatingSystem)
-        if os is None:
-            raise InvalidStratumError(
-                f"name the stratum's OS with --os: one of {systems}"
-            )
-        try:
-            system = OperatingSystem(os)
-        except ValueError:
-            raise InvalidStratumError(
-                f"{os!r} is no runner OS: give --os as one of {systems}"
-            ) from None
-        if system is OperatingSystem.MACOS and cpus is None:
-            raise InvalidStratumError(
-                "a macos stratum is one runner CPU count: give --cpus"
-            )
-        if system is not OperatingSystem.MACOS and cpus is not None:
-            raise InvalidStratumError(
-                f"only a macos stratum takes --cpus; {system} runners are "
-                f"not split by CPU count"
-            )
-        if cpus is None:
-            return cls(os=system, cpus=None)
-        if not cpus.isdecimal() or int(cpus) == 0:
-            raise InvalidStratumError(f"--cpus {cpus!r} is not a CPU count")
-        return cls(os=system, cpus=int(cpus))
-
-    def cpu_count_reason_to_leave_out(
-        self, job: JobRecord
-    ) -> LeftOutReason | None:
-        if self.cpus is None or job.cpu_count == Reported(value=self.cpus):
-            return None
-        if isinstance(job.cpu_count, Reported):
-            return LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT
-        return LeftOutReason.CPU_COUNT_NOT_REPORTED
-
-    def reason_to_leave_out(self, job: JobRecord) -> LeftOutReason | None:
-        if not job.completed:
-            return LeftOutReason.DID_NOT_COMPLETE
-        return self.cpu_count_reason_to_leave_out(job)
-
-    def holds(self, job: JobRecord) -> bool:
-        return job.os == Reported(value=self.os)
-
-    @override
-    def __str__(self) -> str:
-        if self.cpus is None:
-            return str(self.os)
-        return f"{self.os} on {self.cpus} CPUs"
 
 
 class Spread(RecordModel):
@@ -153,15 +113,6 @@ class FigureSpread(RecordModel):
     candidate: Spread | None
 
 
-@dataclass(frozen=True, slots=True)
-class SetLeftOut:
-    run: str
-    figure: Figure | None
-    job: str | None
-    reason: LeftOutReason
-    not_reported: NotReportedReason | None = None
-
-
 class LeftOut(RecordModel):
     arm: Arm
     run: str
@@ -169,6 +120,17 @@ class LeftOut(RecordModel):
     job: str | None
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
+    speed: SpeedLeftOut | None = None
+
+    @model_validator(mode="after")
+    def _speed_says_why_a_job_was_left_out_for_speed(self) -> Self:
+        for_speed = self.reason is LeftOutReason.LEFT_OUT_FOR_SPEED
+        if for_speed != (self.speed is not None):
+            raise ValueError(
+                "a job left out for its runner speed, and only such a job, "
+                "carries the speed placement that left it out"
+            )
+        return self
 
 
 class FailingTask(RecordModel):
@@ -190,19 +152,83 @@ class NotJudged(RecordModel):
     candidate_values: int
 
 
+@unique
+class ClassVerdict(StrEnum):
+    TOO_THIN = "too thin"
+    REJECTED = "rejected"
+    ACCEPTED = "accepted"
+    WITHIN_NOISE = "within noise"
+
+
+class SpeedClassComparison(RecordModel):
+    speed_class: str
+    baseline_runs: int
+    candidate_runs: int
+    baseline_needs: int
+    candidate_needs: int
+    spreads: tuple[FigureSpread, ...]
+    regressions: tuple[Regression, ...]
+    not_judged: tuple[NotJudged, ...]
+    verdict: ClassVerdict
+
+
+class PerSpeedClassJudgement(RecordModel):
+    kind: Literal["per speed class"] = "per speed class"
+    calibration: CalibrationSource | None
+    speed_classes: tuple[SpeedClassComparison, ...]
+    test_count_regressions: tuple[Regression, ...]
+    test_count_not_judged: tuple[NotJudged, ...]
+    recalibration_needed: bool
+
+
+class PooledJudgement(RecordModel):
+    kind: Literal["pooled across speed classes"] = "pooled across speed classes"
+    spreads: tuple[FigureSpread, ...]
+    regressions: tuple[Regression, ...]
+    not_judged: tuple[NotJudged, ...]
+
+
 class ArmComparison(RecordModel):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = COMPARISON_DOCUMENT_VERSION
     stratum: Stratum
     figure_under_test: str
     qualifying_only: bool
     baseline_runs: tuple[str, ...]
     candidate_runs: tuple[str, ...]
-    spreads: tuple[FigureSpread, ...]
+    judgement: Annotated[
+        PerSpeedClassJudgement | PooledJudgement,
+        Field(discriminator="kind"),
+    ]
     left_out: tuple[LeftOut, ...]
     failing_candidate_tasks: tuple[FailingTask, ...]
-    regressions: tuple[Regression, ...]
-    not_judged: tuple[NotJudged, ...]
     verdict: Verdict
+    pooled_across_speed_classes: bool
+    stratum_uncalibrated: bool
+
+    @model_validator(mode="after")
+    def _marked_as_pooled_exactly_when_pooled(self) -> Self:
+        pooled = isinstance(self.judgement, PooledJudgement)
+        if pooled != self.pooled_across_speed_classes:
+            raise ValueError(
+                "pooled_across_speed_classes must say whether the judgement "
+                "was pooled across speed classes"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _marked_as_uncalibrated_exactly_when_judged_with_no_calibration(
+        self,
+    ) -> Self:
+        uncalibrated = (
+            isinstance(self.judgement, PerSpeedClassJudgement)
+            and self.judgement.calibration is None
+        )
+        if uncalibrated != self.stratum_uncalibrated:
+            raise ValueError(
+                "stratum_uncalibrated must say whether the stratum was "
+                "judged per speed class with no calibration"
+            )
+        return self
 
 
 def comparison_text(comparison: ArmComparison) -> str:
@@ -242,312 +268,8 @@ class SetFigures:
         )
 
 
-def _reference(record: CiRunRecord) -> str:
-    return f"{record.run_id}/{record.attempt}"
-
-
-@dataclass(frozen=True, slots=True)
-class _ComparedRun:
-    record: CiRunRecord
-    admitted_jobs: tuple[JobRecord, ...]
-
-    @property
-    def reference(self) -> str:
-        return _reference(self.record)
-
-
-@dataclass
-class _ArmFigures:
-    values: dict[Figure, list[Fraction]] = field(default_factory=dict)
-    lanes_ran: set[LaneFigure] = field(default_factory=set)
-
-    def add(self, figure: Figure, value: Fraction) -> None:
-        self.values.setdefault(figure, []).append(value)
-
-    def of(self, figure: Figure) -> list[Fraction]:
-        return self.values.get(figure, [])
-
-
-def _figure_job(job: JobRecord) -> str:
-    return repetition_figure(job.name) or job.name
-
-
-def _compared_jobs(record: CiRunRecord) -> Iterator[JobRecord]:
-    return (job for job in record.jobs if not is_experiment_gate(job.name))
-
-
-@dataclass(frozen=True, slots=True)
-class _LaneSample:
-    repetitions_of: str | None
-    jobs: tuple[JobRecord, ...]
-
-    def figure(self, leaf: str) -> LaneFigure:
-        return LaneFigure(leaf, self.repetitions_of)
-
-
-def _lane_samples(run: _ComparedRun) -> Iterator[_LaneSample]:
-    yield _LaneSample(
-        None,
-        tuple(
-            job
-            for job in run.admitted_jobs
-            if repetition_figure(job.name) is None
-        ),
-    )
-    for job in run.admitted_jobs:
-        if (repetitions_of := repetition_figure(job.name)) is not None:
-            yield _LaneSample(repetitions_of, (job,))
-
-
-def _reported[T](reading: Reading[tuple[T, ...]]) -> tuple[T, ...]:
-    return reading.value if isinstance(reading, Reported) else ()
-
-
-def _a_task_failed(job: JobRecord) -> bool:
-    return any(
-        task.outcome is TaskOutcome.FAILED for task in _reported(job.tasks)
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class _FiguresSeen:
-    task_steps: Mapping[tuple[str, str], frozenset[str]]
-    lane_jobs: Mapping[str, frozenset[str]]
-    leaves: Mapping[str | None, tuple[str, ...]]
-
-    @classmethod
-    def across(cls, stratum: Stratum, runs: Sequence[_ComparedRun]) -> Self:
-        task_steps: dict[tuple[str, str], set[str]] = {}
-        lane_jobs: dict[str, set[str]] = {}
-        leaves: dict[str | None, set[str]] = {}
-        for run in runs:
-            for job in run.admitted_jobs:
-                for task in _reported(job.tasks):
-                    task_steps.setdefault(
-                        (_figure_job(job), task.name), set()
-                    ).add(task.step)
-                for lane in _reported(job.lanes):
-                    leaves.setdefault(repetition_figure(job.name), set()).add(
-                        lane.leaf
-                    )
-            for job in _compared_jobs(run.record):
-                if stratum.holds(job) and repetition_figure(job.name) is None:
-                    for lane in _reported(job.lanes):
-                        lane_jobs.setdefault(lane.leaf, set()).add(job.name)
-        return cls(
-            {key: frozenset(steps) for key, steps in task_steps.items()},
-            {leaf: frozenset(jobs) for leaf, jobs in lane_jobs.items()},
-            {
-                repetitions_of: tuple(sorted(each))
-                for repetitions_of, each in leaves.items()
-            },
-        )
-
-    def task_figures(
-        self, job: str, task: str, step: str
-    ) -> tuple[TaskFigure, CratesFigure]:
-        named_step = step if len(self.task_steps[job, task]) > 1 else None
-        return (
-            TaskFigure(job, task, named_step),
-            CratesFigure(job, task, named_step),
-        )
-
-    def task_figures_of(self, job: str) -> Iterator[TaskFigure | CratesFigure]:
-        for (named, task), steps in self.task_steps.items():
-            if named == job:
-                for step in sorted(steps):
-                    yield from self.task_figures(job, task, step)
-
-
-@dataclass(frozen=True, slots=True)
-class _Gathering:
-    stratum: Stratum
-    left_out: list[SetLeftOut]
-
-    def leave_out(
-        self,
-        record: CiRunRecord,
-        reason: LeftOutReason,
-        *,
-        figure: Figure | None = None,
-        job: str | None = None,
-        not_reported: NotReported | None = None,
-    ) -> None:
-        self.left_out.append(
-            SetLeftOut(
-                run=_reference(record),
-                figure=figure,
-                job=job,
-                reason=reason,
-                not_reported=None
-                if not_reported is None
-                else not_reported.reason,
-            )
-        )
-
-    def _not_reported(
-        self,
-        run: _ComparedRun,
-        figure: Figure,
-        job: JobRecord,
-        absent: NotReported,
-    ) -> None:
-        self.leave_out(
-            run.record,
-            LeftOutReason.VALUE_NOT_REPORTED,
-            figure=figure,
-            job=job.name,
-            not_reported=absent,
-        )
-
-    def compared_runs(
-        self,
-        records: Sequence[CiRunRecord],
-        *,
-        qualifying_only: bool,
-    ) -> list[_ComparedRun]:
-        compared = []
-        for record in records:
-            if qualifying_only and not record.qualification.qualifying:
-                self.leave_out(record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
-                continue
-            compared.append(_ComparedRun(record, tuple(self._admitted(record))))
-        return compared
-
-    def _admitted(self, record: CiRunRecord) -> Iterator[JobRecord]:
-        for job in _compared_jobs(record):
-            if not self.stratum.holds(job):
-                continue
-            if reason := self.stratum.reason_to_leave_out(job):
-                self.leave_out(
-                    record,
-                    reason,
-                    figure=JobFigure(_figure_job(job)),
-                    job=job.name,
-                )
-            else:
-                yield job
-
-    def critical_path_seconds(self, run: _ComparedRun) -> Fraction | None:
-        path = run.record.critical_path.path
-        if not isinstance(path, Reported):
-            self.leave_out(
-                run.record,
-                LeftOutReason.PATH_NOT_REPORTED,
-                figure=CriticalPathFigure(),
-                not_reported=path,
-            )
-            return None
-        jobs = {job.name: job for job in run.record.jobs}
-        for name in path.value.jobs:
-            job = jobs.get(name)
-            if job is None or not self.stratum.holds(job) or not job.ran:
-                continue
-            if reason := self.stratum.cpu_count_reason_to_leave_out(job):
-                self.leave_out(
-                    run.record,
-                    reason,
-                    figure=CriticalPathFigure(),
-                    job=name,
-                )
-                return None
-        return exactly(path.value.execution_seconds)
-
-    def add_job_figures(
-        self,
-        figures: _ArmFigures,
-        run: _ComparedRun,
-        job: JobRecord,
-        seen: _FiguresSeen,
-    ) -> None:
-        named = _figure_job(job)
-        if isinstance(job.execution_seconds, Reported):
-            figures.add(JobFigure(named), exactly(job.execution_seconds.value))
-        else:
-            self._not_reported(
-                run, JobFigure(named), job, job.execution_seconds
-            )
-        if isinstance(job.tasks, NotReported):
-            for figure in seen.task_figures_of(named):
-                self._not_reported(run, figure, job, job.tasks)
-            return
-        for task in job.tasks.value:
-            timing, crates = seen.task_figures(named, task.name, task.step)
-            if isinstance(task.finished_in_seconds, Reported):
-                figures.add(timing, exactly(task.finished_in_seconds.value))
-            else:
-                self._not_reported(run, timing, job, task.finished_in_seconds)
-            figures.add(crates, exactly(task.third_party_crates))
-        figures.lanes_ran.update(
-            LaneFigure(lane.leaf, repetition_figure(job.name))
-            for lane in _reported(job.lanes)
-        )
-
-    def lane_count(
-        self,
-        run: _ComparedRun,
-        sample: _LaneSample,
-        leaf: str,
-        seen: _FiguresSeen,
-    ) -> Fraction | None:
-        figure = sample.figure(leaf)
-        for job in run.record.jobs:
-            if (
-                sample.repetitions_of is None
-                and job.name in seen.lane_jobs[leaf]
-                and self.stratum.holds(job)
-                and (reason := self.stratum.reason_to_leave_out(job))
-            ):
-                self.leave_out(run.record, reason, figure=figure, job=job.name)
-                return None
-        if not sample.jobs:
-            return None
-        total = 0
-        for job in sample.jobs:
-            if isinstance(job.lanes, NotReported):
-                self._not_reported(run, figure, job, job.lanes)
-                return None
-            lane = next(
-                (lane for lane in job.lanes.value if lane.leaf == leaf), None
-            )
-            if lane is None and _a_task_failed(job):
-                self._not_reported(run, figure, job, _LANE_DID_NOT_FINISH)
-                return None
-            if lane is None:
-                continue
-            if isinstance(lane.count, NotReported):
-                self._not_reported(run, figure, job, lane.count)
-                return None
-            total += lane.count.value
-        return Fraction(total)
-
-
-_LANE_DID_NOT_FINISH = NotReported(reason=NotReportedReason.LANE_DID_NOT_FINISH)
-
-
-def _gather(
-    gathering: _Gathering,
-    runs: Sequence[_ComparedRun],
-    seen: _FiguresSeen,
-) -> _ArmFigures:
-    figures = _ArmFigures()
-    for run in runs:
-        for job in run.admitted_jobs:
-            gathering.add_job_figures(figures, run, job, seen)
-        for sample in _lane_samples(run):
-            for leaf in seen.leaves.get(sample.repetitions_of, ()):
-                count = gathering.lane_count(run, sample, leaf, seen)
-                if count is not None:
-                    figures.add(sample.figure(leaf), count)
-        if gathering.stratum.os is OperatingSystem.MACOS:
-            seconds = gathering.critical_path_seconds(run)
-            if seconds is not None:
-                figures.add(CriticalPathFigure(), seconds)
-    return figures
-
-
-def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
-    references = [_reference(record) for record in records]
+def refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
+    references = [run_reference(record) for record in records]
     if repeated := sorted(
         {each for each in references if references.count(each) > 1}
     ):
@@ -557,29 +279,20 @@ def _refuse_repeated_runs(records: Sequence[CiRunRecord]) -> None:
         )
 
 
-def _refuse_misplaced_repetitions(
+def refuse_misplaced_repetitions(
     arm: Arm, records: Iterable[CiRunRecord]
 ) -> None:
     for record in records:
         for job in record.jobs:
             if repetition_arm(job.name) not in {None, arm}:
                 raise MisplacedRepetitionError(
-                    f"run {_reference(record)}, given as the {arm} arm, "
+                    f"run {run_reference(record)}, given as the {arm} arm, "
                     f"holds the repetition {job.name!r} of the other arm; "
                     f"give each experiment run as the arm it ran"
                 )
 
 
-def _refuse_mixed_critical_paths(runs: Iterable[_ComparedRun]) -> None:
-    kinds = sorted({run.record.critical_path.kind for run in runs})
-    if len(kinds) > 1:
-        raise IncomparableCriticalPathsError(
-            f"the arms hold {' and '.join(kinds)} critical paths, which run "
-            f"to different jobs; compare runs of one kind"
-        )
-
-
-def _figures_under_test_present(
+def figures_under_test_present(
     stratum: Stratum,
     records: Iterable[CiRunRecord],
     figures: Iterable[Figure],
@@ -590,9 +303,9 @@ def _figures_under_test_present(
         if isinstance(figure, JobFigure | TaskFigure | CriticalPathFigure)
     }
     present.update(
-        str(JobFigure(_figure_job(job)))
+        str(JobFigure(figure_job(job)))
         for record in records
-        for job in _compared_jobs(record)
+        for job in compared_jobs(record)
         if stratum.holds(job)
     )
     if stratum.os is OperatingSystem.MACOS:
@@ -600,7 +313,7 @@ def _figures_under_test_present(
     return present
 
 
-def _check_present(
+def check_present(
     figure_under_test: FigureUnderTest, present: set[str]
 ) -> None:
     named = str(figure_under_test)
@@ -623,55 +336,82 @@ def _check_present(
     )
 
 
+type RisingFigure = JobFigure | CriticalPathFigure | TaskFigure | CratesFigure
+
+
+def _rise_limit(
+    figure: RisingFigure, baseline: ExactSpread, floor_seconds: Fraction
+) -> tuple[RegressionKind, Fraction, Fraction]:
+    match figure:
+        case JobFigure():
+            return (
+                RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
+                baseline.maximum,
+                baseline.maximum + floor_seconds,
+            )
+        case CriticalPathFigure():
+            return (
+                RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
+                baseline.maximum,
+                baseline.maximum,
+            )
+        case TaskFigure():
+            return (
+                RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
+                baseline.median,
+                max(
+                    baseline.median * TASK_REGRESSION_RATIO,
+                    baseline.median + floor_seconds,
+                ),
+            )
+        case CratesFigure():
+            return (
+                RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
+                baseline.median,
+                baseline.median * TASK_REGRESSION_RATIO,
+            )
+
+
 def _regression(
     figure: Figure,
     baseline: ExactSpread,
     candidate: ExactSpread,
     *,
     absent: bool,
+    floor_seconds: Fraction,
 ) -> Regression | None:
-    found: tuple[RegressionKind, Fraction, Fraction] | None = None
-    match figure:
-        case JobFigure() | CriticalPathFigure():
-            if candidate.median > baseline.maximum:
-                found = (
-                    RegressionKind.ABOVE_THE_BASELINE_MAXIMUM,
-                    baseline.maximum,
-                    candidate.median,
-                )
-        case TaskFigure() | CratesFigure():
-            if candidate.median > baseline.median * TASK_REGRESSION_RATIO:
-                found = (
-                    RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT,
-                    baseline.median,
-                    candidate.median,
-                )
-        case LaneFigure():
-            if candidate.minimum < baseline.minimum:
-                found = (
-                    RegressionKind.ABSENT_FROM_THE_CANDIDATE
-                    if absent
-                    else RegressionKind.LOWEST_COUNT_FELL,
-                    baseline.minimum,
-                    candidate.minimum,
-                )
-    if found is None:
-        return None
-    kind, was, now = found
+    if isinstance(figure, LaneFigure):
+        if candidate.minimum >= baseline.minimum:
+            return None
+        kind = (
+            RegressionKind.ABSENT_FROM_THE_CANDIDATE
+            if absent
+            else RegressionKind.LOWEST_COUNT_FELL
+        )
+        was, now = baseline.minimum, candidate.minimum
+    else:
+        kind, was, limit = _rise_limit(figure, baseline, floor_seconds)
+        if candidate.median <= limit:
+            return None
+        now = candidate.median
     return Regression(
         figure=str(figure), kind=kind, baseline=float(was), candidate=float(now)
     )
 
 
 @dataclass(frozen=True, slots=True)
-class _Judgement:
+class Judgement:
     regressions: tuple[Regression, ...]
     not_judged: tuple[NotJudged, ...]
 
 
-def _judge(
-    figures: Sequence[Figure], baseline: _ArmFigures, candidate: _ArmFigures
-) -> _Judgement:
+def judge_figures(
+    figures: Sequence[Figure],
+    baseline: ArmFigures,
+    candidate: ArmFigures,
+    *,
+    floor_seconds: Fraction,
+) -> Judgement:
     regressions = []
     not_judged = []
     for figure in figures:
@@ -689,25 +429,26 @@ def _judge(
             exact_spread(before),
             exact_spread(after),
             absent=figure not in candidate.lanes_ran,
+            floor_seconds=floor_seconds,
         ):
             regressions.append(regression)
-    return _Judgement(tuple(regressions), tuple(not_judged))
+    return Judgement(tuple(regressions), tuple(not_judged))
 
 
-def _failing_tasks(
+def failing_tasks(
     records: Iterable[CiRunRecord],
 ) -> tuple[FailingTask, ...]:
     return tuple(
-        FailingTask(run=_reference(record), job=job.name, task=task.name)
+        FailingTask(run=run_reference(record), job=job.name, task=task.name)
         for record in records
-        for job in _compared_jobs(record)
-        for task in _reported(job.tasks)
+        for job in compared_jobs(record)
+        for task in reported_items(job.tasks)
         if task.outcome is TaskOutcome.FAILED
     )
 
 
-def _figure_spread(
-    figure: Figure, baseline: _ArmFigures, candidate: _ArmFigures
+def figure_spread(
+    figure: Figure, baseline: ArmFigures, candidate: ArmFigures
 ) -> FigureSpread:
     def shown(values: Sequence[Fraction]) -> Spread | None:
         return exact_spread(values).shown() if values else None
@@ -720,33 +461,17 @@ def _figure_spread(
     )
 
 
-def _verdict(
-    figure_under_test: Figure,
-    baseline: _ArmFigures,
-    candidate: _ArmFigures,
-    judgement: _Judgement,
-    failing: Sequence[FailingTask],
-) -> Verdict:
-    if judgement.regressions or failing:
-        return Verdict.REJECTED
-    improved = (
-        exact_spread(candidate.of(figure_under_test)).median
-        < exact_spread(baseline.of(figure_under_test)).minimum
-    )
-    return Verdict.ACCEPTED if improved else Verdict.WITHIN_NOISE
-
-
 def set_figures(records: Sequence[CiRunRecord], stratum: Stratum) -> SetFigures:
     """Gather one set's figures in the stratum, admitting every run."""
-    _refuse_repeated_runs(records)
-    gathering = _Gathering(stratum, [])
+    refuse_repeated_runs(records)
+    gathering = Gathering(stratum, [])
     runs = gathering.compared_runs(records, qualifying_only=False)
     if stratum.os is OperatingSystem.MACOS:
-        _refuse_mixed_critical_paths(runs)
-    figures = _gather(gathering, runs, _FiguresSeen.across(stratum, runs))
+        refuse_mixed_critical_paths(runs)
+    figures = gather_figures(gathering, runs, FiguresSeen.across(stratum, runs))
     return SetFigures(
         stratum=stratum,
-        runs=tuple(_reference(record) for record in records),
+        runs=tuple(run_reference(record) for record in records),
         spreads=tuple(
             sorted(
                 (
@@ -760,13 +485,13 @@ def set_figures(records: Sequence[CiRunRecord], stratum: Stratum) -> SetFigures:
     )
 
 
-def _attached_to_arms(
+def attached_to_arms(
     left_out: Iterable[SetLeftOut],
     baseline: Iterable[CiRunRecord],
     candidate: Iterable[CiRunRecord],
 ) -> tuple[LeftOut, ...]:
-    arms = {_reference(record): Arm.BASELINE for record in baseline} | {
-        _reference(record): Arm.CANDIDATE for record in candidate
+    arms = {run_reference(record): Arm.BASELINE for record in baseline} | {
+        run_reference(record): Arm.CANDIDATE for record in candidate
     }
     return tuple(
         LeftOut(
@@ -781,16 +506,9 @@ def _attached_to_arms(
     )
 
 
-def compare_arms(
-    baseline: Sequence[CiRunRecord],
-    candidate: Sequence[CiRunRecord],
-    stratum: Stratum,
-    figure_under_test: FigureUnderTest,
-    *,
-    qualifying_only: bool,
-) -> ArmComparison:
-    """Compare the arms' figures in the stratum under the decision rule."""
-    under_test = figure_under_test.figure
+def refuse_a_critical_path_outside_macos(
+    under_test: Figure, stratum: Stratum
+) -> None:
     if (
         isinstance(under_test, CriticalPathFigure)
         and stratum.os is not OperatingSystem.MACOS
@@ -799,45 +517,421 @@ def compare_arms(
             f"a critical path crosses both OSes and is compared only in a "
             f"macos stratum, not {stratum.os}"
         )
-    _refuse_repeated_runs([*baseline, *candidate])
-    _refuse_misplaced_repetitions(Arm.BASELINE, baseline)
-    _refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    gathering = _Gathering(stratum, [])
-    baseline_runs = gathering.compared_runs(
-        baseline, qualifying_only=qualifying_only
+
+
+@dataclass(frozen=True, slots=True)
+class _ClassedRun:
+    arm: Arm
+    run: ComparedRun
+    placements: Mapping[str, Placement]
+
+    def in_class(self, speed_class: str) -> ComparedRun:
+        return ComparedRun(
+            self.run.record,
+            tuple(
+                job
+                for job in self.run.admitted_jobs
+                if self.placements[job.name] == Placed(speed_class)
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _ClassedPath:
+    arm: Arm
+    record: CiRunRecord
+    speed_class: str
+    seconds: Fraction
+    other_strata: frozenset[tuple[Stratum, str]]
+
+
+@dataclass
+class _SpeedPlacement:
+    stratum: Stratum
+    classification: SpeedClassification
+    left_out: list[LeftOut] = field(default_factory=list)
+
+    @property
+    def of_the_stratum(self) -> RunnerSpeedClassification:
+        return self.classification(self.stratum)
+
+    def classed(self, arm: Arm, run: ComparedRun) -> _ClassedRun:
+        placements = {}
+        for job in run.admitted_jobs:
+            placement = self.of_the_stratum.place(job)
+            placements[job.name] = placement
+            if isinstance(placement, LeftOutForSpeed):
+                self._leave_out(
+                    arm,
+                    run,
+                    str(JobFigure(figure_job(job))),
+                    job.name,
+                    placement,
+                )
+        return _ClassedRun(arm, run, placements)
+
+    def _leave_out(
+        self,
+        arm: Arm,
+        run: ComparedRun,
+        figure: str,
+        job: str,
+        placement: LeftOutForSpeed,
+    ) -> None:
+        self.left_out.append(
+            LeftOut(
+                arm=arm,
+                run=run_reference(run.record),
+                figure=figure,
+                job=job,
+                reason=LeftOutReason.LEFT_OUT_FOR_SPEED,
+                speed=placement.speed,
+            )
+        )
+
+    def _stratum_of(self, job: JobRecord) -> Stratum | None:
+        if self.stratum.holds(job):
+            return self.stratum
+        if isinstance(job.os, Reported):
+            return Stratum.of_os(job.os.value)
+        return None
+
+    def _placement_on_the_path(
+        self, classed: _ClassedRun, stratum: Stratum, job: JobRecord
+    ) -> Placement | None:
+        if stratum == self.stratum:
+            return classed.placements.get(job.name)
+        return self.classification(stratum).place(job)
+
+    def path_class(
+        self, classed: _ClassedRun, gathering: Gathering
+    ) -> _ClassedPath | None:
+        path = gathering.admitted_critical_path(classed.run)
+        if path is None:
+            return None
+        classes_of: dict[Stratum, set[str]] = {}
+        for job in jobs_on_the_path(classed.run.record, path):
+            stratum = self._stratum_of(job)
+            if stratum is None:
+                gathering.leave_out(
+                    classed.run.record,
+                    LeftOutReason.PATH_JOB_IN_NO_STRATUM,
+                    figure=CriticalPathFigure(),
+                    job=job.name,
+                )
+                return None
+            on_the_path = self._placement_on_the_path(classed, stratum, job)
+            if on_the_path is None:
+                continue
+            if isinstance(on_the_path, LeftOutForSpeed):
+                self._leave_out(
+                    classed.arm,
+                    classed.run,
+                    str(CriticalPathFigure()),
+                    job.name,
+                    on_the_path,
+                )
+                return None
+            classes_of.setdefault(stratum, set()).add(on_the_path.speed_class)
+        own = classes_of.pop(self.stratum, set())
+        if not own and len(self.of_the_stratum.speed_classes) == 1:
+            own = set(self.of_the_stratum.speed_classes)
+        if len(own) != 1 or any(len(each) > 1 for each in classes_of.values()):
+            gathering.leave_out(
+                classed.run.record,
+                LeftOutReason.PATH_SPANS_SPEED_CLASSES,
+                figure=CriticalPathFigure(),
+            )
+            return None
+        [speed_class] = own
+        return _ClassedPath(
+            classed.arm,
+            classed.run.record,
+            speed_class,
+            exactly(path.execution_seconds),
+            frozenset(
+                (stratum, other_class)
+                for stratum, [other_class] in classes_of.items()
+            ),
+        )
+
+    @property
+    def recalibration_needed(self) -> bool:
+        return any(
+            entry.speed is not None
+            and entry.figure != str(CriticalPathFigure())
+            and entry.speed.reason.sets_recalibration_needed
+            for entry in self.left_out
+        )
+
+
+def _paths_judged_in(
+    speed_class: str,
+    paths: Iterable[_ClassedPath],
+    gathering: Gathering,
+) -> list[_ClassedPath]:
+    in_class = [path for path in paths if path.speed_class == speed_class]
+    classes_of: dict[Stratum, set[str]] = {}
+    for path in in_class:
+        for stratum, other_class in path.other_strata:
+            classes_of.setdefault(stratum, set()).add(other_class)
+    if all(len(classes) == 1 for classes in classes_of.values()):
+        return in_class
+    for path in in_class:
+        gathering.leave_out(
+            path.record,
+            LeftOutReason.PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES,
+            figure=CriticalPathFigure(),
+        )
+    return []
+
+
+def _leave_out_the_jobs_placed_in(
+    speed_class: str, classed: Iterable[_ClassedRun], gathering: Gathering
+) -> None:
+    for run in classed:
+        for job in run.in_class(speed_class).admitted_jobs:
+            gathering.leave_out(
+                run.run.record,
+                LeftOutReason.NO_RUN_OF_THE_FIGURE_UNDER_TEST_IN_ITS_CLASS,
+                figure=JobFigure(figure_job(job)),
+                job=job.name,
+            )
+
+
+def _needs(runs: int) -> int:
+    return max(0, MINIMUM_RUNS_PER_ARM - runs)
+
+
+def _class_verdict(
+    under_test: Figure,
+    before: ArmFigures,
+    after: ArmFigures,
+    judgement: Judgement,
+) -> ClassVerdict:
+    if judgement.regressions:
+        return ClassVerdict.REJECTED
+    improved = (
+        exact_spread(after.of(under_test)).median
+        < exact_spread(before.of(under_test)).minimum
     )
-    candidate_runs = gathering.compared_runs(
-        candidate, qualifying_only=qualifying_only
-    )
-    every_run = [*baseline_runs, *candidate_runs]
-    if stratum.os is OperatingSystem.MACOS:
-        _refuse_mixed_critical_paths(every_run)
-    seen = _FiguresSeen.across(stratum, every_run)
-    before = _gather(gathering, baseline_runs, seen)
-    after = _gather(gathering, candidate_runs, seen)
+    return ClassVerdict.ACCEPTED if improved else ClassVerdict.WITHIN_NOISE
+
+
+def _judge_class(
+    speed_class: str,
+    under_test: Figure,
+    before: ArmFigures,
+    after: ArmFigures,
+) -> SpeedClassComparison | None:
+    baseline_runs = len(before.of(under_test))
+    candidate_runs = len(after.of(under_test))
+    if baseline_runs == candidate_runs == 0:
+        return None
     figures = sorted(before.values.keys() | after.values.keys(), key=str)
-    _check_present(
-        figure_under_test,
-        _figures_under_test_present(stratum, [*baseline, *candidate], figures),
+    thin = min(baseline_runs, candidate_runs) < MINIMUM_RUNS_PER_ARM
+    judgement = (
+        Judgement((), ())
+        if thin
+        else judge_figures(
+            figures, before, after, floor_seconds=REGRESSION_FLOOR_SECONDS
+        )
     )
-    failing = _failing_tasks(candidate)
-    counted = min(len(before.of(under_test)), len(after.of(under_test)))
-    if counted < MINIMUM_RUNS_PER_ARM:
-        judgement = _Judgement((), ())
-        verdict = Verdict.TOO_FEW_RUNS
-    else:
-        judgement = _judge(figures, before, after)
-        verdict = _verdict(under_test, before, after, judgement, failing)
+    return SpeedClassComparison(
+        speed_class=speed_class,
+        baseline_runs=baseline_runs,
+        candidate_runs=candidate_runs,
+        baseline_needs=_needs(baseline_runs),
+        candidate_needs=_needs(candidate_runs),
+        spreads=tuple(figure_spread(f, before, after) for f in figures),
+        regressions=judgement.regressions,
+        not_judged=judgement.not_judged,
+        verdict=ClassVerdict.TOO_THIN
+        if thin
+        else _class_verdict(under_test, before, after, judgement),
+    )
+
+
+def _test_count_guard(before: ArmFigures, after: ArmFigures) -> Judgement:
+    regressions = []
+    not_judged = []
+    lanes = {
+        figure
+        for figure in before.values.keys() | before.lanes_ran
+        if isinstance(figure, LaneFigure)
+    }
+    for lane in sorted(lanes, key=str):
+        counted, candidate = before.of(lane), after.of(lane)
+        ran = lane in after.lanes_ran
+        if not counted or (ran and not candidate):
+            not_judged.append(
+                NotJudged(
+                    figure=str(lane),
+                    baseline_values=len(counted),
+                    candidate_values=len(candidate),
+                )
+            )
+            continue
+        lowest = min(counted)
+        candidate_lowest = min(candidate, default=Fraction(0))
+        if candidate_lowest < lowest:
+            regressions.append(
+                Regression(
+                    figure=str(lane),
+                    kind=RegressionKind.LOWEST_COUNT_FELL
+                    if ran
+                    else RegressionKind.ABSENT_FROM_THE_CANDIDATE,
+                    baseline=float(lowest),
+                    candidate=float(candidate_lowest),
+                )
+            )
+    return Judgement(tuple(regressions), tuple(not_judged))
+
+
+def overall_verdict(
+    classes: Iterable[ClassVerdict],
+    *,
+    test_count_regressed: bool,
+    a_candidate_task_failed: bool,
+) -> Verdict:
+    judged = [each for each in classes if each is not ClassVerdict.TOO_THIN]
+    if (
+        test_count_regressed
+        or a_candidate_task_failed
+        or ClassVerdict.REJECTED in judged
+    ):
+        return Verdict.REJECTED
+    if not judged:
+        return Verdict.TOO_FEW_RUNS
+    if all(each is ClassVerdict.ACCEPTED for each in judged):
+        return Verdict.ACCEPTED
+    return Verdict.WITHIN_NOISE
+
+
+def _present_figures(seen: FiguresSeen) -> list[Figure]:
+    return list(seen.every_task_figure())
+
+
+def compare_arms(
+    baseline: Sequence[CiRunRecord],
+    candidate: Sequence[CiRunRecord],
+    stratum: Stratum,
+    figure_under_test: FigureUnderTest,
+    *,
+    qualifying_only: bool,
+    classification: SpeedClassification,
+) -> ArmComparison:
+    """Compare the arms within each runner speed class of the stratum."""
+    under_test = figure_under_test.figure
+    refuse_a_critical_path_outside_macos(under_test, stratum)
+    refuse_repeated_runs([*baseline, *candidate])
+    refuse_misplaced_repetitions(Arm.BASELINE, baseline)
+    refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
+    gathering = Gathering(stratum, [])
+    arms = {
+        Arm.BASELINE: gathering.compared_runs(
+            baseline, qualifying_only=qualifying_only
+        ),
+        Arm.CANDIDATE: gathering.compared_runs(
+            candidate, qualifying_only=qualifying_only
+        ),
+    }
+    admission = len(gathering.left_out)
+    every_run = [*arms[Arm.BASELINE], *arms[Arm.CANDIDATE]]
+    if stratum.os is OperatingSystem.MACOS:
+        refuse_mixed_critical_paths(every_run)
+    seen = FiguresSeen.across(stratum, every_run)
+    check_present(
+        figure_under_test,
+        figures_under_test_present(
+            stratum, [*baseline, *candidate], _present_figures(seen)
+        ),
+    )
+    placement = _SpeedPlacement(stratum, classification)
+    speed_classes_of_the_stratum = placement.of_the_stratum.speed_classes
+    classed = {
+        arm: [placement.classed(arm, run) for run in runs]
+        for arm, runs in arms.items()
+    }
+    paths = [
+        path
+        for runs in classed.values()
+        for run in runs
+        if stratum.os is OperatingSystem.MACOS
+        and (path := placement.path_class(run, gathering)) is not None
+    ]
+    judged_paths = {
+        speed_class: _paths_judged_in(speed_class, paths, gathering)
+        for speed_class in speed_classes_of_the_stratum
+    }
+
+    def class_figures(arm: Arm, speed_class: str) -> ArmFigures:
+        figures = ArmFigures()
+        for run in classed[arm]:
+            gather_job_and_task_figures(
+                gathering, run.in_class(speed_class), seen, figures
+            )
+        for path in judged_paths[speed_class]:
+            if path.arm is arm:
+                figures.add(CriticalPathFigure(), path.seconds)
+        return figures
+
+    judged_classes: list[SpeedClassComparison] = []
+    for speed_class in speed_classes_of_the_stratum:
+        judged = _judge_class(
+            speed_class,
+            under_test,
+            class_figures(Arm.BASELINE, speed_class),
+            class_figures(Arm.CANDIDATE, speed_class),
+        )
+        if judged is None:
+            _leave_out_the_jobs_placed_in(
+                speed_class,
+                (run for runs in classed.values() for run in runs),
+                gathering,
+            )
+        else:
+            judged_classes.append(judged)
+    speed_classes = tuple(judged_classes)
+
+    def lane_counts(arm: Arm) -> ArmFigures:
+        figures = ArmFigures()
+        for run in arms[arm]:
+            gather_lane_counts(gathering, run, seen, figures)
+        return figures
+
+    guard = _test_count_guard(
+        lane_counts(Arm.BASELINE), lane_counts(Arm.CANDIDATE)
+    )
+    failing = failing_tasks(candidate)
     return ArmComparison(
         stratum=stratum,
         figure_under_test=str(figure_under_test),
         qualifying_only=qualifying_only,
-        baseline_runs=tuple(_reference(record) for record in baseline),
-        candidate_runs=tuple(_reference(record) for record in candidate),
-        spreads=tuple(_figure_spread(f, before, after) for f in figures),
-        left_out=_attached_to_arms(gathering.left_out, baseline, candidate),
+        baseline_runs=tuple(run_reference(record) for record in baseline),
+        candidate_runs=tuple(run_reference(record) for record in candidate),
+        judgement=PerSpeedClassJudgement(
+            calibration=placement.of_the_stratum.calibration,
+            speed_classes=speed_classes,
+            test_count_regressions=guard.regressions,
+            test_count_not_judged=guard.not_judged,
+            recalibration_needed=placement.recalibration_needed,
+        ),
+        left_out=(
+            *attached_to_arms(
+                gathering.left_out[:admission], baseline, candidate
+            ),
+            *placement.left_out,
+            *attached_to_arms(
+                gathering.left_out[admission:], baseline, candidate
+            ),
+        ),
         failing_candidate_tasks=failing,
-        regressions=judgement.regressions,
-        not_judged=judgement.not_judged,
-        verdict=verdict,
+        verdict=overall_verdict(
+            (each.verdict for each in speed_classes),
+            test_count_regressed=bool(guard.regressions),
+            a_candidate_task_failed=bool(failing),
+        ),
+        pooled_across_speed_classes=False,
+        stratum_uncalibrated=placement.of_the_stratum.calibration is None,
     )

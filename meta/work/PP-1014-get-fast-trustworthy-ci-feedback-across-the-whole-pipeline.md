@@ -280,17 +280,18 @@ The user decided which candidate gate changes go ahead:
   baseline's minimum in that class, no lane's test count falls, no task
   fails in any of its runs, and it causes no regression in any judged
   class. A regression is noise-aware, mirroring the acceptance rule: for
-  a job, the candidate's median above the baseline's maximum in the
-  class; for a per-task timing or a third-party crate compile count, a
-  rise of more than 5% in its median in the class. Before merge, a
-  regression rejects the candidate. After a change merges, the next 8
-  qualifying runs are compared with its prediction and with the 8
-  qualifying runs before the merge, judged within class in the same way;
-  a regression
-  against those earlier runs is recorded in the ledger as a post-merge
-  shortfall, and a revert is proposed to the user. PP-1017 alone is
-  judged within the stratum by the pooled rule from before PP-1063, as
-  PP-1063's calibration may depend on it; its ledger entry says so.
+  a job, the candidate's median more than 2 s above the baseline's
+  maximum in the class; for a per-task timing, a rise in its median in the
+  class of both more than 5% and more than 2 s; for a third-party crate
+  compile count, a rise of more than 5% in its median in the class.
+  Before merge, a regression rejects the candidate. After a change
+  merges, the next 8 qualifying runs are compared with its prediction and
+  with the 8 qualifying runs before the merge, judged within class in the
+  same way; a regression against those earlier runs is recorded in the
+  ledger as a post-merge shortfall, and a revert is proposed to the user.
+  PP-1017 alone is judged within the stratum by the pooled rule from
+  before PP-1063, with no 2 s floor, as PP-1063's calibration may depend
+  on it; its ledger entry says so.
 - **Experiment ledger.** One document under `meta/` records every
   iteration of the improvement loop: the hypothesis, predicted saving and
   falsifier, the experiment run IDs, the decision and measured saving, and,

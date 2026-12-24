@@ -38,10 +38,13 @@ fields.
   - candidate: <run IDs>
 - **Decision**: <accepted, rejected or pending, from the CI timing tool's
   comparison>
+- **Speed classes**: <each speed class's runs per arm, judged or too thin,
+  and the calibration's sha256; or pooled across speed classes, when the
+  comparison was made with `--pooled-stratum`>
 - **Measured saving**: <the saving the CI timing tool measured>
 - **Pull request**: <the pull request that merged the change, or none>
 - **Post-merge comparison**: <the CI timing tool's comparison after merge,
-  or not merged>
+  with each side's runs per speed class, or not merged>
 - **Status**: <open, or complete once the decision and, if the change
   merged, the post-merge comparison are recorded>
 
@@ -366,5 +369,102 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   0.049, 0.17 guard bands, short by 0.532 of twice the guard band (0.581)
 - **Classifying part and why**: none
 - **Status**: recorded only; `--write` writes nothing for fails
+
+#### speed-calibration-ubuntu-2: holds
+
+- **Stratum and runner label**: ubuntu, on `ubuntu-latest`
+- **Probe checksum**: `cd057ad050d3ab64`, the pinned checksum, on every
+  one of the 20 probe lines; the shipped workload is the all-core,
+  single-core and memory parts
+- **Experiment slug**: `speed-calibration-ubuntu-2`, an A/A experiment of
+  `test-integration` on `ubuntu-latest`, 10 repetitions per arm, pushed at
+  09:23:50 on 2026-12-24 (UTC); every repetition succeeded
+- **Base commit**: `9435838d` (the merge of PR #334), as both base and
+  candidate
+- **Run IDs per arm**:
+  - baseline: 51554964779 (attempt 1, reps 1–10)
+  - candidate: 51554964640 (attempt 1, reps 1–10)
+- **Repetitions**: all 20 considered, from `mise run measure:calibrate-speed
+  -- --experiment speed-calibration-ubuntu-2 --os ubuntu`; figures in
+  seconds, each probe figure with its lowest and highest repeat, and the
+  probe step's time:
+
+  | run ID | rep | arm | all-core (lowest, highest) | single-core (lowest, highest) | memory (lowest, highest) | probe step | release-guard | warm | group |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 51554964779 | 1 | baseline | 1.0548 (1.0368, 1.3484) | 0.0935 (0.0932, 0.0938) | 0.0835 (0.083, 0.0845) | 13 | 1118.58 | warm | slow |
+  | 51554964640 | 1 | candidate | 1.4002 (1.3915, 1.4194) | 0.1042 (0.104, 0.1045) | 0.1363 (0.1352, 0.1367) | 16 | 1115.23 | warm | slow |
+  | 51554964779 | 2 | baseline | 0.7275 (0.7157, 0.808) | 0.0703 (0.0699, 0.071) | 0.1714 (0.1586, 0.1776) | 10 | 840.51 | warm | fast |
+  | 51554964640 | 2 | candidate | 0.9858 (0.9777, 1.1701) | 0.0785 (0.0782, 0.0792) | 0.1069 (0.1064, 0.1401) | 14 | 970.35 | warm | fast |
+  | 51554964779 | 3 | baseline | 0.7821 (0.7758, 0.7921) | 0.0705 (0.0701, 0.0706) | 0.11 (0.1089, 0.1105) | 12 | 879.5 | warm | fast |
+  | 51554964640 | 3 | candidate | 0.7884 (0.7865, 0.791) | 0.0697 (0.0696, 0.0699) | 0.1108 (0.1103, 0.1116) | 11 | 928.63 | warm | fast |
+  | 51554964779 | 4 | baseline | 0.8008 (0.7984, 0.8055) | 0.0709 (0.0708, 0.0712) | 0.1109 (0.1099, 0.1118) | 14 | 875.06 | warm | fast |
+  | 51554964640 | 4 | candidate | 1.0699 (1.0436, 1.3432) | 0.0926 (0.0926, 0.094) | 0.0849 (0.0829, 0.0878) | 13 | 1116.95 | warm | slow |
+  | 51554964779 | 5 | baseline | 0.6321 (0.6233, 0.6448) | 0.0552 (0.0545, 0.0556) | 0.0703 (0.0698, 0.0722) | 10 | 855.12 | warm | fast |
+  | 51554964640 | 5 | candidate | 0.7906 (0.7895, 1.0208) | 0.0691 (0.069, 0.0704) | 0.1073 (0.1068, 0.1088) | 11 | 864.85 | warm | fast |
+  | 51554964779 | 6 | baseline | 0.7845 (0.7794, 0.7856) | 0.0696 (0.0695, 0.0697) | 0.1066 (0.1059, 0.1079) | 11 | 871 | warm | fast |
+  | 51554964640 | 6 | candidate | 1.0435 (1.0372, 1.2728) | 0.0938 (0.0933, 0.0951) | 0.0826 (0.0819, 0.0851) | 14 | 1127.39 | warm | slow |
+  | 51554964779 | 7 | baseline | 0.6077 (0.5938, 0.6132) | 0.0529 (0.0516, 0.0548) | 0.0718 (0.0708, 0.0725) | 11 | 772.58 | warm | fast |
+  | 51554964640 | 7 | candidate | 0.7613 (0.7526, 0.9757) | 0.0704 (0.0703, 0.0708) | 0.1082 (0.1082, 0.1183) | 10 | 837.69 | warm | fast |
+  | 51554964779 | 8 | baseline | 0.8234 (0.8222, 0.8593) | 0.0749 (0.0746, 0.0755) | 0.1067 (0.1057, 0.1094) | 14 | 870.41 | warm | fast |
+  | 51554964640 | 8 | candidate | 0.7255 (0.7184, 0.7974) | 0.0763 (0.0761, 0.0806) | 0.1082 (0.1081, 0.1183) | 9 | 813.09 | warm | fast |
+  | 51554964779 | 9 | baseline | 0.581 (0.5774, 0.5904) | 0.0519 (0.051, 0.0534) | 0.0682 (0.068, 0.0688) | 8 | 720.22 | warm | fast |
+  | 51554964640 | 9 | candidate | 1.0403 (1.0298, 1.0424) | 0.0929 (0.0926, 0.0936) | 0.0864 (0.0857, 0.0868) | 13 | 1087.29 | warm | slow |
+  | 51554964779 | 10 | baseline | 0.6901 (0.6836, 0.6914) | 0.0601 (0.0588, 0.0604) | 0.0771 (0.0756, 0.0771) | 12 | 905.22 | warm | fast |
+  | 51554964640 | 10 | candidate | 0.7246 (0.7187, 0.7387) | 0.074 (0.0735, 0.0742) | 0.11 (0.1094, 0.1255) | 10 | 837.07 | warm | fast |
+
+- **Cold count**: 0; all 20 repetitions were warm
+- **Guard band per part**: all-core 0.3116 (baseline rep 1: lowest 1.0368,
+  highest 1.3484); single-core 0.0045 (candidate rep 8: lowest 0.0761,
+  highest 0.0806); memory 0.0337 (candidate rep 2: lowest 0.1064, highest
+  0.1401)
+- **Result**: holds. The release-guard figures split into fast (15
+  repetitions, 720.22 to 970.35) and slow (5 repetitions, baseline rep 1
+  and candidate reps 1, 4, 6 and 9, 1087.29 to 1127.39). All three parts
+  were tried:
+  - all-core: fast 0.581 to 0.9858, slow 1.0403 to 1.4002, in the release
+    guard's order; gap 0.0545, 0.17 guard bands, short by 0.5687 of twice
+    the guard band (0.6232)
+  - single-core: fast 0.0519 to 0.0785, slow 0.0926 to 0.1042, in the
+    release guard's order; gap 0.0141, 3.13 guard bands, beyond twice the
+    guard band (0.009) by 0.0051
+  - memory: fast 0.0682 to 0.1714, slow 0.0826 to 0.1363; the groups
+    overlap by 0.0888
+- **Classifying part and why**: single-core, the only part that separates
+  the groups by more than twice its guard band. Classes: fast, observed
+  0.0519 to 0.0785, class span 0.0474 to 0.083; slow, observed 0.0926 to
+  0.1042, class span 0.0881 to 0.1087
+- **Status**: committed with the calibration file's ubuntu entry
+
+Notes:
+
+- Stalls and guard bands, from `highest - figure` against `figure` for
+  each repetition:
+  - all-core: the guard band comes from baseline rep 1's one outlier
+    repeat (excess 0.2936 on a figure of 1.0548), but it is not alone:
+    five more repetitions, in both groups, carry excesses of 0.18 to 0.27
+    on figures from 0.76 to 1.07 (candidate reps 2, 4, 5, 6 and 7). An
+    excess of about the same length whatever the figure points to stalls
+    of a fixed length, as in the first experiment; the median ignores
+    them, the guard band does not. The all-core part is unchanged since
+    the first experiment, and fails the same way (0.17 guard bands both
+    times).
+  - single-core: the guard band comes from candidate rep 8's one outlier
+    repeat (excess 0.0043 on a figure of 0.0763); the next largest excess
+    is 0.0019. Without it the band would be about 0.0032, and the
+    separation wider.
+  - memory: the guard band comes from candidate rep 2's one outlier repeat
+    (excess 0.0332 on a figure of 0.1069; the next largest is 0.0155), but
+    the part fails on overlap, not on its band: its figures do not follow
+    the release guard's groups.
+- Probe step: 8 to 16 s, within the 20 s ubuntu budget (D44). Fast
+  runners took 8 to 14 s, slow ones 13 to 16 s (candidate rep 1, 16 s, is
+  the longest); 14 of the 20 steps took more than 10 s.
+- The slow group has 5 repetitions, against 8 in the first experiment;
+  single-core's gap is 1.57 times twice its guard band.
+- The macOS live check (Phase 5 step 4) is deferred: hosted macOS
+  runners are scarce, and `e1-release-guard-macos-2` is already landing
+  probe-bearing macOS repetitions, so a separate probe check would compete
+  with it for the same runners. Its probe lines are read for the check once
+  it has landed enough.
 
 ## Runner speed probe checks

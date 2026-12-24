@@ -4,16 +4,14 @@ import pytest
 
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    LeftOutReason,
-    SetLeftOut,
-    Stratum,
-    compare_arms,
     set_figures,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.errors import (
     IncomparableCriticalPathsError,
     RepeatedRunError,
 )
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     CriticalPathFigure,
@@ -22,16 +20,20 @@ from tasks.shared.ci_timing.figures import (
     LaneFigure,
     TaskFigure,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    NO_RUNNER_SPEED_LINE,
     job_record,
     lane_record,
     main_path,
     pull_request_path,
     run_record,
+    runner_speed,
     task_record,
 )
 from tests.unit.tasks.shared.ci_timing.test_compare_ci_golden import (
@@ -51,7 +53,7 @@ class TestTheSameFiguresAsABaselineArm:
     def comparison_and_figures(self, request):
         stratum, figure = RECORD_COMPARISONS[request.param]
         baseline, _ = golden_records()
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             [],
             stratum,
@@ -67,7 +69,10 @@ class TestTheSameFiguresAsABaselineArm:
 
         assert {
             str(figure): spread.shown() for figure, spread in figures.spreads
-        } == {spread.figure: spread.baseline for spread in comparison.spreads}
+        } == {
+            spread.figure: spread.baseline
+            for spread in comparison.judgement.spreads
+        }
 
     def test_every_left_out_entry_equals_the_baseline_arms(
         self, comparison_and_figures
@@ -316,3 +321,24 @@ def test_a_critical_path_not_reported_is_left_out_with_its_reason():
             not_reported=NotReportedReason.TARGET_DID_NOT_RUN,
         ),
     )
+
+
+def test_runner_speed_readings_leave_a_sets_figures_unchanged():
+    baseline, _ = golden_records()
+    readings = [NO_RUNNER_SPEED_LINE, runner_speed(0.5), runner_speed(9.0)]
+    mixed = [
+        record.model_copy(
+            update={
+                "jobs": tuple(
+                    job.model_copy(
+                        update={"runner_speed": readings[index % len(readings)]}
+                    )
+                    for index, job in enumerate(record.jobs)
+                )
+            }
+        )
+        for record in baseline
+    ]
+
+    for stratum, _ in RECORD_COMPARISONS.values():
+        assert set_figures(mixed, stratum) == set_figures(baseline, stratum)

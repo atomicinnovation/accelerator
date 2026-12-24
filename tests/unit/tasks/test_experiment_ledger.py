@@ -22,6 +22,7 @@ FIELDS_BY_KIND = {
         "Base commit",
         "Run IDs per arm",
         "Decision",
+        "Speed classes",
         "Measured saving",
         "Pull request",
         "Post-merge comparison",
@@ -190,3 +191,20 @@ def test_a_probe_check_records_each_repetitions_checksum_and_step_time():
     assert "passed" in status
     assert "pending" in status
     assert "follow-up" in status
+
+
+def test_an_iteration_records_its_speed_classes_or_that_it_was_pooled():
+    speed_classes = _template_field("Iteration", "Speed classes")
+    for named in (
+        "runs per arm",
+        "judged or too thin",
+        "sha256",
+        "pooled across speed classes",
+        "--pooled-stratum",
+    ):
+        assert named in speed_classes, named
+
+
+def test_a_post_merge_comparison_records_each_sides_runs_per_class():
+    post_merge = _template_field("Iteration", "Post-merge comparison")
+    assert "each side's runs per speed class" in post_merge

@@ -10,7 +10,7 @@ from tasks.shared.ci_timing.calibration_file import (
     CalibrationOutcome,
     ReplacedEntry,
 )
-from tasks.shared.ci_timing.comparison import Arm, Stratum
+from tasks.shared.ci_timing.comparison import Arm
 from tasks.shared.ci_timing.exact_arithmetic import decimal_text
 from tasks.shared.ci_timing.speed_calibration import (
     MAXIMUM_CALIBRATION_REPETITIONS,
@@ -30,6 +30,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     TooFewWarmYet,
     UsableRepetition,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 
 _PUSH_COMMAND = "mise run ci-experiment:push --"
 

@@ -25,8 +25,8 @@ from tasks.shared.ci_timing.record import (
     SignaturesSource,
     Unmatched,
 )
+from tasks.shared.ci_timing.shown_path import shown_path
 from tasks.shared.ci_timing.task_records import lines_mise_prefixed
-from tasks.shared.paths import REPO_ROOT
 
 SIGNATURES_FILE = Path(__file__).with_name("failure_signatures.toml")
 ERROR_LINE = "##[error]"
@@ -70,13 +70,6 @@ class Signatures:
         return next(
             (each for each in self.signatures if each.matches(failure)), None
         )
-
-
-def _shown_path(path: Path) -> str:
-    resolved = path.resolve()
-    if resolved.is_relative_to(REPO_ROOT.resolve()):
-        return str(resolved.relative_to(REPO_ROOT.resolve()))
-    return str(resolved)
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,7 +156,7 @@ def load_signatures(path: Path) -> Signatures:
         )
     return Signatures(
         source=SignaturesSource(
-            path=_shown_path(path),
+            path=shown_path(path),
             sha256=hashlib.sha256(content).hexdigest(),
         ),
         signatures=signatures,

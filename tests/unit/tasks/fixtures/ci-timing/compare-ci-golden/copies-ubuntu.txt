@@ -2,106 +2,17 @@ Stratum: ubuntu
 Figure under test: job:CI passed
 Baseline runs: 48501144593/1
 Candidate runs: 49881498629/1
-Figures (median, minimum and maximum over the runs giving a value):
-  crates:Run unit tests (ubuntu-latest)/build:frontend (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/deps:install:node (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/deps:install:python (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/deps:install:rust-components (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:cli (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:design-automation (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:frontend (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:frontend-licenses (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:tasks (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:vcs (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  crates:Run unit tests (ubuntu-latest)/test:unit:visualiser (third-party crates)
-    baseline: no value
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  job:Assemble vendored runtime (seconds)
-    baseline: median 224.0, minimum 224.0, maximum 224.0 (1 runs)
-    candidate: no value
-  job:CI passed (seconds)
-    baseline: median 5.0, minimum 5.0, maximum 5.0 (1 runs)
-    candidate: median 3.0, minimum 3.0, maximum 3.0 (1 runs)
-  job:Run unit tests (ubuntu-latest) (seconds)
-    baseline: no value
-    candidate: median 582.0, minimum 582.0, maximum 582.0 (1 runs)
-  lane:test:unit:cli (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  lane:test:unit:design-automation (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  lane:test:unit:frontend (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  lane:test:unit:frontend-licenses (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  lane:test:unit:tasks (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  lane:test:unit:vcs (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 2.0, minimum 2.0, maximum 2.0 (1 runs)
-  lane:test:unit:visualiser (tests)
-    baseline: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-    candidate: median 0.0, minimum 0.0, maximum 0.0 (1 runs)
-  task:Run unit tests (ubuntu-latest)/build:frontend (seconds)
-    baseline: no value
-    candidate: median 32.21, minimum 32.21, maximum 32.21 (1 runs)
-  task:Run unit tests (ubuntu-latest)/deps:install:node (seconds)
-    baseline: no value
-    candidate: median 8.61, minimum 8.61, maximum 8.61 (1 runs)
-  task:Run unit tests (ubuntu-latest)/deps:install:python (seconds)
-    baseline: no value
-    candidate: median 2.85, minimum 2.85, maximum 2.85 (1 runs)
-  task:Run unit tests (ubuntu-latest)/deps:install:rust-components (seconds)
-    baseline: no value
-    candidate: median 6.22, minimum 6.22, maximum 6.22 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:cli (seconds)
-    baseline: no value
-    candidate: median 402.41, minimum 402.41, maximum 402.41 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:design-automation (seconds)
-    baseline: no value
-    candidate: median 12.12, minimum 12.12, maximum 12.12 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:frontend (seconds)
-    baseline: no value
-    candidate: median 46.2, minimum 46.2, maximum 46.2 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:frontend-licenses (seconds)
-    baseline: no value
-    candidate: median 20.48, minimum 20.48, maximum 20.48 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:tasks (seconds)
-    baseline: no value
-    candidate: median 212.81, minimum 212.81, maximum 212.81 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:vcs (seconds)
-    baseline: no value
-    candidate: median 2.89, minimum 2.89, maximum 2.89 (1 runs)
-  task:Run unit tests (ubuntu-latest)/test:unit:visualiser (seconds)
-    baseline: no value
-    candidate: median 162.31, minimum 162.31, maximum 162.31 (1 runs)
+Calibration: tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml (sha256 8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5), classifying part all-core on ubuntu-latest
+A job or task time regresses only when it also rose by more than 2 s
+Speed classes: none
+Test-count regressions (over every admitted job): none
+Test counts not judged: none
 Left out:
   baseline 48501144593/1 job:Approve release: the job did not complete
+  baseline 48501144593/1 job:Assemble vendored runtime: speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+  baseline 48501144593/1 job:CI passed: speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+  candidate 49881498629/1 job:Run unit tests (ubuntu-latest): speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+  candidate 49881498629/1 job:CI passed: speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
 Failing candidate tasks: none
-Regressions: none
-Not judged: none
+no class judged: 2 baseline and 2 candidate jobs left out as speed not reported
 Verdict: too few runs

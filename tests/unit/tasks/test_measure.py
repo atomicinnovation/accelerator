@@ -136,6 +136,7 @@ from tasks.shared.ci_log_contract import (
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
+from tasks.shared.ci_timing.comparison_report import JUDGED_UNCALIBRATED
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import RECORD_NAME
@@ -217,6 +218,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     jobs_endpoint,
     main_path,
+    probe_log,
     run_record,
     saved_fixture_copy,
 )
@@ -1481,6 +1483,7 @@ class TestMeasureNamespaceDocs:
             "`MixedRunnerLabelsError`",
             "`UnreadableCalibrationFileError`",
             "When to recalibrate",
+            "when a comparison reports it",
             "the pinned Python",
             "with its ledger entry",
             "All seven",
@@ -1623,6 +1626,24 @@ class TestMeasureNamespaceDocs:
             "rejected",
             "accepted",
             "within noise",
+            "[--pooled-stratum]",
+            "speed class",
+            "**too thin**",
+            "the runs each arm needs",
+            "the test-count guard",
+            "whatever its speed class",
+            "a failed task rejects even when no class is judged",
+            "the shell-form jobs",
+            "stratum not calibrated: every runner is judged as one class",
+            "uncalibrated: judged as one class of unmeasured speed",
+            "the committed entry is missing",
+            "`recalibration_needed`",
+            "comparison document version 2",
+            "`pooled_across_speed_classes`",
+            "pooled across speed classes",
+            "never the default",
+            "PP-1017",
+            "judged from a workspace at its base",
         ):
             assert required in section, required
 
@@ -4907,6 +4928,14 @@ class TestCompareCiTask:
     BASELINE = tuple(f"{RUN_ID + offset}/1" for offset in range(5))
     CANDIDATE = tuple(f"{RUN_ID + offset}/1" for offset in range(5, 10))
 
+    @pytest.fixture(autouse=True)
+    def no_calibration(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            measure_module,
+            "RUNNER_SPEED_CALIBRATION_FILE",
+            tmp_path / "no-calibration.toml",
+        )
+
     @pytest.fixture
     def transport(self, monkeypatch, tmp_path):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
@@ -4915,6 +4944,7 @@ class TestCompareCiTask:
             FixtureRun(
                 repository="atomicinnovation/accelerator",
                 run_id=RUN_ID + offset,
+                archives={1: {"0_Check cli.txt": checkout_log() + probe_log()}},
             ).answer(transport)
         monkeypatch.setattr(
             ci_timing_wiring, "live_transport", lambda: transport
@@ -4953,7 +4983,9 @@ class TestCompareCiTask:
         self._compare()
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 40\n"
 
     def test_offline_it_compares_saved_copies_with_no_request(
@@ -4967,7 +4999,9 @@ class TestCompareCiTask:
         self._compare(offline=True)
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 0\n"
         assert silent.requests == []
 
@@ -5002,7 +5036,7 @@ class TestCompareCiTask:
 
         captured = capsys.readouterr()
         comparison = ArmComparison.model_validate_json(captured.out)
-        assert comparison.schema_version == 1
+        assert comparison.schema_version == 2
         assert comparison.baseline_runs == (f"{RUN_ID}/1",)
         assert captured.err == "API requests: 25\n"
 
@@ -5024,7 +5058,9 @@ class TestCompareCiTask:
 
         out = capsys.readouterr().out
         assert f"  baseline {RUN_ID}/1: the run does not qualify\n" in out
-        assert out.endswith("\nVerdict: too few runs\n")
+        assert out.endswith(
+            f"\nVerdict: too few runs ({JUDGED_UNCALIBRATED})\n"
+        )
 
     @pytest.mark.parametrize(
         ("candidate_seconds", "verdict"),
@@ -5057,7 +5093,9 @@ class TestCompareCiTask:
             figure=f"job:{INTEGRATION_MACOS}",
         )
 
-        assert capsys.readouterr().out.endswith(f"\nVerdict: {verdict}\n")
+        assert capsys.readouterr().out.endswith(
+            f"\nVerdict: {verdict} ({JUDGED_UNCALIBRATED})\n"
+        )
 
     def test_mixed_critical_paths_exit_one(self, records, capsys):
         records["1/1"] = run_record(1, job_record(INTEGRATION_MACOS))
@@ -5096,6 +5134,49 @@ class TestCompareCiTask:
         assert refusal.value.code == 1
         assert capsys.readouterr().err.startswith("API requests: ")
 
+    def test_pooled_the_report_and_verdict_say_it_was_pooled(
+        self, transport, capsys
+    ):
+        self._compare(pooled_stratum=True)
+
+        out = capsys.readouterr().out
+        assert out.splitlines()[0] == (
+            "pooled across speed classes: runner speed is not judged, so "
+            "the verdict may have been decided by the runner draw"
+        )
+        assert out.endswith(
+            "\nVerdict: within noise (pooled across speed classes)\n"
+        )
+
+    def test_pooled_the_document_says_it_was_pooled(self, transport, capsys):
+        self._compare(pooled_stratum=True, json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is True
+        assert document["judgement"]["kind"] == "pooled across speed classes"
+
+    def test_without_the_flag_nothing_is_pooled(self, transport, capsys):
+        self._compare(json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is False
+        assert document["judgement"]["kind"] == "per speed class"
+
+    def test_pooled_no_calibration_is_read(
+        self, transport, monkeypatch, tmp_path, capsys
+    ):
+        unreadable = tmp_path / "unreadable.toml"
+        unreadable.write_text("[[stratum]\n")
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", unreadable
+        )
+
+        self._compare(pooled_stratum=True)
+
+        assert capsys.readouterr().out.endswith(
+            "(pooled across speed classes)\n"
+        )
+
     def test_each_argument_has_help(self):
         assert set(compare_ci_task.help) == {
             "baseline",
@@ -5104,6 +5185,7 @@ class TestCompareCiTask:
             "cpus",
             "figure",
             "qualifying_only",
+            "pooled_stratum",
             "offline",
             "copies",
             "signatures",
@@ -5163,12 +5245,14 @@ class TestCompareCiTask:
                 "--figure",
                 "critical-path",
                 "--qualifying-only",
+                "--pooled-stratum",
                 "--offline",
                 "--copies",
                 "kept",
                 "--json",
             ]
         )
+        assert parsed.args.pooled_stratum.value is True
         assert parsed.args.baseline.value == ["1/1", "2"]
         assert parsed.args.candidate.value == ["3"]
         assert parsed.args.os.value == "macos"
