@@ -282,15 +282,33 @@ The rules:
 
 #### Automated Verification
 
-- [ ] The new tests fail before the module exists, then pass:
+- [x] The new tests fail before the module exists, then pass:
       `mise run test:unit:tasks --filter step_identity`
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] The classification test covers every step of `main.yml`, so a new
+- [x] The classification test covers every step of `main.yml`, so a new
       step shape that the identity misclassifies fails it.
+
+#### Implementation Notes
+
+- Red: with the module absent the file failed to collect; against a stub
+  whose functions raised `NotImplementedError`, all 217 of the file's tests
+  failed. Green: all 217 pass.
+- The classification test is parametrised over every step of `main.yml`:
+  194 cases for 194 steps. Mutating the classifier to keep an action's
+  `@ref` failed 67 of them; mutating it to accept a `run` with any `mise
+  run` line failed only the unit case, since no `main.yml` step mixes a
+  task with a command joined by `&&`.
+- Four tests beyond the plan's list: an action in a subdirectory keeps its
+  path, a step record is known by its recorded command, every identity kind
+  appears in `main.yml` (so the classification test cannot pass vacuously
+  on one kind), and each identity's report text.
+- The whole `test:unit:tasks` lane passed (11572 passed, 1 skipped) before
+  this phase was committed. The bare `mise run` was run once, at the end of
+  Phase 2, over both phases.
 
 ---
 
@@ -1465,7 +1483,8 @@ a changed decision is a new entry that supersedes the old.
   - a `uses` step is known by its action without `@ref`;
   - any other step is known by its stripped command text.
 - **Cost**: a re-folded `run:` text becomes a new identity.
-- **Enforced at**: `tasks/shared/ci_timing/step_identity.py`
+- **Enforced at**: `tasks/shared/ci_timing/step_identity.py` —
+  `def identity_of_command(command: str) -> StepIdentity:`
 - **Pinned by**: `test_step_identity.py::test_every_main_yml_step_is_classified_by_its_kind`
 
 ### D8: No measured job's work changes, and only work items in `meta/work/` are referenced
