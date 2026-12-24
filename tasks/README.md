@@ -1786,7 +1786,12 @@ much of the total comes from allowances. It lists every path step with its
 source and its time in minutes and seconds, an allowance's source opening
 with `allowance:` and its `why`, what is incomplete, the
 unused allowances, and each run read with its qualification and whether its
-prerelease job succeeded. It ends with what the estimate leaves out: job
+prerelease job succeeded. It states what the estimate assumes: each matched step takes as long as
+the prerelease job's run of it, even after earlier work in the same release
+job, so the post-stable `prerelease:prepare`, which follows
+`release:prepare`'s compile in the same job and `target/`, is timed as a
+first compile, which no release has measured. It ends with what the
+estimate leaves out: job
 setup, post steps, the runner queue, the wait for the
 `accelerator-release` lock, and the `approve-release` job after its
 approval, its runner's setup and its steps. An estimate, complete or not, exits 0. A refusal

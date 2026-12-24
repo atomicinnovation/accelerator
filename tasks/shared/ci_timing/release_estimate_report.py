@@ -11,6 +11,7 @@ from tasks.shared.ci_timing.prerelease_step_times import (
     SumOfTaskMedians,
 )
 from tasks.shared.ci_timing.release_estimate import (
+    ASSUMED_BY_THE_ESTIMATE,
     LEFT_OUT_OF_THE_ESTIMATE,
     RELEASE_AIM,
     AcceptedAllowance,
@@ -263,6 +264,7 @@ def _lines(estimate: ReleaseEstimate) -> Iterator[str]:
         "Unused allowances", estimate.unused_allowances, _unused
     )
     yield from _section("Runs read", estimate.runs, _run)
+    yield f"Assumed: {ASSUMED_BY_THE_ESTIMATE}"
     yield f"Left out: {'; '.join(LEFT_OUT_OF_THE_ESTIMATE)}"
 
 

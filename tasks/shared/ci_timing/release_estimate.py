@@ -46,6 +46,14 @@ LEFT_OUT_OF_THE_ESTIMATE: Final = (
     "steps",
 )
 
+ASSUMED_BY_THE_ESTIMATE: Final = (
+    "each matched step takes as long as the prerelease job's run of it, even "
+    "after earlier work in the same release job; so the post-stable "
+    "prerelease:prepare, which follows release:prepare's compile in the same "
+    "job and target directory, is timed as a first compile, which no release "
+    "has measured"
+)
+
 
 @dataclass(frozen=True, slots=True)
 class CitedAllowance:

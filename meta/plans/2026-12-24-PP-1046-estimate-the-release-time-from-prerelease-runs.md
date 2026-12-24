@@ -2107,3 +2107,20 @@ a changed decision is a new entry that supersedes the old.
   not timed.
 - **Enforced at**: `release_estimate.py` — `LEFT_OUT_OF_THE_ESTIMATE: Final = (`
 - **Pinned by**: `test_release_estimate_report.py::test_the_report_names_what_the_estimate_leaves_out`
+
+### D38: The report states that a step repeated after related release work is timed as a first run
+
+- **Decided in**: PR #340 review
+- **Status**: active
+- **Alternatives**: leave the assumption unstated; discount the second
+  compile by a guessed factor.
+- **Why**: the post-stable `prerelease:prepare` runs in the same job and
+  `target/` straight after `release:prepare`'s four-target cross-compile,
+  yet takes the median of the prerelease job's first compile. 72.0 of the
+  180.7 min rests on that, and no release has measured it. A guessed
+  discount would be a figure without evidence; stating the assumption lets
+  a reader weigh it until a release measures the step.
+- **Cost**: the estimate may overstate the release by up to that step's
+  time.
+- **Enforced at**: `release_estimate.py` — `ASSUMED_BY_THE_ESTIMATE: Final = (`
+- **Pinned by**: `test_release_estimate_report.py::test_the_report_states_what_the_estimate_assumes`

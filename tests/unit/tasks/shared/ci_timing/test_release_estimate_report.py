@@ -527,6 +527,16 @@ def test_an_unavailable_cited_run_is_listed_with_its_remedy() -> None:
     )
 
 
+def test_the_report_states_what_the_estimate_assumes() -> None:
+    assert _report(COMPLETE)[-2] == (
+        "Assumed: each matched step takes as long as the prerelease job's "
+        "run of it, even after earlier work in the same release job; so the "
+        "post-stable prerelease:prepare, which follows release:prepare's "
+        "compile in the same job and target directory, is timed as a first "
+        "compile, which no release has measured"
+    )
+
+
 def test_the_report_names_what_the_estimate_leaves_out() -> None:
     assert _report(COMPLETE)[-1] == (
         "Left out: job setup (Set up job); post steps and Complete job; the "
@@ -553,6 +563,11 @@ def test_the_report_reads_in_order() -> None:
         "Runs read:",
         "  51498542558/4: qualifying, provisional; its prerelease job "
         "succeeded; its times are used",
+        "Assumed: each matched step takes as long as the prerelease job's "
+        "run of it, even after earlier work in the same release job; so the "
+        "post-stable prerelease:prepare, which follows release:prepare's "
+        "compile in the same job and target directory, is timed as a first "
+        "compile, which no release has measured",
         "Left out: job setup (Set up job); post steps and Complete job; the "
         "runner queue; the wait for the accelerator-release lock; the "
         "approve-release job after its approval: its runner's setup and its "
