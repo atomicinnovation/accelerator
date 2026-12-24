@@ -128,6 +128,18 @@ def test_equal_shortfalls_top_up_the_faster_class():
     assert _pushes(counts) == {Arm.BASELINE: 1, Arm.CANDIDATE: 1}
 
 
+def test_the_class_short_the_fewest_summed_over_the_arms_is_topped_up():
+    counts = _counts(
+        [
+            *_on_ubuntu(Arm.BASELINE, [FAST] * 3 + [SLOW] * 2),
+            *_on_ubuntu(Arm.CANDIDATE, [FAST] * 3 + [SLOW] * 5),
+        ]
+    )
+
+    assert counts.class_to_top_up(UBUNTU) == "slow"
+    assert _pushes(counts) == {Arm.BASELINE: 3, Arm.CANDIDATE: 0}
+
+
 def test_one_class_holding_the_target_in_every_arm_pushes_nothing():
     counts = _counts(
         [
