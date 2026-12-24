@@ -589,7 +589,7 @@ the drop is understood.
 
 `build:cli:cross-compile` refuses to stage a binary carrying a
 `*_TEST_LOOPBACK_MARKER`. `test:integration:release-guard` proves the scan
-still sees the marker after `strip` and thin LTO: it builds the
+still sees the marker after `strip`: it builds the
 loopback-seamed binaries as release binaries, with and without the feature,
 and runs the guard over both. Each build turns debug assertions back on,
 which is the one way a release build slips past the feature's
@@ -598,7 +598,7 @@ which is the one way a release build slips past the feature's
 The builds go to `cli/target/release-guard`, so a binary that trusts a test
 seam never lands in `cli/target/release/`. The directory persists between
 runs, and CI caches it, so a warm run relinks only the binaries. A cold run
-costs one thin-LTO release build of the dependency graph. The builds set
+costs one release build of the dependency graph. The builds set
 `VERGEN_IDEMPOTENT=1`, so the launcher's build script neither watches the
 parent `.git/HEAD` nor stamps a build time, and a commit does not rebuild
 them.
