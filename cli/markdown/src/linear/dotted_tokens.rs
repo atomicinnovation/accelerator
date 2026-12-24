@@ -102,45 +102,22 @@ impl<'run> DottedToken<'run> {
     /// Each `label ( "." label )+ ( ":" digits )?` in `word`, scanning from
     /// the left and resuming after anything that ends a token.
     pub(super) fn in_word(word: &'run [RunCharacter]) -> Vec<Self> {
-        let at = |index: usize| word.get(index).map(|run| run.character);
-        let label_end = |from: usize| {
-            from + word[from..]
-                .iter()
-                .take_while(|run| is_label(run.character))
-                .count()
-        };
         let mut tokens = Vec::new();
-        let mut index = 0;
-        while index < word.len() {
-            if !is_label(word[index].character) {
-                index += 1;
-                continue;
+        let mut start = 0;
+        while start < word.len() {
+            let host_end = host_end(word, start);
+            let host = &word[start..host_end];
+            if host.iter().any(|run| run.character == '.') {
+                let end = port_end(word, host_end);
+                tokens.push(Self {
+                    characters: &word[start..end],
+                    host_length: host.len(),
+                    starts_word: start == 0,
+                });
+                start = end;
+            } else {
+                start = host_end.max(start + 1);
             }
-            let start = index;
-            index = label_end(index);
-            let mut labels = 1;
-            while at(index) == Some('.') && at(index + 1).is_some_and(is_label)
-            {
-                index = label_end(index + 1);
-                labels += 1;
-            }
-            if labels < 2 {
-                continue;
-            }
-            let host_end = index;
-            if at(index) == Some(':')
-                && at(index + 1).is_some_and(|next| next.is_ascii_digit())
-            {
-                index += 1 + word[index + 1..]
-                    .iter()
-                    .take_while(|run| run.character.is_ascii_digit())
-                    .count();
-            }
-            tokens.push(Self {
-                characters: &word[start..index],
-                host_length: host_end - start,
-                starts_word: start == 0,
-            });
         }
         tokens
     }
@@ -185,4 +162,49 @@ impl<'run> DottedToken<'run> {
             .map_or(first, |run| run.source + run.character.len_utf8());
         first..end
     }
+}
+
+/// Where `label ( "." label )*` ends when it opens at `start`; `start` when
+/// no label opens there.
+fn host_end(word: &[RunCharacter], start: usize) -> usize {
+    let mut end = end_of_run(word, start, is_label);
+    while end > start && character_at(word, end) == Some('.') {
+        let label_end = end_of_run(word, end + 1, is_label);
+        if label_end == end + 1 {
+            break;
+        }
+        end = label_end;
+    }
+    end
+}
+
+/// Where `":" digits` ends when it opens at `host_end`; `host_end` when no
+/// port opens there.
+fn port_end(word: &[RunCharacter], host_end: usize) -> usize {
+    if character_at(word, host_end) != Some(':') {
+        return host_end;
+    }
+    let end =
+        end_of_run(word, host_end + 1, |character| character.is_ascii_digit());
+    if end == host_end + 1 {
+        host_end
+    } else {
+        end
+    }
+}
+
+fn character_at(word: &[RunCharacter], index: usize) -> Option<char> {
+    word.get(index).map(|run| run.character)
+}
+
+fn end_of_run(
+    word: &[RunCharacter],
+    start: usize,
+    belongs: impl Fn(char) -> bool,
+) -> usize {
+    start
+        + word[start..]
+            .iter()
+            .take_while(|run| belongs(run.character))
+            .count()
 }
