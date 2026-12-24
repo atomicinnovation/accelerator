@@ -2017,10 +2017,19 @@ pass: a run concludes `success` only when every repetition job did.
   of landed repetitions in a stratum since the last one placed there (or
   since the first, when none was), a repetition with no job on the
   stratum's OS counting among them, naming the commonest reason and its
-  remedy (recalibrate with `measure:calibrate-speed`, push from a
-  workspace whose probe matches the arms', fix a probe that printed no
-  figures, or start a new slug with the calibrated `--os`); and `RepetitionsNotLandingError`, when an
-  arm's last 3 attempts in one invocation landed nothing.
+  remedy: recalibrate with `measure:calibrate-speed` for an entry on
+  another probe or runners beyond the class spans (and for runners
+  between the spans, if it persists); for arms that ran another probe,
+  push from a workspace whose probe matches the arms', or start a new
+  slug from a base that runs the current probe; for arms begun before
+  the probe, which print no runner speed line, finish the slug from a
+  workspace at its base or start a new slug; fix the probe for one that
+  did not measure; start a new slug with the calibrated `--os` for a
+  runner label not calibrated, or once runners of the stratum's CPU
+  count are back for runners off it; look in a repetition job's log for
+  its logical CPUs line when no CPU count is reported; and otherwise
+  read the run with `measure:ci-run`. And `RepetitionsNotLandingError`,
+  when an arm's last 3 attempts in one invocation landed nothing.
 
   An experiment whose `--base` and `--candidate` are the same commit, an
   A/A experiment such as a calibration, a probe check or a noise check,
