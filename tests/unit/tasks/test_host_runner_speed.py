@@ -26,15 +26,16 @@ from tasks.shared.runner_speed_probe import (
     REPEATS,
     SHIPPED_WORKLOAD,
     WARM_UP_REPEATS,
+    ProbeUnits,
+    Sha256Chain,
     WorkerPool,
     measure_part,
     measure_workload,
-    unit_digest,
     workload_checksum,
 )
 from tests.unit.tasks.mise_task_graph import task_graph
 
-REDUCED_ROUNDS = 1_000
+REDUCED_UNITS = ProbeUnits(compute=Sha256Chain(rounds=1_000))
 
 
 class _Ready:
@@ -66,9 +67,7 @@ class _ReadyAfter:
 
 class _InProcessPool:
     def __init__(self, repeat=None):
-        self._repeat = repeat or (
-            lambda rounds: _Ready([unit_digest(rounds)] * 2)
-        )
+        self._repeat = repeat or (lambda unit: _Ready([unit()] * 2))
 
     def __enter__(self):
         return self
@@ -76,8 +75,8 @@ class _InProcessPool:
     def __exit__(self, *_):
         return None
 
-    def start_repeat(self, rounds):
-        return self._repeat(rounds)
+    def run_on_every_cpu(self, unit):
+        return self._repeat(unit)
 
 
 def _report(mocker, capsys, **measuring):
@@ -85,7 +84,7 @@ def _report(mocker, capsys, **measuring):
         "tasks.host.measure_workload",
         functools.partial(
             measure_workload,
-            rounds=measuring.pop("rounds", REDUCED_ROUNDS),
+            units=measuring.pop("units", REDUCED_UNITS),
             **measuring,
         ),
     )
@@ -152,7 +151,7 @@ def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
         )
         assert lowest <= figure <= highest
     assert line["checksum"] == workload_checksum(
-        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+        SHIPPED_WORKLOAD, units=REDUCED_UNITS
     )
     assert multiprocessing.active_children() == []
 
@@ -162,10 +161,10 @@ def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
 from invoke import FilesystemLoader
 FilesystemLoader(start={str(REPO_ROOT)!r}).load()
 from tasks.shared.runner_speed_probe import (
-    SHIPPED_WORKLOAD, measure_workload, probe_line,
+    SHIPPED_WORKLOAD, ProbeUnits, Sha256Chain, measure_workload, probe_line,
 )
 measurement = measure_workload(
-    SHIPPED_WORKLOAD, rounds={REDUCED_ROUNDS}, deadline=10
+    SHIPPED_WORKLOAD, units={REDUCED_UNITS!r}, deadline=10
 )
 print(probe_line(measurement))
 """
@@ -205,12 +204,12 @@ def test_the_probe_reads_nothing_from_the_repository_or_the_network(
     line = RUNNER_SPEED_LINE.fullmatch(report.strip())
     assert line is not None, report
     assert line["checksum"] == workload_checksum(
-        SHIPPED_WORKLOAD, rounds=REDUCED_ROUNDS
+        SHIPPED_WORKLOAD, units=REDUCED_UNITS
     )
 
 
 def test_a_repeat_that_fails_is_reported_as_not_measured(mocker, capsys):
-    def failing_repeat(rounds):
+    def failing_repeat(unit):
         raise OSError("cannot start a worker")
 
     report = _report(
@@ -225,8 +224,8 @@ def test_a_repeat_that_fails_is_reported_as_not_measured(mocker, capsys):
 def test_a_worker_digest_that_disagrees_is_reported_as_not_measured(
     mocker, capsys
 ):
-    def disagreeing_repeat(rounds):
-        return _Ready([unit_digest(rounds), unit_digest(rounds + 1)])
+    def disagreeing_repeat(unit):
+        return _Ready([unit(), b"another digest"])
 
     report = _report(
         mocker,
@@ -241,7 +240,7 @@ def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
     report = _report(
         mocker,
         capsys,
-        pool_factory=lambda: _InProcessPool(lambda rounds: _NeverReady()),
+        pool_factory=lambda: _InProcessPool(lambda unit: _NeverReady()),
         deadline=0.1,
     )
 
@@ -251,8 +250,8 @@ def test_a_worker_that_never_returns_times_the_probe_out(mocker, capsys):
 def test_the_deadline_bounds_the_whole_measurement_not_each_repeat(
     mocker, capsys
 ):
-    def slow_repeat(rounds):
-        return _ReadyAfter(0.4, [unit_digest(rounds)])
+    def slow_repeat(unit):
+        return _ReadyAfter(0.4, [unit()])
 
     started = time.monotonic()
     report = _report(
@@ -282,7 +281,7 @@ def test_a_timed_out_probe_leaves_no_worker_running(mocker, capsys):
     report = _report(
         mocker,
         capsys,
-        rounds=10**12,
+        units=ProbeUnits(compute=Sha256Chain(rounds=10**12)),
         pool_factory=WorkerPool,
         deadline=0.1,
     )

@@ -3,7 +3,7 @@ import multiprocessing
 import site
 import statistics
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from multiprocessing.pool import AsyncResult
@@ -40,17 +40,36 @@ class ProbeTimedOutError(ProbeFailedError):
         super().__init__(f"timed out after {deadline:g} s")
 
 
-def unit_digest(rounds: int = UNIT_ROUNDS) -> bytes:
-    digest = _UNIT_SEED
-    for _ in range(rounds):
-        digest = hashlib.sha256(digest).digest()
-    return digest
+class Unit(Hashable, Protocol):
+    def __call__(self) -> bytes: ...
+
+
+@dataclass(frozen=True)
+class Sha256Chain:
+    rounds: int = UNIT_ROUNDS
+
+    def __call__(self) -> bytes:
+        digest = _UNIT_SEED
+        for _ in range(self.rounds):
+            digest = hashlib.sha256(digest).digest()
+        return digest
+
+
+@dataclass(frozen=True)
+class ProbeUnits:
+    compute: Unit = Sha256Chain()
+
+    def unit_of(self, part: ProbePart) -> Unit:
+        return self.compute
+
+
+SHIPPED_UNITS: Final = ProbeUnits()
 
 
 def workload_checksum(
-    workload: Sequence[ProbePart], *, rounds: int = UNIT_ROUNDS
+    workload: Sequence[ProbePart], *, units: ProbeUnits = SHIPPED_UNITS
 ) -> str:
-    return _checksum_of([unit_digest(rounds) for _ in workload])
+    return _checksum_of([units.unit_of(part)() for part in workload])
 
 
 def _checksum_of(part_digests: Sequence[bytes]) -> str:
@@ -94,7 +113,7 @@ class PendingDigests(Protocol):
 
 
 class RepeatPool(AbstractContextManager["RepeatPool"], Protocol):
-    def start_repeat(self, rounds: int) -> PendingDigests: ...
+    def run_on_every_cpu(self, unit: Unit) -> PendingDigests: ...
 
 
 class WorkerPool:
@@ -114,8 +133,12 @@ class WorkerPool:
         self._pool.terminate()
         self._pool.join()
 
-    def start_repeat(self, rounds: int) -> AsyncResult[list[bytes]]:
-        return self._pool.map_async(unit_digest, [rounds] * self._workers)
+    def run_on_every_cpu(self, unit: Unit) -> AsyncResult[list[bytes]]:
+        return self._pool.map_async(_run, [unit] * self._workers)
+
+
+def _run(unit: Unit) -> bytes:
+    return unit()
 
 
 class _Deadline:
@@ -129,16 +152,16 @@ class _Deadline:
 
 class _AllCoreRepeats:
     def __init__(
-        self, pool: RepeatPool, rounds: int, deadline: _Deadline
+        self, pool: RepeatPool, unit: Unit, deadline: _Deadline
     ) -> None:
         self._pool = pool
-        self._rounds = rounds
+        self._unit = unit
         self._deadline = deadline
         self._agreed_digest: bytes | None = None
 
     def timed_repeat(self) -> float:
         started = time.perf_counter()
-        pending = self._pool.start_repeat(self._rounds)
+        pending = self._pool.run_on_every_cpu(self._unit)
         try:
             digests = pending.get(timeout=self._deadline.remaining())
         except multiprocessing.TimeoutError:
@@ -154,7 +177,7 @@ class _AllCoreRepeats:
 
     def _check_agreement(self, digests: Sequence[bytes]) -> None:
         if self._agreed_digest is None:
-            self._agreed_digest = unit_digest(self._rounds)
+            self._agreed_digest = self._unit()
         if any(digest != self._agreed_digest for digest in digests):
             raise ProbeFailedError(
                 "a worker's unit digest disagrees with the parent's"
@@ -167,7 +190,7 @@ _REPEATS_OF_PART: Final = {ProbePart.ALL_CORE: _AllCoreRepeats}
 def measure_workload(
     workload: Sequence[ProbePart],
     *,
-    rounds: int = UNIT_ROUNDS,
+    units: ProbeUnits = SHIPPED_UNITS,
     pool_factory: Callable[[], RepeatPool] = WorkerPool,
     deadline: float = PROBE_DEADLINE_SECONDS,
 ) -> ProbeMeasurement:
@@ -176,7 +199,7 @@ def measure_workload(
         measurements = []
         part_digests = []
         for part in workload:
-            repeats = _REPEATS_OF_PART[part](pool, rounds, budget)
+            repeats = _REPEATS_OF_PART[part](pool, units.unit_of(part), budget)
             measurements.append(
                 measure_part(part, timed_repeat=repeats.timed_repeat)
             )
