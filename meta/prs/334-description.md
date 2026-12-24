@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1065"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/334"
 pr_number: 334
 tags: ["build-system", "ci", "measurement", "experiments"]
-revision: "b82aada58fc6da9a44fc2b7481546852e25d37f4"
+revision: "c6b22bc4f862c1738c788163363d60ac2624eded"
 repository: "accelerator"
-last_updated: "2026-12-24T00:38:47+00:00"
+last_updated: "2026-12-24T01:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -50,8 +50,8 @@ calibration, `speed-calibration-ubuntu-2`, can run once this PR is on
   between the groups is 0.049 s, which is only 0.17 of the 0.2905 s guard
   band. Holding needs a gap of more than twice the guard band. Nothing was
   written to the calibration file.
-- The probe step took 7 to 14 s, and 8 of the 20 steps went over the
-  10 s budget.
+- The probe step took 7 to 14 s, and 9 of the 20 steps went over the
+  10 s budget, in both groups.
 
 ### The fails path: a three-part probe (`tasks/shared/runner_speed_probe.py`)
 
@@ -61,16 +61,26 @@ calibration, `speed-calibration-ubuntu-2`, can run once this PR is on
   - `Sha256Chain` is the SHA-256 chain.
   - `MemorySweep` rotates a 64 MiB buffer into a second buffer, 24 passes,
     and digests one byte per page (D41).
-  - `ProbeUnits.unit_of(part)` maps each part to its unit.
-- The all-core part runs its unit in every worker. The single-core and
-  memory parts each run one unit in one pool worker, so the probe's
-  deadline still covers them (D40).
+  - `ProbeUnits.profile_of(part)` is the one place that gives a part its
+    unit and its spread, on every CPU or on one. It fails for a part it
+    does not know (D39).
+- The all-core part runs its unit in every worker of the pool. The
+  single-core and memory parts each run one unit in one lone worker, the
+  same for every repeat, so the probe's deadline still covers them (D40).
+- The memory part builds its two buffers once in each process, writing
+  every page, and keeps them. The lone worker builds them in the discarded
+  warm-up, so a timed repeat only moves memory (D46). A rotation copies
+  through a view of each buffer: assigning a view into a `bytearray` slice
+  would copy the view into a new `bytearray` first.
 - The parent computes each distinct unit only once to check the workers'
-  digests (D42). The all-core and single-core parts share a unit.
-- `UNIT_ROUNDS` drops from 1,800,000 to 1,000,000, and `MEMORY_PASSES` is
-  24 (D43). On the slowest group this should keep the whole step at about
-  16 s.
-- **The checksum is re-pinned to `482fc653ee1595d1`**
+  digests (D42).
+- The all-core unit stays at 1,800,000 rounds, as the first experiment
+  read it. The single-core unit is 300,000 rounds, and `MEMORY_PASSES` is
+  24 (D43). For the slowest runner observed (a 14 s step at 1.4125 s
+  all-core), the step is estimated at about 19.95 s: 14 s as before, plus
+  at most 1.65 s of single-core and 4.3 s of memory.
+- **The checksum covers each part's name and spread with its digest
+  (D47), and is re-pinned to `cd057ad050d3ab64`**
   (`tasks/shared/ci_log_contract.py`). A probe line that still carries the
   old all-core-only checksum `a072f0b89bc11f33` reads as not reported.
 
@@ -86,9 +96,13 @@ calibration, `speed-calibration-ubuntu-2`, can run once this PR is on
 ### Docs and meta
 
 - `tasks/README.md` describes the three parts and shows the new example
-  line. A test pins those sentences in the docs.
-- The plan gains Phase 5 implementation notes and decisions D37 to D45.
-  D2, D8 and D9 are marked superseded.
+  line. A test pins those sentences, and holds the example line to the
+  line format, the part order and the pinned checksum.
+- The plan gains Phase 5 implementation notes and decisions D37 to D47.
+  D2, D8 and D9 are marked superseded. The notes say how to read the
+  second calibration's guard bands for stalls.
+- PP-1065 gains the one structural finding of this PR's review that is
+  deferred: building a workload's checksum in one place.
 - The draft follow-up work item is promoted to PP-1065. This PR also
   carries the records of PP-1063's status pushes to Linear.
 
@@ -103,15 +117,21 @@ calibration, `speed-calibration-ubuntu-2`, can run once this PR is on
 
 ## Testing
 
-- [x] Tests were written first for the unit values, how each part runs
-  (on every CPU or on one), the memory sweep's digest staying the same and
-  changing with its size, computing each distinct unit once, the shipped
-  workload's order and pinned checksum, and the README section.
+- [x] Tests were written first for the unit values, each part's profile
+  and a part with none, how many workers the real pool runs each spread
+  on, the lone worker, the memory sweep's digest staying the same, matching
+  a fresh worker's and changing with its size, a repeated sweep allocating
+  no buffer, computing each distinct unit once, the checksum telling apart
+  parts that share a unit, the failure paths through the last part, the
+  shipped workload's order and pinned checksum, and the README section and
+  example line.
 - [x] `mise run build-system:check` exits 0.
-- [x] `mise run test:unit:tasks --filter "runner_speed or calibration or test_runner_speed_probe_is_documented"`
-  passes: 170 tests.
-- [x] `mise run host:runner-speed` locally (16 CPUs) prints a three-part
-  line with checksum `482fc653ee1595d1`.
+- [x] `mise run test:unit:tasks --filter "runner_speed or calibration or test_runner_speed_probe_is_documented or example_probe_line"`
+  passes: 180 tests.
+- [x] `mise run host:runner-speed` locally (16 CPUs), five times: 5.6 to
+  7.4 s, all-core 0.57 to 0.90 s, single-core 0.058 to 0.066 s and memory
+  0.023 to 0.024 s, checksum `cd057ad050d3ab64`.
+- [x] `mise run` exits 0.
 - [ ] Still to do after merge: run `speed-calibration-ubuntu-2`, and check
   that every ubuntu probe step takes at most 20 s on the runners of every
   group the experiment draws.
@@ -121,9 +141,13 @@ calibration, `speed-calibration-ubuntu-2`, can run once this PR is on
 - **Merging makes every measured ubuntu job spend more time on the
   probe**, up to the 20 s budget. That time is still left out of
   execution time, the critical path and the task figures.
-- The 16 s estimate for the slowest group is unchecked, and the memory
-  part's share is the least certain. The second calibration checks the
-  estimate.
+- The 19.95 s estimate for the slowest runner is unchecked, and its
+  margin is small; the single-core and memory bounds in it are generous.
+  If an ubuntu step goes over 20 s, the second calibration is still read
+  and the step times go to the user before Phase 6.
+- A single-core repeat is about 0.24 s on the slowest runner, shorter than
+  the stalls that set the first experiment's guard band, so one stall can
+  set that part's guard band.
 - A record whose probe line carries the old checksum reads as not
   reported. So the probe figures from the first experiment cannot be used
   against a calibration of this probe.
