@@ -285,7 +285,7 @@ The rules:
 - [x] The new tests fail before the module exists, then pass:
       `mise run test:unit:tasks --filter step_identity`
 - [x] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -397,13 +397,33 @@ turns it into a one-line refusal with exit 1.
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
       `mise run test:unit:tasks --filter release_path`
-- [ ] `mise run build-system:check` and `mise run` exit 0
+- [x] `mise run build-system:check` and `mise run` exit 0
 
 #### Manual Verification
 
-- [ ] None beyond review.
+- [x] None beyond review.
+
+#### Implementation Notes
+
+- Red: with `NoReleasePathError` absent the file failed to collect; against
+  a stub whose methods raised `NotImplementedError`, all 8 tests failed.
+  Green: all 8 pass, as do the existing workflow and qualification tests
+  over the renamed `job_keyed`.
+- Mutating the walk to prefer the later of two equal branches failed only
+  the tie test, so the tie rule is pinned.
+- A refusal for a missing job names that job, and the test matches the
+  quoted key, so a missing `release` cannot pass on the
+  `approve-release` message.
+- The counted chain starts from the `release` job by key rather than from
+  the last job on the path, so it does not depend on the order the
+  workflow file lists its jobs.
+- End of phase: `mise run build-system:check` exited 0; the targeted
+  tests (419) passed; the corpus check
+  `this_repositorys_own_corpus_is_clean` passed; the bare `mise run`
+  exited 0 on its first attempt, its `test:unit:tasks` lane at 11583
+  passed, 1 skipped.
 
 ---
 
@@ -1593,7 +1613,8 @@ a changed decision is a new entry that supersedes the old.
   totals. A shared helper would join two models that change for different
   reasons. Both break a tie by workflow job order.
 - **Cost**: the tie rule is kept in step by a test, not by shared code.
-- **Enforced at**: `release_path.py` — `ReleasePath.counted_chain`
+- **Enforced at**: `tasks/shared/ci_timing/release_path.py` —
+  `if chain.total > longest.total or not longest.keys:`
 - **Pinned by**: `test_release_path.py::test_equal_branches_count_the_first_in_workflow_order`
 
 ### D17: Step times come only from a prerelease job that succeeded
