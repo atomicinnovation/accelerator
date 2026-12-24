@@ -1727,7 +1727,8 @@ a changed decision is a new entry that supersedes the old.
 - **Cost**: a caller can pass a non-qualifying run; the report shows it.
 - **Enforced at**: `tasks/shared/ci_timing/release_estimate.py` —
   `class EstimatedFromRun:`
-- **Pinned by**: `test_release_estimate.py::test_the_estimate_lists_the_runs_read_with_their_qualification`
+- **Pinned by**: `test_release_estimate.py::test_the_estimate_lists_the_runs_read_with_their_qualification`,
+  `::test_a_non_qualifying_green_run_feeds_the_medians`
 
 ### D13: An incomplete step anywhere on the path marks the estimate incomplete
 

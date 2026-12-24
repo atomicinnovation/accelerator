@@ -578,6 +578,17 @@ def test_the_estimate_lists_the_runs_read_with_their_qualification() -> None:
     )
 
 
+def test_a_non_qualifying_green_run_feeds_the_medians() -> None:
+    not_qualifying = _record(12, _ran(PREPARE, 700), qualifying=False)
+
+    estimate = _estimate(records=(*MAIN_RUNS, not_qualifying))
+
+    source = _step(estimate, "Prepare post-stable prerelease").source
+    assert isinstance(source, MedianOfPrereleaseSteps)
+    assert source.times == _times(100, 300, 700)
+    assert estimate.runs[-1].qualifying is False
+
+
 def test_a_workflow_without_a_prerelease_job_has_no_estimate() -> None:
     workflow = Workflow(
         triggers=RELEASE_WORKFLOW.triggers,
