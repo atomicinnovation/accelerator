@@ -115,6 +115,8 @@ class PendingDigests(Protocol):
 class RepeatPool(AbstractContextManager["RepeatPool"], Protocol):
     def run_on_every_cpu(self, unit: Unit) -> PendingDigests: ...
 
+    def run_on_one_cpu(self, unit: Unit) -> PendingDigests: ...
+
 
 class WorkerPool:
     def __init__(self) -> None:
@@ -136,6 +138,9 @@ class WorkerPool:
     def run_on_every_cpu(self, unit: Unit) -> AsyncResult[list[bytes]]:
         return self._pool.map_async(_run, [unit] * self._workers)
 
+    def run_on_one_cpu(self, unit: Unit) -> AsyncResult[list[bytes]]:
+        return self._pool.map_async(_run, [unit])
+
 
 def _run(unit: Unit) -> bytes:
     return unit()
@@ -150,18 +155,21 @@ class _Deadline:
         return max(0.0, self._ends - time.monotonic())
 
 
-class _AllCoreRepeats:
+class _PartRepeats:
     def __init__(
-        self, pool: RepeatPool, unit: Unit, deadline: _Deadline
+        self,
+        run: Callable[[Unit], PendingDigests],
+        unit: Unit,
+        deadline: _Deadline,
     ) -> None:
-        self._pool = pool
+        self._run = run
         self._unit = unit
         self._deadline = deadline
         self._agreed_digest: bytes | None = None
 
     def timed_repeat(self) -> float:
         started = time.perf_counter()
-        pending = self._pool.run_on_every_cpu(self._unit)
+        pending = self._run(self._unit)
         try:
             digests = pending.get(timeout=self._deadline.remaining())
         except multiprocessing.TimeoutError:
@@ -184,7 +192,12 @@ class _AllCoreRepeats:
             )
 
 
-_REPEATS_OF_PART: Final = {ProbePart.ALL_CORE: _AllCoreRepeats}
+def _runner_of(
+    part: ProbePart, pool: RepeatPool
+) -> Callable[[Unit], PendingDigests]:
+    if part is ProbePart.ALL_CORE:
+        return pool.run_on_every_cpu
+    return pool.run_on_one_cpu
 
 
 def measure_workload(
@@ -199,7 +212,9 @@ def measure_workload(
         measurements = []
         part_digests = []
         for part in workload:
-            repeats = _REPEATS_OF_PART[part](pool, units.unit_of(part), budget)
+            repeats = _PartRepeats(
+                _runner_of(part, pool), units.unit_of(part), budget
+            )
             measurements.append(
                 measure_part(part, timed_repeat=repeats.timed_repeat)
             )

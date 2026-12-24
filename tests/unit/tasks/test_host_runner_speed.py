@@ -78,6 +78,23 @@ class _InProcessPool:
     def run_on_every_cpu(self, unit):
         return self._repeat(unit)
 
+    def run_on_one_cpu(self, unit):
+        return self._repeat(unit)
+
+
+class _RecordingPool(_InProcessPool):
+    def __init__(self):
+        super().__init__()
+        self.runs = set()
+
+    def run_on_every_cpu(self, unit):
+        self.runs.add(("every CPU", unit))
+        return super().run_on_every_cpu(unit)
+
+    def run_on_one_cpu(self, unit):
+        self.runs.add(("one CPU", unit))
+        return super().run_on_one_cpu(unit)
+
 
 def _report(mocker, capsys, **measuring):
     mocker.patch(
@@ -154,6 +171,21 @@ def test_the_probe_prints_one_contract_line_from_its_spawned_workers(
         SHIPPED_WORKLOAD, units=REDUCED_UNITS
     )
     assert multiprocessing.active_children() == []
+
+
+@pytest.mark.parametrize(
+    ("part", "spread"),
+    [
+        (ProbePart.ALL_CORE, "every CPU"),
+        (ProbePart.SINGLE_CORE, "one CPU"),
+    ],
+)
+def test_each_part_runs_its_unit_on_every_cpu_or_on_one(part, spread):
+    pool = _RecordingPool()
+
+    measure_workload((part,), units=REDUCED_UNITS, pool_factory=lambda: pool)
+
+    assert pool.runs == {(spread, REDUCED_UNITS.unit_of(part))}
 
 
 def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):
