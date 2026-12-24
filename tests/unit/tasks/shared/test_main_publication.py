@@ -661,7 +661,24 @@ FAILURES_THAT_PUSHED_NOTHING = [
 ]
 
 
+FAILURES_THAT_MAY_HAVE_PUBLISHED = (
+    MainAlreadyHoldsTheBuiltCommitError,
+    PushOutcomeUnknownError,
+)
+
+
+def _subclasses(cls: type) -> set[type]:
+    direct = set(cls.__subclasses__())
+    return direct.union(*(_subclasses(each) for each in direct))
+
+
 class TestWhatEachFailureSaysReachedTheRemote:
+    def test_every_failure_is_classified_by_what_reached_the_remote(self):
+        classified = {type(each) for each in FAILURES_THAT_PUSHED_NOTHING}
+        classified |= set(FAILURES_THAT_MAY_HAVE_PUBLISHED)
+
+        assert _subclasses(MainPublicationError) == classified
+
     @pytest.mark.parametrize(
         "failure",
         FAILURES_THAT_PUSHED_NOTHING,
