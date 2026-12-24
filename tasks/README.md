@@ -1736,8 +1736,8 @@ fetched commits visible to jj's revsets.
 publication from saved Main runs:
 
 ```bash
-mise run measure:estimate-release -- --run <run-id>/<attempt> \
-  [--run <run-id>/<attempt> ...] [--workflow <path>] [--allowances <path>] \
+mise run measure:estimate-release -- --run <run-id>[/<attempt>] \
+  [--run <run-id>[/<attempt>] ...] [--workflow <path>] [--allowances <path>] \
   [--offline] [--copies <root>] [--signatures <path>] \
   [--repository <owner>/<name>]
 ```
@@ -1749,7 +1749,8 @@ including the `release` job. Where the path branches, the longer branch is
 counted and the report marks the jobs off it; a tie counts the job first in
 the workflow.
 
-**Matching steps.** Each `--run` is read the way `measure:ci-run` reads it.
+**Matching steps.** Each `--run` is a `<run-id>`, or `<run-id>/<attempt>`,
+and is read the way `measure:ci-run` reads it.
 A path step takes its time from the `prerelease` job's steps in those runs,
 matched by what the step does rather than its name: a `run` of only `mise
 run` lines by its tasks in order, arguments included; a `uses` step by its

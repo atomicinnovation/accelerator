@@ -29,6 +29,7 @@ import tasks.measure as measure_module
 from tasks.measure import (
     BASELINE_COMMIT,
     CACHE_TEMP_PREFIX,
+    DEFAULT_RELEASE_WORKFLOW,
     FALLBACK_ABSENT_REASON,
     FALLBACK_BACKEND,
     FAST_BACKEND,
@@ -5580,3 +5581,25 @@ class TestEstimateReleaseTask:
             "signatures",
             "repository",
         }
+
+    def test_the_run_help_takes_an_attempt_as_optional(self):
+        assert estimate_release_task.help["run"].startswith(
+            "A Main run to estimate from: <run-id>, or <run-id>/<attempt>. "
+        )
+
+    def test_a_bare_run_id_reads_its_latest_attempt(
+        self, transport, copies, allowances, capsys
+    ):
+        self._estimate(
+            copies, allowances, run=(MAIN_FIXTURE_RUN.partition("/")[0],)
+        )
+
+        assert f"  {MAIN_FIXTURE_RUN}: " in capsys.readouterr().out
+
+    def test_the_default_paths_help_names_the_defaults(self):
+        assert estimate_release_task.help["workflow"].endswith(
+            f"(default {DEFAULT_RELEASE_WORKFLOW})."
+        )
+        assert estimate_release_task.help["allowances"].endswith(
+            f"(default {RELEASE_STEP_ALLOWANCES_FILE.relative_to(REPO_ROOT)})."
+        )

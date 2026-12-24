@@ -4427,16 +4427,16 @@ DEFAULT_RELEASE_WORKFLOW = ".github/workflows/main.yml"
     iterable=["run"],
     help={
         "run": (
-            "A Main run to estimate from, as <run-id>/<attempt>. Required; "
-            "repeat once per run."
+            "A Main run to estimate from: <run-id>, or <run-id>/<attempt>. "
+            "Required; repeat once per run."
         ),
         "workflow": (
-            "The workflow file to estimate (default "
-            ".github/workflows/main.yml)."
+            f"The workflow file to estimate (default "
+            f"{DEFAULT_RELEASE_WORKFLOW})."
         ),
         "allowances": (
-            "The release step allowances file (default "
-            "tasks/shared/ci_timing/release_step_allowances.toml)."
+            f"The release step allowances file (default "
+            f"{RELEASE_STEP_ALLOWANCES_FILE.relative_to(REPO_ROOT)})."
         ),
         "offline": "Read saved copies only; make no request.",
         "copies": f"{_COPIES_HELP} Cited runs are re-read from this root too.",
