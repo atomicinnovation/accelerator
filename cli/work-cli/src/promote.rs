@@ -317,28 +317,12 @@ fn try_run(
         &ports,
         workspace.state_dir(),
     );
-    let warnings = retitle_warnings(&row, &root, &integration);
+    let warnings = crate::report_records::rewrite_block(
+        row.rewrite.as_ref(),
+        &root,
+        &integration,
+    );
     Ok(promotion_report(&resumed, &row, &mode, &draft, warnings))
-}
-
-/// The block stderr carries when `integration` stored the retitle with a
-/// different meaning, under the key the draft took.
-fn retitle_warnings(
-    row: &PromotionRow,
-    root: &Path,
-    integration: &str,
-) -> Vec<String> {
-    row.rewrite
-        .as_ref()
-        .map(|notice| {
-            crate::report_records::rewrite_lines_under(
-                root,
-                notice,
-                notice.external_id.as_str(),
-                integration,
-            )
-        })
-        .unwrap_or_default()
 }
 
 /// What a promotion reports, after the interrupted retirements it resumed.
@@ -669,16 +653,9 @@ mod tests {
 
         let warnings = warned(repo.promote(&tracker, None, false));
 
-        assert_eq!(
-            warnings.first().map(String::as_str),
-            Some("warning: REC-1: rewritten on push: (preamble)"),
-            "{warnings:?}"
-        );
-        assert!(
-            warnings[1..]
-                .iter()
-                .all(|line| line.starts_with("note: REC-1: ")),
-            "{warnings:?}"
+        crate::test_support::assert_rewrite_block(
+            &warnings,
+            "meta/work/REC-1-title.md",
         );
         assert!(
             warnings.iter().any(|line| line.ends_with(
@@ -706,7 +683,7 @@ mod tests {
         assert!(
             printed
                 .err
-                .starts_with("warning: REC-1: rewritten on push: (preamble)\n"),
+                .starts_with("warning: meta/work/REC-1-title.md: rewritten on push: (preamble)\n"),
             "{}",
             printed.err
         );

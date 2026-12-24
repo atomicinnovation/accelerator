@@ -865,23 +865,19 @@ fn preview_requested_id(
 }
 
 /// The stderr block for a create's push that the tracker stored with a
-/// different meaning, naming the item's path.
+/// different meaning.
 #[must_use]
 pub fn rewrite_warnings(
     push: Option<&PushReport>,
     config: &dyn ConfigAccess,
+    root: &Path,
 ) -> Vec<String> {
-    push.and_then(|report| report.rewrite.as_ref())
-        .map(|notice| {
-            let integration = effective_nonempty(config, "work.integration")
-                .unwrap_or_default();
-            crate::report_records::rewrite_lines(
-                notice,
-                &notice.path.display().to_string(),
-                &integration,
-            )
-        })
-        .unwrap_or_default()
+    let rewrite = push.and_then(|report| report.rewrite.as_deref());
+    crate::report_records::rewrite_block(
+        rewrite,
+        root,
+        &effective_nonempty(config, "work.integration").unwrap_or_default(),
+    )
 }
 
 #[must_use]
@@ -925,7 +921,7 @@ pub fn run_with(
         &identity_run,
     ) {
         Ok(CreationOutcome { path, push }) => RunOutcome::Created {
-            warnings: rewrite_warnings(push.as_ref(), config),
+            warnings: rewrite_warnings(push.as_ref(), config, &root),
             path,
             push,
         },
@@ -1401,6 +1397,7 @@ mod tests {
         assert_eq!(printed.code, std::process::ExitCode::SUCCESS);
         let mut lines = printed.out.lines();
         let path = lines.next().expect("the written path");
+        let path = &path[path.find("meta/work/").expect("a work item")..];
         assert_eq!(lines.next(), Some(format!("write-once\t{KEY}").as_str()));
         assert!(
             printed
@@ -1435,18 +1432,13 @@ mod tests {
                 panic!("the create did not write its item");
             };
 
-            let label = path.display().to_string();
-            assert!(
-                warnings[0].starts_with(&format!(
-                    "warning: {label}: rewritten on push: "
-                )),
-                "{warnings:?}"
-            );
-            assert!(
-                warnings[1..]
-                    .iter()
-                    .all(|line| line.starts_with(&format!("note: {label}: "))),
-                "{warnings:?}"
+            crate::test_support::assert_rewrite_block(
+                &warnings,
+                &path
+                    .strip_prefix(repo.path(""))
+                    .expect("within the repository")
+                    .display()
+                    .to_string(),
             );
             assert!(!repo.baseline(integration).is_empty(), "{integration}");
             assert!(

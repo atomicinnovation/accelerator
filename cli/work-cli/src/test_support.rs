@@ -650,3 +650,20 @@ mod tests {
         );
     }
 }
+
+/// Asserts `lines` are one rewrite warning and its notes, each naming the
+/// item by `path`.
+#[track_caller]
+pub fn assert_rewrite_block(lines: &[String], path: &str) {
+    let [warning, notes @ ..] = lines else {
+        panic!("no rewrite is warned of");
+    };
+    assert!(
+        warning.starts_with(&format!("warning: {path}: rewritten on push: ")),
+        "{warning}"
+    );
+    assert!(notes.len() >= 3, "{notes:?}");
+    for note in notes {
+        assert!(note.starts_with(&format!("note: {path}: ")), "{note}");
+    }
+}

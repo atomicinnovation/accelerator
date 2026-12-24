@@ -971,39 +971,39 @@ fn create_notices(report: &RunReport) -> Vec<String> {
         .collect()
 }
 
-/// Each push the tracker stored with a different meaning, once: an item
-/// under its id, a promotion this run made or finished under the key it
-/// took, each naming its file relative to `repo_root`.
+/// Each push the tracker stored with a different meaning, once: a promotion
+/// this run made or finished is not warned of again as the item it became.
 fn rewrite_warnings(
     report: &RunReport,
     integration: &str,
     repo_root: &Path,
 ) -> Vec<String> {
-    let resumed = report.identity.iter().filter_map(|row| {
-        row.rewrite
-            .as_deref()
-            .map(|notice| (row.settled_id.clone(), notice))
-    });
-    let promotions = report.promotions.iter().filter_map(|row| {
-        row.rewrite
-            .as_ref()
-            .map(|notice| (notice.external_id.as_str().to_owned(), notice))
-    });
-    let promoted: Vec<_> = resumed.chain(promotions).collect();
-    let items = report.reported.iter().filter_map(|item| {
-        let notice = item.rewrite.as_ref()?;
-        let is_promoted = promoted
-            .iter()
-            .any(|(_, other)| other.external_id == notice.external_id);
-        (!is_promoted).then(|| (item.planned.id().to_owned(), notice))
-    });
+    let promoted: Vec<_> = report
+        .identity
+        .iter()
+        .filter_map(|row| row.rewrite.as_deref())
+        .chain(
+            report
+                .promotions
+                .iter()
+                .filter_map(|row| row.rewrite.as_ref()),
+        )
+        .collect();
+    let items = report
+        .reported
+        .iter()
+        .filter_map(|item| item.rewrite.as_ref())
+        .filter(|notice| {
+            !promoted
+                .iter()
+                .any(|other| other.external_id == notice.external_id)
+        });
     items
-        .chain(promoted.iter().cloned())
-        .flat_map(|(label, notice)| {
-            crate::report_records::rewrite_lines_under(
+        .chain(promoted.iter().copied())
+        .flat_map(|notice| {
+            crate::report_records::rewrite_block(
+                Some(notice),
                 repo_root,
-                notice,
-                &label,
                 integration,
             )
         })
@@ -3261,7 +3261,10 @@ mod tests {
                 .to_owned()]
         );
         let rewrites = rewrite_warnings(&report, "linear", Path::new("/repo"));
-        assert_eq!(rewrites[0], "warning: 0001: rewritten on push: Notes");
+        assert_eq!(
+            rewrites[0],
+            "warning: meta/work/0001-a.md: rewritten on push: Notes"
+        );
     }
 
     #[test]
@@ -3283,12 +3286,14 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "warning: 0001: still rewritten on push: Notes",
-                "note: 0001: Notes: sent `See crates.io.`, stored `See \
+                "warning: meta/work/0001-a.md: still rewritten on push: Notes",
+                "note: meta/work/0001-a.md: Notes: sent `See crates.io.`, stored `See \
                  [crates.io](<http://crates.io>).`",
-                "note: 0001: … and 3 more changed lines; `accelerator linear \
+                "note: meta/work/0001-a.md: … and 3 more changed lines; `accelerator linear \
                  show ENG-1` shows the stored description",
-                "note: 0001: to keep the meaning, put the sent text in \
+                "note: meta/work/0001-a.md: the stored text is as last read \
+                 from Linear",
+                "note: meta/work/0001-a.md: to keep the meaning, put the sent text in \
                  backticks or reword it, then run `accelerator work update \
                  meta/work/0001-a.md --push`",
             ]
@@ -3352,7 +3357,7 @@ mod tests {
 
         let clearing = lines
             .iter()
-            .find(|line| line.starts_with("note: 0001: to keep the meaning"))
+            .find(|line| line.contains(": to keep the meaning"))
             .expect("a clearing note");
         assert!(
             clearing.ends_with(
@@ -3363,7 +3368,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rewritten_promotion_is_warned_under_its_key() {
+    fn a_rewritten_promotion_is_warned_under_the_path_it_took() {
         let report = RunReport {
             promotions: vec![work_adapters::promotion::PromotionRow {
                 draft: "draft-k7mq3x".to_owned(),
@@ -3385,7 +3390,10 @@ mod tests {
 
         let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
 
-        assert_eq!(lines[0], "warning: ENG-43: rewritten on push: Notes");
+        assert_eq!(
+            lines[0],
+            "warning: meta/work/ENG-43-a.md: rewritten on push: Notes"
+        );
         assert!(lines.iter().any(|line| line.contains(
             "`accelerator work update meta/work/ENG-43-a.md --push`"
         )));
@@ -3423,7 +3431,10 @@ mod tests {
             .iter()
             .filter(|line| line.starts_with("warning: "))
             .collect();
-        assert_eq!(warnings, ["warning: ENG-43: rewritten on push: Notes"]);
+        assert_eq!(
+            warnings,
+            ["warning: meta/work/ENG-43-a.md: rewritten on push: Notes"]
+        );
     }
 
     #[test]

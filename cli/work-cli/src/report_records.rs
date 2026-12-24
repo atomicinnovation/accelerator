@@ -41,20 +41,34 @@ pub fn single_line(text: &str) -> String {
     text.replace(['\t', '\n', '\r'], " ")
 }
 
-/// Escapes every control character but the newline, so text from paths,
-/// filenames or a tracker cannot move the cursor, clear the screen or
-/// overwrite a line, while a deliberately multi-line warning keeps its
-/// layout.
+/// Escapes every control character but the newline, every Unicode line
+/// break and every character that reorders text, so text from paths,
+/// filenames or a tracker cannot move the cursor, clear the screen, forge a
+/// line or show in another order, while a deliberately multi-line warning
+/// keeps its layout.
 pub fn printable(text: &str) -> String {
     text.chars()
         .map(|character| {
-            if character.is_control() && character != '\n' {
+            if character != '\n'
+                && (character.is_control() || breaks_or_reorders(character))
+            {
                 character.escape_default().collect()
             } else {
                 character.to_string()
             }
         })
         .collect()
+}
+
+const fn breaks_or_reorders(character: char) -> bool {
+    matches!(
+        character,
+        '\u{2028}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+    )
 }
 
 /// A failure's stderr line, built from its parts so no cause can forge a
@@ -79,20 +93,35 @@ pub fn failure_line(
 /// Where a person reports a tracker storing a push with a different meaning.
 const ISSUES: &str = "https://github.com/atomicinnovation/accelerator/issues";
 
-/// The stderr block for one push `tracker` stored with a different
-/// meaning, each line naming `label`; every value is reduced to one line,
-/// since the stored text comes from the tracker, and the sent and stored
-/// text keep each line boundary as a [`LINE_BOUNDARY`].
+/// The stderr block for `rewrite`, a push `tracker` stored with a different
+/// meaning; none when there was none. Every command names the item by its
+/// file relative to `repo_root`, on each line, so a line read alone still
+/// says whose it is.
+///
+/// Every value is reduced to one line, since the stored text comes from the
+/// tracker; sent and stored text keep each line boundary as a
+/// [`LINE_BOUNDARY`].
 #[must_use]
-pub fn rewrite_lines(
+pub fn rewrite_block(
+    rewrite: Option<&RewriteNotice>,
+    repo_root: &std::path::Path,
+    tracker: &str,
+) -> Vec<String> {
+    rewrite
+        .map(|notice| rewrite_lines(notice, repo_root, tracker))
+        .unwrap_or_default()
+}
+
+fn rewrite_lines(
     notice: &RewriteNotice,
-    label: &str,
+    repo_root: &std::path::Path,
     tracker: &str,
 ) -> Vec<String> {
     let shown = |text: &str| printable(&single_line(text));
     let shown_lines = |text: &str| shown(&with_line_boundaries_marked(text));
-    let label = shown(label);
-    let note = |text: String| format!("note: {label}: {text}");
+    let path = notice.path.strip_prefix(repo_root).unwrap_or(&notice.path);
+    let path = shown(&path.display().to_string());
+    let note = |text: String| format!("note: {path}: {text}");
     let rewritten = &notice.lines;
     let standing = notice.kind == RewriteKind::StillOnPush;
     let certainty = match notice.kind {
@@ -101,7 +130,7 @@ pub fn rewrite_lines(
         RewriteKind::Suspected => "possibly ",
     };
     let mut lines = vec![format!(
-        "warning: {label}: {certainty}rewritten on push: {}",
+        "warning: {path}: {certainty}rewritten on push: {}",
         shown(&rewritten.sections.join(", "))
     )];
     lines.extend(rewritten.lines.iter().map(|line| {
@@ -134,14 +163,18 @@ pub fn rewrite_lines(
         )));
         return lines;
     }
-    if !standing {
+    if standing {
+        lines.push(note(format!(
+            "the stored text is as last read from {}",
+            shown(&tracker_name(tracker))
+        )));
+    } else {
         lines.push(note(format!(
             "the local file is unchanged, but {} stored these lines with a \
              different meaning",
             shown(&tracker_name(tracker))
         )));
     }
-    let path = shown(&notice.path.display().to_string());
     let others = match &rewritten.limit {
         Some(limit) => {
             let cannot_store = format!(
@@ -210,25 +243,6 @@ fn with_line_boundaries_marked(text: &str) -> String {
         .replace(['\n', '\r'], &LINE_BOUNDARY.to_string())
 }
 
-/// As [`rewrite_lines`], naming the item's file relative to `repo_root`.
-#[must_use]
-pub fn rewrite_lines_under(
-    repo_root: &std::path::Path,
-    notice: &RewriteNotice,
-    label: &str,
-    tracker: &str,
-) -> Vec<String> {
-    let relative = RewriteNotice {
-        path: notice
-            .path
-            .strip_prefix(repo_root)
-            .unwrap_or(&notice.path)
-            .to_path_buf(),
-        ..notice.clone()
-    };
-    rewrite_lines(&relative, label, tracker)
-}
-
 /// `linear` as a person names it: `Linear`.
 fn tracker_name(integration: &str) -> String {
     let mut characters = integration.chars();
@@ -251,13 +265,17 @@ mod tests {
 
     use work_adapters::sync::push_fidelity::digested;
 
-    use super::rewrite_lines;
+    use super::printable;
     use super::TsvRecord;
+
+    fn rewrite_lines(notice: &RewriteNotice, tracker: &str) -> Vec<String> {
+        super::rewrite_lines(notice, Path::new("/repo"), tracker)
+    }
 
     fn notice(changes: Vec<ChangedLine>) -> RewriteNotice {
         RewriteNotice {
             kind: RewriteKind::OnPush,
-            path: Path::new("meta/work/0001-search.md").to_path_buf(),
+            path: Path::new("/repo/meta/work/0001-search.md").to_path_buf(),
             external_id: ExternalId::new("ENG-7".to_owned()),
             lines: RewrittenLines::bounded(
                 &digested(changes)
@@ -303,22 +321,21 @@ mod tests {
                 "See crates.io.",
                 "See [crates.io](<http://crates.io>).",
             )]),
-            "0001",
             "linear",
         );
 
         assert_eq!(
             lines,
             vec![
-                "warning: 0001: rewritten on push: Notes",
-                "note: 0001: Notes: sent `See crates.io.`, stored `See \
+                "warning: meta/work/0001-search.md: rewritten on push: Notes",
+                "note: meta/work/0001-search.md: Notes: sent `See crates.io.`, stored `See \
                  [crates.io](<http://crates.io>).`",
-                "note: 0001: the local file is unchanged, but Linear stored \
+                "note: meta/work/0001-search.md: the local file is unchanged, but Linear stored \
                  these lines with a different meaning",
-                "note: 0001: to keep the meaning, put the sent text in \
+                "note: meta/work/0001-search.md: to keep the meaning, put the sent text in \
                  backticks or reword it, then run `accelerator work update \
                  meta/work/0001-search.md --push`",
-                "note: 0001: please report it at \
+                "note: meta/work/0001-search.md: please report it at \
                  https://github.com/atomicinnovation/accelerator/issues with \
                  the lines above",
             ]
@@ -333,17 +350,18 @@ mod tests {
                 "See crates.io.",
                 "See [crates.io](<http://crates.io>).",
             )]),
-            "0001",
             "linear",
         );
 
         assert_eq!(
             lines,
             vec![
-                "warning: 0001: still rewritten on push: Notes",
-                "note: 0001: Notes: sent `See crates.io.`, stored `See \
+                "warning: meta/work/0001-search.md: still rewritten on push: Notes",
+                "note: meta/work/0001-search.md: Notes: sent `See crates.io.`, stored `See \
                  [crates.io](<http://crates.io>).`",
-                "note: 0001: to keep the meaning, put the sent text in \
+                "note: meta/work/0001-search.md: the stored text is as last \
+                 read from Linear",
+                "note: meta/work/0001-search.md: to keep the meaning, put the sent text in \
                  backticks or reword it, then run `accelerator work update \
                  meta/work/0001-search.md --push`",
             ]
@@ -354,18 +372,17 @@ mod tests {
     fn a_rewrite_linear_cannot_avoid_offers_acceptance_not_a_remedy() {
         let lines = rewrite_lines(
             &notice(vec![limited("x &lt;b&gt; y", "x <b> y", &['<'], true)]),
-            "0001",
             "linear",
         );
 
         assert_eq!(
             lines,
             vec![
-                "warning: 0001: rewritten on push: Notes",
-                "note: 0001: Notes: sent `x &lt;b&gt; y`, stored `x <b> y`",
-                "note: 0001: the local file is unchanged, but Linear stored \
+                "warning: meta/work/0001-search.md: rewritten on push: Notes",
+                "note: meta/work/0001-search.md: Notes: sent `x &lt;b&gt; y`, stored `x <b> y`",
+                "note: meta/work/0001-search.md: the local file is unchanged, but Linear stored \
                  these lines with a different meaning",
-                "note: 0001: Linear cannot store `<` as text, so this \
+                "note: meta/work/0001-search.md: Linear cannot store `<` as text, so this \
                  rewrite cannot be avoided; to stop warning of it, run \
                  `accelerator work update meta/work/0001-search.md \
                  --accept-rewrite`",
@@ -380,14 +397,13 @@ mod tests {
                 limited("| a \\| b | c |", "| a | b | c |", &['|'], true),
                 limited("x &amp;lt; y", "x &lt; y", &['&'], true),
             ]),
-            "0001",
             "linear",
         );
 
         assert_eq!(
             lines.last().map(String::as_str),
             Some(
-                "note: 0001: Linear cannot store `&` or `|` as text, so this \
+                "note: meta/work/0001-search.md: Linear cannot store `&` or `|` as text, so this \
                  rewrite cannot be avoided; to stop warning of it, run \
                  `accelerator work update meta/work/0001-search.md \
                  --accept-rewrite`"
@@ -403,12 +419,11 @@ mod tests {
                 limited("x &lt;b&gt; y", "x <b> y", &['<'], true),
                 changed("Notes", "See crates.io.", "See [crates.io](x)."),
             ]),
-            "0001",
             "linear",
         );
 
         assert!(lines.contains(
-            &"note: 0001: Linear cannot store `<` as text, so nothing sent \
+            &"note: meta/work/0001-search.md: Linear cannot store `<` as text, so nothing sent \
               keeps a line that holds it; the notes below are for the other \
               changes"
                 .to_owned()
@@ -425,7 +440,7 @@ mod tests {
         let changes =
             vec![limited("x &lt;b&gt; y", "x <b> y", &['<'], true); 6];
 
-        let lines = rewrite_lines(&notice(changes), "0001", "linear");
+        let lines = rewrite_lines(&notice(changes), "linear");
 
         assert!(!lines.iter().any(|line| line.contains("backticks")));
         assert!(lines.iter().any(|line| line.contains("--accept-rewrite")));
@@ -433,10 +448,10 @@ mod tests {
 
     #[test]
     fn a_standing_rewrite_names_its_overflow() {
-        let lines = rewrite_lines(&still(numbered(7)), "0001", "jira");
+        let lines = rewrite_lines(&still(numbered(7)), "jira");
 
         assert!(lines.contains(
-            &"note: 0001: … and 2 more changed lines; `accelerator jira show \
+            &"note: meta/work/0001-search.md: … and 2 more changed lines; `accelerator jira show \
               ENG-7` shows the stored description"
                 .to_owned()
         ));
@@ -447,13 +462,12 @@ mod tests {
         for notice in [notice, still] {
             let lines = rewrite_lines(
                 &notice(vec![changed("Notes", "a\n\nb", "a\r\nb")]),
-                "0001",
                 "linear",
             );
 
             assert_eq!(
                 lines[1],
-                "note: 0001: Notes: sent `a⏎⏎b`, stored `a⏎b`"
+                "note: meta/work/0001-search.md: Notes: sent `a⏎⏎b`, stored `a⏎b`"
             );
         }
     }
@@ -466,7 +480,6 @@ mod tests {
                 "- owned by\n  0160.\n- next",
                 "* owned by\n  160. \n* next",
             )]),
-            "0001",
             "linear",
         );
 
@@ -476,7 +489,7 @@ mod tests {
             .collect();
         assert_eq!(
             shown,
-            ["note: 0001: X09: sent `- owned by⏎  0160.⏎- next`, stored \
+            ["note: meta/work/0001-search.md: X09: sent `- owned by⏎  0160.⏎- next`, stored \
               `* owned by⏎  160. ⏎* next`"]
         );
         assert!(lines
@@ -487,10 +500,10 @@ mod tests {
 
     #[test]
     fn the_overflow_note_names_the_external_id() {
-        let lines = rewrite_lines(&notice(numbered(6)), "0001", "jira");
+        let lines = rewrite_lines(&notice(numbered(6)), "jira");
 
         assert!(lines.contains(
-            &"note: 0001: … and 1 more changed lines; `accelerator jira show \
+            &"note: meta/work/0001-search.md: … and 1 more changed lines; `accelerator jira show \
               ENG-7` shows the stored description"
                 .to_owned()
         ));
@@ -503,8 +516,7 @@ mod tests {
             (6, Some("… and 1 more changed lines")),
             (7, Some("… and 2 more changed lines")),
         ] {
-            let lines =
-                rewrite_lines(&notice(numbered(changes)), "0001", "linear");
+            let lines = rewrite_lines(&notice(numbered(changes)), "linear");
             let shown = lines
                 .iter()
                 .filter(|line| line.contains(": sent `"))
@@ -528,7 +540,6 @@ mod tests {
     fn a_stored_line_cannot_forge_another_line() {
         let lines = rewrite_lines(
             &notice(vec![changed("Notes", "a", "b\r\nwarning: forged\t")]),
-            "0001",
             "linear",
         );
 
@@ -546,11 +557,11 @@ mod tests {
             let placed =
                 changed("Notes", "a", "b").at(LineSpan { first: 12, count });
 
-            let lines = rewrite_lines(&notice(vec![placed]), "0001", "linear");
+            let lines = rewrite_lines(&notice(vec![placed]), "linear");
 
             assert_eq!(
                 lines[1],
-                format!("note: 0001: Notes, {place}: sent `a`, stored `b`")
+                format!("note: meta/work/0001-search.md: Notes, {place}: sent `a`, stored `b`")
             );
         }
     }
@@ -559,15 +570,31 @@ mod tests {
     fn a_cut_line_names_where_the_whole_text_is() {
         let lines = rewrite_lines(
             &notice(vec![changed("Notes", &"a".repeat(300), "b")]),
-            "0001",
             "linear",
         );
 
         assert_eq!(
             lines[2],
-            "note: 0001: long lines are cut; `accelerator linear show ENG-7` \
+            "note: meta/work/0001-search.md: long lines are cut; `accelerator linear show ENG-7` \
              shows the stored description"
         );
+    }
+
+    #[test]
+    fn stored_text_cannot_break_or_reorder_a_line() {
+        for (character, escaped) in [
+            ('\u{2028}', "\\u{2028}"),
+            ('\u{2029}', "\\u{2029}"),
+            ('\u{202E}', "\\u{202e}"),
+            ('\u{2066}', "\\u{2066}"),
+            ('\u{200F}', "\\u{200f}"),
+        ] {
+            assert_eq!(
+                printable(&format!("a{character}b")),
+                format!("a{escaped}b")
+            );
+        }
+        assert_eq!(printable("हि\u{200D}न्दी café"), "हि\u{200D}न्दी café");
     }
 
     #[test]
@@ -585,15 +612,15 @@ mod tests {
             ..notice(vec![changed("Notes", "See crates.io.", "See x.")])
         };
 
-        let lines = rewrite_lines(&suspected, "0001", "linear");
+        let lines = rewrite_lines(&suspected, "linear");
 
         assert_eq!(
             lines[0],
-            "warning: 0001: possibly rewritten on push: Notes"
+            "warning: meta/work/0001-search.md: possibly rewritten on push: Notes"
         );
         assert_eq!(
             lines[2..],
-            ["note: 0001: the last push was not read back, so this is either \
+            ["note: meta/work/0001-search.md: the last push was not read back, so this is either \
               Linear's rewrite of it or a later edit there; compare the \
               lines above before resolving the conflict"]
         );

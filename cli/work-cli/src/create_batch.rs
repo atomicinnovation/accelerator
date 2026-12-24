@@ -318,6 +318,7 @@ fn creation_order(
 
 /// Where the batch reads the corpus from and journals what it creates.
 struct BatchWorkspace {
+    root: PathBuf,
     work_dir: PathBuf,
     journal: Option<BatchJournal>,
 }
@@ -342,7 +343,11 @@ impl BatchWorkspace {
                 )
             })
             .transpose()?;
-        Ok(Self { work_dir, journal })
+        Ok(Self {
+            root: root.to_path_buf(),
+            work_dir,
+            journal,
+        })
     }
 
     fn items(&self) -> Result<Vec<ItemIdentity>, String> {
@@ -406,7 +411,12 @@ impl Batch<'_> {
             self.identity_run,
         );
         let mut item = match result {
-            Ok(outcome) => created(&entry.reference, outcome, self.config),
+            Ok(outcome) => created(
+                &entry.reference,
+                outcome,
+                self.config,
+                &self.workspace.root,
+            ),
             Err(CreateFailure::Pending {
                 message,
                 existing_draft,
@@ -534,9 +544,10 @@ fn created(
     reference: &str,
     outcome: CreationOutcome,
     config: &dyn ConfigAccess,
+    root: &Path,
 ) -> BatchItem {
     let rewrite_warnings =
-        crate::create::rewrite_warnings(outcome.push.as_ref(), config);
+        crate::create::rewrite_warnings(outcome.push.as_ref(), config, root);
     let CreationOutcome { path, push } = outcome;
     let id_on_disk = path.as_deref().and_then(id_at);
     let Some(report) = push else {
@@ -1026,23 +1037,17 @@ mod tests {
             .count();
         assert_eq!(rewritten, 2, "{:?}", report.warnings);
         for key in ["REC-1", "REC-2"] {
-            let label = repo
-                .path(&format!(
-                    "meta/work/{key}-{}.md",
-                    if key == "REC-1" { "a" } else { "b" }
-                ))
-                .display()
-                .to_string();
-            let block: Vec<&String> = report
+            let label = format!(
+                "meta/work/{key}-{}.md",
+                if key == "REC-1" { "a" } else { "b" }
+            );
+            let block: Vec<String> = report
                 .warnings
                 .iter()
                 .filter(|line| line.contains(&format!(" {label}: ")))
+                .cloned()
                 .collect();
-            assert!(block[0].starts_with("warning: "), "{block:?}");
-            assert!(
-                block[1..].iter().all(|line| line.starts_with("note: ")),
-                "{block:?}"
-            );
+            crate::test_support::assert_rewrite_block(&block, &label);
         }
     }
 

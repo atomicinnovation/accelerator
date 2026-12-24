@@ -20,7 +20,6 @@ use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
 use work::sync::PushOrigin;
-use work::sync::PushVerdict;
 use work::sync::PushedItem;
 use work::tags::mutate_tags;
 use work::tags::parse_current_tags;
@@ -42,7 +41,7 @@ use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
 use crate::exit_codes;
 use crate::refusal::Refusal;
-use crate::report_records::rewrite_lines;
+use crate::report_records::rewrite_block;
 use crate::tracker_registry::SelectionError;
 use crate::tracker_registry::TrackerRegistry;
 
@@ -324,8 +323,11 @@ fn push_update(
             verdict.mark_change(),
         )
         .map_err(|error| {
-            let rewrite =
-                rewrite_warnings(verdict.clone(), None, pushed, &integration);
+            let rewrite = rewrite_block(
+                verdict.clone().into_notice(pushed).as_ref(),
+                &root,
+                &integration,
+            );
             TryRunError::Generic(
                 std::iter::once(error.to_string())
                     .chain(rewrite)
@@ -340,12 +342,12 @@ fn push_update(
         &recorded,
     );
 
-    Ok(rewrite_warnings(
-        verdict,
-        recorded.get(&id),
-        pushed,
-        &integration,
-    ))
+    let on_push = verdict.into_notice(pushed);
+    let rewrite = match recorded.get(&id) {
+        Some(entry) => entry.rewrite_after_push(on_push, pushed),
+        None => on_push,
+    };
+    Ok(rewrite_block(rewrite.as_ref(), &root, &integration))
 }
 
 /// The baseline entry a push records from its read-back; an unread remote
@@ -364,25 +366,6 @@ fn pushed_entry(
         },
         fingerprints,
     )
-}
-
-/// The block stderr carries for `item`: of this push when its read-back was rewritten, else of
-/// the rewrite its recorded entry still marks.
-fn rewrite_warnings(
-    verdict: PushVerdict,
-    recorded: Option<&baseline::Entry>,
-    item: PushedItem<'_>,
-    integration: &str,
-) -> Vec<String> {
-    let on_push = verdict.into_notice(item);
-    match recorded {
-        Some(entry) => entry.rewrite_after_push(on_push, item),
-        None => on_push,
-    }
-    .map(|notice| {
-        rewrite_lines(&notice, &item.path.display().to_string(), integration)
-    })
-    .unwrap_or_default()
 }
 
 /// A terminal failure may have applied remotely, so it clears the baseline
@@ -1045,7 +1028,7 @@ mod tests {
             repo.push(&mut served).report(out, err)
         });
 
-        let label = repo.item.display().to_string();
+        let label = "0001.md";
         assert_eq!(printed.code, std::process::ExitCode::SUCCESS);
         assert_eq!(printed.out, "");
         assert!(
@@ -1075,20 +1058,8 @@ mod tests {
 
             let warnings = warnings_of(repo.push(&mut served));
 
-            let label = repo.item.display().to_string();
-            assert_eq!(
-                warnings.first(),
-                Some(&format!(
-                    "warning: {label}: rewritten on push: (preamble)"
-                )),
-                "{tracker:?}"
-            );
-            assert!(
-                warnings[1..]
-                    .iter()
-                    .all(|line| line.starts_with(&format!("note: {label}: "))),
-                "{tracker:?}: {warnings:?}"
-            );
+            let label = "0001.md";
+            crate::test_support::assert_rewrite_block(&warnings, label);
             assert!(
                 warnings
                     .iter()
@@ -1153,13 +1124,17 @@ mod tests {
             &crate::test_support::FixedRegistry::holding(unreadable),
         );
 
-        let label = repo.item.display().to_string();
+        let label = "0001.md";
         assert_eq!(
             warnings_of(outcome),
             [
                 format!("warning: {label}: still rewritten on push: Earlier"),
                 format!(
                     "note: {label}: Earlier: sent `before`, stored `after`"
+                ),
+                format!(
+                    "note: {label}: the stored text is as last read from \
+                     Linear"
                 ),
                 format!(
                     "note: {label}: to keep the meaning, put the sent text in \
