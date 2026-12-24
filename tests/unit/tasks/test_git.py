@@ -45,7 +45,11 @@ TOKEN_REMOTE = 'https://x-access-token:"${RELEASER_TOKEN}"@github.com/o/r.git'
 class ScriptedGit:
     """A context answering each git command by its leading words."""
 
-    def __init__(self, answers: dict[str, tuple[str, int]] | None = None):
+    def __init__(
+        self,
+        answers: dict[str, tuple[str, int] | tuple[str, int, str]]
+        | None = None,
+    ):
         self.answers = {"git remote get-url origin": (GITHUB_ORIGIN, 0)}
         self.answers.update(answers or {})
         self.context = MagicMock(spec=Context)
@@ -54,7 +58,7 @@ class ScriptedGit:
 
     def _run(self, command, **kwargs):
         self.runs.append((command, kwargs))
-        stdout, exited = next(
+        stdout, exited, *stderr = next(
             (
                 answer
                 for start, answer in self.answers.items()
@@ -62,7 +66,12 @@ class ScriptedGit:
             ),
             ("", 0),
         )
-        result = Result(command=command, stdout=stdout, exited=exited)
+        result = Result(
+            command=command,
+            stdout=stdout,
+            stderr="".join(stderr),
+            exited=exited,
+        )
         if exited and not kwargs.get("warn"):
             raise UnexpectedExit(result)
         return result
@@ -303,6 +312,25 @@ class TestReleaseCheckoutAncestry:
         with pytest.raises(CheckoutCommandError):
             tg.ReleaseCheckout(git.context).contains(TIP, BUILT)
 
+    def test_a_git_failure_carries_gits_exit_code_and_error(self):
+        git = ScriptedGit(
+            {
+                "git merge-base --is-ancestor": (
+                    "",
+                    128,
+                    f"fatal: Not a valid commit name {BUILT}\n",
+                )
+            }
+        )
+
+        with pytest.raises(CheckoutCommandError) as failure:
+            tg.ReleaseCheckout(git.context).contains(TIP, BUILT)
+
+        assert str(failure.value) == (
+            f"git merge-base --is-ancestor {BUILT} {TIP} exited 128: "
+            f"fatal: Not a valid commit name {BUILT}"
+        )
+
 
 class TestReleaseCheckoutChangedFiles:
     def test_lists_the_named_paths_changed_between_two_commits(self):
@@ -386,6 +414,26 @@ class TestReleaseCheckoutMerging:
         assert not any(c.startswith("git commit-tree") for c in git.commands)
 
     @pytest.mark.parametrize(
+        ("exited", "error"),
+        [
+            (129, "error: unknown option `write-tree'"),
+            (128, f"fatal: unknown object {BUILT}"),
+        ],
+        ids=["git-older-than-2.38", "object-missing-from-the-clone"],
+    )
+    def test_a_failed_merge_carries_gits_exit_code_and_error(
+        self, exited, error
+    ):
+        git = ScriptedGit({"git merge-tree": ("", exited, f"{error}\n")})
+
+        with pytest.raises(CheckoutCommandError) as failure:
+            tg.ReleaseCheckout(git.context).merge_onto(
+                TIP, BUILT, MERGE_MESSAGE
+            )
+
+        assert str(failure.value) == f"{MERGE_TREE} exited {exited}: {error}"
+
+    @pytest.mark.parametrize(
         ("tree", "commit"),
         [("not-a-tree\0", MERGE), (f"{TREE}\0", "not-a-commit")],
         ids=["tree", "commit"],
@@ -417,6 +465,18 @@ class TestReleaseCheckoutFastForwarding:
 
         with pytest.raises(CheckoutCommandError):
             tg.ReleaseCheckout(git.context).fast_forward_to(MERGE)
+
+    def test_a_failed_fast_forward_carries_gits_exit_code_and_error(self):
+        git = ScriptedGit(
+            {"git merge --ff-only": ("", 128, "fatal: Not possible\n")}
+        )
+
+        with pytest.raises(CheckoutCommandError) as failure:
+            tg.ReleaseCheckout(git.context).fast_forward_to(MERGE)
+
+        assert str(failure.value) == (
+            f"git merge --ff-only {MERGE} exited 128: fatal: Not possible"
+        )
 
 
 def test_no_release_checkout_command_persists_config(monkeypatch):

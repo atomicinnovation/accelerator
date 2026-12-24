@@ -2,7 +2,7 @@ import os
 import re
 import shlex
 
-from invoke import Context, UnexpectedExit, task
+from invoke import Context, Result, UnexpectedExit, task
 
 from . import version
 from .shared.main_publication import (
@@ -148,7 +148,7 @@ class ReleaseCheckout:
         command = f"git merge-base --is-ancestor {commit} {tip}"
         result = self._context.run(command, hide=True, warn=True)
         if result.exited not in (0, 1):
-            raise CheckoutCommandError(command)
+            raise _git_failure(result)
         return result.exited == 0
 
     def files_changed(
@@ -167,11 +167,11 @@ class ReleaseCheckout:
             f"{tip} {commit}"
         )
         result = self._context.run(command, hide=True, warn=True)
+        if result.exited not in (0, MERGE_CONFLICTED):
+            raise _git_failure(result)
         written_tree, *conflicted = result.stdout.split("\0")
         if result.exited == MERGE_CONFLICTED:
             return Conflicted(paths=tuple(path for path in conflicted if path))
-        if result.exited != 0:
-            raise CheckoutCommandError(command)
         tree = _object_id(written_tree)
         return Merged(
             commit=_object_id(
@@ -191,13 +191,13 @@ class ReleaseCheckout:
         try:
             self._context.run(command, env=env or {})
         except UnexpectedExit as failure:
-            raise CheckoutCommandError(command) from failure
+            raise _git_failure(failure.result) from failure
 
     def _output(self, command: str) -> str:
         try:
             return self._context.run(command, hide=True).stdout.strip()
         except UnexpectedExit as failure:
-            raise CheckoutCommandError(command) from failure
+            raise _git_failure(failure.result) from failure
 
     def _origin_url(self) -> str:
         return self._output("git remote get-url origin")
@@ -214,6 +214,12 @@ class ReleaseCheckout:
             + shlex.quote("@" + origin.removeprefix("https://")),
             DEAD_CONNECTION_BOUND | NO_CREDENTIAL_HELPER,
         )
+
+
+def _git_failure(result: Result) -> CheckoutCommandError:
+    return CheckoutCommandError(
+        f"{result.command} exited {result.exited}: {result.stderr.strip()}"
+    )
 
 
 def _object_id(text: str) -> str:
