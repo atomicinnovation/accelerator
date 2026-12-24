@@ -7,7 +7,7 @@ title: "Estimate the release time from prerelease runs"
 date: "2026-12-20T17:22:30+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1020"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1036"]
 source: "work-item:PP-1020"
 tags: ["build-system", "ci", "measurement", "release"]
-last_updated: "2026-12-24T14:03:00+00:00"
+last_updated: "2026-12-24T17:42:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1046: Estimate the release time from prerelease runs
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -142,7 +142,7 @@ merge; the `release:*` tasks run only in a release.
 
 ## Acceptance Criteria
 
-- [ ] Given a fixture workflow, prerelease records with known step times
+- [x] Given a fixture workflow, prerelease records with known step times
       and an allowances file, when the tool estimates the release time,
       with no network access, then it gives the expected total with the
       10–15 minute aim beside it and lists every step with its source,
@@ -162,12 +162,12 @@ merge; the `release:*` tasks run only in a release.
       rest); an even number of records; and an unused allowance
       (reported). Each step joins its records by task, versionless action
       or command text, and the report names what the estimate leaves out.
-- [ ] Given a fixture job graph with two jobs in sequence after
+- [x] Given a fixture job graph with two jobs in sequence after
       `approve-release`, two parallel branches, a job after `release` and a
       job `release` needs that does not follow `approve-release`, then the
       total follows the longer branch through both jobs and excludes
       `approve-release`'s own time and the other two jobs.
-- [ ] Given the committed allowances file and saved copies of the
+- [x] Given the committed allowances file and saved copies of the
       qualifying `main` runs whose workflow holds every current
       release-path step, when the tool estimates the release time offline
       for `main.yml` at the commit where this item merges, then:
@@ -189,7 +189,7 @@ merge; the `release:*` tasks run only in a release.
       (PR #333's merge), plus any later qualifying merge read before this
       item merges. Over the two named runs, the `prerelease:prepare`
       median is 72.0 minutes.
-- [ ] The estimate command is absent from `check`, `default` and every
+- [x] The estimate command is absent from `check`, `default` and every
       workflow, a test fails if any workflow runs a `measure:*` task, and
       `mise run` exits 0.
 
