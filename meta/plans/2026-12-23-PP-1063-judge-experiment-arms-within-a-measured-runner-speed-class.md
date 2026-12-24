@@ -1504,7 +1504,7 @@ Preconditions:
 
 #### Automated Verification:
 
-- [ ] On "holds" or "one group observed", the committed file loads, and a
+- [x] On "holds" or "one group observed", the committed file loads, and a
       new test over it passes (`test_committed_calibration.py`, red first
       against the file as committed): every entry's `probe_checksum` is
       `PINNED_CHECKSUM`, each class span is its observed span widened by
@@ -1514,7 +1514,7 @@ Preconditions:
       `mise run test:unit:tasks --filter "calibration_file or committed_calibration"`
 - [x] The ledger template test passes with the new entry:
       `mise run test:unit:tasks --filter experiment_ledger`
-- [ ] Full suite passes: `mise run`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
@@ -1522,9 +1522,9 @@ Preconditions:
       figures with their lowest and highest, its release-guard figure,
       whether it was warm, and its group. It also carries each part's guard
       band, the outcome, and (on "holds") the classifying part and why.
-- [ ] The calibration file's label, outcome, classifying part, spans, guard
+- [x] The calibration file's label, outcome, classifying part, spans, guard
       band, experiment and run IDs agree with the ledger entry.
-- [ ] On "holds", every adjacent gap of classifying figures exceeds twice
+- [x] On "holds", every adjacent gap of classifying figures exceeds twice
       the guard band. On "one group observed", the file has one class.
 - [ ] The macOS check is recorded as passed, or as pending with its
       follow-up item.
@@ -1573,6 +1573,29 @@ Preconditions:
   unchanged, so an all-core fail is not new evidence on its own. If an
   ubuntu probe step exceeds 20 s, the experiment is still read, and the
   step times go to the user before Phase 6 starts.
+- The second experiment, `speed-calibration-ubuntu-2`, ran on 2026-12-24
+  (UTC): 10 warm repetitions per arm of `test-integration` on
+  `ubuntu-latest`, base and candidate `9435838d` (the merge of PR #334),
+  runs 51554964779 and 51554964640. Every repetition succeeded, and all 20
+  probe lines carried the pinned checksum `cd057ad050d3ab64`.
+- Its result is **holds**, on the single-core part. The release guard
+  split the repetitions into fast (15, 720.22 to 970.35 s) and slow (5,
+  1087.29 to 1127.39 s). Single-core's gap, 0.0141 s, is 3.13 guard bands
+  against a guard band of 0.0045 s, beyond twice it by 0.0051 s. All-core
+  falls short again (gap 0.0545 s, 0.17 guard bands against 0.3116 s), and
+  memory's groups overlap by 0.0888 s. The ubuntu entry, classes fast
+  (0.0474 to 0.083 s) and slow (0.0881 to 0.1087 s), is written to
+  `runner_speed_calibration.toml`, and `test_committed_calibration.py`
+  covers it.
+- Stalls: every part's guard band comes from one repetition's single
+  outlier repeat. For all-core, five more repetitions in both groups carry
+  excesses of 0.18 to 0.27 s on figures from 0.76 to 1.07 s, the
+  fixed-length stalls of the first experiment. Single-core's next largest
+  excess is 0.0019 s against the band's 0.0043 s.
+- The probe step took 8 to 16 s, within the 20 s budget (D44): fast
+  runners 8 to 14 s, slow runners 13 to 16 s.
+- The macOS live check is still deferred, by the coordinator's
+  instruction to run ubuntu only.
 
 ---
 
