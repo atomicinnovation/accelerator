@@ -111,8 +111,8 @@ class ReleaseCheckout:
     credential helpers, extra headers and prompts disabled, so no credential
     is offered, stored or asked for, whatever the checkout persisted. The
     merge is built with plumbing that touches neither the index nor the
-    working tree: the release is verified against the built commit's tracked
-    shim and key, and only then does the branch move.
+    working tree, so the checkout stays at the built commit until it is told
+    to fast-forward.
     """
 
     def __init__(self, context: Context) -> None:
