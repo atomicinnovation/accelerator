@@ -6,6 +6,7 @@ import pytest
 from tasks.shared.ci_timing.errors import UnreadableReleaseStepAllowancesError
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    JobConclusion,
     NotReported,
     NotReportedReason,
     Reported,
@@ -373,10 +374,14 @@ CITATION = MeasurementCitation(
 )
 
 
-def _cited(*steps: StepRecord, job: str = "Create prerelease") -> CiRunRecord:
+def _cited(
+    *steps: StepRecord,
+    job: str = "Create prerelease",
+    conclusion: JobConclusion = JobConclusion.SUCCESS,
+) -> CiRunRecord:
     return run_record(
         51522550007,
-        job_record(job, steps=steps),
+        job_record(job, steps=steps, conclusion=conclusion),
         attempt=2,
         event=RunEvent.PUSH,
     )
@@ -450,6 +455,19 @@ def test_cited_evidence_from_an_unreadable_run_is_unavailable() -> None:
     assert check_citation(
         CITATION, Fraction(5051), UnreadableRun(why)
     ) == CitedRunUnavailable(why)
+
+
+@pytest.mark.parametrize(
+    "conclusion", [JobConclusion.FAILURE, JobConclusion.CANCELLED]
+)
+def test_cited_evidence_from_a_job_that_did_not_succeed_does_not_hold(
+    conclusion: JobConclusion,
+) -> None:
+    assert check_citation(
+        CITATION, Fraction(5051), _cited(_step(5051), conclusion=conclusion)
+    ) == EvidenceDoesNotHold(
+        "the cited job 'Create prerelease' did not succeed"
+    )
 
 
 def test_cited_evidence_naming_a_missing_job_does_not_hold() -> None:

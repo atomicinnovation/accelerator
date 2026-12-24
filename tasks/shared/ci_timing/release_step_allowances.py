@@ -299,6 +299,10 @@ def check_citation(
     job = job_named_in(cited, citation.job)
     if isinstance(job, RecordLookupFault):
         return EvidenceDoesNotHold(job.why)
+    if not job.green:
+        return EvidenceDoesNotHold(
+            f"the cited job {citation.job!r} did not succeed"
+        )
     step = step_named_in(job, citation.step)
     if isinstance(step, RecordLookupFault):
         return EvidenceDoesNotHold(step.why)

@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1020", "work-item:PP-1029", "work-item:PP-1036", "wor
 tags: ["build-system", "ci", "measurement", "release", "ci-timing"]
 revision: "8f194778266cd9a674f5d7f99234c75ff855eccc"
 repository: "accelerator"
-last_updated: "2026-12-24T17:42:02+00:00"
+last_updated: "2026-12-24T18:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1978,3 +1978,15 @@ a changed decision is a new entry that supersedes the old.
   `def read_workflow_file(path: Path) -> Workflow:`
 - **Pinned by**: `test_measure.py::TestEstimateReleaseTask::test_a_workflow_file_that_is_not_a_workflow_refuses`,
   `::test_a_workflow_file_that_cannot_be_read_refuses`
+
+### D31: Cited evidence holds only when the cited job succeeded
+
+- **Decided in**: PR #340 review
+- **Status**: active
+- **Alternatives**: accept any job's step time, as before.
+- **Why**: a failed or cancelled job's step times can be cut short, which is
+  why the prerelease medians already read only green jobs (D17). A citation
+  of such a step would read complete and short.
+- **Cost**: a citation of a run whose cited job failed needs a new run.
+- **Enforced at**: `release_step_allowances.py` — `if not job.green:`
+- **Pinned by**: `test_release_step_allowances.py::test_cited_evidence_from_a_job_that_did_not_succeed_does_not_hold`
