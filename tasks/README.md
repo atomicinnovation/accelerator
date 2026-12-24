@@ -1787,8 +1787,9 @@ source and its time in minutes and seconds, an allowance's source opening
 with `allowance:` and its `why`, what is incomplete, the
 unused allowances, and each run read with its qualification and whether its
 prerelease job succeeded. It ends with what the estimate leaves out: job
-setup, post steps, the runner queue and the wait for the
-`accelerator-release` lock. An estimate, complete or not, exits 0. A refusal
+setup, post steps, the runner queue, the wait for the
+`accelerator-release` lock, and the `approve-release` job after its
+approval, its runner's setup and its steps. An estimate, complete or not, exits 0. A refusal
 (no `--run`, a run that cannot be read, an unreadable workflow or
 allowances file, or a workflow with no release path or no `prerelease` job)
 exits 1 naming the fault. Every invocation writes `API requests: <n>` to

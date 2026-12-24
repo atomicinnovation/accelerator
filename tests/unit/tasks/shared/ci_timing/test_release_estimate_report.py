@@ -530,7 +530,9 @@ def test_an_unavailable_cited_run_is_listed_with_its_remedy() -> None:
 def test_the_report_names_what_the_estimate_leaves_out() -> None:
     assert _report(COMPLETE)[-1] == (
         "Left out: job setup (Set up job); post steps and Complete job; the "
-        "runner queue; the wait for the accelerator-release lock"
+        "runner queue; the wait for the accelerator-release lock; the "
+        "approve-release job after its approval: its runner's setup and its "
+        "steps"
     )
 
 
@@ -552,5 +554,7 @@ def test_the_report_reads_in_order() -> None:
         "  51498542558/4: qualifying, provisional; its prerelease job "
         "succeeded; its times are used",
         "Left out: job setup (Set up job); post steps and Complete job; the "
-        "runner queue; the wait for the accelerator-release lock",
+        "runner queue; the wait for the accelerator-release lock; the "
+        "approve-release job after its approval: its runner's setup and its "
+        "steps",
     ]

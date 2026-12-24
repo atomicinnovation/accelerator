@@ -42,6 +42,8 @@ LEFT_OUT_OF_THE_ESTIMATE: Final = (
     "post steps and Complete job",
     "the runner queue",
     "the wait for the accelerator-release lock",
+    "the approve-release job after its approval: its runner's setup and its "
+    "steps",
 )
 
 

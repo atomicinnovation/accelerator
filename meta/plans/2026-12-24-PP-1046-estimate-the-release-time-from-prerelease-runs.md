@@ -2090,3 +2090,20 @@ a changed decision is a new entry that supersedes the old.
   the medians as more runs are read.
 - **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.toml`
 - **Pinned by**: `test_release_step_allowances.py::test_each_committed_citation_states_its_allowance_as_measured`
+
+### D37: The `approve-release` job after its approval is named among what the estimate leaves out
+
+- **Decided in**: PR #340 review
+- **Status**: active; extends D5
+- **Alternatives**: put its steps on the release path so each needs a
+  source.
+- **Why**: its two steps (the CPU-count echo and the no-op gate) run after
+  approval on their own Ubuntu runner, and `release` waits for them. Every
+  run read is still awaiting approval, so no run read has measured them,
+  and the matching prerelease step runs on macOS, so its median would time
+  the echo on the wrong runner. The job costs seconds plus a runner's setup;
+  naming it keeps the "from approval" claim honest without an untrue time.
+- **Cost**: a step added to the gate later is named only through this line,
+  not timed.
+- **Enforced at**: `release_estimate.py` — `LEFT_OUT_OF_THE_ESTIMATE: Final = (`
+- **Pinned by**: `test_release_estimate_report.py::test_the_report_names_what_the_estimate_leaves_out`
