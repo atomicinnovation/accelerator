@@ -108,10 +108,11 @@ class ReleaseCheckout:
     a push it is applying is never aborted.
 
     After a rejection, `main` is fetched from the public origin URL with
-    credential helpers and prompts disabled, so no credential is offered,
-    stored or asked for. The merge is built with plumbing that touches neither
-    the index nor the working tree: the release is verified against the built
-    commit's tracked shim and key, and only then does the branch move.
+    credential helpers, extra headers and prompts disabled, so no credential
+    is offered, stored or asked for, whatever the checkout persisted. The
+    merge is built with plumbing that touches neither the index nor the
+    working tree: the release is verified against the built commit's tracked
+    shim and key, and only then does the branch move.
     """
 
     def __init__(self, context: Context) -> None:
@@ -137,10 +138,14 @@ class ReleaseCheckout:
         return PushReport.of(result.stdout, result.exited, f"refs/tags/{tag}")
 
     def fetch_main(self) -> str:
+        origin = self._origin_url()
         self._run_or_raise(
-            "git -c credential.helper= fetch --no-tags "
-            f"{shlex.quote(self._origin_url())} {MAIN_BRANCH_REF}",
-            env={"GIT_TERMINAL_PROMPT": "0", **STALLED_FETCH_BOUND},
+            f"git fetch --no-tags {shlex.quote(origin)} {MAIN_BRANCH_REF}",
+            env={
+                "GIT_TERMINAL_PROMPT": "0",
+                **STALLED_FETCH_BOUND,
+                **_anonymous_to(origin),
+            },
         )
         return _object_id(self._output("git rev-parse FETCH_HEAD"))
 
@@ -214,6 +219,29 @@ class ReleaseCheckout:
             + shlex.quote("@" + origin.removeprefix("https://")),
             DEAD_CONNECTION_BOUND | NO_CREDENTIAL_HELPER,
         )
+
+
+def _anonymous_to(url: str) -> dict[str, str]:
+    """Clear every credential the checkout's config could offer `url`.
+
+    An extra header scoped to a URL survives an unscoped reset, and the most
+    specific scope wins, so the header is also reset for `url` itself.
+    """
+    return _config_overrides(
+        {
+            "credential.helper": "",
+            "http.extraheader": "",
+            f"http.{url}.extraheader": "",
+        }
+    )
+
+
+def _config_overrides(settings: dict[str, str]) -> dict[str, str]:
+    overrides = {"GIT_CONFIG_COUNT": str(len(settings))}
+    for index, (key, value) in enumerate(settings.items()):
+        overrides[f"GIT_CONFIG_KEY_{index}"] = key
+        overrides[f"GIT_CONFIG_VALUE_{index}"] = value
+    return overrides
 
 
 def _git_failure(result: Result) -> CheckoutCommandError:

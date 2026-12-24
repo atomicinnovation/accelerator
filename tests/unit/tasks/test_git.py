@@ -243,10 +243,7 @@ class TestReleaseCheckout:
 
 TIP = "d" * 40
 TREE = "e" * 40
-FETCH_MAIN = (
-    "git -c credential.helper= fetch --no-tags https://github.com/o/r.git "
-    "refs/heads/main"
-)
+FETCH_MAIN = "git fetch --no-tags https://github.com/o/r.git refs/heads/main"
 MERGE_TREE = (
     f"git merge-tree --write-tree -z --name-only --no-messages {TIP} {BUILT}"
 )
@@ -259,12 +256,19 @@ class TestReleaseCheckoutFetchingMain:
 
         tip = tg.ReleaseCheckout(git.context).fetch_main()
 
-        command, options = git.only("git -c credential.helper= fetch")
+        command, options = git.only("git fetch")
         assert command == FETCH_MAIN
         assert options["env"] == {
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
             "GIT_HTTP_LOW_SPEED_TIME": "60",
+            "GIT_CONFIG_COUNT": "3",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "",
+            "GIT_CONFIG_KEY_1": "http.extraheader",
+            "GIT_CONFIG_VALUE_1": "",
+            "GIT_CONFIG_KEY_2": "http.https://github.com/o/r.git.extraheader",
+            "GIT_CONFIG_VALUE_2": "",
         }
         assert tip == TIP
 
@@ -274,14 +278,14 @@ class TestReleaseCheckoutFetchingMain:
 
         tg.ReleaseCheckout(git.context).fetch_main()
 
-        command, _ = git.only("git -c credential.helper= fetch")
+        command, _ = git.only("git fetch")
         assert "x-access-token" not in command
         assert "RELEASER_TOKEN" not in command
 
     def test_a_failed_fetch_never_reads_a_stale_fetch_head(self):
         git = ScriptedGit(
             {
-                "git -c credential.helper= fetch": ("", 128),
+                "git fetch": ("", 128),
                 "git rev-parse FETCH_HEAD": (TIP, 0),
             }
         )
