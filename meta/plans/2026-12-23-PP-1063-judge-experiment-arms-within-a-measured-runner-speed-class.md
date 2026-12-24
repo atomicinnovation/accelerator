@@ -1113,6 +1113,10 @@ build-docs), add the one form of decision 29:
       2-minute step timeout and still measured, but over the 15 s budget
       and near the probe's 60 s deadline. Left open for a decision on the
       Intel macOS stratum's workload or budget.)
+      (The user accepted the Intel macOS budget miss for now: nothing
+      depends on Intel readings today. PP-1068 owns sizing the probe's
+      workload for Intel macOS runners, leaving the ubuntu calibration's
+      workload and checksum unchanged.)
 - [x] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
       (All 23 jobs of each run read as reported. Each job's execution time
