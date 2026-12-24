@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 tags: ["build-system", "ci", "github-actions", "mise-action", "security", "ci-experiment"]
 revision: "a5c104884bbf560d9d056179250559b52f5b5fcf"
 repository: "accelerator"
-last_updated: "2026-12-24T17:42:02+00:00"
+last_updated: "2026-12-24T18:22:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1391,9 +1391,15 @@ gh run view "$run" --log > "$SCRATCH/pr-run.log"
       `MISE_GITHUB_TOKEN` set empty rather than unset;
       `rg -n "401|Bad credentials" "$SCRATCH/pr-run.log"` finds nothing in
       any step after a withdrawal.
-- [ ] **`Main` on `main`** (after merge): in the first `Main` push run,
+- [x] **`Main` on `main`** (after merge): in the first `Main` push run,
       every "Withdraw mise's copy of the job token" step is skipped and the
       sign steps' `env:` listings match a pre-merge `main` run's.
+      Met by `main` run 51522550007 (PR #333's merge): all 23 jobs with a
+      mise-action step showed `github_token: ***`, the withdrawal step was
+      skipped in all 23, and later steps kept `MISE_GITHUB_TOKEN: ***`. The
+      sign step's own blank was unchanged, there was no
+      unauthenticated-request warning and no `api.github.com` 403, and
+      "Create prerelease" and the cache guard succeeded.
 - [x] **Runtime-pin guard on `main`** (after merge, never dispatched): the
       next scheduled run's log
       (`gh run list --workflow "Runtime pin guard" --branch main --limit 1`)
