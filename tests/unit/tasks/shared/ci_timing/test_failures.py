@@ -22,6 +22,7 @@ entry from ``gh api repos/atomicinnovation/accelerator/actions/jobs/<id>``:
 """
 
 import hashlib
+import traceback
 
 import pytest
 
@@ -40,7 +41,25 @@ from tasks.shared.ci_timing.record import (
     Reported,
     Unmatched,
 )
+from tasks.shared.main_publication import (
+    BuiltCommit,
+    BuiltCommitConflictsWithMainError,
+    FrozenFiles,
+    GitFailedAfterARejectionError,
+    LocalCheckoutNotAdvancedError,
+    MainAlreadyHoldsTheBuiltCommitError,
+    MainChangedAFrozenFileError,
+    MainCouldNotBeFetchedError,
+    MainHistoryRewrittenError,
+    MainKeptMovingError,
+    MainPublicationError,
+    MainUpdate,
+    PushOutcomeUnknownError,
+    PushRefusedError,
+    ReleaseNotPublishedError,
+)
 from tasks.shared.paths import REPO_ROOT
+from tasks.shared.push_report import PushReport
 from tests.unit.tasks.shared.ci_timing.doubles import (
     PRERELEASE_OPENINGS,
     STEP_ATTRIBUTION,
@@ -197,6 +216,125 @@ class TestARejectedPush:
                 cause=MatchedSignature(signature="rejected-push"),
             )
         )
+
+
+BUILT = BuiltCommit(sha="b" * 40, parent="a" * 40, tag="v1.2.3-pre.4")
+MOVED_TIP = "c" * 40
+TAG_REF = "refs/tags/v1.2.3-pre.4"
+MAIN_FETCH_FIRST = "!\tHEAD:refs/heads/main\t[rejected] (fetch first)"
+TAG_HELD_BACK = f"!\t{TAG_REF}:{TAG_REF}\t[rejected] (atomic push failed)"
+TAG_ALREADY_EXISTS = f"!\t{TAG_REF}:{TAG_REF}\t[rejected] (already exists)"
+TAG_UNREPORTED = (
+    f"!\t{TAG_REF}:{TAG_REF}\t[remote failure] (remote failed to report status)"
+)
+
+
+def _pushed(*lines: str) -> PushReport:
+    return PushReport.of("\n".join(lines), 1, TAG_REF)
+
+
+FAILURES_FINALISE_CAN_END_WITH = {
+    "push-refused": PushRefusedError(
+        _pushed(MAIN_FETCH_FIRST, TAG_ALREADY_EXISTS)
+    ),
+    "push-outcome-unknown": PushOutcomeUnknownError(
+        _pushed(MAIN_FETCH_FIRST, TAG_UNREPORTED),
+        BUILT,
+        MainUpdate.fast_forward_to(BUILT),
+    ),
+    "main-kept-moving": MainKeptMovingError(BUILT, pushes=4),
+    "main-changed-a-frozen-file": MainChangedAFrozenFileError(
+        BUILT, MOVED_TIP, ("CHANGELOG.md",), FrozenFiles(("CHANGELOG.md",), "")
+    ),
+    "main-history-rewritten": MainHistoryRewrittenError(
+        BUILT, BUILT.parent, MOVED_TIP
+    ),
+    "main-already-holds-the-built-commit": (
+        MainAlreadyHoldsTheBuiltCommitError(BUILT, MOVED_TIP)
+    ),
+    "main-could-not-be-fetched": MainCouldNotBeFetchedError(BUILT),
+    "built-commit-conflicts-with-main": BuiltCommitConflictsWithMainError(
+        BUILT, MOVED_TIP, ("plugin.json",)
+    ),
+    "git-failed-after-a-rejection": GitFailedAfterARejectionError(
+        BUILT, MOVED_TIP
+    ),
+    "local-checkout-not-advanced": LocalCheckoutNotAdvancedError(MOVED_TIP),
+    "release-not-published": ReleaseNotPublishedError(MOVED_TIP, BUILT.tag),
+}
+FINALISE_STEPS = {
+    "Finalise prerelease": "prerelease:finalise",
+    "Finalise stable release": "release:finalise",
+    "Finalise post-stable prerelease": "prerelease:finalise",
+}
+
+
+def _task_prefix(task: str) -> str:
+    return f"\x1b[38;5;13m[{task}]\x1b[0m"
+
+
+def _finalise_failing(step: str, *lines: str) -> list[StepLines]:
+    prefix = _task_prefix(FINALISE_STEPS[step])
+    return [
+        _step("Prepare prerelease", "prepared"),
+        _step(
+            step,
+            *(f"{prefix} {line}" for line in lines),
+            f"{prefix} \x1b[31mERROR\x1b[0m task failed",
+            failed=True,
+        ),
+    ]
+
+
+def _cause(step: str, *lines: str) -> MatchedSignature | Unmatched:
+    return attribute_failure(_finalise_failing(step, *lines), COMMITTED).cause
+
+
+def _uncaught(failure: Exception) -> list[str]:
+    printed = "".join(traceback.format_exception_only(failure))
+    return printed.splitlines()
+
+
+def _subclasses(cls: type) -> set[type]:
+    direct = set(cls.__subclasses__())
+    return direct.union(*(_subclasses(each) for each in direct))
+
+
+class TestAFinaliseThatCouldNotPublishOntoMain:
+    @pytest.mark.parametrize("step", FINALISE_STEPS)
+    @pytest.mark.parametrize(
+        ("signature", "failure"),
+        FAILURES_FINALISE_CAN_END_WITH.items(),
+        ids=FAILURES_FINALISE_CAN_END_WITH,
+    )
+    def test_is_named_by_the_failure_it_raised(self, step, signature, failure):
+        assert _cause(
+            step, MAIN_FETCH_FIRST, TAG_HELD_BACK, *_uncaught(failure)
+        ) == MatchedSignature(signature=signature)
+
+    def test_every_failure_publishing_onto_main_has_a_name(self):
+        named = {type(each) for each in FAILURES_FINALISE_CAN_END_WITH.values()}
+
+        assert (
+            _subclasses(MainPublicationError)
+            | {LocalCheckoutNotAdvancedError, ReleaseNotPublishedError}
+            <= named
+        )
+
+    def test_a_merge_that_failed_later_in_the_upload_is_not_a_rejected_push(
+        self,
+    ):
+        cause = _cause(
+            "Finalise prerelease",
+            MAIN_FETCH_FIRST,
+            TAG_HELD_BACK,
+            f"main moved; merging into {MOVED_TIP}",
+            f" \t{'d' * 40}:refs/heads/main\t{'c' * 7}..{'d' * 7}",
+            f"*\t{TAG_REF}:{TAG_REF}\t[new tag]",
+            "RuntimeError: uploading accelerator-darwin-arm64 failed",
+        )
+
+        assert cause != MatchedSignature(signature="rejected-push")
 
 
 @pytest.mark.parametrize(

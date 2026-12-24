@@ -79,6 +79,8 @@ def create_release(context: Context, target_version: str | None = None) -> None:
     Passes --prerelease for pre-release versions (X.Y.Z-suffix) and
     --draft unconditionally so no assets are visible until
     upload_and_verify_release has verified every asset and published it.
+    --verify-tag stops gh creating a tag it cannot see from the default
+    branch, whose head may be a merge rather than the commit that was built.
     """
     from tasks import version
 
@@ -91,6 +93,7 @@ def create_release(context: Context, target_version: str | None = None) -> None:
         "release",
         "create",
         tag,
+        "--verify-tag",
         "--draft",
         "--generate-notes",
         "--title",

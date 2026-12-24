@@ -1,8 +1,34 @@
 import os
+import re
+import shlex
 
-from invoke import Context, task
+from invoke import Context, Result, UnexpectedExit, task
 
 from . import version
+from .shared.main_publication import (
+    BuiltCommit,
+    CheckoutCommandError,
+    Conflicted,
+    MainUpdate,
+    Merged,
+)
+from .shared.push_report import MAIN_BRANCH_REF, PushReport
+
+OBJECT_ID = re.compile(r"[0-9a-f]{40,64}")
+MERGE_CONFLICTED = 1
+DEAD_CONNECTION_BOUND = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "1",
+    "GIT_HTTP_LOW_SPEED_TIME": "600",
+}
+STALLED_FETCH_BOUND = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "1000",
+    "GIT_HTTP_LOW_SPEED_TIME": "60",
+}
+NO_CREDENTIAL_HELPER = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "credential.helper",
+    "GIT_CONFIG_VALUE_0": "",
+}
 
 
 def head_commit(context: Context) -> str:
@@ -39,43 +65,6 @@ def pull(context: Context) -> None:
 
 
 @task
-def push(context: Context, target_version: str | None = None) -> None:
-    """Push the current branch and its version tag to remote, atomically.
-
-    --atomic makes the branch ref and the tag ref a single all-or-nothing
-    update: if the branch push is rejected (e.g. main advanced on the remote
-    since this pipeline pulled), the tag is NOT pushed either. Without this a
-    rejected branch push still leaves the tag behind, orphaning it on a commit
-    that never reached main and wedging the release. We push the one explicit
-    version tag rather than --tags so the result never depends on which tags
-    happen to be present in the runner's checkout.
-
-    Under CI the push authenticates with a GitHub App token supplied in
-    RELEASER_TOKEN, minted immediately beforehand. The checkout credential
-    cannot serve here: a GitHub App token lives 60 minutes and the four-target
-    cross-compile in *:prepare routinely outlives it, so by finalise the
-    persisted credential is dead. The token reaches git through the remote URL,
-    left unexpanded in the command so the shell substitutes it at push time and
-    the secret never enters this process's arguments. Local dev has no
-    RELEASER_TOKEN and pushes through the developer's own `origin` credential.
-    """
-    resolved_version = target_version or version.read(
-        context, print_to_stdout=False
-    )
-    tag_ref = f"refs/tags/v{resolved_version}"
-    if os.environ.get("RELEASER_TOKEN"):
-        origin = context.run(
-            "git remote get-url origin", hide=True
-        ).stdout.strip()
-        remote = origin.replace(
-            "https://", "https://x-access-token:${RELEASER_TOKEN}@", 1
-        )
-        context.run(f"git push --atomic {remote} HEAD '{tag_ref}'")
-    else:
-        context.run(f"git push --atomic origin HEAD '{tag_ref}'")
-
-
-@task
 def tag_version(context: Context, target_version: str | None = None) -> None:
     """Tag the current git commit with the current project version."""
     resolved_version = target_version or version.read(
@@ -95,3 +84,173 @@ def commit_version(context: Context, target_version: str | None = None) -> None:
     )
     context.run("git add .")
     context.run(f"git commit -m 'Bump version to {resolved_version} [skip ci]'")
+
+
+class ReleaseCheckout:
+    """The release job's checkout, publishing the built commit onto `main`.
+
+    The push is --atomic, so the branch and the version tag are one
+    all-or-nothing update: a rejected branch never leaves the tag behind,
+    orphaned on a commit that never reached main. It pushes the one explicit
+    version tag rather than --tags, so the result never depends on which tags
+    happen to be in the runner's checkout.
+
+    Under CI the push authenticates with a GitHub App token in RELEASER_TOKEN,
+    minted immediately beforehand: the checkout credential lives 60 minutes
+    and the cross-compile in *:prepare routinely outlives it. The token reaches
+    git through the remote URL, left unexpanded so the shell substitutes it at
+    push time and the secret never enters this process's arguments. Local dev
+    has no RELEASER_TOKEN and pushes through the developer's own `origin`
+    credential.
+
+    The push's environment bounds only a dead connection: receive-pack's
+    keepalives always beat one byte a second while the server still works, so
+    a push it is applying is never aborted.
+
+    After a rejection, `main` is fetched from the public origin URL with
+    credential helpers, extra headers and prompts disabled, so no credential
+    is offered, stored or asked for, whatever the checkout persisted. The
+    merge is built with plumbing that touches neither the index nor the
+    working tree, so the checkout stays at the built commit until it is told
+    to fast-forward.
+    """
+
+    def __init__(self, context: Context) -> None:
+        self._context = context
+
+    def built_commit(self, tag: str) -> BuiltCommit:
+        sha, parent = self._output("git rev-parse HEAD HEAD^").split()
+        return BuiltCommit(
+            sha=_object_id(sha), parent=_object_id(parent), tag=tag
+        )
+
+    def push(self, update: MainUpdate, tag: str) -> PushReport:
+        branch = (
+            f"{update.commit}:{MAIN_BRANCH_REF}" if update.merges else "HEAD"
+        )
+        remote, environment = self._push_remote()
+        result = self._context.run(
+            f"git push --porcelain --atomic {remote} {branch} "
+            f"'refs/tags/{tag}'",
+            env=environment,
+            warn=True,
+        )
+        return PushReport.of(result.stdout, result.exited, f"refs/tags/{tag}")
+
+    def fetch_main(self) -> str:
+        origin = self._origin_url()
+        self._run_or_raise(
+            f"git fetch --no-tags {shlex.quote(origin)} {MAIN_BRANCH_REF}",
+            env={
+                "GIT_TERMINAL_PROMPT": "0",
+                **STALLED_FETCH_BOUND,
+                **_anonymous_to(origin),
+            },
+        )
+        return _object_id(self._output("git rev-parse FETCH_HEAD"))
+
+    def contains(self, tip: str, commit: str) -> bool:
+        command = f"git merge-base --is-ancestor {commit} {tip}"
+        result = self._context.run(command, hide=True, warn=True)
+        if result.exited not in (0, 1):
+            raise _git_failure(result)
+        return result.exited == 0
+
+    def files_changed(
+        self, base: str, tip: str, paths: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        listed = self._output(
+            f"git diff --name-only {base} {tip} -- {shlex.join(paths)}"
+        )
+        return tuple(listed.splitlines())
+
+    def merge_onto(
+        self, tip: str, commit: str, message: str
+    ) -> Merged | Conflicted:
+        command = (
+            "git merge-tree --write-tree -z --name-only --no-messages "
+            f"{tip} {commit}"
+        )
+        result = self._context.run(command, hide=True, warn=True)
+        if result.exited not in (0, MERGE_CONFLICTED):
+            raise _git_failure(result)
+        written_tree, *conflicted = result.stdout.split("\0")
+        if result.exited == MERGE_CONFLICTED:
+            return Conflicted(paths=tuple(path for path in conflicted if path))
+        tree = _object_id(written_tree)
+        return Merged(
+            commit=_object_id(
+                self._output(
+                    f"git commit-tree {tree} -p {tip} -p {commit} "
+                    f"-m {shlex.quote(message)}"
+                )
+            )
+        )
+
+    def fast_forward_to(self, commit: str) -> None:
+        self._run_or_raise(f"git merge --ff-only {commit}")
+
+    def _run_or_raise(
+        self, command: str, env: dict[str, str] | None = None
+    ) -> None:
+        try:
+            self._context.run(command, env=env or {})
+        except UnexpectedExit as failure:
+            raise _git_failure(failure.result) from failure
+
+    def _output(self, command: str) -> str:
+        try:
+            return self._context.run(command, hide=True).stdout.strip()
+        except UnexpectedExit as failure:
+            raise _git_failure(failure.result) from failure
+
+    def _origin_url(self) -> str:
+        return self._output("git remote get-url origin")
+
+    def _push_remote(self) -> tuple[str, dict[str, str]]:
+        if not os.environ.get("RELEASER_TOKEN"):
+            return "origin", DEAD_CONNECTION_BOUND
+        origin = self._origin_url()
+        if not origin.startswith("https://"):
+            return "origin", DEAD_CONNECTION_BOUND
+        return (
+            shlex.quote("https://x-access-token:")
+            + '"${RELEASER_TOKEN}"'
+            + shlex.quote("@" + origin.removeprefix("https://")),
+            DEAD_CONNECTION_BOUND | NO_CREDENTIAL_HELPER,
+        )
+
+
+def _anonymous_to(url: str) -> dict[str, str]:
+    """Clear every credential the checkout's config could offer `url`.
+
+    An extra header scoped to a URL survives an unscoped reset, and the most
+    specific scope wins, so the header is also reset for `url` itself.
+    """
+    return _config_overrides(
+        {
+            "credential.helper": "",
+            "http.extraheader": "",
+            f"http.{url}.extraheader": "",
+        }
+    )
+
+
+def _config_overrides(settings: dict[str, str]) -> dict[str, str]:
+    overrides = {"GIT_CONFIG_COUNT": str(len(settings))}
+    for index, (key, value) in enumerate(settings.items()):
+        overrides[f"GIT_CONFIG_KEY_{index}"] = key
+        overrides[f"GIT_CONFIG_VALUE_{index}"] = value
+    return overrides
+
+
+def _git_failure(result: Result) -> CheckoutCommandError:
+    return CheckoutCommandError(
+        f"{result.command} exited {result.exited}: {result.stderr.strip()}"
+    )
+
+
+def _object_id(text: str) -> str:
+    if not OBJECT_ID.fullmatch(text):
+        raise CheckoutCommandError(f"not an object id: {text!r}")
+    return text
