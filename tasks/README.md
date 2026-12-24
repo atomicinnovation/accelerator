@@ -1104,7 +1104,9 @@ runs one unit in one worker, the lone one, so it reads the speed of one core
 apart from how the cores share work. Its memory part, in the lone worker,
 rotates a 64 MiB buffer, larger than a
 runner's last-level cache, from one buffer into another pass after pass,
-so its time is set by how fast one core moves memory. For each part one
+so its time is set by how fast one core moves memory. The worker builds
+the two buffers once, in the warm-up repeat, so a timed repeat only moves
+memory. For each part one
 warm-up repeat is discarded, and the figure is the median of the next
 five. The parts are sized to take at most 20 s on every ubuntu runner,
 slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints

@@ -3210,3 +3210,33 @@ append-only; a changed decision is a new entry that supersedes the old.
   twice its guard band, or the item closes on the failure path.
 - **Enforced at**: `tasks/shared/ci_timing/speed_calibration.py` — `def separates(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_calibration.py::TestOutcomes::test_a_gap_of_exactly_twice_the_guard_band_fails`
+
+### D46: A process builds its memory buffers once, and a timed sweep only moves memory
+
+- **Decided in**: review of PR #334
+- **Status**: active
+- **Alternatives**:
+  - build the buffers in every sweep, as at first, which put three 64 MiB
+    allocations and their first-touch page faults in every timed repeat
+  - time the passes inside the worker, and return that time with the
+    digest
+- **Why**: a fault's cost depends on the kernel and the hypervisor, not on
+  how fast a core moves memory, and it could widen the memory part's guard
+  band. Each process builds its buffers on its first sweep of a size,
+  writing every page, and keeps them; the lone worker makes that first
+  sweep the discarded warm-up. A later sweep starts from where the last
+  one left the buffers, and samples its pages from where it began, so its
+  digest is a fresh build's. A rotation copies through a view of each
+  buffer, because assigning a view into a `bytearray` slice copies the
+  view into a new `bytearray` first.
+- **Cost**: each process that sweeps holds two buffers until it exits.
+  Here a repeat fell from 0.058 s to 0.024 s, so the memory part's figures
+  are not comparable with this PR's earlier local ones.
+- **Enforced at**:
+  - `tasks/shared/runner_speed_probe.py` — `class _SweepBuffers:`
+  - `tasks/shared/runner_speed_probe.py` — `def _sweep_buffers(mebibytes: int) -> _SweepBuffers:`
+  - `tasks/shared/runner_speed_probe.py` — `into_view[: len(source) - by] = source_view[by:]`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_repeated_memory_sweep_allocates_no_buffer`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_a_sweep_gives_the_digest_of_a_fresh_worker_after_other_sweeps`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`

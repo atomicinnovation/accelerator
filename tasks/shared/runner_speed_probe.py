@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import multiprocessing
 import site
@@ -72,20 +73,46 @@ class MemorySweep:
     buffer_mebibytes: int = MEMORY_BUFFER_MEBIBYTES
 
     def __call__(self) -> bytes:
+        return _sweep_buffers(self.buffer_mebibytes).sweep(self.passes)
+
+
+class _SweepBuffers:
+    def __init__(self, mebibytes: int) -> None:
         block = hashlib.shake_256(_UNIT_SEED).digest(_BLOCK_BYTES)
-        copies = self.buffer_mebibytes * _MEBIBYTE // _BLOCK_BYTES
-        source = bytearray(block * copies)
-        target = bytearray(len(source))
-        for _ in range(self.passes):
-            _rotate(source, into=target, by=_UNALIGNED_ROTATION_BYTES)
-            source, target = target, source
-        return hashlib.sha256(source[::_PAGE_BYTES]).digest()
+        self._source = bytearray(block) * (
+            mebibytes * _MEBIBYTE // _BLOCK_BYTES
+        )
+        self._target = bytearray(self._source)
+        self._rotated_by = 0
+
+    def sweep(self, passes: int) -> bytes:
+        rotated_before = self._rotated_by
+        for _ in range(passes):
+            _rotate(
+                self._source, into=self._target, by=_UNALIGNED_ROTATION_BYTES
+            )
+            self._source, self._target = self._target, self._source
+        self._rotated_by = (
+            rotated_before + passes * _UNALIGNED_ROTATION_BYTES
+        ) % len(self._source)
+        return hashlib.sha256(self._pages_since(rotated_before)).digest()
+
+    def _pages_since(self, rotated_before: int) -> bytes:
+        first_byte = -rotated_before % len(self._source)
+        pages = self._source[first_byte % _PAGE_BYTES :: _PAGE_BYTES]
+        first_page = first_byte // _PAGE_BYTES
+        return bytes(pages[first_page:] + pages[:first_page])
+
+
+@functools.cache
+def _sweep_buffers(mebibytes: int) -> _SweepBuffers:
+    return _SweepBuffers(mebibytes)
 
 
 def _rotate(source: bytearray, *, into: bytearray, by: int) -> None:
-    view = memoryview(source)
-    into[: len(source) - by] = view[by:]
-    into[len(source) - by :] = view[:by]
+    source_view, into_view = memoryview(source), memoryview(into)
+    into_view[: len(source) - by] = source_view[by:]
+    into_view[len(source) - by :] = source_view[:by]
 
 
 class Spread(StrEnum):

@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import time
+import tracemalloc
 
 import pytest
 from invoke import Context
@@ -232,9 +233,39 @@ def test_the_pool_runs_every_one_cpu_unit_in_the_same_worker(mocker):
 
 
 def test_a_memory_sweep_always_gives_the_same_digest():
-    sweep = MemorySweep(passes=2, buffer_mebibytes=1)
+    sweep = MemorySweep(passes=3, buffer_mebibytes=1)
 
-    assert sweep() == sweep()
+    assert sweep() == sweep() == sweep()
+
+
+def test_a_sweep_gives_the_digest_of_a_fresh_worker_after_other_sweeps(
+    mocker,
+):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=1
+    )
+    sweep = MemorySweep(passes=3, buffer_mebibytes=1)
+    MemorySweep(passes=2, buffer_mebibytes=1)()
+    MemorySweep(passes=5, buffer_mebibytes=1)()
+
+    with WorkerPool() as pool:
+        fresh = pool.run(PartProfile(sweep, Spread.ONE_CPU)).get(timeout=30)
+
+    assert [sweep()] == fresh
+
+
+def test_a_repeated_memory_sweep_allocates_no_buffer():
+    sweep = MemorySweep(passes=2, buffer_mebibytes=1)
+    sweep()
+
+    tracemalloc.start()
+    try:
+        sweep()
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert peak < 2**20 // 16
 
 
 @pytest.mark.parametrize(
