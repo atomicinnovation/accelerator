@@ -2287,6 +2287,51 @@ class TestPooledAndPerClassRulesDiffer:
 
         assert bool(comparison.regressions) is regressed
 
+    @pytest.mark.parametrize(
+        ("candidate", "regressed"), [(22.0, False), (22.01, True)]
+    )
+    def test_per_class_a_task_regresses_only_past_2_s_above_its_median(
+        self, candidate, regressed
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                self._with_task(BASELINE_RUNS, 20.0),
+                self._with_task(CANDIDATE_RUNS, candidate),
+            )
+        )
+
+        assert bool(comparison.regressions) is regressed
+
+    @pytest.mark.parametrize(
+        ("candidate", "regressed"), [(106.0, False), (106.01, True)]
+    )
+    def test_per_class_a_job_regresses_only_past_2_s_above_the_maximum(
+        self, candidate, regressed
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                _timed(BASELINE_RUNS, [100.0, 101.0, 102.0, 103.0, 104.0]),
+                _timed(CANDIDATE_RUNS, [candidate] * 5),
+            )
+        )
+
+        assert bool(comparison.regressions) is regressed
+
+    @pytest.mark.parametrize(
+        ("candidate", "regressed"), [(42.0, False), (42.01, True)]
+    )
+    def test_per_class_where_5_percent_is_2_s_a_task_regresses_past_both(
+        self, candidate, regressed
+    ):
+        comparison = Judged(
+            _compare_per_class(
+                self._with_task(BASELINE_RUNS, 40.0),
+                self._with_task(CANDIDATE_RUNS, candidate),
+            )
+        )
+
+        assert bool(comparison.regressions) is regressed
+
     def test_pooled_a_job_past_the_baseline_maximum_by_under_2_s_regresses(
         self,
     ):
