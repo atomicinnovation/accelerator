@@ -1560,7 +1560,10 @@ reported as unknown; no workflow, prepare, sign or attest change.
 - **Enforced at**: `tasks/git.py` — `def fetch_main(self) -> str:`
 - **Pinned by**:
   `test_a_pull_request_and_twenty_commits_on_main_merge_without_deepening`,
-  `tests/unit/tasks/test_git.py::TestReleaseCheckout` (anonymous fetch)
+  `tests/unit/tasks/test_git.py::TestReleaseCheckoutFetchingMain`
+  (anonymous fetch),
+  `tests/integration/tasks/test_release_checkout.py` (no persisted extra
+  header is sent)
 
 ### D5: Simulate the in-flight move with a waiting hook and an outside mover
 
@@ -1586,7 +1589,7 @@ reported as unknown; no workflow, prepare, sign or attest change.
 ### D6: Name the new failures in the CI timing tool
 
 - **Decided in**: plan (coordinator)
-- **Status**: active
+- **Status**: superseded by D24
 - **Alternatives**: judge criterion 8 from logs only
 - **Why**: `main-kept-moving` and `built-commit-conflicts-with-main` precede
   `rejected-push`; `rejected-push` also takes `non-fast-forward`. The
@@ -1873,3 +1876,60 @@ reported as unknown; no workflow, prepare, sign or attest change.
 - **Enforced at**: `tasks/github.py` — `"--verify-tag",`
 - **Pinned by**:
   `tests/integration/tasks/test_github.py::TestCreateRelease::test_creates_the_release_only_against_an_existing_tag`
+
+### D23: A push that updated one ref and rejected another is of unknown outcome
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: call it refused, as any rejection was
+- **Why**: `--atomic` should make the shape impossible, but the report is
+  the safety net for an anomalous remote. Refused would say "nothing was
+  pushed" beside a ref the remote reported updated.
+- **Cost**: none on a conforming remote; otherwise the operator checks the
+  remote by hand, as for any unknown outcome.
+- **Enforced at**: `tasks/shared/push_report.py` —
+  `partly_updated = bool(self.rejections) and self._any_updated`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_push_report.py::TestAPushOfUnknownOutcome::test_a_ref_updated_beside_a_rejected_one_is_unknown`
+
+### D24: Name finalise's failures by the exception it raised, in every finalise step
+
+- **Decided in**: review
+- **Status**: active
+- **Supersedes**: D6
+- **Alternatives**:
+  - match each message's prose
+  - widen `rejected-push` to the porcelain form
+- **Why**: finalise pushes with `--porcelain`, so the human-readable
+  `rejected-push` line only appears in logs from before it; most new
+  failures matched nothing. The qualified class name in Python's
+  uncaught-exception line is stable while the wording evolves. Scoping by
+  task covers the stable and post-stable steps as well as the prerelease.
+  `rejected-push` keeps its original pattern for historical logs.
+- **Cost**: renaming or moving an exception class means changing its
+  signature, which the tests built from `traceback.format_exception_only`
+  of each real exception enforce, along with a test that every publication
+  failure has one.
+- **Enforced at**: `tasks/shared/ci_timing/failure_signatures.toml` —
+  `pattern = 'tasks\.shared\.main_publication\.PushRefusedError: '`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAFinaliseThatCouldNotPublishOntoMain`
+
+### D25: Fail after publication naming what is published and how to recover
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: let a `gh` or upload failure surface as raised
+- **Why**: once `main` and the tag are out, re-running fails on the
+  existing tag, and on the merge path `main`'s commit appears nowhere else
+  in the log. An unknown outcome likewise names the `main` commit it tried
+  to push and the read-only `git ls-remote` that settles it. Both point at
+  one recovery section in `tasks/README.md`, and say that a stable job
+  skipped its post-stable prerelease.
+- **Cost**: the messages carry a README section title, which must be kept
+  in step with the heading.
+- **Enforced at**: `tasks/shared/main_publication.py` —
+  `def reporting_an_unfinished_release(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_main_publication.py::TestReleasingFromThePublishedMain`,
+  `tests/integration/tasks/test_release.py::TestPrereleaseFinalise::test_a_failed_release_says_what_is_published_and_never_settles`
