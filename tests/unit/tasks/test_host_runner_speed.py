@@ -1,4 +1,5 @@
 import ast
+import dataclasses
 import functools
 import itertools
 import multiprocessing
@@ -216,6 +217,29 @@ def test_a_memory_sweep_always_gives_the_same_digest():
 )
 def test_a_memory_sweep_digest_differs_with_its_size(another_sweep):
     assert MemorySweep(passes=2, buffer_mebibytes=1)() != another_sweep()
+
+
+@dataclasses.dataclass(eq=False)
+class _CountedUnit:
+    digest: bytes
+    calls: int = 0
+
+    def __call__(self):
+        self.calls += 1
+        return self.digest
+
+
+def test_the_task_computes_each_distinct_unit_once_to_check_the_workers():
+    compute = _CountedUnit(b"compute digest")
+    memory = _CountedUnit(b"memory digest")
+
+    measure_workload(
+        tuple(ProbePart),
+        units=ProbeUnits(compute=compute, memory=memory),
+        pool_factory=lambda: _InProcessPool(lambda unit: _Ready([unit.digest])),
+    )
+
+    assert (compute.calls, memory.calls) == (1, 1)
 
 
 def test_workers_spawned_by_the_task_runner_can_load_the_workload(tmp_path):

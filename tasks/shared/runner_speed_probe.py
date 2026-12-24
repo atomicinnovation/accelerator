@@ -186,16 +186,29 @@ class _Deadline:
         return max(0.0, self._ends - time.monotonic())
 
 
+class _ParentDigests:
+    def __init__(self) -> None:
+        self._digests: dict[Unit, bytes] = {}
+
+    def of(self, unit: Unit) -> bytes:
+        if unit not in self._digests:
+            self._digests[unit] = unit()
+        return self._digests[unit]
+
+
 class _PartRepeats:
     def __init__(
         self,
         run: Callable[[Unit], PendingDigests],
         unit: Unit,
+        *,
         deadline: _Deadline,
+        parent_digests: _ParentDigests,
     ) -> None:
         self._run = run
         self._unit = unit
         self._deadline = deadline
+        self._parent_digests = parent_digests
         self._agreed_digest: bytes | None = None
 
     def timed_repeat(self) -> float:
@@ -216,7 +229,7 @@ class _PartRepeats:
 
     def _check_agreement(self, digests: Sequence[bytes]) -> None:
         if self._agreed_digest is None:
-            self._agreed_digest = self._unit()
+            self._agreed_digest = self._parent_digests.of(self._unit)
         if any(digest != self._agreed_digest for digest in digests):
             raise ProbeFailedError(
                 "a worker's unit digest disagrees with the parent's"
@@ -239,12 +252,16 @@ def measure_workload(
     deadline: float = PROBE_DEADLINE_SECONDS,
 ) -> ProbeMeasurement:
     budget = _Deadline(deadline)
+    parent_digests = _ParentDigests()
     with pool_factory() as pool:
         measurements = []
         part_digests = []
         for part in workload:
             repeats = _PartRepeats(
-                _runner_of(part, pool), units.unit_of(part), budget
+                _runner_of(part, pool),
+                units.unit_of(part),
+                deadline=budget,
+                parent_digests=parent_digests,
             )
             measurements.append(
                 measure_part(part, timed_repeat=repeats.timed_repeat)
