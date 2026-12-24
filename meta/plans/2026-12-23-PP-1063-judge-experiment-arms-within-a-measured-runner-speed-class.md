@@ -2370,7 +2370,7 @@ fake `RepetitionSpeeds`:
 
 - [x] Harness tests pass: `mise run test:unit:tasks --filter ci_experiment`
 - [x] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite passes: `mise run`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
@@ -2427,6 +2427,10 @@ fake `RepetitionSpeeds`:
   - The live top-up and its request counts were not run: no push was
     allowed in this session. They wait for the first experiment after
     merge.
+- The first bare `mise run` failed only on `test:unit:cli`'s coverage
+  floor (every test passed) after Rust coverage data went stale; after
+  `cargo llvm-cov clean --workspace` the next bare `mise run`, with the
+  2 s floor (D76) in, exited 0.
 
 ---
 
