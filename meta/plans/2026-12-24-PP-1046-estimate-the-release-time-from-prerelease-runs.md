@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1020", "work-item:PP-1029", "work-item:PP-1036", "wor
 tags: ["build-system", "ci", "measurement", "release", "ci-timing"]
 revision: "8f194778266cd9a674f5d7f99234c75ff855eccc"
 repository: "accelerator"
-last_updated: "2026-12-24T14:03:00+00:00"
+last_updated: "2026-12-24T14:19:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -95,11 +95,14 @@ c9da3956, failed.
 
 ## Desired End State
 
-- `mise run measure:estimate-release -- --run 51498542558/4 --run
-  51522550007/2 --offline --copies <saved root>` prints:
+- `mise run measure:estimate-release` with a `--run` for each saved run
+  (51498542558/4, 51522550007/2 and any later qualifying merge), `--offline`
+  and `--copies <copies root>` prints:
   - an estimate that is not incomplete and has no unused allowance;
   - the release job's three `prerelease:*` steps sourced from the
-    `prerelease` job, with `prerelease:prepare`'s median 72.0 min within 5%;
+    `prerelease` job, with `prerelease:prepare`'s median the median of
+    "Prepare prerelease" over the runs read, within 5% (72.0 min over the
+    two named runs alone);
   - the `Withdraw` step counted as zero because its condition skips it;
   - the probe excluded;
   - the three `release:*` steps sourced from cited allowances that
@@ -189,20 +192,39 @@ Write these and see each fail:
 - `test_a_task_keeps_its_arguments` — `mise run lint:check --fix` and
   `mise run lint:check` are different identities.
 - `test_a_step_running_several_tasks_lists_each_in_order` — `mise run a &&
-  mise run b`, a two-line `run`, and `mise run a ::: b` each give
-  `TaskRun(("a", "b"))`.
+  mise run b`, a two-line `run`, a `run` with a blank line between its two
+  `mise run` lines, and `mise run a ::: b` each give `TaskRun(("a", "b"))`.
+- `test_the_order_of_the_tasks_is_part_of_the_identity` — `mise run b ::: a`
+  differs from `mise run a ::: b`.
 - `test_a_run_mixing_a_task_and_a_command_is_a_command` — `cd x && mise run
   a` gives `ShellCommand`.
+- `test_a_parallel_group_without_mise_run_is_a_command` — `cd x ::: b`
+  gives `ShellCommand`.
 - `test_an_action_is_known_without_its_version` — `uses:
   actions/checkout@9c09…` gives `ActionUse("actions/checkout")`, equal to
   the same action at another ref.
+- `test_a_local_or_docker_action_is_known_by_its_whole_reference` — `uses:
+  ./.github/actions/x` and `uses: docker://alpine:3` give an `ActionUse` of
+  the whole reference, from the definition and from the recorded command
+  alike.
 - `test_any_other_step_is_known_by_its_command_text` — a `run` with no task
-  gives `ShellCommand(run.strip())`.
-- `test_a_recorded_command_names_the_identity_of_its_definition` — over every
-  step of every job in `.github/workflows/main.yml`,
-  `StepIdentity.of_recorded(step.command) == StepIdentity.of_definition(step)`.
-- `test_a_github_supplied_step_has_no_identity` — `of_recording(StepRecord)`
-  is `None` when `command` is `NotReported`.
+  gives `ShellCommand(run.strip())`, and a whitespace-free `run: make` is a
+  `ShellCommand`, not an action.
+- `test_a_whitespace_free_local_script_is_classified_by_its_text` —
+  `run: ./x.sh` gives `ActionUse("./x.sh")`, since the record keeps only the
+  text and a definition is classified by the same text.
+- `test_every_main_yml_step_is_classified_by_its_kind` — over every step of
+  every job in `.github/workflows/main.yml`: a `uses` step gives an
+  `ActionUse` whose action holds no `@`; a `run` of only `mise run` lines
+  gives a `TaskRun` of every task those lines name; any other `run` gives a
+  `ShellCommand`. The expected kind is worked out from the parsed step's own
+  `uses` and `run`, not through `identity_of_command`.
+- `test_a_step_record_without_a_command_has_no_identity` —
+  `identity_of_step_record(step)` is `None` when `command` is
+  `NotReported`, whether GitHub supplied the step or no workflow step
+  matches it.
+- `test_the_probe_identity_is_the_identity_of_the_probe_command` —
+  `identity_of_command(RUNNER_SPEED_COMMAND) == PROBE_IDENTITY`.
 
 #### 2. Production code
 
@@ -226,20 +248,33 @@ class ShellCommand:
 
 type StepIdentity = TaskRun | ActionUse | ShellCommand
 
+PROBE_IDENTITY: Final = TaskRun((RUNNER_SPEED_TASK,))
+
 
 def identity_of_definition(step: WorkflowStep) -> StepIdentity: ...
-def identity_of_recorded(command: str) -> StepIdentity: ...
-def identity_of_recording(step: StepRecord) -> StepIdentity | None: ...
+def identity_of_command(command: str) -> StepIdentity: ...
+def identity_of_step_record(step: StepRecord) -> StepIdentity | None: ...
 ```
 
 The rules:
 
-- A `run` is split into segments on new lines, `&&` and mise's ` ::: `
-  separator. When every segment is `mise run <task…>`, the step is a
-  `TaskRun` of those task texts, arguments included. Otherwise it is a
-  `ShellCommand` of the stripped text.
-- A recorded command with no whitespace, shaped `owner/name[/path]@ref`, is
-  an `ActionUse` of the part before `@`.
+- A `run` is parsed in two stages. It is first split into invocations on
+  new lines and `&&`, dropping blank ones. When every invocation is `mise
+  run <rest>`, each `<rest>` is split on mise's ` ::: ` separator into task
+  texts, arguments included, and the step is a `TaskRun` of all of them in
+  order. Otherwise it is a `ShellCommand` of the stripped text.
+- A recorded command with no whitespace is an `ActionUse` when it is shaped
+  `owner/name[/path]@ref` (the part before `@`) or starts with `./` or
+  `docker://` (the whole text). Any other recorded command is parsed as a
+  `run`.
+- `identity_of_definition(step)` is `identity_of_command(step.command)`, so
+  the definition and the record go through one classifier and cannot
+  disagree; the classification test over `main.yml` is what pins the join. A whitespace-free `run: ./x.sh` is
+  therefore an `ActionUse("./x.sh")` on both sides, which matches the same
+  way.
+- `PROBE_IDENTITY` is the one definition of the probe step that the estimate
+  uses. `probe_step.runs_the_probe` keeps recognising the probe by its whole
+  command, and the probe-identity test keeps the two in step.
 - Each identity has a `__str__` for the report: the tasks joined by `, `,
   the action name, or the command's first line.
 
@@ -254,8 +289,8 @@ The rules:
 
 #### Manual Verification
 
-- [ ] The round-trip test covers every step of `main.yml`, so a new step
-      shape that breaks the join fails it.
+- [ ] The classification test covers every step of `main.yml`, so a new
+      step shape that the identity misclassifies fails it.
 
 ---
 
@@ -288,12 +323,20 @@ Tests:
 - `test_the_counted_chain_follows_the_longer_branch` — with `left` > `right`,
   the counted chain is `stage, left, release`; swapping the totals counts
   `right`.
-- `test_equal_branches_count_the_first_need` — the tie keeps `needs` order,
-  as `JobGraph._chain_to` does.
+- `test_equal_branches_count_the_first_in_workflow_order` — the tie keeps
+  the need that comes first among the workflow's jobs, as
+  `JobGraph._chain_to` does. The fixture lists `release`'s needs as
+  `[right, left]` while the workflow defines `left` first, so the test pins
+  workflow order, not `needs` order.
 - `test_a_workflow_without_the_approval_or_release_job_has_no_path` — raises
   `NoReleasePathError`.
-- `test_main_yml_has_release_alone_on_its_path` — today's `main.yml` gives
-  `("release",)`.
+- `test_a_release_job_that_does_not_follow_approval_has_no_path` — both jobs
+  exist but `release`'s needs closure lacks `approve-release`: raises
+  `NoReleasePathError`.
+- `test_main_yml_has_a_release_path_ending_in_release` — today's `main.yml`
+  gives a path whose last job is `release` and that holds neither
+  `approve-release` nor a job after `release`. It does not pin the jobs in
+  between, which the release-restructuring items will change.
 
 #### 2. Production code
 
@@ -321,11 +364,16 @@ class ReleasePath:
 
 - `of` keeps each job whose `needs_closure` holds `approve-release` and that
   is in `release`'s closure, leaving out `approve-release`, in workflow
-  order.
-- `counted_chain` walks back from `release` to the need on the path with
-  the largest chain total.
+  order. It raises `NoReleasePathError` when either job is missing or
+  `release`'s closure lacks `approve-release`.
+- `counted_chain` takes each path job's total keyed by job key, and walks
+  back from `release` to the need on the path with the largest chain total.
+  A tie keeps the need first in workflow order, the rule
+  `JobGraph._chain_to` applies to measured jobs (D16).
 
-**File**: `tasks/shared/ci_timing/errors.py` — add `NoReleasePathError`.
+**File**: `tasks/shared/ci_timing/errors.py` — add `NoReleasePathError`,
+subclassing `CiTimingRefusedError` like its siblings, so `counted_refusals`
+turns it into a one-line refusal with exit 1.
 
 ### Success Criteria
 
@@ -381,14 +429,29 @@ workflow's `prerelease` job.
   `SkippedByCondition(condition)`.
 - `test_a_condition_skip_needs_at_least_one_recorded_skip` — a conditioned
   step absent from every record has no recorded time.
+- `test_a_condition_skip_needs_the_same_condition_on_the_match` — every
+  occurrence skipped, but the prerelease match's `if:` differs, or the
+  match has none: no recorded time, not zero.
+- `test_a_step_skipped_in_some_records_and_run_in_others_takes_the_median_of_the_runs`
+  — no zero is pooled in.
 - `test_a_conditioned_step_that_ran_takes_its_median`
 - `test_the_runner_speed_probe_is_excluded`
 - `test_a_step_running_two_matched_tasks_sums_their_medians`
 - `test_a_step_running_two_tasks_matches_a_step_running_both_first` — a
   prerelease step running exactly `a ::: b` gives that step's median.
+- `test_a_single_task_takes_no_time_from_a_step_running_it_among_others` —
+  a release step running `a`, where only a prerelease step running `a ::: b`
+  holds `a`: release-only.
+- `test_a_sum_with_a_part_that_has_no_recorded_time_has_no_recorded_time` —
+  never a partial sum; the whole step is named, with the part as its
+  `missing_part`.
 - `test_a_step_running_a_matched_and_an_unmatched_task_is_release_only`
 - `test_a_step_matching_nothing_is_release_only`
 - `test_a_record_without_the_prerelease_job_contributes_nothing`
+- `test_a_record_whose_prerelease_job_did_not_succeed_contributes_nothing` —
+  a failed or cancelled job's partial times are not pooled.
+- `test_each_record_reports_the_standing_of_its_prerelease_job` — found and
+  green, found and not green, or not found under the job's listed names.
 
 #### 2. Production code
 
@@ -409,20 +472,32 @@ class MedianOfPrereleaseSteps:
 class SumOfTaskMedians:
     parts: tuple[MedianOfPrereleaseSteps, ...]
 
+    @property
+    def seconds(self) -> Fraction: ...
+
 
 @dataclass(frozen=True, slots=True)
 class SkippedByCondition:
     condition: str
 
+    @property
+    def seconds(self) -> Fraction: ...
+
 
 @dataclass(frozen=True, slots=True)
 class ExcludedProbe:
-    pass
+    @property
+    def seconds(self) -> Fraction: ...
 
 
 @dataclass(frozen=True, slots=True)
 class NoRecordedTime:
+    identity: StepIdentity
     prerelease_steps: tuple[str, ...]
+    missing_part: StepIdentity | None
+
+    @property
+    def seconds(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,29 +505,62 @@ class ReleaseOnly:
     identity: StepIdentity
 
 
-type PrereleaseSource = (
+type TimedFromPrerelease = (
     MedianOfPrereleaseSteps
     | SumOfTaskMedians
     | SkippedByCondition
     | ExcludedProbe
     | NoRecordedTime
-    | ReleaseOnly
 )
+
+
+class PrereleaseJobStanding(Enum):
+    GREEN = "its prerelease job succeeded; its times are used"
+    NOT_GREEN = "its prerelease job did not succeed; its times are not used"
+    ABSENT = "no job of the record has the prerelease job's name"
+
+
+@dataclass(frozen=True, slots=True)
+class PooledPrereleaseStep:
+    prerelease_steps: tuple[str, ...]
+    condition: str | None
+    times: tuple[Fraction, ...]
+    recorded_skips: int
 
 
 @dataclass(frozen=True, slots=True)
 class PrereleaseStepTimes:
+    by_identity: Mapping[StepIdentity, PooledPrereleaseStep]
+    standings: Mapping[RunReference, PrereleaseJobStanding]
+
     @classmethod
     def of(
         cls, prerelease: WorkflowJob, records: Sequence[CiRunRecord]
     ) -> Self: ...
 
-    def source_of(self, step: WorkflowStep) -> PrereleaseSource: ...
+    def source_of(
+        self, step: WorkflowStep
+    ) -> TimedFromPrerelease | ReleaseOnly: ...
 ```
 
-- Times come from `Reported` execution seconds via `exactly`. They are pooled
-  across every record and every prerelease step of the same identity.
-- The probe is recognised as `TaskRun((RUNNER_SPEED_TASK,))`.
+- Times come from `Reported` execution seconds via `exactly`, only from a
+  prerelease `JobRecord` that is `green`. They are pooled across every such
+  record and every prerelease step of the same identity.
+- Each record's prerelease job is found by the current workflow's
+  `prerelease()` job and its `listed_names`, as the rest of the tool finds
+  it. A record holding it under no listed name is `ABSENT`, so a renamed job
+  shows as a standing in the runs read rather than as unexplained missing
+  times.
+- `source_of` applies its rules in this order, each a small named helper,
+  and the first that applies wins:
+  1. the step's identity is `PROBE_IDENTITY`: `ExcludedProbe`;
+  2. a prerelease step has exactly the step's identity, the whole task list
+     included: the condition skip when D1's three conditions hold, else the
+     median of its times, else `NoRecordedTime`;
+  3. a `TaskRun` of several tasks whose every task is exactly a prerelease
+     step's identity: `SumOfTaskMedians`, or `NoRecordedTime` of the whole
+     step with `missing_part` naming the first part without a time;
+  4. otherwise: `ReleaseOnly`.
 
 ### Success Criteria
 
@@ -484,19 +592,34 @@ re-read record of its cited run.
 
 - `test_a_cited_allowance_is_read_with_its_citation`
 - `test_an_accepted_allowance_is_read_with_who_and_why`
-- Refusals, each raising `UnreadableReleaseStepAllowancesError` with the
-  entry's position:
+- `test_an_allowance_keyed_by_action_or_command_is_read_as_that_identity` —
+  `action = "…"` gives an `ActionUse`, `command = "…"` the identity
+  `identity_of_command` gives that text.
+- Refusals, each raising `UnreadableReleaseStepAllowancesError` in
+  `calibration_file.py`'s `refused()` style: the file's path, the entry's
+  position and its step key, then the fault, as in `<path> is not a release
+  step allowances file: allowance 3 (tasks = ["release:sign"]) has unknown
+  keys ['second']`. Each test asserts the message:
   - an unknown key;
   - no or two step keys (`tasks`/`action`/`command`);
   - both or neither of `citation` and `acceptance`;
   - a non-decimal or non-positive `seconds`;
   - a wrong `format_version`;
-  - two allowances for one identity.
+  - two allowances for one identity, naming both positions and the
+    identity;
+  - a missing file, an unreadable file, and a file that is not TOML. Unlike
+    `calibration_file.py`, a missing file is never read as empty, so a
+    mistyped `--allowances` path cannot pass for an estimate with every
+    allowance missing.
 - `test_cited_evidence_holds_within_five_percent` — 5051 s cited, re-read
   5051 s, allowance 5300 s: holds. Allowance 5400 s: does not hold, naming
-  the difference.
+  the difference. Allowance 4790 s, below: does not hold.
+- `test_the_tolerance_is_taken_of_the_measurement` — measured 100 s,
+  allowance 95.2 s holds; 5% of the allowance would refuse it.
 - `test_cited_evidence_needs_the_stored_measurement_to_match_the_record`
-- `test_cited_evidence_from_an_unreadable_run_does_not_hold`
+- `test_cited_evidence_from_an_unreadable_run_is_unavailable` — gives
+  `CitedRunUnavailable` carrying the read's refusal and remedy.
+- `test_cited_evidence_naming_a_missing_job_does_not_hold`
 - `test_cited_evidence_naming_a_missing_or_ambiguous_step_does_not_hold`
 - `test_a_skipped_cited_step_does_not_hold`
 
@@ -543,6 +666,14 @@ class EvidenceDoesNotHold:
     why: str
 
 
+@dataclass(frozen=True, slots=True)
+class CitedRunUnavailable:
+    why: str
+
+
+type CitationCheck = EvidenceHolds | EvidenceDoesNotHold | CitedRunUnavailable
+
+
 def load_release_step_allowances(
     path: Path,
 ) -> tuple[ReleaseStepAllowance, ...]: ...
@@ -552,13 +683,38 @@ def check_citation(
     citation: MeasurementCitation,
     allowance_seconds: Fraction,
     cited: CiRunRecord | UnreadableRun,
-) -> EvidenceHolds | EvidenceDoesNotHold: ...
+) -> CitationCheck: ...
 ```
 
-- The tolerance is `accuracy.DURATION_TOLERANCE`. The allowance must lie
-  within 5% of the re-read measurement, and the stored `measured_seconds`
-  must equal it.
-- `UnreadableRun` comes from `accuracy.py`.
+- The allowance must lie within 5% of the re-read measurement, either side,
+  and the stored `measured_seconds` must equal it.
+- Only `EvidenceHolds` counts the allowance. `CitedRunUnavailable` leaves
+  the step incomplete like `EvidenceDoesNotHold`, but says the copy is
+  missing rather than the measurement wrong, and carries the copy source's
+  remedy.
+
+**Refactor first, under the existing accuracy tests**: the estimate and the
+accuracy check share three things that today are private to `accuracy.py`.
+Move them, with `accuracy.py` importing them back and its tests staying
+green, before the new tests are written:
+
+- `UnreadableRun` to `tasks/shared/ci_timing/unreadable_run.py`;
+- `DURATION_TOLERANCE` and a public `within_duration_tolerance(value, *,
+  of: reference)`, extracted from `_within`, to
+  `tasks/shared/ci_timing/duration_tolerance.py`. The band is 5% of the
+  keyword `of`: accuracy passes its reference figure, the citation check
+  the re-read measurement;
+- the name lookups behind `_job` and `_step_execution`, as
+  `job_named_in(record, name) -> JobRecord | RecordLookupFault` and
+  `step_named_in(job, name) -> StepRecord | RecordLookupFault` in
+  `tasks/shared/ci_timing/record_lookup.py`, with `RecordLookupFault(why)`
+  defined there, so a missing or ambiguous job or step is reported the same
+  way by both. Accuracy keeps its job-id lookup, its `Unmeasured` wrapper and
+  its minutes conversion on top; the citation check reads seconds.
+
+**File**: `tasks/shared/ci_timing/errors.py` — add
+`UnreadableReleaseStepAllowancesError`, subclassing
+`CiTimingRefusedError`.
 
 The file format:
 
@@ -578,10 +734,9 @@ why = "…"
 ```
 
 An unevidenced allowance has `[allowance.acceptance]` with `accepted_by` and
-`why` instead.
-
-**File**: `tasks/shared/ci_timing/errors.py` — add
-`UnreadableReleaseStepAllowancesError`.
+`why` instead. A cited run is re-read from the `--copies` root the estimate
+is given, so its saved copy must sit there; the README paragraph and
+`--copies`' help say so (Phase 6).
 
 ### Success Criteria
 
@@ -645,29 +800,54 @@ times make `left` the longer branch:
   is `stage + left + release`, and excludes `approve-release`, `assemble`
   and `docs`.
 - `test_the_estimate_lists_the_runs_read_with_their_qualification` — run id,
-  attempt, qualifying or not, and provisional or not.
+  attempt, qualifying or not, provisional or not, and its prerelease job's
+  standing.
 - `test_an_incomplete_step_on_an_uncounted_branch_marks_the_estimate_incomplete`
+- `test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
+- `test_a_workflow_without_a_prerelease_job_has_no_estimate` — raises
+  `NoPrereleaseJobError`, rather than treating every step as release-only.
+- `test_the_aim_holds_at_both_bounds` — 600 s and 900 s are within
+  `RELEASE_AIM`; 599 s and 901 s are not.
 
 **File**: `tests/unit/tasks/shared/ci_timing/test_release_estimate_report.py`
 (new)
 
 - `test_the_report_opens_with_the_total_beside_the_aim`
+- `test_an_incomplete_estimate_says_so_in_its_opening_line` — `INCOMPLETE`,
+  the total as "at least", and the count of steps without a time.
+- `test_a_complete_estimate_says_so`
 - `test_every_step_is_listed_with_its_source` — the matched prerelease steps
   and their median, the sum's parts, the allowance with its citation and
   check, or its acceptance with who and why.
+- `test_each_step_shows_seconds_beside_minutes` — 13 s reads `0.2 min
+  (13 s)`; 4326 s reads `72.1 min (4326 s)`.
+- `test_the_report_lists_each_run_with_its_qualification_and_standing`
+- `test_the_report_marks_a_job_off_the_counted_chain`
 - `test_a_condition_skipped_step_is_named_with_its_condition`
 - `test_the_probe_is_named_as_excluded`
-- `test_incomplete_steps_and_unused_allowances_are_listed`
+- `test_a_missing_allowance_is_listed_with_a_stanza_to_paste` — the
+  `[[allowance]]` table with its step key and exact value, `seconds = ""`,
+  and empty `[allowance.citation]` keys, which `load_release_step_allowances`
+  reads back to the same identity once filled.
+- `test_unused_allowances_are_listed`
+- `test_an_unavailable_cited_run_is_listed_with_its_remedy`
 - `test_the_report_names_what_the_estimate_leaves_out` — job setup, post
   steps, the runner queue and the `accelerator-release` lock wait.
-- `test_a_complete_estimate_says_so`
 
 #### 2. Production code
 
 **File**: `tasks/shared/ci_timing/release_estimate.py` (new)
 
 ```python
-RELEASE_AIM: Final = MinutesRange(Fraction(10), Fraction(15))
+@dataclass(frozen=True, slots=True)
+class ReleaseAim:
+    shortest: Fraction
+    longest: Fraction
+
+    def holds(self, seconds: Fraction) -> bool: ...
+
+
+RELEASE_AIM: Final = ReleaseAim(Fraction(600), Fraction(900))
 LEFT_OUT_OF_THE_ESTIMATE: Final = (
     "job setup (Set up job)",
     "post steps and Complete job",
@@ -677,17 +857,43 @@ LEFT_OUT_OF_THE_ESTIMATE: Final = (
 
 
 @dataclass(frozen=True, slots=True)
-class AllowanceSource:
-    allowance: ReleaseStepAllowance
-    evidence: EvidenceHolds | EvidenceDoesNotHold | RecordedAcceptance
+class CitedAllowance:
+    identity: StepIdentity
+    allowance_seconds: Fraction
+    citation: MeasurementCitation
+    check: CitationCheck
+
+    @property
+    def seconds(self) -> Fraction | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AcceptedAllowance:
+    identity: StepIdentity
+    allowance_seconds: Fraction
+    acceptance: RecordedAcceptance
+
+    @property
+    def seconds(self) -> Fraction: ...
+
+
+def resolved_allowance(
+    allowance: ReleaseStepAllowance,
+    cited_runs: Mapping[RunReference, CiRunRecord | UnreadableRun],
+) -> CitedAllowance | AcceptedAllowance: ...
 
 
 @dataclass(frozen=True, slots=True)
 class MissingAllowance:
     identity: StepIdentity
 
+    @property
+    def seconds(self) -> None: ...
 
-type StepSource = PrereleaseSource | AllowanceSource | MissingAllowance
+
+type StepSource = (
+    TimedFromPrerelease | CitedAllowance | AcceptedAllowance | MissingAllowance
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -704,16 +910,17 @@ class EstimatedStep:
 
 
 @dataclass(frozen=True, slots=True)
-class RunRead:
+class EstimatedFromRun:
     reference: RunReference
     qualifying: bool
     provisional: bool
+    prerelease_job: PrereleaseJobStanding
 
 
 @dataclass(frozen=True, slots=True)
 class ReleaseEstimate:
     workflow: str
-    runs: tuple[RunRead, ...]
+    runs: tuple[EstimatedFromRun, ...]
     path_jobs: tuple[str, ...]
     counted_chain: tuple[str, ...]
     steps: tuple[EstimatedStep, ...]
@@ -746,11 +953,50 @@ Rules:
   counted chain.
 - An allowance whose identity is the identity of no release-only step on the
   path is unused.
-- `seconds` is `None` only for an incomplete step.
+- `estimate_release` raises `NoPrereleaseJobError`, a new
+  `CiTimingRefusedError` in `errors.py`, when `workflow.prerelease()` is
+  `None`.
+- `ReleaseOnly` never reaches an `EstimatedStep`: `estimate_release`
+  resolves each to a `CitedAllowance` or an `AcceptedAllowance` through
+  `resolved_allowance`, which matches on the allowance's evidence, or to a
+  `MissingAllowance`, and `StepSource` admits only those and the timed
+  prerelease sources.
+- Each source carries its own `seconds`. `EstimatedStep.seconds` delegates,
+  and `incomplete` is `seconds is None`, so a new source cannot be counted
+  without saying its time. `seconds` is `None` only for `NoRecordedTime`,
+  `MissingAllowance`, and a `CitedAllowance` whose check is not
+  `EvidenceHolds`.
 
 **File**: `tasks/shared/ci_timing/release_estimate_report.py` (new) —
-`release_estimate_report(estimate) -> str`, in minutes to one decimal. It
-follows `comparison_report.py`'s plain-text style.
+`release_estimate_report(estimate) -> str`. Totals and the aim are in
+minutes to one decimal; each step and allowance shows whole seconds beside
+its minutes. It follows `comparison_report.py`'s plain-text style, with
+`heading: none` sections. Its layout, with illustrative figures:
+
+```text
+Release estimate for .github/workflows/main.yml: 180.7 min (10842 s);
+aim 10–15 min: not met
+  (or) INCOMPLETE: at least 168.3 min over 18 of 21 steps; aim 10–15 min;
+  3 steps have no time, listed below
+
+Steps
+  release (counted)
+    Prepare stable release   84.2 min (5051 s)   allowance, cited:
+      51522550007/2 "Create prerelease" / "Prepare prerelease", 5051 s;
+      re-read 5051 s, holds
+    Withdraw mise's copy …   0.0 min (0 s)       skipped by its condition:
+      <if:>
+    Probe the runner's speed                     excluded: the probe
+    …
+Incomplete: none
+Unused allowances: none
+Runs read
+  51498542558/4  qualifying, provisional; prerelease job succeeded
+Left out: job setup (Set up job); post steps and Complete job; …
+```
+
+A missing allowance is listed under "Incomplete" with the `[[allowance]]`
+stanza to paste into the allowances file.
 
 ### Success Criteria
 
@@ -780,16 +1026,29 @@ Expose the estimate as an offline operator command, fenced out of `check`,
 
 **File**: `tests/unit/tasks/test_measure.py`
 
-- `TestEstimateRelease`, run over committed fixture copies under
+- `TestEstimateReleaseTask`, named like its siblings `TestCiRunTask` and
+  `TestCheckCiAccuracyTask`, run over committed fixture copies under
   `tests/unit/tasks/fixtures/ci-timing/copies/` with a fixture workflow and
   allowances file:
   - offline, the command prints the report;
   - it makes no request (`API requests: 0`);
   - it reads cited runs from the same copies root;
+  - no `--run` refuses with exit 1 and `NoRunsNamedError`'s message, as
+    `measure:check-coverage` does;
   - an unreadable estimate run refuses with exit 1;
-  - an unreadable cited run marks the allowance's evidence as not holding;
+  - an unreadable cited run lists the allowance as unavailable, with the
+    copy's remedy;
+  - a malformed allowances file refuses with exit 1 and names the entry;
+  - a workflow with no release path, or with no prerelease job, refuses with
+    exit 1;
+  - a missing or unreadable workflow file, one whose YAML does not parse,
+    and one that is empty or not a mapping each refuse with exit 1 through
+    `UnreadableWorkflowFileError`;
+  - an incomplete estimate prints and exits 0;
   - `--workflow` and `--allowances` default to `.github/workflows/main.yml`
-    and `RELEASE_STEP_ALLOWANCES_FILE`.
+    and `RELEASE_STEP_ALLOWANCES_FILE`. The test captures the paths handed
+    to the workflow reader and the allowances loader rather than reading
+    them, since the committed allowances file arrives only in Phase 7.
 - `TestMeasureNamespaceDocs.test_the_release_estimate_is_documented` —
   `measure:estimate-release`, `--run`, `--workflow`, `--allowances`,
   `release_step_allowances.toml`, "release-only step", "skipped by its
@@ -802,41 +1061,95 @@ Expose the estimate as an offline operator command, fenced out of `check`,
 **File**: `tests/unit/tasks/test_workflows.py`
 
 - Add `measure.estimate_release.body` to `CI_TIMING_TASK_BODIES`.
+- Build the fence on an injectable `_measure_task_offences(workflow,
+  reached)`, as `_ci_timing_offences` is built. `reached` maps one task name
+  to its `depends` closure: `task_graph().closure` for the real graph,
+  `graph.closure` in the synthetic helper. It is never the job-level
+  `tasks_reached_by`, which finds a job's tasks with `tasks_run_by`. A step
+  offends when any task `tasks_named_by_step` finds in its `run`, or any
+  task `reached` from one of those, starts with `measure:`.
 - `test_no_workflow_runs_a_measure_task` — parametrised over
-  `workflow_paths`. No task in `tasks_reached_by(job)` starts with
-  `measure:`, and no step's `run` holds `mise run measure:`.
+  `workflow_paths`, against the real task graph.
 - `test_the_measure_fence_catches_a_measure_task_run_by_a_step` — a
-  synthetic workflow running `mise run measure:estimate-release` is caught.
+  synthetic step running `mise run measure:estimate-release` is caught.
+- `test_the_measure_fence_catches_a_measure_task_in_a_multi_task_step` —
+  `mise run lint ::: measure:x`, and `mise run -q measure:x`.
+- `test_the_measure_fence_catches_a_measure_task_reached_through_a_dependent`
+  — a step running a non-measure task whose `depends` holds `measure:x`,
+  and `mise run lint ::: foo` where `foo`'s `depends` holds `measure:x`.
 - `test_the_measure_fence_leaves_the_harness_smoke_check_alone` — a step
   running `mise run test:integration:measure` is not caught.
 
-Run the new tests and see each fail before the command exists.
+**File**: `tests/unit/tasks/test_mise_task_graph.py` — a
+`TestTasksNamedByStep` class, written first: a single task, `a ::: b`,
+`-q a`, two invocations joined by `&&`, by `;` and by `|`, a task followed by
+arguments (`mise run test:integration:measure -- --engine=git` names only
+the task), and a `run` with no `mise run`.
+
+**File**: `tests/unit/tasks/mise_task_graph.py` — add
+`tasks_named_by_step(run)`. It splits a `run` into invocations on new lines,
+`&&`, `;` and `|`; in each `mise run` invocation it drops leading `-` options
+and splits the rest on ` ::: `, taking each group's first word as a task.
+`tasks_run_by` and `tasks_run_by_step` stay as they are, so the existing
+fences and their users are unchanged.
+
+Run the new tests and see each fail before the command exists. The
+parametrised real-workflow fence is a guard that starts green, since no
+workflow runs a `measure:*` task today; its synthetic catch tests are the
+ones that fail first.
 
 #### 2. Production code
 
 **File**: `tasks/measure.py` — add `@task(name="estimate-release",
 iterable=["run"], help={…})` with `run`, `workflow`, `allowances`, `offline`,
-`copies`, `signatures` and `repository`. The body:
+`copies`, `signatures` and `repository`. The help strings:
+
+- `run`: "A Main run to estimate from, as <run-id>/<attempt>. Required;
+  repeat once per run";
+- `workflow`: "The workflow file to estimate (default
+  .github/workflows/main.yml)";
+- `allowances`: "The release step allowances file (default
+  tasks/shared/ci_timing/release_step_allowances.toml)";
+- `copies`: `_COPIES_HELP`, followed by "Cited runs are re-read from this
+  root too";
+- `signatures`: `_SIGNATURES_HELP`; `offline` and `repository` as in
+  `measure:compare-ci`.
+
+The body:
 
 - runs inside `counted_refusals()`;
+- refuses with `NoRunsNamedError` when no `--run` is given;
+- reads the workflow file, raising `UnreadableWorkflowFileError` (a new
+  `CiTimingRefusedError` in `errors.py`) for a missing or unreadable file,
+  YAML that does not parse, or a document that is not a mapping;
 - reads each `--run` with `record_for` over `_copy_source(copies)`;
-- reads each cited run, collecting a refusal as `UnreadableRun`;
+- reads each cited run through `_records_by_reference(references, …)`,
+  extracted from `check_ci_accuracy`'s read loop, which then uses it too.
+  It differs from `_records_and_unread`, which `check-coverage` uses, in
+  returning a mapping keyed by reference that keeps each refusal in place,
+  which both the accuracy check and the cited-run check look up by
+  reference;
 - calls `estimate_release` and prints `release_estimate_report`;
-- exits 0 whenever an estimate is produced.
+- exits 0 whenever an estimate is produced, complete or not.
 
 **File**: `mise.toml` — add `[tasks."measure:estimate-release"]` with
-`depends = ["deps:install:python"]` and `run = "invoke
+`description = "Estimate the release time from approval to publication from
+saved Main runs and the release step allowances (network unless --offline,
+gh auth)"`, `depends = ["deps:install:python"]` and `run = "invoke
 measure.estimate-release"`. Use the existing "Deliberately NOT in the
-aggregate `check`, the bare `default` task, or any workflow" preamble, worded
-for an offline estimate.
+aggregate `check`, the bare `default` task, or any workflow" preamble.
 
 **File**: `tasks/README.md`
 
-- In "The measure namespace", add `measure:estimate-release` to the CI timing
-  tool's command list.
-- Add a "**The release estimate.**" paragraph after the accuracy check. It
-  covers the release path, the matching rules, condition-skipped and probe
-  steps, allowances and their evidence, what is left out, and the invocation.
+- In "#### CI timing", add `measure:estimate-release` to the command list,
+  change "All six" to "All seven", and say the guard in `test_workflows.py`
+  also keeps every `measure:*` task out of every workflow by its name.
+- Add a `##### Release estimate` subsection after "Coverage against the
+  baseline inventory", with an invocation block and its refusals. It covers
+  the release path, the matching rules, condition-skipped and probe steps,
+  allowances and their evidence, that a cited run's saved copy must sit in
+  the `--copies` root given, the incomplete opening line, and what is left
+  out.
 
 **File**: `tests/unit/tasks/fixtures/ci-timing/copies/` — add the minimal
 copy or copies the command test needs. Use the `main/` layout already there,
@@ -847,7 +1160,7 @@ trimmed to the jobs, steps and log lines the estimate reads.
 #### Automated Verification
 
 - [ ] The new tests fail first, then pass:
-      `mise run test:unit:tasks --filter "estimate_release or measure_task or ReleaseEstimate"`
+      `mise run test:unit:tasks --filter "EstimateReleaseTask or release_estimate_is_documented or measure_fence or measure_task or measure_module_is_reached or TasksNamedByStep"`
 - [ ] `mise run check` exits 0
 - [ ] `mise run` exits 0
 
@@ -875,20 +1188,39 @@ mise run measure:ci-run -- 51498542558/4
 mise run measure:ci-run -- 51522550007/2
 ```
 
-Then check for any later `main` merge whose prerelease job succeeded and whose
-workflow holds every timed release-path step. Read each one the same way,
-and keep it only if its record qualifies.
+Then look for later candidates: `main` push runs after 51498542558 whose
+`Create prerelease` job succeeded.
 
-Copy each attempt directory to the saved root and record its checksums:
+```bash
+gh run list --workflow main.yml --branch main --event push \
+  --limit 20 --json databaseId,attempt,headSha,conclusion,createdAt
+```
+
+Read each candidate with `measure:ci-run`. Keep it only if its record
+qualifies and its workflow holds every timed release-path step. Vet it once
+the allowances file is written (§3): an estimate over it alone
+(`measure:estimate-release -- --run <it> --offline`) lists under
+"Incomplete" nothing, or only "Withdraw mise's copy of the job token" for a
+run that lacks that step. Add each kept run to `RUNS` below and save its
+copy as for the others.
+
+Two terms are used from here on: the **saved root** is `$SAVED`, and the
+**copies root** is `$SAVED/copies`, the directory `--copies` takes. Copy
+only each kept attempt's directory, so no other attempt comes with it, and
+record the checksums:
 
 ```bash
 SAVED=~/.local/share/accelerator/pp-1046-release-estimate
-mkdir -p "$SAVED/copies"
-cp -R .accelerator-measure/ci/51498542558 .accelerator-measure/ci/51522550007 "$SAVED/copies/"
+RUNS="51498542558/4 51522550007/2"
+for run in $RUNS; do
+  id=${run%/*}; attempt=${run#*/}
+  mkdir -p "$SAVED/copies/$id"
+  cp -R ".accelerator-measure/ci/$id/attempt-$attempt" "$SAVED/copies/$id/"
+done
 (cd "$SAVED" && find copies -type f -print0 | sort -z | xargs -0 shasum -a 256 > SHA256SUMS)
 ```
 
-Every later read is offline from `$SAVED/copies`.
+Every later read is offline from the copies root.
 
 #### 2. Tests first for the committed file
 
@@ -896,8 +1228,13 @@ Every later read is offline from `$SAVED/copies`.
 
 - `test_the_committed_allowances_file_is_readable` — it loads
   `RELEASE_STEP_ALLOWANCES_FILE`. It fails until the file exists.
-- `test_the_committed_allowances_cover_the_release_tasks` — the identities
-  are `release:prepare`, `release:sign` and `release:finalise`, each cited.
+- `test_each_committed_citation_states_its_allowance_as_measured` — each
+  cited allowance's `seconds` equals its `measured_seconds`.
+
+Neither test names the release-only steps. Which steps need an allowance is
+the estimate's to report (D14), and is checked in this phase's manual
+verification, so an item that restructures the release changes the file
+without a unit test to update.
 
 #### 3. The allowances file
 
@@ -922,7 +1259,8 @@ prerelease", and its matching prerelease step:
 
 #### Automated Verification
 
-- [ ] The two committed-file tests fail before the file exists, then pass
+- [ ] The two committed-file tests fail before the file exists, then pass:
+      `mise run test:unit:tasks --filter committed`
 - [ ] `sha256sum -c SHA256SUMS` (or `shasum -a 256 -c`) passes in `$SAVED`
 - [ ] `mise run` exits 0
 
@@ -931,18 +1269,21 @@ prerelease", and its matching prerelease step:
 Run the estimate offline:
 
 ```bash
-mise run measure:estimate-release -- --run 51498542558/4 \
-  --run 51522550007/2 --offline --copies "$SAVED/copies"
+mise run measure:estimate-release -- $(for run in $RUNS; do printf -- '--run %s ' "$run"; done) \
+  --offline --copies "$SAVED/copies"
 ```
 
 Check the output for criterion 3:
 
 - [ ] The estimate is not marked incomplete, and no allowance is unused
-- [ ] Both runs read as qualifying (provisional)
+- [ ] Every run reads as qualifying, provisional while it awaits approval,
+      with its prerelease job succeeded
 - [ ] "Prepare post-stable prerelease", "Sign post-stable prerelease" and
       "Finalise post-stable prerelease" are sourced from the `prerelease`
-      job. "Prepare post-stable prerelease"'s median is 72.0 min within 5%,
-      by the API timestamps (3590 s, 5051 s)
+      job. "Prepare post-stable prerelease"'s median is the median of
+      "Prepare prerelease" over the saved runs by the API timestamps,
+      within 5%. Over the two named runs alone (3590 s, 5051 s) that is
+      72.0 min
 - [ ] "Withdraw mise's copy of the job token" counts 0 and is named as
       skipped by its condition
 - [ ] "Probe the runner's speed" is named as excluded
@@ -950,8 +1291,8 @@ Check the output for criterion 3:
       release-only, each with a cited allowance that holds within 5%
 - [ ] The left-out list names job setup, post steps, the runner queue and
       the lock wait
-- [ ] The total is near 3 hours (about 10,840 s by the API timestamps),
-      beside the 10–15 minute aim
+- [ ] The total sits beside the 10–15 minute aim. Over the two named runs
+      alone it is near 3 hours (about 10,840 s by the API timestamps)
 - [ ] `API requests: 0`
 
 ---
@@ -960,20 +1301,28 @@ Check the output for criterion 3:
 
 ### Unit Tests
 
-- Step identity: every split form, action version stripping, and the
-  round-trip over `main.yml`.
-- Release path: membership, the branch choice and ties.
-- Prerelease step times: pooling, even counts, missing records, the
-  condition skip, the probe, and multi-task sums.
-- Allowances: strict parsing and evidence checks.
-- The estimate: every case of criteria 1 and 2.
-- The report: the text.
+- Step identity: every split form, task order, local and docker actions,
+  action version stripping, the probe identity, and the classification of
+  every `main.yml` step.
+- Release path: membership, the branch choice, ties in workflow order, and
+  each way a workflow has no path.
+- Prerelease step times: the rule order, pooling, even counts, missing
+  records, a prerelease job that did not succeed, the condition skip and its
+  negative and mixed cases, exact-task matching, the probe, and multi-task
+  sums.
+- Allowances: strict parsing with its messages, the tolerance base and both
+  sides, and evidence checks, an unavailable cited run among them.
+- The estimate: every case of criteria 1 and 2, and the aim's bounds.
+- The report: the text, the incomplete opening line, seconds beside
+  minutes, runs and their standing, the off-chain marker, and the stanza
+  for a missing allowance.
 
 ### Integration Tests
 
 - The `measure:estimate-release` command offline over committed fixture
-  copies, with no request made.
-- The fences: `check`/`default` and every workflow.
+  copies, with no request made, and each of its refusals.
+- The fences: `check`/`default` and every workflow, through a step's own
+  tasks, a multi-task step, and a dependent task.
 
 ### Manual Testing Steps
 
@@ -1030,7 +1379,8 @@ a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/ci_timing/prerelease_step_times.py` —
   `class SkippedByCondition:`
 - **Pinned by**: `test_prerelease_step_times.py::test_a_step_its_condition_skips_on_every_main_run_counts_zero`,
-  `::test_a_condition_skip_needs_at_least_one_recorded_skip`
+  `::test_a_condition_skip_needs_at_least_one_recorded_skip`,
+  `::test_a_condition_skip_needs_the_same_condition_on_the_match`
 
 ### D2: The estimate reads recent qualifying `main` runs that hold every current release-path step
 
@@ -1065,7 +1415,8 @@ a changed decision is a new entry that supersedes the old.
 - **Cost**: each allowance cites one run, not a median.
 - **Enforced at**: `tasks/shared/ci_timing/release_step_allowances.py` —
   `class ReleaseStepAllowance:`; `release_step_allowances.toml`
-- **Pinned by**: `test_release_step_allowances.py::test_the_committed_allowances_cover_the_release_tasks`
+- **Pinned by**: `test_release_step_allowances.py::test_each_committed_citation_states_its_allowance_as_measured`;
+  the release-only steps it covers by Phase 7's manual verification
 
 ### D4: The runner-speed probe step is excluded
 
@@ -1074,7 +1425,8 @@ a changed decision is a new entry that supersedes the old.
 - **Alternatives**: count it.
 - **Why**: job execution elsewhere in the tool leaves it out.
 - **Cost**: none.
-- **Enforced at**: `prerelease_step_times.py` — `class ExcludedProbe:`
+- **Enforced at**: `step_identity.py` — `PROBE_IDENTITY`;
+  `prerelease_step_times.py` — `class ExcludedProbe:`
 - **Pinned by**: `test_prerelease_step_times.py::test_the_runner_speed_probe_is_excluded`
 
 ### D5: The report names what the estimate leaves out
@@ -1114,7 +1466,7 @@ a changed decision is a new entry that supersedes the old.
   - any other step is known by its stripped command text.
 - **Cost**: a re-folded `run:` text becomes a new identity.
 - **Enforced at**: `tasks/shared/ci_timing/step_identity.py`
-- **Pinned by**: `test_step_identity.py::test_a_recorded_command_names_the_identity_of_its_definition`
+- **Pinned by**: `test_step_identity.py::test_every_main_yml_step_is_classified_by_its_kind`
 
 ### D8: No measured job's work changes, and only work items in `meta/work/` are referenced
 
@@ -1141,10 +1493,12 @@ a changed decision is a new entry that supersedes the old.
 - **Decided in**: plan
 - **Status**: active
 - **Alternatives**: check only the 5% band; trust the stored value.
-- **Why**: the stored value keeps the citation meaningful after logs expire.
-  Matching it to the re-read record shows it was copied right.
+- **Why**: the stored value lets a reader see what was claimed without
+  re-reading the run, and matching it to the re-read record shows it was
+  copied right. It does not stand in for the re-read: a cited allowance is
+  checked only while its run's saved copy sits in the copies root given.
 - **Cost**: an allowance rounded away from the measurement fails if beyond
-  5%.
+  5%, and a cited allowance lives as long as its run's saved copy.
 - **Enforced at**: `release_step_allowances.py` — `def check_citation(`
 - **Pinned by**: `test_release_step_allowances.py::test_cited_evidence_needs_the_stored_measurement_to_match_the_record`
 
@@ -1157,7 +1511,8 @@ a changed decision is a new entry that supersedes the old.
   merges" is the checked-out file at that commit.
 - **Cost**: estimating another commit means checking out its file.
 - **Enforced at**: `tasks/measure.py` — the `--workflow` option.
-- **Pinned by**: `test_measure.py::TestEstimateRelease`
+- **Pinned by**: `test_measure.py::TestEstimateReleaseTask`, the test of the
+  `--workflow` and `--allowances` defaults
 
 ### D12: Runs are not filtered by qualification; each is reported with it
 
@@ -1167,7 +1522,7 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: the work item takes "a given set" of records, and picking the
   runs belongs to the caller.
 - **Cost**: a caller can pass a non-qualifying run; the report shows it.
-- **Enforced at**: `release_estimate.py` — `class RunRead:`
+- **Enforced at**: `release_estimate.py` — `class EstimatedFromRun:`
 - **Pinned by**: `test_release_estimate.py::test_the_estimate_lists_the_runs_read_with_their_qualification`
 
 ### D13: An incomplete step anywhere on the path marks the estimate incomplete
@@ -1192,3 +1547,57 @@ a changed decision is a new entry that supersedes the old.
 - **Cost**: drift shows only when the estimate is run.
 - **Enforced at**: the absence of such a test.
 - **Pinned by**: review.
+
+### D15: A step running parallel tasks is known by its tasks in order, and a sum is sequential
+
+- **Decided in**: plan, within D7
+- **Status**: active
+- **Alternatives**: keep ` ::: ` groups apart in the identity; treat a
+  parallel multi-task release step as release-only.
+- **Why**: the work item names ` ::: ` among the separators of one task
+  list, and sums the medians of a release step's tasks. No step on the
+  release path runs tasks in parallel today.
+- **Cost**: a release step that runs matched tasks in parallel is
+  overstated: its sum exceeds its wall time, which is nearer the longest
+  part.
+- **Enforced at**: `step_identity.py` — `identity_of_definition`;
+  `prerelease_step_times.py` — `class SumOfTaskMedians:`
+- **Pinned by**: `test_step_identity.py::test_a_step_running_several_tasks_lists_each_in_order`
+
+### D16: The release path keeps its own longest-chain walk, with `JobGraph`'s tie rule
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a shared longest-chain helper for both.
+- **Why**: `JobGraph` walks API jobs with float measured seconds and their
+  queue splits; the estimate walks workflow definitions with exact estimated
+  totals. A shared helper would join two models that change for different
+  reasons. Both break a tie by workflow job order.
+- **Cost**: the tie rule is kept in step by a test, not by shared code.
+- **Enforced at**: `release_path.py` — `ReleasePath.counted_chain`
+- **Pinned by**: `test_release_path.py::test_equal_branches_count_the_first_in_workflow_order`
+
+### D17: Step times come only from a prerelease job that succeeded
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: pool every recorded step time.
+- **Why**: a failed or cancelled job's step times are partial, and the
+  steps after its failure look like condition skips. Runs are still not
+  filtered (D12): each run's prerelease job standing is reported.
+- **Cost**: a run whose prerelease job failed adds nothing to the medians.
+- **Enforced at**: `prerelease_step_times.py` — `class PrereleaseJobStanding:`
+- **Pinned by**: `test_prerelease_step_times.py::test_a_record_whose_prerelease_job_did_not_succeed_contributes_nothing`
+
+### D18: An unavailable cited run leaves its step incomplete, named apart from a failed check
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count the stored measurement unverified.
+- **Why**: the work item has the tool re-read the cited run and check it;
+  a check that cannot run has not passed. Naming it apart, with the copy
+  source's remedy, says the copy is missing rather than the allowance wrong.
+- **Cost**: a contributor without the saved copies gets an incomplete
+  estimate until they have them.
+- **Enforced at**: `release_step_allowances.py` — `class CitedRunUnavailable:`
+- **Pinned by**: `test_release_estimate.py::test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
