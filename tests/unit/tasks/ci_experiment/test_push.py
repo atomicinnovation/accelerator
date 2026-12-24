@@ -2650,6 +2650,60 @@ def test_a_repetition_not_landed_takes_no_place_and_its_run_is_not_read(
     assert len(world.speeds.fetched) == 1
 
 
+THIN_TARGET_WARNING = (
+    "warning: measure:compare-ci judges a speed class only with 5 runs per "
+    "arm, so at a target of 4 it will call every class too thin; give "
+    "--repetitions 5 or more"
+)
+
+
+def test_a_per_class_target_below_what_compare_ci_judges_warns(world):
+    progress = RecordedProgress()
+
+    push_with(
+        dataclasses.replace(FIRST_PUSH, repetitions=4), world.ports(progress)
+    )
+
+    assert progress.lines[1] == THIN_TARGET_WARNING
+
+
+def test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin(
+    world,
+):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 4)
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 4)
+
+    report = push_with(
+        ExperimentRequest(slug=SLUG, repetitions=4), world.ports()
+    )
+
+    assert report.splitlines()[-1] == THIN_TARGET_WARNING
+
+
+def test_a_target_compare_ci_judges_gives_no_warning(world):
+    progress = RecordedProgress()
+
+    push_with(FIRST_PUSH, world.ports(progress))
+
+    assert not any(line.startswith("warning:") for line in progress.lines)
+
+
+def test_an_aa_target_below_what_compare_ci_judges_gives_no_warning(world):
+    _aa_landed(world, Arm.BASELINE, 1)
+    _aa_landed(world, Arm.CANDIDATE, 3)
+    progress = RecordedProgress()
+
+    push_with(
+        ExperimentRequest(slug=AA_SLUG, repetitions=3), world.ports(progress)
+    )
+
+    assert not any(line.startswith("warning:") for line in progress.lines)
+
+    assert _pushed(world) == [
+        (_branch(Arm.BASELINE, 2, slug=AA_SLUG).name, RepetitionRange(2, 3))
+    ]
+
+
 def test_an_arm_none_of_whose_landed_repetitions_can_be_placed_is_refused(
     world,
 ):

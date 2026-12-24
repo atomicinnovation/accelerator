@@ -4005,3 +4005,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond D64's.
 - **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `def _target_with_room_for(self, arm: Arm) -> int:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_every_short_arm_room_by_the_target_it_needs`
+
+### D81: A per-class target below compare-ci's minimum is warned of, not refused
+
+- **Decided in**: review of PR #336
+- **Status**: active
+- **Alternatives**:
+  - refuse a per-class target below `MINIMUM_RUNS_PER_ARM`
+  - leave the two numbers to agree only through `DEFAULT_REPETITIONS`
+- **Why**: with `--repetitions 3` push reported the target met while
+  compare-ci called every class too thin and pointed back at push. The
+  warning reads compare-ci's `MINIMUM_RUNS_PER_ARM`, so the two cannot
+  drift apart, and it is printed both where the target is announced and
+  where it is reported met. A refusal would also stop the small targets
+  a dry run or a deliberately short experiment uses, which still push
+  and land as asked; an A/A target is a landed count compare-ci never
+  judges per class, so it gives no warning.
+- **Cost**: a push below the minimum still spends runs that cannot be
+  judged per class.
+- **Enforced at**: `tasks/ci_experiment/top_up.py` — `def too_thin_to_judge(target: int) -> tuple[str, ...]:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_per_class_target_below_what_compare_ci_judges_warns`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin`

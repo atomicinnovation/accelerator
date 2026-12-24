@@ -58,6 +58,7 @@ from .top_up import (
     FinalState,
     LandedStanding,
     NothingToPush,
+    too_thin_to_judge,
 )
 from .vcs import AttemptBranches, AttemptCommit
 from .wall_clock import utc_now
@@ -299,6 +300,7 @@ def _nothing_to_push(
             "met in a speed class of every stratum:",
             *standing.described,
             f"to add more, raise --repetitions: {raised}",
+            *too_thin_to_judge(standing.target),
         ]
     )
 

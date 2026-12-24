@@ -2,6 +2,8 @@ import dataclasses
 from collections.abc import Callable, Mapping
 from typing import Protocol
 
+from tasks.shared.ci_timing.comparison import MINIMUM_RUNS_PER_ARM
+
 from .branches import Arm
 from .history import ArmHistory, RepetitionTally
 from .refusals import ChangeRequiredError, ExperimentRefusedError
@@ -12,12 +14,24 @@ AA_COUNTING = "A/A experiment: counting landed repetitions, not speed classes"
 type TargetCommand = Callable[[int], str]
 
 
+def too_thin_to_judge(target: int) -> tuple[str, ...]:
+    if target >= MINIMUM_RUNS_PER_ARM:
+        return ()
+    return (
+        f"warning: measure:compare-ci judges a speed class only with "
+        f"{MINIMUM_RUNS_PER_ARM} runs per arm, so at a target of {target} it "
+        f"will call every class too thin; give --repetitions "
+        f"{MINIMUM_RUNS_PER_ARM} or more",
+    )
+
+
 def target_lines(target: int, cap: int, *, aa: bool) -> tuple[str, ...]:
     if aa:
         return (f"target: {target} landed repetitions per arm", AA_COUNTING)
     return (
         f"target: {target} landed repetitions per arm in one speed class of "
         f"each stratum, at most {cap} per arm",
+        *too_thin_to_judge(target),
     )
 
 

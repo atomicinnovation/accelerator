@@ -2002,7 +2002,10 @@ pass: a run concludes `success` only when every repetition job did.
   opens with its target line (`target: 5 landed repetitions per arm in
   one speed class of each stratum, at most 15 per arm`), and each step
   prints each stratum's class counts per arm with the calibration's path
-  and sha256. A slug begun before speed classes changes meaning on its
+  and sha256. A per-class target below the 5 runs per arm that
+  `measure:compare-ci` judges a class by is pushed, but the target line,
+  and the report when it is met, warn that compare-ci will call every
+  class too thin. A slug begun before speed classes changes meaning on its
   next push: its `--repetitions` becomes this per-class target.
 
   When no named arm has anything to push, the push says why and exits 0:
