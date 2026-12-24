@@ -625,7 +625,11 @@ group observed". Phase 7 starts only after PP-1062 merges.
     - `RUNNER_SPEED_CHECKSUM_DIFFERS`: the arms ran a different probe from
       this workspace's, so push from a workspace whose probe matches the
       arms', or start a new slug from a base that runs the current probe;
-    - `NO_RUNNER_SPEED_LINE`: the probe printed no figures, so look in a
+    - `NO_RUNNER_SPEED_LINE`: arms begun before the probe print no runner
+      speed line, so finish the slug from a workspace at its base or start
+      a new slug; if the arms do run the probe, look in a repetition job's
+      log for why its probe step printed nothing;
+    - `PROBE_DID_NOT_MEASURE`: the probe printed no figures, so look in a
       repetition job's log for `runner speed: not measured (...)` and fix
       the probe;
     - `RUNNER_LABEL_NOT_CALIBRATED`: that runner label is not calibrated,
@@ -2420,9 +2424,11 @@ fake `RepetitionSpeeds`:
     `e1-release-guard-ubuntu` refused with
     `RepetitionsCannotBePlacedError`: none of the 10 landed baseline
     repetitions can be placed, most because the log has no runner speed
-    line. E1 predates the probe, so the remedy's "fix the probe" points
-    at the probe rather than at the slug's age; the generator's
-    `RunnerSpeedNotProbedError` names the slug's age on a real push. The
+    line. E1 predates the probe, and the remedy then said "fix the
+    probe", pointing at the probe rather than at the slug's age; it now
+    names the slug's age first (finish from a workspace at the slug's
+    base, or start a new slug), as `RunnerSpeedNotProbedError` does on a
+    real push, and keeps "fix the probe" for `PROBE_DID_NOT_MEASURE`. The
     copies were removed afterwards.
   - The live top-up and its request counts were not run: no push was
     allowed in this session. They wait for the first experiment after

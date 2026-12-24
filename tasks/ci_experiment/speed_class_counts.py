@@ -24,6 +24,12 @@ FIX_THE_PROBE = (
     "the probe printed no figures: look in a repetition job's log for "
     "'runner speed: not measured (...)' and fix the probe"
 )
+BEGUN_BEFORE_THE_PROBE = (
+    "arms begun before the probe print no runner speed line: finish the "
+    "slug from a workspace at its base, whose generator does not require "
+    "the probe, or start a new slug; if the arms do run the probe, look "
+    "in a repetition job's log for why its probe step printed nothing"
+)
 
 type UnplacedReason = LeftOutReason | SpeedLeftOutReason | NotReportedReason
 type SpeedClassification = Callable[[Stratum], RunnerSpeedClassification]
@@ -76,10 +82,9 @@ def remedy_for(
                 "a workspace whose probe matches the arms', or start a new "
                 "slug from a base that runs the current probe"
             )
-        case (
-            NotReportedReason.NO_RUNNER_SPEED_LINE
-            | NotReportedReason.PROBE_DID_NOT_MEASURE
-        ):
+        case NotReportedReason.NO_RUNNER_SPEED_LINE:
+            return BEGUN_BEFORE_THE_PROBE
+        case NotReportedReason.PROBE_DID_NOT_MEASURE:
             return FIX_THE_PROBE
         case SpeedLeftOutReason.RUNNER_LABEL_NOT_CALIBRATED:
             calibrated = classification.calibration

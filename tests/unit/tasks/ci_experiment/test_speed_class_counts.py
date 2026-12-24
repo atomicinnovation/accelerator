@@ -335,8 +335,10 @@ REMEDIES = {
         "a base that runs the current probe"
     ),
     NotReportedReason.NO_RUNNER_SPEED_LINE: (
-        "the probe printed no figures: look in a repetition job's log for "
-        "'runner speed: not measured (...)' and fix the probe"
+        "arms begun before the probe print no runner speed line: finish the "
+        "slug from a workspace at its base, whose generator does not require "
+        "the probe, or start a new slug; if the arms do run the probe, look "
+        "in a repetition job's log for why its probe step printed nothing"
     ),
     NotReportedReason.PROBE_DID_NOT_MEASURE: (
         "the probe printed no figures: look in a repetition job's log for "
