@@ -1267,7 +1267,8 @@ out and fail no candidate.
 The decision rule. Each speed class is judged on its own. A run, or in an
 experiment a repetition, counts towards a class's arm when it gives a value
 of the figure under test placed in the class; a class with no run in either
-arm is not listed, and one with fewer than 5 counted runs in an arm is
+arm is not listed, each job placed in it left out as `no run of the figure
+under test was placed in the job's speed class`, and one with fewer than 5 counted runs in an arm is
 **too thin**, reported with the runs each arm needs and the top-up:
 re-run `ci-experiment:push`, which tops up the class needing the fewest
 runs. In a judged class every figure with at least 5 values

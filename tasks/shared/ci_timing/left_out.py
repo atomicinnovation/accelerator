@@ -17,6 +17,9 @@ class LeftOutReason(StrEnum):
         "the class's critical paths run through jobs of another stratum in "
         "more than one of its speed classes"
     )
+    NO_RUN_OF_THE_FIGURE_UNDER_TEST_IN_ITS_CLASS = (
+        "no run of the figure under test was placed in the job's speed class"
+    )
     PATH_JOB_IN_NO_STRATUM = (
         "the run's critical path runs through a job that reports no OS, so "
         "no stratum places it"

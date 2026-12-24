@@ -686,6 +686,19 @@ def _paths_judged_in(
     return []
 
 
+def _leave_out_the_jobs_placed_in(
+    speed_class: str, classed: Iterable[_ClassedRun], gathering: Gathering
+) -> None:
+    for run in classed:
+        for job in run.in_class(speed_class).admitted_jobs:
+            gathering.leave_out(
+                run.run.record,
+                LeftOutReason.NO_RUN_OF_THE_FIGURE_UNDER_TEST_IN_ITS_CLASS,
+                figure=JobFigure(figure_job(job)),
+                job=job.name,
+            )
+
+
 def _needs(runs: int) -> int:
     return max(0, MINIMUM_RUNS_PER_ARM - runs)
 
@@ -863,19 +876,23 @@ def compare_arms(
                 figures.add(CriticalPathFigure(), path.seconds)
         return figures
 
-    speed_classes = tuple(
-        judged
-        for speed_class in speed_classes_of_the_stratum
-        if (
-            judged := _judge_class(
-                speed_class,
-                under_test,
-                class_figures(Arm.BASELINE, speed_class),
-                class_figures(Arm.CANDIDATE, speed_class),
-            )
+    judged_classes: list[SpeedClassComparison] = []
+    for speed_class in speed_classes_of_the_stratum:
+        judged = _judge_class(
+            speed_class,
+            under_test,
+            class_figures(Arm.BASELINE, speed_class),
+            class_figures(Arm.CANDIDATE, speed_class),
         )
-        is not None
-    )
+        if judged is None:
+            _leave_out_the_jobs_placed_in(
+                speed_class,
+                (run for runs in classed.values() for run in runs),
+                gathering,
+            )
+        else:
+            judged_classes.append(judged)
+    speed_classes = tuple(judged_classes)
 
     def lane_counts(arm: Arm) -> ArmFigures:
         figures = ArmFigures()

@@ -99,6 +99,7 @@ EXAMPLE = (
 INTEGRATION = "Run integration tests (macos-latest)"
 UNIT_MACOS = "Run unit tests (macos-latest)"
 UNIT_UBUNTU = "Run unit tests (ubuntu-latest)"
+CHECK_CLI = "Check cli"
 MACOS_ON_3 = Stratum(os=OperatingSystem.MACOS, cpus=3)
 UBUNTU = Stratum(os=OperatingSystem.UBUNTU, cpus=None)
 INTEGRATION_FIGURE = f"job:{INTEGRATION}"
@@ -3489,3 +3490,52 @@ class TestCriticalPathsThroughAnotherStratum:
         )
 
         assert comparison.judgement.recalibration_needed is False
+
+
+class TestAClassWithoutTheFigureUnderTest:
+    @staticmethod
+    def _run(run_id: int, under_test_speed, other_speed) -> CiRunRecord:
+        return run_record(
+            run_id,
+            job_record(
+                UNIT_UBUNTU,
+                os=OperatingSystem.UBUNTU,
+                labels=(UBUNTU_LABEL,),
+                speed=under_test_speed,
+            ),
+            job_record(
+                CHECK_CLI,
+                os=OperatingSystem.UBUNTU,
+                labels=(UBUNTU_LABEL,),
+                speed=other_speed,
+            ),
+            event=RunEvent.PUSH,
+            critical_path=main_path(),
+        )
+
+    def test_its_placed_jobs_are_left_out_naming_why(self):
+        fast, slow = runner_speed(FAST_SPEED), runner_speed(SLOW_SPEED)
+        baseline = [self._run(100 + n, fast, fast) for n in range(5)]
+        baseline.append(self._run(105, fast, slow))
+
+        comparison = _compare_per_class(
+            baseline,
+            [self._run(200 + n, fast, fast) for n in range(5)],
+            f"job:{UNIT_UBUNTU}",
+            stratum=UBUNTU,
+            classification=fast_and_slow(),
+        )
+
+        assert [c.speed_class for c in comparison.judgement.speed_classes] == [
+            "fast"
+        ]
+        assert (
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="105/1",
+                figure=f"job:{CHECK_CLI}",
+                job=CHECK_CLI,
+                reason=LeftOutReason.NO_RUN_OF_THE_FIGURE_UNDER_TEST_IN_ITS_CLASS,
+            )
+            in comparison.left_out
+        )
