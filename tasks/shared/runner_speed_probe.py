@@ -7,7 +7,7 @@ from collections.abc import Callable, Hashable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import StrEnum
-from multiprocessing.pool import AsyncResult
+from multiprocessing.pool import AsyncResult, Pool
 from pathlib import Path
 from typing import Final, Protocol, Self, assert_never
 
@@ -176,27 +176,33 @@ class WorkerPool:
         if workers is None:
             raise ProbeFailedError("the logical CPU count is unknown")
         self._workers = workers
-        self._pool = multiprocessing.get_context("spawn").Pool(
-            workers, initializer=site.addsitedir, initargs=(_IMPORT_ROOT,)
-        )
+        self._every_cpu = _spawned_pool(workers)
+        self._lone_worker = _spawned_pool(1)
 
     def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:
-        self._pool.terminate()
-        self._pool.join()
+        for pool in (self._every_cpu, self._lone_worker):
+            pool.terminate()
+            pool.join()
 
     def run(self, profile: PartProfile) -> AsyncResult[list[bytes]]:
         match profile.spread:
             case Spread.EVERY_CPU:
-                return self._pool.map_async(
+                return self._every_cpu.map_async(
                     _run, [profile.unit] * self._workers
                 )
             case Spread.ONE_CPU:
-                return self._pool.map_async(_run, [profile.unit])
+                return self._lone_worker.map_async(_run, [profile.unit])
             case _:
                 assert_never(profile.spread)
+
+
+def _spawned_pool(workers: int) -> Pool:
+    return multiprocessing.get_context("spawn").Pool(
+        workers, initializer=site.addsitedir, initargs=(_IMPORT_ROOT,)
+    )
 
 
 def _run(unit: Unit) -> bytes:

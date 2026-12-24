@@ -1097,11 +1097,12 @@ so of every experiment repetition job, which copies the job under test:
 Like the CPU-count step, it needs only what mise's postinstall installs, and
 it is unconditional with no `continue-on-error`. The jobs that report their
 CPU count in the shell form, without mise, run no probe. It times three
-parts in one pool of worker processes, one per logical CPU. Its all-core
-part runs one unit of iterated SHA-256 in every worker at once, and times
-the pool's wall time. Its single-core part runs one unit in one worker, so
-it reads the speed of one core apart from how the cores share work.
-Its memory part, in one worker, rotates a 64 MiB buffer, larger than a
+parts in worker processes: a pool of one per logical CPU, and one lone
+worker. Its all-core part runs one unit of iterated SHA-256 in every worker
+of the pool at once, and times the pool's wall time. Its single-core part
+runs one unit in one worker, the lone one, so it reads the speed of one core
+apart from how the cores share work. Its memory part, in the lone worker,
+rotates a 64 MiB buffer, larger than a
 runner's last-level cache, from one buffer into another pass after pass,
 so its time is set by how fast one core moves memory. For each part one
 warm-up repeat is discarded, and the figure is the median of the next

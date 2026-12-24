@@ -211,6 +211,26 @@ def test_the_pool_runs_a_unit_once_a_cpu_or_once(mocker, spread, runs):
     assert digests == [unit()] * runs
 
 
+@dataclasses.dataclass(frozen=True)
+class _WorkerProcess:
+    def __call__(self):
+        time.sleep(0.2)
+        return os.getpid()
+
+
+def test_the_pool_runs_every_one_cpu_unit_in_the_same_worker(mocker):
+    mocker.patch(
+        "tasks.shared.runner_speed_probe.psutil.cpu_count", return_value=2
+    )
+    profile = PartProfile(_WorkerProcess(), Spread.ONE_CPU)
+
+    with WorkerPool() as pool:
+        pending = [pool.run(profile) for _ in range(4)]
+        workers = {pid for run in pending for pid in run.get(timeout=30)}
+
+    assert len(workers) == 1
+
+
 def test_a_memory_sweep_always_gives_the_same_digest():
     sweep = MemorySweep(passes=2, buffer_mebibytes=1)
 

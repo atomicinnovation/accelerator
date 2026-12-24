@@ -3091,22 +3091,28 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_host_runner_speed.py::test_a_part_the_probe_does_not_know_has_no_profile`
   - `tests/unit/tasks/test_host_runner_speed.py::test_workers_spawned_by_the_task_runner_can_load_the_workload`
 
-### D40: The single-core and memory parts each run one unit in one pool worker
+### D40: The single-core and memory parts each run one unit in one lone worker
 
 - **Decided in**: implementation
 - **Status**: active
 - **Alternatives**:
   - run them in the task's own process
   - run the memory part in every worker at once
+  - run them in any one worker of the all-core pool
 - **Why**: in a worker, the probe's one deadline can still kill a part
   that hangs; in one worker, the memory part times one core moving memory,
-  not how the runner's neighbours share its memory bandwidth.
+  not how the runner's neighbours share its memory bandwidth. A pool of its
+  own keeps that worker the same for every repeat, so what it sets up on its
+  first repeat serves the rest.
 - **Cost**: the memory part does not read a runner's whole memory
-  bandwidth.
+  bandwidth, and the task spawns one worker more than the runner has CPUs.
 - **Enforced at**:
   - `tasks/shared/runner_speed_probe.py` — `return PartProfile(self.memory, Spread.ONE_CPU)`
-  - `tasks/shared/runner_speed_probe.py` — `return self._pool.map_async(_run, [profile.unit])`
-- **Pinned by**: `tests/unit/tasks/test_host_runner_speed.py::test_the_task_runs_each_part_as_its_profile_says`
+  - `tasks/shared/runner_speed_probe.py` — `return self._lone_worker.map_async(_run, [profile.unit])`
+- **Pinned by**:
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_task_runs_each_part_as_its_profile_says`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_pool_runs_a_unit_once_a_cpu_or_once`
+  - `tests/unit/tasks/test_host_runner_speed.py::test_the_pool_runs_every_one_cpu_unit_in_the_same_worker`
 
 ### D41: The memory part rotates a 64 MiB buffer into another, and digests one byte a page
 
