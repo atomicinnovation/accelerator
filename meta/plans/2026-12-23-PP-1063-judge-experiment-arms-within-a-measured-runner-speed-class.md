@@ -3313,3 +3313,68 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_checksum_tells_apart_parts_that_run_the_same_unit`
   - `tests/unit/tasks/test_host_runner_speed.py::test_the_shipped_workload_has_the_pinned_checksum`
+
+### D48: The stratum, the left-out reasons, figure gathering, placement and the pooled rule each have a module, and depend one way
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `Stratum`, `LeftOutReason` and the gatherers in
+  `comparison.py`, beside the per-class rule
+- **Why**: placement reads the calibration file, which names its stratum,
+  so with `Stratum` in `comparison.py` the file would import the
+  comparison that reads it. With the modules split, `comparison` and
+  `comparison_pooled` build on `figure_gathering` and `speed_classes`,
+  and nothing they build on imports a comparison.
+- **Cost**: the importers of `Stratum`, `LeftOutReason` and `SetLeftOut`
+  name the new modules.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/stratum.py` — `class Stratum(RecordModel):`
+  - `tasks/shared/ci_timing/left_out.py` — `class LeftOutReason(StrEnum):`
+  - `tasks/shared/ci_timing/figure_gathering.py` — `def gather_figures(`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_imports.py::test_what_a_comparison_builds_on_never_imports_a_comparison`
+
+### D49: A loaded calibration file names its shown path and the sha256 of its bytes
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: have the comparison task hash the file itself and pass
+  the digest beside the loaded file
+- **Why**: the document must name the calibration it applied, and the
+  bytes the loader parsed are the ones to digest; the path is shown as the
+  failure signatures' path is, relative to the repository when inside it.
+- **Cost**: `CalibrationFile` gains two fields; an absent file has no
+  digest, so a stratum is never classified from it.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/calibration_file.py` — `sha256=hashlib.sha256(content).hexdigest(),`
+  - `tasks/shared/ci_timing/shown_path.py` — `def shown_path(path: Path) -> str:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_calibration_file.py::TestWritingAndLoading::test_a_loaded_file_names_its_path_and_digest`
+
+### D50: A job left out as speed not reported keeps the record's reason and what the probe said
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep only the record's reason, as the plan's
+  `SpeedNotReported(not_reported)` reads
+- **Why**: D33 gave a probe that did not measure its own reading with the
+  probe's why; dropping the why at placement would leave a comparison's
+  left-out line unable to say why a probe failed.
+- **Cost**: one optional field, empty for every other reason.
+- **Enforced at**: `tasks/shared/ci_timing/speed_classes.py` — `    probe_said: str | None = None`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_a_probe_that_did_not_measure_keeps_what_it_said`
+
+### D51: Placement compares the classifying figure with each closed class span in exact arithmetic, first rule that holds deciding
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare floats; place a figure between spans in the
+  nearer class
+- **Why**: the spans are decimal strings and a record's figure a float
+  printed to 4 places, so `exactly()` on both keeps a figure on a span's
+  edge placed; a figure between spans is no evidence for either class.
+- **Cost**: a job between spans or beyond them is not judged at all.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/speed_classes.py` — `if span.lowest <= figure <= span.highest:`
+  - `tasks/shared/ci_timing/speed_classes.py` — `if self.entry.probe_checksum != PINNED_CHECKSUM:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_a_figure_exactly_on_a_class_spans_edge_is_placed`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_another_probe_is_named_before_another_runner_label`

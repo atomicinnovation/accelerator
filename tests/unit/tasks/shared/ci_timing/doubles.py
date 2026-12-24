@@ -45,6 +45,7 @@ from tasks.shared.ci_timing.record import (
     RunCriticalPath,
     RunEvent,
     RunnerSpeed,
+    RunnerSpeedReading,
     RustCache,
     StepRecord,
     TaskRecord,
@@ -485,16 +486,22 @@ NO_RUNNER_SPEED_LINE = NotReported(
 )
 
 
-def runner_speed(all_core_seconds: float = 1.0) -> Reported[RunnerSpeed]:
+def runner_speed(
+    all_core_seconds: float = 1.0, *, single_core_seconds: float | None = None
+) -> Reported[RunnerSpeed]:
+    figures = {ProbePart.ALL_CORE: all_core_seconds}
+    if single_core_seconds is not None:
+        figures[ProbePart.SINGLE_CORE] = single_core_seconds
     return Reported(
         value=RunnerSpeed(
-            parts=(
+            parts=tuple(
                 ProbePartFigure(
-                    part=ProbePart.ALL_CORE,
-                    figure_seconds=all_core_seconds,
-                    lowest_seconds=all_core_seconds,
-                    highest_seconds=all_core_seconds,
-                ),
+                    part=part,
+                    figure_seconds=seconds,
+                    lowest_seconds=seconds,
+                    highest_seconds=seconds,
+                )
+                for part, seconds in figures.items()
             )
         )
     )
@@ -513,7 +520,8 @@ def job_record(
     steps: Sequence[StepRecord] = (),
     queue_split: QueueSplit | None = None,
     rust_cache: Reading[RustCache] = NO_CACHE_STEP,
-    speed: Reading[RunnerSpeed] | None = None,
+    speed: RunnerSpeedReading | None = None,
+    labels: Sequence[str] = (),
     failure: Reading[FailureAttribution] | None = None,
     unread_log: NotReportedReason | None = None,
 ) -> JobRecord:
@@ -535,7 +543,7 @@ def job_record(
         job_id=job_id,
         name=name,
         os=Reported(value=os),
-        runner_labels=(),
+        runner_labels=tuple(labels),
         cpu_count=(
             NotReported(reason=NotReportedReason.NO_CPU_COUNT_LINE)
             if cpus is None
