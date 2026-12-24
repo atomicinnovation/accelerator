@@ -16,7 +16,10 @@ from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.read_path import record_for
 from tasks.shared.ci_timing.record import CiRunRecord, JobRecord
 from tasks.shared.ci_timing.run_reference import RunReference
-from tasks.shared.ci_timing.speed_classes import classification_for
+from tasks.shared.ci_timing.speed_classes import (
+    SpeedClassification,
+    classification_for,
+)
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
 from tasks.shared.ci_timing.wiring import live_transport
 from tasks.shared.paths import REPO_ROOT
@@ -26,7 +29,7 @@ from .branches import ExperimentBranch
 from .refusals import ChangeRequiredError, TransientRefusalError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan
-from .speed_class_counts import RepetitionOnOs, SpeedClassification
+from .speed_class_counts import RepetitionOnOs
 
 
 class SpeedRecordsUnreachableError(TransientRefusalError):

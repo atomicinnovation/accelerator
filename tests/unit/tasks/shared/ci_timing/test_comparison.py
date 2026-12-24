@@ -1,7 +1,7 @@
 import dataclasses
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -200,14 +200,21 @@ def _compare_per_class(
     stratum: Stratum = MACOS_ON_3,
     qualifying_only: bool = False,
     classification: RunnerSpeedClassification | None = None,
+    other_strata: Mapping[Stratum, RunnerSpeedClassification] | None = None,
 ) -> ArmComparison:
+    """Compares with every stratum not given uncalibrated."""
+    given = {**(other_strata or {})}
+    if classification is not None:
+        given[stratum] = classification
     return compare_arms(
         baseline,
         candidate,
         stratum,
         FigureUnderTest.parse(figure),
         qualifying_only=qualifying_only,
-        classification=classification or UncalibratedClassification(),
+        classification=lambda each: given.get(
+            each, UncalibratedClassification()
+        ),
     )
 
 
@@ -3301,3 +3308,139 @@ class TestCriticalPathsInSpeedClasses:
         slow_class = _class(comparison, "slow")
         assert (slow_class.baseline_runs, slow_class.candidate_runs) == (5, 5)
         assert _class(comparison, "fast").baseline_runs == 2
+
+
+def _crossing_run(run_id: int, ubuntu_speed) -> CiRunRecord:
+    slow = runner_speed(SLOW_SPEED)
+    return run_record(
+        run_id,
+        job_record(INTEGRATION, labels=(MACOS_LABEL,), speed=slow),
+        job_record(
+            UNIT_UBUNTU,
+            os=OperatingSystem.UBUNTU,
+            labels=(UBUNTU_LABEL,),
+            speed=ubuntu_speed,
+        ),
+        critical_path=pull_request_path(jobs=(UNIT_UBUNTU, INTEGRATION)),
+    )
+
+
+class TestCriticalPathsThroughAnotherStratum:
+    @staticmethod
+    def _compare_paths(baseline, candidate) -> ArmComparison:
+        return _compare_per_class(
+            baseline,
+            candidate,
+            "critical-path",
+            classification=MACOS_LABEL_CLASSES,
+            other_strata={UBUNTU: fast_and_slow()},
+        )
+
+    @staticmethod
+    def _arm(first: int, ubuntu_speeds) -> list[CiRunRecord]:
+        return [
+            _crossing_run(first + offset, speed)
+            for offset, speed in enumerate(ubuntu_speeds)
+        ]
+
+    def test_a_path_whose_other_strata_jobs_share_one_class_is_judged(self):
+        fast = runner_speed(FAST_SPEED)
+
+        comparison = self._compare_paths(
+            self._arm(100, [fast] * 5), self._arm(200, [fast] * 5)
+        )
+
+        slow_class = _class(comparison, "slow")
+        assert (slow_class.baseline_runs, slow_class.candidate_runs) == (5, 5)
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+
+    def test_paths_whose_ubuntu_jobs_differ_in_class_between_arms_are_left_out(
+        self,
+    ):
+        fast, slow = runner_speed(FAST_SPEED), runner_speed(SLOW_SPEED)
+
+        comparison = self._compare_paths(
+            self._arm(100, [fast] * 5), self._arm(200, [slow] * 5)
+        )
+
+        assert comparison.verdict is Verdict.TOO_FEW_RUNS
+        assert [
+            (entry.arm, entry.run)
+            for entry in comparison.left_out
+            if entry.reason
+            is LeftOutReason.PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES
+        ] == [
+            *((Arm.BASELINE, f"{100 + n}/1") for n in range(5)),
+            *((Arm.CANDIDATE, f"{200 + n}/1") for n in range(5)),
+        ]
+
+    def test_a_path_through_an_unplaced_job_of_another_stratum_is_left_out(
+        self,
+    ):
+        fast = runner_speed(FAST_SPEED)
+
+        comparison = self._compare_paths(
+            self._arm(100, [fast] * 5 + [NOT_REPORTED_SPEED]),
+            self._arm(200, [fast] * 5),
+        )
+
+        assert (
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="105/1",
+                figure="critical-path",
+                job=UNIT_UBUNTU,
+                reason=LeftOutReason.LEFT_OUT_FOR_SPEED,
+                speed=SpeedNotReported(
+                    not_reported=NotReportedReason.NO_RUNNER_SPEED_LINE
+                ),
+            )
+            in comparison.left_out
+        )
+        assert _class(comparison, "slow").baseline_runs == 5
+
+    def test_a_path_through_a_job_reporting_no_os_is_left_out(self):
+        fast = runner_speed(FAST_SPEED)
+        unplaced = _crossing_run(105, fast)
+        no_os = unplaced.model_copy(
+            update={
+                "jobs": tuple(
+                    job.model_copy(
+                        update={
+                            "os": NotReported(
+                                reason=NotReportedReason.NO_OS_LABEL
+                            )
+                        }
+                    )
+                    if job.name == UNIT_UBUNTU
+                    else job
+                    for job in unplaced.jobs
+                )
+            }
+        )
+
+        comparison = self._compare_paths(
+            [*self._arm(100, [fast] * 5), no_os], self._arm(200, [fast] * 5)
+        )
+
+        assert (
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="105/1",
+                figure="critical-path",
+                job=UNIT_UBUNTU,
+                reason=LeftOutReason.PATH_JOB_IN_NO_STRATUM,
+            )
+            in comparison.left_out
+        )
+        assert _class(comparison, "slow").baseline_runs == 5
+
+    def test_another_strata_job_beyond_its_spans_asks_no_recalibration(self):
+        fast = runner_speed(FAST_SPEED)
+
+        comparison = self._compare_paths(
+            self._arm(100, [fast] * 5 + [runner_speed(2.5)]),
+            self._arm(200, [fast] * 5),
+        )
+
+        assert comparison.judgement.recalibration_needed is False

@@ -1213,9 +1213,16 @@ label not the one calibrated, its figure between two class spans
 (`CI passed`, `Approve release` and `Deploy documentation site`) never run
 the probe, their figures are always left out. A left-out line for an unclassified job, or one
 beyond the spans, gives its classifying figure and the nearest class spans.
-A critical path is judged in a class when every job of the stratum on it is
-placed in that class; a path through a job left out for speed is left out
-with it, and one through two classes as spanning them. A stratum with no
+A critical path is judged in a class when every job on it is placed in a
+class of its own stratum, those of the stratum in that class: a `macos`
+path's ubuntu jobs are placed by the ubuntu entry. A path through a job left
+out for speed is left out with it, one through a job that reports no OS as
+in no stratum, and one through two classes of any stratum as spanning them.
+A class's paths are judged only when the jobs of each other stratum on them
+fall in one class of that stratum across both arms; otherwise every path of
+the class is left out, as crossing another stratum's speed classes, so a
+path figure is never decided by another stratum's runner draw. Another
+stratum with no entry places its jobs in its one uncalibrated class. A stratum with no
 entry, such as every macOS stratum, which is one class by design, is judged
 as one class, `every runner (uncalibrated)`, and the report opens with
 `stratum not calibrated: every runner is judged as one class`; on ubuntu

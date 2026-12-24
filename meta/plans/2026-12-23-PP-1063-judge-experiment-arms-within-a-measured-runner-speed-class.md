@@ -495,11 +495,15 @@ group observed". Phase 7 starts only after PP-1062 merges.
     `BEYOND_CLASS_SPANS` shows the classifying figure and the nearest class
     spans.
 21. **Critical paths by class (planner).** A run's critical path is judged in
-    a class when every path job of the stratum is placed in that same class.
-    A path job left out for speed leaves the path out with that reason, and
-    path jobs in two classes leave it out as `PATH_SPANS_SPEED_CLASSES`.
-    Critical paths are judged only in macOS strata (D60), which this item
-    leaves as one class.
+    a class when every path job is placed in a class of its own stratum,
+    those of the stratum in that same class, and the path jobs of each
+    other stratum fall in one class of it across every path of the class in
+    both arms (D77). A path job left out for speed leaves the path out with
+    that reason, path jobs in two classes of a stratum leave it out as
+    `PATH_SPANS_SPEED_CLASSES`, and a class whose paths cross another
+    stratum's classes leaves them all out as
+    `PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES`. Critical paths are judged
+    only in macOS strata (D60), which this item leaves as one class.
 22. **Class verdicts (planner).** `ClassVerdict` has the members
     `TOO_THIN = "too thin"`, `REJECTED`, `ACCEPTED` and `WITHIN_NOISE`,
     kept apart from `Verdict` because a class is "too thin" while a
@@ -3564,7 +3568,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   in any one of them. Critical paths are judged only in macOS strata,
   which are one class today.
 - **Cost**: a calibrated macOS stratum would leave out such paths.
-- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `if not classes and len(self.classification.speed_classes) == 1:`
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `if not own and len(self.of_the_stratum.speed_classes) == 1:`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsInSpeedClasses::test_a_path_through_two_classes_is_left_out`
 
 ### D55: The comparison document is at version 2, its judgement a tagged union, and its pooled marker a stored field tied to it
@@ -3899,3 +3903,35 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_but_1_28_s_slower_is_no_regression`
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_per_class_a_task_6_percent_and_2_5_s_slower_is_a_regression`
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_pooled_a_task_6_percent_but_1_28_s_slower_is_still_a_regression`
+
+### D77: A critical path is judged only when every job on it is placed in a class of its own stratum, and its other strata's jobs agree across the arms
+
+- **Decided in**: review of PR #336 (the coordinator's decision)
+- **Status**: active
+- **Alternatives**:
+  - place only the stratum's own jobs on the path, as before (decision 21
+    as first written), judging a `macos` path across ubuntu's two classes
+  - record the pooling and warn on a critical-path comparison
+  - judge each class's paths only among runs whose other strata's classes
+    match, leaving the rest out
+- **Why**: a `macos` critical path runs through ubuntu jobs, and ubuntu is
+  now calibrated into two classes, so placing only the `macos` jobs let
+  the ubuntu runner draw decide a critical-path figure with nothing saying
+  so. Each path job is now placed by its own stratum's classification. A
+  path through an unplaced job, a job that reports no OS, or two classes of
+  one stratum is left out for that run; a class whose paths' jobs of
+  another stratum fall in more than one of its classes across the arms is
+  left out whole, under a reason of its own, so a critical path is never
+  judged silently across speed classes. Another stratum with no entry is
+  its one uncalibrated class. A left-out path job of another stratum never
+  sets `recalibration_needed`, which speaks for the stratum compared.
+- **Cost**: a `macos` critical path is judged only once the ubuntu path
+  jobs of both arms drew one class; until then a mixed draw leaves the
+  class's paths out, and records from before the probe give none.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `def _paths_judged_in(`
+  - `tasks/shared/ci_timing/comparison.py` — `return self.classification(stratum).place(job)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_paths_whose_ubuntu_jobs_differ_in_class_between_arms_are_left_out`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_through_an_unplaced_job_of_another_stratum_is_left_out`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsThroughAnotherStratum::test_a_path_whose_other_strata_jobs_share_one_class_is_judged`

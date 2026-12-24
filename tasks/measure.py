@@ -30,6 +30,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum, unique
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 from typing import Protocol, Self
@@ -4217,9 +4218,11 @@ def compare_ci(
                 stratum,
                 figure_under_test,
                 qualifying_only=qualifying_only,
-                classification=classification_for(
-                    stratum,
-                    load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE),
+                classification=partial(
+                    classification_for,
+                    calibration_file=load_calibration_file(
+                        RUNNER_SPEED_CALIBRATION_FILE
+                    ),
                 ),
             )
         print(

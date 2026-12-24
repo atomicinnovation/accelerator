@@ -238,16 +238,20 @@ RECORD_COMPARISONS = {
 }
 
 
-def _fixture_classification() -> RunnerSpeedClassification:
+def _uncalibrated(stratum: Stratum) -> RunnerSpeedClassification:
+    del stratum
+    return UncalibratedClassification()
+
+
+def _fixture_classification(stratum: Stratum) -> RunnerSpeedClassification:
     return classification_for(
-        RECORD_COMPARISONS["ubuntu"][0],
-        load_calibration_file(FIXTURE_CALIBRATION),
+        stratum, load_calibration_file(FIXTURE_CALIBRATION)
     )
 
 
 RECORD_GOLDENS = {
-    "macos": ("macos", UncalibratedClassification),
-    "ubuntu": ("ubuntu", UncalibratedClassification),
+    "macos": ("macos", _uncalibrated),
+    "ubuntu": ("ubuntu", _uncalibrated),
     "ubuntu-calibrated": ("ubuntu", _fixture_classification),
 }
 
@@ -262,7 +266,7 @@ def golden_comparison(name: str) -> ArmComparison:
         stratum,
         FigureUnderTest.parse(figure),
         qualifying_only=True,
-        classification=classification(),
+        classification=classification,
     )
 
 

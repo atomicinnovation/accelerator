@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum, unique
 from itertools import pairwise
@@ -112,6 +113,9 @@ class RunnerSpeedClassification(Protocol):
     def calibration(self) -> CalibrationSource | None: ...
 
     def place(self, job: JobRecord) -> Placement: ...
+
+
+type SpeedClassification = Callable[[Stratum], RunnerSpeedClassification]
 
 
 def _speed_not_reported(

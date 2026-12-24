@@ -1,7 +1,7 @@
 import dataclasses
 import math
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol, Self
 
 from tasks.shared.ci_timing.left_out import LeftOutReason
@@ -10,6 +10,7 @@ from tasks.shared.ci_timing.speed_classes import (
     LeftOutForSpeed,
     Placed,
     RunnerSpeedClassification,
+    SpeedClassification,
     SpeedLeftOutReason,
     SpeedNotReported,
 )
@@ -32,7 +33,6 @@ BEGUN_BEFORE_THE_PROBE = (
 )
 
 type UnplacedReason = LeftOutReason | SpeedLeftOutReason | NotReportedReason
-type SpeedClassification = Callable[[Stratum], RunnerSpeedClassification]
 
 
 @dataclasses.dataclass(frozen=True)

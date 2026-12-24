@@ -10,6 +10,7 @@ from collections.abc import (
 from datetime import datetime
 from typing import Self
 
+from tasks.shared.ci_timing.speed_classes import SpeedClassification
 from tasks.shared.clock import Clock
 
 from .admission import (
@@ -78,7 +79,6 @@ from .speed_class_counts import (
     LandedRepetition,
     RepetitionOnOs,
     RepetitionSpeeds,
-    SpeedClassification,
 )
 from .top_up import (
     FinalState,

@@ -13,3 +13,11 @@ class LeftOutReason(StrEnum):
     PATH_SPANS_SPEED_CLASSES = (
         "the run's critical path runs through jobs of more than one speed class"
     )
+    PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES = (
+        "the class's critical paths run through jobs of another stratum in "
+        "more than one of its speed classes"
+    )
+    PATH_JOB_IN_NO_STRATUM = (
+        "the run's critical path runs through a job that reports no OS, so "
+        "no stratum places it"
+    )

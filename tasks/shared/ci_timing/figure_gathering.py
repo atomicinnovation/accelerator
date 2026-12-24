@@ -21,6 +21,7 @@ from tasks.shared.ci_timing.figures import (
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    CriticalPath,
     JobRecord,
     NotReported,
     NotReportedReason,
@@ -95,6 +96,16 @@ def _lane_samples(run: ComparedRun) -> Iterator[_LaneSample]:
     for job in run.admitted_jobs:
         if (repetitions_of := repetition_figure(job.name)) is not None:
             yield _LaneSample(repetitions_of, (job,))
+
+
+def jobs_on_the_path(
+    record: CiRunRecord, path: CriticalPath
+) -> Iterator[JobRecord]:
+    jobs = {job.name: job for job in record.jobs}
+    for name in path.jobs:
+        job = jobs.get(name)
+        if job is not None and job.ran:
+            yield job
 
 
 def reported_items[T](reading: Reading[tuple[T, ...]]) -> tuple[T, ...]:
@@ -230,7 +241,7 @@ class Gathering:
             else:
                 yield job
 
-    def critical_path_seconds(self, run: ComparedRun) -> Fraction | None:
+    def admitted_critical_path(self, run: ComparedRun) -> CriticalPath | None:
         path = run.record.critical_path.path
         if not isinstance(path, Reported):
             self.leave_out(
@@ -240,20 +251,22 @@ class Gathering:
                 not_reported=path,
             )
             return None
-        jobs = {job.name: job for job in run.record.jobs}
-        for name in path.value.jobs:
-            job = jobs.get(name)
-            if job is None or not self.stratum.holds(job) or not job.ran:
+        for job in jobs_on_the_path(run.record, path.value):
+            if not self.stratum.holds(job):
                 continue
             if reason := self.stratum.cpu_count_reason_to_leave_out(job):
                 self.leave_out(
                     run.record,
                     reason,
                     figure=CriticalPathFigure(),
-                    job=name,
+                    job=job.name,
                 )
                 return None
-        return exactly(path.value.execution_seconds)
+        return path.value
+
+    def critical_path_seconds(self, run: ComparedRun) -> Fraction | None:
+        path = self.admitted_critical_path(run)
+        return None if path is None else exactly(path.execution_seconds)
 
     def add_job_figures(
         self,

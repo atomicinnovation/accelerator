@@ -15,7 +15,7 @@ from tasks.shared.ci_timing.errors import (
     RepeatedRunError,
     UnknownFigureError,
 )
-from tasks.shared.ci_timing.exact_arithmetic import median
+from tasks.shared.ci_timing.exact_arithmetic import exactly, median
 from tasks.shared.ci_timing.experiment_jobs import (
     repetition_arm,
 )
@@ -30,6 +30,7 @@ from tasks.shared.ci_timing.figure_gathering import (
     gather_figures,
     gather_job_and_task_figures,
     gather_lane_counts,
+    jobs_on_the_path,
     refuse_mixed_critical_paths,
     reported_items,
     run_reference,
@@ -47,6 +48,7 @@ from tasks.shared.ci_timing.figures import (
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    JobRecord,
     NotReportedReason,
     OperatingSystem,
     Reported,
@@ -57,6 +59,7 @@ from tasks.shared.ci_timing.speed_classes import (
     Placed,
     Placement,
     RunnerSpeedClassification,
+    SpeedClassification,
     SpeedLeftOut,
 )
 from tasks.shared.ci_timing.stratum import Stratum
@@ -519,19 +522,27 @@ class _ClassedRun:
 
 @dataclass(frozen=True, slots=True)
 class _ClassedPath:
+    arm: Arm
+    record: CiRunRecord
     speed_class: str
     seconds: Fraction
+    other_strata: frozenset[tuple[Stratum, str]]
 
 
 @dataclass
 class _SpeedPlacement:
-    classification: RunnerSpeedClassification
+    stratum: Stratum
+    classification: SpeedClassification
     left_out: list[LeftOut] = field(default_factory=list)
+
+    @property
+    def of_the_stratum(self) -> RunnerSpeedClassification:
+        return self.classification(self.stratum)
 
     def classed(self, arm: Arm, run: ComparedRun) -> _ClassedRun:
         placements = {}
         for job in run.admitted_jobs:
-            placement = self.classification.place(job)
+            placement = self.of_the_stratum.place(job)
             placements[job.name] = placement
             if isinstance(placement, LeftOutForSpeed):
                 self._leave_out(
@@ -562,54 +573,101 @@ class _SpeedPlacement:
             )
         )
 
+    def _stratum_of(self, job: JobRecord) -> Stratum | None:
+        if self.stratum.holds(job):
+            return self.stratum
+        if isinstance(job.os, Reported):
+            return Stratum.of_os(job.os.value)
+        return None
+
+    def _placement_on_the_path(
+        self, classed: _ClassedRun, stratum: Stratum, job: JobRecord
+    ) -> Placement | None:
+        if stratum == self.stratum:
+            return classed.placements.get(job.name)
+        return self.classification(stratum).place(job)
+
     def path_class(
         self, classed: _ClassedRun, gathering: Gathering
     ) -> _ClassedPath | None:
-        seconds = gathering.critical_path_seconds(classed.run)
-        if seconds is None:
+        path = gathering.admitted_critical_path(classed.run)
+        if path is None:
             return None
-        path = classed.run.record.critical_path.path
-        if not isinstance(path, Reported):
-            return None
-        on_the_path = [
-            (name, classed.placements[name])
-            for name in path.value.jobs
-            if name in classed.placements
-        ]
-        for name, placement in on_the_path:
-            if isinstance(placement, LeftOutForSpeed):
+        classes_of: dict[Stratum, set[str]] = {}
+        for job in jobs_on_the_path(classed.run.record, path):
+            stratum = self._stratum_of(job)
+            if stratum is None:
+                gathering.leave_out(
+                    classed.run.record,
+                    LeftOutReason.PATH_JOB_IN_NO_STRATUM,
+                    figure=CriticalPathFigure(),
+                    job=job.name,
+                )
+                return None
+            on_the_path = self._placement_on_the_path(classed, stratum, job)
+            if on_the_path is None:
+                continue
+            if isinstance(on_the_path, LeftOutForSpeed):
                 self._leave_out(
                     classed.arm,
                     classed.run,
                     str(CriticalPathFigure()),
-                    name,
-                    placement,
+                    job.name,
+                    on_the_path,
                 )
                 return None
-        classes = {
-            placement.speed_class
-            for _, placement in on_the_path
-            if isinstance(placement, Placed)
-        }
-        if not classes and len(self.classification.speed_classes) == 1:
-            classes = set(self.classification.speed_classes)
-        if len(classes) != 1:
+            classes_of.setdefault(stratum, set()).add(on_the_path.speed_class)
+        own = classes_of.pop(self.stratum, set())
+        if not own and len(self.of_the_stratum.speed_classes) == 1:
+            own = set(self.of_the_stratum.speed_classes)
+        if len(own) != 1 or any(len(each) > 1 for each in classes_of.values()):
             gathering.leave_out(
                 classed.run.record,
                 LeftOutReason.PATH_SPANS_SPEED_CLASSES,
                 figure=CriticalPathFigure(),
             )
             return None
-        [speed_class] = classes
-        return _ClassedPath(speed_class, seconds)
+        [speed_class] = own
+        return _ClassedPath(
+            classed.arm,
+            classed.run.record,
+            speed_class,
+            exactly(path.execution_seconds),
+            frozenset(
+                (stratum, other_class)
+                for stratum, [other_class] in classes_of.items()
+            ),
+        )
 
     @property
     def recalibration_needed(self) -> bool:
         return any(
             entry.speed is not None
+            and entry.figure != str(CriticalPathFigure())
             and entry.speed.reason.sets_recalibration_needed
             for entry in self.left_out
         )
+
+
+def _paths_judged_in(
+    speed_class: str,
+    paths: Iterable[_ClassedPath],
+    gathering: Gathering,
+) -> list[_ClassedPath]:
+    in_class = [path for path in paths if path.speed_class == speed_class]
+    classes_of: dict[Stratum, set[str]] = {}
+    for path in in_class:
+        for stratum, other_class in path.other_strata:
+            classes_of.setdefault(stratum, set()).add(other_class)
+    if all(len(classes) == 1 for classes in classes_of.values()):
+        return in_class
+    for path in in_class:
+        gathering.leave_out(
+            path.record,
+            LeftOutReason.PATH_CROSSES_ANOTHER_STRATUMS_SPEED_CLASSES,
+            figure=CriticalPathFigure(),
+        )
+    return []
 
 
 def _needs(runs: int) -> int:
@@ -732,7 +790,7 @@ def compare_arms(
     figure_under_test: FigureUnderTest,
     *,
     qualifying_only: bool,
-    classification: RunnerSpeedClassification,
+    classification: SpeedClassification,
 ) -> ArmComparison:
     """Compare the arms within each runner speed class of the stratum."""
     under_test = figure_under_test.figure
@@ -760,34 +818,38 @@ def compare_arms(
             stratum, [*baseline, *candidate], _present_figures(seen)
         ),
     )
-    placement = _SpeedPlacement(classification)
+    placement = _SpeedPlacement(stratum, classification)
+    speed_classes_of_the_stratum = placement.of_the_stratum.speed_classes
     classed = {
         arm: [placement.classed(arm, run) for run in runs]
         for arm, runs in arms.items()
     }
-    paths = {
-        arm: [
-            placement.path_class(run, gathering)
-            if stratum.os is OperatingSystem.MACOS
-            else None
-            for run in runs
-        ]
-        for arm, runs in classed.items()
+    paths = [
+        path
+        for runs in classed.values()
+        for run in runs
+        if stratum.os is OperatingSystem.MACOS
+        and (path := placement.path_class(run, gathering)) is not None
+    ]
+    judged_paths = {
+        speed_class: _paths_judged_in(speed_class, paths, gathering)
+        for speed_class in speed_classes_of_the_stratum
     }
 
     def class_figures(arm: Arm, speed_class: str) -> ArmFigures:
         figures = ArmFigures()
-        for run, path in zip(classed[arm], paths[arm], strict=True):
+        for run in classed[arm]:
             gather_job_and_task_figures(
                 gathering, run.in_class(speed_class), seen, figures
             )
-            if path is not None and path.speed_class == speed_class:
+        for path in judged_paths[speed_class]:
+            if path.arm is arm:
                 figures.add(CriticalPathFigure(), path.seconds)
         return figures
 
     speed_classes = tuple(
         judged
-        for speed_class in classification.speed_classes
+        for speed_class in speed_classes_of_the_stratum
         if (
             judged := _judge_class(
                 speed_class,
@@ -816,7 +878,7 @@ def compare_arms(
         baseline_runs=tuple(run_reference(record) for record in baseline),
         candidate_runs=tuple(run_reference(record) for record in candidate),
         judgement=PerSpeedClassJudgement(
-            calibration=classification.calibration,
+            calibration=placement.of_the_stratum.calibration,
             speed_classes=speed_classes,
             test_count_regressions=guard.regressions,
             test_count_not_judged=guard.not_judged,
