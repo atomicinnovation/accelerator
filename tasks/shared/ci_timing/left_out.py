@@ -9,3 +9,7 @@ class LeftOutReason(StrEnum):
     OFF_THE_STRATUMS_CPU_COUNT = "the job ran off the stratum's CPU count"
     PATH_NOT_REPORTED = "the run's critical path is not reported"
     VALUE_NOT_REPORTED = "the run does not report the value"
+    LEFT_OUT_FOR_SPEED = "the job's runner speed places it in no speed class"
+    PATH_SPANS_SPEED_CLASSES = (
+        "the run's critical path runs through jobs of more than one speed class"
+    )

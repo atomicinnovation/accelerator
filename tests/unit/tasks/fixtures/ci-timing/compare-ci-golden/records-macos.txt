@@ -1,8 +1,10 @@
+stratum not calibrated: every runner is judged as one class
 Stratum: macos on 3 CPUs
 Figure under test: job:Run integration tests (macos-latest)
 Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
 Candidate runs: 201/1 202/1 203/1 204/1 205/1
-Figures (median, minimum and maximum over the runs giving a value):
+Speed classes (median, minimum and maximum over the runs giving a value):
+Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise
   crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests (third-party crates)
     baseline: no value
     candidate: median 6.0, minimum 6.0, maximum 6.0 (1 runs)
@@ -24,15 +26,6 @@ Figures (median, minimum and maximum over the runs giving a value):
   job:golden / macos (seconds)
     baseline: median 82.0, minimum 80.0, maximum 84.0 (5 runs)
     candidate: median 82.0, minimum 80.0, maximum 84.0 (5 runs)
-  lane:golden / macos/test:unit:tasks (tests)
-    baseline: median 121.0, minimum 119.0, maximum 123.0 (5 runs)
-    candidate: median 121.0, minimum 119.0, maximum 123.0 (5 runs)
-  lane:test:integration:tasks (tests)
-    baseline: median 41.5, minimum 40.0, maximum 43.0 (4 runs)
-    candidate: median 42.0, minimum 40.0, maximum 44.0 (5 runs)
-  lane:test:unit:tasks (tests)
-    baseline: median 120.0, minimum 120.0, maximum 120.0 (2 runs)
-    candidate: median 120.0, minimum 120.0, maximum 120.0 (3 runs)
   task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests (seconds)
     baseline: no value
     candidate: median 221.0, minimum 221.0, maximum 221.0 (1 runs)
@@ -42,6 +35,18 @@ Figures (median, minimum and maximum over the runs giving a value):
   task:Run unit tests (macos-latest)/test:unit:tasks (seconds)
     baseline: median 92.0, minimum 90.0, maximum 94.0 (3 runs)
     candidate: median 92.0, minimum 91.0, maximum 93.0 (3 runs)
+  Regressions: none
+  Not judged:
+    crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests: 0 baseline values, 1 candidate values
+    crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests: 5 baseline values, 4 candidate values
+    crates:Run unit tests (macos-latest)/test:unit:tasks: 3 baseline values, 3 candidate values
+    critical-path: 2 baseline values, 2 candidate values
+    job:Run unit tests (macos-latest): 2 baseline values, 2 candidate values
+    task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests: 0 baseline values, 1 candidate values
+    task:Run integration tests (macos-latest)/test:integration:tasks#Run tests: 4 baseline values, 4 candidate values
+    task:Run unit tests (macos-latest)/test:unit:tasks: 3 baseline values, 3 candidate values
+Test-count regressions (over every admitted job): none
+Test counts not judged: none
 Left out:
   baseline 102/1 job:Run unit tests (macos-latest): the job ran off the stratum's CPU count
   baseline 104/1 job:Run unit tests (macos-latest): the job ran with no reported CPU count
@@ -49,31 +54,19 @@ Left out:
   candidate 201/1 job:Run unit tests (macos-latest): the job ran off the stratum's CPU count
   candidate 205/1 job:Run unit tests (macos-latest): the job ran with no reported CPU count
   baseline 101/1 critical-path: the run's critical path is not reported, as the path's last job did not run
-  baseline 102/1 lane:test:unit:tasks: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
   baseline 102/1 critical-path: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
+  baseline 104/1 critical-path: the job ran with no reported CPU count (Run unit tests (macos-latest))
+  candidate 201/1 critical-path: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
+  candidate 203/1 critical-path: the run's critical path is not reported, as the path's last job did not run
+  candidate 205/1 critical-path: the job ran with no reported CPU count (Run unit tests (macos-latest))
   baseline 103/1 job:Run unit tests (macos-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
   baseline 104/1 task:Run integration tests (macos-latest)/test:integration:tasks#Run tests: the run does not report the value, as mise printed no Finished in line for the task (Run integration tests (macos-latest))
+  candidate 202/1 job:Run unit tests (macos-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
+  baseline 102/1 lane:test:unit:tasks: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
   baseline 104/1 lane:test:unit:tasks: the job ran with no reported CPU count (Run unit tests (macos-latest))
-  baseline 104/1 critical-path: the job ran with no reported CPU count (Run unit tests (macos-latest))
   baseline 105/1 lane:test:integration:tasks: the run does not report the value, as a task failed in the job before the lane printed its summary (Run integration tests (macos-latest))
   baseline 105/1 lane:test:unit:tasks: the run does not report the value, as a task failed in the job before the lane printed its summary (Run integration tests (macos-latest))
   candidate 201/1 lane:test:unit:tasks: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
-  candidate 201/1 critical-path: the job ran off the stratum's CPU count (Run unit tests (macos-latest))
-  candidate 202/1 job:Run unit tests (macos-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
-  candidate 203/1 critical-path: the run's critical path is not reported, as the path's last job did not run
   candidate 205/1 lane:test:unit:tasks: the job ran with no reported CPU count (Run unit tests (macos-latest))
-  candidate 205/1 critical-path: the job ran with no reported CPU count (Run unit tests (macos-latest))
 Failing candidate tasks: none
-Regressions: none
-Not judged:
-  crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests: 0 baseline values, 1 candidate values
-  crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests: 5 baseline values, 4 candidate values
-  crates:Run unit tests (macos-latest)/test:unit:tasks: 3 baseline values, 3 candidate values
-  critical-path: 2 baseline values, 2 candidate values
-  job:Run unit tests (macos-latest): 2 baseline values, 2 candidate values
-  lane:test:integration:tasks: 4 baseline values, 5 candidate values
-  lane:test:unit:tasks: 2 baseline values, 3 candidate values
-  task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests: 0 baseline values, 1 candidate values
-  task:Run integration tests (macos-latest)/test:integration:tasks#Run tests: 4 baseline values, 4 candidate values
-  task:Run unit tests (macos-latest)/test:unit:tasks: 3 baseline values, 3 candidate values
 Verdict: within noise

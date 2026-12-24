@@ -114,6 +114,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.calibration_file import (
     RUNNER_SPEED_CALIBRATION_FILE,
+    load_calibration_file,
     write_calibration_entry,
 )
 from tasks.shared.ci_timing.calibration_report import (
@@ -127,9 +128,9 @@ from tasks.shared.ci_timing.comparison import (
     Arm as ComparisonArm,
 )
 from tasks.shared.ci_timing.comparison import (
+    compare_arms,
     comparison_text,
 )
-from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
@@ -160,6 +161,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     calibration_repetitions,
     entry_of,
 )
+from tasks.shared.ci_timing.speed_classes import classification_for
 from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
@@ -4156,10 +4158,13 @@ def compare_ci(
     """Compare a baseline and a candidate set of runs under the decision rule.
 
     Rebuilds each run's record from its saved copy, fetching what a copy
-    lacks unless --offline, and compares the jobs, tasks, lanes and critical
-    paths of one OS and CPU-count stratum. Prints each figure's spread per
-    arm, what was left out and why, every regression and figure not judged,
-    and the verdict. Every verdict exits 0.
+    lacks unless --offline, places every admitted job of one OS and
+    CPU-count stratum in a runner speed class of
+    tasks/shared/ci_timing/runner_speed_calibration.toml, and judges the
+    jobs, tasks and critical paths of each class on its own, and the lanes'
+    test counts over the whole stratum. Prints each class's spreads per arm
+    and verdict, the test-count guard, what was left out and why, and the
+    verdict. Every verdict exits 0.
     """
     del context
     with counted_refusals() as transport:
@@ -4187,12 +4192,15 @@ def compare_ci(
                 for reference in references or ()
             ]
 
-        comparison = compare_arms_pooled(
+        comparison = compare_arms(
             records(baseline),
             records(candidate),
             stratum,
             figure_under_test,
             qualifying_only=qualifying_only,
+            classification=classification_for(
+                stratum, load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE)
+            ),
         )
         print(
             comparison_text(comparison)

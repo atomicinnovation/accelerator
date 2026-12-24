@@ -1,8 +1,12 @@
+from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing.comparison import (
     Arm,
     ArmComparison,
+    ClassVerdict,
     FigureSpread,
     LeftOut,
+    PerSpeedClassJudgement,
+    SpeedClassComparison,
     Spread,
     Verdict,
 )
@@ -10,16 +14,61 @@ from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnit
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import NotReportedReason, OperatingSystem
+from tasks.shared.ci_timing.speed_classes import (
+    NearestSpan,
+    NotCalibratedFor,
+    NotPlaceable,
+    SpeedLeftOut,
+    SpeedLeftOutReason,
+    SpeedNotReported,
+)
 from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.test_comparison import (
     INTEGRATION,
     INTEGRATION_FIGURE,
     example_comparison,
+    example_pooled_comparison,
+)
+
+FAST_SPAN = NearestSpan(name="fast", lowest_seconds=0.9, highest_seconds=1.3)
+SLOW_SPAN = NearestSpan(name="slow", lowest_seconds=1.55, highest_seconds=1.8)
+POOLED_WARNING = (
+    "pooled across speed classes: runner speed is not judged, so the "
+    "verdict may have been decided by the runner draw"
 )
 
 
 def _report_lines(comparison: ArmComparison) -> list[str]:
     return arm_comparison_report(comparison).splitlines()
+
+
+def _judgement(comparison: ArmComparison) -> PerSpeedClassJudgement:
+    assert isinstance(comparison.judgement, PerSpeedClassJudgement)
+    return comparison.judgement
+
+
+def _with_judgement(**fields) -> ArmComparison:
+    comparison = example_comparison()
+    return comparison.model_copy(
+        update={"judgement": _judgement(comparison).model_copy(update=fields)}
+    )
+
+
+def _speed_left_out(
+    speed: SpeedLeftOut, arm: Arm = Arm.CANDIDATE, run: str = "9/1"
+) -> LeftOut:
+    return LeftOut(
+        arm=arm,
+        run=run,
+        figure=INTEGRATION_FIGURE,
+        job=INTEGRATION,
+        reason=LeftOutReason.LEFT_OUT_FOR_SPEED,
+        speed=speed,
+    )
+
+
+def _with_left_out(*left_out: LeftOut, **fields) -> ArmComparison:
+    return _with_judgement(**fields).model_copy(update={"left_out": left_out})
 
 
 def test_it_names_the_stratum_the_figure_under_test_and_each_arms_runs():
@@ -28,7 +77,7 @@ def test_it_names_the_stratum_the_figure_under_test_and_each_arms_runs():
     assert lines[:4] == [
         "Stratum: macos on 3 CPUs",
         f"Figure under test: {INTEGRATION_FIGURE}",
-        "Baseline runs: 49655686661/4 49686152022/1",
+        "Baseline runs: 49655686661/4 49686152022/1 49686152023/1",
         "Candidate runs: 49856472226/2",
     ]
 
@@ -41,7 +90,34 @@ def test_it_names_a_stratum_without_a_cpu_count_by_its_os():
     assert _report_lines(comparison)[0] == "Stratum: ubuntu"
 
 
-def test_each_figures_spread_is_printed_per_arm_in_its_unit():
+def test_it_names_the_calibration_it_applied():
+    assert (
+        "Calibration: tasks/shared/ci_timing/runner_speed_calibration.toml "
+        f"(sha256 {'9' * 64}), classifying part all-core on macos-latest"
+    ) in _report_lines(example_comparison())
+
+
+def test_an_uncalibrated_stratum_opens_saying_so():
+    lines = _report_lines(_with_judgement(calibration=None))
+
+    assert lines[0] == (
+        "stratum not calibrated: every runner is judged as one class"
+    )
+    assert not any(line.startswith("Calibration:") for line in lines)
+
+
+def test_each_class_names_its_runs_per_arm_and_its_verdict():
+    lines = _report_lines(example_comparison())
+
+    assert "Speed class fast: 5 baseline runs, 6 candidate runs; rejected" in (
+        lines
+    )
+    assert "Speed class slow: 1 baseline run, 0 candidate runs; too thin" in (
+        lines
+    )
+
+
+def test_each_classs_spreads_are_printed_per_arm_in_their_unit():
     lines = _report_lines(example_comparison())
 
     start = lines.index(f"  {INTEGRATION_FIGURE} (seconds)")
@@ -53,12 +129,13 @@ def test_each_figures_spread_is_printed_per_arm_in_its_unit():
 
 
 def test_an_arm_without_a_value_says_so():
-    comparison = example_comparison().model_copy(
+    [fast, slow] = _judgement(example_comparison()).speed_classes
+    thin = fast.model_copy(
         update={
             "spreads": (
                 FigureSpread(
-                    figure="lane:test:unit:cli",
-                    unit=FigureUnit.TESTS,
+                    figure="task:a/b",
+                    unit=FigureUnit.SECONDS,
                     baseline=Spread(
                         median=1.0, minimum=1.0, maximum=1.0, values=1
                     ),
@@ -68,13 +145,66 @@ def test_an_arm_without_a_value_says_so():
         }
     )
 
-    assert "    candidate: no value" in _report_lines(comparison)
+    lines = _report_lines(_with_judgement(speed_classes=(thin, slow)))
+
+    assert "    candidate: no value" in lines
 
 
-def test_a_spread_is_printed_exactly_as_the_document_holds_it():
-    report = arm_comparison_report(example_comparison())
+def test_a_judged_classs_regressions_and_figures_not_judged_are_listed():
+    lines = _report_lines(example_comparison())
 
-    assert "baseline median 10.2, candidate median 10.72" in report
+    assert (
+        f"    task:{INTEGRATION}/build:cli:dev: the candidate median is more "
+        "than 5% above the baseline median "
+        "(baseline median 10.2, candidate median 10.72)"
+    ) in lines
+    assert (
+        f"    crates:{INTEGRATION}/build:cli:dev: 5 baseline values, 4 "
+        "candidate values"
+    ) in lines
+
+
+def test_a_too_thin_class_names_the_runs_each_arm_needs_and_the_top_up():
+    lines = _report_lines(example_comparison())
+
+    assert (
+        "  needs 4 more baseline runs and 5 more candidate runs; to top it "
+        "up, raise the experiment's --repetitions by 5 and re-run "
+        "ci-experiment:push"
+    ) in lines
+
+
+def test_a_too_thin_class_short_on_one_arm_names_that_arm_only():
+    [fast, slow] = _judgement(example_comparison()).speed_classes
+    short = slow.model_copy(
+        update={
+            "baseline_runs": 6,
+            "baseline_needs": 0,
+            "candidate_runs": 3,
+            "candidate_needs": 2,
+        }
+    )
+
+    lines = _report_lines(_with_judgement(speed_classes=(fast, short)))
+
+    assert (
+        "  needs 2 more candidate runs; to top it up, raise the "
+        "experiment's --repetitions by 2 and re-run ci-experiment:push"
+    ) in lines
+
+
+def test_the_test_count_guard_is_reported_over_the_whole_stratum():
+    lines = _report_lines(example_comparison())
+
+    assert "Test-count regressions (over every admitted job):" in lines
+    assert (
+        "  lane:test:integration:tasks: the candidate's lowest count is "
+        "below the baseline's lowest (baseline lowest 100.0, candidate "
+        "lowest 99.0)"
+    ) in lines
+    assert (
+        "  lane:test:integration:hooks: 5 baseline values, 0 candidate values"
+    ) in lines
 
 
 def test_every_left_out_entry_names_its_arm_run_and_reason():
@@ -140,40 +270,192 @@ def test_a_value_not_reported_says_why():
     ) in _report_lines(comparison)
 
 
-def test_failing_tasks_regressions_and_figures_not_judged_are_listed():
-    lines = _report_lines(example_comparison())
-
-    assert (
-        f"  49856472226/2: {INTEGRATION}/test:integration:research failed"
-        in lines
+def test_an_unclassified_job_shows_its_figure_and_the_spans_around_it():
+    comparison = _with_left_out(
+        _speed_left_out(
+            NotPlaceable(
+                reason=SpeedLeftOutReason.UNCLASSIFIED,
+                classifying_part=ProbePart.ALL_CORE,
+                classifying_figure_seconds=1.42,
+                nearest_spans=(FAST_SPAN, SLOW_SPAN),
+            )
+        )
     )
+
     assert (
-        f"  task:{INTEGRATION}/build:cli:dev: the candidate median is more "
-        "than 5% above the baseline median "
-        "(baseline median 10.2, candidate median 10.72)"
-    ) in lines
-    assert (
-        "  lane:test:integration:tasks: 5 baseline values, 4 candidate values"
-    ) in lines
+        f"  candidate 9/1 {INTEGRATION_FIGURE}: unclassified: all-core "
+        "1.4200 s, between fast (up to 1.3000 s) and slow (from 1.5500 s)"
+    ) in _report_lines(comparison)
 
 
-def test_an_empty_section_says_none():
-    comparison = example_comparison().model_copy(
-        update={
-            "left_out": (),
-            "failing_candidate_tasks": (),
-            "regressions": (),
-            "not_judged": (),
-        }
+def test_a_job_beyond_the_class_spans_shows_the_span_it_passed():
+    comparison = _with_left_out(
+        _speed_left_out(
+            NotPlaceable(
+                reason=SpeedLeftOutReason.BEYOND_CLASS_SPANS,
+                classifying_part=ProbePart.ALL_CORE,
+                classifying_figure_seconds=1.9,
+                nearest_spans=(SLOW_SPAN,),
+            )
+        ),
+        _speed_left_out(
+            NotPlaceable(
+                reason=SpeedLeftOutReason.BEYOND_CLASS_SPANS,
+                classifying_part=ProbePart.ALL_CORE,
+                classifying_figure_seconds=0.5,
+                nearest_spans=(FAST_SPAN,),
+            ),
+            run="10/1",
+        ),
     )
 
     lines = _report_lines(comparison)
 
+    assert (
+        f"  candidate 9/1 {INTEGRATION_FIGURE}: beyond the class spans: "
+        "all-core 1.9000 s, past slow (up to 1.8000 s)"
+    ) in lines
+    assert (
+        f"  candidate 10/1 {INTEGRATION_FIGURE}: beyond the class spans: "
+        "all-core 0.5000 s, below fast (from 0.9000 s)"
+    ) in lines
+
+
+def test_a_job_with_no_probe_line_points_to_its_log():
+    comparison = _with_left_out(
+        _speed_left_out(
+            SpeedNotReported(
+                not_reported=NotReportedReason.NO_RUNNER_SPEED_LINE
+            )
+        )
+    )
+
+    assert (
+        f"  candidate 9/1 {INTEGRATION_FIGURE}: speed not reported, as the "
+        "job's log has no runner speed line; a job from before the probe "
+        "has none, otherwise look in its log for `runner speed: not "
+        "measured (...)`"
+    ) in _report_lines(comparison)
+
+
+def test_a_probe_that_did_not_measure_says_what_it_said():
+    comparison = _with_left_out(
+        _speed_left_out(
+            SpeedNotReported(
+                not_reported=NotReportedReason.PROBE_DID_NOT_MEASURE,
+                probe_said="timed out after 60 s",
+            )
+        )
+    )
+
+    assert (
+        f"  candidate 9/1 {INTEGRATION_FIGURE}: speed not reported, as the "
+        "runner speed probe did not measure: timed out after 60 s"
+    ) in _report_lines(comparison)
+
+
+def test_a_job_off_the_calibrated_label_says_so():
+    comparison = _with_left_out(
+        _speed_left_out(
+            NotCalibratedFor(
+                reason=SpeedLeftOutReason.RUNNER_LABEL_NOT_CALIBRATED
+            )
+        )
+    )
+
+    assert (
+        f"  candidate 9/1 {INTEGRATION_FIGURE}: the job's runner label is "
+        "not the one the speed classes were calibrated on"
+    ) in _report_lines(comparison)
+
+
+def test_a_needed_recalibration_names_its_jobs_and_how_to_recalibrate():
+    lines = _report_lines(example_comparison())
+
+    start = lines.index("Recalibration needed, for:")
+    assert lines[start + 1 : start + 3] == [
+        f"  baseline 49686152023/1 {INTEGRATION_FIGURE}: beyond the class "
+        "spans: all-core 1.8500 s, past slow (up to 1.8000 s)",
+        '  recalibrate with mise run measure:calibrate-speed; see "Runner '
+        'speed calibration" in tasks/README.md',
+    ]
+
+
+def test_a_comparison_needing_no_recalibration_says_nothing_of_it():
+    lines = _report_lines(_with_judgement(recalibration_needed=False))
+
+    assert not any(line.startswith("Recalibration") for line in lines)
+
+
+def test_no_class_judged_counts_the_jobs_left_out_by_reason_and_arm():
+    not_reported = SpeedNotReported(
+        not_reported=NotReportedReason.NO_RUNNER_SPEED_LINE
+    )
+    other_label = NotCalibratedFor(
+        reason=SpeedLeftOutReason.RUNNER_LABEL_NOT_CALIBRATED
+    )
+    thin = SpeedClassComparison(
+        speed_class="fast",
+        baseline_runs=0,
+        candidate_runs=1,
+        baseline_needs=5,
+        candidate_needs=4,
+        spreads=(),
+        regressions=(),
+        not_judged=(),
+        verdict=ClassVerdict.TOO_THIN,
+    )
+    comparison = _with_left_out(
+        *(
+            _speed_left_out(not_reported, Arm.BASELINE, f"{n}/1")
+            for n in range(2)
+        ),
+        *(
+            _speed_left_out(not_reported, Arm.CANDIDATE, f"{n}/1")
+            for n in range(3)
+        ),
+        _speed_left_out(other_label, Arm.CANDIDATE, "7/1"),
+        speed_classes=(thin,),
+    ).model_copy(update={"verdict": Verdict.TOO_FEW_RUNS})
+
+    lines = _report_lines(comparison)
+
+    assert lines[-2] == (
+        "no class judged: 2 baseline and 3 candidate jobs left out as speed "
+        "not reported; 0 baseline and 1 candidate jobs left out as runner "
+        "label not calibrated"
+    )
+
+
+def test_a_judged_class_prints_no_count_of_jobs_left_out():
+    assert not any(
+        line.startswith("no class judged")
+        for line in _report_lines(example_comparison())
+    )
+
+
+def test_failing_tasks_are_listed():
+    assert (
+        f"  49856472226/2: {INTEGRATION}/test:integration:research failed"
+        in _report_lines(example_comparison())
+    )
+
+
+def test_an_empty_section_says_none():
+    comparison = _with_judgement(
+        speed_classes=(),
+        test_count_regressions=(),
+        test_count_not_judged=(),
+    ).model_copy(update={"left_out": (), "failing_candidate_tasks": ()})
+
+    lines = _report_lines(comparison)
+
     for heading in (
+        "Speed classes: none",
+        "Test-count regressions (over every admitted job): none",
+        "Test counts not judged: none",
         "Left out: none",
         "Failing candidate tasks: none",
-        "Regressions: none",
-        "Not judged: none",
     ):
         assert heading in lines
 
@@ -186,3 +468,35 @@ def test_it_ends_with_the_verdict():
     assert arm_comparison_report(comparison).endswith(
         "\nVerdict: within noise\n"
     )
+
+
+class TestAPooledReport:
+    def test_it_opens_with_the_pooled_warning(self):
+        assert _report_lines(example_pooled_comparison())[0] == POOLED_WARNING
+
+    def test_its_verdict_says_it_was_pooled(self):
+        assert arm_comparison_report(example_pooled_comparison()).endswith(
+            "\nVerdict: within noise (pooled across speed classes)\n"
+        )
+
+    def test_it_prints_the_rule_from_before_speed_classes(self):
+        lines = _report_lines(example_pooled_comparison())
+
+        assert lines[1:] == [
+            "Stratum: macos on 3 CPUs",
+            f"Figure under test: {INTEGRATION_FIGURE}",
+            "Baseline runs: 49655686661/4",
+            "Candidate runs: 49856472226/2",
+            "Figures (median, minimum and maximum over the runs giving a "
+            "value):",
+            f"  {INTEGRATION_FIGURE} (seconds)",
+            "    baseline: median 1842.0, minimum 1800.5, maximum 1900.0 "
+            "(5 runs)",
+            "    candidate: median 1830.0, minimum 1790.0, maximum 1850.25 "
+            "(6 runs)",
+            "Left out: none",
+            "Failing candidate tasks: none",
+            "Regressions: none",
+            "Not judged: none",
+            "Verdict: within noise (pooled across speed classes)",
+        ]

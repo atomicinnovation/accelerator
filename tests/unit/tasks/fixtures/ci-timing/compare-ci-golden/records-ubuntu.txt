@@ -1,8 +1,10 @@
+stratum not calibrated: every runner is judged as one class
 Stratum: ubuntu
 Figure under test: job:golden / ubuntu
 Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
 Candidate runs: 201/1 202/1 203/1 204/1 205/1
-Figures (median, minimum and maximum over the runs giving a value):
+Speed classes (median, minimum and maximum over the runs giving a value):
+Speed class every runner (uncalibrated): 5 baseline runs, 5 candidate runs; within noise
   crates:Run unit tests (ubuntu-latest)/test:unit:cli (third-party crates)
     baseline: median 0.0, minimum 0.0, maximum 0.0 (4 runs)
     candidate: median 0.0, minimum 0.0, maximum 0.0 (3 runs)
@@ -18,21 +20,22 @@ Figures (median, minimum and maximum over the runs giving a value):
   job:golden / ubuntu (seconds)
     baseline: median 72.0, minimum 70.0, maximum 74.0 (5 runs)
     candidate: median 72.0, minimum 70.0, maximum 74.0 (5 runs)
-  lane:golden / ubuntu/test:unit:tasks (tests)
-    baseline: median 119.0, minimum 0.0, maximum 122.0 (5 runs)
-    candidate: median 119.0, minimum 0.0, maximum 122.0 (5 runs)
-  lane:test:unit:cli (tests)
-    baseline: median 30.0, minimum 30.0, maximum 30.0 (4 runs)
-    candidate: median 30.0, minimum 30.0, maximum 30.0 (1 runs)
-  lane:test:unit:tasks (tests)
-    baseline: median 121.5, minimum 120.0, maximum 123.0 (4 runs)
-    candidate: median 120.5, minimum 120.0, maximum 121.0 (2 runs)
   task:Run unit tests (ubuntu-latest)/test:unit:cli (seconds)
     baseline: median 60.0, minimum 60.0, maximum 60.0 (4 runs)
     candidate: median 60.0, minimum 60.0, maximum 60.0 (2 runs)
   task:Run unit tests (ubuntu-latest)/test:unit:tasks (seconds)
     baseline: median 103.0, minimum 100.0, maximum 108.0 (4 runs)
     candidate: median 102.0, minimum 100.0, maximum 106.0 (3 runs)
+  Regressions: none
+  Not judged:
+    crates:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 3 candidate values
+    crates:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
+    job:Check cli: 5 baseline values, 4 candidate values
+    job:Run unit tests (ubuntu-latest): 4 baseline values, 2 candidate values
+    task:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 2 candidate values
+    task:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
+Test-count regressions (over every admitted job): none
+Test counts not judged: none
 Left out:
   baseline 106/1: the run does not qualify
   candidate 203/1 job:Check cli: the job did not complete
@@ -42,24 +45,14 @@ Left out:
   baseline 104/1 crates:Run unit tests (ubuntu-latest)/test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   baseline 104/1 task:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   baseline 104/1 crates:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  candidate 202/1 job:Run unit tests (ubuntu-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
+  candidate 204/1 task:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as mise printed no Finished in line for the task (Run unit tests (ubuntu-latest))
   baseline 105/1 lane:test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   baseline 105/1 lane:test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   candidate 201/1 lane:test:unit:cli: the run does not report the value, as the lane's runner printed no summary of the tests run (Run unit tests (ubuntu-latest))
-  candidate 202/1 job:Run unit tests (ubuntu-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
-  candidate 204/1 task:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as mise printed no Finished in line for the task (Run unit tests (ubuntu-latest))
   candidate 204/1 lane:test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   candidate 204/1 lane:test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
   candidate 205/1 lane:test:unit:cli: the job did not complete (Run unit tests (ubuntu-latest))
   candidate 205/1 lane:test:unit:tasks: the job did not complete (Run unit tests (ubuntu-latest))
 Failing candidate tasks: none
-Regressions: none
-Not judged:
-  crates:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 3 candidate values
-  crates:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
-  job:Check cli: 5 baseline values, 4 candidate values
-  job:Run unit tests (ubuntu-latest): 4 baseline values, 2 candidate values
-  lane:test:unit:cli: 4 baseline values, 1 candidate values
-  lane:test:unit:tasks: 4 baseline values, 2 candidate values
-  task:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 2 candidate values
-  task:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
 Verdict: within noise

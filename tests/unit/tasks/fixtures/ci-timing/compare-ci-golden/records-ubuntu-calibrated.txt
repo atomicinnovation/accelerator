@@ -1,0 +1,58 @@
+Stratum: ubuntu
+Figure under test: job:golden / ubuntu
+Baseline runs: 101/1 102/1 103/1 104/1 105/1 106/1
+Candidate runs: 201/1 202/1 203/1 204/1 205/1
+Calibration: tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml (sha256 8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5), classifying part all-core on ubuntu-latest
+Speed classes (median, minimum and maximum over the runs giving a value):
+Speed class fast: 5 baseline runs, 5 candidate runs; within noise
+  crates:Run unit tests (ubuntu-latest)/test:unit:cli (third-party crates)
+    baseline: median 0.0, minimum 0.0, maximum 0.0 (4 runs)
+    candidate: median 0.0, minimum 0.0, maximum 0.0 (3 runs)
+  crates:Run unit tests (ubuntu-latest)/test:unit:tasks (third-party crates)
+    baseline: median 1.5, minimum 0.0, maximum 4.0 (4 runs)
+    candidate: median 1.0, minimum 0.0, maximum 3.0 (3 runs)
+  job:Check cli (seconds)
+    baseline: median 52.0, minimum 50.0, maximum 54.0 (5 runs)
+    candidate: median 52.0, minimum 50.0, maximum 54.0 (4 runs)
+  job:Run unit tests (ubuntu-latest) (seconds)
+    baseline: median 190.0, minimum 180.0, maximum 200.0 (4 runs)
+    candidate: median 187.5, minimum 180.0, maximum 195.0 (2 runs)
+  job:golden / ubuntu (seconds)
+    baseline: median 72.0, minimum 70.0, maximum 74.0 (5 runs)
+    candidate: median 72.0, minimum 70.0, maximum 74.0 (5 runs)
+  task:Run unit tests (ubuntu-latest)/test:unit:cli (seconds)
+    baseline: median 60.0, minimum 60.0, maximum 60.0 (4 runs)
+    candidate: median 60.0, minimum 60.0, maximum 60.0 (2 runs)
+  task:Run unit tests (ubuntu-latest)/test:unit:tasks (seconds)
+    baseline: median 103.0, minimum 100.0, maximum 108.0 (4 runs)
+    candidate: median 102.0, minimum 100.0, maximum 106.0 (3 runs)
+  Regressions: none
+  Not judged:
+    crates:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 3 candidate values
+    crates:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
+    job:Check cli: 5 baseline values, 4 candidate values
+    job:Run unit tests (ubuntu-latest): 4 baseline values, 2 candidate values
+    task:Run unit tests (ubuntu-latest)/test:unit:cli: 4 baseline values, 2 candidate values
+    task:Run unit tests (ubuntu-latest)/test:unit:tasks: 4 baseline values, 3 candidate values
+Test-count regressions (over every admitted job): none
+Test counts not judged: none
+Left out:
+  baseline 106/1: the run does not qualify
+  candidate 203/1 job:Check cli: the job did not complete
+  candidate 205/1 job:Run unit tests (ubuntu-latest): the job did not complete
+  baseline 103/1 job:Run unit tests (ubuntu-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
+  baseline 104/1 task:Run unit tests (ubuntu-latest)/test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  baseline 104/1 crates:Run unit tests (ubuntu-latest)/test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  baseline 104/1 task:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  baseline 104/1 crates:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  candidate 202/1 job:Run unit tests (ubuntu-latest): the run does not report the value, as carried over, but no earlier attempt lists the job it copies
+  candidate 204/1 task:Run unit tests (ubuntu-latest)/test:unit:cli: the run does not report the value, as mise printed no Finished in line for the task (Run unit tests (ubuntu-latest))
+  baseline 105/1 lane:test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  baseline 105/1 lane:test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  candidate 201/1 lane:test:unit:cli: the run does not report the value, as the lane's runner printed no summary of the tests run (Run unit tests (ubuntu-latest))
+  candidate 204/1 lane:test:unit:cli: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  candidate 204/1 lane:test:unit:tasks: the run does not report the value, as the attempt's logs archive holds no log for the job (Run unit tests (ubuntu-latest))
+  candidate 205/1 lane:test:unit:cli: the job did not complete (Run unit tests (ubuntu-latest))
+  candidate 205/1 lane:test:unit:tasks: the job did not complete (Run unit tests (ubuntu-latest))
+Failing candidate tasks: none
+Verdict: within noise

@@ -210,6 +210,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     jobs_endpoint,
     main_path,
+    probe_log,
     run_record,
 )
 
@@ -4885,6 +4886,14 @@ class TestCompareCiTask:
     BASELINE = tuple(f"{RUN_ID + offset}/1" for offset in range(5))
     CANDIDATE = tuple(f"{RUN_ID + offset}/1" for offset in range(5, 10))
 
+    @pytest.fixture(autouse=True)
+    def no_calibration(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            measure_module,
+            "RUNNER_SPEED_CALIBRATION_FILE",
+            tmp_path / "no-calibration.toml",
+        )
+
     @pytest.fixture
     def transport(self, monkeypatch, tmp_path):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
@@ -4893,6 +4902,7 @@ class TestCompareCiTask:
             FixtureRun(
                 repository="atomicinnovation/accelerator",
                 run_id=RUN_ID + offset,
+                archives={1: {"0_Check cli.txt": checkout_log() + probe_log()}},
             ).answer(transport)
         monkeypatch.setattr(
             ci_timing_wiring, "live_transport", lambda: transport
@@ -4980,7 +4990,7 @@ class TestCompareCiTask:
 
         captured = capsys.readouterr()
         comparison = ArmComparison.model_validate_json(captured.out)
-        assert comparison.schema_version == 1
+        assert comparison.schema_version == 2
         assert comparison.baseline_runs == (f"{RUN_ID}/1",)
         assert captured.err == "API requests: 25\n"
 

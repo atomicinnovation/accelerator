@@ -3378,3 +3378,104 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_a_figure_exactly_on_a_class_spans_edge_is_placed`
   - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::TestPlacement::test_another_probe_is_named_before_another_runner_label`
+
+### D52: Each speed class is judged on its own, and the overall verdict rejects first, then needs a judged class
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep today's order, deciding too few runs before a
+  failed task or a fallen test count can reject
+- **Why**: a class is judged only on the jobs placed in it, so an uneven
+  runner draw cannot decide it; a failed candidate task or a fallen test
+  count is a regression whatever the classes, so it rejects even when no
+  class has 5 runs an arm.
+- **Cost**: an experiment needs 5 runs an arm in some class, not in the
+  stratum, before it is judged.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `def overall_verdict(`
+  - `tasks/shared/ci_timing/comparison.py` — `def _judge_class(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheOverallVerdict::test_the_class_verdicts_and_guards_map_to_one_verdict`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestJudgingWithinSpeedClasses::test_equal_arms_on_an_uneven_draw_are_within_noise`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_a_failed_task_rejects_even_when_no_class_is_judged`
+
+### D53: The test-count guard reads every admitted job of the stratum, and judges a lane once the baseline has a count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge lanes within each class, with the 5-run minimum
+- **Why**: a test count does not depend on runner speed, so a run left out
+  for its speed still says whether a test went missing; and since
+  rejection comes before too few runs, waiting for 5 runs would only hide
+  a fallen count.
+- **Cost**: lanes leave the per-class figures and are reported only by the
+  guard.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `def _test_count_guard(before: ArmFigures, after: ArmFigures) -> Judgement:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheTestCountGuard::test_a_job_speed_not_reported_still_counts_toward_the_guard`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestPooledAndPerClassRulesDiffer::test_the_test_count_guard_judges_a_lane_with_fewer_than_5_runs`
+
+### D54: A critical path with no placed job of the stratum is judged only when the stratum has one class
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave such a path out under a reason of its own
+  - judge it in every class
+- **Why**: decision 21 places a path by its jobs, and a path whose jobs all
+  lie outside the stratum, or were left out by its admission, has none to
+  place it by. With one class there is only one place for it; with
+  several, it is left out as spanning the classes, since nothing puts it
+  in any one of them. Critical paths are judged only in macOS strata,
+  which are one class today.
+- **Cost**: a calibrated macOS stratum would leave out such paths.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` — `if not classes and len(self.classification.speed_classes) == 1:`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPathsInSpeedClasses::test_a_path_through_two_classes_is_left_out`
+
+### D55: The comparison document is at version 2, its judgement a tagged union, and its pooled marker a stored field tied to it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep version 1's flat fields beside an optional list
+  of classes
+- **Why**: per-class and pooled judgements hold different figures, so a
+  tagged union admits no mixed shape; `RecordModel` forbids extra keys, so
+  a computed marker would not validate back, and a validator ties the
+  stored marker to the judgement both ways.
+- **Cost**: every reader of a version 1 document reads the judgement's
+  fields instead.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `class PerSpeedClassJudgement(RecordModel):`
+  - `tasks/shared/ci_timing/comparison.py` — `def _marked_as_pooled_exactly_when_pooled(self) -> Self:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_a_marker_disagreeing_with_its_judgement_is_refused`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheComparisonDocument::test_it_matches_the_committed_example`
+
+### D56: A too-thin class still shows its spreads, and the left-out list runs admission, speed, then values
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - list a too-thin class's runs per arm only
+  - interleave speed left-outs with each run's value left-outs
+- **Why**: a thin class's figures are what an operator reads to decide
+  whether to top it up; and grouping the left-out list by stage keeps the
+  jobs left out for speed together, as the "no class judged" line counts
+  them.
+- **Cost**: a report of many thin classes is longer.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` — `spreads=tuple(figure_spread(f, before, after) for f in figures),`
+  - `tasks/shared/ci_timing/comparison.py` — `*placement.left_out,`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestRecordLevelGolden::test_the_comparison_report_is_unchanged`
+
+### D57: `measure:compare-ci` reads the committed calibration file through a module constant
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a `--calibration` option
+- **Why**: a comparison judged by any calibration but the committed one
+  would not be the shipped rule; tests point the constant at an absent
+  path or a fixture instead.
+- **Cost**: comparing under another calibration needs the file edited.
+- **Enforced at**: `tasks/measure.py` — `stratum, load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE)`
+- **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestTaskLevelGolden::test_the_report_is_unchanged`

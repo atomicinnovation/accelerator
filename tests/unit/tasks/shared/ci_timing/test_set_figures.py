@@ -27,11 +27,13 @@ from tasks.shared.ci_timing.record import (
 )
 from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    NO_RUNNER_SPEED_LINE,
     job_record,
     lane_record,
     main_path,
     pull_request_path,
     run_record,
+    runner_speed,
     task_record,
 )
 from tests.unit.tasks.shared.ci_timing.test_compare_ci_golden import (
@@ -67,7 +69,10 @@ class TestTheSameFiguresAsABaselineArm:
 
         assert {
             str(figure): spread.shown() for figure, spread in figures.spreads
-        } == {spread.figure: spread.baseline for spread in comparison.spreads}
+        } == {
+            spread.figure: spread.baseline
+            for spread in comparison.judgement.spreads
+        }
 
     def test_every_left_out_entry_equals_the_baseline_arms(
         self, comparison_and_figures
@@ -316,3 +321,24 @@ def test_a_critical_path_not_reported_is_left_out_with_its_reason():
             not_reported=NotReportedReason.TARGET_DID_NOT_RUN,
         ),
     )
+
+
+def test_runner_speed_readings_leave_a_sets_figures_unchanged():
+    baseline, _ = golden_records()
+    readings = [NO_RUNNER_SPEED_LINE, runner_speed(0.5), runner_speed(9.0)]
+    mixed = [
+        record.model_copy(
+            update={
+                "jobs": tuple(
+                    job.model_copy(
+                        update={"runner_speed": readings[index % len(readings)]}
+                    )
+                    for index, job in enumerate(record.jobs)
+                )
+            }
+        )
+        for record in baseline
+    ]
+
+    for stratum, _ in RECORD_COMPARISONS.values():
+        assert set_figures(mixed, stratum) == set_figures(baseline, stratum)

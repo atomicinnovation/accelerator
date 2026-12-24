@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
-from tasks.shared.ci_log_contract import ProbePart
+from tasks.shared.ci_log_contract import PINNED_CHECKSUM, ProbePart
 from tasks.shared.ci_timing.baseline_inventory import (
     BaselineInventory,
     inventory_texts,
@@ -239,6 +239,15 @@ def checkout_log(sha: str = MERGE_SHA) -> str:
         "﻿2026-12-16T19:13:34.5410805Z "
         "[command]/usr/bin/git log -1 --format=%H\n"
         f"2026-12-16T19:13:34.5436551Z {sha}\n"
+    )
+
+
+def probe_log(all_core_seconds: float = 1.0) -> str:
+    """A job log's runner speed line, carrying the pinned checksum."""
+    figure = f"{all_core_seconds:.4f} s"
+    return (
+        f"2026-12-16T19:13:35.0000000Z runner speed: all-core {figure} "
+        f"(lowest {figure}, highest {figure}); checksum {PINNED_CHECKSUM}\n"
     )
 
 

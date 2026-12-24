@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "stratum": {
     "os": "macos",
     "cpus": 3
@@ -21,206 +21,218 @@
     "204/1",
     "205/1"
   ],
-  "spreads": [
-    {
-      "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
-      "unit": "third-party crates",
-      "baseline": null,
-      "candidate": {
-        "median": 6.0,
-        "minimum": 6.0,
-        "maximum": 6.0,
-        "values": 1
+  "judgement": {
+    "kind": "per speed class",
+    "calibration": null,
+    "speed_classes": [
+      {
+        "speed_class": "every runner (uncalibrated)",
+        "baseline_runs": 5,
+        "candidate_runs": 5,
+        "baseline_needs": 0,
+        "candidate_needs": 0,
+        "spreads": [
+          {
+            "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
+            "unit": "third-party crates",
+            "baseline": null,
+            "candidate": {
+              "median": 6.0,
+              "minimum": 6.0,
+              "maximum": 6.0,
+              "values": 1
+            }
+          },
+          {
+            "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
+            "unit": "third-party crates",
+            "baseline": {
+              "median": 5.0,
+              "minimum": 3.0,
+              "maximum": 7.0,
+              "values": 5
+            },
+            "candidate": {
+              "median": 4.5,
+              "minimum": 3.0,
+              "maximum": 7.0,
+              "values": 4
+            }
+          },
+          {
+            "figure": "crates:Run unit tests (macos-latest)/test:unit:tasks",
+            "unit": "third-party crates",
+            "baseline": {
+              "median": 0.0,
+              "minimum": 0.0,
+              "maximum": 0.0,
+              "values": 3
+            },
+            "candidate": {
+              "median": 0.0,
+              "minimum": 0.0,
+              "maximum": 0.0,
+              "values": 3
+            }
+          },
+          {
+            "figure": "critical-path",
+            "unit": "seconds",
+            "baseline": {
+              "median": 439.0,
+              "minimum": 426.0,
+              "maximum": 452.0,
+              "values": 2
+            },
+            "candidate": {
+              "median": 426.0,
+              "minimum": 413.0,
+              "maximum": 439.0,
+              "values": 2
+            }
+          },
+          {
+            "figure": "job:Run integration tests (macos-latest)",
+            "unit": "seconds",
+            "baseline": {
+              "median": 322.0,
+              "minimum": 300.0,
+              "maximum": 344.0,
+              "values": 5
+            },
+            "candidate": {
+              "median": 322.0,
+              "minimum": 300.0,
+              "maximum": 344.0,
+              "values": 5
+            }
+          },
+          {
+            "figure": "job:Run unit tests (macos-latest)",
+            "unit": "seconds",
+            "baseline": {
+              "median": 156.0,
+              "minimum": 150.0,
+              "maximum": 162.0,
+              "values": 2
+            },
+            "candidate": {
+              "median": 157.5,
+              "minimum": 156.0,
+              "maximum": 159.0,
+              "values": 2
+            }
+          },
+          {
+            "figure": "job:golden / macos",
+            "unit": "seconds",
+            "baseline": {
+              "median": 82.0,
+              "minimum": 80.0,
+              "maximum": 84.0,
+              "values": 5
+            },
+            "candidate": {
+              "median": 82.0,
+              "minimum": 80.0,
+              "maximum": 84.0,
+              "values": 5
+            }
+          },
+          {
+            "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
+            "unit": "seconds",
+            "baseline": null,
+            "candidate": {
+              "median": 221.0,
+              "minimum": 221.0,
+              "maximum": 221.0,
+              "values": 1
+            }
+          },
+          {
+            "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
+            "unit": "seconds",
+            "baseline": {
+              "median": 210.5,
+              "minimum": 200.0,
+              "maximum": 228.0,
+              "values": 4
+            },
+            "candidate": {
+              "median": 210.5,
+              "minimum": 200.0,
+              "maximum": 228.0,
+              "values": 4
+            }
+          },
+          {
+            "figure": "task:Run unit tests (macos-latest)/test:unit:tasks",
+            "unit": "seconds",
+            "baseline": {
+              "median": 92.0,
+              "minimum": 90.0,
+              "maximum": 94.0,
+              "values": 3
+            },
+            "candidate": {
+              "median": 92.0,
+              "minimum": 91.0,
+              "maximum": 93.0,
+              "values": 3
+            }
+          }
+        ],
+        "regressions": [],
+        "not_judged": [
+          {
+            "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
+            "baseline_values": 0,
+            "candidate_values": 1
+          },
+          {
+            "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
+            "baseline_values": 5,
+            "candidate_values": 4
+          },
+          {
+            "figure": "crates:Run unit tests (macos-latest)/test:unit:tasks",
+            "baseline_values": 3,
+            "candidate_values": 3
+          },
+          {
+            "figure": "critical-path",
+            "baseline_values": 2,
+            "candidate_values": 2
+          },
+          {
+            "figure": "job:Run unit tests (macos-latest)",
+            "baseline_values": 2,
+            "candidate_values": 2
+          },
+          {
+            "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
+            "baseline_values": 0,
+            "candidate_values": 1
+          },
+          {
+            "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
+            "baseline_values": 4,
+            "candidate_values": 4
+          },
+          {
+            "figure": "task:Run unit tests (macos-latest)/test:unit:tasks",
+            "baseline_values": 3,
+            "candidate_values": 3
+          }
+        ],
+        "verdict": "within noise"
       }
-    },
-    {
-      "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
-      "unit": "third-party crates",
-      "baseline": {
-        "median": 5.0,
-        "minimum": 3.0,
-        "maximum": 7.0,
-        "values": 5
-      },
-      "candidate": {
-        "median": 4.5,
-        "minimum": 3.0,
-        "maximum": 7.0,
-        "values": 4
-      }
-    },
-    {
-      "figure": "crates:Run unit tests (macos-latest)/test:unit:tasks",
-      "unit": "third-party crates",
-      "baseline": {
-        "median": 0.0,
-        "minimum": 0.0,
-        "maximum": 0.0,
-        "values": 3
-      },
-      "candidate": {
-        "median": 0.0,
-        "minimum": 0.0,
-        "maximum": 0.0,
-        "values": 3
-      }
-    },
-    {
-      "figure": "critical-path",
-      "unit": "seconds",
-      "baseline": {
-        "median": 439.0,
-        "minimum": 426.0,
-        "maximum": 452.0,
-        "values": 2
-      },
-      "candidate": {
-        "median": 426.0,
-        "minimum": 413.0,
-        "maximum": 439.0,
-        "values": 2
-      }
-    },
-    {
-      "figure": "job:Run integration tests (macos-latest)",
-      "unit": "seconds",
-      "baseline": {
-        "median": 322.0,
-        "minimum": 300.0,
-        "maximum": 344.0,
-        "values": 5
-      },
-      "candidate": {
-        "median": 322.0,
-        "minimum": 300.0,
-        "maximum": 344.0,
-        "values": 5
-      }
-    },
-    {
-      "figure": "job:Run unit tests (macos-latest)",
-      "unit": "seconds",
-      "baseline": {
-        "median": 156.0,
-        "minimum": 150.0,
-        "maximum": 162.0,
-        "values": 2
-      },
-      "candidate": {
-        "median": 157.5,
-        "minimum": 156.0,
-        "maximum": 159.0,
-        "values": 2
-      }
-    },
-    {
-      "figure": "job:golden / macos",
-      "unit": "seconds",
-      "baseline": {
-        "median": 82.0,
-        "minimum": 80.0,
-        "maximum": 84.0,
-        "values": 5
-      },
-      "candidate": {
-        "median": 82.0,
-        "minimum": 80.0,
-        "maximum": 84.0,
-        "values": 5
-      }
-    },
-    {
-      "figure": "lane:golden / macos/test:unit:tasks",
-      "unit": "tests",
-      "baseline": {
-        "median": 121.0,
-        "minimum": 119.0,
-        "maximum": 123.0,
-        "values": 5
-      },
-      "candidate": {
-        "median": 121.0,
-        "minimum": 119.0,
-        "maximum": 123.0,
-        "values": 5
-      }
-    },
-    {
-      "figure": "lane:test:integration:tasks",
-      "unit": "tests",
-      "baseline": {
-        "median": 41.5,
-        "minimum": 40.0,
-        "maximum": 43.0,
-        "values": 4
-      },
-      "candidate": {
-        "median": 42.0,
-        "minimum": 40.0,
-        "maximum": 44.0,
-        "values": 5
-      }
-    },
-    {
-      "figure": "lane:test:unit:tasks",
-      "unit": "tests",
-      "baseline": {
-        "median": 120.0,
-        "minimum": 120.0,
-        "maximum": 120.0,
-        "values": 2
-      },
-      "candidate": {
-        "median": 120.0,
-        "minimum": 120.0,
-        "maximum": 120.0,
-        "values": 3
-      }
-    },
-    {
-      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
-      "unit": "seconds",
-      "baseline": null,
-      "candidate": {
-        "median": 221.0,
-        "minimum": 221.0,
-        "maximum": 221.0,
-        "values": 1
-      }
-    },
-    {
-      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
-      "unit": "seconds",
-      "baseline": {
-        "median": 210.5,
-        "minimum": 200.0,
-        "maximum": 228.0,
-        "values": 4
-      },
-      "candidate": {
-        "median": 210.5,
-        "minimum": 200.0,
-        "maximum": 228.0,
-        "values": 4
-      }
-    },
-    {
-      "figure": "task:Run unit tests (macos-latest)/test:unit:tasks",
-      "unit": "seconds",
-      "baseline": {
-        "median": 92.0,
-        "minimum": 90.0,
-        "maximum": 94.0,
-        "values": 3
-      },
-      "candidate": {
-        "median": 92.0,
-        "minimum": 91.0,
-        "maximum": 93.0,
-        "values": 3
-      }
-    }
-  ],
+    ],
+    "test_count_regressions": [],
+    "test_count_not_judged": [],
+    "recalibration_needed": false
+  },
   "left_out": [
     {
       "arm": "baseline",
@@ -228,7 +240,8 @@
       "figure": "job:Run unit tests (macos-latest)",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "baseline",
@@ -236,7 +249,8 @@
       "figure": "job:Run unit tests (macos-latest)",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran with no reported CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "baseline",
@@ -244,7 +258,8 @@
       "figure": null,
       "job": null,
       "reason": "the run does not qualify",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "candidate",
@@ -252,7 +267,8 @@
       "figure": "job:Run unit tests (macos-latest)",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "candidate",
@@ -260,7 +276,8 @@
       "figure": "job:Run unit tests (macos-latest)",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran with no reported CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "baseline",
@@ -268,15 +285,8 @@
       "figure": "critical-path",
       "job": null,
       "reason": "the run's critical path is not reported",
-      "not_reported": "the path's last job did not run"
-    },
-    {
-      "arm": "baseline",
-      "run": "102/1",
-      "figure": "lane:test:unit:tasks",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
+      "not_reported": "the path's last job did not run",
+      "speed": null
     },
     {
       "arm": "baseline",
@@ -284,31 +294,8 @@
       "figure": "critical-path",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
-    },
-    {
-      "arm": "baseline",
-      "run": "103/1",
-      "figure": "job:Run unit tests (macos-latest)",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the run does not report the value",
-      "not_reported": "carried over, but no earlier attempt lists the job it copies"
-    },
-    {
-      "arm": "baseline",
-      "run": "104/1",
-      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
-      "job": "Run integration tests (macos-latest)",
-      "reason": "the run does not report the value",
-      "not_reported": "mise printed no Finished in line for the task"
-    },
-    {
-      "arm": "baseline",
-      "run": "104/1",
-      "figure": "lane:test:unit:tasks",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the job ran with no reported CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "baseline",
@@ -316,31 +303,8 @@
       "figure": "critical-path",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran with no reported CPU count",
-      "not_reported": null
-    },
-    {
-      "arm": "baseline",
-      "run": "105/1",
-      "figure": "lane:test:integration:tasks",
-      "job": "Run integration tests (macos-latest)",
-      "reason": "the run does not report the value",
-      "not_reported": "a task failed in the job before the lane printed its summary"
-    },
-    {
-      "arm": "baseline",
-      "run": "105/1",
-      "figure": "lane:test:unit:tasks",
-      "job": "Run integration tests (macos-latest)",
-      "reason": "the run does not report the value",
-      "not_reported": "a task failed in the job before the lane printed its summary"
-    },
-    {
-      "arm": "candidate",
-      "run": "201/1",
-      "figure": "lane:test:unit:tasks",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "candidate",
@@ -348,15 +312,8 @@
       "figure": "critical-path",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
-    },
-    {
-      "arm": "candidate",
-      "run": "202/1",
-      "figure": "job:Run unit tests (macos-latest)",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the run does not report the value",
-      "not_reported": "carried over, but no earlier attempt lists the job it copies"
+      "not_reported": null,
+      "speed": null
     },
     {
       "arm": "candidate",
@@ -364,15 +321,8 @@
       "figure": "critical-path",
       "job": null,
       "reason": "the run's critical path is not reported",
-      "not_reported": "the path's last job did not run"
-    },
-    {
-      "arm": "candidate",
-      "run": "205/1",
-      "figure": "lane:test:unit:tasks",
-      "job": "Run unit tests (macos-latest)",
-      "reason": "the job ran with no reported CPU count",
-      "not_reported": null
+      "not_reported": "the path's last job did not run",
+      "speed": null
     },
     {
       "arm": "candidate",
@@ -380,62 +330,92 @@
       "figure": "critical-path",
       "job": "Run unit tests (macos-latest)",
       "reason": "the job ran with no reported CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "103/1",
+      "figure": "job:Run unit tests (macos-latest)",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "carried over, but no earlier attempt lists the job it copies",
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
+      "job": "Run integration tests (macos-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "mise printed no Finished in line for the task",
+      "speed": null
+    },
+    {
+      "arm": "candidate",
+      "run": "202/1",
+      "figure": "job:Run unit tests (macos-latest)",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "carried over, but no earlier attempt lists the job it copies",
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "102/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the job ran off the stratum's CPU count",
+      "not_reported": null,
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "104/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the job ran with no reported CPU count",
+      "not_reported": null,
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "105/1",
+      "figure": "lane:test:integration:tasks",
+      "job": "Run integration tests (macos-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "a task failed in the job before the lane printed its summary",
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "105/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run integration tests (macos-latest)",
+      "reason": "the run does not report the value",
+      "not_reported": "a task failed in the job before the lane printed its summary",
+      "speed": null
+    },
+    {
+      "arm": "candidate",
+      "run": "201/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the job ran off the stratum's CPU count",
+      "not_reported": null,
+      "speed": null
+    },
+    {
+      "arm": "candidate",
+      "run": "205/1",
+      "figure": "lane:test:unit:tasks",
+      "job": "Run unit tests (macos-latest)",
+      "reason": "the job ran with no reported CPU count",
+      "not_reported": null,
+      "speed": null
     }
   ],
   "failing_candidate_tasks": [],
-  "regressions": [],
-  "not_judged": [
-    {
-      "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
-      "baseline_values": 0,
-      "candidate_values": 1
-    },
-    {
-      "figure": "crates:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
-      "baseline_values": 5,
-      "candidate_values": 4
-    },
-    {
-      "figure": "crates:Run unit tests (macos-latest)/test:unit:tasks",
-      "baseline_values": 3,
-      "candidate_values": 3
-    },
-    {
-      "figure": "critical-path",
-      "baseline_values": 2,
-      "candidate_values": 2
-    },
-    {
-      "figure": "job:Run unit tests (macos-latest)",
-      "baseline_values": 2,
-      "candidate_values": 2
-    },
-    {
-      "figure": "lane:test:integration:tasks",
-      "baseline_values": 4,
-      "candidate_values": 5
-    },
-    {
-      "figure": "lane:test:unit:tasks",
-      "baseline_values": 2,
-      "candidate_values": 3
-    },
-    {
-      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run more tests",
-      "baseline_values": 0,
-      "candidate_values": 1
-    },
-    {
-      "figure": "task:Run integration tests (macos-latest)/test:integration:tasks#Run tests",
-      "baseline_values": 4,
-      "candidate_values": 4
-    },
-    {
-      "figure": "task:Run unit tests (macos-latest)/test:unit:tasks",
-      "baseline_values": 3,
-      "candidate_values": 3
-    }
-  ],
-  "verdict": "within noise"
+  "verdict": "within noise",
+  "pooled_across_speed_classes": false
 }

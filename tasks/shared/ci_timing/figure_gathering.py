@@ -150,6 +150,10 @@ class FiguresSeen:
             CratesFigure(job, task, named_step),
         )
 
+    def every_task_figure(self) -> Iterator[TaskFigure | CratesFigure]:
+        for job in sorted({named for named, _ in self.task_steps}):
+            yield from self.task_figures_of(job)
+
     def task_figures_of(self, job: str) -> Iterator[TaskFigure | CratesFigure]:
         for (named, task), steps in self.task_steps.items():
             if named == job:

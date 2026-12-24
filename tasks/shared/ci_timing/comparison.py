@@ -1,8 +1,10 @@
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from enum import StrEnum, unique
 from fractions import Fraction
-from typing import Literal
+from typing import Annotated, Final, Literal, Self
+
+from pydantic import Field, model_validator
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.build_measurement.timeline import TaskOutcome
@@ -19,12 +21,15 @@ from tasks.shared.ci_timing.experiment_jobs import (
 )
 from tasks.shared.ci_timing.figure_gathering import (
     ArmFigures,
+    ComparedRun,
     FiguresSeen,
     Gathering,
     SetLeftOut,
     compared_jobs,
     figure_job,
     gather_figures,
+    gather_job_and_task_figures,
+    gather_lane_counts,
     refuse_mixed_critical_paths,
     reported_items,
     run_reference,
@@ -44,9 +49,19 @@ from tasks.shared.ci_timing.record import (
     CiRunRecord,
     NotReportedReason,
     OperatingSystem,
+    Reported,
+)
+from tasks.shared.ci_timing.speed_classes import (
+    CalibrationSource,
+    LeftOutForSpeed,
+    Placed,
+    Placement,
+    RunnerSpeedClassification,
+    SpeedLeftOut,
 )
 from tasks.shared.ci_timing.stratum import Stratum
 
+COMPARISON_DOCUMENT_VERSION: Final = 2
 MINIMUM_RUNS_PER_ARM = 5
 TASK_REGRESSION_RATIO = Fraction(105, 100)
 
@@ -100,6 +115,17 @@ class LeftOut(RecordModel):
     job: str | None
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
+    speed: SpeedLeftOut | None = None
+
+    @model_validator(mode="after")
+    def _speed_says_why_a_job_was_left_out_for_speed(self) -> Self:
+        for_speed = self.reason is LeftOutReason.LEFT_OUT_FOR_SPEED
+        if for_speed != (self.speed is not None):
+            raise ValueError(
+                "a job left out for its runner speed, and only such a job, "
+                "carries the speed placement that left it out"
+            )
+        return self
 
 
 class FailingTask(RecordModel):
@@ -121,19 +147,67 @@ class NotJudged(RecordModel):
     candidate_values: int
 
 
+@unique
+class ClassVerdict(StrEnum):
+    TOO_THIN = "too thin"
+    REJECTED = "rejected"
+    ACCEPTED = "accepted"
+    WITHIN_NOISE = "within noise"
+
+
+class SpeedClassComparison(RecordModel):
+    speed_class: str
+    baseline_runs: int
+    candidate_runs: int
+    baseline_needs: int
+    candidate_needs: int
+    spreads: tuple[FigureSpread, ...]
+    regressions: tuple[Regression, ...]
+    not_judged: tuple[NotJudged, ...]
+    verdict: ClassVerdict
+
+
+class PerSpeedClassJudgement(RecordModel):
+    kind: Literal["per speed class"] = "per speed class"
+    calibration: CalibrationSource | None
+    speed_classes: tuple[SpeedClassComparison, ...]
+    test_count_regressions: tuple[Regression, ...]
+    test_count_not_judged: tuple[NotJudged, ...]
+    recalibration_needed: bool
+
+
+class PooledJudgement(RecordModel):
+    kind: Literal["pooled across speed classes"] = "pooled across speed classes"
+    spreads: tuple[FigureSpread, ...]
+    regressions: tuple[Regression, ...]
+    not_judged: tuple[NotJudged, ...]
+
+
 class ArmComparison(RecordModel):
-    schema_version: Literal[1] = 1
+    schema_version: Literal[2] = COMPARISON_DOCUMENT_VERSION
     stratum: Stratum
     figure_under_test: str
     qualifying_only: bool
     baseline_runs: tuple[str, ...]
     candidate_runs: tuple[str, ...]
-    spreads: tuple[FigureSpread, ...]
+    judgement: Annotated[
+        PerSpeedClassJudgement | PooledJudgement,
+        Field(discriminator="kind"),
+    ]
     left_out: tuple[LeftOut, ...]
     failing_candidate_tasks: tuple[FailingTask, ...]
-    regressions: tuple[Regression, ...]
-    not_judged: tuple[NotJudged, ...]
     verdict: Verdict
+    pooled_across_speed_classes: bool
+
+    @model_validator(mode="after")
+    def _marked_as_pooled_exactly_when_pooled(self) -> Self:
+        pooled = isinstance(self.judgement, PooledJudgement)
+        if pooled != self.pooled_across_speed_classes:
+            raise ValueError(
+                "pooled_across_speed_classes must say whether the judgement "
+                "was pooled across speed classes"
+            )
+        return self
 
 
 def comparison_text(comparison: ArmComparison) -> str:
@@ -394,3 +468,340 @@ def refuse_a_critical_path_outside_macos(
             f"a critical path crosses both OSes and is compared only in a "
             f"macos stratum, not {stratum.os}"
         )
+
+
+@dataclass(frozen=True, slots=True)
+class _ClassedRun:
+    arm: Arm
+    run: ComparedRun
+    placements: Mapping[str, Placement]
+
+    def in_class(self, speed_class: str) -> ComparedRun:
+        return ComparedRun(
+            self.run.record,
+            tuple(
+                job
+                for job in self.run.admitted_jobs
+                if self.placements[job.name] == Placed(speed_class)
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class _ClassedPath:
+    speed_class: str
+    seconds: Fraction
+
+
+@dataclass
+class _SpeedPlacement:
+    classification: RunnerSpeedClassification
+    left_out: list[LeftOut] = field(default_factory=list)
+
+    def classed(self, arm: Arm, run: ComparedRun) -> _ClassedRun:
+        placements = {}
+        for job in run.admitted_jobs:
+            placement = self.classification.place(job)
+            placements[job.name] = placement
+            if isinstance(placement, LeftOutForSpeed):
+                self._leave_out(
+                    arm,
+                    run,
+                    str(JobFigure(figure_job(job))),
+                    job.name,
+                    placement,
+                )
+        return _ClassedRun(arm, run, placements)
+
+    def _leave_out(
+        self,
+        arm: Arm,
+        run: ComparedRun,
+        figure: str,
+        job: str,
+        placement: LeftOutForSpeed,
+    ) -> None:
+        self.left_out.append(
+            LeftOut(
+                arm=arm,
+                run=run_reference(run.record),
+                figure=figure,
+                job=job,
+                reason=LeftOutReason.LEFT_OUT_FOR_SPEED,
+                speed=placement.speed,
+            )
+        )
+
+    def path_class(
+        self, classed: _ClassedRun, gathering: Gathering
+    ) -> _ClassedPath | None:
+        seconds = gathering.critical_path_seconds(classed.run)
+        if seconds is None:
+            return None
+        path = classed.run.record.critical_path.path
+        if not isinstance(path, Reported):
+            return None
+        on_the_path = [
+            (name, classed.placements[name])
+            for name in path.value.jobs
+            if name in classed.placements
+        ]
+        for name, placement in on_the_path:
+            if isinstance(placement, LeftOutForSpeed):
+                self._leave_out(
+                    classed.arm,
+                    classed.run,
+                    str(CriticalPathFigure()),
+                    name,
+                    placement,
+                )
+                return None
+        classes = {
+            placement.speed_class
+            for _, placement in on_the_path
+            if isinstance(placement, Placed)
+        }
+        if not classes and len(self.classification.speed_classes) == 1:
+            classes = set(self.classification.speed_classes)
+        if len(classes) != 1:
+            gathering.leave_out(
+                classed.run.record,
+                LeftOutReason.PATH_SPANS_SPEED_CLASSES,
+                figure=CriticalPathFigure(),
+            )
+            return None
+        [speed_class] = classes
+        return _ClassedPath(speed_class, seconds)
+
+    @property
+    def recalibration_needed(self) -> bool:
+        return any(
+            entry.speed is not None
+            and entry.speed.reason.sets_recalibration_needed
+            for entry in self.left_out
+        )
+
+
+def _needs(runs: int) -> int:
+    return max(0, MINIMUM_RUNS_PER_ARM - runs)
+
+
+def _class_verdict(
+    under_test: Figure,
+    before: ArmFigures,
+    after: ArmFigures,
+    judgement: Judgement,
+) -> ClassVerdict:
+    if judgement.regressions:
+        return ClassVerdict.REJECTED
+    improved = (
+        exact_spread(after.of(under_test)).median
+        < exact_spread(before.of(under_test)).minimum
+    )
+    return ClassVerdict.ACCEPTED if improved else ClassVerdict.WITHIN_NOISE
+
+
+def _judge_class(
+    speed_class: str,
+    under_test: Figure,
+    before: ArmFigures,
+    after: ArmFigures,
+) -> SpeedClassComparison | None:
+    baseline_runs = len(before.of(under_test))
+    candidate_runs = len(after.of(under_test))
+    if baseline_runs == candidate_runs == 0:
+        return None
+    figures = sorted(before.values.keys() | after.values.keys(), key=str)
+    thin = min(baseline_runs, candidate_runs) < MINIMUM_RUNS_PER_ARM
+    judgement = (
+        Judgement((), ()) if thin else judge_figures(figures, before, after)
+    )
+    return SpeedClassComparison(
+        speed_class=speed_class,
+        baseline_runs=baseline_runs,
+        candidate_runs=candidate_runs,
+        baseline_needs=_needs(baseline_runs),
+        candidate_needs=_needs(candidate_runs),
+        spreads=tuple(figure_spread(f, before, after) for f in figures),
+        regressions=judgement.regressions,
+        not_judged=judgement.not_judged,
+        verdict=ClassVerdict.TOO_THIN
+        if thin
+        else _class_verdict(under_test, before, after, judgement),
+    )
+
+
+def _test_count_guard(before: ArmFigures, after: ArmFigures) -> Judgement:
+    regressions = []
+    not_judged = []
+    lanes = {
+        figure
+        for figure in before.values.keys() | before.lanes_ran
+        if isinstance(figure, LaneFigure)
+    }
+    for lane in sorted(lanes, key=str):
+        counted, candidate = before.of(lane), after.of(lane)
+        ran = lane in after.lanes_ran
+        if not counted or (ran and not candidate):
+            not_judged.append(
+                NotJudged(
+                    figure=str(lane),
+                    baseline_values=len(counted),
+                    candidate_values=len(candidate),
+                )
+            )
+            continue
+        lowest = min(counted)
+        candidate_lowest = min(candidate, default=Fraction(0))
+        if candidate_lowest < lowest:
+            regressions.append(
+                Regression(
+                    figure=str(lane),
+                    kind=RegressionKind.LOWEST_COUNT_FELL
+                    if ran
+                    else RegressionKind.ABSENT_FROM_THE_CANDIDATE,
+                    baseline=float(lowest),
+                    candidate=float(candidate_lowest),
+                )
+            )
+    return Judgement(tuple(regressions), tuple(not_judged))
+
+
+def overall_verdict(
+    classes: Iterable[ClassVerdict],
+    *,
+    test_count_regressed: bool,
+    a_candidate_task_failed: bool,
+) -> Verdict:
+    judged = [each for each in classes if each is not ClassVerdict.TOO_THIN]
+    if (
+        test_count_regressed
+        or a_candidate_task_failed
+        or ClassVerdict.REJECTED in judged
+    ):
+        return Verdict.REJECTED
+    if not judged:
+        return Verdict.TOO_FEW_RUNS
+    if all(each is ClassVerdict.ACCEPTED for each in judged):
+        return Verdict.ACCEPTED
+    return Verdict.WITHIN_NOISE
+
+
+def _present_figures(seen: FiguresSeen) -> list[Figure]:
+    return list(seen.every_task_figure())
+
+
+def compare_arms(
+    baseline: Sequence[CiRunRecord],
+    candidate: Sequence[CiRunRecord],
+    stratum: Stratum,
+    figure_under_test: FigureUnderTest,
+    *,
+    qualifying_only: bool,
+    classification: RunnerSpeedClassification,
+) -> ArmComparison:
+    """Compare the arms within each runner speed class of the stratum."""
+    under_test = figure_under_test.figure
+    refuse_a_critical_path_outside_macos(under_test, stratum)
+    refuse_repeated_runs([*baseline, *candidate])
+    refuse_misplaced_repetitions(Arm.BASELINE, baseline)
+    refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
+    gathering = Gathering(stratum, [])
+    arms = {
+        Arm.BASELINE: gathering.compared_runs(
+            baseline, qualifying_only=qualifying_only
+        ),
+        Arm.CANDIDATE: gathering.compared_runs(
+            candidate, qualifying_only=qualifying_only
+        ),
+    }
+    admission = len(gathering.left_out)
+    every_run = [*arms[Arm.BASELINE], *arms[Arm.CANDIDATE]]
+    if stratum.os is OperatingSystem.MACOS:
+        refuse_mixed_critical_paths(every_run)
+    seen = FiguresSeen.across(stratum, every_run)
+    check_present(
+        figure_under_test,
+        figures_under_test_present(
+            stratum, [*baseline, *candidate], _present_figures(seen)
+        ),
+    )
+    placement = _SpeedPlacement(classification)
+    classed = {
+        arm: [placement.classed(arm, run) for run in runs]
+        for arm, runs in arms.items()
+    }
+    paths = {
+        arm: [
+            placement.path_class(run, gathering)
+            if stratum.os is OperatingSystem.MACOS
+            else None
+            for run in runs
+        ]
+        for arm, runs in classed.items()
+    }
+
+    def class_figures(arm: Arm, speed_class: str) -> ArmFigures:
+        figures = ArmFigures()
+        for run, path in zip(classed[arm], paths[arm], strict=True):
+            gather_job_and_task_figures(
+                gathering, run.in_class(speed_class), seen, figures
+            )
+            if path is not None and path.speed_class == speed_class:
+                figures.add(CriticalPathFigure(), path.seconds)
+        return figures
+
+    speed_classes = tuple(
+        judged
+        for speed_class in classification.speed_classes
+        if (
+            judged := _judge_class(
+                speed_class,
+                under_test,
+                class_figures(Arm.BASELINE, speed_class),
+                class_figures(Arm.CANDIDATE, speed_class),
+            )
+        )
+        is not None
+    )
+
+    def lane_counts(arm: Arm) -> ArmFigures:
+        figures = ArmFigures()
+        for run in arms[arm]:
+            gather_lane_counts(gathering, run, seen, figures)
+        return figures
+
+    guard = _test_count_guard(
+        lane_counts(Arm.BASELINE), lane_counts(Arm.CANDIDATE)
+    )
+    failing = failing_tasks(candidate)
+    return ArmComparison(
+        stratum=stratum,
+        figure_under_test=str(figure_under_test),
+        qualifying_only=qualifying_only,
+        baseline_runs=tuple(run_reference(record) for record in baseline),
+        candidate_runs=tuple(run_reference(record) for record in candidate),
+        judgement=PerSpeedClassJudgement(
+            calibration=classification.calibration,
+            speed_classes=speed_classes,
+            test_count_regressions=guard.regressions,
+            test_count_not_judged=guard.not_judged,
+            recalibration_needed=placement.recalibration_needed,
+        ),
+        left_out=(
+            *attached_to_arms(
+                gathering.left_out[:admission], baseline, candidate
+            ),
+            *placement.left_out,
+            *attached_to_arms(
+                gathering.left_out[admission:], baseline, candidate
+            ),
+        ),
+        failing_candidate_tasks=failing,
+        verdict=overall_verdict(
+            (each.verdict for each in speed_classes),
+            test_count_regressed=bool(guard.regressions),
+            a_candidate_task_failed=bool(failing),
+        ),
+        pooled_across_speed_classes=False,
+    )
