@@ -16,7 +16,6 @@ from tasks.shared.ci_timing.prerelease_step_times import (
     SumOfTaskMedians,
 )
 from tasks.shared.ci_timing.record import (
-    CiRunRecord,
     JobConclusion,
     NotReported,
     NotReportedReason,
@@ -25,12 +24,13 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.run_under_its_workflow import RunUnderItsWorkflow
 from tasks.shared.ci_timing.step_identity import (
     ActionUse,
     ShellCommand,
     TaskRun,
 )
-from tasks.shared.ci_timing.workflow import WorkflowJob, WorkflowStep
+from tasks.shared.ci_timing.workflow import Workflow, WorkflowJob, WorkflowStep
 from tests.unit.tasks.shared.ci_timing.doubles import job_record, run_record
 
 PRERELEASE_NAME = "Create prerelease"
@@ -72,11 +72,18 @@ def _record(
     *steps: StepRecord,
     conclusion: JobConclusion = JobConclusion.SUCCESS,
     job_name: str = PRERELEASE_NAME,
-) -> CiRunRecord:
-    return run_record(
-        run_id,
-        job_record(job_name, steps=steps, conclusion=conclusion),
-        event=RunEvent.PUSH,
+    under: WorkflowJob | None = None,
+) -> RunUnderItsWorkflow:
+    return RunUnderItsWorkflow(
+        record=run_record(
+            run_id,
+            job_record(job_name, steps=steps, conclusion=conclusion),
+            event=RunEvent.PUSH,
+        ),
+        workflow=Workflow(
+            triggers=frozenset({"push"}),
+            jobs=() if under is None else (under,),
+        ),
     )
 
 
@@ -213,7 +220,7 @@ def test_a_step_missing_from_one_record_takes_the_median_of_the_rest() -> None:
     ids=["skipped without a condition", "absent from every record"],
 )
 def test_a_step_with_no_time_in_any_record_has_no_recorded_time(
-    records: list[CiRunRecord],
+    records: list[RunUnderItsWorkflow],
 ) -> None:
     times = PrereleaseStepTimes.of(_prerelease(PREPARE), records)
 
@@ -238,8 +245,12 @@ def test_a_step_its_condition_skips_on_every_main_run_counts_zero() -> None:
     times = PrereleaseStepTimes.of(
         _prerelease(WITHDRAW),
         [
-            _record(1, _skipped("mise run release:withdraw")),
-            _record(2),
+            _record(
+                1,
+                _skipped("mise run release:withdraw"),
+                under=_prerelease(WITHDRAW),
+            ),
+            _record(2, under=_prerelease(WITHDRAW)),
         ],
     )
 
@@ -252,7 +263,9 @@ def test_a_step_its_condition_skips_on_every_main_run_counts_zero() -> None:
 
 
 def test_a_condition_skip_needs_at_least_one_recorded_skip() -> None:
-    times = PrereleaseStepTimes.of(_prerelease(WITHDRAW), [_record(1)])
+    times = PrereleaseStepTimes.of(
+        _prerelease(WITHDRAW), [_record(1, under=_prerelease(WITHDRAW))]
+    )
 
     source = times.source_of(
         _run("mise run release:withdraw", condition=WITHDRAW_CONDITION)
@@ -269,9 +282,10 @@ def test_a_condition_skip_needs_at_least_one_recorded_skip() -> None:
 def test_a_condition_skip_needs_the_same_condition_on_the_match(
     match_condition: str | None,
 ) -> None:
+    match = _prerelease(WITHDRAW | {"if": match_condition})
     times = PrereleaseStepTimes.of(
-        _prerelease(WITHDRAW | {"if": match_condition}),
-        [_record(1, _skipped("mise run release:withdraw"))],
+        match,
+        [_record(1, _skipped("mise run release:withdraw"), under=match)],
     )
 
     source = times.source_of(
@@ -282,16 +296,74 @@ def test_a_condition_skip_needs_the_same_condition_on_the_match(
 
 
 def test_a_condition_skip_needs_every_match_to_carry_the_condition() -> None:
+    matches = _prerelease(
+        WITHDRAW, WITHDRAW | {"name": "Withdraw again", "if": None}
+    )
     times = PrereleaseStepTimes.of(
-        _prerelease(
-            WITHDRAW, WITHDRAW | {"name": "Withdraw again", "if": None}
-        ),
+        matches,
         [
             _record(
                 1,
                 _skipped("mise run release:withdraw"),
                 _skipped("mise run release:withdraw"),
+                under=matches,
             )
+        ],
+    )
+
+    source = times.source_of(
+        _run("mise run release:withdraw", condition=WITHDRAW_CONDITION)
+    )
+
+    assert isinstance(source, NoRecordedTime)
+
+
+@pytest.mark.parametrize(
+    "run_under",
+    [
+        _prerelease(WITHDRAW | {"if": "github.ref == 'refs/heads/main'"}),
+        _prerelease(WITHDRAW | {"if": None}),
+        _prerelease(PREPARE),
+        None,
+    ],
+    ids=[
+        "a different condition",
+        "no condition",
+        "no such step",
+        "no prerelease job",
+    ],
+)
+def test_a_condition_skip_needs_the_skip_recorded_under_the_same_condition(
+    run_under: WorkflowJob | None,
+) -> None:
+    times = PrereleaseStepTimes.of(
+        _prerelease(WITHDRAW),
+        [_record(1, _skipped("mise run release:withdraw"), under=run_under)],
+    )
+
+    source = times.source_of(
+        _run("mise run release:withdraw", condition=WITHDRAW_CONDITION)
+    )
+
+    assert isinstance(source, NoRecordedTime)
+
+
+def test_a_condition_skip_needs_every_skip_recorded_under_the_condition() -> (
+    None
+):
+    times = PrereleaseStepTimes.of(
+        _prerelease(WITHDRAW),
+        [
+            _record(
+                1,
+                _skipped("mise run release:withdraw"),
+                under=_prerelease(WITHDRAW),
+            ),
+            _record(
+                2,
+                _skipped("mise run release:withdraw"),
+                under=_prerelease(WITHDRAW | {"if": None}),
+            ),
         ],
     )
 

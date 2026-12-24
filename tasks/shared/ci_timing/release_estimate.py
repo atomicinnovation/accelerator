@@ -21,6 +21,7 @@ from tasks.shared.ci_timing.release_step_allowances import (
     check_citation,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.run_under_its_workflow import RunUnderItsWorkflow
 from tasks.shared.ci_timing.step_identity import StepIdentity
 from tasks.shared.ci_timing.unreadable_run import UnreadableRun
 from tasks.shared.ci_timing.workflow import PRERELEASE_JOB_KEY, Workflow
@@ -166,7 +167,7 @@ class ReleaseEstimate:
 def estimate_release(
     workflow_name: str,
     workflow: Workflow,
-    records: Sequence[CiRunRecord],
+    runs: Sequence[RunUnderItsWorkflow],
     allowances: Sequence[ReleaseStepAllowance],
     cited_runs: Mapping[RunReference, CiRunRecord | UnreadableRun],
 ) -> ReleaseEstimate:
@@ -176,7 +177,7 @@ def estimate_release(
             f"release steps from"
         )
     path = ReleasePath.of(workflow)
-    times = PrereleaseStepTimes.of(prerelease, records)
+    times = PrereleaseStepTimes.of(prerelease, runs)
     allowed = {allowance.identity: allowance for allowance in allowances}
 
     def source(timed: TimedFromPrerelease | ReleaseOnly) -> StepSource:
@@ -200,7 +201,7 @@ def estimate_release(
     }
     return ReleaseEstimate(
         workflow=workflow_name,
-        runs=tuple(_estimated_from(record, times) for record in records),
+        runs=tuple(_estimated_from(run.record, times) for run in runs),
         path_jobs=tuple(job.key for job in path.jobs),
         counted_chain=path.counted_chain(
             {

@@ -1990,3 +1990,24 @@ a changed decision is a new entry that supersedes the old.
 - **Cost**: a citation of a run whose cited job failed needs a new run.
 - **Enforced at**: `release_step_allowances.py` — `if not job.green:`
 - **Pinned by**: `test_release_step_allowances.py::test_cited_evidence_from_a_job_that_did_not_succeed_does_not_hold`
+
+### D32: A condition skip counts as zero only when each run skipped it under the same `if:`
+
+- **Decided in**: PR #340 review
+- **Status**: active; narrows D1
+- **Alternatives**: trust the checked-out `if:` for every recorded skip, as
+  before; record each step's condition in the run record.
+- **Why**: each run's skips were produced by the workflow at that run's
+  commit. If the condition has changed since, the recorded skips say nothing
+  about the condition now quoted, so the step has no time. Each run is read
+  with the workflow it ran under, taken from its saved copy, so the record's
+  schema does not change.
+- **Cost**: after a condition changes, the step stays incomplete until a run
+  under the new condition is read.
+- **Enforced at**: `prerelease_step_times.py` —
+  `all(under == condition for under in self.skipped_under)`;
+  `run_under_its_workflow.py` — `class RunUnderItsWorkflow:`
+- **Pinned by**: `test_prerelease_step_times.py::test_a_condition_skip_needs_the_skip_recorded_under_the_same_condition`,
+  `::test_a_condition_skip_needs_every_skip_recorded_under_the_condition`;
+  `test_release_estimate.py::test_a_condition_skip_recorded_under_another_condition_is_incomplete`;
+  `test_read_path.py::test_a_run_is_read_with_the_workflow_it_ran_under`

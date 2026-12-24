@@ -1758,8 +1758,9 @@ matched step takes the median of every recorded execution of the matching
 prerelease steps, from runs whose prerelease job succeeded. A step running
 several tasks that each match a prerelease step takes the sum of their
 medians. A step its own `if:` skips on every Main run, with the same `if:`
-on its prerelease match, counts as zero and is named as skipped by its
-condition. The runner-speed probe is excluded and named. A step with no
+on its prerelease match, both in the workflow file and in the workflow each
+run ran under, counts as zero and is named as skipped by its condition. A
+skip recorded under any other `if:` leaves the step without a time. The runner-speed probe is excluded and named. A step with no
 recorded time marks the estimate incomplete.
 
 **Allowances.** A release-only step, one matching no prerelease step, takes

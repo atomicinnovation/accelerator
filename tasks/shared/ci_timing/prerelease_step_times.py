@@ -1,4 +1,3 @@
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -15,6 +14,7 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.run_under_its_workflow import RunUnderItsWorkflow
 from tasks.shared.ci_timing.step_identity import (
     PROBE_IDENTITY,
     StepIdentity,
@@ -99,14 +99,15 @@ class PooledPrereleaseStep:
     prerelease_steps: tuple[str, ...]
     condition: str | None
     times: tuple[Fraction, ...]
-    recorded_skips: int
+    skipped_under: tuple[str | None, ...]
 
     def skipped_by(self, condition: str | None) -> bool:
         return (
             condition is not None
             and self.condition == condition
             and not self.times
-            and self.recorded_skips > 0
+            and bool(self.skipped_under)
+            and all(under == condition for under in self.skipped_under)
         )
 
     def source(
@@ -126,24 +127,24 @@ class PrereleaseStepTimes:
 
     @classmethod
     def of(
-        cls, prerelease: WorkflowJob, records: Sequence[CiRunRecord]
+        cls, prerelease: WorkflowJob, runs: Sequence[RunUnderItsWorkflow]
     ) -> Self:
-        found = {
-            RunReference(record.run_id, record.attempt): _prerelease_job_of(
-                record, prerelease
-            )
-            for record in records
-        }
+        found = [
+            (run, _prerelease_job_of(run.record, prerelease)) for run in runs
+        ]
         green_steps = [
-            step
-            for job in found.values()
+            _RecordedStep(step, run.workflow.prerelease())
+            for run, job in found
             if job is not None and job.green
             for step in job.steps
         ]
         return cls(
             by_identity=_pooled_by_identity(prerelease, green_steps),
             standings={
-                reference: _standing(job) for reference, job in found.items()
+                RunReference(run.record.run_id, run.record.attempt): _standing(
+                    job
+                )
+                for run, job in found
             },
         )
 
@@ -209,30 +210,50 @@ def _shared_condition(steps: Sequence[WorkflowStep]) -> str | None:
     return conditions.pop() if len(conditions) == 1 else None
 
 
-def _pooled_by_identity(
-    prerelease: WorkflowJob, recorded: Sequence[StepRecord]
-) -> dict[StepIdentity, PooledPrereleaseStep]:
+def _steps_by_identity(
+    job: WorkflowJob,
+) -> dict[StepIdentity, list[WorkflowStep]]:
     defined: dict[StepIdentity, list[WorkflowStep]] = {}
-    for step in prerelease.steps:
+    for step in job.steps:
         defined.setdefault(identity_of_definition(step), []).append(step)
+    return defined
+
+
+@dataclass(frozen=True, slots=True)
+class _RecordedStep:
+    step: StepRecord
+    ran_under: WorkflowJob | None
+
+    def condition_ran_under(self, identity: StepIdentity) -> str | None:
+        if self.ran_under is None:
+            return None
+        definitions = _steps_by_identity(self.ran_under).get(identity, [])
+        return _shared_condition(definitions) if definitions else None
+
+
+def _pooled_by_identity(
+    prerelease: WorkflowJob, recorded: Sequence[_RecordedStep]
+) -> dict[StepIdentity, PooledPrereleaseStep]:
+    defined = _steps_by_identity(prerelease)
     times: dict[StepIdentity, list[Fraction]] = {}
-    skips: Counter[StepIdentity] = Counter()
-    for step in recorded:
-        identity = identity_of_step_record(step)
+    skipped_under: dict[StepIdentity, list[str | None]] = {}
+    for each in recorded:
+        identity = identity_of_step_record(each.step)
         if identity not in defined:
             continue
-        if isinstance(step.execution_seconds, Reported):
-            times.setdefault(identity, []).append(
-                exactly(step.execution_seconds.value)
+        execution = each.step.execution_seconds
+        if isinstance(execution, Reported):
+            times.setdefault(identity, []).append(exactly(execution.value))
+        elif execution == _STEP_DID_NOT_RUN:
+            skipped_under.setdefault(identity, []).append(
+                each.condition_ran_under(identity)
             )
-        elif step.execution_seconds == _STEP_DID_NOT_RUN:
-            skips[identity] += 1
     return {
         identity: PooledPrereleaseStep(
             prerelease_steps=tuple(step.display_name for step in steps),
             condition=_shared_condition(steps),
             times=tuple(times.get(identity, ())),
-            recorded_skips=skips[identity],
+            skipped_under=tuple(skipped_under.get(identity, ())),
         )
         for identity, steps in defined.items()
     }

@@ -144,7 +144,10 @@ from tasks.shared.ci_timing.locations import (
     CI_COPIES_ROOT,
     default_record_path,
 )
-from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.read_path import (
+    record_for,
+    run_under_its_workflow_for,
+)
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
@@ -4476,8 +4479,8 @@ def estimate_release(
         )
         source = _copy_source(copies)
         failure_signatures = _signatures(signatures)
-        records = [
-            record_for(
+        runs = [
+            run_under_its_workflow_for(
                 repository,
                 RunReference.parse(reference),
                 transport,
@@ -4502,7 +4505,7 @@ def estimate_release(
         estimate = estimate_release_time(
             workflow_name,
             release_workflow,
-            records,
+            runs,
             release_step_allowances,
             cited_runs,
         )

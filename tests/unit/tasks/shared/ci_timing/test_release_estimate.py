@@ -41,6 +41,7 @@ from tasks.shared.ci_timing.release_step_allowances import (
     ReleaseStepAllowance,
 )
 from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.run_under_its_workflow import RunUnderItsWorkflow
 from tasks.shared.ci_timing.step_identity import (
     ActionUse,
     ShellCommand,
@@ -63,7 +64,7 @@ DOCS = "mise run docs:build"
 SAY_HELLO = "echo hello"
 CITED_RUN = RunReference(900, 2)
 
-RELEASE_WORKFLOW = Workflow.parse(f"""\
+RELEASE_WORKFLOW_TEXT = f"""\
 on: push
 jobs:
   build:
@@ -136,7 +137,8 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     needs: release
-""")
+"""
+RELEASE_WORKFLOW = Workflow.parse(RELEASE_WORKFLOW_TEXT)
 
 
 def _ran(
@@ -254,16 +256,23 @@ ALLOWANCES = (
 )
 
 
+def _under(
+    workflow: Workflow, *records: CiRunRecord
+) -> tuple[RunUnderItsWorkflow, ...]:
+    return tuple(RunUnderItsWorkflow(record, workflow) for record in records)
+
+
 def _estimate(
     records: tuple[CiRunRecord, ...] = MAIN_RUNS,
     cited_runs: Mapping[RunReference, CiRunRecord | UnreadableRun]
     | None = None,
     workflow: Workflow = RELEASE_WORKFLOW,
+    runs_under: Workflow = RELEASE_WORKFLOW,
 ) -> ReleaseEstimate:
     return estimate_release(
         ".github/workflows/main.yml",
         workflow,
-        records,
+        _under(runs_under, *records),
         ALLOWANCES,
         {CITED_RUN: CITED_RECORD} if cited_runs is None else cited_runs,
     )
@@ -440,6 +449,21 @@ def test_a_step_its_condition_skips_counts_zero() -> None:
     assert not step.incomplete
 
 
+def test_a_condition_skip_recorded_under_another_condition_is_incomplete() -> (
+    None
+):
+    older = Workflow.parse(
+        RELEASE_WORKFLOW_TEXT.replace(f"if: {WITHDRAW_CONDITION}", "if: false")
+    )
+
+    step = _step(
+        _estimate(runs_under=older), "Withdraw mise's copy of the job token"
+    )
+
+    assert isinstance(step.source, NoRecordedTime)
+    assert step.incomplete
+
+
 def test_the_runner_speed_probe_is_excluded() -> None:
     step = _step(_estimate(), "Probe the runner's speed")
 
@@ -612,7 +636,11 @@ BRANCHING_RUN = _record(
 
 def _branching_estimate() -> ReleaseEstimate:
     return estimate_release(
-        "branching.yml", BRANCHING_RELEASE, (BRANCHING_RUN,), (), {}
+        "branching.yml",
+        BRANCHING_RELEASE,
+        _under(BRANCHING_RELEASE, BRANCHING_RUN),
+        (),
+        {},
     )
 
 
@@ -638,7 +666,8 @@ def test_a_complete_estimate_has_no_incomplete_step() -> None:
     estimate = estimate_release(
         "branching.yml",
         BRANCHING_RELEASE,
-        (
+        _under(
+            BRANCHING_RELEASE,
             _record(
                 1,
                 *(
