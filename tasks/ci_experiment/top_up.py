@@ -52,6 +52,7 @@ class AnotherArmCanPush:
     named: tuple[Arm, ...]
     other: Arm
     push: int
+    command: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,6 +115,7 @@ class SpeedClassTarget:
     counts: ClassCounts
     named: tuple[Arm, ...]
     command: TargetCommand
+    command_for: Callable[[Arm], str]
 
     def actual_push(self, arm: Arm) -> int:
         return self.counts.actual_push(arm)
@@ -130,7 +132,12 @@ class SpeedClassTarget:
             None,
         )
         if other is not None:
-            return AnotherArmCanPush(self.named, other, self.actual_push(other))
+            return AnotherArmCanPush(
+                self.named,
+                other,
+                self.actual_push(other),
+                self.command_for(other),
+            )
         return ClassesTooThin(
             self.counts, self.command(self.counts.target_with_room)
         )

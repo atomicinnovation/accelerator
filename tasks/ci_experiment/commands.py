@@ -265,10 +265,13 @@ def _final_state_report(outcome: FinalState) -> str:
     match outcome:
         case NothingToPush(standing=standing, raised=raised):
             return _nothing_to_push(standing, raised)
-        case AnotherArmCanPush(named=named, other=other, push=count):
+        case AnotherArmCanPush(
+            named=named, other=other, push=count, command=command
+        ):
             arms = " and ".join(map(str, named))
             return (
-                f"nothing to push for {arms}; the {other} arm can push {count}"
+                f"nothing to push for {arms}; the {other} arm can push "
+                f"{count}: {command}"
             )
         case ClassesTooThin(counts=counts, raised=raised):
             return "\n".join(
@@ -276,7 +279,8 @@ def _final_state_report(outcome: FinalState) -> str:
                     f"cap reached ({counts.cap} per arm): the experiment "
                     "cannot be judged at this target",
                     *counts.described,
-                    "record it as too few runs, or raise the cap with:",
+                    "record it as too few runs, or raise --repetitions, and "
+                    "with it the cap, with:",
                     raised,
                 ]
             )

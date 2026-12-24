@@ -2596,7 +2596,8 @@ def test_every_arm_short_and_capped_is_classes_too_thin(world):
         "target",
         f"{UBUNTU_CALIBRATION}: fast baseline 2, candidate 5; slow "
         "baseline 0, candidate 0",
-        "record it as too few runs, or raise the cap with:",
+        "record it as too few runs, or raise --repetitions, and with it the "
+        "cap, with:",
         "mise run ci-experiment:push -- --slug aa-check-cli --repetitions 7",
     ]
 
@@ -2610,7 +2611,9 @@ def test_a_named_arm_at_its_cap_names_the_other_arm_that_can_push(world):
 
     assert world.repository.pushes == []
     assert (
-        report == "nothing to push for baseline; the candidate arm can push 2"
+        report == "nothing to push for baseline; the candidate arm can push "
+        "2: mise run ci-experiment:push -- --slug aa-check-cli --arm "
+        "candidate --repetitions 5"
     )
 
 
@@ -2742,6 +2745,10 @@ def test_three_attempts_of_an_arm_in_a_row_that_land_nothing_stop_the_push(
 
     assert refusal.code == 1
     assert "3 attempts in a row" in str(refusal.message)
+    assert (
+        f"mise run ci-experiment:runs -- --slug {ALTERNATING_SLUG} names why"
+        in str(refusal.message)
+    )
     assert _pushed(world) == _alternating(
         (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2), (Arm.BASELINE, 3, 3)
     )

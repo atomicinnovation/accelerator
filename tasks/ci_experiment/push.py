@@ -291,7 +291,8 @@ class RepetitionsNotLandingError(ChangeRequiredError):
             f"the {arm} arm's last {MAXIMUM_ATTEMPTS_WITHOUT_LANDING} "
             "attempts in a row landed none of their repetitions, so the push "
             "stops rather than spend more of the day's experiment runs; "
-            f"ci-experiment:runs --slug {request.slug} names why each did "
+            f"mise run ci-experiment:runs -- --slug {request.slug} names why "
+            "each did "
             f"not land; once that is fixed, re-run: {request.short_form}"
         )
 
@@ -464,7 +465,10 @@ def _target_of(
         landed=_landed_repetitions(histories, ports.repetition_speeds),
     )
     return SpeedClassTarget(
-        counts, request.named_arms, request.short_form_toward
+        counts,
+        request.named_arms,
+        request.short_form_toward,
+        lambda arm: dataclasses.replace(request, arms=(arm,)).short_form,
     )
 
 
