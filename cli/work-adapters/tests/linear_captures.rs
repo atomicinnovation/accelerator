@@ -61,6 +61,11 @@ impl Corpus {
                 "linear-autolink-probes/split-tokens.md",
                 "linear-autolink-probes/split-tokens.read-back.json",
             )?,
+            probes(
+                "URLs and IDNs",
+                "linear-autolink-probes/url-and-idn.md",
+                "linear-autolink-probes/url-and-idn.read-back.json",
+            )?,
             Self {
                 name: "tld-sweep",
                 pushed: lines(&fixture("linear-autolink-probes/tld-sweep.md")?),
@@ -414,7 +419,16 @@ fn assert_every_token_linear_linked_is_escaped(corpus: &Corpus) {
             .map(|token| token_host(pair.pushed, token))
             .collect();
         let linked = pair.linked_tokens();
-        let missed: Vec<&String> = linked.difference(&escaped).collect();
+        let missed: Vec<&String> = linked
+            .iter()
+            .filter(|host| {
+                !escaped.iter().any(|token| {
+                    token.strip_prefix(host.as_str()).is_some_and(|rest| {
+                        rest.is_empty() || rest.starts_with('.')
+                    })
+                })
+            })
+            .collect();
         if !missed.is_empty() {
             failures.push(format!(
                 "{}: Linear linked {missed:?}, left unescaped in {:?}",
@@ -444,11 +458,26 @@ fn assert_every_unneeded_escape_is_a_recorded_over_escape(corpus: &Corpus) {
     assert_none(&failures);
 }
 
+/// The first URL in `pushed`, with the entities and markup it is written
+/// with.
+fn url_as_written(pushed: &str) -> &str {
+    let start = pushed.find("https://").expect("a URL is pushed");
+    pushed[start..]
+        .split(|character: char| character.is_whitespace() || character == '<')
+        .next()
+        .unwrap_or_default()
+}
+
 fn assert_every_scheme_url_linear_linked_is_sent_unchanged(corpus: &Corpus) {
     for pair in corpus.pairs() {
         for url in pair.scheme_urls() {
+            let sent = if pair.pushed.contains(&url) {
+                url.as_str()
+            } else {
+                url_as_written(pair.pushed)
+            };
             assert!(
-                pair.escaped.contains(&url),
+                pair.escaped.contains(sent),
                 "{}: {url:?} changed in {:?}",
                 pair.code,
                 pair.escaped

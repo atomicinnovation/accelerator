@@ -12,11 +12,13 @@ use super::text_runs::{RunCharacter, TextRun};
 use super::{is_top_level_domain, Escape, Parsed};
 
 pub(super) fn escapes(markdown: &str, events: &Parsed) -> Vec<Escape> {
-    TextRun::from_events(markdown, events)
-        .iter()
+    let runs = TextRun::from_events(markdown, events);
+    let urls = SchemeUrl::broken_by_markup(markdown, events, &runs);
+    runs.iter()
         .flat_map(|run| {
             linkable_tokens(run)
                 .flat_map(DottedToken::unescaped_dots)
+                .filter(|dot| !urls.iter().any(|url| url.contains(dot)))
                 .map(|before| Escape { before })
                 .collect::<Vec<_>>()
         })
@@ -139,7 +141,26 @@ impl<'run> DottedToken<'run> {
         let last_label = self.last_label();
         is_top_level_domain(&last_label)
             || !last_label.is_ascii()
+            || self.links_up_to_an_escape()
             || (word.follows_at_sign && self.starts_word && self.is_numeric())
+    }
+
+    /// Whether the labels before an escaped dot make a token of their own,
+    /// since Linear ends a token at a backslash.
+    fn links_up_to_an_escape(&self) -> bool {
+        let host = &self.characters[..self.host_length];
+        host.iter()
+            .enumerate()
+            .filter(|(_, run)| run.character == '.' && run.escaped)
+            .any(|(end, _)| {
+                let shorter = Self {
+                    characters: &host[..end],
+                    host_length: end,
+                    starts_word: self.starts_word,
+                };
+                shorter.characters.iter().any(|run| run.character == '.')
+                    && is_top_level_domain(&shorter.last_label())
+            })
     }
 
     fn is_numeric(&self) -> bool {

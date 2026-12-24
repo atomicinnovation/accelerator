@@ -2,7 +2,10 @@
 
 use std::ops::Range;
 
-use super::text_runs::RunCharacter;
+use document::markdown::{MarkdownEvent, MarkdownTag};
+
+use super::text_runs::{RunCharacter, TextRun};
+use super::Parsed;
 
 const SCHEMES: [&str; 4] = ["http://", "https://", "ftp://", "mailto:"];
 
@@ -12,6 +15,34 @@ const SHED_FROM_THE_END: [char; 9] =
 pub(super) struct SchemeUrl;
 
 impl SchemeUrl {
+    /// The source ranges of URLs that inline markup cuts off in `runs`.
+    /// Linear finds a URL before it reads emphasis or code, so it links the
+    /// markup as part of one, up to whitespace, a tag or the cell's end.
+    pub(super) fn broken_by_markup(
+        markdown: &str,
+        events: &Parsed,
+        runs: &[TextRun],
+    ) -> Vec<Range<usize>> {
+        runs.iter()
+            .filter_map(|run| {
+                let last = Self::spans(&run.characters).pop()?;
+                let start = run.characters[last.start].source;
+                let is_cut_off =
+                    run.characters[last.start..].iter().all(|run| {
+                        run.from_entity || belongs_to_a_url(run.character)
+                    });
+                is_cut_off.then(|| {
+                    let rest = &markdown[start
+                        ..cell_end(events, start).unwrap_or(markdown.len())];
+                    let length = rest
+                        .find(|character| !belongs_to_a_url(character))
+                        .unwrap_or(rest.len());
+                    start..start + length
+                })
+            })
+            .collect()
+    }
+
     /// The index ranges of `characters` that Linear would link as URLs.
     pub(super) fn spans(characters: &[RunCharacter]) -> Vec<Range<usize>> {
         let mut spans = Vec::new();
@@ -27,6 +58,20 @@ impl SchemeUrl {
         }
         spans
     }
+}
+
+fn cell_end(events: &Parsed, offset: usize) -> Option<usize> {
+    events
+        .iter()
+        .find(|(event, range)| {
+            *event == MarkdownEvent::Start(MarkdownTag::TableCell)
+                && range.contains(&offset)
+        })
+        .map(|(_, range)| range.end)
+}
+
+const fn belongs_to_a_url(character: char) -> bool {
+    !character.is_whitespace() && !matches!(character, '<' | '>')
 }
 
 fn opens_url(characters: &[RunCharacter], index: usize) -> bool {
@@ -58,8 +103,7 @@ fn url_end(characters: &[RunCharacter], start: usize) -> usize {
         + characters[start..]
             .iter()
             .take_while(|run| {
-                !run.character.is_whitespace()
-                    && !matches!(run.character, '<' | '>')
+                run.from_entity || belongs_to_a_url(run.character)
             })
             .count();
     while end > start {

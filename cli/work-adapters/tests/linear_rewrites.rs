@@ -165,6 +165,10 @@ fn the_simulator_links_what_linear_linked_in_every_modelled_probe(
             "linear-autolink-probes/split-tokens.md",
             "linear-autolink-probes/split-tokens.read-back.json",
         )?,
+        Probes::under_headings(
+            "linear-autolink-probes/url-and-idn.md",
+            "linear-autolink-probes/url-and-idn.read-back.json",
+        )?,
         Probes::tld_sweep()?,
     ];
     let mut mismatched = BTreeMap::new();

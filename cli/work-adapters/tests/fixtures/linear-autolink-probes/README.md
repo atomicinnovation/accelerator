@@ -1,8 +1,9 @@
 # Linear autolink and stray-list probes
 
-Six bodies were pushed to scratch issues in the `TES` team on 2026-11-24,
-read back with `accelerator linear show`, projected through the allowlist in
-`../work-item-sync-recovery/README.md`, and deleted.
+Seven bodies were pushed to scratch issues in the `TES` team on 2026-11-24
+(`url-and-idn.md` on 2026-12-24), read back with `accelerator linear show`,
+projected through the allowlist in `../work-item-sync-recovery/README.md`, and
+deleted.
 
 | Body | Issue | Read back | Holds |
 |---|---|---|---|
@@ -11,10 +12,11 @@ read back with `accelerator linear show`, projected through the allowlist in
 | `split-tokens.md` | `TES-41` | `split-tokens.read-back.json` | `M001`-`M036`, `N001`-`N020` |
 | `entities.md` | `TES-39` | `entities.read-back.json` | `E001`-`E026` |
 | `entities.read-back.json`'s description | `TES-40` | `entities.second-push.read-back.json` | `E001`-`E026`, as a pull writes them |
+| `url-and-idn.md` | `TES-42` | `url-and-idn.read-back.json` | `U001`-`U021`, `I001`-`I014`, `D001`-`D020` |
 | `tld-sweep.md` | `TES-35` | `tld-sweep.read-back.json` | `x foo.<tld> y` for every label in `cli/markdown/src/linear/tlds-alpha-by-domain.txt` |
 
-Each probe in `probes.md`, `follow-ups.md`, `split-tokens.md` and
-`entities.md` sits under a `#### <code>
+Each probe in `probes.md`, `follow-ups.md`, `split-tokens.md`,
+`entities.md` and `url-and-idn.md` sits under a `#### <code>
 <group>` heading; each sweep line is its own paragraph led by `T<nnnn>`.
 Create and update read back byte-identically, so both mutations share one
 parser.
@@ -74,15 +76,16 @@ as do `\@` and `\:`. Linear stores none of these escapes: the read-back holds
 cuts it short: `https://crates\.io` reads back as
 `[https://crates](<https://crates>).io`.
 
-The escaper escapes every dot of a token all the same. No probe sends a token
-whose shorter form also ends in a top-level domain, so nothing records
-whether `foo.io\.com` leaves `foo.io` linked. Each extra backslash is one
-Linear drops.
+The escape must come before the token's first top-level domain, though.
+Linear ends a token at a backslash, so `foo.io\.com` and `foo.io\.toml` link
+`foo.io` (`D003`, `D014`), `foo.rs\.io:80` links `foo.rs` (`D009`) and
+`a@b.io\.com` links `a@b.io` (`D020`). The escaper escapes every dot, which
+needs no such rule, and Linear drops each backslash.
 
-Also unrecorded: how far Linear links a scheme URL holding an entity
-(`https://example.com/?a=1&amp;next=foo.io`) or inline markup
-(`https://example.com/**b**/foo.io`). The escaper reads a URL through its
-entities, and ends it at markup.
+Linear finds a scheme URL before it reads entities or inline markup, and
+links the source up to whitespace or a tag: `U001`-`U016` link whole through
+`&amp;`, `**b**`, `` `b` `` and `~~b~~`, and `U017` ends at `<b>`. A backslash
+in one is kept as part of the address, as `%5C` (`U010`).
 
 ## Stray lists
 

@@ -695,6 +695,40 @@ fn an_entity_inside_a_scheme_url_does_not_end_it() {
 }
 
 #[test]
+fn markup_inside_a_scheme_url_does_not_end_it() {
+    for url in [
+        "https://example.com/**b**/foo.io",
+        "https://example.com/*b*foo.io",
+        "https://example.com/`b`/foo.io",
+        "https://example.com/~~b~~/foo.io",
+    ] {
+        assert_unescaped(&format!("See {url} now."));
+    }
+    assert_escapes(
+        "https://example.com/**b** crates.io",
+        "https://example.com/**b** crates\\.io",
+    );
+}
+
+#[test]
+fn a_tag_or_a_table_cell_ends_a_scheme_url() {
+    assert_escapes(
+        "https://example.com/<b>b</b>/foo.io",
+        "https://example.com/<b>b</b>/foo\\.io",
+    );
+    assert_escapes(
+        "| a | b |\n|---|---|\n|https://example.com/*b*|foo.io|\n",
+        "| a | b |\n|---|---|\n|https://example.com/*b*|foo\\.io|\n",
+    );
+}
+
+#[test]
+fn a_token_cut_short_by_an_existing_escape_is_escaped() {
+    assert_escapes("foo.io\\.toml", "foo\\.io\\.toml");
+    assert_unescaped("foo\\.io.toml foo.yaml\\.toml io\\.toml");
+}
+
+#[test]
 fn a_dot_written_as_an_entity_is_in_no_token() {
     assert_escapes("a.rs&#46;io foo&#46;io", "a\\.rs&#46;io foo&#46;io");
 }
