@@ -1,0 +1,118 @@
+from collections.abc import Mapping
+from pathlib import Path
+
+from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import ApiRequestError, CiTimingRefusedError
+from tasks.shared.ci_timing.failures import (
+    SIGNATURES_FILE,
+    Signatures,
+    load_signatures,
+)
+from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
+from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.record import CiRunRecord, JobRecord
+from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.transport import ApiTransport, MediaType
+from tasks.shared.ci_timing.wiring import live_transport
+from tasks.shared.paths import REPO_ROOT
+
+from .api_requests import ApiRequestRecord
+from .branches import ExperimentBranch
+from .refusals import ChangeRequiredError, TransientRefusalError
+from .repetition_job import repetition_job_name
+from .run_plan import ExperimentRunPlan
+from .speed_class_counts import RepetitionOnOs
+
+
+class SpeedRecordsUnreachableError(TransientRefusalError):
+    def __init__(self, run_id: int, reason: str) -> None:
+        super().__init__(
+            f"the runner speeds of run {run_id} cannot be read yet: {reason}"
+        )
+
+
+class SpeedRecordsUnreadableError(ChangeRequiredError):
+    def __init__(self, run_id: int, reason: str) -> None:
+        super().__init__(
+            f"the runner speeds of run {run_id} cannot be read: {reason}"
+        )
+
+
+class SignaturesUnreadableError(ChangeRequiredError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            "the failure signatures a run's record is read with cannot be "
+            f"loaded: {reason}"
+        )
+
+
+class ReservedTransport:
+    def __init__(
+        self, record: ApiRequestRecord, transport: ApiTransport
+    ) -> None:
+        self._record = record
+        self._transport = transport
+
+    def get(self, endpoint: str, accept: MediaType) -> bytes:
+        self._record.reserve()
+        return self._transport.get(endpoint, accept)
+
+
+class SpeedRecords:
+    def __init__(
+        self,
+        repository: str,
+        transport: ApiTransport,
+        source: CopySource,
+        signatures: Signatures,
+    ) -> None:
+        self._repository = repository
+        self._transport = transport
+        self._source = source
+        self._signatures = signatures
+
+    def repetition_jobs(
+        self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
+    ) -> Mapping[RepetitionOnOs, JobRecord]:
+        jobs = {job.name: job for job in self._record_of(run_id).jobs}
+        return {
+            RepetitionOnOs(os, repetition): jobs[name]
+            for os in plan.os_counts
+            for repetition in plan.repetitions.repetitions
+            if (name := repetition_job_name(branch, os, repetition)) in jobs
+        }
+
+    def _record_of(self, run_id: int) -> CiRunRecord:
+        saved = self._source.saved_attempts(run_id)
+        try:
+            return record_for(
+                self._repository,
+                RunReference(run_id, saved[-1] if saved else None),
+                self._transport,
+                self._source,
+                offline=bool(saved),
+                signatures=self._signatures,
+            )
+        except ApiRequestError as error:
+            raise SpeedRecordsUnreachableError(run_id, str(error)) from error
+        except CiTimingRefusedError as error:
+            raise SpeedRecordsUnreadableError(run_id, str(error)) from error
+
+
+def live_speed_records(
+    repository: str,
+    record: ApiRequestRecord,
+    *,
+    signatures_file: Path = SIGNATURES_FILE,
+    copies_root: Path = REPO_ROOT / CI_COPIES_ROOT,
+) -> SpeedRecords:
+    try:
+        signatures = load_signatures(signatures_file)
+    except CiTimingRefusedError as error:
+        raise SignaturesUnreadableError(str(error)) from error
+    return SpeedRecords(
+        repository,
+        ReservedTransport(record, live_transport()),
+        CopySource(copies_root, writable=True),
+        signatures,
+    )

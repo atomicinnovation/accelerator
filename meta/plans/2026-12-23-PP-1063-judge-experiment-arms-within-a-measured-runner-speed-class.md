@@ -3630,3 +3630,35 @@ append-only; a changed decision is a new entry that supersedes the old.
   command can over-ask.
 - **Enforced at**: `tasks/ci_experiment/speed_class_counts.py` — `math.ceil((needed - self.target) / (TOP_UP_CAP_MULTIPLE - 1)),`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_class_counts.py::test_raising_the_cap_gives_the_arm_short_the_most_room_for_its_shortfall`
+
+### D65: The top-up reads a settled run's repetition jobs from its saved copy, fetching only a run with none, through a transport that reserves every request
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - fetch a fresh copy at every push step
+  - count the speed reads apart from the harness's hourly limit
+- **Why**: a settled run's copy never changes, so a later push step or
+  push reads it with no request; the harness's one hourly limit then
+  covers everything a push asks of GitHub, and a read that reaches it
+  stops before its next request.
+- **Cost**: a copy saved under the default root is trusted as settled;
+  removing it costs one fetch again.
+- **Enforced at**:
+  - `tasks/ci_experiment/speed_records.py` — `offline=bool(saved),`
+  - `tasks/ci_experiment/speed_records.py` — `self._record.reserve()`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_speed_records.py::test_a_saved_copy_of_a_settled_run_is_never_fetched_again`
+  - `tests/unit/tasks/ci_experiment/test_speed_records.py::test_every_request_is_reserved_against_the_harness_record`
+
+### D66: A failed speed read is transient when GitHub did not answer, and needs a change otherwise
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let the CI timing tool's refusals end the push uncaught
+- **Why**: the push's exit codes already sort refusals into "wait" and
+  "change something"; a 5xx or a timeout clears by waiting, a copy that
+  cannot be read does not.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/speed_records.py` — `raise SpeedRecordsUnreachableError(run_id, str(error)) from error`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_speed_records.py::test_a_github_read_that_fails_is_a_transient_refusal`
