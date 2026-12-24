@@ -143,6 +143,14 @@ def test_a_total_outside_the_aim_says_it_is_not_met() -> None:
     )
 
 
+def test_a_total_under_the_aim_meets_it() -> None:
+    estimate = _estimate(_step("Prepare", _median(PREPARE, "Prepare", 540)))
+
+    assert _report(estimate)[0] == (
+        f"Release estimate for {WORKFLOW}: 9.0 min (540 s); aim 10-15 min: met"
+    )
+
+
 def test_an_incomplete_estimate_says_so_in_its_opening_line() -> None:
     assert _report(INCOMPLETE)[0] == (
         f"Release estimate for {WORKFLOW}: INCOMPLETE: at least 10.0 min "

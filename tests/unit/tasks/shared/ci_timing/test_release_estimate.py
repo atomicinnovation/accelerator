@@ -566,9 +566,11 @@ def test_a_workflow_without_a_prerelease_job_has_no_estimate() -> None:
 
 @pytest.mark.parametrize(
     ("seconds", "holds"),
-    [(599, False), (600, True), (750, True), (900, True), (901, False)],
+    [(1, True), (599, True), (600, True), (900, True), (901, False)],
 )
-def test_the_aim_holds_at_both_bounds(seconds: int, holds: bool) -> None:
+def test_the_aim_holds_at_or_under_its_longest(
+    seconds: int, holds: bool
+) -> None:
     assert RELEASE_AIM.holds(Fraction(seconds)) is holds
 
 

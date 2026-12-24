@@ -899,8 +899,8 @@ times make `left` the longer branch:
 - `test_a_cited_allowance_whose_run_is_unavailable_is_incomplete_and_says_why`
 - `test_a_workflow_without_a_prerelease_job_has_no_estimate` — raises
   `NoPrereleaseJobError`, rather than treating every step as release-only.
-- `test_the_aim_holds_at_both_bounds` — 600 s and 900 s are within
-  `RELEASE_AIM`; 599 s and 901 s are not.
+- `test_the_aim_holds_at_or_under_its_longest` — 1 s, 599 s, 600 s and
+  900 s meet `RELEASE_AIM`; 901 s does not (D33).
 
 **File**: `tests/unit/tasks/shared/ci_timing/test_release_estimate_report.py`
 (new)
@@ -2011,3 +2011,18 @@ a changed decision is a new entry that supersedes the old.
   `::test_a_condition_skip_needs_every_skip_recorded_under_the_condition`;
   `test_release_estimate.py::test_a_condition_skip_recorded_under_another_condition_is_incomplete`;
   `test_read_path.py::test_a_run_is_read_with_the_workflow_it_ran_under`
+
+### D33: The aim is met by any estimate of 15 minutes or under
+
+- **Decided in**: PR #340 review
+- **Status**: active
+- **Alternatives**: a two-sided 10-15 minute band, as before, in which a
+  release under 10 minutes reads "not met"; a third "below the aim" verdict.
+- **Why**: the epic's aim is a ceiling on release time. A release faster
+  than 10 minutes beats it, and reporting that as a miss would misjudge the
+  work items judged on this figure. The 10 minutes stays in the printed aim
+  because it is how the epic states it.
+- **Cost**: none.
+- **Enforced at**: `release_estimate.py` — `return seconds <= self.longest`
+- **Pinned by**: `test_release_estimate.py::test_the_aim_holds_at_or_under_its_longest`;
+  `test_release_estimate_report.py::test_a_total_under_the_aim_meets_it`

@@ -1778,7 +1778,7 @@ stanza to paste into the file; an allowance no release-only step uses is
 listed as unused.
 
 **The report.** It opens with the total in minutes beside the 10-15 minute
-aim, or, when any path step has no time, `INCOMPLETE` with the total as "at
+aim, which any total of 15 minutes or under meets, or, when any path step has no time, `INCOMPLETE` with the total as "at
 least" and the count of steps without one. It lists every path step with
 its source and its time in minutes and seconds, what is incomplete, the
 unused allowances, and each run read with its qualification and whether its

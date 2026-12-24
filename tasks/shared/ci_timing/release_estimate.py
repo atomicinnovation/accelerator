@@ -33,7 +33,7 @@ class ReleaseAim:
     longest: Fraction
 
     def holds(self, seconds: Fraction) -> bool:
-        return self.shortest <= seconds <= self.longest
+        return seconds <= self.longest
 
 
 RELEASE_AIM: Final = ReleaseAim(Fraction(600), Fraction(900))
