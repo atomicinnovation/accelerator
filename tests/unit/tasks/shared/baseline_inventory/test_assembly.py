@@ -36,9 +36,7 @@ from tasks.shared.ci_timing.baseline_inventory import (
     StepCommandCheck,
     escaped_field,
 )
-from tasks.shared.ci_timing.comparison import (
-    SetLeftOut,
-)
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.figures import JobFigure
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (

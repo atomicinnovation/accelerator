@@ -55,9 +55,9 @@ from tasks.shared.ci_timing.baseline_inventory import (
 )
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    SetLeftOut,
 )
 from tasks.shared.ci_timing.exact_arithmetic import exactly
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.record import (
     CriticalPath,
     ExecutedTest,

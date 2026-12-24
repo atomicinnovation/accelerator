@@ -4,7 +4,6 @@ import pytest
 
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    SetLeftOut,
     compare_arms,
     set_figures,
 )
@@ -12,6 +11,7 @@ from tasks.shared.ci_timing.errors import (
     IncomparableCriticalPathsError,
     RepeatedRunError,
 )
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     CriticalPathFigure,

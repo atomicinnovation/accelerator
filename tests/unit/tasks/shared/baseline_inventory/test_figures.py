@@ -18,8 +18,8 @@ from tasks.shared.baseline_inventory.figures import (
 from tasks.shared.ci_timing.baseline_inventory import Pipeline
 from tasks.shared.ci_timing.comparison import (
     ExactSpread,
-    SetLeftOut,
 )
+from tasks.shared.ci_timing.figure_gathering import SetLeftOut
 from tasks.shared.ci_timing.figures import (
     CratesFigure,
     JobFigure,
