@@ -5,9 +5,9 @@ use std::fmt::Display;
 use std::fmt::Formatter;
 
 use linear_client::storage_limit::StorageLimit;
-use work_adapters::sync::push_fidelity::RewriteKind;
-use work_adapters::sync::push_fidelity::RewriteNotice;
-use work_adapters::sync::push_fidelity::RewrittenLines;
+use work::sync::RewriteKind;
+use work::sync::RewriteNotice;
+use work::sync::RewrittenLines;
 
 #[derive(Debug, Default)]
 pub struct TsvRecord {
@@ -247,10 +247,10 @@ mod tests {
     use std::path::Path;
 
     use tracker::ExternalId;
-    use work_adapters::sync::push_fidelity::ChangedLine;
-    use work_adapters::sync::push_fidelity::RewriteKind;
-    use work_adapters::sync::push_fidelity::RewriteNotice;
-    use work_adapters::sync::push_fidelity::RewrittenLines;
+    use work::sync::ChangedLine;
+    use work::sync::RewriteKind;
+    use work::sync::RewriteNotice;
+    use work::sync::RewrittenLines;
 
     use super::rewrite_lines;
     use super::TsvRecord;

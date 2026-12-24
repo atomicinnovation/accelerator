@@ -19,6 +19,8 @@ use document::Mapping;
 use document::Scalar;
 use document::Yaml;
 use tracker::TrackerError;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
 use work::tags::mutate_tags;
 use work::tags::parse_current_tags;
 use work::tags::TagAction;
@@ -34,8 +36,6 @@ use work_adapters::sync::baseline;
 use work_adapters::sync::baseline_digester::BaselineDigester;
 use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::baseline_store::RewriteAcceptance;
-use work_adapters::sync::push_verdict::PushOrigin;
-use work_adapters::sync::push_verdict::PushVerdict;
 
 use crate::cli::UpdateArgs;
 use crate::config::effective_nonempty;
@@ -307,9 +307,8 @@ fn push_update(
     let fingerprints = digester
         .digests(rendered, read_back)
         .map_err(|error| TryRunError::Generic(error.to_string()))?;
-    let verdict = PushVerdict::judged(
+    let verdict = digester.comparison().push_verdict(
         PushOrigin::Pushed,
-        digester.comparison(),
         rendered,
         read_back,
     );

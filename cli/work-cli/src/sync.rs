@@ -2653,9 +2653,9 @@ mod tests {
     use crate::exit_codes;
     use crate::resolve::RunOutcome;
     use work::inventory::UnidentifiedReason;
-    use work_adapters::sync::push_fidelity::ChangedLine;
-    use work_adapters::sync::push_fidelity::RewriteNotice;
-    use work_adapters::sync::push_fidelity::RewrittenLines;
+    use work::sync::ChangedLine;
+    use work::sync::RewriteNotice;
+    use work::sync::RewrittenLines;
     use work_adapters::sync::report::CorpusScope;
 
     #[test]
@@ -3222,7 +3222,7 @@ mod tests {
 
     fn rewritten_at(path: &str, key: &str) -> RewriteNotice {
         RewriteNotice {
-            kind: work_adapters::sync::push_fidelity::RewriteKind::OnPush,
+            kind: work::sync::RewriteKind::OnPush,
             path: PathBuf::from(path),
             external_id: ExternalId::new(key.to_owned()),
             lines: RewrittenLines::bounded(vec![ChangedLine {
@@ -3264,8 +3264,7 @@ mod tests {
     fn sync_warns_of_a_standing_rewrite_without_the_push_notes() {
         let report = report_of(vec![ReportedItem {
             rewrite: Some(RewriteNotice {
-                kind:
-                    work_adapters::sync::push_fidelity::RewriteKind::StillOnPush,
+                kind: work::sync::RewriteKind::StillOnPush,
                 lines: RewrittenLines {
                     more: 3,
                     ..rewritten_at("/repo/meta/work/0001-a.md", "ENG-1").lines

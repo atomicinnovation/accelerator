@@ -8,8 +8,8 @@ mod support;
 use tracker_test_support::Rewrite;
 use work::sync::Action;
 use work::sync::Resolution;
+use work::sync::RewriteKind;
 use work::sync::SyncState;
-use work_adapters::sync::push_fidelity::RewriteKind;
 use work_adapters::sync::rewrite_mark::MarkState;
 use work_adapters::sync::run::RunReport;
 

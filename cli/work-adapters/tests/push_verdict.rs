@@ -6,12 +6,12 @@ use std::path::Path;
 use corpus_adapters::CommonMarkBody;
 use tracker::ExternalId;
 use tracker::PlainDialect;
+use work::sync::ChangedLine;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
+use work::sync::RewriteKind;
+use work::sync::RewrittenLines;
 use work_adapters::sync::body_comparison::BodyComparison;
-use work_adapters::sync::push_fidelity::ChangedLine;
-use work_adapters::sync::push_fidelity::RewriteKind;
-use work_adapters::sync::push_fidelity::RewrittenLines;
-use work_adapters::sync::push_verdict::PushOrigin;
-use work_adapters::sync::push_verdict::PushVerdict;
 use work_adapters::sync::rewrite_mark::MarkState;
 use work_adapters::sync::rewrite_mark::RewriteMark;
 
@@ -24,7 +24,7 @@ fn plain() -> BodyComparison<'static> {
 }
 
 fn verdict(origin: PushOrigin, read_back: Option<&str>) -> PushVerdict {
-    PushVerdict::judged(origin, &plain(), SENT, read_back)
+    plain().push_verdict(origin, SENT, read_back)
 }
 
 fn earlier_mark() -> MarkState {

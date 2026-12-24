@@ -42,7 +42,9 @@ use vcs::tracking::FileTracking;
 use vcs::tracking::RepositoryTracking;
 use vcs::tracking::RootsAnswer;
 use work::sync::BodyAgreement;
+use work::sync::ChangedLine;
 use work::sync::Dirtiness;
+use work::sync::PushFidelity;
 use work_adapters::sync::apply::ApplierPorts;
 use work_adapters::sync::apply::ApplyError;
 use work_adapters::sync::apply::Attempted;
@@ -58,8 +60,6 @@ use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::files::SyncFiles;
 use work_adapters::sync::operation::SyncOperation;
-use work_adapters::sync::push_fidelity::ChangedLine;
-use work_adapters::sync::push_fidelity::PushFidelity;
 use work_adapters::sync::recovery_label::RecoveryLabel;
 
 use crate::support::assert_recipe_one_entry;

@@ -62,12 +62,12 @@ use crate::sync::created_baseline::record_created_baseline;
 use crate::sync::digest;
 use crate::sync::item_snapshot::ItemSnapshot;
 use crate::sync::pending_push;
-use crate::sync::push_fidelity::PushFidelity;
-use crate::sync::push_fidelity::RewriteNotice;
-use crate::sync::push_verdict::PushOrigin;
-use crate::sync::push_verdict::PushVerdict;
 use crate::sync::synced_fields;
 use work::identity_run::IdentityRunGuard;
+use work::sync::PushFidelity;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
+use work::sync::RewriteNotice;
 
 /// What became of one draft a run set out to promote.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -834,9 +834,8 @@ impl Promoting<'_> {
                         read_back: read_back_of(&digester, &updated),
                     },
                 )?;
-                Ok(PushVerdict::judged(
+                Ok(digester.comparison().push_verdict(
                     PushOrigin::Pushed,
-                    digester.comparison(),
                     &promoted,
                     Some(&updated.body),
                 ))
@@ -930,12 +929,13 @@ impl RemoteReading<'_> {
         let projection = self.tracker.show(key).ok().map(|issue| issue.body);
         let promoted = ItemSnapshot::new(path, projection.clone(), &digester);
         let verdict = match (retitle, promoted.read()) {
-            (Retitle::Landed, Ok(content)) => PushVerdict::judged(
-                PushOrigin::Pushed,
-                digester.comparison(),
-                content,
-                projection.as_deref(),
-            ),
+            (Retitle::Landed, Ok(content)) => {
+                digester.comparison().push_verdict(
+                    PushOrigin::Pushed,
+                    content,
+                    projection.as_deref(),
+                )
+            }
             _ => PushVerdict::unread(PushOrigin::Pushed),
         };
         let next_sync = baseline

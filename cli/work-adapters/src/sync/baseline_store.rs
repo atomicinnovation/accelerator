@@ -11,7 +11,7 @@ use corpus::store::StoreError;
 use crate::sync::baseline::Baseline;
 use crate::sync::baseline::Degradation;
 use crate::sync::baseline::Entry;
-use crate::sync::rewrite_mark::MarkChange;
+use work::sync::MarkChange;
 
 /// Reads and writes one baseline document.
 ///
@@ -249,10 +249,10 @@ mod tests {
     use super::RewriteAcceptance;
     use crate::sync::baseline::Entry;
     use crate::sync::baseline::SyncStamps;
-    use crate::sync::push_fidelity::ChangedLine;
-    use crate::sync::push_fidelity::PushFidelity;
-    use crate::sync::rewrite_mark::MarkChange;
     use crate::sync::rewrite_mark::MarkState;
+    use work::sync::ChangedLine;
+    use work::sync::MarkChange;
+    use work::sync::PushFidelity;
 
     #[derive(Default)]
     struct MemoryFile {

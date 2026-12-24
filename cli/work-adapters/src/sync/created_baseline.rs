@@ -11,7 +11,7 @@ use work::sync::DualRecipeFingerprints;
 use crate::sync::baseline::Entry;
 use crate::sync::baseline::SyncStamps;
 use crate::sync::baseline_store::BaselineStore;
-use crate::sync::rewrite_mark::MarkChange;
+use work::sync::MarkChange;
 
 /// Writes `item_id`'s entry from `intended`, making no tracker call.
 ///
@@ -63,7 +63,7 @@ mod tests {
     use super::record_created_baseline;
     use crate::sync::baseline::Entry;
     use crate::sync::baseline_store::BaselineStore;
-    use crate::sync::rewrite_mark::MarkChange;
+    use work::sync::MarkChange;
 
     struct Disk;
 

@@ -77,7 +77,6 @@ use crate::sync::item_snapshot::UnreadContent;
 use crate::sync::operation::SyncOperation;
 use crate::sync::ordering;
 use crate::sync::pending_push::Marker;
-use crate::sync::push_fidelity::RewriteNotice;
 use crate::sync::recovery_label::RecoveryLabel;
 use crate::sync::recovery_label::RecoveryLabels;
 use crate::sync::report::Adoption;
@@ -94,6 +93,7 @@ use crate::sync::send_refusal::send_refusal;
 use crate::sync::send_refusal::EntryShape;
 use crate::sync::send_refusal::SendRefusal;
 use crate::sync::synced_fields::remote_fields;
+use work::sync::RewriteNotice;
 
 #[derive(Debug)]
 pub enum RunError {

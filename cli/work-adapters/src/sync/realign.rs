@@ -19,7 +19,7 @@ use crate::sync::baseline;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
 use crate::sync::digest;
-use crate::sync::rewrite_mark::MarkChange;
+use work::sync::MarkChange;
 
 #[derive(Debug)]
 pub enum RealignError {

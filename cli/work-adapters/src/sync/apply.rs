@@ -57,13 +57,13 @@ use crate::sync::fetch::WorkingCopyStatus;
 use crate::sync::files::SyncFiles;
 use crate::sync::operation::SyncOperation;
 use crate::sync::pending_push;
-use crate::sync::push_fidelity::PushFidelity;
-use crate::sync::push_verdict::PushOrigin;
-use crate::sync::push_verdict::PushVerdict;
 use crate::sync::recovery_label::RecoveryLabel;
 use crate::sync::report::Adoption;
 use crate::sync::report::CreateNotice;
-use crate::sync::rewrite_mark::MarkChange;
+use work::sync::MarkChange;
+use work::sync::PushFidelity;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureClass {
@@ -1009,9 +1009,8 @@ impl<'ctx, 'store> ItemApplier<'ctx, 'store> {
         sent_content: &str,
         remote: Option<&RemoteIssue>,
     ) -> PushVerdict {
-        PushVerdict::judged(
+        self.digester().comparison().push_verdict(
             origin,
-            self.digester().comparison(),
             sent_content,
             remote.map(|issue| issue.body.as_str()),
         )

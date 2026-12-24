@@ -67,10 +67,10 @@ use crate::sync::digest;
 use crate::sync::pending_push;
 use crate::sync::pending_push::Marker;
 use crate::sync::pending_push::MarkerError;
-use crate::sync::push_fidelity::RewriteNotice;
-use crate::sync::push_verdict::PushOrigin;
-use crate::sync::push_verdict::PushVerdict;
 use work::identity_run::IdentityRunGuard;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
+use work::sync::RewriteNotice;
 
 /// The file store every creation strategy writes through.
 pub trait CreationStore: AtomicWrite + ExclusiveCreate + FileRemove {}
@@ -856,9 +856,8 @@ pub fn create_local_item(
             let (legacy, fingerprints) =
                 digester.local(&item).map_err(|error| error.to_string())?;
             let issue = tracker.show(&key).ok();
-            let verdict = PushVerdict::judged(
+            let verdict = digester.comparison().push_verdict(
                 push.origin,
-                digester.comparison(),
                 &item,
                 issue.as_ref().map(|issue| issue.body.as_str()),
             );

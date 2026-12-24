@@ -2,12 +2,12 @@
 //! rewrite mark and the notice the push reports.
 
 use std::path::Path;
+use std::path::PathBuf;
 
 use tracker::ExternalId;
 
-use crate::sync::body_comparison::BodyComparison;
 use crate::sync::push_fidelity::PushFidelity;
-use crate::sync::push_fidelity::RewriteNotice;
+use crate::sync::push_fidelity::RewrittenLines;
 use crate::sync::rewrite_mark::MarkChange;
 
 /// Where the body a read-back is judged against came from.
@@ -29,21 +29,9 @@ pub struct PushVerdict {
 }
 
 impl PushVerdict {
-    /// The verdict on `read_back` after `sent` reached the tracker from
-    /// `origin`.
+    /// `fidelity` as the verdict on a push from `origin`.
     #[must_use]
-    pub fn judged(
-        origin: PushOrigin,
-        comparison: &BodyComparison<'_>,
-        sent: &str,
-        read_back: Option<&str>,
-    ) -> Self {
-        let fidelity = match origin {
-            PushOrigin::Pushed | PushOrigin::Created => {
-                comparison.push_fidelity(sent, read_back)
-            }
-            PushOrigin::CreatedEarlier => PushFidelity::Unjudged,
-        };
+    pub const fn on(origin: PushOrigin, fidelity: PushFidelity) -> Self {
         Self { origin, fidelity }
     }
 
@@ -81,5 +69,44 @@ impl PushVerdict {
         external_id: &ExternalId,
     ) -> Option<RewriteNotice> {
         RewriteNotice::on_push(self.fidelity, path, external_id)
+    }
+}
+
+/// A push the tracker stored with a different meaning, for a person to
+/// act on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewriteNotice {
+    pub kind: RewriteKind,
+    pub path: PathBuf,
+    pub external_id: ExternalId,
+    pub lines: RewrittenLines,
+}
+
+/// Whether a notice is of the push this run made, or of an earlier push
+/// whose rewrite the tracker still holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RewriteKind {
+    OnPush,
+    StillOnPush,
+}
+
+impl RewriteNotice {
+    /// The notice a push's verdict calls for: one only when it was
+    /// rewritten.
+    #[must_use]
+    pub fn on_push(
+        fidelity: PushFidelity,
+        path: &Path,
+        external_id: &ExternalId,
+    ) -> Option<Self> {
+        let PushFidelity::Rewritten { changes } = fidelity else {
+            return None;
+        };
+        Some(Self {
+            kind: RewriteKind::OnPush,
+            path: path.to_path_buf(),
+            external_id: external_id.clone(),
+            lines: RewrittenLines::bounded(changes.into_vec()),
+        })
     }
 }

@@ -15,12 +15,12 @@ use work::sync::LocalFingerprints;
 use work::sync::RemoteFingerprints;
 use work::sync::SplitFingerprints;
 
-use crate::sync::push_fidelity::RewriteNotice;
 use crate::sync::rewrite_mark::render_object;
 use crate::sync::rewrite_mark::render_string;
-use crate::sync::rewrite_mark::MarkChange;
 use crate::sync::rewrite_mark::MarkState;
 use crate::sync::rewrite_mark::RewriteMark;
+use work::sync::MarkChange;
+use work::sync::RewriteNotice;
 
 /// The digest recipe a baseline entry was recorded under. An entry with no
 /// `digest_recipe` key is the legacy recipe.
@@ -698,14 +698,14 @@ mod tests {
     use super::Degradation;
     use super::Entry;
     use super::SyncStamps;
-    use crate::sync::push_fidelity::ChangedLine;
-    use crate::sync::push_fidelity::ChangedLines;
-    use crate::sync::push_fidelity::PushFidelity;
-    use crate::sync::push_fidelity::RewriteKind;
-    use crate::sync::push_fidelity::RewrittenLines;
-    use crate::sync::rewrite_mark::MarkChange;
     use crate::sync::rewrite_mark::MarkState;
     use crate::sync::rewrite_mark::RewriteMark;
+    use work::sync::ChangedLine;
+    use work::sync::ChangedLines;
+    use work::sync::MarkChange;
+    use work::sync::PushFidelity;
+    use work::sync::RewriteKind;
+    use work::sync::RewrittenLines;
 
     fn stamps(
         remote_updated_at: RemoteTimestamp,

@@ -22,10 +22,10 @@ use crate::sync::apply::LeftoverMarker;
 use crate::sync::baseline::Degradation;
 use crate::sync::identity_settlement::IdentityRow;
 use crate::sync::operation::SyncOperation;
-use crate::sync::push_fidelity::RewriteNotice;
 use crate::sync::run::ConflictDossier;
 use crate::sync::run::DiscoveryStatus;
 use crate::sync::run::RunMode;
+use work::sync::RewriteNotice;
 
 pub enum ItemOutcome {
     Applied,

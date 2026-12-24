@@ -47,6 +47,7 @@ use work::promotion::ReadBack;
 use work::promotion::RemoteHash;
 use work::retirement::RetirementFailure;
 use work::retirement::RetirementRefusal;
+use work::sync::PushFidelity;
 use work::sync::RequestFingerprint;
 use work::sync::SyncState;
 use work::tracker_key::TrackerKey;
@@ -68,7 +69,6 @@ use work_adapters::sync::baseline_store::BaselineStore;
 use work_adapters::sync::digest;
 use work_adapters::sync::fetch::WorkingCopyStatus;
 use work_adapters::sync::pending_push;
-use work_adapters::sync::push_fidelity::PushFidelity;
 use work_adapters::sync::rewrite_mark::MarkState;
 
 static TRACKER: std::sync::LazyLock<work::id_scheme::IdScheme> =

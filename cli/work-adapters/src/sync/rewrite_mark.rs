@@ -1,5 +1,5 @@
 //! The mark a baseline entry carries while the tracker holds a push it
-//! stored with a different meaning, and the rule that sets and clears it.
+//! stored with a different meaning, as persisted.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -7,14 +7,14 @@ use std::path::Path;
 use serde_json::Map;
 use serde_json::Value;
 use tracker::ExternalId;
-use work::sync::BodyAgreement;
-
-use crate::sync::push_fidelity::sections_of;
-use crate::sync::push_fidelity::ChangedLine;
-use crate::sync::push_fidelity::PushFidelity;
-use crate::sync::push_fidelity::RewriteKind;
-use crate::sync::push_fidelity::RewriteNotice;
-use crate::sync::push_fidelity::RewrittenLines;
+use work::sync::sections_of;
+use work::sync::ChangedLine;
+use work::sync::MarkChange;
+use work::sync::MarkStanding;
+use work::sync::MarkTransition;
+use work::sync::RewriteKind;
+use work::sync::RewriteNotice;
+use work::sync::RewrittenLines;
 
 /// The rewrite a push left on the tracker, as persisted with the entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,62 +53,9 @@ pub enum MarkState {
     Unreadable(Value),
 }
 
-/// How a baseline write treats the mark the entry already holds.
-#[derive(Debug, Clone, Copy)]
-pub enum MarkChange<'a> {
-    /// A push's own read-back judged the body sent.
-    Judged(&'a PushFidelity),
-    /// A create judged its new issue; no earlier issue's mark carries over.
-    Fresh(&'a PushFidelity),
-    Clear,
-    Keep,
-    /// A person accepted the rewrite the entry is marked with.
-    Accept,
-}
-
-impl MarkChange<'_> {
-    /// How a write that reconciles without pushing a body treats the mark:
-    /// cleared once classification confirmed the bodies agree, else kept.
-    #[must_use]
-    pub const fn after_reconciliation(agreement: BodyAgreement) -> Self {
-        match agreement {
-            BodyAgreement::Agreed => Self::Clear,
-            BodyAgreement::Unconfirmed => Self::Keep,
-        }
-    }
-}
-
 impl RewriteMark {
     pub(crate) const KEY: &'static str = "rewritten_on_push";
     const FIELDS: [&'static str; 4] = ["accepted", "lines", "more", "sections"];
-
-    /// The mark a push's verdict leaves over `previous`; an accepted
-    /// rewrite the push left alike stays accepted.
-    #[must_use]
-    pub fn after(
-        fidelity: &PushFidelity,
-        previous: Option<&Self>,
-    ) -> Option<Self> {
-        match fidelity {
-            PushFidelity::Rewritten { changes } => {
-                let rewrite = Self::from(RewrittenLines::bounded(
-                    changes.as_slice().to_vec(),
-                ));
-                Some(match previous {
-                    Some(accepted)
-                        if accepted.is_accepted()
-                            && accepted.rewritten_lines()
-                                == rewrite.rewritten_lines() =>
-                    {
-                        accepted.clone()
-                    }
-                    _ => rewrite,
-                })
-            }
-            PushFidelity::Preserved => None,
-            PushFidelity::Unjudged => previous.cloned(),
-        }
-    }
 
     #[must_use]
     pub fn is_accepted(&self) -> bool {
@@ -274,30 +221,34 @@ impl MarkState {
         }
     }
 
+    fn standing(&self) -> MarkStanding {
+        match self {
+            Self::Absent => MarkStanding::Unmarked,
+            Self::Marked(mark) if mark.is_accepted() => {
+                MarkStanding::Accepted(mark.rewritten_lines())
+            }
+            Self::Marked(_) => MarkStanding::Marked,
+            Self::Unreadable(_) => MarkStanding::Unreadable,
+        }
+    }
+
     /// The state `change` leaves over this one.
     #[must_use]
     pub fn after(&self, change: MarkChange<'_>) -> Self {
-        let marked = |mark: Option<RewriteMark>| {
-            mark.map_or(Self::Absent, |mark| Self::Marked(Box::new(mark)))
-        };
-        match change {
-            MarkChange::Judged(PushFidelity::Unjudged) | MarkChange::Keep => {
-                self.clone()
+        match (change.over(&self.standing()), self) {
+            (MarkTransition::Clear, _) => Self::Absent,
+            (MarkTransition::Mark(changes), _) => {
+                Self::Marked(Box::new(RewriteMark::from(
+                    RewrittenLines::bounded(changes.as_slice().to_vec()),
+                )))
             }
-            MarkChange::Judged(fidelity) => {
-                marked(RewriteMark::after(fidelity, self.mark()))
-            }
-            MarkChange::Fresh(fidelity) => {
-                marked(RewriteMark::after(fidelity, None))
-            }
-            MarkChange::Clear => Self::Absent,
-            MarkChange::Accept => match self {
-                Self::Marked(mark) => Self::Marked(Box::new(RewriteMark {
+            (MarkTransition::Accept, Self::Marked(mark)) => {
+                Self::Marked(Box::new(RewriteMark {
                     acceptance: Acceptance::Accepted,
                     ..(**mark).clone()
-                })),
-                Self::Absent | Self::Unreadable(_) => self.clone(),
-            },
+                }))
+            }
+            (MarkTransition::Keep | MarkTransition::Accept, _) => self.clone(),
         }
     }
 }
@@ -341,9 +292,9 @@ mod tests {
     use super::MarkChange;
     use super::MarkState;
     use super::RewriteMark;
-    use crate::sync::push_fidelity::ChangedLine;
-    use crate::sync::push_fidelity::PushFidelity;
-    use crate::sync::push_fidelity::RewrittenLines;
+    use work::sync::ChangedLine;
+    use work::sync::PushFidelity;
+    use work::sync::RewrittenLines;
 
     fn change(section: &str) -> ChangedLine {
         ChangedLine {
@@ -361,25 +312,6 @@ mod tests {
 
     fn mark(section: &str) -> RewriteMark {
         RewriteMark::from(RewrittenLines::bounded(vec![change(section)]))
-    }
-
-    #[test]
-    fn rewrite_mark_after_follows_the_verdict() {
-        let previous = mark("Earlier");
-
-        assert_eq!(
-            RewriteMark::after(&rewritten("Notes"), Some(&previous)),
-            Some(mark("Notes"))
-        );
-        assert_eq!(
-            RewriteMark::after(&PushFidelity::Preserved, Some(&previous)),
-            None
-        );
-        assert_eq!(
-            RewriteMark::after(&PushFidelity::Unjudged, Some(&previous)),
-            Some(previous.clone())
-        );
-        assert_eq!(RewriteMark::after(&PushFidelity::Unjudged, None), None);
     }
 
     #[test]

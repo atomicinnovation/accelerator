@@ -58,6 +58,7 @@ use tracker_test_support::hand_escaped_for_linear;
 use tracker_test_support::NEEDS_BOTH_LINEAR_ESCAPES;
 use work::sync::Dirtiness;
 use work::sync::Resolution;
+use work::sync::RewriteKind;
 use work::sync::SyncDirection;
 use work::sync::SyncState;
 use work_adapters::sync::baseline_store::BaselineStore;
@@ -65,7 +66,6 @@ use work_adapters::sync::digest;
 use work_adapters::sync::fetch::LocalItem;
 use work_adapters::sync::fetch::RetrievalStrategy;
 use work_adapters::sync::fetch::WorkingCopyStatus;
-use work_adapters::sync::push_fidelity::RewriteKind;
 use work_adapters::sync::rewrite_mark::MarkState;
 use work_adapters::sync::run::render_dossier;
 use work_adapters::sync::run::run;
@@ -3158,9 +3158,7 @@ fn promotion_escapes(
         ),
     }
     let noticed = match attempt.fidelity {
-        work_adapters::sync::push_fidelity::PushFidelity::Rewritten {
-            changes,
-        } => vec![Noticed {
+        work::sync::PushFidelity::Rewritten { changes } => vec![Noticed {
             path: None,
             lines: changes
                 .into_vec()

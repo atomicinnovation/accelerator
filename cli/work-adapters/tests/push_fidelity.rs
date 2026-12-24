@@ -11,15 +11,15 @@ use corpus_adapters::CommonMarkBody;
 use jira_client::JiraBodyDialect;
 use tracker::PlainDialect;
 use work::section_diff::SectionDiff;
+use work::sync::ChangedLine;
+use work::sync::ChangedLines;
+use work::sync::PushFidelity;
+use work::sync::RewriteKind;
+use work::sync::RewriteNotice;
+use work::sync::RewrittenLines;
 use work_adapters::sync::body_comparison::BodyComparison;
 use work_adapters::sync::push_fidelity::changed_lines;
 use work_adapters::sync::push_fidelity::meaningful_hunks;
-use work_adapters::sync::push_fidelity::ChangedLine;
-use work_adapters::sync::push_fidelity::ChangedLines;
-use work_adapters::sync::push_fidelity::PushFidelity;
-use work_adapters::sync::push_fidelity::RewriteKind;
-use work_adapters::sync::push_fidelity::RewriteNotice;
-use work_adapters::sync::push_fidelity::RewrittenLines;
 
 const CONTENT_FRONTMATTER: &str = "---\ntitle: \"t\"\nstatus: ready\n---\n\n";
 
