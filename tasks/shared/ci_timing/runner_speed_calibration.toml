@@ -1,0 +1,26 @@
+format_version = 1
+[[stratum]]
+os = "ubuntu"
+runner_label = "ubuntu-latest"
+probe_checksum = "cd057ad050d3ab64"
+outcome = "holds"
+classifying_part = "single-core"
+why_this_part = "single-core is the only part that separates the groups by more than twice its guard band"
+guard_band_seconds = "0.0045"
+grouping_task = "test:integration:release-guard"
+experiment = "speed-calibration-ubuntu-2"
+runs = ["51554964779/1", "51554964640/1"]
+
+[[stratum.class]]
+name = "fast"
+observed_lowest_seconds = "0.0519"
+observed_highest_seconds = "0.0785"
+lowest_seconds = "0.0474"
+highest_seconds = "0.083"
+
+[[stratum.class]]
+name = "slow"
+observed_lowest_seconds = "0.0926"
+observed_highest_seconds = "0.1042"
+lowest_seconds = "0.0881"
+highest_seconds = "0.1087"
