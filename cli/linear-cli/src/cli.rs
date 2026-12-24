@@ -1,5 +1,6 @@
 //! The `accelerator-linear` command surface.
 
+use std::path::Path;
 use std::path::PathBuf;
 
 use clap::ArgGroup;
@@ -92,11 +93,25 @@ pub struct UpdateArgs {
     pub quiet: bool,
 }
 
+/// Where an update's description comes from.
+pub enum DescriptionSource<'a> {
+    Text(&'a str),
+    File(&'a Path),
+}
+
 impl UpdateArgs {
-    pub const fn names_no_field(&self) -> bool {
+    /// The one source given, which the `description_source` group keeps from
+    /// being both.
+    pub fn description_source(&self) -> Option<DescriptionSource<'_>> {
+        self.description
+            .as_deref()
+            .map(DescriptionSource::Text)
+            .or_else(|| self.body_file.as_deref().map(DescriptionSource::File))
+    }
+
+    pub fn names_no_field(&self) -> bool {
         self.title.is_none()
-            && self.description.is_none()
-            && self.body_file.is_none()
+            && self.description_source().is_none()
             && self.state.is_none()
             && self.assignee_id.is_none()
             && self.priority.is_none()

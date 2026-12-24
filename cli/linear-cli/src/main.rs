@@ -27,8 +27,8 @@ use tracker::Completeness;
 use tracker::ExternalId;
 
 use crate::cli::{
-    AttachArgs, Cli, Command, CommentAction, CreateArgs, InitAction,
-    SearchArgs, ShowArgs, TransitionArgs, UpdateArgs,
+    AttachArgs, Cli, Command, CommentAction, CreateArgs, DescriptionSource,
+    InitAction, SearchArgs, ShowArgs, TransitionArgs, UpdateArgs,
 };
 use crate::context::ContextError;
 use crate::context::Intent;
@@ -342,16 +342,14 @@ fn run_update(args: &UpdateArgs) -> ExitCode {
 fn requested_description(
     args: &UpdateArgs,
 ) -> Result<Option<String>, ExitCode> {
-    match (&args.description, &args.body_file) {
-        (Some(description), None) => Ok(Some(description.clone())),
-        (None, Some(path)) => {
-            read_body_file(path, &UPDATE_BODY_FILE_REFUSAL).map(Some)
-        }
-        (None, None) => Ok(None),
-        (Some(_), Some(_)) => {
-            unreachable!("description_source admits one member")
-        }
-    }
+    args.description_source()
+        .map(|source| match source {
+            DescriptionSource::Text(text) => Ok(text.to_owned()),
+            DescriptionSource::File(path) => {
+                read_body_file(path, &UPDATE_BODY_FILE_REFUSAL)
+            }
+        })
+        .transpose()
 }
 
 struct BodyFileRefusal {
