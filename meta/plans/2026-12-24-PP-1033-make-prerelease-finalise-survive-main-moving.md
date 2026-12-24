@@ -1166,15 +1166,33 @@ reads the tree id.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:integration:tasks --filter "finalise_onto_a_moving_main and conflict"`
       and `mise run test:unit:tasks --filter "main_publication or ReleaseCheckout"`
-- [ ] `mise run build-system:check` passes
+- [x] `mise run build-system:check` passes
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
+
+#### Implementation Notes
+
+- Red evidence: the unit modules first failed on import (`Conflicted`,
+  `BuiltCommitConflictsWithMainError`). With both names stubbed, the domain
+  cases failed on `'Conflicted' object has no attribute 'commit'`, the
+  adapter cases on `CheckoutCommandError` from `merge-tree`'s exit 1, the
+  message contract on an empty message, and all four acceptance cases with
+  `GitFailedAfterARejectionError`, as the plan predicted.
+- Phase 2's `test_a_failed_merge_never_commits` was parametrised over exits
+  1 and 2; it now covers exit 2 only, and exit 1 has its own cases.
+- `test_a_clean_then_conflicting_advance_fails_naming_the_paths_after_two_pushes`
+  is named `test_a_clean_then_conflicting_advance_names_the_paths_after_two_pushes`
+  to fit the 80-column line.
+- Real git 2.56 lists each conflicted path once under `--name-only`, so
+  `plugin.json` is named once although it holds three stages.
+- The bare `mise run` was taken once, at the end of Phase 5, for Phases 3
+  to 5.
 
 ---
 
@@ -1728,3 +1746,25 @@ reported as unknown; no workflow, prepare, sign or attest change.
 - **Enforced at**: `tests/integration/tasks/moving_main.py` —
   `def finalise(self, task: Callable[[Context], None]) -> FinaliseOutcome:`
 - **Pinned by**: every test in `test_finalise_onto_a_moving_main.py`
+
+### D19: Fail closed on any conflict, naming the conflicted paths
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - resolve a conflict in a bump-owned file in the built commit's favour
+  - leave the conflict reported as a git failure on the merge path
+- **Why**: a conflict means `main` changed what the built commit changed;
+  any automatic resolution would publish a tree nobody built or reviewed.
+  Naming the paths tells the maintainer what to reconcile before re-running.
+  Only `merge-tree`'s exit 1 is a conflict; any other non-zero exit stays a
+  git failure, and neither reads the tree id.
+- **Cost**: a release whose compile overlaps a conflicting change must be
+  re-run.
+- **Enforced at**:
+  - `tasks/shared/main_publication.py` —
+    `raise BuiltCommitConflictsWithMainError(built, tip, merged.paths)`
+  - `tasks/git.py` — `if result.exited == MERGE_CONFLICTED:`
+- **Pinned by**:
+  `test_finalise_onto_a_moving_main.py::test_a_conflicting_advance_fails_naming_the_paths`,
+  `tests/unit/tasks/test_git.py::TestReleaseCheckoutMerging`

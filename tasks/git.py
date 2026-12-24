@@ -8,12 +8,14 @@ from . import version
 from .shared.main_publication import (
     BuiltCommit,
     CheckoutCommandError,
+    Conflicted,
     MainUpdate,
     Merged,
 )
 from .shared.push_report import MAIN_BRANCH_REF, PushReport
 
 OBJECT_ID = re.compile(r"[0-9a-f]{40,64}")
+MERGE_CONFLICTED = 1
 DEAD_CONNECTION_BOUND = {
     "GIT_HTTP_LOW_SPEED_LIMIT": "1",
     "GIT_HTTP_LOW_SPEED_TIME": "600",
@@ -157,15 +159,20 @@ class ReleaseCheckout:
         )
         return tuple(listed.splitlines())
 
-    def merge_onto(self, tip: str, commit: str, message: str) -> Merged:
+    def merge_onto(
+        self, tip: str, commit: str, message: str
+    ) -> Merged | Conflicted:
         command = (
             "git merge-tree --write-tree -z --name-only --no-messages "
             f"{tip} {commit}"
         )
         result = self._context.run(command, hide=True, warn=True)
+        written_tree, *conflicted = result.stdout.split("\0")
+        if result.exited == MERGE_CONFLICTED:
+            return Conflicted(paths=tuple(path for path in conflicted if path))
         if result.exited != 0:
             raise CheckoutCommandError(command)
-        tree = _object_id(result.stdout.split("\0")[0])
+        tree = _object_id(written_tree)
         return Merged(
             commit=_object_id(
                 self._output(

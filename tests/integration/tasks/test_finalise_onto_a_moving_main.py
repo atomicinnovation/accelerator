@@ -2,6 +2,7 @@ import pytest
 
 from tasks.release import prerelease_finalise, release_finalise
 from tasks.shared.main_publication import (
+    BuiltCommitConflictsWithMainError,
     MainChangedAFrozenFileError,
     MainHistoryRewrittenError,
     MainKeptMovingError,
@@ -215,6 +216,50 @@ def test_an_existing_tag_with_a_moved_main_fails_after_one_push(
 
     assert_failed_without_a_release(outcome, remote, PushRefusedError, pushes=1)
     assert outcome.commands.fetches == []
+
+
+def _plugin_json_at_another_version(remote) -> dict[str, str]:
+    bumped = remote.upstream_file("plugin.json").replace(
+        '"version": "1.2.3-pre.3"', '"version": "1.2.3-pre.9"'
+    )
+    return {"plugin.json": bumped}
+
+
+def test_a_conflicting_advance_fails_naming_the_paths(remote, finalise_task):
+    checkout = remote.checkout()
+    tip = remote.advance_main(changes=_plugin_json_at_another_version(remote))
+
+    outcome = checkout.finalise(finalise_task)
+
+    assert_failed_without_a_release(
+        outcome, remote, BuiltCommitConflictsWithMainError, pushes=1
+    )
+    assert f"conflicts with main at {tip} in: plugin.json;" in str(
+        outcome.error
+    )
+    assert remote.main == tip
+    assert remote.tag_object(RELEASE_TAG) is None
+
+
+def test_a_clean_then_conflicting_advance_names_the_paths_after_two_pushes(
+    remote, finalise_task
+):
+    checkout = remote.checkout()
+    remote.advance_main_before_push(1)
+    tip = remote.advance_main_before_push(
+        2, changes=_plugin_json_at_another_version(remote)
+    )
+
+    outcome = checkout.finalise(finalise_task)
+
+    assert_failed_without_a_release(
+        outcome, remote, BuiltCommitConflictsWithMainError, pushes=2
+    )
+    assert f"conflicts with main at {tip} in: plugin.json;" in str(
+        outcome.error
+    )
+    assert remote.main == tip
+    assert remote.tag_object(RELEASE_TAG) is None
 
 
 def _changelog_with_a_new_entry(remote) -> dict[str, str]:

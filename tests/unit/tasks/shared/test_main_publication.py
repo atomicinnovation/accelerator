@@ -4,7 +4,9 @@ import pytest
 
 from tasks.shared.main_publication import (
     BuiltCommit,
+    BuiltCommitConflictsWithMainError,
     CheckoutCommandError,
+    Conflicted,
     FrozenFiles,
     GitFailedAfterARejectionError,
     LocalCheckoutNotAdvancedError,
@@ -81,6 +83,7 @@ class ScriptedCheckout:
     rewritten: set[str] = field(default_factory=set)
     holding_built: set[str] = field(default_factory=set)
     changed: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    conflicts: dict[str, tuple[str, ...]] = field(default_factory=dict)
     failing: dict[str, Exception] = field(default_factory=dict)
     pushed: list[tuple[MainUpdate, str]] = field(default_factory=list)
     fetches: int = 0
@@ -117,9 +120,13 @@ class ScriptedCheckout:
         self.diffs.append((base, tip, paths))
         return tuple(p for p in self.changed.get(tip, ()) if p in paths)
 
-    def merge_onto(self, tip: str, commit: str, message: str) -> Merged:
+    def merge_onto(
+        self, tip: str, commit: str, message: str
+    ) -> Merged | Conflicted:
         self._fail_if_scripted("merge_onto")
         self.merges.append((tip, commit, message))
+        if tip in self.conflicts:
+            return Conflicted(paths=self.conflicts[tip])
         return Merged(commit=merge_onto(tip))
 
     def fast_forward_to(self, commit: str) -> None:
@@ -347,6 +354,45 @@ class TestAMovedMain:
         assert len(publishing.checkout.merges) == 1
 
 
+class TestAConflictWithMain:
+    def test_a_conflicting_first_merge_names_the_paths_after_one_push(self):
+        publishing = publication(
+            replies=[(MAIN_MOVED, 1)],
+            tips=[FIRST_TIP],
+            conflicts={FIRST_TIP: ("plugin.json", "cli/Cargo.lock")},
+        )
+
+        with pytest.raises(BuiltCommitConflictsWithMainError) as conflicted:
+            publishing.run()
+
+        assert conflicted.value.built == built()
+        assert conflicted.value.tip == FIRST_TIP
+        assert conflicted.value.paths == ("plugin.json", "cli/Cargo.lock")
+        assert str(conflicted.value) == (
+            f"{TAG} conflicts with main at {FIRST_TIP} in: plugin.json, "
+            "cli/Cargo.lock; nothing was pushed and no release was created"
+        )
+        assert len(publishing.checkout.pushed) == 1
+        assert publishing.checkout.fetches == 1
+        assert publishing.announcements == [
+            f"main moved; merging into {FIRST_TIP}"
+        ]
+
+    def test_a_conflicting_second_merge_stops_after_two_pushes(self):
+        publishing = publication(
+            replies=[(MAIN_MOVED, 1)] * 2,
+            tips=[FIRST_TIP, SECOND_TIP],
+            conflicts={SECOND_TIP: ("plugin.json",)},
+        )
+
+        with pytest.raises(BuiltCommitConflictsWithMainError) as conflicted:
+            publishing.run()
+
+        assert conflicted.value.tip == SECOND_TIP
+        assert len(publishing.checkout.pushed) == 2
+        assert publishing.checkout.fetches == 2
+
+
 class TestGitFailingAfterARejection:
     def test_a_failed_fetch_says_main_could_not_be_fetched(self):
         cause = CheckoutCommandError("git fetch")
@@ -494,6 +540,7 @@ FAILURES_THAT_PUSHED_NOTHING = [
     MainHistoryRewrittenError(built(), PARENT_SHA, FIRST_TIP),
     MainCouldNotBeFetchedError(built()),
     GitFailedAfterARejectionError(built(), FIRST_TIP),
+    BuiltCommitConflictsWithMainError(built(), FIRST_TIP, ("plugin.json",)),
     PushRefusedError(REFUSED_REPORT),
     PushRefusedError(REFUSED_REPORT, main_unmoved_at=PARENT_SHA),
 ]

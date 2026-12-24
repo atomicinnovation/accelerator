@@ -54,6 +54,11 @@ class Merged:
     commit: str
 
 
+@dataclass(frozen=True, slots=True)
+class Conflicted:
+    paths: tuple[str, ...]
+
+
 class CheckoutCommandError(RuntimeError):
     pass
 
@@ -78,7 +83,9 @@ class MainCheckout(Protocol):
         self, base: str, tip: str, paths: tuple[str, ...]
     ) -> tuple[str, ...]: ...
 
-    def merge_onto(self, tip: str, commit: str, message: str) -> Merged: ...
+    def merge_onto(
+        self, tip: str, commit: str, message: str
+    ) -> Merged | Conflicted: ...
 
 
 class LocalCheckoutNotAdvancedError(RuntimeError):
@@ -215,6 +222,19 @@ class MainCouldNotBeFetchedError(MainPublicationError):
         )
 
 
+class BuiltCommitConflictsWithMainError(MainPublicationError):
+    def __init__(
+        self, built: BuiltCommit, tip: str, paths: tuple[str, ...]
+    ) -> None:
+        self.built = built
+        self.tip = tip
+        self.paths = paths
+        super().__init__(
+            f"{built.tag} conflicts with main at {tip} in: "
+            f"{', '.join(paths)}; {_NOTHING_PUSHED}"
+        )
+
+
 class GitFailedAfterARejectionError(MainPublicationError):
     def __init__(self, built: BuiltCommit, tip: str) -> None:
         self.built = built
@@ -290,6 +310,8 @@ def _merge_onto(
 ) -> MainUpdate:
     with _translating(GitFailedAfterARejectionError(built, tip)):
         merged = checkout.merge_onto(tip, built.sha, built.merge_message)
+    if isinstance(merged, Conflicted):
+        raise BuiltCommitConflictsWithMainError(built, tip, merged.paths)
     return MainUpdate(commit=merged.commit, based_on=tip, merges=True)
 
 

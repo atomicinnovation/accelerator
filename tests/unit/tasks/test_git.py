@@ -8,6 +8,7 @@ import tasks.git as tg
 from tasks.shared.main_publication import (
     BuiltCommit,
     CheckoutCommandError,
+    Conflicted,
     MainUpdate,
     Merged,
 )
@@ -348,11 +349,34 @@ class TestReleaseCheckoutMerging:
             f"git commit-tree {TREE} -p {TIP} -p {BUILT} -m '{MERGE_MESSAGE}'",
         ]
 
-    @pytest.mark.parametrize("exited", [1, 2])
-    def test_a_failed_merge_never_commits(self, exited):
+    def test_a_conflict_names_the_conflicted_paths_and_never_commits(self):
         git = ScriptedGit(
-            {"git merge-tree": (f"{TREE}\0plugin.json\0", exited)}
+            {
+                "git merge-tree": (
+                    f"{TREE}\0plugin.json\0cli/Cargo.lock\0",
+                    1,
+                )
+            }
         )
+
+        conflicted = tg.ReleaseCheckout(git.context).merge_onto(
+            TIP, BUILT, MERGE_MESSAGE
+        )
+
+        assert conflicted == Conflicted(paths=("plugin.json", "cli/Cargo.lock"))
+        assert not any(c.startswith("git commit-tree") for c in git.commands)
+
+    def test_a_conflict_is_read_without_the_tree_id(self):
+        git = ScriptedGit({"git merge-tree": ("not-a-tree\0plugin.json\0", 1)})
+
+        conflicted = tg.ReleaseCheckout(git.context).merge_onto(
+            TIP, BUILT, MERGE_MESSAGE
+        )
+
+        assert conflicted == Conflicted(paths=("plugin.json",))
+
+    def test_a_failed_merge_never_commits(self):
+        git = ScriptedGit({"git merge-tree": (f"{TREE}\0plugin.json\0", 2)})
 
         with pytest.raises(CheckoutCommandError):
             tg.ReleaseCheckout(git.context).merge_onto(
