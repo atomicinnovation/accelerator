@@ -2076,27 +2076,77 @@ no record reason is added here (decision 13).
 
 #### Automated Verification:
 
-- [ ] Comparison tests pass: `mise run test:unit:tasks --filter "comparison or compare_ci or speed_classes"`
-- [ ] Measure task tests pass: `mise run test:unit:tasks --filter test_measure`
-- [ ] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
-- [ ] Baseline inventory tests pass unchanged: `mise run test:unit:tasks --filter baseline_inventory`
-- [ ] Read-only CI checks pass: `mise run check`
-- [ ] Full suite passes: `mise run`
+- [x] Comparison tests pass: `mise run test:unit:tasks --filter "comparison or compare_ci or speed_classes"`
+- [x] Measure task tests pass: `mise run test:unit:tasks --filter test_measure`
+- [x] Ledger template test passes: `mise run test:unit:tasks --filter experiment_ledger`
+- [x] Baseline inventory tests pass unchanged: `mise run test:unit:tasks --filter baseline_inventory`
+- [x] Read-only CI checks pass: `mise run check`
+- [x] Full suite passes: `mise run`
 
 #### Manual Verification:
 
 - [ ] `measure:compare-ci --os ubuntu` over the calibration experiment's two
       arms prints each class with runs per arm and a verdict. A/A arms
       should be within noise or too few runs, never rejected.
-- [ ] Over E1's runs, every job is left out as speed not reported, and the
+- [x] Over E1's runs, every job is left out as speed not reported, and the
       verdict is too few runs, not rejected, with the "no class judged"
       line.
-- [ ] Over two probe-bearing `main` runs sets, the report prints each side's
+- [x] Over two probe-bearing `main` runs sets, the report prints each side's
       runs per class.
-- [ ] As a check of the mode, not a judgement of E1,
+- [x] As a check of the mode, not a judgement of E1,
       `measure:compare-ci --pooled-stratum --os ubuntu` over E1's runs
       reproduces E1's recorded verdict (rejected), and prints the pooled
       warning and the pooled verdict line.
+
+#### Implementation notes:
+
+- Built in nine commits, each green: the stratum and left-out reasons
+  moved to modules of their own; the gatherers made public in
+  `figure_gathering.py`; today's rule moved unchanged into
+  `compare_arms_pooled`; the calibration file's path and digest; placement
+  (`speed_classes.py`); the per-class comparison with document version 2,
+  its report and goldens; `--pooled-stratum`; and the docs (D48 to D59).
+- `test_comparison.py` runs every test whose judgement both rules share
+  over both entry points, through a `Judged` adapter, so no separate
+  `test_comparison_pooled.py` was written; tests where the rules differ
+  are pinned once each (`TestPooledAndPerClassRulesDiffer`). Today's lane
+  tests that assert lane spreads stay pooled-only, each with a per-class
+  sibling asserting the guard. A job whose log was not read reports no
+  runner speed either, so per class it is left out for its speed rather
+  than for its task values.
+- The pooled goldens' texts were made from the version 1 goldens with the
+  pooled warning added and the verdict line amended, and the pooled
+  report reproduces them byte for byte.
+- PP-1014's "Stratification" and "Decision rule" bullets already agree
+  with the shipped rule, so the epic is unchanged.
+- Manual checks, run on 2026-12-24 (UTC) offline from saved copies:
+  - `speed-calibration-ubuntu-2` (51554964779 against 51554964640,
+    `task:… /test:integration:release-guard`): every repetition is placed
+    (fast 9 baseline and 6 candidate, slow 1 and 4), so none falls
+    outside every class. The fast class is **rejected**, on
+    `deps:install:python` (median 1.27 s to 1.445 s) and
+    `test:integration:hooks` (21.27 s to 22.55 s); slow is too thin.
+    Pooled, the same arms are rejected on 8 task figures, the release
+    guard's among them (870.705 s to 949.49 s). So within a class the
+    5% task rule still rejects this A/A pair on two small, noisy tasks;
+    the check's expectation (never rejected) does not hold, and is left
+    unticked for the user's decision. The decision rule was not changed.
+  - `speed-calibration-ubuntu-1` ran the probe before its re-pinned
+    checksum, so all 20 repetitions are left out as speed not reported
+    (checksum differs), and the verdict is too few runs.
+  - E1 (`e1-release-guard-ubuntu`, from the `pp-1043` workspace's saved
+    copies, read-only): every repetition is left out as speed not
+    reported, "no class judged: 10 baseline and 10 candidate jobs left
+    out as speed not reported", too few runs. With `--pooled-stratum`
+    it is rejected as recorded (release guard 885.12 s to 1095.715 s),
+    with the pooled warning and verdict line.
+  - `main` runs 51498542558/4 against 51522550007/2 (`job:Run unit tests
+    (ubuntu-latest)`): each side's runs per class are printed (baseline
+    slow 1, candidate fast 1). `Run E2E tests (ubuntu-latest)` runs on
+    `ubuntu-24.04` and the arm smoke job on `ubuntu-24.04-arm`, so both
+    are left out as runner label not calibrated; `CI passed` as speed
+    not reported. Fetching the two copies took 64 API requests, as both
+    runs were still awaiting approval and were read with per-job logs.
 
 ---
 
@@ -3477,7 +3527,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   would not be the shipped rule; tests point the constant at an absent
   path or a fixture instead.
 - **Cost**: comparing under another calibration needs the file edited.
-- **Enforced at**: `tasks/measure.py` — `stratum, load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE)`
+- **Enforced at**: `tasks/measure.py` — `load_calibration_file(RUNNER_SPEED_CALIBRATION_FILE),`
 - **Pinned by**: `tests/unit/tasks/shared/ci_timing/test_compare_ci_golden.py::TestTaskLevelGolden::test_the_report_is_unchanged`
 
 ### D58: `--pooled-stratum` runs the moved pre-speed-class rule unchanged, reads no calibration, and marks its report, verdict and document
