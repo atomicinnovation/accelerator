@@ -1857,3 +1857,19 @@ reported as unknown; no workflow, prepare, sign or attest change.
   `def _failed_with_mains_update(companion: Rejection, main: Rejection) -> bool:`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_push_report.py::TestAPushRejectedWhileMainMayHaveMoved`
+
+### D22: Create the release only against a tag that already exists
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**: rely on the atomic push having just been accepted
+- **Why**: without `--verify-tag`, `gh release create` creates a tag it
+  cannot see from the default branch. Before the merge path that was the
+  built commit; now `main`'s head may be the merge, so a tag deleted by hand
+  or not yet visible would cut the release on a tree nobody built while the
+  verified assets are the built commit's.
+- **Cost**: a tag GitHub cannot yet see fails the release instead of being
+  created, leaving `main` and the tag published with no release.
+- **Enforced at**: `tasks/github.py` — `"--verify-tag",`
+- **Pinned by**:
+  `tests/integration/tasks/test_github.py::TestCreateRelease::test_creates_the_release_only_against_an_existing_tag`
