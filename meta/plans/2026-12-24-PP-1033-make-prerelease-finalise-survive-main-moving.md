@@ -658,16 +658,29 @@ asserting the guards run before `commit_version`.
 
 #### Automated Verification
 
-- [ ] The new tests fail first for the stated reason, then pass:
+- [x] The new tests fail first for the stated reason, then pass:
       `mise run test:unit:tasks --filter "push_report or main_publication or ReleaseCheckout"`
       and `mise run test:integration:tasks --filter finalise_onto_a_moving_main`
-- [ ] `mise run test:integration:tasks --filter test_release` passes
-- [ ] `mise run build-system:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run test:integration:tasks --filter test_release` passes
+- [x] `mise run build-system:check` passes
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None.
+- [x] None.
+
+#### Implementation Notes
+
+- Red evidence: the unit modules failed on import (`push_report`,
+  `main_publication`) and `ReleaseCheckout`/`_object_id` were missing. The
+  acceptance tests were run against the original `push` task restored
+  temporarily: the uncontended case failed on the command lacking
+  `--porcelain`; the tag, hook and dropped-connection cases failed with
+  `UnexpectedExit` instead of the named errors.
+- The harness carries only what Phase 1's tests use (decline, drop, tag);
+  the moves are added in Phase 2 with the tests that need them (D18).
+- `PushReport` keeps the tag's destination ref it was read against, so its
+  verdict can require both refs' statuses.
 
 ---
 
@@ -1374,6 +1387,13 @@ Entries are append-only; a changed decision is a new entry that supersedes
 the old. **Enforced at** and **Pinned by** are kept current in place as
 code moves.
 
+The maintainer approved this design on 2026-12-24 before implementation
+began: an off-tree merge into a moved `main` with a `[skip ci]` merge
+commit; the release created and verified from B's tree; the tag stays on
+B; no force-push, rebase, amend or re-tag; at most 4 pushes; a stable
+release fails closed when `CHANGELOG.md` moved; an unknown push outcome is
+reported as unknown; no workflow, prepare, sign or attest change.
+
 ### D1: Merge off the working tree; release from B's tree; move the branch last
 
 - **Decided in**: plan (coordinator)
@@ -1654,3 +1674,34 @@ code moves.
 - **Enforced at**: `tasks/git.py` — `"GIT_HTTP_LOW_SPEED_TIME": "600",`
 - **Pinned by**: `tests/unit/tasks/test_git.py::TestReleaseCheckout`
   (push environment)
+
+### D17: Act on a scripted push only when the wrapper numbered it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let the hook read the push counter directly
+- **Why**: the harness itself pushes moves and tags to the remote; those
+  pushes also run the `pre-receive` hook. The wrapper hands the push number
+  to receive-pack in `MOVING_MAIN_PUSH`, so only finalise's pushes, which go
+  through the wrapper, can be declined or held.
+- **Cost**: the hook depends on receive-pack passing its environment to
+  hooks, which git does.
+- **Enforced at**: `tests/integration/tasks/moving_main.py` —
+  `MOVING_MAIN_PUSH=$push git receive-pack "$@"`
+- **Pinned by**:
+  `test_finalise_onto_a_moving_main.py::test_a_hook_rejection_fails_after_one_push_without_a_release`
+
+### D18: Finalise runs through the job checkout, which records the release calls
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a module-level `finalise(task, checkout)` and a separate
+  `ReleaseRecorder`, as the plan sketched
+- **Why**: the checkout already knows its path, its remote and the staged
+  manifest; recording the release calls needs all three, so one object owns
+  the run and the readings it takes.
+- **Cost**: `JobCheckout` holds the test's `monkeypatch`, by way of its
+  remote.
+- **Enforced at**: `tests/integration/tasks/moving_main.py` —
+  `def finalise(self, task: Callable[[Context], None]) -> FinaliseOutcome:`
+- **Pinned by**: every test in `test_finalise_onto_a_moving_main.py`

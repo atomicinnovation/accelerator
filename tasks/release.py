@@ -14,6 +14,7 @@ from . import (
     signing,
     version,
 )
+from .shared.main_publication import publish_onto_main
 from .shared.paths import (
     DISPATCHED_SUBBINARIES,
     PINS_TOML,
@@ -175,7 +176,14 @@ def _publish(context: Context) -> None:
     _assert_staged_manifest_is_current(resolved_version)
     git.commit_version(context)
     git.tag_version(context)
-    git.push(context)
+    checkout = git.ReleaseCheckout(context)
+    publish_onto_main(checkout, checkout.built_commit(f"v{resolved_version}"))
+    _release_from_the_built_tree(context, resolved_version)
+
+
+def _release_from_the_built_tree(
+    context: Context, resolved_version: str
+) -> None:
     github.create_release(context, target_version=resolved_version)
     github.upload_and_verify_release(context, resolved_version)
 

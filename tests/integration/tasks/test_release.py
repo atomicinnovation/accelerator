@@ -324,7 +324,8 @@ class TestPrereleaseFinalise:
         )
         mocker.patch.object(tgit, "commit_version")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
         mocker.patch.object(gh, "create_release")
 
     def test_publish_calls_unified_upload(self, ctx, mocker, tmp_path):
@@ -392,7 +393,8 @@ class TestLeakedArtifactGuard:
         mocker.patch.object(gh, "create_release")
         mocker.patch.object(gh, "upload_and_verify_release")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
         mock_commit = mocker.patch.object(tgit, "commit_version")
         mock_guard = mocker.patch.object(tr, "_assert_no_leaked_artifacts")
         tr._publish(ctx)
@@ -410,7 +412,8 @@ class TestStagedManifestGuard:
         mocker.patch.object(gh, "upload_and_verify_release")
         mocker.patch.object(tgit, "commit_version")
         mocker.patch.object(tgit, "tag_version")
-        mocker.patch.object(tgit, "push")
+        mocker.patch.object(tgit, "ReleaseCheckout")
+        mocker.patch.object(tr, "publish_onto_main")
         tr._publish(ctx)
 
     def test_passes_when_the_manifest_agrees(self, ctx, mocker, tmp_path):
