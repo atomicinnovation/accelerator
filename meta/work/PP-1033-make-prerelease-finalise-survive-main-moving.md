@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1036"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1050", "work-item:PP-1029", "work-item:PP-1019", "work-item:PP-1026", "work-item:PP-1023", "work-item:PP-1042"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release", "urgent"]
-last_updated: "2026-12-24T14:06:22+00:00"
+last_updated: "2026-12-24T14:20:56+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -98,20 +98,26 @@ built from (B above). "Bump-owned files" means the files that commit
 changes, such as `plugin.json`, the `cli/` workspace manifest and
 lockfile, and the prerelease marketplace entry. "A moved-`main` rejection"
 means a push in which the branch ref is rejected because the remote
-`main` is ahead, and no ref is rejected for any other reason. The branch
-ref's rejection reads `fetch first` or `non-fast-forward`, or, when `main`
-moved while the push itself was in flight, reports that the remote ref
-was not at the expected commit. A ref reported as rejected only because
-the atomic push failed (`atomic push failed`) is a consequence of the
-branch's rejection, not another reason.
+`main` is ahead, and no ref is rejected for any other reason. It is read
+from the per-ref status lines of `git push --porcelain`, not from git's
+prose. The branch ref's status reads `[rejected] (fetch first)` or
+`[rejected] (non-fast-forward)`; or, when `main` moved while the push
+itself was in flight, `[remote rejected]` with a failed ref update
+(`atomic transaction failed`, `failed to update ref` or `cannot lock
+ref …`), which counts only once a fetch shows that remote `main` is no
+longer the commit the push was based on. A ref reported as rejected only
+because the atomic push failed (`atomic push failed`, or the branch's own
+failed-ref-update reason) is a consequence of the branch's rejection, not
+another reason.
 
 1. **The release stays on the built commit.** The `v<version>` tag always
    points at the built commit's SHA, recorded when finalise creates it.
    Finalise never rebases, amends or re-tags it, and never force-pushes.
    Nothing about how the release is built, signed or attested changes.
 2. **The uncontended path is unchanged.** When `main` has not moved,
-   finalise runs the same commands it runs today: one atomic push of the
-   branch and the tag, with no fetch or merge.
+   finalise makes one atomic push of the branch and the tag, with no fetch
+   or merge. The push is today's command with `--porcelain` added, so its
+   per-ref result can be read.
 3. **A moved `main` gets the built commit merged into it.** On a
    moved-`main` rejection, finalise fetches `main` and creates a merge
    commit whose first parent is the fetched `main` tip and whose second
@@ -119,11 +125,20 @@ branch's rejection, not another reason.
    then pushes, in one atomic push, `main` to the merge commit and the
    unchanged tag to the built commit. For each merge it prints one line
    beginning `main moved; merging into <sha>`, naming the fetched `main`
-   tip, so the path taken can be read from the job log. It fetches whatever history the merge needs, so
-   it works from the job's depth-1 checkout. After a successful push the
-   local branch is at the pushed merge commit, so a later pull in the same
-   job, such as the stable `release` job's post-stable
-   `prerelease:prepare`, starts from it.
+   tip, so the path taken can be read from the job log.
+   - It fetches only `refs/heads/main`, without tags, anonymously from the
+     repository's public URL, and never persists a credential. It works
+     from the job's depth-1 checkout without deepening it: the merge base
+     is the built commit's parent, which the checkout already holds.
+   - It builds the merge commit without touching the index or the working
+     tree (`git merge-tree --write-tree` and `git commit-tree`), so the
+     GitHub release is created, uploaded and verified from the built
+     commit's tree, including the tracked verify shim and public key.
+   - Only after the release is published, and before finalise exits, it
+     fast-forwards the local branch and the working tree, together, to the
+     pushed merge commit. The working tree is then clean, so a later step
+     in the same job, such as the stable `release` job's post-stable
+     `prerelease:prepare` with its `git:check-clean`, starts from it.
 4. **Retries are bounded.** If that push gets another moved-`main`
    rejection, finalise discards the unpushed merge commit and repeats
    Requirement 3 against the newly fetched `main` tip. It makes at most 4
@@ -144,7 +159,7 @@ branch's rejection, not another reason.
    assets uploaded only after the branch and tag push succeeds, against the
    tag, as today.
 8. **Stable releases get the same behaviour.** `release:finalise` behaves
-   as Requirements 1–7 describe. It is verified by automated tests only.
+   as Requirements 1–7 describe, with the one exception in Requirement 10. It is verified by automated tests only.
    No release job is run to verify this item.
 9. **The judged jobs keep their shape.** The CI timing tool is measuring
    these jobs now, and judges a run of the `Main` workflow on `main` by
@@ -152,6 +167,20 @@ branch's rejection, not another reason.
    its step. `.github/workflows/main.yml` and the prepare, sign and attest
    tasks are not changed, so the `prerelease` job keeps its key, name,
    `needs` list, lock and steps.
+10. **A stable release refuses a `main` whose CHANGELOG moved.**
+    `release:prepare` files every `[Unreleased]` entry under the stable
+    version's heading, so a CHANGELOG entry merged during the compile would
+    merge cleanly under a version that does not contain it. If
+    `CHANGELOG.md` differs between the built commit's parent and a fetched
+    `main` tip, `release:finalise` exits non-zero with a message naming
+    `CHANGELOG.md` and that tip, pushes nothing and creates no release.
+    `prerelease:finalise` does not rewrite the CHANGELOG and merges such a
+    `main` as Requirement 3 describes.
+11. **The CI timing tool names the new failures.** Its failure signatures
+    gain `main-kept-moving` and `built-commit-conflicts-with-main` for the
+    `Finalise prerelease` step, ahead of `rejected-push`, and
+    `rejected-push` also recognises the `non-fast-forward` wording. The
+    historical runs it counts are unchanged.
 
 ## Acceptance Criteria
 
@@ -164,26 +193,31 @@ clone, as the job's checkout is. The built commit's SHA is recorded
 before finalise pushes. Unless a criterion says otherwise, the test moves
 remote `main` before finalise's push reads the remote's refs. GitHub
 release creation and uploads go to a recording stand-in that notes each
-call in order with the remote's ref updates. Criteria 1 to 6 each run for
-both `prerelease:finalise` and `release:finalise`.
+call in order with the remote's ref updates and the checkout's commit.
+Criteria 1 to 6 each run for both `prerelease:finalise` and
+`release:finalise`; criterion 9 runs each task for its own case.
 
 - [ ] 1. Given a remote whose `main` has not moved, when finalise runs,
-      then it makes exactly one push and no fetch, remote `main` is the
-      built commit, the tag points at the recorded SHA, and no merge
+      then it makes exactly one push (today's command with `--porcelain`)
+      and no fetch, remote `main` is the built commit, the tag points at the recorded SHA, and no merge
       commit exists.
 - [ ] 2. Given a remote whose `main` advances after the pull and before
       the push, when finalise runs, then it exits zero, remote `main` is a
       merge commit whose first parent is the advanced `main` tip and whose
       second parent is the recorded SHA, its message contains `[skip ci]`,
       the log has one `main moved; merging into <sha>` line naming the
-      advanced tip, the release is created only after the push, and the
-      local branch is at the pushed merge commit. This holds when `main`
+      advanced tip, the release is created and uploaded only after the
+      push and while the checkout is still at the recorded SHA, and when
+      finalise exits the local branch and working tree are at the pushed
+      merge commit with a clean working tree. This holds when `main`
       advances by one commit, and when it advances by at least 20 commits
       including a pull request merge commit whose branch has several
       commits of its own. It holds when the rejection reads `fetch first`
       (the clone lacks the remote tip), when it reads `non-fast-forward`
       (the clone has already fetched a tip that the remote has since moved
-      past), and when `main` moves while the push is in flight.
+      past), and when `main` moves while the push is in flight (a
+      `pre-receive` hook holds the push while the test advances `main`
+      from outside the hook, so git's own ref-lock check rejects it).
 - [ ] 3. Given a remote whose `main` moves again after each of finalise's
       first 2 merges and then stays still, when finalise runs, then it
       succeeds on its 4th push, every check in criterion 2 holds against
@@ -212,7 +246,8 @@ both `prerelease:finalise` and `release:finalise`.
 - [ ] 7. The change touches neither `.github/workflows/main.yml` nor the
       prepare, sign and attest tasks, and `mise run` exits 0.
 - [ ] 8. Observation, judged by the maintainer from the job logs. The
-      maintainer records in Verification Runs the date the fix reached
+      maintainer, using the CI timing tool's failure signatures
+      (Requirement 11) and the logs, records in Verification Runs the date the fix reached
       `main` with merges no longer held, and the first prerelease run after
       it. Every prerelease run from then counts, whatever its outcome. The
       criterion is met at the first counted run after which at least 8
@@ -229,6 +264,17 @@ both `prerelease:finalise` and `release:finalise`.
       item stays open and a follow-up item is raised for that case;
       counting, and the 30 days, restart from a new recorded date after
       the follow-up lands. Merges are not made or timed to force a race.
+- [ ] 9. Given a remote whose `main` advances with a change to
+      `CHANGELOG.md` that merges cleanly, when `release:finalise` runs,
+      then it exits non-zero naming `CHANGELOG.md` after one push, pushes
+      nothing and creates no release; when `prerelease:finalise` runs
+      instead, it publishes as in criterion 2.
+- [ ] 10. The CI timing tool classifies a failed `Finalise prerelease` step
+      ending with the kept-moving message as `main-kept-moving`, one ending
+      with the conflict message as `built-commit-conflicts-with-main`, and
+      a human-readable `! [rejected] HEAD -> main (non-fast-forward)` line
+      as `rejected-push`; a merge-path log that later fails elsewhere is
+      not `rejected-push`; and the `race-rejected-pushes` figure stays 7.
 
 ## Verification Runs
 
@@ -259,10 +305,10 @@ The maintainer fills this in for criterion 8.
   change renames or splits that job, it is coordinated with PP-1050, not
   made here.
 - Coupled: the CI timing tool (PP-1020) records each failed job's cause
-  by matching named signatures. Its rejected-push signature may not
-  recognise the kept-moving and conflict messages, so criterion 8 is
-  judged from the job logs, and PP-1036 counts them the same way unless
-  the tool gains those signatures.
+  by matching named signatures. This item adds signatures for the
+  kept-moving and conflict messages (Requirement 11), so criterion 8, and
+  PP-1036's count, can be judged by the tool as well as from the job
+  logs. The signatures pin finalise's message wording.
 - External: the `main` ruleset and the repository's public visibility,
   both owned by the maintainer. Requiring linear history, removing the
   releaser GitHub App's bypass, or making the repository private would
@@ -304,6 +350,13 @@ The maintainer fills this in for criterion 8.
   'refs/tags/v<version>'`, using `RELEASER_TOKEN` under CI. It neither
   fetches nor retries. The existing tests are in
   `tests/unit/tasks/test_git.py`.
+- Checked against git 2.56 while planning: `--porcelain` prints
+  `!\tHEAD:refs/heads/main\t[rejected] (fetch first)` and the tag's
+  `[rejected] (atomic push failed)`; a real in-flight move makes both refs
+  read `[remote rejected] (atomic transaction failed)`; a narrow fetch into
+  a depth-1 `file://` clone after a PR merge rooted below the boundary plus
+  20 commits needed no deepening for `merge-tree` to find the merge base.
+- `git merge-tree --write-tree` needs git 2.38 or later.
 - The publishing jobs check out with `actions/checkout` at its default
   depth and `persist-credentials: false`. The public repository fetches
   anonymously, as `Prepare prerelease`'s pull already does, but the fetch
@@ -321,7 +374,11 @@ bounded the observation. Pass 3 settled how the CI timing tool's exemption
 applies, mixed rejections, the stable job's post-stable prerelease, and
 the external ruleset coupling. Pass 4 settled how an atomic push's
 consequential tag rejection is read, fixed the merge-path log line, and
-pinned when the observation is met.
+pinned when the observation is met. Planning (see the plan's Decision
+Log) fixed the off-tree merge and the release from the built commit's
+tree, failed a stable release closed on a moved CHANGELOG, read rejections
+from `--porcelain`, kept the fetch narrow and anonymous, and gave the CI
+timing tool the new signatures.
 
 ## References
 
@@ -329,5 +386,7 @@ pinned when the observation is met.
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
   (ranked candidates table, entry [2]; "Prerelease race" appendix)
 - `meta/work/PP-1050-qualify-a-main-run-on-its-prerelease-not-on-its-release.md`
+- Plan: `meta/plans/2026-12-24-PP-1033-make-prerelease-finalise-survive-main-moving.md`
+- Codebase research: `meta/research/codebase/2026-12-24-PP-1033-prerelease-finalise-survive-main-moving.md`
 - `tasks/release.py`, `tasks/git.py`, `.github/workflows/main.yml`
   (`prerelease` and `release` jobs)
