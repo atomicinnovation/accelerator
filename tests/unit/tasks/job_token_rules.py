@@ -70,10 +70,6 @@ class Reach(Enum):
     SKIPPED = "skipped"
 
 
-RUNS = Reach.RUNS
-MAY_RUN = Reach.MAY_RUN
-SKIPPED = Reach.SKIPPED
-
 _EXPRESSION_WRAPPER = re.compile(r"^\$\{\{(?P<expression>.*)\}\}$", re.DOTALL)
 _UNARY_NOT = re.compile(r"!(?!=)")
 _STATUS_CHECK = re.compile(
@@ -99,7 +95,7 @@ class Run:
             _unwrapped(step.condition)
         )
         if "||" in condition or _UNARY_NOT.search(condition):
-            return MAY_RUN
+            return Reach.MAY_RUN
         terms = [term.strip() for term in condition.split("&&") if term.strip()]
         if not _STATUS_CHECK.search(condition):
             terms.append("success()")
@@ -109,17 +105,17 @@ class Run:
         succeeded = self.install_succeeded
         match term:
             case "always()":
-                return RUNS
+                return Reach.RUNS
             case "success()":
-                return RUNS if succeeded else SKIPPED
+                return Reach.RUNS if succeeded else Reach.SKIPPED
             case "failure()":
-                return SKIPPED if succeeded else RUNS
+                return Reach.SKIPPED if succeeded else Reach.RUNS
             case "cancelled()":
-                return SKIPPED if succeeded else MAY_RUN
+                return Reach.SKIPPED if succeeded else Reach.MAY_RUN
         if comparison := _REF_COMPARISON.match(term):
             runs_here = (comparison["operator"] == "==") == self.on_main
-            return RUNS if runs_here else SKIPPED
-        return MAY_RUN
+            return Reach.RUNS if runs_here else Reach.SKIPPED
+        return Reach.MAY_RUN
 
 
 def _unwrapped(condition: object) -> str:
@@ -137,11 +133,11 @@ def _with_status_checks_spelt_canonically(condition: str) -> str:
 
 def _conjunction(values: Iterator[Reach]) -> Reach:
     reached = set(values)
-    if SKIPPED in reached:
-        return SKIPPED
-    if MAY_RUN in reached:
-        return MAY_RUN
-    return RUNS
+    if Reach.SKIPPED in reached:
+        return Reach.SKIPPED
+    if Reach.MAY_RUN in reached:
+        return Reach.MAY_RUN
+    return Reach.RUNS
 
 
 OFF_MAIN_AFTER_AN_INSTALL = Run(on_main=False, install_succeeded=True)
@@ -192,19 +188,19 @@ class MiseInstall:
         copy_exported = exports_a_token_off_main(self.step)
         for index, step in self.later_steps():
             reach = run.reaches(step)
-            if reach is SKIPPED:
+            if reach is Reach.SKIPPED:
                 continue
             token_within_reach = copy_exported or self.inherits_a_job_token
             if is_exposed(step, token_within_reach=token_within_reach):
                 return index, step
-            if reach is RUNS and writes_an_empty_copy(step):
+            if reach is Reach.RUNS and writes_an_empty_copy(step):
                 copy_exported = False
         return None
 
     def withdrawals_on_main(self) -> Iterator[Step]:
         for _, step in self.later_steps():
             reached = {run.reaches(step) for run in ON_MAIN_RUNS}
-            if reached != {SKIPPED} and may_write_an_empty_copy(step):
+            if reached != {Reach.SKIPPED} and may_write_an_empty_copy(step):
                 yield step
 
     def finding(self, rule: Rule, step: Step | None = None) -> Finding:
@@ -326,7 +322,8 @@ def _checkouts_leaving_the_job_token_in_git_config(
                 and persists_credentials(step)
                 and index + 1 < len(steps)
                 and any(
-                    run.reaches(step) is not SKIPPED for run in OFF_MAIN_RUNS
+                    run.reaches(step) is not Reach.SKIPPED
+                    for run in OFF_MAIN_RUNS
                 )
             ):
                 yield Finding(
@@ -351,11 +348,11 @@ def _install_findings(install: MiseInstall) -> Iterator[Finding]:
         yield install.finding(Rule.EXPORTED_COPY_WITHDRAWN_ON_MAIN, withdrawal)
 
 
-def mise_configs_reexporting_the_job_token(root: Path) -> list[Path]:
+def mise_configs_re_exporting_the_job_token(root: Path) -> list[Path]:
     return [
         config
         for config in _mise_configs_not_ignored(root)
-        if _reexports_the_job_token(config.read_text())
+        if _re_exports_the_job_token(config.read_text())
     ]
 
 
@@ -375,7 +372,7 @@ def _mise_configs_not_ignored(root: Path) -> list[Path]:
     )
 
 
-def _reexports_the_job_token(text: str) -> bool:
+def _re_exports_the_job_token(text: str) -> bool:
     if "GITHUB_TOKEN" in text:
         return True
     environment = tomllib.loads(text).get("env") or {}

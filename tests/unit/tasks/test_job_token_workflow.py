@@ -15,7 +15,9 @@ from tasks.ci_experiment.generator import (
 )
 from tasks.ci_experiment.job_token import (
     JOB_TOKEN,
+    MAIN_ONLY_JOB_TOKEN,
     MISE_TOKEN_VARIABLE,
+    WITHDRAWAL_STEP_NAME,
     job_token_withdrawal,
     withdraws_the_exported_job_token,
 )
@@ -23,21 +25,23 @@ from tasks.ci_experiment.run_plan import RepetitionRange
 from tasks.ci_experiment.workflow import MISE_ACTION, Step, Workflow
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.job_token_rules import (
-    MAY_RUN,
     OFF_MAIN_AFTER_A_FAILED_INSTALL,
     OFF_MAIN_AFTER_AN_INSTALL,
     ON_MAIN_AFTER_A_FAILED_INSTALL,
     ON_MAIN_AFTER_AN_INSTALL,
-    RUNS,
-    SKIPPED,
     TOKEN_EXPORTS_AUDITED_AT,
     TOKEN_EXPORTS_AUDITED_WITH_MISE,
     Finding,
+    Reach,
     Rule,
     job_token_findings,
-    mise_configs_reexporting_the_job_token,
+    mise_configs_re_exporting_the_job_token,
 )
-from tests.unit.tasks.workflow_model import workflow_paths
+from tests.unit.tasks.workflow_model import (
+    MISE_ACTION_USES_PREFIX,
+    index_of_step_using,
+    workflow_paths,
+)
 
 WORKFLOWS = REPO_ROOT / ".github/workflows"
 MAIN_WORKFLOW = WORKFLOWS / "main.yml"
@@ -46,15 +50,12 @@ HELD_WORKFLOWS = workflow_paths(WORKFLOWS)
 INSTALL = "Install dependencies"
 REPORT = "Report the runner's CPU counts"
 PROBE = "Probe the runner's speed"
-WITHDRAWAL = "Withdraw mise's copy of the job token"
+WITHDRAWAL = WITHDRAWAL_STEP_NAME
 GATE_MISE = "Install mise"
 GATE_TOOLS = "Install the gate's tools"
 GATE = "Run the experiment gate"
 CHECKOUT = "Checkout code"
 GATE_CHECKOUT = "Check out the attempt"
-MAIN_ONLY_JOB_TOKEN = (
-    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
-)
 
 type Document = dict
 type Steps = list[dict]
@@ -237,53 +238,69 @@ _CANONICAL = "always() && github.ref != 'refs/heads/main'"
 @pytest.mark.parametrize(
     ("condition", "reached"),
     [
-        pytest.param(None, (RUNS, SKIPPED, RUNS, SKIPPED), id="no-condition"),
-        pytest.param("always()", (RUNS, RUNS, RUNS, RUNS), id="always"),
         pytest.param(
-            _CANONICAL, (RUNS, RUNS, SKIPPED, SKIPPED), id="off-main-always"
+            None,
+            (Reach.RUNS, Reach.SKIPPED, Reach.RUNS, Reach.SKIPPED),
+            id="no-condition",
+        ),
+        pytest.param(
+            "always()",
+            (Reach.RUNS, Reach.RUNS, Reach.RUNS, Reach.RUNS),
+            id="always",
+        ),
+        pytest.param(
+            _CANONICAL,
+            (Reach.RUNS, Reach.RUNS, Reach.SKIPPED, Reach.SKIPPED),
+            id="off-main-always",
         ),
         pytest.param(
             f"${{{{ {_CANONICAL} }}}}",
-            (RUNS, RUNS, SKIPPED, SKIPPED),
+            (Reach.RUNS, Reach.RUNS, Reach.SKIPPED, Reach.SKIPPED),
             id="off-main-always-wrapped",
         ),
-        pytest.param("failure()", (SKIPPED, RUNS, SKIPPED, RUNS), id="failure"),
         pytest.param(
-            "Always()", (RUNS, RUNS, RUNS, RUNS), id="always-capitalised"
+            "failure()",
+            (Reach.SKIPPED, Reach.RUNS, Reach.SKIPPED, Reach.RUNS),
+            id="failure",
+        ),
+        pytest.param(
+            "Always()",
+            (Reach.RUNS, Reach.RUNS, Reach.RUNS, Reach.RUNS),
+            id="always-capitalised",
         ),
         pytest.param(
             "failure( )",
-            (SKIPPED, RUNS, SKIPPED, RUNS),
+            (Reach.SKIPPED, Reach.RUNS, Reach.SKIPPED, Reach.RUNS),
             id="failure-with-a-space-inside",
         ),
         pytest.param(
             "ALWAYS() && github.ref != 'refs/heads/main'",
-            (RUNS, RUNS, SKIPPED, SKIPPED),
+            (Reach.RUNS, Reach.RUNS, Reach.SKIPPED, Reach.SKIPPED),
             id="off-main-always-in-capitals",
         ),
         pytest.param(
             "cancelled()",
-            (SKIPPED, MAY_RUN, SKIPPED, MAY_RUN),
+            (Reach.SKIPPED, Reach.MAY_RUN, Reach.SKIPPED, Reach.MAY_RUN),
             id="cancelled",
         ),
         pytest.param(
             "github.ref == 'refs/heads/main'",
-            (SKIPPED, SKIPPED, RUNS, SKIPPED),
+            (Reach.SKIPPED, Reach.SKIPPED, Reach.RUNS, Reach.SKIPPED),
             id="on-main",
         ),
         pytest.param(
             "always() || github.ref == 'refs/heads/main'",
-            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            (Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN),
             id="a-disjunction",
         ),
         pytest.param(
             "!cancelled()",
-            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            (Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN),
             id="a-negation",
         ),
         pytest.param(
             "always() && runner.os == 'Linux'",
-            (MAY_RUN, MAY_RUN, MAY_RUN, MAY_RUN),
+            (Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN, Reach.MAY_RUN),
             id="an-unknown-term",
         ),
     ],
@@ -645,7 +662,16 @@ def test_main_fixture(compliant_main, mutate, expected):
 
 
 def test_the_workflow_carrying_the_token_reaches_every_mise_job():
-    assert len(_every_mise_job_exposing_its_report()) == 18
+    main = _load(MAIN_WORKFLOW)
+    mise_jobs = {
+        name
+        for name, job in main["jobs"].items()
+        if index_of_step_using(job, MISE_ACTION_USES_PREFIX) is not None
+    }
+
+    assert {
+        finding.job for finding in _every_mise_job_exposing_its_report()
+    } == (mise_jobs)
 
 
 def test_each_exposure_is_attributed_to_the_nearest_install():
@@ -705,8 +731,8 @@ def test_a_step_skipped_off_main_is_not_exposed(compliant_main):
     assert job_token_findings(compliant_main) == []
 
 
-def test_no_mise_config_reexports_the_job_token():
-    assert mise_configs_reexporting_the_job_token(REPO_ROOT) == []
+def test_no_mise_config_re_exports_the_job_token():
+    assert mise_configs_re_exporting_the_job_token(REPO_ROOT) == []
 
 
 _CONFIG_LOCATIONS = [
@@ -725,7 +751,7 @@ _CONFIG_LOCATIONS = [
     ".mise/config.toml",
     ".mise/config.ci.toml",
 ]
-_REEXPORTING_CONFIGS = {
+_RE_EXPORTING_CONFIGS = {
     "a-token-mention": '[env]\nTOKEN = "{{ env.GITHUB_TOKEN }}"\n',
     "a-sourced-script": '[env]\n_.source = "./token.sh"\n',
     "a-loaded-file": '[env]\n_.file = ".env"\n',
@@ -748,14 +774,14 @@ def _write_config(root: Path, location: str, text: str) -> Path:
 
 @pytest.mark.parametrize("location", _CONFIG_LOCATIONS)
 @pytest.mark.parametrize(
-    "text", _REEXPORTING_CONFIGS.values(), ids=_REEXPORTING_CONFIGS.keys()
+    "text", _RE_EXPORTING_CONFIGS.values(), ids=_RE_EXPORTING_CONFIGS.keys()
 )
-def test_a_mise_config_reexporting_the_job_token_is_reported(
+def test_a_mise_config_re_exporting_the_job_token_is_reported(
     tmp_path, location, text
 ):
     config = _write_config(tmp_path, location, text)
 
-    assert mise_configs_reexporting_the_job_token(tmp_path) == [config]
+    assert mise_configs_re_exporting_the_job_token(tmp_path) == [config]
 
 
 @pytest.mark.parametrize("location", _CONFIG_LOCATIONS)
@@ -765,16 +791,16 @@ def test_a_mise_config_reexporting_the_job_token_is_reported(
 def test_a_harmless_mise_config_is_not_reported(tmp_path, location, text):
     _write_config(tmp_path, location, text)
 
-    assert mise_configs_reexporting_the_job_token(tmp_path) == []
+    assert mise_configs_re_exporting_the_job_token(tmp_path) == []
 
 
 def test_an_ignored_mise_config_is_not_reported(tmp_path):
     (tmp_path / ".gitignore").write_text("mise.local.toml\n")
     _write_config(
-        tmp_path, "mise.local.toml", _REEXPORTING_CONFIGS["a-token-mention"]
+        tmp_path, "mise.local.toml", _RE_EXPORTING_CONFIGS["a-token-mention"]
     )
 
-    assert mise_configs_reexporting_the_job_token(tmp_path) == []
+    assert mise_configs_re_exporting_the_job_token(tmp_path) == []
 
 
 @pytest.fixture

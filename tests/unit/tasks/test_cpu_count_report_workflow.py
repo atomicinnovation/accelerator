@@ -1,4 +1,5 @@
 import copy
+import functools
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -44,10 +45,10 @@ type Breakage = Callable[[Jobs], None]
 
 
 def _in_check_cli(build: Callable[[Steps], None]) -> Breakage:
+    @functools.wraps(build)
     def mutate(jobs: Jobs) -> None:
         build(jobs["check-cli"]["steps"])
 
-    mutate.__name__ = f"_{build.__name__}"
     return mutate
 
 
@@ -180,16 +181,12 @@ def _report_before_mise_is_set_up(jobs: Jobs) -> None:
     steps.insert(mise, report)
 
 
-def _set_up_the_runner_between_mise_and_the_report(jobs: Jobs) -> None:
-    set_up_the_runner_between_mise_and_the_report(jobs["check-cli"]["steps"])
-
-
 _BAD_CPU_COUNT_FORM_MUTATIONS: list[tuple[Breakage, str]] = [
     (_report_with_the_host_task_without_mise, "ci-passed"),
     (_report_with_the_shell_form_under_mise, "check-cli"),
     (_drop_the_bash_shell, "deploy-docs"),
     (_report_before_mise_is_set_up, "check-cli"),
-    (_set_up_the_runner_between_mise_and_the_report, "check-cli"),
+    (_in_check_cli(set_up_the_runner_between_mise_and_the_report), "check-cli"),
     (_in_check_cli(withdraw_the_token_twice_before_the_report), "check-cli"),
     (
         _in_check_cli(set_up_the_runner_between_the_withdrawal_and_the_report),

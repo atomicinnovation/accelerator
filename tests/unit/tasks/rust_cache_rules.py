@@ -6,6 +6,7 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import Self
 
+from tasks.ci_experiment.job_token import MAIN_ONLY_JOB_TOKEN
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
@@ -38,9 +39,6 @@ from tests.unit.tasks.workflow_model import (
 CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"
 CACHE_HIT_OUTPUT = "${{ steps.rust-cache.outputs.cache-hit }}"
 SIGNING_SECRET = "ACCELERATOR_RELEASE_SECRET_KEY"
-MAIN_ONLY_JOB_TOKEN = (
-    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
-)
 HANDED_CACHE_HIT = "ACCELERATOR_RUST_CACHE_HIT"
 HANDED_KEY_INPUTS = {
     "key": "ACCELERATOR_RUST_CACHE_KEY",
