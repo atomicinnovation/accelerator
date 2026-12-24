@@ -42,8 +42,9 @@ class Rule(StrEnum):
         "a mise-action step does not pass the job token explicitly"
     )
     JOB_TOKEN_READABLE_OFF_MAIN = (
-        "a step after mise-action can read the job token off main without "
-        "having been handed it, or passes it on to later steps"
+        "a step after mise-action can read mise's exported copy of the job "
+        "token off main without having been handed it, or passes the token "
+        "on to later steps"
     )
     EXPORTED_COPY_WITHDRAWN_ON_MAIN = (
         "a step withdraws mise-action's exported copy of the job token on main"

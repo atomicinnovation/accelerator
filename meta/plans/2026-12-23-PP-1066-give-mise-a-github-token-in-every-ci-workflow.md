@@ -28,7 +28,10 @@ Every `jdx/mise-action` step — 18 in `main.yml`, 1 in
 authenticate and pull-request runs stop failing with 403s from
 `api.github.com`. Off `main`, a step straight after each mise-action step
 withdraws the copy of the token the action exports to `$GITHUB_ENV`, under
-`always()`, so no later step can read it, even after a failed install. On
+`always()`, so no later step can read that copy, even after a failed
+install, and every checkout declines to leave the token in git's config.
+That guards against a later step reaching the token by accident; it does
+not isolate the token from hostile code a pull request runs (see D28). On
 `main` nothing changes. One test-enforced invariant, over every workflow
 file and every generated ci-experiment workflow, replaces PP-1039's
 main-only rule.
@@ -1962,3 +1965,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_measured_setup.py::test_a_step_without_mise_just_before_it_lacks_its_tools`,
   `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_form_rejects_known_bad_shapes`
+
+### D28: The invariant guards against accidental exposure, not hostile code
+
+- **Decided in**: PR review
+- **Status**: active; narrows the wording, not the controls
+- **Alternatives**: describe the withdrawal as keeping the token from every
+  later step
+- **Why**: the invariant shows that no later step off `main` reads
+  mise's exported copy, inherits the token from the workflow or job, has
+  it passed on, or finds it in git's config after a checkout. It cannot
+  show that no later step can read the token at all: on GitHub-hosted
+  runners a step has passwordless `sudo` and can read the runner worker's
+  memory, and code a pull request changes can run inside the mise-action
+  step (D14). That fits the threat D14 accepts: same-repository authors
+  already hold write access and fork pull requests get a read-only token.
+- **Cost**: none in code; the rule texts, this plan's overview and the PR
+  description say what is guarded.
+- **Enforced at**: `tests/unit/tasks/job_token_rules.py` —
+  `class Rule(StrEnum):`
+- **Pinned by**: none
