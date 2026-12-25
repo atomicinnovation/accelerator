@@ -153,7 +153,10 @@ needs macOS experiments. Every other gate rule stays as it is.
 
 - Experiments whose base commit predates this change keep their base's
   4-hour limit, because they must be pushed from a harness matching the
-  base. Nothing is done for slugs already begun.
+  base. Nothing is done for slugs already begun. Their old gate counts the
+  macOS hours of every experiment run in the day, newer slugs' included,
+  so once those pass 4 hours their macOS attempts are refused until 00:00
+  UTC. `tasks/README.md` says so.
 - The other gate rules are enough to keep macOS runners for real work, as
   the user judged; free runner minutes for a public repository are an
   external condition this relies on.

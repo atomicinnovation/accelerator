@@ -2255,6 +2255,12 @@ so its runner minutes are free. Experiments pause while a real run has a
 job queued for over 3 minutes or a macOS job queued or running, and while 3
 or more real runs are in progress. These rules admit an attempt; nothing
 stops one already running. So macOS experiments always yield, as below.
+A slug begun from a base that still limits macOS job-hours keeps that
+base's limit of 4 a UTC day, since it is pushed from a harness matching its
+base. Its old gate counts the macOS hours of every experiment run that day,
+newer slugs' included, so once they pass 4 hours its macOS attempts are
+refused until 00:00 UTC; start a new slug to drop the limit. A newer
+harness names such a rejection's `DAILY_MACOS_JOB_HOURS` as transient.
 
 **macOS single repetitions.** A job under test on macOS is always pushed as
 single-repetition attempts, at any time of day, so each holds its macOS
