@@ -20,7 +20,7 @@ schema_version: 1
 
 ✓ Phase 1: The Runner-Speed Probe Task - Fully implemented
 ✓ Phase 2: Record the Probe and Keep It Out of the Judged Timings - Fully implemented
-✓ Phase 3: Run the Probe in Every Measured Job and Require It of Experiments - Fully implemented; the `macos-15-intel` budget miss is accepted and owned by PP-1068, and the generated repetition job was checked with `ci-experiment:generate` in place of a dry-run push
+✓ Phase 3: Run the Probe in Every Measured Job and Require It of Experiments - Fully implemented; the `macos-15-intel` budget miss is accepted and owned by PP-1068, and the generated repetition job was checked live in run 51706407896 in place of a dry-run push, after earlier `ci-experiment:generate` checks
 ✓ Phase 4: Compute a Calibration - Fully implemented
 ✓ Phase 5: Calibrate the Ubuntu Stratum and Check the Probe on macOS - Ubuntu calibration holds (`speed-calibration-ubuntu-2`); the macOS probe check, read from `e1-release-guard-macos-2`'s five 3-CPU repetitions, passes under the 20 s macOS budget (D83)
 ✓ Phase 6: Judge the Arms Within Speed Classes - Fully implemented, with the 2 s per-class regression floor (D76) and another runner label left out without a recalibration request (D82)
