@@ -1253,6 +1253,36 @@ def test_off_peak_a_long_macos_pair_is_never_one_multi_repetition_attempt(
         ] == [1, 1]
 
 
+def test_macos_hours_used_earlier_today_do_not_hold_back_a_macos_push(world):
+    earlier = NOW - timedelta(hours=6)
+    world.github.runs.append(
+        experiment_run_record(
+            1,
+            "completed",
+            earlier,
+            updated_at=NOW - timedelta(hours=1),
+            branch="ci-experiment/old/baseline/1",
+        )
+    )
+    world.github.jobs[1] = [
+        job_record(
+            "completed",
+            ["macos-latest"],
+            earlier + timedelta(hours=hour),
+            job_id=hour + 1,
+        )
+        for hour in range(5)
+    ]
+    world.default_script = RunScript()
+
+    push_with(_macos_request(), world.ports())
+
+    assert _pushed(world) == _single_repetitions(
+        *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
+    )
+    assert all(len(push) == 2 for push in world.repository.pushes)
+
+
 def test_the_gate_is_consulted_again_before_each_next_macos_attempt(world):
     world.default_script = RunScript()
 

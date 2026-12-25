@@ -253,7 +253,8 @@ def test_a_long_macos_day_still_keeps_to_one_macos_job_at_peak():
         ),
     )
 
-    _only(_breaches(state, MACOS_RUN), BudgetLimit.MACOS_CONCURRENCY)
+    breach = _only(_breaches(state, MACOS_RUN), BudgetLimit.MACOS_CONCURRENCY)
+    assert "2 against a limit of 1" in breach.detail
 
 
 def test_a_long_macos_day_still_yields_to_a_real_macos_job():
