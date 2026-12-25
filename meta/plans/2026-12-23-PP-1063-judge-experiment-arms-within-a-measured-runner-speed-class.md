@@ -4093,3 +4093,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_push.py::test_a_per_class_target_below_what_compare_ci_judges_warns`
   - `tests/unit/tasks/ci_experiment/test_push.py::test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin`
+
+### D82: A job on another runner label is left out as not calibrated for it, asking for no recalibration
+
+- **Decided in**: decided by the user, 25 December 2026, after validation
+  found the work item asking for a recalibration on a label change
+- **Status**: active
+- **Alternatives**: leave such a job out as uncalibrated and report its
+  stratum as needing recalibration, as the work item first said
+- **Why**: a job on another label says nothing about the calibrated
+  runners, so recalibrating the stratum from it would not help; the
+  remedy is to run the experiment on the calibrated label, through a new
+  slug with `--os <the calibrated label>`. A figure beyond the outermost
+  class span, or a calibration on another probe, still asks for
+  recalibration. The work item's criterion and Requirement 3 were
+  amended to the built behaviour.
+- **Cost**: a stratum whose runners move to a new label shows only
+  left-out jobs, not a recalibration request, until the contributor
+  recalibrates on the new label.
+- **Enforced at**: `tasks/shared/ci_timing/speed_classes.py` — `def sets_recalibration_needed(self) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_a_job_on_another_runner_label_is_not_calibrated_for`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_only_another_probe_or_a_figure_beyond_needs_a_recalibration`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`

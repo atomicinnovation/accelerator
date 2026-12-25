@@ -195,15 +195,20 @@ judges, as distinct from a probe figure.
   - nowhere, as **unclassified**, when it lies between the widened spans
     of two adjacent classes
   - nowhere, as **uncalibrated**, when it lies beyond the outermost
-    widened span, or the job's runner label differs from the one the
-    stratum was calibrated on. Such a job is never placed by guesswork,
-    and the comparison reports that its stratum needs recalibrating.
+    widened span, or the stratum was calibrated on another probe. Such a
+    job is never placed by guesswork, and the comparison reports that
+    its stratum needs recalibrating.
+  - nowhere, as **runner label not calibrated**, when the job's runner
+    label differs from the one the stratum was calibrated on. Such a job
+    asks for no recalibration: its remedy is a new slug with
+    `--os <the calibrated label>`.
 - A stratum with no calibration has one class covering every reported
   figure; its jobs are never unclassified or uncalibrated.
 - Recalibrating is a deliberate change to the calibration file, made when
   a comparison reports a stratum needs it or when the runner image or
   label a stratum runs on changes, and carries its evidence. A label
-  change shows as uncalibrated jobs; an image change is noticed by the
+  change shows as jobs left out as runner label not calibrated, which
+  ask for no recalibration themselves; an image change is noticed by the
   contributor from GitHub's image announcements, not detected by the
   tool. The evidence is the calibration experiment's ID and run IDs and
   a ledger entry.
@@ -496,22 +501,28 @@ are the epic's; the third is how this item applies its post-merge rule:
       If it holds, the gap between every two adjacent groups'
       classifying figures is more than twice the guard band; if one
       group is observed, the file has one class.
-- [ ] Given a calibration with classes fast and slow and a guard band,
+- [x] Given a calibration with classes fast and slow and a guard band,
       then figures within a class's observed span, or beyond it by no
       more than the guard band, are placed in that class, on either side
       of it;
       figures between the two widened spans are left out as
-      unclassified; and figures beyond the outermost widened span, or
-      from a runner label other than the calibrated one, are left out as
-      uncalibrated with the stratum reported as needing recalibration.
+      unclassified; figures beyond the outermost widened span, or from a
+      stratum calibrated on another probe, are left out as uncalibrated
+      with the stratum reported as needing recalibration; and jobs from a
+      runner label other than the calibrated one are left out as runner
+      label not calibrated, asking for no recalibration, their remedy a
+      new slug with `--os <the calibrated label>`.
       Given a stratum with no calibration, then every reported figure is
       placed in its one class and no job is left out as unclassified or
       uncalibrated.
-      (Holds but for one clause: a job from a runner label other than
-      the calibrated one is left out as not calibrated for that label,
-      and the stratum is not reported as needing recalibration; its
-      remedy is a new slug with `--os <the calibrated label>`, as
-      `tasks/README.md` says.)
+      (Pinned by `test_speed_classes.py`: placement within and beyond
+      each observed span by the guard band, between the widened spans
+      and beyond the outermost, with
+      `test_a_job_on_another_runner_label_is_not_calibrated_for` and
+      `test_only_another_probe_or_a_figure_beyond_needs_a_recalibration`
+      for the label and recalibration clauses, and `TestUncalibrated`
+      for the uncalibrated stratum; and by
+      `test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`.)
 - [ ] Given fixture arms reproducing E1's draw (baseline 6 fast and 4
       slow, candidate 3 fast and 7 slow, the medians within each class as
       E1 measured them), then the verdict is too few runs, reporting the
@@ -813,7 +824,11 @@ are the epic's; the third is how this item applies its post-merge rule:
     rather than clustered per comparison, so verdicts are reproducible.
     Recalibration follows figures outside every class plus the guard
     band, which are refused as uncalibrated, or a runner image or label
-    change, and is a deliberate change with its evidence.
+    change, and is a deliberate change with its evidence. Settled by the
+    user, 25 December 2026: a job on a runner label other than the
+    calibrated one is left out as runner label not calibrated and asks
+    for no recalibration; its remedy is a new slug with
+    `--os <the calibrated label>`.
   - Post-merge comparisons: `main.yml`'s measured jobs run the probe in
     this item, within its time budget and left out of figures, so the
     epic's before-and-after comparisons are judged by class too.
