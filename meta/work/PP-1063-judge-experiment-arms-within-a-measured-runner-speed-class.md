@@ -479,7 +479,7 @@ are the epic's; the third is how this item applies its post-merge rule:
       the pinned checksum, every probe step takes at most 20 s on runners
       of every group it observed, and its ledger entry carries every
       repetition's figures and the outcome Requirement 3 names.
-- [ ] Given a live experiment of at least 3 repetitions landed on 3-CPU
+- [x] Given a live experiment of at least 3 repetitions landed on 3-CPU
       macOS, then the same holds with at most 20 s. If GitHub's hosted
       macOS runners or the experiment gate do not admit them, the ledger
       records the macOS check as pending, a follow-up item under PP-1014
@@ -490,6 +490,14 @@ are the epic's; the third is how this item applies its post-merge rule:
       records the deferral. No follow-up item owns it yet. On `main`,
       the `macos-latest` probe steps take 9 to 13 s, but the one
       `macos-15-intel` job's takes 55 to 64 s.)
+      (Read on 2026-12-25 (UTC) with `measure:ci-run` from
+      `e1-release-guard-macos-2`'s landed repetitions, as
+      `measure:calibrate-speed` refuses an experiment that is not A/A:
+      runs 51706940578, 51713722233, 51762957631, 51701341666 and
+      51718254100 each ran on a 3-CPU `macos-latest` runner, each probe
+      line carried checksum `cd057ad050d3ab64`, and the probe steps took
+      11 to 16 s, within the 20 s macOS budget (D83). The ledger's
+      `e1-release-guard-macos-2` probe check entry records it as passed.)
 - [x] `mise run` exits 0.
 
 ### When the calibration holds or observes one group

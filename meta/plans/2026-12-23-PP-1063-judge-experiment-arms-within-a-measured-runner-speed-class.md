@@ -1567,13 +1567,21 @@ Preconditions:
       band, experiment and run IDs agree with the ledger entry.
 - [x] On "holds", every adjacent gap of classifying figures exceeds twice
       the guard band. On "one group observed", the file has one class.
-- [ ] The macOS check is recorded as passed, or as pending with its
+- [x] The macOS check is recorded as passed, or as pending with its
       follow-up item.
       (Deferred, and recorded so in the ledger's `speed-calibration-ubuntu-2`
       entry: hosted macOS runners are scarce, and E1's
       `e1-release-guard-macos-2` is already landing probe-bearing macOS
       repetitions whose probe lines can stand in for the check. No
       follow-up item exists yet.)
+      (Read on 2026-12-25 (UTC) with `measure:ci-run` from
+      E1's `e1-release-guard-macos-2` landed repetitions, as
+      `measure:calibrate-speed` refuses an experiment that is not A/A:
+      runs 51706940578, 51713722233, 51762957631, 51701341666 and
+      51718254100 each ran on a 3-CPU `macos-latest` runner, each probe
+      line carried checksum `cd057ad050d3ab64`, and the probe steps took
+      11 to 16 s, within the 20 s macOS budget (D83). Recorded as passed in the
+      ledger's `e1-release-guard-macos-2` probe check entry.)
 
 #### Implementation notes:
 

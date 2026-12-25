@@ -475,7 +475,9 @@ Notes:
 - **Runner CPU count**: 3 on every repetition read
 - **Experiment slug**: `e1-release-guard-macos-2`, E1's experiment of the
   release guard on `macos-latest`, on base `6b5ce800`, which carries the
-  three-part probe. The check reads E1's landed repetitions rather than a
+  three-part probe. The base comes from the experiment's design; each of
+  the five runs' attempt commits, read with `gh api`, has `6b5ce800` as
+  its parent. The check reads E1's landed repetitions rather than a
   probe check of its own; `measure:calibrate-speed` refuses an experiment
   that is not A/A, so each run was read with `mise run measure:ci-run`
   on 2026-12-25 (UTC), 20 GitHub API requests in all
@@ -497,9 +499,10 @@ Notes:
   Every probe step ran straight after "Report the runner's CPU counts"
   and succeeded. Candidate rep 7's step took 16.08 s by its log, from
   01:35:54.06 to the next step's start at 01:36:10.13 (UTC)
-- **Pass criterion**: not met. Five repetitions landed on 3-CPU
-  `macos-latest` runners, each carrying the pinned checksum, but
-  candidate rep 7 (run 51701341666) took 16 s, over the 15 s budget;
-  the other four took 11 to 15 s
-- **Status**: pending, for the user's decision on the 16 s step; no
-  follow-up item owns it yet
+- **Pass criterion**: met. Five repetitions, at least the 3 required,
+  landed on 3-CPU `macos-latest` runners, each carrying the pinned
+  checksum, and every probe step took at most the 20 s macOS budget,
+  11 to 16 s. Candidate rep 7 (run 51701341666), at 16 s, was over the
+  15 s budget the check was first read against; the user raised the
+  macOS budget to 20 s, the same as ubuntu's, on 2026-12-25
+- **Status**: passed
