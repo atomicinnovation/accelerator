@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1031"]
 blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1083"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
 last_updated: "2026-12-27T04:30:00+00:00"
@@ -44,12 +44,19 @@ request's critical path, which now ends at the macOS unit tests (about
 1303–1342 s). It still costs, on three post-#335 runs, about 443–644 s
 of each macOS integration job and 273–362 s of each ubuntu one, beside
 the other integration tasks. macOS runner time and run duration, not
-the critical path, are now the bottleneck this item addresses.
+the critical path, are now the bottleneck this item addresses. ubuntu
+is in scope too: both OSes' integration jobs run the same
+release-guard lane, so cutting ubuntu's runner cost is a goal in its
+own right, though a smaller one, and the macOS check depends on
+ubuntu's design; on the user's decision either OS may keep
+release-guard unchanged.
 
 This item chooses a design from the evidence of E1's re-run on bases
 after #335 (PP-1043), proposes it for the user's decision, implements it
 and proves it under the epic's decision rule. Which design is chosen
-waits on that re-run; the item does not commit to one before then.
+waits on that re-run; the item does not commit to one before then. Once
+the design note is approved, the split rule of Requirement 1 sizes the
+part this item keeps before implementation starts.
 
 **Who decides.** "The user" is the project owner deciding PP-1014's
 gate changes; "the agent" is whoever implements this item, and
@@ -60,8 +67,10 @@ or weakens a check is a gate change; one that only splits jobs without
 changing which leaves run on which OS, such as (d) alone, is not. The
 user has approved a gate change here to be proposed and prepared once
 E1's re-run has answered; merging it needs the user's approval of the
-design as the pull request shows it. Whichever design is chosen, this
-item records it in the ledger's "Gate change" section, so its
+design as the pull request shows it. Whichever design is chosen, other than no
+change on both OSes, this item records it in the ledger's "Gate change"
+section (with `none` in the removal fields for a design, such as (d)
+alone, that is not a gate change), so its
 release-safety record is in one place, and shows it to the user, with
 its evidence, for approval before it merges.
 
@@ -84,9 +93,9 @@ checks the release launcher's commit and build stamp. Between them
 these prove four release-safety properties, here called the **guarded
 properties**:
 
-1. **Scan sees the marker.** The marker survives the release profile's
-   strip and LTO, so the byte scan finds it in a release binary built
-   with `test-loopback`. This is what keeps the prerelease's scan from
+1. **Scan sees the marker.** The marker survives whatever the release
+   profile applies (since #335, strip and cargo's default LTO), so the
+   byte scan finds it in a release binary built with `test-loopback`. This is what keeps the prerelease's scan from
    being blind, as it was until #170.
 2. **Clean build passes the scan.** A release binary built without
    `test-loopback` carries no marker.
@@ -127,7 +136,9 @@ runner is billed for.
 
 **What E1 found, and why it is re-run.** E1 (PP-1043's Findings and the
 ledger's `e1-release-guard-ubuntu` and `e1-release-guard-macos`
-iterations) measured thin-LTO builds: over 99% of the ubuntu lane was
+iterations, recorded on E1's own change and not yet on `main`; the
+figures here are quoted from the 2026-12-25 codebase research, which
+read them) measured thin-LTO builds: over 99% of the ubuntu lane was
 the two builds, from a warm cache; each run recompiled the 24 workspace
 crates rust-cache prunes (106–161 s ubuntu, 245–254 s macOS); the
 binaries' codegen, LTO and link were 78–96% of each build; and macOS
@@ -136,10 +147,14 @@ estimates, 500–700 s for (b) and 200–280 s for (d), describe a profile
 `main` no longer ships, and its macOS re-run `e1-release-guard-macos-2`
 still builds with thin LTO. Its re-run on bases after #335, under the
 slugs `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, is
-what this item's design waits on. **E1's re-run result** means, for an
-OS, that slug's iteration in the ledger and its findings on PP-1043,
-with at least 5 landed repetitions per arm (the arms PP-1043 calls
-complete).
+what this item's design waits on. This item needs each re-run to have
+two arms: a **baseline arm**, release-guard as `main` runs it, and a
+**without-lane arm**, `test-integration` with release-guard left out,
+so that the job's duration with and without the lane can be compared.
+An arm is **complete** when it has at least 5 landed repetitions, as
+PP-1062 counts them. **E1's re-run result** means, for an OS, that
+slug's iteration in the ledger and its findings on PP-1043, with both
+arms complete.
 
 **What the candidates need** (from the 2026-12-25 codebase research):
 
@@ -164,10 +179,12 @@ complete).
   working; but any new calibration needs the figure in every repetition
   of the calibrated job, and the committed `speed-calibration-ubuntu-2`
   predates #335, when the figure was about three times longer.
-- **(d) adds runner time.** A job of its own repeats set-up (40–45 s on
-  ubuntu in E1) and runs the lane uncontended, so it adds runner-minutes
-  per run on each OS it runs on, and one more macOS job against the free
-  plan's 5 concurrent macOS jobs.
+- **(d) adds runner time unless contention outweighs it.** A job of its
+  own repeats set-up (40–45 s on ubuntu in E1) and runs the lane beside
+  nothing else, so it lowers runner cost only if the integration job
+  sheds more time without the lane than the new job spends, and it adds
+  one more macOS job against the free plan's 5 concurrent macOS jobs.
+  The re-run's two arms show whether that can hold on each OS.
 
 ## Requirements
 
@@ -180,25 +197,33 @@ complete).
      with a cheaper pull-request check, such as (b), or none
    - (f) removal, with each guarded property covered by another check
      named in the design
-   - no change on that OS, if the evidence shows nothing worth taking
+   - no change on that OS, which the agent recommends when no
+     candidate's predicted runner cost saving on that OS has a lower
+     bound above 0 s per run; the user may also choose it on other
+     grounds, with a dated reason
 
    "(b) plus (d)" means (b)'s checks run in their own parallel job.
+   (d) and (b) plus (d) are judged by the same runner-cost rule as every
+   other candidate: they are recommended only where the re-run's arms
+   predict a runner cost saving.
    Options (a) and (c) are not candidates: E1 showed (a), making the
    lane visible, saves nothing and (c), sharing a release target dir
    with `fixture-size`, about 0 s. Keeping any of E1's diagnostics is
    out of scope here; it would be its own follow-up, judged apart from
    this change.
 
-   E1's re-run result must answer three questions per OS, which the
-   design note answers with its figures and run IDs:
+   The design note answers three questions per OS from E1's re-run
+   result, with its figures and run IDs; where the re-run's figures do
+   not settle one, the note derives the answer from the fresh baseline
+   of Requirement 5 and marks it derived, for the user to approve:
    - **Where the time goes.** How release-guard's time splits between
      the workspace-crate recompile, the two builds' binary phase, the
      `cargo check`, and the scan and stamp tests, and whether third-party
      crates still restore warm with no third-party compile.
    - **Runner cost.** Release-guard's lane figure on each OS, and how
      much of it is runner time the integration job would not otherwise
-     spend: the job's duration with the lane against without it, from
-     the re-run's arms.
+     spend: the job's duration in the baseline arm against the
+     without-lane arm.
    - **Effect on the integration job.** Whether the lane ends the
      integration job on that OS and by how much, and how far the job
      sits below the pull request's critical path.
@@ -210,8 +235,9 @@ complete).
      check on macOS; PP-1031 takes it as an input for its wider macOS
      subset.
    - **A job of its own.** If (d), or any design adding a job, is
-     recommended, whether its runner time and its macOS job per run are
-     worth it.
+     recommended, whether its extra concurrent macOS job per run is worth
+     its predicted runner cost saving, given the free plan's 5
+     concurrent macOS jobs.
 
    Both OSes' designs are chosen after E1's re-run result or on the
    fallback, never before, since the macOS check depends on ubuntu's
@@ -220,32 +246,38 @@ complete).
    before macOS.
 
    **Prerequisites the design brings.** If the design uses (b), the
-   shared seam crate, with the five binaries moved onto it, is either in
-   this item's scope or a sibling under the split rule that merges
-   first; the design note says which. If the design adds a job, the
-   harness change of Dependencies blocks the experiment.
+   shared seam crate, with the five binaries moved onto it, is always a
+   sibling under the split rule, and merges before (b). If the design
+   adds a job, the harness change of Dependencies blocks the experiment.
 
-   **Fallback.** For each OS separately: if PP-1043 records that OS's
-   re-run as incomplete under its Time-box (the time-box runs out, or
-   the re-run stays paused or waits on a harness fix for more than five
-   working days), or no repetition lands under that OS's re-run slug for
-   five working days, counted from when every blocker but PP-1043 is
-   done and restarted by each landing, the agent recommends that OS's
-   design from the landed repetitions of its re-run, with their run IDs,
-   and the fresh baseline of Requirement 5, instead of a complete
-   result. Thin-LTO figures from E1's earlier slugs are reported apart
-   from these and never pooled with them. The user decides on that
-   basis, and the user's dated decision then also names, in advance,
-   the macOS judging figure and threshold of Requirement 5. A user
-   decision to extend PP-1043's time-box defers the fallback until the
-   extension ends.
+   **Fallback.** For each OS separately, the fallback applies when any
+   of these happens:
+   - PP-1043 closes, or records that OS's re-run as abandoned, with an
+     arm incomplete.
+   - **Stall clock:** no repetition lands under that OS's re-run slug
+     for five working days. The clock starts when every blocker but
+     PP-1043 is done, and each landing restarts it.
+   - **Pause clock:** the re-run has no repetition queued, or waits on a
+     harness fix, for more than five consecutive working days, counted
+     from the first such day after every blocker but PP-1043 is done, as
+     the harness's run records and PP-1043 show.
+
+   The agent then recommends that OS's design from the landed
+   repetitions of its re-run, with their run IDs, and the fresh baseline
+   of Requirement 5, instead of a complete result. Thin-LTO figures from
+   E1's earlier slugs are reported apart from these and never pooled
+   with them. The user decides on that basis, and the user's dated
+   decision then also names, in advance, the macOS judging figure and
+   threshold of Requirement 5. A dated user decision to wait longer
+   defers the fallback until the date it names.
 
    **Split rule.** If the chosen design combines parts that could merge
    separately, such as (b) on pull requests plus (e) on `main` and
    nightly, or the shared seam crate before (b), or if the user takes
    ubuntu first, the agent raises each further part (on the ubuntu-first
-   path, macOS) as a sibling item under PP-1014, related to this one,
-   before implementation starts. Each carries this item's Acceptance
+   path, macOS) as a sibling item under PP-1014, related to this one, as
+   soon as the user approves the design note and before implementation
+   starts. Each carries this item's Acceptance
    Criteria for its own part, and the blockers relevant to it; a
    consumer this item blocks whose work touches that part's OS or
    pipeline is also blocked by the sibling. This item's criteria then
@@ -260,7 +292,9 @@ complete).
    property may leave pull requests only as part of the approved gate
    change, and is never dropped. Property 4's commit half may rely on
    `assert_staged_launchers_built_from` in the prerelease, which already
-   checks it; its build-stamp half needs a named check of its own. The
+   checks it, once a test shows that check failing on a staged launcher
+   missing only its commit; its build-stamp half needs a named check of
+   its own. The
    prerelease's `_assert_no_test_loopback` scan over every shipped
    artefact stays unchanged in what it scans.
 3. **Keep the canary faithful.** If a canary stands in for the shipped
@@ -299,6 +333,10 @@ complete).
         others would be checked, property 4's build-stamp half under (b)
         and (f) in particular;
       - the predicted runner cost saving per OS, with its derivation;
+      - for a design that moves a check to `main` or a nightly
+        schedule, the macOS runner-seconds it adds there per day,
+        against the pull-request saving per day at the fresh baseline's
+        pull-request run rate, so that a move is not counted as a cut;
       - any predicted change to merge-to-prerelease time as a range in
         seconds (0–0 s for a design that leaves `main` untouched), read
         with PP-1046's figures;
@@ -322,7 +360,11 @@ complete).
       check, the pipelines and jobs it runs in, the paths to a release,
       and the design note's iteration slug; the other fields list the
       baseline references and checks it removes, replaces or moves, or
-      `none`, as for (d) alone.
+      `none`, as for (d) alone. If the chosen design is no change on
+      both OSes, no gate change entry is made and the item closes on the
+      design note and the user's dated decision, recorded in a ledger
+      iteration of its own whose Notes hold the design note and the
+      fresh baseline.
    3. The pull request description shows the same design, and the pull
       request is not merged until the user has approved it, by an
       approving review or a dated line in the design note.
@@ -336,10 +378,17 @@ complete).
      of the durations of the jobs under test on that OS. On the baseline
      side it is `test-integration`'s duration. For a design that changes
      only `test-integration`, it is that job's duration, the figure the
-     harness judges with `--job test-integration`.
-   - **Integration-job duration** (secondary): each job under test's
-     duration on that OS, which must not regress and must not become the
-     pull request's critical path, its slowest required job.
+     harness judges with `--job test-integration`. Summed job seconds
+     are the accepted proxy for billed macOS minutes; for a design that
+     adds a job, the iteration also records per-run billed minutes, each
+     job rounded up to the whole minute, on both sides.
+   - **Job duration** (secondary): each job under test's median
+     duration on that OS, `test-integration` and any job the design adds,
+     which must not regress and must not become the pull request's
+     critical path. The **critical path** here is the slowest required
+     job, since the harness admits only jobs under test with no `needs`;
+     a design whose jobs under test gain `needs` measures it as the
+     longest `needs` chain, as the epic does.
 
    **Fresh baseline.** Before the prediction is recorded, at least 8
    qualifying full-suite pull-request runs per OS on bases after #335,
@@ -372,7 +421,9 @@ complete).
    after merge against the 8 before. It is a regression if the median
    after exceeds the median before by more than the design note's
    predicted change, at its upper bound, plus 2 s, unless a change
-   outside this item explains it. A nightly job is judged by a named run
+   outside this item explains it. An explanation counts only if the
+   iteration names the outside pull request or commit and the step or
+   job duration change it caused. A nightly job is judged by a named run
    only. The iteration records each run's pull-request critical path on
    both sides, and names any job outside the jobs under test that is
    longer than the candidate side's longest job under test.
@@ -385,10 +436,14 @@ complete).
    the baseline task the design note maps it from.
 
    There are two post-merge comparisons: the **pull-request
-   comparison**, of runner cost and integration-job duration over the
-   next 8 qualifying full-suite pull-request runs against the 8 before
-   merge, and, if the design puts a check on `main`, the
-   merge-to-prerelease comparison. For each comparison separately, if no
+   comparison**, of runner cost and job duration over the next 8
+   qualifying full-suite pull-request runs against the 8 before merge,
+   judged within class by the same rule as the experiment (a shortfall
+   when the saving falls below the falsifier's bound; a regression when
+   a job under test's median is more than 2 s above the before side's
+   `test-integration` maximum, or a task or crate count rises as the
+   decision rule defines), and, if the design puts a check on `main`,
+   the merge-to-prerelease comparison. For each comparison separately, if no
    class is judged, the iteration records each side's runs per class and
    takes further qualifying runs; after ten working days from merge
    without a judged class, the counts and run IDs go to the user, whose
@@ -415,15 +470,23 @@ complete).
       every item Requirement 4 lists, including either the answers to
       Requirement 1's three questions with E1's re-run figures and run
       IDs per OS, or, on the fallback, the landed re-run figures and run
-      IDs and the user's dated decision; and the user's dated decisions
+      IDs, the trigger that applied per OS with its evidence (PP-1043's
+      closing or abandonment record, or the dates of the last landing
+      and of the clock's start and expiry, from the harness's run
+      records) and the user's dated decision; and the user's dated
+      decisions
       on it, including the macOS check and, if a job is added, whether
-      it is worth its runner time, were recorded. If the split rule
-      applied, the sibling items exist and are named in the design note.
+      its extra concurrent macOS job is worth it, were recorded. If the
+      split rule applied, the sibling items exist and are named in the
+      design note. An OS whose design is no change has the user's dated
+      decision recorded with the best candidate's predicted range on that
+      OS, and no further criterion applies to that OS.
 - [ ] If the design adds a job, the harness change that lets the
       experiment judge it merged to `main` before the experiment was
-      pushed. If the design uses (b), the shared seam crate is used by
-      all five seamed binaries and the canary, and no seamed binary's
-      `main.rs` defines its own marker `const`.
+      pushed. If the design uses (b), the shared seam crate's sibling
+      merged first, and the seam crate is used by all five seamed
+      binaries and the canary, with no seamed binary's `main.rs`
+      defining its own marker `const`.
 - [ ] The gate change entry's **Replaced by** field names each guarded
       property's check with its pipelines and jobs, the paths to a
       release, and the design note's iteration slug. The pull request
@@ -443,19 +506,29 @@ complete).
       build stamp, each fail the stamping check. A check is exempt only
       if the design note lists it as left exactly as before, citing the
       pull request diff that leaves its test, task definition and
-      environment unchanged, or changes only which job runs them.
+      environment unchanged, or changes only which job runs them; for a
+      check that changes job, the diff also shows the new job's
+      features, `CARGO_PROFILE_RELEASE_*` variables and target dir match
+      the old job's. If property 4's commit half relies on
+      `assert_staged_launchers_built_from`, the design note cites the
+      test that shows it failing on a staged launcher missing only its
+      commit, or this item adds one.
 - [ ] If a canary stands in for the shipped binaries, tests show the
       fidelity check of Requirement 3 failing on each canary that
       differs in one attribute: opt-level, LTO, strip or codegen units
       from the prerelease reference; debug assertions, or one part of
-      the marker mechanism, from the guard reference. It also fails on a
-      canary that carries the marker by a path other than the shared
-      seam code, when only the prerelease's `CARGO_PROFILE_RELEASE_*`
-      overrides change and the canary's build does not pick the change
-      up, and when only the seamed crates' own release settings change
-      in a way the canary does not inherit. It passes on a canary that
-      matches in every attribute, and when a shared workspace release
-      profile, or the prerelease's overrides, change for both. A named
+      the marker mechanism, from the guard reference. It also fails, in
+      three further separate tests:
+      1. on a canary that carries the marker by a path other than the
+         shared seam code;
+      2. when only the prerelease's `CARGO_PROFILE_RELEASE_*` overrides
+         change and the canary's build does not pick the change up;
+      3. when only the seamed crates' own release settings change in a
+         way the canary does not inherit.
+
+      It passes on a canary that matches in every attribute, and when a
+      shared workspace release profile, or the prerelease's overrides,
+      change for both. A named
       post-change run shows the fidelity check running and passing in
       the same lane as the canary, on each OS the canary runs on.
 - [ ] For each guarded property, in every path to a release the gate
@@ -471,7 +544,8 @@ complete).
       set as before: the last prerelease run before merge and the first
       after, both named by run ID in the ledger, show the scan over each
       asset attached to their prerelease, and the two asset lists match
-      or each difference is explained by a change outside this item.
+      or each difference is explained by a change outside this item,
+      named by its pull request or commit in the ledger.
 - [ ] Before the experiment was pushed, the ledger iteration per OS
       recorded the saving figure, the prediction and the falsifier of
       Requirement 5 and the design note, shown by a pushed commit
@@ -481,9 +555,10 @@ complete).
       accepted on each OS whose pull-request jobs the design changes: in
       every judged speed class, the candidate's median runner cost is
       below the baseline `test-integration` job's minimum in that class;
-      no regression (a job under test more than 2 s above the baseline
-      `test-integration` job's maximum; a task more than 5% and more
-      than 2 s up; a crate count more than 5% up); no task failing; and
+      no regression (a job under test's candidate-side median more than
+      2 s above the baseline `test-integration` job's maximum; a task's
+      median more than 5% and more than 2 s up; a crate count's median
+      more than 5% up); no task failing; and
       no lane's test count falling once the gate change entry's mappings
       are applied. Each job the design adds restored a full-match warm
       entry in every repetition, shown by its `measure:ci-run` record,
@@ -520,9 +595,10 @@ complete).
       accepting the result it has. The design note names the
       calibration's classifying part.
 - [ ] After merge, the next 8 qualifying full-suite pull-request runs
-      are compared within speed class, in runner cost and in
-      integration-job duration, with the prediction and with the 8
-      qualifying full-suite runs before merge, and the result is
+      are compared within speed class, in runner cost and in job
+      duration, with the prediction and with the 8 qualifying full-suite
+      runs before merge, by Requirement 5's pull-request comparison rule,
+      and the result is
       recorded in the ledger's iteration, which stays open until a class
       is judged. If the design puts a check on `main`, the
       merge-to-prerelease comparison of Requirement 5 is recorded in the
@@ -543,21 +619,28 @@ fallback, and before the experiment is pushed:
 
 - Which design for each OS, including no change on an OS (the user's
   decision, on the agent's recommendation).
-- Whether a job of its own is worth its runner time and its macOS job
-  per run (the user's decision).
+- Whether a job of its own is worth its extra concurrent macOS job per
+  run (the user's decision).
 - Whether macOS needs its own pull-request release-profile check (the
   user's decision).
 - Whether property 4's build-stamp half warrants keeping a release
   launcher build under (b) or (f), or another check (the user's
   decision).
 - Whether ubuntu merges first (the user's decision).
+- Whether any calibration change is in scope here or a sibling, and
+  whether the harness change goes into PP-1064 or a new item (the
+  agent's proposal, in the design note, which the user approves).
 
 ## Dependencies
 
 - Blocked by:
   - PP-1043 (E1), whose re-run on bases after #335,
     `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, the
-    choice waits on.
+    choice waits on. PP-1043 as recorded on `main` predates the re-run;
+    before it closes it records the re-run's two arms per OS, its
+    findings for the three questions of Requirement 1, and its run IDs.
+    This item's own definitions of a complete arm and of the fallback
+    clocks apply whatever PP-1043 records.
   - PP-1063 (judging within speed class), the decision rule every
     timing claim here is judged by. Any job the design adds carries
     PP-1063's runner speed probe and PP-1045's CPU-count step.
@@ -576,8 +659,14 @@ fallback, and before the experiment is pushed:
     in flight, or a new item; whichever carries it blocks this item and
     merges to `main` before the experiment is pushed. Judging the
     runner cost as a sum over jobs is part of that change.
-  - The shared seam crate, if the design uses (b) and the design note
-    puts the crate in a sibling under the split rule.
+  - The shared seam crate's sibling, if the design uses (b).
+  - A fresh ubuntu calibration, if `speed-calibration-ubuntu-2` no
+    longer classifies post-#335 runs. This is checked while the fresh
+    baseline is gathered, before the design note is written; if it
+    fails, PP-1063 carries the calibration if still open, or a new item
+    under PP-1014 raised at once, and that item blocks the design note.
+    Until it lands the baseline is held as one ubuntu class, and it is
+    re-classified before the prediction is recorded.
   - PP-1058, if the design moves release-guard into a workflow other
     than `main.yml` on pull requests or `main` pushes, since the
     coverage check reads only `main.yml` until then.
@@ -616,6 +705,11 @@ fallback, and before the experiment is pushed:
     `main`'s path to the prerelease reports the change to it.
   - PP-1065 restructures the calibration code; any change to what
     calibration groups by is coordinated with it.
+  - PP-1068 sizes the runner speed probe for Intel macOS runners, a step
+    towards a macOS calibration. If a macOS calibration lands after the
+    fresh baseline is recorded, the baseline is re-classified by it
+    before the prediction is recorded, or, once the prediction is
+    recorded, ignored for this item.
   - PP-1034 probes macOS runner labels and sizes; if it lands before the
     design note, the note re-checks that the re-run's macOS figures
     match the runners `test-integration` uses.
@@ -673,8 +767,8 @@ fallback, and before the experiment is pushed:
   runner allowance and run duration are the bottleneck, release-guard
   brings limited value for its cost, and the item still makes sense. Its
   success measure moved from the pull request's critical path to runner
-  cost per OS, with integration-job duration and the critical path as
-  guardrails.
+  cost per OS, with job duration and the critical path as secondary
+  figures.
 - E1's thin-LTO saving estimates (500–700 s for (b), 200–280 s for (d))
   and the research's pre-E1 8–16 min are superseded; the prediction
   comes from E1's re-run and the fresh baseline.
@@ -689,7 +783,7 @@ fallback, and before the experiment is pushed:
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
   (Gate-change decisions, qualifying runs, Decision rule, Guardrails)
 - E1: `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`
-  (Findings, PP-1022's options (a)–(d), Time-box)
+  (the re-run's findings, once recorded)
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md` (the
   `e1-release-guard-ubuntu` and `e1-release-guard-macos` iterations,
   and, once recorded, `e1-release-guard-ubuntu-2` and
