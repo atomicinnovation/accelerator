@@ -106,8 +106,13 @@ needs macOS experiments. Every other gate rule stays as it is.
       use of it or the dry-run's macOS job-hours.
 - [x] A search for `DAILY_MACOS_JOB_HOURS`, `macos_job_hours`,
       `hours_and_minutes`, `4 macOS job-hours` and `job-hours a day` finds
-      nothing in `tasks/` or in PP-1014, PP-1025, PP-1032, PP-1036 and
-      PP-1038.
+      nothing in PP-1014, PP-1025, PP-1032, PP-1036 and PP-1038, and in
+      `tasks/` only the retired reason that reads an old gate's rejection
+      and the README's note on slugs from older bases.
+- [x] Given an attempt rejected by an old base's gate for
+      `DAILY_MACOS_JOB_HOURS`, alone or beside another reason, the push
+      and the `runs` report name it as a transient reason, not as a gate
+      that reached no verdict.
 - [x] PP-1014's budget says there is no macOS job-hours limit and gives
       the reason: free runner minutes for a public repository, with the
       other rules keeping macOS runners for real runs.
@@ -127,6 +132,11 @@ needs macOS experiments. Every other gate rule stays as it is.
   concurrency limits admit it. A wait can then hold an attempt of each
   arm, so a runner shortage can lose up to 4 attempts before the push
   stops, not 3.
+- 2026-12-25, after the PR's review: an old base's gate can still reject
+  an attempt for `DAILY_MACOS_JOB_HOURS`, and a new harness waits on such
+  an attempt before it refuses the slug for its harness. So that reason
+  stays readable as a retired limit, transient and never checked, and the
+  push and the `runs` report name it rather than reporting no verdict.
 
 ## Dependencies
 

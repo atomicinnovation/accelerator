@@ -17,7 +17,12 @@ class GateFault(StrEnum):
     NO_VERDICT = "the gate did not run to a verdict"
 
 
-type ReasonMember = GuardRule | BudgetLimit | GateFault
+@unique
+class RetiredBudgetLimit(StrEnum):
+    DAILY_MACOS_JOB_HOURS = "at most 4 macOS job-hours a day"
+
+
+type ReasonMember = GuardRule | BudgetLimit | RetiredBudgetLimit | GateFault
 
 
 @dataclasses.dataclass(frozen=True)
@@ -55,9 +60,10 @@ class GateReason:
         return Annotation(Severity.ERROR, self.title, f"{self.text}: {detail}")
 
 
-_VOCABULARIES: tuple[type[GuardRule | BudgetLimit | GateFault], ...] = (
+_VOCABULARIES: tuple[type[ReasonMember], ...] = (
     GuardRule,
     BudgetLimit,
+    RetiredBudgetLimit,
     GateFault,
 )
 

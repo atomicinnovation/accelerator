@@ -101,6 +101,57 @@ def test_the_gates_reasons_are_read_from_its_check_run_annotations():
     ]
 
 
+RETIRED_HOURS_TITLE = "DAILY_MACOS_JOB_HOURS"
+RETIRED_HOURS_TEXT = "at most 4 macOS job-hours a day"
+RETIRED_HOURS_DETAIL = (
+    "4h02m against a limit of 4h00m macOS job-hours on 2026-12-20; "
+    "clears at 00:00 UTC"
+)
+
+
+def _retired_hours_annotation() -> dict:
+    return _annotation(
+        RETIRED_HOURS_TITLE, f"{RETIRED_HOURS_TEXT}: {RETIRED_HOURS_DETAIL}"
+    )
+
+
+def test_an_old_gates_retired_macos_hours_reason_is_still_named():
+    api = FakeActionsApi(annotations={GATE_JOB: [_retired_hours_annotation()]})
+
+    reasons = _tracker(api).gate_reasons(GATE_JOB)
+
+    ((reason, detail),) = reasons.reasons
+    assert reason.title == RETIRED_HOURS_TITLE
+    assert detail == RETIRED_HOURS_DETAIL
+    assert reasons.are_transient
+    assert isinstance(
+        attempt_rejected(reasons, {Arm.BASELINE: 3, Arm.CANDIDATE: 2}),
+        AttemptRejectedTransientlyError,
+    )
+
+
+def test_an_old_gates_retired_reason_is_named_beside_a_current_one():
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [
+                _gate_annotation(
+                    GateReason(BudgetLimit.DAILY_RUNS),
+                    "25 against a limit of 24",
+                ),
+                _retired_hours_annotation(),
+            ]
+        }
+    )
+
+    reasons = _tracker(api).gate_reasons(GATE_JOB)
+
+    assert [reason.title for reason, _ in reasons.reasons] == [
+        BudgetLimit.DAILY_RUNS.name,
+        RETIRED_HOURS_TITLE,
+    ]
+    assert RETIRED_HOURS_TITLE in reasons.described
+
+
 def test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict():
     api = FakeActionsApi(
         annotations={
