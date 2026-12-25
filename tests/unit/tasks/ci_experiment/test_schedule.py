@@ -95,23 +95,37 @@ def test_a_macos_experiment_alternates_at_peak():
     )
 
 
-def test_a_macos_pair_is_paired_off_peak():
+def test_off_peak_a_macos_pair_runs_side_by_side_one_repetition_at_a_time():
     assert schedule_policy(_pair("macos-latest"), OFF_PEAK, NOW) is (
-        Schedule.PAIRED
+        Schedule.PAIRED_SINGLE_REPETITIONS
     )
 
 
-def test_a_long_macos_pair_is_still_paired_off_peak():
+def test_off_peak_a_long_macos_pair_still_runs_one_repetition_at_a_time():
     pair = _pair("macos-latest", timeout=180)
 
-    assert schedule_policy(pair, OFF_PEAK, NOW) is Schedule.PAIRED
+    assert schedule_policy(pair, OFF_PEAK, NOW) is (
+        Schedule.PAIRED_SINGLE_REPETITIONS
+    )
 
 
 def test_the_macos_hours_already_used_today_do_not_split_the_pair():
     state = _with_macos_hours_used(11)
 
     assert schedule_policy(_pair("macos-latest"), state, NOW) is (
-        Schedule.PAIRED
+        Schedule.PAIRED_SINGLE_REPETITIONS
+    )
+
+
+def test_a_day_of_runs_used_up_does_not_split_a_macos_pair():
+    earlier = NOW - timedelta(hours=1)
+    finished = ExperimentRun(
+        created_at=earlier, in_flight=False, plan=None, jobs=()
+    )
+    state = ActionsState(real_runs=(), experiment_runs=(finished,) * 24)
+
+    assert schedule_policy(_pair("macos-latest"), state, NOW) is (
+        Schedule.PAIRED_SINGLE_REPETITIONS
     )
 
 
@@ -131,7 +145,10 @@ def test_another_macos_experiment_in_flight_off_peak_leaves_room_for_one():
 
 @pytest.mark.parametrize(
     ("state", "schedule"),
-    [(PEAK, Schedule.ALTERNATING), (OFF_PEAK, Schedule.PAIRED)],
+    [
+        (PEAK, Schedule.ALTERNATING),
+        (OFF_PEAK, Schedule.PAIRED_SINGLE_REPETITIONS),
+    ],
 )
 def test_an_experiment_on_macos_and_ubuntu_follows_the_macos_rule(
     state, schedule

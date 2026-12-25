@@ -57,6 +57,7 @@ class RunTracking(Protocol):
 @unique
 class Schedule(StrEnum):
     PAIRED = "paired attempts"
+    PAIRED_SINGLE_REPETITIONS = "paired single-repetition attempts"
     ALTERNATING = "alternating single-repetition attempts"
 
 
@@ -75,7 +76,7 @@ def schedule_policy(
     )
     if pair_exceeds_macos_concurrency:
         return Schedule.ALTERNATING
-    return Schedule.PAIRED
+    return Schedule.PAIRED_SINGLE_REPETITIONS
 
 
 def alternating_arm(pushes: Mapping[Arm, int]) -> Arm:

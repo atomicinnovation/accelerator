@@ -30,8 +30,8 @@ from .publish_policy import GhPublishPolicy
 from .push import (
     ExperimentPorts,
     ExperimentRequest,
-    PushedAlternating,
     PushedPaired,
+    PushedSingleRepetitions,
     PushOutcome,
     WouldPush,
     push_experiment,
@@ -207,18 +207,16 @@ def report_of(outcome: PushOutcome) -> str:
                 f"pushed {_described(attempt)}, run {runs[attempt.branch].id}"
                 for attempt in attempts
             )
-        case PushedPaired(attempts=attempts, pending_because=reason):
+        case (
+            PushedPaired(attempts=attempts, pending_because=reason)
+            | PushedSingleRepetitions(attempts=attempts, pending_because=reason)
+        ):
             pushed = "\n".join(
                 f"pushed {_described(attempt)}" for attempt in attempts
             )
             return (
                 f"{pushed}\nthe runs of these attempts count as pending "
                 f"until they are listed; listing them stopped: {reason}"
-            )
-        case PushedAlternating(attempt=attempt, pending_because=reason):
-            return (
-                f"pushed {_described(attempt)}\nits run counts as pending "
-                f"until it is listed; listing it stopped: {reason}"
             )
         case NothingToPush() | AnotherArmCanPush() | ClassesTooThin():
             return _final_state_report(outcome)
@@ -357,13 +355,12 @@ def push(
     repetition failed: then every push of the slug, dry runs included,
     refuses, naming the command that starts a new slug. Every push waits
     for its pending repetitions before working out what to push, and a
-    macOS job whose pair does not fit the budget alternates
-    single-repetition attempts, waiting for each run, so run it in the
-    background. A macOS push stops,
+    macOS job is always pushed as single-repetition attempts, waiting for
+    each run, so run it in the background. A macOS push stops,
     exiting 75, after 2 waits in a row in which every run waited on
     completed with no repetition landed and one or more cancelled, most
     likely for want of a runner; one wait can hold an attempt of each arm,
-    so up to 3 attempts can be lost first. Re-run it once the repository's
+    so up to 4 attempts can be lost first. Re-run it once the repository's
     queued jobs have cleared.
 
     Examples:

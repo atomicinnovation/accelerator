@@ -63,9 +63,12 @@ needs macOS experiments. Every other gate rule stays as it is.
 
 - The gate no longer has a daily macOS job-hours rule: its reason,
   setting and accounting are removed.
-- The macOS pair decision (whether both arms of a macOS experiment push
-  together) depends only on being off-peak and within the macOS
-  concurrency limit.
+- macOS experiments always yield to real runs: every macOS push, at any
+  time of day, uses single-repetition attempts, so each attempt holds a
+  macOS runner for one repetition and the gate is checked again before the
+  next. Whether both arms run side by side, an attempt each, depends only on
+  being off-peak and within the macOS concurrency limit; otherwise they
+  alternate.
 - Nothing that reported macOS job-hours against the limit still does: the
   dry-run report no longer gives each attempt's planned macOS job-hours.
 - Every other gate rule and its threshold is unchanged.
@@ -86,8 +89,11 @@ needs macOS experiments. Every other gate rule stays as it is.
 - [x] Given off-peak, no other macOS experiment in flight, 11 hours of
       macOS jobs already used today and a macOS pair whose jobs would run
       for many hours (5 repetitions per arm at a 180-minute timeout), the
-      schedule pushes both arms together; at peak, or off-peak with another
-      macOS experiment in flight, it still alternates.
+      schedule pushes both arms side by side as single-repetition attempts,
+      never as a multi-repetition attempt, and consults the gate again
+      before each next attempt; a day of runs used up does not change that;
+      at peak, or off-peak with another macOS experiment in flight, it
+      alternates.
 - [x] A dry-run report lists every limit the gate checks, none of them a
       daily macOS job-hours limit, and gives no planned macOS job-hours for
       any attempt.
@@ -106,6 +112,21 @@ needs macOS experiments. Every other gate rule stays as it is.
       the reason: free runner minutes for a public repository, with the
       other rules keeping macOS runners for real runs.
 - [x] `mise run` exits 0.
+
+## Decisions
+
+- 2026-12-25, after the PR's review: removing the limit took away the only
+  thing that split a long off-peak macOS pair into single-repetition
+  attempts, so a pair could hold 2 macOS runners for hours while a pull
+  request or a `main` run queued behind it; the gate rules only admit an
+  attempt and never stop one already running. The user's concern is that
+  experiments must not take macOS runners from real runs, so macOS
+  experiments always yield: every macOS push uses single-repetition
+  attempts, at any time of day, and the gate is checked before each next
+  attempt. Both arms may still run side by side, an attempt each, when the
+  concurrency limits admit it. A wait can then hold an attempt of each
+  arm, so a runner shortage can lose up to 4 attempts before the push
+  stops, not 3.
 
 ## Dependencies
 

@@ -30,6 +30,7 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.top_up import NothingToPush
+from tasks.ci_experiment.vcs import AttemptCommit
 from tasks.ci_experiment.workflow import Workflow
 from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tasks.shared.ci_timing.speed_classes import (
@@ -1170,7 +1171,7 @@ def _pushed(world: World) -> list[tuple[str, RepetitionRange]]:
     ]
 
 
-def _alternating(*attempts: tuple[Arm, int, int]) -> list:
+def _single_repetitions(*attempts: tuple[Arm, int, int]) -> list:
     return [
         (_attempt(arm, attempt).name, RepetitionRange(rep, rep))
         for arm, attempt, rep in attempts
@@ -1204,7 +1205,7 @@ def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
 
     report = push_with(_macos_request(), world.ports(progress))
 
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
     )
     assert all(len(push) == 1 for push in world.repository.pushes)
@@ -1218,32 +1219,59 @@ def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
     assert "every runner (uncalibrated) baseline 5, candidate 5" in report
 
 
-def test_off_peak_a_macos_pair_is_pushed_together(world):
-    outcome = push_experiment(_macos_request(), world.ports())
+def test_off_peak_a_macos_pair_runs_side_by_side_one_repetition_at_a_time(
+    world,
+):
+    world.default_script = RunScript()
+    progress = RecordedProgress()
 
-    assert isinstance(outcome, PushedPaired)
-    (push,) = world.repository.pushes
-    assert [attempt.branch for attempt in push] == [
-        _attempt(Arm.BASELINE, 1),
-        _attempt(Arm.CANDIDATE, 1),
-    ]
-    for attempt in push:
-        assert plan_of(attempt).repetitions == RepetitionRange(1, 5)
-        assert plan_of(attempt).max_parallel == 1
-    assert world.time.sleeps == []
+    report = push_with(_macos_request(), world.ports(progress))
 
-
-def test_off_peak_a_long_macos_pair_is_still_pushed_together(world):
-    outcome = push_experiment(
-        _macos_request(timeout_minutes=None), world.ports()
+    assert _pushed(world) == _single_repetitions(
+        *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
     )
+    assert all(len(push) == 2 for push in world.repository.pushes)
+    for push in world.repository.pushes:
+        assert all(plan_of(attempt).max_parallel == 1 for attempt in push)
+    assert any(
+        "paired single-repetition attempts" in line for line in progress.lines
+    )
+    assert "every runner (uncalibrated) baseline 5, candidate 5" in report
 
-    assert isinstance(outcome, PushedPaired)
-    (push,) = world.repository.pushes
-    assert [attempt.branch for attempt in push] == [
-        _attempt(Arm.BASELINE, 1),
-        _attempt(Arm.CANDIDATE, 1),
-    ]
+
+def test_off_peak_a_long_macos_pair_is_never_one_multi_repetition_attempt(
+    world,
+):
+    world.default_script = RunScript()
+
+    push_with(_macos_request(timeout_minutes=None), world.ports())
+
+    assert len(world.repository.pushes) == 5
+    for push in world.repository.pushes:
+        assert [
+            len(plan_of(attempt).repetitions.repetitions) for attempt in (push)
+        ] == [1, 1]
+
+
+def test_the_gate_is_consulted_again_before_each_next_macos_attempt(world):
+    world.default_script = RunScript()
+
+    def a_real_macos_job_arrives(attempt: AttemptCommit, commit: str) -> None:
+        if attempt.branch == _attempt(Arm.CANDIDATE, 1):
+            world.github.runs.append(run_record(1, "in_progress", NOW))
+            world.github.jobs[1] = [
+                job_record("in_progress", ["macos-15"], NOW)
+            ]
+
+    world.repository.on_push.append(a_real_macos_job_arrives)
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert BudgetLimit.REAL_MACOS_JOB in str(refusal.message)
+    assert _pushed(world) == _single_repetitions(
+        (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
+    )
 
 
 def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):
@@ -1255,7 +1283,7 @@ def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):
         world.ports(),
     )
 
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
     )
     for push in world.repository.pushes:
@@ -1368,7 +1396,7 @@ def test_re_running_after_a_rejection_alternates_by_the_larger_push(world):
         ExperimentRequest(slug=ALTERNATING_SLUG, repetitions=5), world.ports()
     )
 
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 4, 4),
         (Arm.CANDIDATE, 4, 4),
         (Arm.BASELINE, 5, 5),
@@ -1453,17 +1481,18 @@ def _seed_in_flight(
 
 def test_resuming_behind_an_attempt_in_flight_waits_for_its_run_first(world):
     _seed_in_flight(world, _attempt(Arm.BASELINE, 1), 1, 1, RunScript())
+    world.default_script = RunScript()
     statuses = _statuses_at_each_push(world)
 
-    outcome = push_experiment(_macos_request(repetitions=2), world.ports())
+    push_experiment(_macos_request(repetitions=2), world.ports())
 
-    assert isinstance(outcome, PushedPaired)
     assert _pushed(world) == [
         (_attempt(Arm.BASELINE, 2).name, RepetitionRange(2, 2)),
-        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 2)),
+        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 1)),
+        (_attempt(Arm.CANDIDATE, 2).name, RepetitionRange(2, 2)),
     ]
     assert statuses[0] == ["completed"]
-    assert world.time.sleeps == [30, 30, 30]
+    assert world.time.sleeps[:3] == [30, 30, 30]
 
 
 def test_a_dry_run_behind_an_attempt_in_flight_names_it_without_waiting(
@@ -1608,21 +1637,21 @@ def test_a_listing_stopped_by_the_limit_after_the_last_attempt_exits_0(
     assert len(world.repository.pushes) == 1
 
 
-def test_a_window_opening_off_peak_pairs_what_remains(world):
+def test_a_window_opening_off_peak_runs_the_arms_side_by_side(world):
     world.github.runs.append(
         run_record(1, "completed", NOW - timedelta(minutes=29))
     )
     world.default_script = RunScript()
 
-    outcome = push_experiment(_macos_request(repetitions=2), world.ports())
+    push_experiment(_macos_request(repetitions=2), world.ports())
 
-    assert isinstance(outcome, PushedPaired)
     assert _pushed(world) == [
         (_attempt(Arm.BASELINE, 1).name, RepetitionRange(1, 1)),
         (_attempt(Arm.BASELINE, 2).name, RepetitionRange(2, 2)),
-        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 2)),
+        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 1)),
+        (_attempt(Arm.CANDIDATE, 2).name, RepetitionRange(2, 2)),
     ]
-    assert [len(push) for push in world.repository.pushes] == [1, 2]
+    assert [len(push) for push in world.repository.pushes] == [1, 2, 1]
 
 
 def test_a_state_with_no_room_for_a_pair_pushes_single_attempts(world):
@@ -1641,7 +1670,7 @@ def test_a_state_with_no_room_for_a_pair_pushes_single_attempts(world):
 
     push_with(_macos_request(repetitions=1), world.ports())
 
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
     )
 
@@ -2278,6 +2307,7 @@ def test_an_awaited_attempt_is_counted_once_when_its_run_completes(world):
         ],
     )
     run_id = runs_listed_for(world.github)[branch.name]
+    world.default_script = RunScript()
     progress = RecordedProgress()
 
     push_experiment(_macos_request(repetitions=2), world.ports(progress))
@@ -2318,7 +2348,7 @@ def test_a_runner_shortage_stops_the_alternation_after_two_attempts(world):
     refusal = _refusal_with(_macos_request(), world, progress)
 
     assert refusal.code == 75
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2)
     )
     runs = runs_listed_for(world.github)
@@ -2390,9 +2420,26 @@ def test_a_runner_shortage_refusal_reads_as_a_summary_jobs_and_one_action(
     assert action == (
         "once gh run list --status queued is clear, run: "
         f"{_macos_request().short_form} (it stops again after 2 more such "
-        "waits, which can lose up to 3 attempts, each spending one of the "
+        "waits, which can lose up to 4 attempts, each spending one of the "
         "day's experiment runs)"
     )
+
+
+def test_an_off_peak_runner_shortage_can_lose_an_attempt_of_each_arm_twice(
+    world,
+):
+    world.default_script = RUNNER_SHORTAGE
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert _pushed(world) == _single_repetitions(
+        (Arm.BASELINE, 1, 1),
+        (Arm.CANDIDATE, 1, 1),
+        (Arm.BASELINE, 2, 2),
+        (Arm.CANDIDATE, 2, 2),
+    )
+    assert "which can lose up to 4 attempts" in str(refusal.message)
 
 
 def test_a_runner_shortage_counts_one_wait_as_one(world):
@@ -2406,7 +2453,7 @@ def test_a_runner_shortage_counts_one_wait_as_one(world):
     refusal = _refusal(_macos_request(), world)
 
     assert refusal.code == 75
-    assert _pushed(world) == _alternating((Arm.BASELINE, 2, 2))
+    assert _pushed(world) == _single_repetitions((Arm.BASELINE, 2, 2))
     message = str(refusal.message)
     for branch in (
         _attempt(Arm.BASELINE, 1),
@@ -2425,7 +2472,7 @@ def test_a_runner_shortage_counts_only_attempts_in_a_row(world):
     refusal = _refusal(_macos_request(), world)
 
     assert refusal.code == 75
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1),
         (Arm.BASELINE, 2, 2),
         (Arm.CANDIDATE, 1, 1),
@@ -2728,7 +2775,7 @@ def test_three_attempts_of_an_arm_in_a_row_that_land_nothing_stop_the_push(
         f"mise run ci-experiment:runs -- --slug {ALTERNATING_SLUG} names why"
         in str(refusal.message)
     )
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2), (Arm.BASELINE, 3, 3)
     )
 
@@ -2744,7 +2791,7 @@ def test_attempts_that_land_nothing_do_not_stop_a_push_a_landing_interrupts(
 
     push_with(_macos_request(repetitions=2), world.ports())
 
-    assert _pushed(world) == _alternating(
+    assert _pushed(world) == _single_repetitions(
         (Arm.BASELINE, 1, 1),
         (Arm.BASELINE, 2, 2),
         (Arm.BASELINE, 3, 3),
