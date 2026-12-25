@@ -13,10 +13,10 @@ priority: "medium"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 blocked_by: ["work-item:PP-1020", "work-item:PP-1015", "work-item:PP-1062"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1015", "work-item:PP-1045"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1015", "work-item:PP-1045", "work-item:PP-1063"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
-last_updated: "2026-12-21T09:02:52+00:00"
+last_updated: "2026-12-25T13:55:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -44,6 +44,19 @@ proves the CI experiment harness before any experiment relies on it, and
 its A/A run is the ledger's first iteration. Second, E1: of the three
 experiments the research groups as its "E1 group", only the release-guard
 timing experiment, which this item calls E1, run through the harness.
+
+**Re-scoped on 2026-12-25.** PR #335 ("Drop thin LTO from release
+builds", merged on 2026-12-24 as `1bc0f728`) changed the release profile
+to `strip = true` alone, so every E1 run before it measured a build
+`main` no longer ships. Those runs are kept below as history: they no
+longer size PP-1022's options, but what they showed about the method,
+above all that ubuntu's runners run at two speeds and that an unequal
+draw of them reads as a regression, still holds. E1 is now aimed at the
+build after PR #335 and at what release-guard costs in runner time,
+macOS above all, as macOS runner allowance and run duration are the
+pipeline's bottleneck. It runs as two new experiments,
+`e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, on bases
+after PR #335, judged under PP-1063's per-class rule.
 
 ## Context
 
@@ -87,6 +100,17 @@ have not run yet: the first attempt was held back by the in-run budget
 (the harness gate's limits on concurrent jobs and on macOS use while real
 CI runs), as real CI was busy (a macOS pause and real runs in progress),
 which is the gate working as designed. Phase 9 restarts when CI is quiet.
+
+After PR #335 the lane is far shorter. In pull-request runs since it
+merged, release-guard takes about 273–362 s on ubuntu and 443–644 s on
+macOS, and the `test-integration` job about 382–442 s on ubuntu and
+543–791 s on macOS, while the pull request's critical path is macOS's
+unit tests, at about 1303–1342 s. Release-guard may therefore no longer
+set the critical path, but it is still most of the integration job and
+a large share of the macOS runner time each pull request spends.
+PP-1063 (merged in PR #336) now judges experiment arms within a measured
+runner speed class: ubuntu has a calibration with two classes, fast and
+slow, and macOS, uncalibrated, is one class.
 
 ## Requirements
 
@@ -162,9 +186,27 @@ cause is repeated if the second comparison names it again.
 
 ### 2. E1's questions
 
-For `test:integration:release-guard` in `test-integration`, on ubuntu and
-on 3-CPU macOS, after restoring `main`'s cache entries, the same restore
-a pull request's first push gets:
+E1 asks three sizing questions of the build `main` ships after PR #335,
+for `test:integration:release-guard` in `test-integration`, on ubuntu
+and on 3-CPU macOS, after restoring `main`'s cache entries, the same
+restore a pull request's first push gets:
+
+- **S1. Where the lane's time goes**: how much is the release builds and
+  how much the byte scan and the stamp checks, and of the builds, how
+  much is third-party crates (warm from the restore, or cold) against
+  workspace crates and the five binaries. This sizes option (b), which
+  keeps the guard's mechanism but builds far less. Q1–Q4 below are the
+  method that answers it.
+- **S2. What the lane costs a pull request in runner-minutes**, on each
+  OS and on macOS above all: the lane's time and the integration job's,
+  per pull-request run, as the measure of what options (b), (d), (e) and
+  (f) would each save or move.
+- **S3. Its effect on the integration job's duration**, and whether that
+  job comes near the pull request's critical path (macOS's unit tests,
+  about 1303–1342 s), so how much of any saving shortens the pull
+  request rather than only freeing runner time.
+
+For each of release-guard's three cargo invocations:
 
 1. **Which units rebuild.** In each of the three cargo invocations, which
    units compile and which are fresh: third-party crates, workspace crates,
@@ -175,9 +217,10 @@ a pull request's first push gets:
    restore is a full match for `test-integration`'s key, whether it brings
    back the release dependency graph under `target/release-guard`, and so
    whether a warm run only relinks, as PP-747 intended.
-3. **The LTO share.** What share of each build's time goes to the seamed
-   binaries' final codegen, thin LTO and link, against compiling the units
-   beneath them, and so how much a smaller or LTO-free canary could save.
+3. **The binary phase's share.** What share of each build's time goes to
+   the seamed binaries' final codegen and link (with thin LTO, in the
+   runs before PR #335), against compiling the units beneath them, and so
+   how much a smaller canary could save.
    Cargo compiles units in parallel, so the share is of the invocation's
    elapsed time, split where the last unit other than the five binaries
    finishes: the part after it is the binary phase. Stable `--timings`
@@ -195,6 +238,25 @@ a pull request's first push gets:
    read from the job log's timestamps.
 
 ### 3. How E1 runs through the harness
+
+After PR #335, these replace the rules below where they differ:
+
+- **Slugs**: `e1-release-guard-ubuntu-2` on `ubuntu-latest` and
+  `e1-release-guard-macos-3` on `macos-latest`, each on a base `main`
+  commit after PR #335 whose own `main` run restored or saved the
+  `test-integration` cache entry the experiment restores, checked with
+  `tasks.shared.cache_pins`. The candidate is the thin-LTO experiments'
+  diagnostics commit duplicated onto the base, unchanged.
+- **Judging**: under PP-1063's per-class rule. ubuntu is calibrated, so
+  its arms are judged within each speed class in which both hold at
+  least 5 landed repetitions, and a thinner class is reported as too
+  thin, never pooled; macOS is uncalibrated, so all its 3-CPU
+  repetitions are one class. Each experiment needs at least 5 landed
+  repetitions per arm in each class it judges, and at least one class
+  judged.
+- **Repetitions**: pushed through `ci-experiment:push` with
+  `--repetitions`, re-run as it advises until it reports the target met,
+  restore-only, never with `--save-caches`.
 
 - **Job under test**: `test-integration`, on `ubuntu-latest` and
   `macos-latest`, one slug per OS, pushed only through
@@ -277,7 +339,13 @@ template:
   IDs per arm and steps 2–7's observations with their run IDs, then the
   comparison and decision from `measure:compare-ci`, and later step 8's
   observation and step 10's outcome or deferral.
-- **One E1 iteration per OS slug**: the hypothesis (the two LTO release
+- **One E1 iteration per post-#335 slug**, `e1-release-guard-ubuntu-2`
+  and `e1-release-guard-macos-3`, filled as for the thin-LTO slugs
+  below, with the hypothesis that the two release builds, now without
+  LTO, still set the lane's time, the predicted figures from the
+  post-#335 pull-request runs, and the speed classes field as PP-1063
+  gives it.
+- **One E1 iteration per OS slug** of the thin-LTO runs: the hypothesis (the two LTO release
   builds themselves, not a cold cache, set the lane's time), the predicted
   figures from the research, the falsifier (more than half of either
   build's elapsed time, on question 3's basis, going to third-party
@@ -295,9 +363,22 @@ template:
 
 ### 5. Output for PP-1022
 
-The findings are written into this item, linked from the ledger entries,
-and are enough for PP-1022 to choose among options (a)–(d) without
-running another experiment. For each OS they give:
+After PR #335, PP-1022's candidates are (b) a canary crate plus
+per-package `cargo check --release`, (d) release-guard in its own
+parallel job, (e) the full release-guard moved to `main` and a nightly
+schedule, with a cheaper pull-request check or none, and (f) removal,
+with each guarded property covered by another check. The post-#335
+findings are enough for PP-1022 to choose among them without running
+another experiment. For each OS they give the answers to S1–S3 with
+their figures and run IDs: for (b), the time the builds take that a
+canary would not; for (d), the integration job's time without the lane
+and the contention the lane suffers, against one more job's set-up and
+runner time; for (e) and (f), the runner-minutes each pull request
+would stop spending, and whether the pull request's critical path
+would shorten.
+
+The thin-LTO findings answered the question as it was first put, for
+options (a)–(d). For each OS they give:
 
 - the answer to each question above, with its figures and run IDs
 - for option (a), which makes the lane visible rather than faster, its
@@ -357,6 +438,25 @@ macOS budget does not hold PP-1022's ubuntu evidence back.
       macOS job first coincides with a direct push; step 10 is recorded
       as done or as moved to whichever of PP-1017, PP-1016 and PP-1028
       first opts in to saving; PP-1015 is then moved to done.
+- [ ] Given bases on `main` after PR #335, when E1 runs
+      `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3` through
+      `ci-experiment:push`, restore-only, then each is judged with
+      `measure:compare-ci` under PP-1063's per-class rule (ubuntu within
+      its calibrated speed classes, macOS as one uncalibrated class of
+      3-CPU runners), with at least 5 landed repetitions per arm in each
+      class judged and at least one class judged per experiment, and any
+      thinner class reported as too thin.
+- [ ] A ledger iteration is recorded for each of
+      `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, every
+      template field filled, the diagnostic fields as Requirement 4 gives
+      them.
+- [ ] The post-#335 findings answer S1–S3 on each OS with figures and
+      run IDs, enough for PP-1022 to choose among (b), (d), (e) and (f),
+      and PP-1022 links to them.
+
+The criteria below were met, or left open, for the thin-LTO runs, and
+are kept as their history:
+
 - [ ] Given a baseline arm at an unchanged `main` commit and a candidate
       arm that differs from it only by diagnostics, when E1 runs
       `test-integration` through `ci-experiment:push` on ubuntu and macOS,
@@ -395,7 +495,34 @@ macOS budget does not hold PP-1022's ubuntu evidence back.
 
 Recorded here as E1 runs, and linked from the ledger and from PP-1022.
 
-### ubuntu
+### After PR #335
+
+#### ubuntu (`e1-release-guard-ubuntu-2`)
+
+Pending.
+
+#### macOS, 3-CPU (`e1-release-guard-macos-3`)
+
+Not started: it waits on PR #343.
+
+### Thin LTO, before PR #335 (history)
+
+These runs measured release builds with `lto = "thin"`, which PR #335
+removed, so their times no longer size PP-1022's options. What still
+holds is method: ubuntu's runners fell into two speed modes, and the
+arms' unequal draw of them made a false slowdown the decision rule
+could not tell from a real one. PP-1063 built its speed classes on that
+finding, and the post-#335 experiments are judged within them.
+
+The macOS repetitions were taken up again on 2026-12-24 and 2026-12-25
+as `e1-release-guard-macos-2`, on base `6b5ce800` (the merge of
+PR #333, before PR #335): baseline 4 and candidate 3 repetitions landed
+before PR #335 made them moot, too few to compare, so no perturbation
+comparison was made. Five of its 3-CPU repetitions served PP-1063's
+macOS probe check, recorded in the ledger under "Runner speed probe
+checks".
+
+#### ubuntu
 
 **Runs.** Slug `e1-release-guard-ubuntu`, base `7b7fb0f6` (the merge of
 PR #322), candidate `138f6f90` ("Make release-guard's cargo invocations
@@ -517,7 +644,7 @@ either build's elapsed time went to third-party units: the hypothesis
 (the two LTO release builds themselves, not a cold cache, set the
 lane's time) stands on ubuntu.
 
-### macOS (3-CPU)
+#### macOS (3-CPU)
 
 **Incomplete: 1 baseline and 2 candidate repetitions have landed, not
 the 5 per arm the comparison needs.** Slug `e1-release-guard-macos`, the
@@ -577,11 +704,11 @@ The research's 1448–1965 s for the lane on 3-CPU macOS brackets the
 baseline's 1554.61 s and one candidate's 1706.27 s; the other
 candidate's 1272.31 s is below it.
 
-### macOS (5-CPU, bonus)
+#### macOS (5-CPU, bonus)
 
 No repetition ran on a 5-CPU runner.
 
-### PP-1022's options (a)–(d)
+#### PP-1022's options (a)–(d)
 
 All four are estimates from the timings, labelled as such. ubuntu's
 rest on 10 repetitions per arm; macOS's on 2 candidate repetitions, and
@@ -651,7 +778,7 @@ are provisional until its arms are complete.
   budget that already limits real CI. Of the four, (d) gains most on
   macOS relative to the lane, but (b) still removes more.
 
-### Changes to PP-1022's premise, and any early stop
+#### Changes to PP-1022's premise, and any early stop
 
 - The restore is warm for third-party crates on ubuntu, as PP-1022
   assumes, so cache work (PP-1017) need not be part of its design. A
