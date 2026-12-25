@@ -2411,14 +2411,20 @@ fake `RepetitionSpeeds`:
 - [x] After merge, `ci-experiment:push --dry-run` on the calibration slug
       prints the A/A line and would push nothing, since its target is
       met.
-- [ ] A live push for a new experiment's thin class pushes the expected arm
+- [x] A live push for a new experiment's thin class pushes the expected arm
       and count, and a re-run once those land reports "nothing to push" or
       the next top-up.
-- [ ] The request counts printed stay within the hourly limit for a two-run
+      (Run on 2026-12-25 (UTC) as `top-up-check-ubuntu-1`, described in
+      the implementation notes below: after the first 3 repetitions per
+      arm the slow class was topped up by 1 baseline and 1 candidate
+      repetition, then by 1 candidate repetition twice, and the last
+      re-run reported the target met.)
+- [x] The request counts printed stay within the hourly limit for a two-run
       top-up.
-      (This and the live push above wait for the first experiment after
-      this stack merges: the generator and push must be on `main` before a
-      live experiment uses them.)
+      (The two-run top-up's pushes made about 16 and 18 requests, and
+      each dry run about 17 to 30; the hourly totals the dry runs printed
+      rose from 58 to at most 298, E1's polling included, against the
+      limit of 1,000.)
 
 #### Implementation notes:
 
@@ -2466,6 +2472,62 @@ fake `RepetitionSpeeds`:
   - The live top-up and its request counts were not run: no push was
     allowed in this session. They wait for the first experiment after
     merge.
+- The live top-up ran after PR #336 merged, on 2026-12-25 (UTC), as
+  `top-up-check-ubuntu-1`: `check-build-system` on `ubuntu-latest`,
+  `--repetitions 3` (cap 9 per arm), base `e24de304` (the merge of PR
+  #336) and candidate `6238d33f`, an empty child of the base. The
+  candidate is a distinct commit, so the experiment is not A/A and the
+  push counts speed classes; its tree equals the base's, so the arms
+  differ only in their runners. `check-build-system` probes its runner
+  and withdraws mise's job token, and its repetitions take about 40 s. A
+  target of 3 is the smallest that makes a top-up likely; the target line
+  printed compare-ci's too-thin warning, as expected below 5, since no
+  comparison is judged from this slug.
+  - The push was held from 22:37 to 01:30 UTC by the budget's
+    real-macOS-job rule: `main`'s run 51679214501 was re-run six times
+    while its `Create prerelease` job waited for a macOS runner. When
+    the gate admitted pushes, `e1-release-guard-macos-2` already had a
+    run in flight, so each arm was pushed with `--arm` into the second
+    run slot instead of as a pair.
+  - Every push opened with the target line `target: 3 landed
+    repetitions per arm in one speed class of each stratum, at most 9
+    per arm`, and printed the ubuntu class counts with the calibration's
+    sha256 `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
+  - Pushes, with the class counts (fast, slow) each read first:
+
+    | push | class counts read | pushed | run |
+    | --- | --- | --- | --- |
+    | 1, `--arm baseline` | baseline 0, 0; candidate 0, 0 | baseline reps 1–3 | 51702322717 |
+    | 2, `--arm candidate` | baseline 1, 2; candidate 0, 0 | candidate reps 1–3 | 51703059117 |
+    | 3, `--arm baseline` | baseline 1, 2; candidate 1, 2 | baseline rep 4 | 51703731114 |
+    | 4, `--arm candidate` | baseline 1, 3; candidate 1, 2 | candidate rep 4 | 51704593356 |
+    | 5 | baseline 1, 3; candidate 2, 2 | candidate rep 5 | 51705413437 |
+    | 6 | baseline 1, 3; candidate 3, 2 | candidate rep 6 | 51706407896 |
+    | 7 | baseline 1, 3; candidate 3, 3 | nothing: target met | none |
+
+  - Top-up arithmetic: after the first 3 per arm the shortfalls were fast
+    2 + 2 = 4 and slow 1 + 1 = 2, so the slow class was topped up by 1
+    per arm; the dry run's plan, `baseline/2 reps 4-4` and
+    `candidate/2 reps 4-4`, was pushed arm by arm. Candidate reps 4 and
+    5 landed fast, leaving the slow class short by 1 candidate run and
+    the fast class by 2 baseline runs and fewer candidate runs, so each
+    re-run pushed exactly 1 candidate repetition and no baseline one.
+    Candidate rep 6 landed slow, and the last re-run printed "the target
+    of 3 landed repetitions per arm is met in a speed class of every
+    stratum" with "to add more, raise --repetitions", and exited 0.
+  - Landed repetitions per class: fast baseline 1 (rep 2), candidate 3
+    (reps 2, 4, 5); slow baseline 3 (reps 1, 3, 4), candidate 3 (reps 1,
+    3, 6). Every repetition succeeded on a 4-CPU runner. Single-core
+    figures were 0.0513 to 0.076 s fast and 0.091 to 0.1049 s slow, all
+    within the class spans, so none was left out. Probe steps took 7 to
+    16 s, within the 20 s ubuntu budget.
+  - Requests, from the shared request record less E1's polls every
+    30 s: about 12 and 13 for the first two pushes, 16 and 18 for the
+    two-run top-up, 25 and 21 for the single-candidate top-ups (each
+    including the speed reads of a newly landed run) and 11 for the
+    final re-run; each dry run cost about 17 to 30. The hourly totals
+    the dry runs printed were 58, 101, 146, 199 and 298, the last with
+    E1's own push and polling included, against the limit of 1,000.
 - The first bare `mise run` failed only on `test:unit:cli`'s coverage
   floor (every test passed) after Rust coverage data went stale; after
   `cargo llvm-cov clean --workspace` the next bare `mise run`, with the
