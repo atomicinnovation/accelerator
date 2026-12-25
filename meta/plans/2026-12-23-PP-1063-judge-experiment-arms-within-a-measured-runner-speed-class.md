@@ -1104,13 +1104,13 @@ build-docs), add the one form of decision 29:
       each of the 23 logs exactly one probe line, every one with checksum
       `cd057ad050d3ab64`, and none says `not measured`.)
 - [x] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
-      most 15 s, read from `measure:ci-run`'s per-step times.
+      most 20 s (D83), read from `measure:ci-run`'s per-step times.
       (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
       steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
       16 s and the `macos-latest` steps 9 to 13 s. It does not hold on
       `macos-15-intel`: the one job there, `Smoke vendored runtime
       (darwin-x64, macos-15-intel)`, took 55 s and 64 s, within the
-      2-minute step timeout and still measured, but over the 15 s budget
+      2-minute step timeout and still measured, but over the macOS budget
       and near the probe's 60 s deadline. Left open for a decision on the
       Intel macOS stratum's workload or budget.)
       (The user accepted the Intel macOS budget miss on 2026-12-24:
@@ -1529,7 +1529,7 @@ Preconditions:
    `mise run ci-experiment:push -- --slug speed-probe-macos --arm baseline --base <same commit> --candidate <same commit> --job test-unit --os macos-latest --repetitions 3`
 
    The check passes when at least 3 repetitions land on 3-CPU runners, each
-   with the pinned checksum and a probe step of at most 15 s. `mise run
+   with the pinned checksum and a probe step of at most 20 s (D83). `mise run
    measure:calibrate-speed -- --experiment speed-probe-macos --os macos
    --cpus 3`, without `--write`, reports each repetition's probe figures
    and probe step time. `test-unit` runs no release-guard task, so every
@@ -2592,7 +2592,7 @@ fake `RepetitionSpeeds`:
 
 1. `mise run host:runner-speed` locally, twice, offline.
 2. After Phase 3 merges, read a `main` run with `measure:ci-run`, and check
-   probe lines, step times (at most 20 s on ubuntu, 15 s on macOS) and
+   probe lines, step times (at most 20 s on ubuntu and on macOS) and
    qualification.
 3. Phase 5's calibration and macOS check, as written there.
 4. After Phase 6, compare the calibration arms and E1's arms.
@@ -2600,7 +2600,7 @@ fake `RepetitionSpeeds`:
 
 ## Performance Considerations
 
-- The probe's budget is at most 20 s per ubuntu job (D44) and 15 s per macOS job,
+- The probe's budget is at most 20 s per ubuntu job (D44) and per macOS job (D83),
   checked live in Phases 3 and 5. The all-core pool startup is outside the
   timed repeats, but inside the step's time. Its deadline (60 s) and step
   timeout (2 minutes) bound a hang.
@@ -4128,3 +4128,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_a_job_on_another_runner_label_is_not_calibrated_for`
   - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_only_another_probe_or_a_figure_beyond_needs_a_recalibration`
   - `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`
+
+### D83: The probe step's macOS budget is 20 s, the same as ubuntu's
+
+- **Decided in**: the user, 25 December 2026, after the macOS probe check
+  read from `e1-release-guard-macos-2` found one step over 15 s
+- **Status**: active
+- **Alternatives**:
+  - keep 15 s and record the macOS check as failed, with a follow-up item
+    to shrink the workload on macOS
+  - raise `timeout-minutes` with it
+- **Why**: the 15 s figure was set for the one-part probe, before the
+  single-core and memory parts were added; the three-part probe's five
+  3-CPU `macos-latest` steps in E1 took 11, 15, 13, 16 and 11 s. 20 s is
+  the ubuntu budget (D44), and the 2-minute timeout stays the backstop for
+  a hang, tied to the 60 s deadline.
+- **Cost**: each measured macOS job may spend up to 20 s on the probe, a
+  larger share of the epic's macOS job time than 15 s.
+- **Enforced at**:
+  - `tasks/README.md` — `slow runners included, and at most 20 s on a 3-CPU macOS runner. It prints`
+  - `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md` — `runner, slow runners included, and at most 20 s on every macOS runner`
+- **Pinned by**: `tests/unit/tasks/test_measure.py::TestMeasureNamespaceDocs::test_runner_speed_probe_is_documented`

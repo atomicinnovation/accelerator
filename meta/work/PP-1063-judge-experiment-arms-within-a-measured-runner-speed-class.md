@@ -152,7 +152,7 @@ judges, as distinct from a probe figure.
   code beside the workload and changes only when the workload does; a
   line whose checksum differs from it is read as not reported.
 - It is cheap, whichever parts it runs: at most 20 s on every ubuntu
-  runner, slow runners included, and at most 15 s on every macOS runner
+  runner, slow runners included, and at most 20 s on every macOS runner
   the live check draws.
 - It runs the same way locally, as `mise run host:runner-speed`, so it
   can be developed and checked without CI, from any directory and
@@ -480,7 +480,7 @@ are the epic's; the third is how this item applies its post-merge rule:
       of every group it observed, and its ledger entry carries every
       repetition's figures and the outcome Requirement 3 names.
 - [ ] Given a live experiment of at least 3 repetitions landed on 3-CPU
-      macOS, then the same holds with at most 15 s. If GitHub's hosted
+      macOS, then the same holds with at most 20 s. If GitHub's hosted
       macOS runners or the experiment gate do not admit them, the ledger
       records the macOS check as pending, a follow-up item under PP-1014
       owns it, and the item may close on ubuntu's evidence.
@@ -767,7 +767,7 @@ are the epic's; the third is how this item applies its post-merge rule:
   experiments, the live check and any top-up repetitions spend
   experiment runs and, on macOS, macOS job time within the epic's
   budget; the probe adds at most 20 s to each measured
-  `main.yml` ubuntu job and at most 15 s to each macOS one.
+  `main.yml` ubuntu job and at most 20 s to each macOS one.
 
 ## Assumptions
 
@@ -828,7 +828,8 @@ are the epic's; the third is how this item applies its post-merge rule:
 - Took the probe's cost limits (10 s ubuntu, 15 s macOS) as about 1% of
   E1's release-guard repetitions, then raised ubuntu's to 20 s, under 3%
   of them, when the first calibration failed and the probe grew to three
-  parts.
+  parts, and later macOS's to 20 s too, when a 3-CPU macOS probe step of
+  E1's took 16 s.
 - Set the speed-group gap at 10%, below E1's 18% gap between groups
   (915 s to 1,078 s) and above the steps within them.
 - Delivery order: the probe and its record first, then the ubuntu

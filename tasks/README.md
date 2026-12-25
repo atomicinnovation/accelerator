@@ -1114,7 +1114,7 @@ the two buffers once, in the warm-up repeat, so a timed repeat only moves
 memory. For each part one
 warm-up repeat is discarded, and the figure is the median of the next
 five. The parts are sized to take at most 20 s on every ubuntu runner,
-slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
+slow runners included, and at most 20 s on a 3-CPU macOS runner. It prints
 one line, the parts in that order:
 
 ```text

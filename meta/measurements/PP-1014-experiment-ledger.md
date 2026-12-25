@@ -138,7 +138,7 @@ Notes: <optional; the evidence the fields rest on, as a list>
   probe line carried and its probe step time>
 - **Pass criterion**: <at least 3 repetitions landed on runners of the OS
   label (on macOS, 3-CPU runners), each carrying the pinned checksum with a
-  probe step of at most 15 s; met or not, and which repetitions fell
+  probe step of at most 20 s; met or not, and which repetitions fell
   short>
 - **Status**: <passed, or pending with its follow-up work item>
 ```
