@@ -1,0 +1,152 @@
+{
+  "schema_version": 2,
+  "stratum": {
+    "os": "ubuntu",
+    "cpus": null
+  },
+  "figure_under_test": "job:Run unit tests (ubuntu-latest)",
+  "qualifying_only": false,
+  "baseline_runs": [
+    "300/1",
+    "301/1",
+    "302/1",
+    "310/1",
+    "311/1",
+    "312/1",
+    "313/1",
+    "314/1",
+    "315/1",
+    "320/1",
+    "321/1",
+    "322/1"
+  ],
+  "candidate_runs": [
+    "410/1",
+    "411/1",
+    "412/1",
+    "413/1",
+    "414/1",
+    "415/1",
+    "420/1",
+    "421/1",
+    "422/1",
+    "423/1",
+    "424/1",
+    "425/1"
+  ],
+  "judgement": {
+    "kind": "per speed class",
+    "calibration": {
+      "path": "tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml",
+      "sha256": "8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5",
+      "runner_label": "ubuntu-latest",
+      "classifying_part": "all-core"
+    },
+    "speed_classes": [
+      {
+        "speed_class": "fast",
+        "baseline_runs": 6,
+        "candidate_runs": 6,
+        "baseline_needs": 0,
+        "candidate_needs": 0,
+        "spreads": [
+          {
+            "figure": "job:Run unit tests (ubuntu-latest)",
+            "unit": "seconds",
+            "baseline": {
+              "median": 182.5,
+              "minimum": 180.0,
+              "maximum": 185.0,
+              "values": 6
+            },
+            "candidate": {
+              "median": 182.5,
+              "minimum": 180.0,
+              "maximum": 185.0,
+              "values": 6
+            }
+          }
+        ],
+        "regressions": [],
+        "not_judged": [],
+        "verdict": "within noise"
+      },
+      {
+        "speed_class": "slow",
+        "baseline_runs": 3,
+        "candidate_runs": 6,
+        "baseline_needs": 2,
+        "candidate_needs": 0,
+        "spreads": [
+          {
+            "figure": "job:Run unit tests (ubuntu-latest)",
+            "unit": "seconds",
+            "baseline": {
+              "median": 261.0,
+              "minimum": 260.0,
+              "maximum": 262.0,
+              "values": 3
+            },
+            "candidate": {
+              "median": 262.5,
+              "minimum": 260.0,
+              "maximum": 265.0,
+              "values": 6
+            }
+          }
+        ],
+        "regressions": [],
+        "not_judged": [],
+        "verdict": "too thin"
+      }
+    ],
+    "test_count_regressions": [],
+    "test_count_not_judged": [],
+    "recalibration_needed": false
+  },
+  "left_out": [
+    {
+      "arm": "baseline",
+      "run": "300/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job's runner speed places it in no speed class",
+      "not_reported": null,
+      "speed": {
+        "reason": "the job's runner speed is not reported",
+        "not_reported": "the job's log has no runner speed line",
+        "probe_said": null
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": "301/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job's runner speed places it in no speed class",
+      "not_reported": null,
+      "speed": {
+        "reason": "the job's runner speed is not reported",
+        "not_reported": "the job's log has no runner speed line",
+        "probe_said": null
+      }
+    },
+    {
+      "arm": "baseline",
+      "run": "302/1",
+      "figure": "job:Run unit tests (ubuntu-latest)",
+      "job": "Run unit tests (ubuntu-latest)",
+      "reason": "the job's runner speed places it in no speed class",
+      "not_reported": null,
+      "speed": {
+        "reason": "the job's runner speed is not reported",
+        "not_reported": "the job's log has no runner speed line",
+        "probe_said": null
+      }
+    }
+  ],
+  "failing_candidate_tasks": [],
+  "verdict": "within noise",
+  "pooled_across_speed_classes": false,
+  "stratum_uncalibrated": false
+}

@@ -622,7 +622,13 @@ are the epic's; the third is how this item applies its post-merge rule:
       left out with the reason speed not reported. The runs per class
       each side prints are pinned by
       `test_comparison_report.py::test_each_class_names_its_runs_per_arm_and_its_verdict`.
-      No `measure:compare-ci` golden covers two classes.)
+      Through `measure:compare-ci` itself,
+      `test_compare_ci_golden.py::TestPostMergeTaskLevelGolden` judges
+      before-merge and after-merge `main.yml` records against the fixture
+      calibration: the fast class on 6 runs a side, the slow class too
+      thin with 3 before-merge runs, each class's runs per arm printed,
+      and the 3 unprobed before-merge records left out as speed not
+      reported.)
 - [x] Given the JSON comparison document, then it carries each class with
       its runs per arm, each arm's lowest, median and highest judged
       timing, its
