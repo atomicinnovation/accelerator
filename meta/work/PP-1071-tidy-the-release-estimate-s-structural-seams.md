@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-2nxrgt"
+id: "PP-1071"
+external_id: "PP-1071"
+aliases: ["draft-2nxrgt"]
 title: "Tidy the release estimate's structural seams"
 date: "2026-12-24T18:23:14+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-24T18:23:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-2nxrgt: Tidy the release estimate's structural seams
+# PP-1071: Tidy the release estimate's structural seams
 
 **Kind**: Task
 **Status**: Draft

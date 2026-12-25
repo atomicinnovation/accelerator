@@ -131,7 +131,7 @@ guard on `main`" (details under Changes).
 - **Review response.** The fixes for the first review
   (`meta/reviews/prs/340-review-1.md`) are recorded as D31–D39 in the
   plan's Decision Log. The structural findings that were deferred are in a
-  follow-up work item (draft `draft-2nxrgt`, low priority, under
+  follow-up work item (draft `PP-1071`, low priority, under
   PP-1014). The
   evidence is scheduled run 51599311981 of `runtime-pin-guard.yml` on
   `main` at 2026-12-24T13:56Z:
