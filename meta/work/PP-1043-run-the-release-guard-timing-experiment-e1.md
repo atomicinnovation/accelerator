@@ -499,7 +499,124 @@ Recorded here as E1 runs, and linked from the ledger and from PP-1022.
 
 #### ubuntu (`e1-release-guard-ubuntu-2`)
 
-Pending.
+**Incomplete: the per-class comparison is still too thin in both
+classes.** The first attempt has landed; the top-up waits on the gate.
+
+**Runs.** Base `eb91890a` (the merge of PR #341, the commit before the
+`[skip ci]` bump to 1.24.0-pre.141), candidate `2546a4a6`, the
+thin-LTO diagnostics commit (`138f6f90`, later `a6d485e6`) duplicated
+onto the base unchanged: it touches only `tasks/test/integration.py`
+(`-s`) and the release-guard test's cargo invocations (`--timings
+--verbose`, stderr streamed, the reports' figures printed), none of
+which depends on the release profile, so it applies cleanly and
+measures the same things under `strip = true` alone. Job
+`test-integration` on `ubuntu-latest`, restore-only, pushed at
+14:17 UTC on 2026-12-25 with `--repetitions 10`:
+
+- baseline: run 51798493221 (attempt 1, reps 1–10)
+- candidate: run 51798492921 (attempt 1, reps 1–10)
+
+**Cache.** `tasks.shared.cache_pins test-integration` at the base gives
+`c261ba7c…`, the prefix of `main`'s one saved ubuntu entry
+`v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`
+(saved on 2026-12-24 at 15:11 UTC). The base's own `main` run
+(51780245475) restored that entry with a full match and, as rust-cache
+does on an exact hit, saved nothing. All 20 repetitions restored the
+same entry with a full match, 4 CPUs each, and succeeded; none is left
+out.
+
+**Speed classes** (PP-1063's ubuntu calibration, sha256 `f2f1c4db…`,
+single-core part): fast baseline 6, candidate 4; slow baseline 4,
+candidate 6. Neither class has 5 in both arms, so `measure:compare-ci`
+reports both too thin and gives no verdict yet. `ci-experiment:push`
+plans a top-up of baseline reps 11–14 and candidate reps 11–16; its
+push at 15:53 UTC was refused (exit 75) while `main`'s run for PR #343
+had macOS jobs queued.
+
+| Class | Arm | Lane, median (min–max) | Job, median (min–max) |
+|---|---|---|---|
+| fast | baseline (6) | 255.4 s (229.2–282.7) | 342.5 s (307–374) |
+| fast | candidate (4) | 271.5 s (235.3–302.8) | 354.0 s (312–381) |
+| slow | baseline (4) | 340.9 s (336.3–356.1) | 417.5 s (410–436) |
+| slow | candidate (6) | 335.0 s (317.6–356.7) | 410.5 s (389–436) |
+
+Within each class the arms differ by +16 s (fast, 4 candidate values)
+and −6 s (slow), so the diagnostics show no cost so far, but the rule
+has not judged it.
+
+**Diagnostics** (the 10 candidate repetitions; per-unit times are upper
+bounds on the baseline's until the comparison is judged):
+
+- **S1, where the time goes.** The lane takes 319.5 s at the median
+  (235.3–356.7). `build-default` is 267.8 s (194.0–285.6),
+  `build-test-loopback` 44.3 s (24.0–55.0), `check-guarded` 10.3 s
+  (5.7–15.0), pytest's start-up 5.1 s and the byte scan and stamp
+  checks after the check 0.4 s (0.1–1.1). The two builds are 95% of
+  the lane (92.6–96.5%); the scan is under 1%.
+- **Warm or cold third-party crates.** Warm: no third-party crate
+  compiled in any invocation of any repetition; cargo reports them all
+  `Fresh`. `build-default` builds 506 units, 474 fresh and 32 dirty:
+  the 25 workspace library crates the five binaries reach (one more
+  than before PR #335), the `accelerator` build script (compiled and
+  run) and the five binaries. `build-test-loopback` rebuilds 8, only
+  for `test-loopback`; `check-guarded` re-checks 32 and reuses nothing
+  the builds made.
+- **The binary phase is now small.** Split where the last unit other
+  than the five binaries finishes, the binary phase is 15.1 s of
+  `build-default` (11.0–21.3, 4–8%) and 3.2 s of
+  `build-test-loopback` (1.2–5.8). Each binary now takes 9–35 s,
+  against 233–511 s with thin LTO. What remains is compiling the
+  workspace crates rust-cache prunes before saving: 251.2 s of
+  `build-default` (183.0–269.5), led by `research-adapters` (median
+  143.5 s, ending at about 251 s, so on the longest chain),
+  `work-adapters` (107.2 s), the `accelerator` library (104.5 s),
+  `vcs-adapters` (93.0 s) and `linear-client` (69.8 s). Option (b)'s
+  canary would avoid most of these, as it would build only the crates
+  carrying the marker mechanism.
+- **S3, the job.** Release-guard is no longer the integration job's
+  last task on ubuntu: `test:integration:skill-invocation` ends a
+  median 13.9 s after it (−13.3 to +21.4 s) in every repetition, so
+  the job's end is set by the two together, and removing the lane
+  would shorten the job only by the contention it causes. The job,
+  307–436 s, is far off the pull request's critical path (macOS's unit
+  tests, about 1303–1342 s).
+- **S2, runner cost.** On ubuntu, release-guard is about 255–341 s of
+  runner time per pull-request run by class (baseline medians), about
+  75–82% of the job's 342–418 s; what dropping it would save in job
+  time is what `e1-release-guard-ubuntu-without-lane` measures.
+
+**Still to do.** Re-run the top-up until `ci-experiment:push` reports
+the target met, read the new runs with `measure:ci-run`, and judge
+per class with `measure:compare-ci --os ubuntu --figure
+'task:e1-release-guard-ubuntu-2 /
+ubuntu-latest/test:integration:release-guard'` over every run of
+both arms.
+
+#### ubuntu without the lane (`e1-release-guard-ubuntu-without-lane`)
+
+**Designed, not yet pushed**, to measure the runner time the lane costs
+the integration job, as PP-1022's re-scope asks (a baseline arm and a
+without-lane arm, each complete at 5 landed repetitions per class).
+
+- Base: `eb91890a`, the same as `e1-release-guard-ubuntu-2`, so both
+  arms restore the same `main` entry.
+- Candidate: `35cba6fe` ("Leave release-guard out of test-integration
+  (PP-1043 E1 without-lane candidate)"), the base with the body of the
+  `release_guard` invoke task removed, so `test:integration` still
+  lists the lane but it runs nothing. The release path and the
+  prerelease are untouched. Removing the lane from `mise.toml`'s
+  `test:integration` roll-up instead would change `mise.toml`, which
+  the mise cache key hashes, so the candidate would restore a cold
+  toolchain and its job time would not compare.
+- Figure under test: the job, `job:e1-release-guard-ubuntu-without-lane
+  / ubuntu-latest`, judged per class.
+- Command, from a workspace with `@` at the base:
+  `mise run ci-experiment:push -- --slug
+  e1-release-guard-ubuntu-without-lane --base eb91890a --candidate
+  35cba6fe --job test-integration --os ubuntu-latest --repetitions 5`,
+  dry run first, then the top-ups it advises; judged with `mise run
+  measure:compare-ci -- --os ubuntu --figure
+  'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`.
 
 #### macOS, 3-CPU (`e1-release-guard-macos-3`)
 

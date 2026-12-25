@@ -391,10 +391,50 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
 - **Measured saving**: none (diagnostic)
 - **Pull request**: none
 - **Post-merge comparison**: not merged
-- **Status**: open until both arms hold 5 landed repetitions and the
-  comparison is recorded; provisional findings in
+- **Status**: closed incomplete, superseded by PR #335, which dropped
+  thin LTO from the release profile these runs measured; its re-run is
+  `e1-release-guard-macos-3`. Provisional findings in
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
-  Findings, "macOS (3-CPU)"
+  Findings, "Thin LTO, before PR #335 (history)"
+
+#### e1-release-guard-ubuntu-2: where release-guard's time goes on ubuntu after PR #335 (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic). Pull-request runs since PR
+  #335 show release-guard at about 273–362 s and `test-integration` at
+  about 382–442 s on ubuntu
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-ubuntu-2`
+- **Base commit**: `eb91890a` (the merge of PR #341); the candidate is
+  `2546a4a6`, E1's diagnostics commit duplicated onto the base unchanged
+- **Run IDs per arm**:
+  - baseline: 51798493221 (attempt 1, reps 1–10)
+  - candidate: 51798492921 (attempt 1, reps 1–10)
+- **Decision**: pending: diagnostic, not for merge. Every repetition
+  succeeded on 4 CPUs and restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` with
+  a full match; the top-up (baseline reps 11–14, candidate reps 11–16)
+  was refused by the gate at 15:53 UTC while a real run had macOS jobs
+  queued. The falsifier did not occur: no third-party unit compiled in
+  any invocation
+- **Speed classes**: fast, baseline 6 and candidate 4 runs, too thin;
+  slow, baseline 4 and candidate 6 runs, too thin; calibration sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: open until a class holds 5 landed repetitions in each arm
+  and the comparison is recorded; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "ubuntu (`e1-release-guard-ubuntu-2`)"
+
 ## Gate changes
 
 ## Closures below target
