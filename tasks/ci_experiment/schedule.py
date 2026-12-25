@@ -16,9 +16,6 @@ from .runs import AttemptRun, GateReasons, InFlightRun, PolledRun
 
 POLL_INTERVAL = timedelta(seconds=30)
 OVERDUE_GRACE = timedelta(minutes=30)
-MACOS_LIMITS = frozenset(
-    {BudgetLimit.MACOS_CONCURRENCY, BudgetLimit.DAILY_MACOS_JOB_HOURS}
-)
 
 
 class RunNotFoundError(TransientRefusalError):
@@ -60,6 +57,7 @@ class RunTracking(Protocol):
 @unique
 class Schedule(StrEnum):
     PAIRED = "paired attempts"
+    PAIRED_SINGLE_REPETITIONS = "paired single-repetition attempts"
     ALTERNATING = "alternating single-repetition attempts"
 
 
@@ -71,14 +69,14 @@ def schedule_policy(
     gate = BudgetGate()
     if gate.macos_job_limit(state, now) <= 1:
         return Schedule.ALTERNATING
-    pair_breaches_macos_limits = any(
+    pair_exceeds_macos_concurrency = any(
         reading.breached
         for reading in gate.readings(state, paired, now)
-        if reading.limit in MACOS_LIMITS
+        if reading.limit is BudgetLimit.MACOS_CONCURRENCY
     )
-    if pair_breaches_macos_limits:
+    if pair_exceeds_macos_concurrency:
         return Schedule.ALTERNATING
-    return Schedule.PAIRED
+    return Schedule.PAIRED_SINGLE_REPETITIONS
 
 
 def alternating_arm(pushes: Mapping[Arm, int]) -> Arm:

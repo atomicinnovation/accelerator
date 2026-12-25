@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-23T02:11:02+00:00"
+last_updated: "2026-12-25T13:04:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -367,7 +367,9 @@ estimate is recorded but does not hold the loop open.
   in progress for the last 30 minutes.
 - at most 5 concurrent experiment jobs in all
 - at most 24 experiment runs a day, and at most 2 in flight
-- at most 4 macOS job-hours a day
+- no limit on macOS job-hours: the repository is public, so its runner
+  minutes are free, and the rules above and the pause rule already keep
+  macOS runners for pull requests and real `main` runs
 - experiment caches restore only from `main`; experiments that save use
   their own key prefix, within a 20 GB quota
 - at most 1,000 GitHub API requests an hour

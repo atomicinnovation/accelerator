@@ -102,10 +102,6 @@ class ExperimentRunPlan:
         return timedelta(minutes=self.timeout_minutes)
 
     @property
-    def macos_job_hours(self) -> timedelta:
-        return self.timeout * self.macos_count
-
-    @property
     def duration(self) -> timedelta:
         waves = math.ceil(self.size / self.max_parallel)
         return timedelta(minutes=GATE_TIMEOUT_MINUTES) + self.timeout * waves

@@ -2249,25 +2249,34 @@ falls back to `${{ github.token }}`. A slug begun from arms whose mise step
 leaves the input out is refused on its next push: start a new slug.
 
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
-concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
-day, and 2 experiment runs in flight. Experiments pause while a real run has
-a job queued for over 3 minutes or a macOS job queued or running, and while
-3 or more real runs are in progress.
+concurrent experiment jobs, 24 experiment runs a UTC day, and 2 experiment
+runs in flight. macOS job-hours are not limited: the repository is public,
+so its runner minutes are free. Experiments pause while a real run has a
+job queued for over 3 minutes or a macOS job queued or running, and while 3
+or more real runs are in progress. These rules admit an attempt; nothing
+stops one already running. So macOS experiments always yield, as below.
+A slug begun from a base that still limits macOS job-hours keeps that
+base's limit of 4 a UTC day, since it is pushed from a harness matching its
+base. Its old gate counts the macOS hours of every experiment run that day,
+newer slugs' included, so once they pass 4 hours its macOS attempts are
+refused until 00:00 UTC; start a new slug to drop the limit. A newer
+harness names such a rejection's `DAILY_MACOS_JOB_HOURS` as transient.
 
-**macOS alternation.** A job under test on macOS pushes both arms together
-only when the pair fits: off-peak, within the macOS concurrency limit and
-the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with the larger push first (baseline
-on a tie), each pushed only after the previous attempt's run has
-finished; an arm at its cap, or with no shortfall in its class, is not
-picked while the other can push. It polls each run every 30 seconds
-without holding the push lock, and gives up on a run not listed within 5
-minutes of its push or not complete within its plan's duration plus 30
-minutes. Every push, on any OS, that finds one of the slug's attempts
-still in flight waits for that run first. An alternating command, or any
-push behind a run in flight, can take hours, so run it in the background
-with its output in a file; each line is stamped with UTC time and each
-arm's landed repetitions:
+**macOS single repetitions.** A job under test on macOS is always pushed as
+single-repetition attempts, at any time of day, so each holds its macOS
+runner for one repetition and the gate is checked again before the next.
+Off-peak and within the macOS concurrency limit, both arms run side by
+side, an attempt each. Otherwise the command alternates, the arm with the
+larger push first (baseline on a tie). Each attempt is pushed only after
+the previous ones' runs have finished; an arm at its cap, or with no
+shortfall in its class, is not picked while the other can push. It polls
+each run every 30 seconds without holding the push lock, and gives up on a
+run not listed within 5 minutes of its push or not complete within its
+plan's duration plus 30 minutes. Every push, on any OS, that finds one of the
+slug's attempts still in flight waits for that run first. A macOS
+command, or any push behind a run in flight, can take hours, so run it in
+the background with its output in a file; each line is stamped with UTC time
+and each arm's landed repetitions:
 
 ```bash
 nohup mise run ci-experiment:push -- --slug aa-test-unit \
@@ -2283,8 +2292,8 @@ row in which every run waited on completed with no repetition landed and
 one or more cancelled, the push stops with exit 75, naming the likely
 runner shortage and each cancelled job, rather than spend the hour's API
 requests, which every `ci-experiment` command and every other reader of
-the token shares. The count is of waits, not attempts: a push that finds
-an attempt of each arm in flight waits on both at once, so up to 3
+the token shares. The count is of waits, not attempts: a wait can hold an
+attempt of each arm, side by side or found in flight, so up to 4
 attempts, each spending one of the day's experiment runs, can be lost
 before it stops. Re-run it once the repository's queued jobs have cleared
 (`gh run list --status queued`); a re-run starts the count afresh, so it
@@ -2391,7 +2400,7 @@ naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
 be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before
 re-running, and do not leave a retry loop pushing through it. A
-runner-shortage stop also exits 75, but each re-run pushes up to 2 more
+runner-shortage stop also exits 75, but each re-run pushes up to 4 more
 attempts while the shortage lasts; do not retry it in a loop. "Cap
 reached" exits 0, like "nothing to push", since it is a final state and
 not a refusal to retry. A dry run exits 0 even when it
@@ -2404,7 +2413,7 @@ them as immutable.
 **Emergency stop.** First stop whatever agent or loop drives pushes: a
 cancelled attempt has not landed, so the next push re-pushes it. Then stop
 any running `ci-experiment:push`, background ones included, and cancel the
-experiment runs; a cancelled run also stops an alternating push:
+experiment runs; a cancelled run also stops a macOS push:
 
 ```bash
 for state in requested waiting pending queued in_progress; do
