@@ -1103,20 +1103,19 @@ build-docs), add the one form of decision 29:
       of `main.yml` expand to 23 jobs through the matrices; in 51522550007
       each of the 23 logs exactly one probe line, every one with checksum
       `cd057ad050d3ab64`, and none says `not measured`.)
-- [x] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
-      most 20 s (D83), read from `measure:ci-run`'s per-step times.
-      (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
-      steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
-      16 s and the `macos-latest` steps 9 to 13 s. It does not hold on
-      `macos-15-intel`: the one job there, `Smoke vendored runtime
-      (darwin-x64, macos-15-intel)`, took 55 s and 64 s, within the
-      2-minute step timeout and still measured, but over the macOS budget
-      and near the probe's 60 s deadline. Left open for a decision on the
-      Intel macOS stratum's workload or budget.)
-      (The user accepted the Intel macOS budget miss on 2026-12-24:
-      nothing depends on Intel readings today. PP-1068 owns sizing the probe's
-      workload for Intel macOS runners, leaving the ubuntu calibration's
-      workload and checksum unchanged.)
+- [x] Every ubuntu probe step takes at most 20 s (D44), and every
+      `macos-latest` one at most 20 s (D83), read from `measure:ci-run`'s
+      per-step times; the `macos-15-intel` miss is accepted and owned by
+      PP-1068.
+      (In both runs the ubuntu steps, `ubuntu-24.04` and
+      `ubuntu-24.04-arm` included, take 8 to 16 s and the `macos-latest`
+      steps 9 to 13 s. The one `macos-15-intel` job, `Smoke vendored
+      runtime (darwin-x64, macos-15-intel)`, took 55 s and 64 s: within
+      the 2-minute step timeout and still measured, but over the macOS
+      budget and near the probe's 60 s deadline. The user accepted that
+      miss on 2026-12-24, as nothing depends on Intel readings today;
+      PP-1068 owns sizing the probe's workload for Intel macOS runners,
+      leaving the ubuntu calibration's workload and checksum unchanged.)
 - [x] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
       (All 23 jobs of each run read as reported. Each job's execution time
@@ -1124,25 +1123,21 @@ build-docs), add the one form of decision 29:
       architecture` 124 s against 133 s of steps with a 12 s probe.)
 - [x] The run qualifies under PP-1050 (`Qualification.qualifying`).
       (Both records: `qualifying: true`, no reasons.)
-- [x] `mise run ci-experiment:push -- --dry-run ...` for one supported job
-      shows the probe step in the generated repetition job.
-      (Not run: no `ci-experiment:push` was allowed in this session. After
-      merge, `ci-experiment:generate -- --slug probe --arm baseline
-      --attempt 1 --job check-cli --os ubuntu-latest` from a workspace on
-      `main@origin` puts `mise run host:runner-speed` with
-      `timeout-minutes: 2` straight after `mise run host:cpu-counts`.)
-      (Before merge, offline: `ci-experiment:generate` for `check-cli` and
-      `test-integration` on ubuntu and `test-unit` on macOS puts the probe,
-      with `timeout-minutes: 2`, straight after the repetition job's
-      CPU-count step, and the gate job keeps its shell-form report with no
-      probe. Comparing `main.yml` before and after, job by job, shows that
-      the 18 jobs gained only the probe step after `host:cpu-counts`, and
-      that `ci-passed`, `approve-release` and `deploy-docs` are untouched.)
-      (Checked live instead of by dry run: in run 51706407896, the job
+- [x] The repetition job `ci-experiment:push` generates for one supported
+      job, by a `--dry-run` push or a live one, shows the probe step.
+      (Checked live in place of a dry run: in run 51706407896, the job
       `top-up-check-ubuntu-1 / candidate / ubuntu-latest / rep 6` that
       `ci-experiment:push` generated runs step 6 "Probe the runner's
       speed", 16 s, straight after step 5 "Report the runner's CPU
-      counts". The generator's placement is pinned by
+      counts". Earlier, `ci-experiment:generate` showed the same
+      placement: before merge for `check-cli` and `test-integration` on
+      ubuntu and `test-unit` on macOS, with `timeout-minutes: 2` and the
+      gate job keeping its shell-form report with no probe, and after
+      merge for `check-cli` on `ubuntu-latest` from `main@origin`.
+      Comparing `main.yml` before and after, job by job, shows that the
+      18 jobs gained only the probe step after `host:cpu-counts`, and
+      that `ci-passed`, `approve-release` and `deploy-docs` are untouched.
+      The generator's placement is pinned by
       `test_generator.py::test_the_generator_runs_the_probe_the_contract_names`
       and
       `test_generator.py::test_every_generated_workflow_probes_its_runner_after_its_cpu_counts`,
@@ -1569,12 +1564,11 @@ Preconditions:
       the guard band. On "one group observed", the file has one class.
 - [x] The macOS check is recorded as passed, or as pending with its
       follow-up item.
-      (Deferred, and recorded so in the ledger's `speed-calibration-ubuntu-2`
-      entry: hosted macOS runners are scarce, and E1's
-      `e1-release-guard-macos-2` is already landing probe-bearing macOS
-      repetitions whose probe lines can stand in for the check. No
-      follow-up item exists yet.)
-      (Read on 2026-12-25 (UTC) with `measure:ci-run` from
+      (Passed. The ledger's `speed-calibration-ubuntu-2` entry first
+      deferred the check, as hosted macOS runners are scarce and E1's
+      `e1-release-guard-macos-2` was landing probe-bearing macOS
+      repetitions that could stand in for it. Read on 2026-12-25 (UTC)
+      with `measure:ci-run` from
       E1's `e1-release-guard-macos-2` landed repetitions, as
       `measure:calibrate-speed` refuses an experiment that is not A/A:
       runs 51706940578, 51713722233, 51762957631, 51701341666 and
@@ -2489,9 +2483,9 @@ fake `RepetitionSpeeds`:
     base, or start a new slug), as `RunnerSpeedNotProbedError` does on a
     real push, and keeps "fix the probe" for `PROBE_DID_NOT_MEASURE`. The
     copies were removed afterwards.
-  - The live top-up and its request counts were not run: no push was
-    allowed in this session. They wait for the first experiment after
-    merge.
+  - The live top-up and its request counts waited for the first
+    experiment after merge, as no push was allowed in this session; they
+    ran as `top-up-check-ubuntu-1`, below.
 - The live top-up ran after PR #336 merged, on 2026-12-25 (UTC), as
   `top-up-check-ubuntu-1`: `check-build-system` on `ubuntu-latest`,
   `--repetitions 3` (cap 9 per arm), base `e24de304` (the merge of PR

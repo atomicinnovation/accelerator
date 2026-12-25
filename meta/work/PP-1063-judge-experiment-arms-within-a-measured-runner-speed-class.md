@@ -484,13 +484,11 @@ are the epic's; the third is how this item applies its post-merge rule:
       macOS runners or the experiment gate do not admit them, the ledger
       records the macOS check as pending, a follow-up item under PP-1014
       owns it, and the item may close on ubuntu's evidence.
-      (Deferred: hosted macOS runners are scarce, and
-      `e1-release-guard-macos-2` is already landing probe-bearing macOS
-      repetitions; the ledger's `speed-calibration-ubuntu-2` entry
-      records the deferral. No follow-up item owns it yet. On `main`,
-      the `macos-latest` probe steps take 9 to 13 s, but the one
-      `macos-15-intel` job's takes 55 to 64 s.)
-      (Read on 2026-12-25 (UTC) with `measure:ci-run` from
+      (Passed. The ledger's `speed-calibration-ubuntu-2` entry first
+      deferred the check, as hosted macOS runners are scarce and
+      `e1-release-guard-macos-2` was landing probe-bearing macOS
+      repetitions that could stand in for it. Read on 2026-12-25 (UTC)
+      with `measure:ci-run` from
       `e1-release-guard-macos-2`'s landed repetitions, as
       `measure:calibrate-speed` refuses an experiment that is not A/A:
       runs 51706940578, 51713722233, 51762957631, 51701341666 and
