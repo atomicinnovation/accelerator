@@ -523,15 +523,19 @@ are the epic's; the third is how this item applies its post-merge rule:
       for the label and recalibration clauses, and `TestUncalibrated`
       for the uncalibrated stratum; and by
       `test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`.)
-- [ ] Given fixture arms reproducing E1's draw (baseline 6 fast and 4
+- [x] Given fixture arms reproducing E1's draw (baseline 6 fast and 4
       slow, candidate 3 fast and 7 slow, the medians within each class as
       E1 measured them), then the verdict is too few runs, reporting the
       fast class short by 2 candidate runs and the slow class short by 1
       baseline run, and naming no regression.
-      (The verdict, the per-class shortfalls and no regression are
-      pinned; the fixture's class medians are close to, not equal to,
-      E1's.)
-- [ ] Given fixture arms with at least 5 runs per arm in both classes, in
+      (Pinned by
+      `test_comparison.py::test_e1s_draw_is_too_few_runs_naming_what_each_class_lacks`:
+      the verdict is too few runs, the fast class short by 2 candidate
+      runs, the slow class short by 1 baseline run, and no regression is
+      named. The fixture's class medians are close to, not equal to,
+      E1's; the verdict depends only on the runs each arm drew in each
+      class.)
+- [x] Given fixture arms with at least 5 runs per arm in both classes, in
       which each arm's release-guard figures in each class span E1's
       range for that class (fast 766–915 s, slow 1,078–1,149 s) with E1's
       medians and every other figure is equal across the arms, but with
@@ -539,8 +543,13 @@ are the epic's; the third is how this item applies its post-merge rule:
       and no regression is named, although pooling the same runs would
       put release-guard's candidate median more than 5% above the
       baseline's.
-      (Within noise, no regression and a pooled median more than 5% up
-      are pinned; the fixture's spans are wider than E1's ranges.)
+      (Pinned by
+      `test_comparison.py::test_equal_arms_on_an_uneven_draw_are_within_noise`:
+      within noise, no regression, and pooling the same runs puts the
+      candidate median more than 5% above the baseline's. The fixture's
+      slow span, 1,087 to 1,127 s, is narrower than E1's, and its fast
+      span, 720 to 970 s, wider; the verdict depends only on the arms
+      being equal within each class, which holds whatever the spans.)
 - [x] Given fixture arms with 6 runs per arm in the fast class, the
       candidate's median below the baseline's minimum there, and 2
       baseline and 3 candidate slow runs whose figures would raise a
@@ -556,7 +565,7 @@ are the epic's; the third is how this item applies its post-merge rule:
       pooling the same runs puts the candidate median at 900 s against
       the baseline's 835 s, more than 5% up. Judged pooled, by
       `compare_arms_pooled`, the same arms are rejected on that median.)
-- [ ] Given fixture arms in which one judged class has a task whose
+- [x] Given fixture arms in which one judged class has a task whose
       candidate median is more than 5% above the baseline's, then the
       verdict is rejected and names the class and the task; the same
       holds for a third-party crate compile count more than 5% up in one
@@ -570,8 +579,12 @@ are the epic's; the third is how this item applies its post-merge rule:
       floor, a task regresses per class only when its median rose by
       more than 5% and more than 2 s, and a job only when it passed the
       baseline maximum by more than 2 s; the fixtures' rises are far
-      past both. The accepted and within-noise cases are pinned through
-      the verdict mapping, not a two-class fixture.)
+      past both. Pinned by
+      `test_comparison.py::test_a_regression_in_one_judged_class_rejects_naming_it`
+      for the task median, the crate count and the job maximum; the
+      accepted and within-noise cases by
+      `test_comparison.py::test_the_class_verdicts_and_guards_map_to_one_verdict`,
+      through the verdict mapping, not a two-class fixture.)
 - [x] Given a candidate run with a failed task in a class too thin to
       judge, or left out as speed not reported, unclassified or
       uncalibrated, with no class judged, then the verdict is rejected.

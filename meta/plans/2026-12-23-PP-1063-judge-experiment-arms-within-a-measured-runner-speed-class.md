@@ -1103,7 +1103,7 @@ build-docs), add the one form of decision 29:
       of `main.yml` expand to 23 jobs through the matrices; in 51522550007
       each of the 23 logs exactly one probe line, every one with checksum
       `cd057ad050d3ab64`, and none says `not measured`.)
-- [ ] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
+- [x] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
       most 15 s, read from `measure:ci-run`'s per-step times.
       (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
       steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
@@ -1113,8 +1113,8 @@ build-docs), add the one form of decision 29:
       2-minute step timeout and still measured, but over the 15 s budget
       and near the probe's 60 s deadline. Left open for a decision on the
       Intel macOS stratum's workload or budget.)
-      (The user accepted the Intel macOS budget miss for now: nothing
-      depends on Intel readings today. PP-1068 owns sizing the probe's
+      (The user accepted the Intel macOS budget miss on 2026-12-24:
+      nothing depends on Intel readings today. PP-1068 owns sizing the probe's
       workload for Intel macOS runners, leaving the ubuntu calibration's
       workload and checksum unchanged.)
 - [x] `measure:ci-run` on that run records each job's runner speed as
@@ -1124,7 +1124,7 @@ build-docs), add the one form of decision 29:
       architecture` 124 s against 133 s of steps with a 12 s probe.)
 - [x] The run qualifies under PP-1050 (`Qualification.qualifying`).
       (Both records: `qualifying: true`, no reasons.)
-- [ ] `mise run ci-experiment:push -- --dry-run ...` for one supported job
+- [x] `mise run ci-experiment:push -- --dry-run ...` for one supported job
       shows the probe step in the generated repetition job.
       (Not run: no `ci-experiment:push` was allowed in this session. After
       merge, `ci-experiment:generate -- --slug probe --arm baseline
@@ -1138,6 +1138,18 @@ build-docs), add the one form of decision 29:
       probe. Comparing `main.yml` before and after, job by job, shows that
       the 18 jobs gained only the probe step after `host:cpu-counts`, and
       that `ci-passed`, `approve-release` and `deploy-docs` are untouched.)
+      (Checked live instead of by dry run: in run 51706407896, the job
+      `top-up-check-ubuntu-1 / candidate / ubuntu-latest / rep 6` that
+      `ci-experiment:push` generated runs step 6 "Probe the runner's
+      speed", 16 s, straight after step 5 "Report the runner's CPU
+      counts". The generator's placement is pinned by
+      `test_generator.py::test_the_generator_runs_the_probe_the_contract_names`
+      and
+      `test_generator.py::test_every_generated_workflow_probes_its_runner_after_its_cpu_counts`,
+      and push's refusal of arms that do not probe by
+      `test_push.py::test_a_first_push_of_arms_that_do_not_probe_is_refused`
+      and
+      `test_push.py::test_topping_up_a_slug_begun_before_the_probe_says_how_to_finish_it`.)
 
 ---
 
