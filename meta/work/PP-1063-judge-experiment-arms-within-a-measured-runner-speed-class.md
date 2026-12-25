@@ -585,17 +585,24 @@ are the epic's; the third is how this item applies its post-merge rule:
       the verdict is rejected. Given a job with no
       probe line, then it is listed as left out with the reason speed
       not reported.
-- [ ] Given before-merge and after-merge `main.yml` records whose probe
+- [x] Given before-merge and after-merge `main.yml` records whose probe
       figures fall in two classes, one with fewer than 5 runs on one
       side, then `measure:compare-ci` judges the other class alone,
       reports that one too thin, and prints each side's runs per class.
       Given before-merge records of which some were saved before the
       probe, then those jobs are left out as speed not reported and never
       pooled into a class.
-      (Pinned by the comparison's post-merge tests and the report's
-      runs-per-class lines; no `measure:compare-ci` golden covers two
-      classes, and the before-probe fixture has every before-merge
-      record unprobed, not some.)
+      (Pinned by `test_comparison.py::TestPostMergeComparisons`:
+      `test_each_sides_runs_are_judged_per_class_and_a_thin_class_reported`
+      judges the fast class on 6 runs a side and reports the slow class
+      too thin with 3 before-merge runs; and
+      `test_records_from_before_the_probe_are_left_out_never_pooled`
+      mixes 3 unprobed and 6 probed fast before-merge records, judges
+      the fast class on the 6 probed ones and lists the 3 unprobed as
+      left out with the reason speed not reported. The runs per class
+      each side prints are pinned by
+      `test_comparison_report.py::test_each_class_names_its_runs_per_arm_and_its_verdict`.
+      No `measure:compare-ci` golden covers two classes.)
 - [x] Given the JSON comparison document, then it carries each class with
       its runs per arm, each arm's lowest, median and highest judged
       timing, its

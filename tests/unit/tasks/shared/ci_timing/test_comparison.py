@@ -3240,7 +3240,10 @@ class TestPostMergeComparisons:
         assert comparison.verdict is Verdict.WITHIN_NOISE
 
     def test_records_from_before_the_probe_are_left_out_never_pooled(self):
-        before = [_main_run(100 + n, NOT_REPORTED_SPEED) for n in range(6)]
+        before = [
+            *(_main_run(100 + n, NOT_REPORTED_SPEED) for n in range(3)),
+            *(_main_run(110 + n, runner_speed(FAST_SPEED)) for n in range(6)),
+        ]
         after = [_main_run(200 + n, runner_speed(FAST_SPEED)) for n in range(6)]
 
         comparison = _compare_per_class(
@@ -3251,9 +3254,19 @@ class TestPostMergeComparisons:
             classification=fast_and_slow(),
         )
 
-        assert comparison.verdict is Verdict.TOO_FEW_RUNS
         [fast] = comparison.judgement.speed_classes
-        assert (fast.baseline_runs, fast.candidate_runs) == (0, 6)
+        assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
+        assert [
+            (entry.arm, entry.reason, entry.speed.reason)
+            for entry in comparison.left_out
+            if entry.speed is not None
+        ] == [
+            (
+                Arm.BASELINE,
+                LeftOutReason.LEFT_OUT_FOR_SPEED,
+                SpeedLeftOutReason.SPEED_NOT_REPORTED,
+            )
+        ] * 3
 
     def test_a_shell_form_job_without_the_probe_gives_too_few_runs(self):
         def arm(first: int) -> list:
