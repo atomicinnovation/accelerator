@@ -315,7 +315,7 @@ def _unreadable_sibling(world: World) -> ExperimentRequest:
 
 
 def _a_day_of_runs(world: World) -> ExperimentRequest:
-    for run_id in range(1, 24):
+    for run_id in range(1, 60):
         world.github.runs.append(
             experiment_run_record(
                 run_id,

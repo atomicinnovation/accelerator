@@ -45,7 +45,7 @@ guardrails this item is judged by.
 - Starts when the user starts it, after stage 1 closes.
 - Follow the agent budget the user confirmed on the epic: at most 1
   macOS experiment job at a time, or 2 off-peak; at most 5 concurrent
-  experiment jobs; at most 24 experiment runs a day and 2 in flight; and
+  experiment jobs; at most 60 experiment runs a day and 2 in flight; and
   the epic's pause rule. Off-peak is judged by the live queue, not the
   clock: no real run has been queued or in progress for the last 30
   minutes.

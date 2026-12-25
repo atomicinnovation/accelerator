@@ -73,7 +73,7 @@ def test_the_gates_reasons_are_read_from_its_check_run_annotations():
                 ),
                 _gate_annotation(
                     GateReason(BudgetLimit.DAILY_RUNS),
-                    "25 against a limit of 24",
+                    "61 against a limit of 60",
                 ),
                 _annotation("", "Process completed with exit code 1."),
             ]
@@ -88,7 +88,7 @@ def test_the_gates_reasons_are_read_from_its_check_run_annotations():
                 GateReason(GuardRule.BYPASSES_THE_GATE),
                 "ci-experiment.yml: has no experiment-gate",
             ),
-            (GateReason(BudgetLimit.DAILY_RUNS), "25 against a limit of 24"),
+            (GateReason(BudgetLimit.DAILY_RUNS), "61 against a limit of 60"),
         ),
         omitted=0,
     )
@@ -136,7 +136,7 @@ def test_an_old_gates_retired_reason_is_named_beside_a_current_one():
             GATE_JOB: [
                 _gate_annotation(
                     GateReason(BudgetLimit.DAILY_RUNS),
-                    "25 against a limit of 24",
+                    "61 against a limit of 60",
                 ),
                 _retired_hours_annotation(),
             ]

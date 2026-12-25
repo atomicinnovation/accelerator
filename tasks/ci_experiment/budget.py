@@ -8,12 +8,14 @@ from .refusals import TransientRefusalError
 from .run_plan import ExperimentRunPlan
 from .wall_clock import UtcDay
 
+EXPERIMENT_RUNS_A_DAY = 60
+
 
 @unique
 class BudgetLimit(StrEnum):
     MACOS_CONCURRENCY = "at most 1 macOS experiment job at a time, 2 off-peak"
     EXPERIMENT_CONCURRENCY = "at most 5 concurrent experiment jobs"
-    DAILY_RUNS = "at most 24 experiment runs a day"
+    DAILY_RUNS = f"at most {EXPERIMENT_RUNS_A_DAY} experiment runs a day"
     RUNS_IN_FLIGHT = "at most 2 experiment runs in flight"
     REAL_JOB_QUEUED = "a real run has a job queued for over 3 minutes"
     REAL_MACOS_JOB = "a real run has a macOS job queued or running"
@@ -49,7 +51,7 @@ class Budget:
     macos_jobs_off_peak: int = 2
     quiet_before_off_peak: timedelta = timedelta(minutes=30)
     experiment_jobs: int = 5
-    runs_a_day: int = 24
+    runs_a_day: int = EXPERIMENT_RUNS_A_DAY
     runs_in_flight: int = 2
     real_job_queue_patience: timedelta = timedelta(minutes=3)
     real_runs_in_progress: int = 2

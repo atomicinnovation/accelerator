@@ -366,7 +366,10 @@ estimate is recorded but does not hold the loop open.
   judged by the live queue, not the clock: no real run has been queued or
   in progress for the last 30 minutes.
 - at most 5 concurrent experiment jobs in all
-- at most 24 experiment runs a day, and at most 2 in flight
+- at most 60 experiment runs a day, and at most 2 in flight. Each macOS
+  attempt is one run, so a 10-per-arm macOS experiment needs about 20;
+  runner minutes are free for a public repository, and the other gate
+  rules keep runners for pull requests and real `main` runs
 - no limit on macOS job-hours: the repository is public, so its runner
   minutes are free, and the rules above and the pause rule already keep
   macOS runners for pull requests and real `main` runs

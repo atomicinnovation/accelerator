@@ -2281,7 +2281,7 @@ falls back to `${{ github.token }}`. A slug begun from arms whose mise step
 leaves the input out is refused on its next push: start a new slug.
 
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
-concurrent experiment jobs, 24 experiment runs a UTC day, and 2 experiment
+concurrent experiment jobs, 60 experiment runs a UTC day, and 2 experiment
 runs in flight. macOS job-hours are not limited: the repository is public,
 so its runner minutes are free. Experiments pause while a real run has a
 job queued for over 3 minutes or a macOS job queued or running, and while 3
@@ -2293,6 +2293,10 @@ base. Its old gate counts the macOS hours of every experiment run that day,
 newer slugs' included, so once they pass 4 hours its macOS attempts are
 refused until 00:00 UTC; start a new slug to drop the limit. A newer
 harness names such a rejection's `DAILY_MACOS_JOB_HOURS` as transient.
+Likewise a slug begun from a base that allows 24 experiment runs a UTC day
+keeps that limit. Its gate counts every experiment run that day, newer
+slugs' included, so once 24 are used its attempts are refused until 00:00
+UTC; start a new slug to take the limit of 60.
 
 **macOS single repetitions.** A job under test on macOS is always pushed as
 single-repetition attempts, at any time of day, so each holds its macOS

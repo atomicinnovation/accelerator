@@ -528,7 +528,7 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         {
             "annotation_level": "failure",
             "title": reason.title,
-            "message": f"{reason.text}: 25 against a limit of 24",
+            "message": f"{reason.text}: 61 against a limit of 60",
         }
     ]
 
