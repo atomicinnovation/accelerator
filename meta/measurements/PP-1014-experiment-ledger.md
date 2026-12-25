@@ -417,12 +417,16 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
 - **Run IDs per arm**:
   - baseline: 51798493221 (attempt 1, reps 1–10)
   - candidate: 51798492921 (attempt 1, reps 1–10)
+  - refused by the in-run gate while `main`'s run 51802913712 had a
+    macOS job queued, no repetition run: 51814576938 (baseline attempt
+    2, reps 11–14) and 51814577268 (candidate attempt 2, reps 11–16)
 - **Decision**: pending: diagnostic, not for merge. Every repetition
   succeeded on 4 CPUs and restored `main`'s
   `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` with
-  a full match; the top-up (baseline reps 11–14, candidate reps 11–16)
-  was refused by the gate at 15:53 UTC while a real run had macOS jobs
-  queued. The falsifier did not occur: no third-party unit compiled in
+  a full match. Every top-up so far was refused while `main`'s run for
+  PR #343 had macOS jobs queued: twice by the push (exit 75) and once by
+  the in-run gate; the next, attempt 3, would push baseline reps 15–18
+  and candidate reps 17–22. The falsifier did not occur: no third-party unit compiled in
   any invocation
 - **Speed classes**: fast, baseline 6 and candidate 4 runs, too thin;
   slow, baseline 4 and candidate 6 runs, too thin; calibration sha256

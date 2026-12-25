@@ -529,9 +529,17 @@ out.
 single-core part): fast baseline 6, candidate 4; slow baseline 4,
 candidate 6. Neither class has 5 in both arms, so `measure:compare-ci`
 reports both too thin and gives no verdict yet. `ci-experiment:push`
-plans a top-up of baseline reps 11–14 and candidate reps 11–16; its
+planned a top-up of baseline reps 11–14 and candidate reps 11–16. Its
 push at 15:53 UTC was refused (exit 75) while `main`'s run for PR #343
-had macOS jobs queued.
+(51802913712) had macOS jobs queued, and again at 16:10. At 16:27 it
+pushed attempt 2 (baseline run 51814576938, candidate run 51814577268),
+but `main`'s run had been re-run again, and both attempts' in-run gates
+refused ("a real run has a macOS job queued or running"), so no
+repetition ran; neither run counts. At 16:35 UTC the harness plans
+attempt 3, baseline reps 15–18 and candidate reps 17–22, and the gate
+is breached by the same `main` run (attempt 5, its macOS job queued for
+over 8 minutes). The experiment was stopped there, with no push in
+progress, before the user's laptop went offline.
 
 | Class | Arm | Lane, median (min–max) | Job, median (min–max) |
 |---|---|---|---|
@@ -585,7 +593,10 @@ bounds on the baseline's until the comparison is judged):
   75–82% of the job's 342–418 s; what dropping it would save in job
   time is what `e1-release-guard-ubuntu-without-lane` measures.
 
-**Still to do.** Re-run the top-up until `ci-experiment:push` reports
+**Still to do.** From a workspace with `@` at `eb91890a`, re-run the
+top-up, `mise run ci-experiment:push -- --slug
+e1-release-guard-ubuntu-2 --repetitions 10` (dry run first, exit 75
+meaning wait), until `ci-experiment:push` reports
 the target met, read the new runs with `measure:ci-run`, and judge
 per class with `measure:compare-ci --os ubuntu --figure
 'task:e1-release-guard-ubuntu-2 /
