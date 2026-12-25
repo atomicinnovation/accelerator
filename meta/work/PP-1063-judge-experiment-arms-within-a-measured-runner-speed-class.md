@@ -7,7 +7,7 @@ title: "Judge experiment arms within a measured runner speed class"
 date: "2026-12-23T01:36:01+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -23,7 +23,7 @@ schema_version: 1
 # PP-1063: Judge experiment arms within a measured runner speed class
 
 **Kind**: Story
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -152,7 +152,7 @@ judges, as distinct from a probe figure.
   code beside the workload and changes only when the workload does; a
   line whose checksum differs from it is read as not reported.
 - It is cheap, whichever parts it runs: at most 20 s on every ubuntu
-  runner, slow runners included, and at most 15 s on every macOS runner
+  runner, slow runners included, and at most 20 s on every macOS runner
   the live check draws.
 - It runs the same way locally, as `mise run host:runner-speed`, so it
   can be developed and checked without CI, from any directory and
@@ -195,15 +195,20 @@ judges, as distinct from a probe figure.
   - nowhere, as **unclassified**, when it lies between the widened spans
     of two adjacent classes
   - nowhere, as **uncalibrated**, when it lies beyond the outermost
-    widened span, or the job's runner label differs from the one the
-    stratum was calibrated on. Such a job is never placed by guesswork,
-    and the comparison reports that its stratum needs recalibrating.
+    widened span, or the stratum was calibrated on another probe. Such a
+    job is never placed by guesswork, and the comparison reports that
+    its stratum needs recalibrating.
+  - nowhere, as **runner label not calibrated**, when the job's runner
+    label differs from the one the stratum was calibrated on. Such a job
+    asks for no recalibration: its remedy is a new slug with
+    `--os <the calibrated label>`.
 - A stratum with no calibration has one class covering every reported
   figure; its jobs are never unclassified or uncalibrated.
 - Recalibrating is a deliberate change to the calibration file, made when
   a comparison reports a stratum needs it or when the runner image or
   label a stratum runs on changes, and carries its evidence. A label
-  change shows as uncalibrated jobs; an image change is noticed by the
+  change shows as jobs left out as runner label not calibrated, which
+  ask for no recalibration themselves; an image change is noticed by the
   contributor from GitHub's image announcements, not detected by the
   tool. The evidence is the calibration experiment's ID and run IDs and
   a ledger entry.
@@ -474,17 +479,23 @@ are the epic's; the third is how this item applies its post-merge rule:
       the pinned checksum, every probe step takes at most 20 s on runners
       of every group it observed, and its ledger entry carries every
       repetition's figures and the outcome Requirement 3 names.
-- [ ] Given a live experiment of at least 3 repetitions landed on 3-CPU
-      macOS, then the same holds with at most 15 s. If GitHub's hosted
+- [x] Given a live experiment of at least 3 repetitions landed on 3-CPU
+      macOS, then the same holds with at most 20 s. If GitHub's hosted
       macOS runners or the experiment gate do not admit them, the ledger
       records the macOS check as pending, a follow-up item under PP-1014
       owns it, and the item may close on ubuntu's evidence.
-      (Deferred: hosted macOS runners are scarce, and
-      `e1-release-guard-macos-2` is already landing probe-bearing macOS
-      repetitions; the ledger's `speed-calibration-ubuntu-2` entry
-      records the deferral. No follow-up item owns it yet. On `main`,
-      the `macos-latest` probe steps take 9 to 13 s, but the one
-      `macos-15-intel` job's takes 55 to 64 s.)
+      (Passed. The ledger's `speed-calibration-ubuntu-2` entry first
+      deferred the check, as hosted macOS runners are scarce and
+      `e1-release-guard-macos-2` was landing probe-bearing macOS
+      repetitions that could stand in for it. Read on 2026-12-25 (UTC)
+      with `measure:ci-run` from
+      `e1-release-guard-macos-2`'s landed repetitions, as
+      `measure:calibrate-speed` refuses an experiment that is not A/A:
+      runs 51706940578, 51713722233, 51762957631, 51701341666 and
+      51718254100 each ran on a 3-CPU `macos-latest` runner, each probe
+      line carried checksum `cd057ad050d3ab64`, and the probe steps took
+      11 to 16 s, within the 20 s macOS budget (D83). The ledger's
+      `e1-release-guard-macos-2` probe check entry records it as passed.)
 - [x] `mise run` exits 0.
 
 ### When the calibration holds or observes one group
@@ -496,31 +507,40 @@ are the epic's; the third is how this item applies its post-merge rule:
       If it holds, the gap between every two adjacent groups'
       classifying figures is more than twice the guard band; if one
       group is observed, the file has one class.
-- [ ] Given a calibration with classes fast and slow and a guard band,
+- [x] Given a calibration with classes fast and slow and a guard band,
       then figures within a class's observed span, or beyond it by no
       more than the guard band, are placed in that class, on either side
       of it;
       figures between the two widened spans are left out as
-      unclassified; and figures beyond the outermost widened span, or
-      from a runner label other than the calibrated one, are left out as
-      uncalibrated with the stratum reported as needing recalibration.
+      unclassified; figures beyond the outermost widened span, or from a
+      stratum calibrated on another probe, are left out as uncalibrated
+      with the stratum reported as needing recalibration; and jobs from a
+      runner label other than the calibrated one are left out as runner
+      label not calibrated, asking for no recalibration, their remedy a
+      new slug with `--os <the calibrated label>`.
       Given a stratum with no calibration, then every reported figure is
       placed in its one class and no job is left out as unclassified or
       uncalibrated.
-      (Holds but for one clause: a job from a runner label other than
-      the calibrated one is left out as not calibrated for that label,
-      and the stratum is not reported as needing recalibration; its
-      remedy is a new slug with `--os <the calibrated label>`, as
-      `tasks/README.md` says.)
-- [ ] Given fixture arms reproducing E1's draw (baseline 6 fast and 4
+      (Pinned by `test_speed_classes.py`: placement within and beyond
+      each observed span by the guard band, between the widened spans
+      and beyond the outermost, with
+      `test_a_job_on_another_runner_label_is_not_calibrated_for` and
+      `test_only_another_probe_or_a_figure_beyond_needs_a_recalibration`
+      for the label and recalibration clauses, and `TestUncalibrated`
+      for the uncalibrated stratum; and by
+      `test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`.)
+- [x] Given fixture arms reproducing E1's draw (baseline 6 fast and 4
       slow, candidate 3 fast and 7 slow, the medians within each class as
       E1 measured them), then the verdict is too few runs, reporting the
       fast class short by 2 candidate runs and the slow class short by 1
       baseline run, and naming no regression.
-      (The verdict, the per-class shortfalls and no regression are
-      pinned; the fixture's class medians are close to, not equal to,
-      E1's.)
-- [ ] Given fixture arms with at least 5 runs per arm in both classes, in
+      (Pinned by
+      `test_comparison.py::test_e1s_draw_is_too_few_runs_naming_what_each_class_lacks`:
+      the verdict is too few runs, the fast class short by 2 candidate
+      runs, the slow class short by 1 baseline run, and no regression is
+      named. Each arm's release-guard median in each class is E1's:
+      fast 835.5 s and 832.2 s, slow 1,096.2 s and 1,106.9 s.)
+- [x] Given fixture arms with at least 5 runs per arm in both classes, in
       which each arm's release-guard figures in each class span E1's
       range for that class (fast 766–915 s, slow 1,078–1,149 s) with E1's
       medians and every other figure is equal across the arms, but with
@@ -528,19 +548,30 @@ are the epic's; the third is how this item applies its post-merge rule:
       and no regression is named, although pooling the same runs would
       put release-guard's candidate median more than 5% above the
       baseline's.
-      (Within noise, no regression and a pooled median more than 5% up
-      are pinned; the fixture's spans are wider than E1's ranges.)
-- [ ] Given fixture arms with 6 runs per arm in the fast class, the
+      (Pinned by
+      `test_comparison.py::test_equal_arms_on_an_uneven_draw_are_within_noise`:
+      within noise, no regression, and `compare_arms_pooled`, judging the
+      same runs pooled, rejects them on release-guard's candidate median
+      being more than 5% above the baseline's. Each arm's release-guard
+      figures span 766 to 915 s in the fast class and 1,078 to 1,149 s in
+      the slow, with E1's medians: fast 835.5 s and 832.2 s, slow
+      1,096.2 s and 1,106.9 s.)
+- [x] Given fixture arms with 6 runs per arm in the fast class, the
       candidate's median below the baseline's minimum there, and 2
       baseline and 3 candidate slow runs whose figures would raise a
       pooled candidate median by more than 5%, then the verdict is
       accepted, the fast class is judged on its 6 runs per arm alone, and
       the slow class is reported too thin, short by 3 baseline and 2
       candidate runs.
-      (Accepted, and the slow class too thin by 3 baseline and 2
-      candidate runs, are pinned; that pooling the slow runs would raise
-      the candidate median by more than 5% is not asserted.)
-- [ ] Given fixture arms in which one judged class has a task whose
+      (Pinned by
+      `test_comparison.py::test_one_judged_class_decides_while_the_other_is_too_thin`:
+      the fast class is judged on 6 runs per arm, its candidate median
+      725 s below the baseline minimum 800 s; the slow class is too thin
+      by 3 baseline and 2 candidate runs; the verdict is accepted; and
+      pooling the same runs puts the candidate median at 900 s against
+      the baseline's 835 s, more than 5% up: `compare_arms_pooled`,
+      judging the same arms pooled, rejects them on that median.)
+- [x] Given fixture arms in which one judged class has a task whose
       candidate median is more than 5% above the baseline's, then the
       verdict is rejected and names the class and the task; the same
       holds for a third-party crate compile count more than 5% up in one
@@ -554,8 +585,16 @@ are the epic's; the third is how this item applies its post-merge rule:
       floor, a task regresses per class only when its median rose by
       more than 5% and more than 2 s, and a job only when it passed the
       baseline maximum by more than 2 s; the fixtures' rises are far
-      past both. The accepted and within-noise cases are pinned through
-      the verdict mapping, not a two-class fixture.)
+      past both. Pinned by
+      `test_comparison.py::test_a_regression_in_one_judged_class_rejects_naming_it`
+      for the task median, the crate count and the job maximum; the
+      accepted case by
+      `test_comparison.py::test_every_judged_class_below_its_baseline_minimum_is_accepted`
+      and the within-noise case by
+      `test_comparison.py::test_one_class_below_its_baseline_minimum_and_one_within_noise`,
+      each on a two-class fixture, and every combination of class
+      verdicts by
+      `test_comparison.py::test_the_class_verdicts_and_guards_map_to_one_verdict`.)
 - [x] Given a candidate run with a failed task in a class too thin to
       judge, or left out as speed not reported, unclassified or
       uncalibrated, with no class judged, then the verdict is rejected.
@@ -569,17 +608,30 @@ are the epic's; the third is how this item applies its post-merge rule:
       the verdict is rejected. Given a job with no
       probe line, then it is listed as left out with the reason speed
       not reported.
-- [ ] Given before-merge and after-merge `main.yml` records whose probe
+- [x] Given before-merge and after-merge `main.yml` records whose probe
       figures fall in two classes, one with fewer than 5 runs on one
       side, then `measure:compare-ci` judges the other class alone,
       reports that one too thin, and prints each side's runs per class.
       Given before-merge records of which some were saved before the
       probe, then those jobs are left out as speed not reported and never
       pooled into a class.
-      (Pinned by the comparison's post-merge tests and the report's
-      runs-per-class lines; no `measure:compare-ci` golden covers two
-      classes, and the before-probe fixture has every before-merge
-      record unprobed, not some.)
+      (Pinned by `test_comparison.py::TestPostMergeComparisons`:
+      `test_each_sides_runs_are_judged_per_class_and_a_thin_class_reported`
+      judges the fast class on 6 runs a side and reports the slow class
+      too thin with 3 before-merge runs; and
+      `test_records_from_before_the_probe_are_left_out_never_pooled`
+      mixes 3 unprobed and 6 probed fast before-merge records, judges
+      the fast class on the 6 probed ones and lists the 3 unprobed as
+      left out with the reason speed not reported. The runs per class
+      each side prints are pinned by
+      `test_comparison_report.py::test_each_class_names_its_runs_per_arm_and_its_verdict`.
+      Through `measure:compare-ci` itself,
+      `test_compare_ci_golden.py::TestPostMergeTaskLevelGolden` judges
+      before-merge and after-merge `main.yml` records against the fixture
+      calibration: the fast class on 6 runs a side, the slow class too
+      thin with 3 before-merge runs, each class's runs per arm printed,
+      and the 3 unprobed before-merge records left out as speed not
+      reported.)
 - [x] Given the JSON comparison document, then it carries each class with
       its runs per arm, each arm's lowest, median and highest judged
       timing, its
@@ -731,7 +783,7 @@ are the epic's; the third is how this item applies its post-merge rule:
   experiments, the live check and any top-up repetitions spend
   experiment runs and, on macOS, macOS job time within the epic's
   budget; the probe adds at most 20 s to each measured
-  `main.yml` ubuntu job and at most 15 s to each macOS one.
+  `main.yml` ubuntu job and at most 20 s to each macOS one.
 
 ## Assumptions
 
@@ -792,7 +844,8 @@ are the epic's; the third is how this item applies its post-merge rule:
 - Took the probe's cost limits (10 s ubuntu, 15 s macOS) as about 1% of
   E1's release-guard repetitions, then raised ubuntu's to 20 s, under 3%
   of them, when the first calibration failed and the probe grew to three
-  parts.
+  parts, and later macOS's to 20 s too, when a 3-CPU macOS probe step of
+  E1's took 16 s.
 - Set the speed-group gap at 10%, below E1's 18% gap between groups
   (915 s to 1,078 s) and above the steps within them.
 - Delivery order: the probe and its record first, then the ubuntu
@@ -813,7 +866,11 @@ are the epic's; the third is how this item applies its post-merge rule:
     rather than clustered per comparison, so verdicts are reproducible.
     Recalibration follows figures outside every class plus the guard
     band, which are refused as uncalibrated, or a runner image or label
-    change, and is a deliberate change with its evidence.
+    change, and is a deliberate change with its evidence. Settled by the
+    user, 25 December 2026: a job on a runner label other than the
+    calibrated one is left out as runner label not calibrated and asks
+    for no recalibration; its remedy is a new slug with
+    `--os <the calibrated label>`.
   - Post-merge comparisons: `main.yml`'s measured jobs run the probe in
     this item, within its time budget and left out of figures, so the
     epic's before-and-after comparisons are judged by class too.

@@ -1,0 +1,26 @@
+Stratum: ubuntu
+Figure under test: job:Run unit tests (ubuntu-latest)
+Baseline runs: 300/1 301/1 302/1 310/1 311/1 312/1 313/1 314/1 315/1 320/1 321/1 322/1
+Candidate runs: 410/1 411/1 412/1 413/1 414/1 415/1 420/1 421/1 422/1 423/1 424/1 425/1
+Calibration: tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml (sha256 8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5), classifying part all-core on ubuntu-latest
+A job or task time regresses only when it also rose by more than 2 s
+Speed classes (median, minimum and maximum over the runs giving a value):
+Speed class fast: 6 baseline runs, 6 candidate runs; within noise
+  job:Run unit tests (ubuntu-latest) (seconds)
+    baseline: median 182.5, minimum 180.0, maximum 185.0 (6 runs)
+    candidate: median 182.5, minimum 180.0, maximum 185.0 (6 runs)
+  Regressions: none
+  Not judged: none
+Speed class slow: 3 baseline runs, 6 candidate runs; too thin
+  job:Run unit tests (ubuntu-latest) (seconds)
+    baseline: median 261.0, minimum 260.0, maximum 262.0 (3 runs)
+    candidate: median 262.5, minimum 260.0, maximum 265.0 (6 runs)
+  needs 2 more baseline runs; re-run ci-experiment:push, which tops up the class needing the fewest runs
+Test-count regressions (over every admitted job): none
+Test counts not judged: none
+Left out:
+  baseline 300/1 job:Run unit tests (ubuntu-latest): speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+  baseline 301/1 job:Run unit tests (ubuntu-latest): speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+  baseline 302/1 job:Run unit tests (ubuntu-latest): speed not reported, as the job's log has no runner speed line; a job from before the probe has none, otherwise look in its log for `runner speed: not measured (...)`
+Failing candidate tasks: none
+Verdict: within noise

@@ -1435,6 +1435,7 @@ class TestMeasureNamespaceDocs:
             "Its single-core part runs one unit in one worker",
             "Its memory part",
             "at most 20 s on every ubuntu runner",
+            "at most 20 s on a 3-CPU macOS runner",
         ):
             assert required in section, required
 

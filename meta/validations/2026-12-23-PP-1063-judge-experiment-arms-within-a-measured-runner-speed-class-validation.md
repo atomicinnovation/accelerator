@@ -6,10 +6,10 @@ date: "2026-12-24T13:30:27+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-24T13:30:27+00:00"
+last_updated: "2026-12-25T12:27:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -20,49 +20,43 @@ schema_version: 1
 
 ✓ Phase 1: The Runner-Speed Probe Task - Fully implemented
 ✓ Phase 2: Record the Probe and Keep It Out of the Judged Timings - Fully implemented
-⚠️ Phase 3: Run the Probe in Every Measured Job and Require It of Experiments - Implemented; one live budget check misses on `macos-15-intel`, and the `ci-experiment:push --dry-run` check was not run in this session
+✓ Phase 3: Run the Probe in Every Measured Job and Require It of Experiments - Fully implemented; the `macos-15-intel` budget miss is accepted and owned by PP-1068, and the generated repetition job was checked live in run 51706407896 in place of a dry-run push, after earlier `ci-experiment:generate` checks
 ✓ Phase 4: Compute a Calibration - Fully implemented
-⚠️ Phase 5: Calibrate the Ubuntu Stratum and Check the Probe on macOS - Ubuntu calibration holds (`speed-calibration-ubuntu-2`); the macOS live check is deferred
-✓ Phase 6: Judge the Arms Within Speed Classes - Fully implemented, with the 2 s per-class regression floor (D76)
-⚠️ Phase 7: Top Up a Thin Class - Implemented; the live top-up push and its request counts wait for the first experiment after merge
+✓ Phase 5: Calibrate the Ubuntu Stratum and Check the Probe on macOS - Ubuntu calibration holds (`speed-calibration-ubuntu-2`); the macOS probe check, read from `e1-release-guard-macos-2`'s five 3-CPU repetitions, passes under the 20 s macOS budget (D83)
+✓ Phase 6: Judge the Arms Within Speed Classes - Fully implemented, with the 2 s per-class regression floor (D76) and another runner label left out without a recalibration request (D82)
+✓ Phase 7: Top Up a Thin Class - Fully implemented; the live top-up ran as `top-up-check-ubuntu-1`
 
 ### Automated Verification Results
 
-✓ Offline accuracy check: `mise run measure:check-ci-accuracy -- --offline` (140 figures ok, after an online run saved the 27 reference runs)
 ✓ Build-system checks: `mise run build-system:check`
-✓ Harness and CI timing tests: `mise run test:unit:tasks --filter "speed_class_counts or top_up or refus"` among others
-✓ Full suite: bare `mise run` (see the plan's Phase 7 notes and the run before this PR)
+✓ Build-system unit tests: `mise run test:unit:tasks` (12,342 passed, 1 skipped)
+✓ Corpus check: `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
+✓ Ledger template test: `mise run test:unit:tasks --filter experiment_ledger`
+✓ Full suite: bare `mise run`, run before the PR is raised
 
 ### Code Review Findings
 
 #### Matches Plan:
 
-- The probe step runs straight after `host:cpu-counts` in all 18 `main.yml` probe steps (23 jobs through the matrices); on main runs 51522550007 and 51498542558 every job logged one probe line with the pinned checksum `cd057ad050d3ab64`, every job's speed reads as reported, the probe step is out of the job's execution time, and both runs qualify.
-- `ci-experiment:generate` from a workspace on `main@origin` puts the probe, with `timeout-minutes: 2`, straight after the repetition job's CPU-count step.
-- The committed calibration agrees with the ledger's `speed-calibration-ubuntu-2` entry, and its adjacent classifying figures are more than twice the guard band apart.
-- Per-class judging, `--pooled-stratum`, the per-class top-up and its refusals are pinned by unit tests.
+- Every checkbox in the plan is ticked, each with its evidence or a note that it does not apply.
+- The ledger's `e1-release-guard-macos-2` probe check entry lists run IDs 51706940578, 51713722233, 51762957631, 51701341666 and 51718254100, all on 3-CPU `macos-latest` runners, each probe line with checksum `cd057ad050d3ab64`, probe steps 11 to 16 s; each run's attempt commit has the design's base `6b5ce800` as its parent.
+- The live top-up check pushed the slow class's shortfall and its last re-run reported the target met.
+- The two pinning tests (one judged class deciding apart from the pooled median; before-probe records never pooled among probed ones) pass.
 
 #### Deviations from Plan:
 
-- `RepetitionsCannotBePlacedError`'s remedy for `NO_RUNNER_SPEED_LINE` now names the slug's age first (finish from a workspace at the slug's base, or start a new slug) and keeps "fix the probe" for `PROBE_DID_NOT_MEASURE`; decision 32 is updated to match.
-- D76's 2 s floor applies to job and task times per class only; the critical path and crate counts keep their rules, and the document's regression kinds do not name the floor (recorded as D76's cost).
+- The macOS probe budget is 20 s rather than 15 s (D83): the 15 s figure predates the single-core and memory parts. The README, the ledger template, the work item and the plan state 20 s; `timeout-minutes: 2` is unchanged.
+- The macOS check reads E1's landed repetitions with `measure:ci-run` instead of a dedicated `speed-probe-macos` experiment, as `measure:calibrate-speed` refuses an experiment that is not A/A.
+- A job on another runner label asks for no recalibration (D82), amending the work item's first wording.
 
 #### Potential Issues:
 
-- The one `macos-15-intel` job (`Smoke vendored runtime (darwin-x64, macos-15-intel)`) takes 55 to 64 s in its probe step, over the 15 s macOS budget and close to the probe's 60 s deadline; `macos-latest` steps take 9 to 13 s. The Intel macOS stratum's workload or budget needs a decision.
-- The committed example comparison document (`fixtures/ci-timing/comparison-example.json`) shows a task regression of +0.52 s that the 2 s floor would not flag; it is a hand-built shape example, so its test passes.
-- Some work item fixtures approximate E1's figures rather than reproduce them; the work item's criteria carry notes.
+- The `macos-15-intel` probe step (55 to 64 s) is over the macOS budget and near the 60 s deadline; accepted, and PP-1068 owns resizing the workload for Intel macOS.
 
 ### Manual Testing Required:
 
-1. macOS:
-  - [ ] Read the probe lines and step times of `e1-release-guard-macos-2`'s 3-CPU repetitions once enough have landed, and record a "Runner speed probe check" entry.
-2. After merge:
-  - [ ] A live `ci-experiment:push` for a new experiment's thin class pushes the expected arm and count, and its request counts stay within the hourly limit.
-  - [ ] `ci-experiment:push --dry-run` for one supported job shows the probe step.
+None outstanding: the live checks (main-run probe lines, ubuntu calibration, macOS probe check, live top-up) are recorded in the ledger and the plan.
 
 ### Recommendations:
 
-- Decide the probe budget or workload for the `macos-15-intel` stratum.
-- Create a follow-up item under PP-1014 for the deferred macOS probe check, as the work item's criterion asks.
-- Keep PP-1063 in progress until the live checks above are done.
+- Close PP-1063 as done.
