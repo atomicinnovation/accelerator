@@ -5,7 +5,7 @@ title: "Judge Experiment Arms Within a Measured Runner Speed Class Implementatio
 date: "2026-12-23T02:27:33+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1063"
 parent: "work-item:PP-1063"
 derived_from: ["codebase-research:2026-12-23-PP-1063-judging-experiment-arms-within-a-runner-speed-class"]
