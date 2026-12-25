@@ -50,25 +50,12 @@ def _job(
     *,
     on_macos: bool = False,
     created_at: datetime = NOW,
-    started_at: datetime | None = None,
-    completed_at: datetime | None = None,
 ) -> ListedJob:
-    return ListedJob(
-        phase=phase,
-        on_macos=on_macos,
-        created_at=created_at,
-        started_at=started_at,
-        completed_at=completed_at,
-    )
+    return ListedJob(phase=phase, on_macos=on_macos, created_at=created_at)
 
 
-def _finished_macos_job(started_at: datetime, minutes: int) -> ListedJob:
-    return _job(
-        JobPhase.FINISHED,
-        on_macos=True,
-        started_at=started_at,
-        completed_at=started_at + timedelta(minutes=minutes),
-    )
+def _finished_macos_job(created_at: datetime) -> ListedJob:
+    return _job(JobPhase.FINISHED, on_macos=True, created_at=created_at)
 
 
 def _sibling(
@@ -243,12 +230,14 @@ def test_at_most_two_experiment_runs_in_flight_queued_included(
         assert "3 against a limit of 2" in breach.detail
 
 
-def _used_macos_minutes(minutes: int) -> ExperimentRun:
-    return _finished_run(_finished_macos_job(MIDNIGHT, minutes))
-
-
 def _a_long_macos_day() -> ActionsState:
-    return _state(experiments=(_used_macos_minutes(12 * 60),))
+    hourly = [MIDNIGHT + timedelta(hours=hour) for hour in range(12)]
+    return _state(
+        experiments=tuple(
+            _finished_run(_finished_macos_job(moment), created_at=moment)
+            for moment in hourly
+        )
+    )
 
 
 def test_a_long_macos_day_does_not_hold_back_a_macos_run():
@@ -306,7 +295,7 @@ def test_a_real_macos_job_queued_or_running_pauses_experiments(phase):
 
 
 def test_a_finished_real_macos_job_does_not_pause_experiments():
-    finished = _finished_macos_job(NOW - timedelta(hours=2), 10)
+    finished = _finished_macos_job(NOW - timedelta(hours=2))
     state = _state(real=(_real(finished),))
 
     assert _breaches(state) == []

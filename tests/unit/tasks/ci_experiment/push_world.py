@@ -319,15 +319,12 @@ def repetition_job(
     job_id: int,
     status: str = "completed",
     conclusion: str | None = "success",
-    started_at: datetime | None = None,
-    completed_at: datetime | None = None,
+    created_at: datetime = NOW,
 ) -> dict[str, object]:
     return job_record(
         status,
         [os],
-        started_at or NOW,
-        started_at=started_at,
-        completed_at=completed_at,
+        created_at,
         name=repetition_job_name(branch, os, repetition),
         job_id=job_id,
         conclusion=conclusion,
@@ -432,8 +429,7 @@ class FakeGitHub(FakeActionsApi):
                 repetition,
                 job_id=gate_job_id + index,
                 conclusion=script.conclusion_of(repetition),
-                started_at=started,
-                completed_at=self.time.now(),
+                created_at=started,
             )
             for index, (os, repetition) in enumerate(
                 (

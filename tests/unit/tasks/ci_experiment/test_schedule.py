@@ -65,20 +65,23 @@ def _pair(*oses: str, repetitions: int = 5, timeout: int = 15) -> list:
 
 
 def _with_macos_hours_used(hours: int) -> ActionsState:
-    started = NOW - timedelta(hours=hours + 1)
-    job = ListedJob(
-        phase=JobPhase.FINISHED,
-        on_macos=True,
-        created_at=started,
-        started_at=started,
-        completed_at=started + timedelta(hours=hours),
-    )
+    hourly = [NOW - timedelta(hours=hour) for hour in range(1, hours + 1)]
     return ActionsState(
         real_runs=(),
-        experiment_runs=(
+        experiment_runs=tuple(
             ExperimentRun(
-                created_at=started, in_flight=False, plan=None, jobs=(job,)
-            ),
+                created_at=moment,
+                in_flight=False,
+                plan=None,
+                jobs=(
+                    ListedJob(
+                        phase=JobPhase.FINISHED,
+                        on_macos=True,
+                        created_at=moment,
+                    ),
+                ),
+            )
+            for moment in hourly
         ),
     )
 
