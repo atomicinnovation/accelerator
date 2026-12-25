@@ -13,6 +13,7 @@ use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 
@@ -34,6 +35,10 @@ impl BodyDialect for SharedTracker {
 
     fn rejects(&self, body: &str) -> bool {
         self.0.rejects(body)
+    }
+
+    fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        self.0.unstorable(body)
     }
 
     fn is_wire_document(&self, body: &str) -> bool {

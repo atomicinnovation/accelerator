@@ -28,6 +28,7 @@ use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
 use tracker::Unrenderable;
+use tracker::Unstorable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 use tracker_support::port_body;
@@ -679,6 +680,10 @@ impl BodyDialect for JiraClient {
 
     fn rejects(&self, body: &str) -> bool {
         JiraBodyDialect.rejects(body)
+    }
+
+    fn unstorable(&self, body: &str) -> Option<Unstorable> {
+        JiraBodyDialect.unstorable(body)
     }
 
     fn is_wire_document(&self, body: &str) -> bool {

@@ -195,6 +195,7 @@ pub fn tracker::PlainDialect::as_pushed<'a>(&self, body: &'a str) -> alloc::borr
 pub fn tracker::PlainDialect::is_wire_document(&self, _body: &str) -> bool
 pub fn tracker::PlainDialect::local_body(&self, description: &str) -> core::result::Result<alloc::string::String, tracker::Unrenderable>
 pub fn tracker::PlainDialect::rejects(&self, _body: &str) -> bool
+pub fn tracker::PlainDialect::unstorable(&self, _body: &str) -> core::option::Option<tracker::Unstorable>
 pub struct tracker::RemoteIssue
 pub tracker::RemoteIssue::body: alloc::string::String
 pub tracker::RemoteIssue::key: tracker::ExternalId
@@ -246,6 +247,29 @@ pub fn tracker::Unrenderable::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> co
 impl core::fmt::Display for tracker::Unrenderable
 pub fn tracker::Unrenderable::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for tracker::Unrenderable
+pub struct tracker::Unstorable
+pub tracker::Unstorable::as_stored: alloc::string::String
+pub tracker::Unstorable::characters: alloc::vec::Vec<tracker::UnstorableCharacter>
+impl core::clone::Clone for tracker::Unstorable
+pub fn tracker::Unstorable::clone(&self) -> tracker::Unstorable
+impl core::cmp::Eq for tracker::Unstorable
+impl core::cmp::PartialEq for tracker::Unstorable
+pub fn tracker::Unstorable::eq(&self, other: &tracker::Unstorable) -> bool
+impl core::fmt::Debug for tracker::Unstorable
+pub fn tracker::Unstorable::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for tracker::Unstorable
+pub struct tracker::UnstorableCharacter
+pub tracker::UnstorableCharacter::character: char
+pub tracker::UnstorableCharacter::line: usize
+impl core::clone::Clone for tracker::UnstorableCharacter
+pub fn tracker::UnstorableCharacter::clone(&self) -> tracker::UnstorableCharacter
+impl core::cmp::Eq for tracker::UnstorableCharacter
+impl core::cmp::PartialEq for tracker::UnstorableCharacter
+pub fn tracker::UnstorableCharacter::eq(&self, other: &tracker::UnstorableCharacter) -> bool
+impl core::fmt::Debug for tracker::UnstorableCharacter
+pub fn tracker::UnstorableCharacter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for tracker::UnstorableCharacter
+impl core::marker::StructuralPartialEq for tracker::UnstorableCharacter
 pub struct tracker::VisibleEntity
 pub tracker::VisibleEntity::identifier: alloc::string::String
 pub tracker::VisibleEntity::key: alloc::string::String
@@ -266,11 +290,13 @@ pub fn tracker::BodyDialect::as_pushed<'a>(&self, body: &'a str) -> alloc::borro
 pub fn tracker::BodyDialect::is_wire_document(&self, body: &str) -> bool
 pub fn tracker::BodyDialect::local_body(&self, description: &str) -> core::result::Result<alloc::string::String, tracker::Unrenderable>
 pub fn tracker::BodyDialect::rejects(&self, _body: &str) -> bool
+pub fn tracker::BodyDialect::unstorable(&self, _body: &str) -> core::option::Option<tracker::Unstorable>
 impl tracker::BodyDialect for tracker::PlainDialect
 pub fn tracker::PlainDialect::as_pushed<'a>(&self, body: &'a str) -> alloc::borrow::Cow<'a, str>
 pub fn tracker::PlainDialect::is_wire_document(&self, _body: &str) -> bool
 pub fn tracker::PlainDialect::local_body(&self, description: &str) -> core::result::Result<alloc::string::String, tracker::Unrenderable>
 pub fn tracker::PlainDialect::rejects(&self, _body: &str) -> bool
+pub fn tracker::PlainDialect::unstorable(&self, _body: &str) -> core::option::Option<tracker::Unstorable>
 pub trait tracker::RemoteTracker: tracker::BodyDialect
 pub fn tracker::RemoteTracker::create(&self, title: &str, body: &str, kind: &str) -> core::result::Result<tracker::ExternalId, tracker::TrackerError>
 pub fn tracker::RemoteTracker::enumerate_visible_entities(&self) -> core::result::Result<alloc::vec::Vec<tracker::VisibleEntity>, tracker::TrackerError>

@@ -13,7 +13,9 @@ from tasks.shared.ci_timing.calibration_file import (
     EntryClass,
     Span,
 )
-from tasks.shared.ci_timing.comparison import Arm, LeftOutReason, Stratum
+from tasks.shared.ci_timing.comparison import (
+    Arm,
+)
 from tasks.shared.ci_timing.errors import (
     MixedRunnerLabelsError,
     NoRepetitionInTheStratumError,
@@ -23,6 +25,7 @@ from tasks.shared.ci_timing.experiment_jobs import (
     repetition_arm,
     repetition_number,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.probe_step import runs_the_probe
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
@@ -36,6 +39,7 @@ from tasks.shared.ci_timing.record import (
     RunnerSpeed,
     RustCache,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 
 SPEED_GROUPING_TASK: Final = "test:integration:release-guard"
 MAXIMUM_CALIBRATION_REPETITIONS: Final = 40

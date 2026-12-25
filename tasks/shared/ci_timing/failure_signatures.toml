@@ -1,4 +1,59 @@
 [[signature]]
+name = "push-refused"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.PushRefusedError: '
+
+[[signature]]
+name = "push-outcome-unknown"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.PushOutcomeUnknownError: '
+
+[[signature]]
+name = "main-kept-moving"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.MainKeptMovingError: '
+
+[[signature]]
+name = "main-changed-a-frozen-file"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.MainChangedAFrozenFileError: '
+
+[[signature]]
+name = "main-history-rewritten"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.MainHistoryRewrittenError: '
+
+[[signature]]
+name = "main-already-holds-the-built-commit"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.MainAlreadyHoldsTheBuiltCommitError: '
+
+[[signature]]
+name = "main-could-not-be-fetched"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.MainCouldNotBeFetchedError: '
+
+[[signature]]
+name = "built-commit-conflicts-with-main"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.BuiltCommitConflictsWithMainError: '
+
+[[signature]]
+name = "git-failed-after-a-rejection"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.GitFailedAfterARejectionError: '
+
+[[signature]]
+name = "local-checkout-not-advanced"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.LocalCheckoutNotAdvancedError: '
+
+[[signature]]
+name = "release-not-published"
+task = ["prerelease:finalise", "release:finalise"]
+pattern = 'tasks\.shared\.main_publication\.ReleaseNotPublishedError: '
+
+[[signature]]
 name = "rejected-push"
 step = "Finalise prerelease"
 pattern = '! \[rejected\] +HEAD -> main \(fetch first\)'

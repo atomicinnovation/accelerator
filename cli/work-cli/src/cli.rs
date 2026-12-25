@@ -354,6 +354,17 @@ pub struct UpdateArgs {
     /// (rejected before sending, unchanged).
     #[arg(long)]
     pub push: bool,
+    /// Accept the rewrite the tracker left on this item's last push as the
+    /// tracker's to keep, so sync stops warning of it until a push is
+    /// rewritten differently. Refused when no rewrite is recorded; changes
+    /// nothing but the sync baseline.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "sets", "add_tags", "remove_tags", "appends", "removes", "push"
+        ]
+    )]
+    pub accept_rewrite: bool,
 }
 
 /// `work create`'s flags — a separate [`Args`] struct (boxed at the
@@ -604,6 +615,37 @@ mod tests {
         ]);
 
         assert!(parsed.is_err());
+    }
+
+    #[test]
+    fn accepting_a_rewrite_refuses_every_edit_beside_it() {
+        for edit in [
+            vec!["--push"],
+            vec!["--set", "status=done"],
+            vec!["--add-tag", "api"],
+            vec!["--remove-tag", "api"],
+            vec!["--append", "blocks=0002"],
+            vec!["--remove", "blocks=0002"],
+        ] {
+            let parsed = Cli::try_parse_from(
+                ["work", "update", "0001.md", "--accept-rewrite"]
+                    .into_iter()
+                    .chain(edit.iter().copied()),
+            );
+
+            assert_eq!(
+                parsed.err().map(|error| error.kind()),
+                Some(clap::error::ErrorKind::ArgumentConflict),
+                "{edit:?}"
+            );
+        }
+        assert!(Cli::try_parse_from([
+            "work",
+            "update",
+            "0001.md",
+            "--accept-rewrite"
+        ])
+        .is_ok());
     }
 
     #[test]

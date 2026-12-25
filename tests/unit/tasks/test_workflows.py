@@ -38,6 +38,7 @@ from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.mise_task_graph import (
     invoke_body,
     task_graph,
+    tasks_named_by_step,
     tasks_reached_by,
     tasks_run_by,
 )
@@ -904,6 +905,7 @@ CI_TIMING_TASK_BODIES = frozenset(
         measure.check_ci_accuracy.body,
         measure.baseline_inventory.body,
         measure.check_coverage.body,
+        measure.estimate_release.body,
     }
 )
 _INVOKE_TARGET = re.compile(r"\binvoke (?P<name>[\w.-]+)")
@@ -999,3 +1001,86 @@ def test_every_ci_timing_body_is_the_body_of_a_mise_task():
     bodies = {invoke_body(task) for task in task_graph().depends}
 
     assert bodies >= CI_TIMING_TASK_BODIES
+
+
+MEASURE_TASK_PREFIX = "measure:"
+
+
+def _measure_task_offences(workflow, reached):
+    offences = []
+    for job_name, job in workflow["jobs"].items():
+        for step in steps_of(job):
+            for task in tasks_named_by_step(step.get("run", "")):
+                offences.extend(
+                    f"{job_name} runs {task}"
+                    if offender == task
+                    else f"{job_name} runs {task}, reaching {offender}"
+                    for offender in sorted({task, *reached(task)})
+                    if offender.startswith(MEASURE_TASK_PREFIX)
+                )
+    return offences
+
+
+def _synthetic_closure(*entries):
+    return TaskGraph.parse(
+        json.dumps(
+            [
+                {"name": name, "depends": list(depends), "run": ["true"]}
+                for name, depends in entries
+            ]
+        )
+    ).closure
+
+
+def _workflow_running(*runs):
+    return {"jobs": {"check": {"steps": [{"run": run} for run in runs]}}}
+
+
+@pytest.mark.parametrize(
+    "workflow_path",
+    workflow_paths(REPO_ROOT / ".github/workflows"),
+    ids=lambda path: path.name,
+)
+def test_no_workflow_runs_a_measure_task(workflow_path):
+    workflow = yaml.safe_load(workflow_path.read_text())
+
+    assert not _measure_task_offences(workflow, task_graph().closure)
+
+
+def test_the_measure_fence_catches_a_measure_task_run_by_a_step():
+    workflow = _workflow_running("mise run measure:estimate-release")
+
+    assert _measure_task_offences(workflow, _synthetic_closure()) == [
+        "check runs measure:estimate-release"
+    ]
+
+
+@pytest.mark.parametrize(
+    "run", ["mise run lint ::: measure:x", "mise run -q measure:x"]
+)
+def test_the_measure_fence_catches_a_measure_task_in_a_multi_task_step(run):
+    assert _measure_task_offences(
+        _workflow_running(run), _synthetic_closure()
+    ) == ["check runs measure:x"]
+
+
+@pytest.mark.parametrize(
+    ("run", "dependent"),
+    [("mise run lint", "lint"), ("mise run lint ::: foo", "foo")],
+)
+def test_the_measure_fence_catches_a_measure_task_reached_through_a_dependent(
+    run, dependent
+):
+    reached = _synthetic_closure((dependent, ["measure:x"]), ("measure:x", []))
+
+    assert _measure_task_offences(_workflow_running(run), reached) == [
+        f"check runs {dependent}, reaching measure:x"
+    ]
+
+
+def test_the_measure_fence_leaves_the_harness_smoke_check_alone():
+    workflow = _workflow_running(
+        "mise run test:integration:measure -- --engine=git"
+    )
+
+    assert _measure_task_offences(workflow, task_graph().closure) == []

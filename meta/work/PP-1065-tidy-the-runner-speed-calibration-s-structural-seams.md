@@ -13,7 +13,7 @@ priority: "low"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1063"]
 tags: ["build-system", "ci", "measurement"]
-last_updated: "2026-12-23T12:00:49+00:00"
+last_updated: "2026-12-24T14:40:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -62,6 +62,28 @@ these placements were chosen in the first place.
   `measure_workload` in `tasks/shared/runner_speed_probe.py` each assemble
   the checksummed parts, one from units it runs itself and the other from
   the digests the task computed to check its workers.
+- From the review of PR #336 (within-class judging and the top-up):
+  - Build `compare_arms`'s left-out list from one sink in the order it is
+    found, not from the gathering's and the placement's lists spliced at
+    a saved index.
+  - Give `compare_arms` and `compare_arms_pooled` one admission preamble
+    (the refusals, admitted runs and the critical-path kind check).
+  - Work out the A/A decision and the top-up cap once, in the target
+    policy, rather than again in `push._announce_the_target`.
+  - Give a speed class a value type of its own instead of a bare `str`.
+  - Drop `ClassCounts.count`, `ClassCounts.class_to_top_up` and
+    `ClassCounts.unplaced_reasons`, which only tests read, testing
+    through the public counts instead.
+  - Name a runner-label left-out's job label and the calibrated label,
+    list the runs and jobs judged in each class in the report and the
+    document, and count the speed left-outs by reason even when a class
+    is judged.
+  - Print an advisory line for a class too thin to judge whose figure
+    looks regressed.
+  - Carry the not-landing count across a re-run of push, or say in
+    `RepetitionsNotLandingError` that a re-run starts it again.
+  - Leave out, rather than fail on, a job whose reported runner speed
+    lacks the entry's classifying part, naming the job and the part.
 
 ## Acceptance Criteria
 
@@ -77,6 +99,16 @@ these placements were chosen in the first place.
   place in the experiment (run, job, repetition, arm) is one field.
 - [ ] Given the probe, when a workload's checksum is computed with or
   without a measurement, then one function assembles its parts.
+- [ ] Given `compare_arms`, when it builds the left-out list, then one
+  list is appended to in the order entries are found.
+- [ ] Given the pooled and per-class comparisons, when read, then their
+  admission preamble is one function.
+- [ ] Given push, when it announces the target, then the A/A decision and
+  cap come from the chosen target policy.
+- [ ] Given a runner-label left-out, when reported, then it names the
+  job's label and the calibrated label.
+- [ ] Given a job whose speed lacks the classifying part, when placed,
+  then it is left out naming the part, and compare-ci does not fail.
 - [ ] `mise run` exits 0, with the calibration report goldens unchanged.
 
 ## Dependencies
@@ -101,5 +133,7 @@ these placements were chosen in the first place.
 - Review: `meta/reviews/prs/332-review-1.md`
 - Review: `meta/reviews/prs/334-review-1.md`, whose structural remainder
   is the checksum's assembly
+- Review: `meta/reviews/prs/336-review-1.md`, whose deferred findings are
+  the PR #336 group above
 - Plan: `meta/plans/2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`
 - Related: PP-1063

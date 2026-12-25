@@ -3,11 +3,14 @@ from fractions import Fraction
 import pytest
 
 from tasks.shared.ci_log_contract import ProbePart
-from tasks.shared.ci_timing.comparison import Arm, LeftOutReason, Stratum
+from tasks.shared.ci_timing.comparison import (
+    Arm,
+)
 from tasks.shared.ci_timing.errors import (
     MixedRunnerLabelsError,
     NoRepetitionInTheStratumError,
 )
+from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import (
     JobConclusion,
     NotReportedReason,
@@ -33,6 +36,7 @@ from tasks.shared.ci_timing.speed_calibration import (
     guard_band,
     speed_groups,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.shared.ci_timing.calibration_doubles import (
     draw,
     part_figure,

@@ -1,0 +1,429 @@
+{
+  "schema_version": 2,
+  "stratum": {
+    "os": "ubuntu",
+    "cpus": null
+  },
+  "figure_under_test": "job:CI passed",
+  "qualifying_only": false,
+  "baseline_runs": [
+    "48501144593/1"
+  ],
+  "candidate_runs": [
+    "49881498629/1"
+  ],
+  "judgement": {
+    "kind": "pooled across speed classes",
+    "spreads": [
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/build:frontend",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/deps:install:node",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/deps:install:python",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/deps:install:rust-components",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:cli",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:design-automation",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:frontend",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:frontend-licenses",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:tasks",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:vcs",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "crates:Run unit tests (ubuntu-latest)/test:unit:visualiser",
+        "unit": "third-party crates",
+        "baseline": null,
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "job:Assemble vendored runtime",
+        "unit": "seconds",
+        "baseline": {
+          "median": 224.0,
+          "minimum": 224.0,
+          "maximum": 224.0,
+          "values": 1
+        },
+        "candidate": null
+      },
+      {
+        "figure": "job:CI passed",
+        "unit": "seconds",
+        "baseline": {
+          "median": 5.0,
+          "minimum": 5.0,
+          "maximum": 5.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 3.0,
+          "minimum": 3.0,
+          "maximum": 3.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "job:Run unit tests (ubuntu-latest)",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 582.0,
+          "minimum": 582.0,
+          "maximum": 582.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:cli",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:design-automation",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:frontend",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:frontend-licenses",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:tasks",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:vcs",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 2.0,
+          "minimum": 2.0,
+          "maximum": 2.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "lane:test:unit:visualiser",
+        "unit": "tests",
+        "baseline": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        },
+        "candidate": {
+          "median": 0.0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/build:frontend",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 32.21,
+          "minimum": 32.21,
+          "maximum": 32.21,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/deps:install:node",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 8.61,
+          "minimum": 8.61,
+          "maximum": 8.61,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/deps:install:python",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 2.85,
+          "minimum": 2.85,
+          "maximum": 2.85,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/deps:install:rust-components",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 6.22,
+          "minimum": 6.22,
+          "maximum": 6.22,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:cli",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 402.41,
+          "minimum": 402.41,
+          "maximum": 402.41,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:design-automation",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 12.12,
+          "minimum": 12.12,
+          "maximum": 12.12,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:frontend",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 46.2,
+          "minimum": 46.2,
+          "maximum": 46.2,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:frontend-licenses",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 20.48,
+          "minimum": 20.48,
+          "maximum": 20.48,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:tasks",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 212.81,
+          "minimum": 212.81,
+          "maximum": 212.81,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:vcs",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 2.89,
+          "minimum": 2.89,
+          "maximum": 2.89,
+          "values": 1
+        }
+      },
+      {
+        "figure": "task:Run unit tests (ubuntu-latest)/test:unit:visualiser",
+        "unit": "seconds",
+        "baseline": null,
+        "candidate": {
+          "median": 162.31,
+          "minimum": 162.31,
+          "maximum": 162.31,
+          "values": 1
+        }
+      }
+    ],
+    "regressions": [],
+    "not_judged": []
+  },
+  "left_out": [
+    {
+      "arm": "baseline",
+      "run": "48501144593/1",
+      "figure": "job:Approve release",
+      "job": "Approve release",
+      "reason": "the job did not complete",
+      "not_reported": null,
+      "speed": null
+    }
+  ],
+  "failing_candidate_tasks": [],
+  "verdict": "too few runs",
+  "pooled_across_speed_classes": true,
+  "stratum_uncalibrated": false
+}

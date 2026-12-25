@@ -137,16 +137,16 @@ fn the_default_timeout_is_thirty_seconds_and_the_cap_is_twenty_pages() {
     let client = client_for(&server, TransportConfig::default());
 
     assert_eq!(
-        client.transport().config().timeout,
+        client.transport_config().timeout,
         Duration::from_secs(30),
         "transcribed from linear-graphql.sh:519"
     );
     assert_eq!(
-        client.transport().config().discovery_max_pages,
+        client.transport_config().discovery_max_pages,
         tracker::Ceiling::Bounded(50)
     );
     assert_eq!(
-        client.transport().config().keyed_read_max_pages,
+        client.transport_config().keyed_read_max_pages,
         tracker::Ceiling::Bounded(50)
     );
 }

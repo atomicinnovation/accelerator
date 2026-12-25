@@ -64,3 +64,20 @@ def test_nothing_is_imported_from_tasks_outside_the_shared_package(module):
         and imported != "tasks.shared"
         and not imported.startswith("tasks.shared.")
     }
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "speed_classes",
+        "calibration_file",
+        "stratum",
+        "left_out",
+        "figure_gathering",
+    ],
+)
+def test_what_a_comparison_builds_on_never_imports_a_comparison(module):
+    assert not _imported_modules(module) & {
+        f"{_PACKAGE}.comparison",
+        f"{_PACKAGE}.comparison_pooled",
+    }

@@ -1153,17 +1153,25 @@ def test_work_adapters_zero_spawn_rule_permits_std_imports(
 
 
 # work-adapters reaches tracker body rules only through the tracker port, so
-# the probe gives it a literal `adf` crate to import. The compliant control
-# imports the same crate's sibling, so a matcher that resolved nothing could
-# not pass it silently.
+# the probe gives it each tracker's own crate to import. The compliant control
+# imports their sibling, so a matcher that resolved nothing could not pass it
+# silently.
 
-_ADF_PORT_WORKSPACE = """\
+_BODY_PORT_WORKSPACE = """\
 [workspace]
 resolver = "2"
-members = ["work-adapters", "adf", "tracker"]
+members = [
+    "work-adapters",
+    "adf",
+    "jira-client",
+    "linear-client",
+    "markdown",
+    "shortcut-client",
+    "tracker",
+]
 """
 
-_ADF_PORT_MANIFEST = """\
+_BODY_PORT_MANIFEST = """\
 [package]
 name = "work-adapters"
 version = "0.0.0"
@@ -1175,10 +1183,14 @@ path = "src/lib.rs"
 
 [dependencies]
 adf = { path = "../adf" }
+jira-client = { path = "../jira-client" }
+linear-client = { path = "../linear-client" }
+markdown = { path = "../markdown" }
+shortcut-client = { path = "../shortcut-client" }
 tracker = { path = "../tracker" }
 """
 
-_ADF_PORT_STUB_MANIFEST = """\
+_BODY_PORT_STUB_MANIFEST = """\
 [package]
 name = "{crate}"
 version = "0.0.0"
@@ -1189,36 +1201,64 @@ license = "MIT"
 path = "src/lib.rs"
 """
 
-_ADF_PORT_STUB_LIB = "pub fn render() -> String {\n    String::new()\n}\n"
+_BODY_PORT_STUB_LIB = """\
+pub fn render() -> String {
+    String::new()
+}
 
-_WORK_ADAPTERS_IMPORTS_ADF = (
-    "use adf::render;\n\npub fn make() -> String {\n    render()\n}\n"
-)
-_WORK_ADAPTERS_IMPORTS_TRACKER = (
-    "use tracker::render;\n\npub fn make() -> String {\n    render()\n}\n"
-)
+pub mod linear {
+    pub fn render() -> String {
+        String::new()
+    }
+}
+"""
 
 
-def _write_adf_port_probe(root: Path, lib_body: str) -> None:
-    (root / "Cargo.toml").write_text(_ADF_PORT_WORKSPACE)
+def _importing_render_from(module: str) -> str:
+    return (
+        f"use {module}::render;\n\n"
+        "pub fn make() -> String {\n    render()\n}\n"
+    )
+
+
+def _write_body_port_probe(root: Path, lib_body: str) -> None:
+    (root / "Cargo.toml").write_text(_BODY_PORT_WORKSPACE)
     adapters_src = root / "work-adapters/src"
     adapters_src.mkdir(parents=True, exist_ok=True)
-    (root / "work-adapters/Cargo.toml").write_text(_ADF_PORT_MANIFEST)
+    (root / "work-adapters/Cargo.toml").write_text(_BODY_PORT_MANIFEST)
     (adapters_src / "lib.rs").write_text(lib_body)
-    for crate in ("adf", "tracker"):
+    for crate in (
+        "adf",
+        "jira-client",
+        "linear-client",
+        "markdown",
+        "shortcut-client",
+        "tracker",
+    ):
         stub_src = root / crate / "src"
         stub_src.mkdir(parents=True, exist_ok=True)
         (root / crate / "Cargo.toml").write_text(
-            _ADF_PORT_STUB_MANIFEST.format(crate=crate)
+            _BODY_PORT_STUB_MANIFEST.format(crate=crate)
         )
-        (stub_src / "lib.rs").write_text(_ADF_PORT_STUB_LIB)
+        (stub_src / "lib.rs").write_text(_BODY_PORT_STUB_LIB)
 
 
-def test_work_adapters_body_rule_rejects_importing_adf(
+@pytest.mark.parametrize(
+    "module",
+    [
+        "adf",
+        "jira_client",
+        "linear_client",
+        "markdown::linear",
+        "shortcut_client",
+    ],
+)
+def test_work_adapters_body_rule_rejects_importing_a_trackers_own_rules(
     tmp_path: Path,
+    module: str,
 ) -> None:
     _require_tools()
-    _write_adf_port_probe(tmp_path, _WORK_ADAPTERS_IMPORTS_ADF)
+    _write_body_port_probe(tmp_path, _importing_render_from(module))
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     output = _ANSI.sub("", result.stdout + result.stderr)
     assert result.returncode != 0, output
@@ -1232,7 +1272,7 @@ def test_work_adapters_body_rule_permits_importing_the_tracker_port(
     tmp_path: Path,
 ) -> None:
     _require_tools()
-    _write_adf_port_probe(tmp_path, _WORK_ADAPTERS_IMPORTS_TRACKER)
+    _write_body_port_probe(tmp_path, _importing_render_from("tracker"))
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 

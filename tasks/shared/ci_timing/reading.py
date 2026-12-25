@@ -33,7 +33,6 @@ from tasks.shared.ci_timing.record import (
     LaneRecord,
     NotReported,
     NotReportedReason,
-    OperatingSystem,
     QueueSplit,
     Reading,
     Reported,
@@ -45,6 +44,7 @@ from tasks.shared.ci_timing.record import (
     api_value,
 )
 from tasks.shared.ci_timing.run_copy import JobRun, RunCopy
+from tasks.shared.ci_timing.runner_os import operating_system_of
 from tasks.shared.ci_timing.runner_speed_line import runner_speed_reading
 from tasks.shared.ci_timing.rust_cache import rust_cache
 from tasks.shared.ci_timing.task_records import task_records
@@ -52,19 +52,6 @@ from tasks.shared.ci_timing.workflow import MappedStep, Workflow, WorkflowJob
 
 _JOB_DID_NOT_RUN = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
 _STEP_DID_NOT_RUN = NotReported(reason=NotReportedReason.STEP_DID_NOT_RUN)
-
-
-def operating_system_of(labels: Sequence[str]) -> Reading[OperatingSystem]:
-    for label in labels:
-        if label.startswith("ubuntu-"):
-            return Reported(value=OperatingSystem.UBUNTU)
-        if label.startswith("macos-"):
-            return Reported(
-                value=OperatingSystem.MACOS_INTEL
-                if label.endswith("-intel")
-                else OperatingSystem.MACOS
-            )
-    return NotReported(reason=NotReportedReason.NO_OS_LABEL)
 
 
 def _seconds_between(

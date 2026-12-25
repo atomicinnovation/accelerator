@@ -193,14 +193,7 @@ const fn reported(
     planned: PlannedAction,
     outcome: ItemOutcome,
 ) -> ReportedItem {
-    ReportedItem {
-        planned,
-        outcome,
-        validation: None,
-        kept_edits: None,
-        leftover_marker: None,
-        notice: None,
-    }
+    ReportedItem::of(planned, outcome)
 }
 
 fn untouched_failure() -> ItemOutcome {

@@ -971,6 +971,45 @@ fn create_notices(report: &RunReport) -> Vec<String> {
         .collect()
 }
 
+/// Each push the tracker stored with a different meaning, once: a promotion
+/// this run made or finished is not warned of again as the item it became.
+fn rewrite_warnings(
+    report: &RunReport,
+    integration: &str,
+    repo_root: &Path,
+) -> Vec<String> {
+    let promoted: Vec<_> = report
+        .identity
+        .iter()
+        .filter_map(|row| row.rewrite.as_deref())
+        .chain(
+            report
+                .promotions
+                .iter()
+                .filter_map(|row| row.rewrite.as_ref()),
+        )
+        .collect();
+    let items = report
+        .reported
+        .iter()
+        .filter_map(|item| item.rewrite.as_ref())
+        .filter(|notice| {
+            !promoted
+                .iter()
+                .any(|other| other.external_id == notice.external_id)
+        });
+    items
+        .chain(promoted.iter().copied())
+        .flat_map(|notice| {
+            crate::report_records::rewrite_block(
+                Some(notice),
+                repo_root,
+                integration,
+            )
+        })
+        .collect()
+}
+
 fn exit_code_for_report(report: &RunReport) -> u8 {
     let failures = report
         .failures()
@@ -2460,17 +2499,18 @@ fn report_finished_run(
 ) -> ExitCode {
     match &report.baseline_degradation {
         baseline::Degradation::Unparseable { detail } => {
+            let path =
+                baseline::path(context.integrations_root, context.integration);
+            let kept =
+                work_adapters::sync::baseline_store::unparseable_copy(&path);
             console.warn(format_args!(
-                "warning: {} could not be parsed ({}); treating as empty",
-                single_line(
-                    &baseline::path(
-                        context.integrations_root,
-                        context.integration
-                    )
-                    .display()
-                    .to_string()
-                ),
-                single_line(detail)
+                "warning: {} could not be parsed ({}); treating as empty, so \
+                 every item is read again and a rewrite accepted with \
+                 --accept-rewrite must be accepted again. A sync that writes \
+                 keeps the document as {}",
+                single_line(&path.display().to_string()),
+                single_line(detail),
+                single_line(&kept.display().to_string())
             ));
         }
         baseline::Degradation::EntriesDiscarded { ids } => {
@@ -2521,6 +2561,11 @@ fn report_finished_run(
     }
     for notice in create_notices(report) {
         console.warn(notice);
+    }
+    for warning in
+        rewrite_warnings(report, context.integration, context.repo_root)
+    {
+        console.warn(warning);
     }
     for warning in unretired_adoption_warnings(report) {
         console.warn(warning);
@@ -2604,17 +2649,22 @@ mod tests {
     use work::sync::SyncDirection;
 
     use super::build_selection;
+    use super::create_notices;
     use super::highest_precedence_code;
     use super::leftover_marker_warnings;
     use super::partition_candidates;
     use super::render_report;
     use super::resolve_targets;
+    use super::rewrite_warnings;
     use super::unbounded_gate_fires;
     use super::unretired_adoption_warnings;
     use super::TargetResolutionFailure;
     use crate::exit_codes;
     use crate::resolve::RunOutcome;
     use work::inventory::UnidentifiedReason;
+    use work::sync::ChangedLine;
+    use work::sync::RewriteNotice;
+    use work::sync::RewrittenLines;
     use work_adapters::sync::report::CorpusScope;
 
     #[test]
@@ -3118,6 +3168,7 @@ mod tests {
             ),
             sections: vec![SectionDiff {
                 name: "(preamble)".to_owned(),
+                local_line: None,
                 local: "local".to_owned(),
                 remote: "remote".to_owned(),
             }],
@@ -3128,14 +3179,10 @@ mod tests {
     }
 
     fn reported(id: &str, state: SyncState, action: Action) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(id.to_owned(), state, action),
-            outcome: ItemOutcome::NotApplied,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }
+        ReportedItem::of(
+            PlannedAction::new(id.to_owned(), state, action),
+            ItemOutcome::NotApplied,
+        )
     }
 
     fn failed(
@@ -3143,19 +3190,15 @@ mod tests {
         state: SyncState,
         source: TrackerError,
     ) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(id.to_owned(), state, Action::Noop),
-            outcome: ItemOutcome::Failed(ApplyError::Tracker {
+        ReportedItem::of(
+            PlannedAction::new(id.to_owned(), state, Action::Noop),
+            ItemOutcome::Failed(ApplyError::Tracker {
                 item_id: id.to_owned(),
                 operation:
                     work_adapters::sync::operation::SyncOperation::Update,
                 source,
             }),
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }
+        )
     }
 
     #[test]
@@ -3174,6 +3217,224 @@ mod tests {
                  /s/pending-push/0001.json: not writable; the item is \
                  linked, so remove the marker by hand"
                 .to_owned()]
+        );
+    }
+
+    fn rewritten_at(path: &str, key: &str) -> RewriteNotice {
+        RewriteNotice {
+            kind: work::sync::RewriteKind::OnPush,
+            path: PathBuf::from(path),
+            external_id: ExternalId::new(key.to_owned()),
+            lines: RewrittenLines::bounded(
+                &work_adapters::sync::push_fidelity::digested([
+                    ChangedLine::new(
+                        "Notes",
+                        "See crates.io.",
+                        "See [crates.io](<http://crates.io>).",
+                    ),
+                ])
+                .expect("a line"),
+            ),
+        }
+    }
+
+    fn subject_of(line: &str) -> Option<&str> {
+        line.strip_prefix("warning: ")
+            .or_else(|| line.strip_prefix("note: "))
+            .and_then(|rest| rest.split_once(": "))
+            .map(|(subject, _)| subject)
+    }
+
+    #[test]
+    fn a_create_with_nothing_to_settle_prints_both_notices() {
+        let report = report_of(vec![ReportedItem {
+            notice: Some(
+                work_adapters::sync::report::CreateNotice::NothingToSettle,
+            ),
+            rewrite: Some(rewritten_at("/repo/meta/work/0001-a.md", "ENG-1")),
+            ..reported("0001", SyncState::Unsynced, Action::CreateFromLocal)
+        }]);
+
+        assert_eq!(
+            create_notices(&report),
+            vec!["warning: 0001: --resolve 0001=create had no pending push \
+                  to settle"
+                .to_owned()]
+        );
+        let rewrites = rewrite_warnings(&report, "linear", Path::new("/repo"));
+        assert_eq!(
+            rewrites[0],
+            "warning: meta/work/0001-a.md: rewritten on push: Notes"
+        );
+    }
+
+    #[test]
+    fn sync_warns_of_a_standing_rewrite_without_the_push_notes() {
+        let report = report_of(vec![ReportedItem {
+            rewrite: Some(RewriteNotice {
+                kind: work::sync::RewriteKind::StillOnPush,
+                lines: RewrittenLines {
+                    more: 3,
+                    ..rewritten_at("/repo/meta/work/0001-a.md", "ENG-1").lines
+                },
+                ..rewritten_at("/repo/meta/work/0001-a.md", "ENG-1")
+            }),
+            ..reported("0001", SyncState::Synced, Action::Noop)
+        }]);
+
+        let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+        assert_eq!(
+            lines,
+            [
+                "warning: meta/work/0001-a.md: still rewritten on push: Notes",
+                "note: meta/work/0001-a.md: Notes: sent `See crates.io.`, stored `See \
+                 [crates.io](<http://crates.io>).`",
+                "note: meta/work/0001-a.md: … and 3 more changed lines; `accelerator linear \
+                 show ENG-1` shows the stored description",
+                "note: meta/work/0001-a.md: the stored text is as last read \
+                 from Linear",
+                "note: meta/work/0001-a.md: to keep the meaning, put the sent text in \
+                 backticks or reword it, then run `accelerator work update \
+                 meta/work/0001-a.md --push`",
+            ]
+        );
+    }
+
+    #[test]
+    fn every_note_carries_its_warnings_subject() {
+        for ids in [vec!["0001"], vec!["0001", "0002"]] {
+            let report = report_of(
+                ids.iter()
+                    .map(|id| ReportedItem {
+                        rewrite: Some(rewritten_at(
+                            &format!("/repo/meta/work/{id}-a.md"),
+                            "ENG-1",
+                        )),
+                        ..reported(
+                            id,
+                            SyncState::LocallyModified,
+                            Action::Push(work::sync::FieldDelivery::Send),
+                        )
+                    })
+                    .collect(),
+            );
+
+            let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+            let mut subject = None;
+            for line in &lines {
+                if line.starts_with("warning: ") {
+                    subject = subject_of(line);
+                } else {
+                    assert_eq!(subject_of(line), subject, "{line}");
+                }
+            }
+            assert_eq!(
+                lines
+                    .iter()
+                    .filter(|line| line.starts_with("warning: "))
+                    .count(),
+                ids.len()
+            );
+        }
+    }
+
+    #[test]
+    fn a_clearing_command_names_the_item_path() {
+        let report = report_of(vec![ReportedItem {
+            rewrite: Some(rewritten_at(
+                "/repo/meta/work/0001-search.md",
+                "ENG-1",
+            )),
+            ..reported(
+                "0001",
+                SyncState::LocallyModified,
+                Action::Push(work::sync::FieldDelivery::Send),
+            )
+        }]);
+
+        let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+        let clearing = lines
+            .iter()
+            .find(|line| line.contains(": to keep the meaning"))
+            .expect("a clearing note");
+        assert!(
+            clearing.ends_with(
+                "`accelerator work update meta/work/0001-search.md --push`"
+            ),
+            "{clearing}"
+        );
+    }
+
+    #[test]
+    fn a_rewritten_promotion_is_warned_under_the_path_it_took() {
+        let report = RunReport {
+            promotions: vec![work_adapters::promotion::PromotionRow {
+                draft: "draft-k7mq3x".to_owned(),
+                path: PathBuf::from("/repo/meta/work/drafts/draft-k7mq3x-a.md"),
+                outcome: work_adapters::promotion::PromotionOutcome::Promoted(
+                    work::promotion::Promotion::Completed(
+                        ExternalId::new("ENG-43".to_owned()),
+                        SyncState::Synced,
+                    ),
+                ),
+                details: Vec::new(),
+                rewrite: Some(rewritten_at(
+                    "/repo/meta/work/ENG-43-a.md",
+                    "ENG-43",
+                )),
+            }],
+            ..report_with(DiscoveryStatus::Ran { found: 0 })
+        };
+
+        let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+        assert_eq!(
+            lines[0],
+            "warning: meta/work/ENG-43-a.md: rewritten on push: Notes"
+        );
+        assert!(lines.iter().any(|line| line.contains(
+            "`accelerator work update meta/work/ENG-43-a.md --push`"
+        )));
+    }
+
+    #[test]
+    fn a_promotion_the_sync_finished_is_warned_of_once() {
+        let rewrite = || rewritten_at("/repo/meta/work/ENG-43-a.md", "ENG-43");
+        let report = RunReport {
+            identity: vec![
+                work_adapters::sync::identity_settlement::IdentityRow {
+                    rewrite: Some(Box::new(rewrite())),
+                    ..identity_row(
+                        "draft-k7mq3x",
+                        "ENG-43",
+                        work::sync::IdentityAction::Resumed,
+                        "draft-k7mq3x->ENG-43",
+                        work_adapters::sync::identity_settlement::
+                            IdentityOutcome::Applied,
+                    )
+                },
+            ],
+            ..report_of(vec![ReportedItem {
+                rewrite: Some(RewriteNotice {
+                    kind: work::sync::RewriteKind::StillOnPush,
+                    ..rewrite()
+                }),
+                ..reported("ENG-43", SyncState::Synced, Action::Noop)
+            }])
+        };
+
+        let lines = rewrite_warnings(&report, "linear", Path::new("/repo"));
+
+        let warnings: Vec<_> = lines
+            .iter()
+            .filter(|line| line.starts_with("warning: "))
+            .collect();
+        assert_eq!(
+            warnings,
+            ["warning: meta/work/ENG-43-a.md: rewritten on push: Notes"]
         );
     }
 
@@ -3373,13 +3634,12 @@ mod tests {
         detail: &str,
         outcome: work_adapters::sync::identity_settlement::IdentityOutcome,
     ) -> work_adapters::sync::identity_settlement::IdentityRow {
-        work_adapters::sync::identity_settlement::IdentityRow {
-            id: id.to_owned(),
-            settled_id: settled_id.to_owned(),
+        work_adapters::sync::identity_settlement::IdentityRow::of(
+            (id, settled_id),
             action,
-            detail: detail.to_owned(),
+            detail.to_owned(),
             outcome,
-        }
+        )
     }
 
     #[test]
@@ -3390,15 +3650,14 @@ mod tests {
         use work_adapters::sync::identity_settlement::IdentityOutcome;
         use work_adapters::sync::settled_run::SettledRunFailure;
 
-        let promoted = PromotionRow {
-            draft: "draft-k7mq3x".to_owned(),
-            path: PathBuf::from("meta/work/drafts/draft-k7mq3x-title.md"),
-            outcome: PromotionOutcome::Promoted(Promotion::Completed(
+        let promoted = PromotionRow::new(
+            "draft-k7mq3x",
+            PathBuf::from("meta/work/drafts/draft-k7mq3x-title.md"),
+            PromotionOutcome::Promoted(Promotion::Completed(
                 ExternalId::new("ENG-43".to_owned()),
                 SyncState::Synced,
             )),
-            details: Vec::new(),
-        };
+        );
         let failure = SettledRunFailure {
             error: work_adapters::sync::run::RunError::KeyedReadCapped,
             identity_applied: 2,
@@ -4003,12 +4262,7 @@ mod tests {
         }
 
         fn row(draft: &str, outcome: PromotionOutcome) -> PromotionRow {
-            PromotionRow {
-                draft: draft.to_owned(),
-                path: draft_path(draft),
-                outcome,
-                details: Vec::new(),
-            }
+            PromotionRow::new(draft, draft_path(draft), outcome)
         }
 
         fn not_promoted(draft: &str, reason: NotPromoted) -> PromotionRow {
@@ -4976,18 +5230,14 @@ mod tests {
     }
 
     fn failed_with(id: &str, error: ApplyError) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(
+        ReportedItem::of(
+            PlannedAction::new(
                 id.to_owned(),
                 SyncState::RemotelyModified,
                 Action::Pull,
             ),
-            outcome: ItemOutcome::Failed(error),
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }
+            ItemOutcome::Failed(error),
+        )
     }
 
     fn report_of(items: Vec<ReportedItem>) -> RunReport {
@@ -4998,18 +5248,14 @@ mod tests {
     }
 
     fn record(id: &str, outcome: ItemOutcome) -> ReportedItem {
-        ReportedItem {
-            planned: PlannedAction::new(
+        ReportedItem::of(
+            PlannedAction::new(
                 id.to_owned(),
                 SyncState::Synced,
                 Action::RecordBaseline,
             ),
             outcome,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }
+        )
     }
 
     #[test]
@@ -5037,18 +5283,14 @@ mod tests {
 
     #[test]
     fn a_recorded_locally_modified_item_reports_a_record_baseline_row() {
-        let report = report_of(vec![ReportedItem {
-            planned: PlannedAction::new(
+        let report = report_of(vec![ReportedItem::of(
+            PlannedAction::new(
                 "0001".to_owned(),
                 SyncState::LocallyModified,
                 Action::RecordBaseline,
             ),
-            outcome: ItemOutcome::Applied,
-            validation: None,
-            kept_edits: None,
-            leftover_marker: None,
-            notice: None,
-        }]);
+            ItemOutcome::Applied,
+        )]);
 
         let rendered = render_report(
             &crate::finished_run::FinishedRun::for_report(&report),
@@ -6132,6 +6374,51 @@ mod tests {
     }
 
     #[test]
+    fn a_sync_whose_push_is_rewritten_warns_on_stderr_and_exits_zero() {
+        let dir = sync_repo();
+        let tracker = Rc::new(RecordingTracker::rewriting(
+            Vec::new(),
+            tracker_test_support::Rewrite::AutolinkDottedTokens,
+        ));
+        let crate::create::RunOutcome::Created {
+            path: Some(path), ..
+        } = create_pushed(dir.path(), &tracker)
+        else {
+            panic!("the create did not write its item");
+        };
+        let mut content = std::fs::read_to_string(&path).expect("the item");
+        content.push_str("\nPublished to crates.io first.\n");
+        std::fs::write(&path, content).expect("the edit");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| {
+                file.set_modified(
+                    std::time::SystemTime::now()
+                        + std::time::Duration::from_secs(60),
+                )
+            })
+            .expect("the edit postdates the create's watermark");
+
+        let run =
+            drive_sync_captured(dir.path(), &tracker, &sync_args(Vec::new()));
+
+        assert_eq!(run.code, ExitCode::SUCCESS, "{}", run.err);
+        let warning = run
+            .err
+            .lines()
+            .position(|line| line.contains(": rewritten on push: "))
+            .unwrap_or_else(|| panic!("no rewrite warning: {}", run.err));
+        assert!(
+            run.err.lines().nth(warning + 1).is_some_and(|line| {
+                line.contains("sent `Published to crates.io first.`")
+            }),
+            "{}",
+            run.err
+        );
+    }
+
+    #[test]
     fn a_create_then_sync_reports_synced() {
         let dir = sync_repo();
         let tracker = Rc::new(RecordingTracker::holding(Vec::new()));
@@ -6419,7 +6706,7 @@ mod tests {
             .digests(local, Some(remote_body))
             .expect("the item is well formed");
         baseline
-            .set(
+            .seed(
                 "0001",
                 work_adapters::sync::baseline::Entry::recorded(
                     work_adapters::sync::baseline::SyncStamps {
@@ -6487,11 +6774,9 @@ mod tests {
             )
             .digests(&content, Some(remote_body))
             .expect("the pulled item is well formed");
-        let Some(work_adapters::sync::baseline::Entry::Split {
-            legacy,
-            split,
-            ..
-        }) = loaded.get("0001")
+        let Some((legacy, split)) = loaded
+            .get("0001")
+            .and_then(|entry| entry.legacy().zip(entry.split()))
         else {
             panic!("expected a recipe-1 entry for 0001");
         };
@@ -6873,7 +7158,7 @@ mod tests {
                 .digests(&local, Some("Title\nOld body\n"))
                 .expect("the item is well formed");
             baseline
-                .set(
+                .seed(
                     id,
                     work_adapters::sync::baseline::Entry::recorded(
                         work_adapters::sync::baseline::SyncStamps {

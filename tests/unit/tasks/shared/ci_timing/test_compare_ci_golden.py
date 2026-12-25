@@ -3,13 +3,16 @@ from dataclasses import dataclass
 import pytest
 from invoke import Context
 
+from tasks import measure as measure_module
 from tasks.measure import compare_ci as compare_ci_task
 from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_timing.calibration_file import load_calibration_file
 from tasks.shared.ci_timing.comparison import (
-    Stratum,
+    ArmComparison,
     compare_arms,
     comparison_text,
 )
+from tasks.shared.ci_timing.comparison_pooled import compare_arms_pooled
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.figures import FigureUnderTest
 from tasks.shared.ci_timing.record import (
@@ -20,6 +23,12 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     OperatingSystem,
 )
+from tasks.shared.ci_timing.speed_classes import (
+    RunnerSpeedClassification,
+    UncalibratedClassification,
+    classification_for,
+)
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
@@ -31,6 +40,11 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
 )
 
 GOLDEN = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/compare-ci-golden"
+FIXTURE_CALIBRATION = (
+    REPO_ROOT
+    / "tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml"
+)
+UBUNTU_LABEL = "ubuntu-latest"
 INTEGRATION = "Run integration tests (macos-latest)"
 UNIT_MACOS = "Run unit tests (macos-latest)"
 UNIT_UBUNTU = "Run unit tests (ubuntu-latest)"
@@ -108,6 +122,7 @@ def _golden_run(
         UNIT_UBUNTU,
         seconds=180.0 + 5 * offset,
         os=OperatingSystem.UBUNTU,
+        labels=(UBUNTU_LABEL,),
         cpus=(2, 4, None)[offset % 3],
         conclusion=variation.unit_ubuntu_conclusion,
         tasks=(
@@ -134,6 +149,7 @@ def _golden_run(
         CHECK_CLI,
         seconds=50.0 + offset,
         os=OperatingSystem.UBUNTU,
+        labels=(UBUNTU_LABEL,),
         cpus=4,
         conclusion=JobConclusion.SUCCESS
         if variation.ubuntu_jobs_ran
@@ -147,6 +163,7 @@ def _golden_run(
             f"golden / {arm} / ubuntu / rep {offset + 1}",
             seconds=70.0 + offset,
             os=OperatingSystem.UBUNTU,
+            labels=(UBUNTU_LABEL,),
             cpus=4,
             lanes=()
             if offset == 2
@@ -221,13 +238,68 @@ RECORD_COMPARISONS = {
 }
 
 
+def _uncalibrated(stratum: Stratum) -> RunnerSpeedClassification:
+    del stratum
+    return UncalibratedClassification()
+
+
+def _fixture_classification(stratum: Stratum) -> RunnerSpeedClassification:
+    return classification_for(
+        stratum, load_calibration_file(FIXTURE_CALIBRATION)
+    )
+
+
+RECORD_GOLDENS = {
+    "macos": ("macos", _uncalibrated),
+    "ubuntu": ("ubuntu", _uncalibrated),
+    "ubuntu-calibrated": ("ubuntu", _fixture_classification),
+}
+
+
+def golden_comparison(name: str) -> ArmComparison:
+    stratum_name, classification = RECORD_GOLDENS[name]
+    stratum, figure = RECORD_COMPARISONS[stratum_name]
+    baseline, candidate = golden_records()
+    return compare_arms(
+        baseline,
+        candidate,
+        stratum,
+        FigureUnderTest.parse(figure),
+        qualifying_only=True,
+        classification=classification,
+    )
+
+
 class TestRecordLevelGolden:
+    @pytest.mark.parametrize("name", sorted(RECORD_GOLDENS))
+    def test_the_comparison_document_is_unchanged(self, name):
+        expected = GOLDEN / f"records-{name}.json"
+
+        assert comparison_text(golden_comparison(name)) == expected.read_text()
+
+    @pytest.mark.parametrize("name", sorted(RECORD_GOLDENS))
+    def test_the_comparison_report_is_unchanged(self, name):
+        expected = GOLDEN / f"records-{name}.txt"
+
+        assert (
+            arm_comparison_report(golden_comparison(name))
+            == expected.read_text()
+        )
+
+
+POOLED_WARNING = (
+    "pooled across speed classes: runner speed is not judged, so the "
+    "verdict may have been decided by the runner draw"
+)
+
+
+class TestPooledRecordLevelGolden:
     @pytest.mark.parametrize("stratum_name", sorted(RECORD_COMPARISONS))
-    def test_the_comparison_document_is_unchanged(self, stratum_name):
+    def test_the_pooled_document_is_unchanged(self, stratum_name):
         stratum, figure = RECORD_COMPARISONS[stratum_name]
         baseline, candidate = golden_records()
 
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             candidate,
             stratum,
@@ -235,15 +307,15 @@ class TestRecordLevelGolden:
             qualifying_only=True,
         )
 
-        expected = GOLDEN / f"records-{stratum_name}.json"
+        expected = GOLDEN / f"pooled-records-{stratum_name}.json"
         assert comparison_text(comparison) == expected.read_text()
 
     @pytest.mark.parametrize("stratum_name", sorted(RECORD_COMPARISONS))
-    def test_the_comparison_report_is_unchanged(self, stratum_name):
+    def test_the_pooled_report_is_unchanged(self, stratum_name):
         stratum, figure = RECORD_COMPARISONS[stratum_name]
         baseline, candidate = golden_records()
 
-        comparison = compare_arms(
+        comparison = compare_arms_pooled(
             baseline,
             candidate,
             stratum,
@@ -251,11 +323,17 @@ class TestRecordLevelGolden:
             qualifying_only=True,
         )
 
-        expected = GOLDEN / f"records-{stratum_name}.txt"
+        expected = GOLDEN / f"pooled-records-{stratum_name}.txt"
         assert arm_comparison_report(comparison) == expected.read_text()
 
 
 class TestTaskLevelGolden:
+    @pytest.fixture(autouse=True)
+    def fixture_calibration(self, monkeypatch):
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", FIXTURE_CALIBRATION
+        )
+
     @pytest.fixture
     def copies(self, tmp_path):
         root = tmp_path / "copies"
@@ -287,3 +365,16 @@ class TestTaskLevelGolden:
 
         out = capsys.readouterr().out
         assert out == (GOLDEN / "copies-ubuntu.json").read_text()
+
+    def test_the_pooled_report_is_unchanged(self, copies, capsys):
+        self._compare(copies, pooled_stratum=True)
+
+        out = capsys.readouterr().out
+        assert out.splitlines()[0] == POOLED_WARNING
+        assert out == (GOLDEN / "pooled-copies-ubuntu.txt").read_text()
+
+    def test_the_pooled_document_is_unchanged(self, copies, capsys):
+        self._compare(copies, pooled_stratum=True, json=True)
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "pooled-copies-ubuntu.json").read_text()

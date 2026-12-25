@@ -29,6 +29,7 @@ import tasks.measure as measure_module
 from tasks.measure import (
     BASELINE_COMMIT,
     CACHE_TEMP_PREFIX,
+    DEFAULT_RELEASE_WORKFLOW,
     FALLBACK_ABSENT_REASON,
     FALLBACK_BACKEND,
     FAST_BACKEND,
@@ -115,6 +116,7 @@ from tasks.measure import check_ci_accuracy as check_ci_accuracy_task
 from tasks.measure import ci_run as ci_run_task
 from tasks.measure import compare_builds as compare_builds_task
 from tasks.measure import compare_ci as compare_ci_task
+from tasks.measure import estimate_release as estimate_release_task
 from tasks.measure import per_test_durations as durations_task
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.locations import RUN_DIRECTORY_ROOT
@@ -134,9 +136,14 @@ from tasks.shared.ci_log_contract import (
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
+from tasks.shared.ci_timing.comparison_report import JUDGED_UNCALIBRATED
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import RECORD_NAME
+from tasks.shared.ci_timing.release_step_allowances import (
+    RELEASE_STEP_ALLOWANCES_FILE,
+)
+from tasks.shared.ci_timing.workflow import Workflow
 from tasks.shared.measurement import (
     PLATFORM_KEY_ENV,
     ArtefactState,
@@ -201,6 +208,7 @@ from tests.unit.tasks.shared.build_measurement.doubles import (
     measured_build,
 )
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    FIXTURE_COPIES,
     RUN_ID,
     FixtureRun,
     RecordedTransport,
@@ -210,7 +218,9 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     job_record,
     jobs_endpoint,
     main_path,
+    probe_log,
     run_record,
+    saved_fixture_copy,
 )
 
 REPO = Path(__file__).resolve().parents[3]
@@ -1473,9 +1483,10 @@ class TestMeasureNamespaceDocs:
             "`MixedRunnerLabelsError`",
             "`UnreadableCalibrationFileError`",
             "When to recalibrate",
+            "when a comparison reports it",
             "the pinned Python",
             "with its ledger entry",
-            "All six",
+            "All seven",
         ):
             assert required in section, required
 
@@ -1615,6 +1626,24 @@ class TestMeasureNamespaceDocs:
             "rejected",
             "accepted",
             "within noise",
+            "[--pooled-stratum]",
+            "speed class",
+            "**too thin**",
+            "the runs each arm needs",
+            "the test-count guard",
+            "whatever its speed class",
+            "a failed task rejects even when no class is judged",
+            "the shell-form jobs",
+            "stratum not calibrated: every runner is judged as one class",
+            "uncalibrated: judged as one class of unmeasured speed",
+            "the committed entry is missing",
+            "`recalibration_needed`",
+            "comparison document version 2",
+            "`pooled_across_speed_classes`",
+            "pooled across speed classes",
+            "never the default",
+            "PP-1017",
+            "judged from a workspace at its base",
         ):
             assert required in section, required
 
@@ -1645,6 +1674,20 @@ class TestMeasureNamespaceDocs:
             "early to mid-March 2027",
             "the reference copies are to be preserved",
             "--offline --copies <root>",
+        ):
+            assert required in section, required
+
+    def test_the_release_estimate_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:estimate-release",
+            "--run",
+            "--workflow",
+            "--allowances",
+            "release_step_allowances.toml",
+            "release-only step",
+            "skipped by its condition",
+            "left out",
         ):
             assert required in section, required
 
@@ -4885,6 +4928,14 @@ class TestCompareCiTask:
     BASELINE = tuple(f"{RUN_ID + offset}/1" for offset in range(5))
     CANDIDATE = tuple(f"{RUN_ID + offset}/1" for offset in range(5, 10))
 
+    @pytest.fixture(autouse=True)
+    def no_calibration(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(
+            measure_module,
+            "RUNNER_SPEED_CALIBRATION_FILE",
+            tmp_path / "no-calibration.toml",
+        )
+
     @pytest.fixture
     def transport(self, monkeypatch, tmp_path):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
@@ -4893,6 +4944,7 @@ class TestCompareCiTask:
             FixtureRun(
                 repository="atomicinnovation/accelerator",
                 run_id=RUN_ID + offset,
+                archives={1: {"0_Check cli.txt": checkout_log() + probe_log()}},
             ).answer(transport)
         monkeypatch.setattr(
             ci_timing_wiring, "live_transport", lambda: transport
@@ -4931,7 +4983,9 @@ class TestCompareCiTask:
         self._compare()
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 40\n"
 
     def test_offline_it_compares_saved_copies_with_no_request(
@@ -4945,7 +4999,9 @@ class TestCompareCiTask:
         self._compare(offline=True)
 
         captured = capsys.readouterr()
-        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.out.endswith(
+            f"\nVerdict: within noise ({JUDGED_UNCALIBRATED})\n"
+        )
         assert captured.err == "API requests: 0\n"
         assert silent.requests == []
 
@@ -4980,7 +5036,7 @@ class TestCompareCiTask:
 
         captured = capsys.readouterr()
         comparison = ArmComparison.model_validate_json(captured.out)
-        assert comparison.schema_version == 1
+        assert comparison.schema_version == 2
         assert comparison.baseline_runs == (f"{RUN_ID}/1",)
         assert captured.err == "API requests: 25\n"
 
@@ -5002,7 +5058,9 @@ class TestCompareCiTask:
 
         out = capsys.readouterr().out
         assert f"  baseline {RUN_ID}/1: the run does not qualify\n" in out
-        assert out.endswith("\nVerdict: too few runs\n")
+        assert out.endswith(
+            f"\nVerdict: too few runs ({JUDGED_UNCALIBRATED})\n"
+        )
 
     @pytest.mark.parametrize(
         ("candidate_seconds", "verdict"),
@@ -5035,7 +5093,9 @@ class TestCompareCiTask:
             figure=f"job:{INTEGRATION_MACOS}",
         )
 
-        assert capsys.readouterr().out.endswith(f"\nVerdict: {verdict}\n")
+        assert capsys.readouterr().out.endswith(
+            f"\nVerdict: {verdict} ({JUDGED_UNCALIBRATED})\n"
+        )
 
     def test_mixed_critical_paths_exit_one(self, records, capsys):
         records["1/1"] = run_record(1, job_record(INTEGRATION_MACOS))
@@ -5074,6 +5134,49 @@ class TestCompareCiTask:
         assert refusal.value.code == 1
         assert capsys.readouterr().err.startswith("API requests: ")
 
+    def test_pooled_the_report_and_verdict_say_it_was_pooled(
+        self, transport, capsys
+    ):
+        self._compare(pooled_stratum=True)
+
+        out = capsys.readouterr().out
+        assert out.splitlines()[0] == (
+            "pooled across speed classes: runner speed is not judged, so "
+            "the verdict may have been decided by the runner draw"
+        )
+        assert out.endswith(
+            "\nVerdict: within noise (pooled across speed classes)\n"
+        )
+
+    def test_pooled_the_document_says_it_was_pooled(self, transport, capsys):
+        self._compare(pooled_stratum=True, json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is True
+        assert document["judgement"]["kind"] == "pooled across speed classes"
+
+    def test_without_the_flag_nothing_is_pooled(self, transport, capsys):
+        self._compare(json=True)
+
+        document = json.loads(capsys.readouterr().out)
+        assert document["pooled_across_speed_classes"] is False
+        assert document["judgement"]["kind"] == "per speed class"
+
+    def test_pooled_no_calibration_is_read(
+        self, transport, monkeypatch, tmp_path, capsys
+    ):
+        unreadable = tmp_path / "unreadable.toml"
+        unreadable.write_text("[[stratum]\n")
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", unreadable
+        )
+
+        self._compare(pooled_stratum=True)
+
+        assert capsys.readouterr().out.endswith(
+            "(pooled across speed classes)\n"
+        )
+
     def test_each_argument_has_help(self):
         assert set(compare_ci_task.help) == {
             "baseline",
@@ -5082,6 +5185,7 @@ class TestCompareCiTask:
             "cpus",
             "figure",
             "qualifying_only",
+            "pooled_stratum",
             "offline",
             "copies",
             "signatures",
@@ -5141,12 +5245,14 @@ class TestCompareCiTask:
                 "--figure",
                 "critical-path",
                 "--qualifying-only",
+                "--pooled-stratum",
                 "--offline",
                 "--copies",
                 "kept",
                 "--json",
             ]
         )
+        assert parsed.args.pooled_stratum.value is True
         assert parsed.args.baseline.value == ["1/1", "2"]
         assert parsed.args.candidate.value == ["3"]
         assert parsed.args.os.value == "macos"
@@ -5286,3 +5392,298 @@ class TestCheckCiAccuracyTask:
 
     def test_the_committed_figures_are_checked_by_default(self):
         assert measure_module.REFERENCE_FIGURES_FILE == REFERENCE_FIGURES_FILE
+
+
+MAIN_FIXTURE_RUN = "48501144593/1"
+MAIN_FIXTURE_WORKFLOW = (
+    FIXTURE_COPIES
+    / "main/workflow/468a632c9ac4994cd4fbda3968e56fe0098b0468.yml"
+)
+
+
+def _cited_allowance(task: str, step: str, seconds: int, run: str) -> str:
+    return (
+        f"[[allowance]]\n"
+        f'tasks = ["{task}"]\n'
+        f'seconds = "{seconds}"\n\n'
+        f"[allowance.citation]\n"
+        f'run = "{run}"\n'
+        f'job = "Create prerelease"\n'
+        f'step = "{step}"\n'
+        f'measured_seconds = "{seconds}"\n'
+        f'why = "the matching prerelease step does the same work"\n\n'
+    )
+
+
+def _release_allowances(cited_run: str = MAIN_FIXTURE_RUN) -> str:
+    return "format_version = 1\n\n" + "".join(
+        _cited_allowance(task, step, seconds, cited_run)
+        for task, step, seconds in (
+            ("release:prepare", "Prepare prerelease", 5607),
+            ("release:sign", "Sign prerelease", 12),
+            ("release:finalise", "Finalise prerelease", 520),
+        )
+    )
+
+
+class TestEstimateReleaseTask:
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = RecordedTransport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    @pytest.fixture
+    def copies(self, tmp_path):
+        root = tmp_path / "copies"
+        saved_fixture_copy("main", root)
+        return root
+
+    @pytest.fixture
+    def allowances(self, tmp_path):
+        path = tmp_path / "allowances.toml"
+        path.write_text(_release_allowances())
+        return path
+
+    def _estimate(
+        self,
+        copies,
+        allowances,
+        *,
+        run=(MAIN_FIXTURE_RUN,),
+        workflow=MAIN_FIXTURE_WORKFLOW,
+    ):
+        estimate_release_task(
+            Context(),
+            run=list(run),
+            workflow=str(workflow),
+            allowances=str(allowances),
+            offline=True,
+            copies=str(copies),
+        )
+
+    def _refusal(self, copies, allowances, **arguments):
+        with pytest.raises(Exit) as refusal:
+            self._estimate(copies, allowances, **arguments)
+        assert refusal.value.code == 1
+        return str(refusal.value)
+
+    def _workflow(self, tmp_path, text):
+        path = tmp_path / "workflow.yml"
+        path.write_text(text)
+        return path
+
+    def test_offline_it_prints_the_estimate(
+        self, transport, copies, allowances, capsys
+    ):
+        self._estimate(copies, allowances)
+
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0].startswith(
+            f"Release estimate for {MAIN_FIXTURE_WORKFLOW}: "
+        )
+        assert "INCOMPLETE" not in lines[0]
+        assert "  release (counted)" in lines
+        assert (
+            "    Prepare post-stable prerelease: 93.5 min (5607 s); median "
+            'of 1 time of the prerelease job\'s "Prepare prerelease"'
+        ) in lines
+        assert f"  {MAIN_FIXTURE_RUN}: not qualifying, final; its " in (
+            "\n".join(lines)
+        )
+        assert lines[-1].startswith("Left out: job setup")
+
+    def test_it_makes_no_request(self, transport, copies, allowances, capsys):
+        self._estimate(copies, allowances)
+
+        assert capsys.readouterr().err == "API requests: 0\n"
+        assert transport.requests == []
+
+    def test_it_reads_cited_runs_from_the_same_copies_root(
+        self, transport, copies, allowances, capsys
+    ):
+        self._estimate(copies, allowances)
+
+        out = capsys.readouterr().out
+        assert (
+            "    Prepare stable release: 93.5 min (5607 s); allowance: the "
+            "matching prerelease step does the same work; cited: "
+            f'{MAIN_FIXTURE_RUN} "Create prerelease" / "Prepare prerelease", '
+            "5607 s; re-read 5607 s, holds"
+        ) in out
+        assert "Incomplete: none" in out
+
+    def test_no_run_refuses_naming_the_option(
+        self, transport, copies, allowances
+    ):
+        refusal = self._refusal(copies, allowances, run=())
+
+        assert refusal == (
+            "no run is named; name at least one run with "
+            "--run <run-id>[/<attempt>]"
+        )
+
+    def test_an_unreadable_run_refuses(self, transport, copies, allowances):
+        refusal = self._refusal(copies, allowances, run=("8/1",))
+
+        assert "run 8" in refusal
+
+    def test_an_unreadable_cited_run_lists_its_allowance_as_unavailable(
+        self, transport, copies, tmp_path, capsys
+    ):
+        allowances = tmp_path / "unavailable.toml"
+        allowances.write_text(_release_allowances(cited_run="8/1"))
+
+        self._estimate(copies, allowances)
+
+        out = capsys.readouterr().out
+        assert out.startswith(
+            f"Release estimate for {MAIN_FIXTURE_WORKFLOW}: INCOMPLETE"
+        )
+        assert "the cited run is unavailable: " in out
+        assert f"preserve the copy under {copies} again" in out
+
+    def test_a_malformed_allowances_file_refuses_naming_the_entry(
+        self, transport, copies, tmp_path
+    ):
+        allowances = tmp_path / "malformed.toml"
+        allowances.write_text(
+            'format_version = 1\n\n[[allowance]]\ntasks = ["release:sign"]\n'
+            'seconds = "12"\nsecond = "12"\n'
+        )
+
+        refusal = self._refusal(copies, allowances)
+
+        assert 'allowance 1 (tasks = ["release:sign"])' in refusal
+
+    @pytest.mark.parametrize(
+        ("workflow", "refused"),
+        [
+            (
+                "on: push\njobs:\n  prerelease:\n    runs-on: macos-latest\n",
+                "no 'approve-release' job",
+            ),
+            (
+                "on: push\njobs:\n  approve-release:\n"
+                "    runs-on: ubuntu-latest\n  release:\n"
+                "    runs-on: macos-latest\n    needs: approve-release\n",
+                "no 'prerelease' job",
+            ),
+        ],
+    )
+    def test_a_workflow_without_a_release_path_or_prerelease_job_refuses(
+        self, transport, copies, allowances, tmp_path, workflow, refused
+    ):
+        path = self._workflow(tmp_path, workflow)
+
+        assert refused in self._refusal(copies, allowances, workflow=path)
+
+    @pytest.mark.parametrize(
+        ("text", "fault"),
+        [
+            ("jobs: [unclosed\n", "is not YAML"),
+            ("", "is not a workflow"),
+            ("- a list\n", "is not a workflow"),
+        ],
+    )
+    def test_a_workflow_file_that_is_not_a_workflow_refuses(
+        self, transport, copies, allowances, tmp_path, text, fault
+    ):
+        path = self._workflow(tmp_path, text)
+
+        refusal = self._refusal(copies, allowances, workflow=path)
+
+        assert refusal.startswith(f"{path} {fault}")
+
+    @pytest.mark.parametrize("kind", ["missing", "a directory"])
+    def test_a_workflow_file_that_cannot_be_read_refuses(
+        self, transport, copies, allowances, tmp_path, kind
+    ):
+        path = tmp_path / "workflows"
+        if kind == "a directory":
+            path.mkdir()
+
+        refusal = self._refusal(copies, allowances, workflow=path)
+
+        assert refusal.startswith(f"{path} cannot be read as a workflow: ")
+
+    def test_an_incomplete_estimate_prints_and_exits_zero(
+        self, transport, copies, tmp_path, capsys
+    ):
+        allowances = tmp_path / "none.toml"
+        allowances.write_text("format_version = 1\n")
+
+        self._estimate(copies, allowances)
+
+        out = capsys.readouterr().out
+        assert "INCOMPLETE" in out.splitlines()[0]
+        assert "release-only, with no allowance" in out
+
+    def test_the_workflow_and_allowances_default_to_the_committed_files(
+        self, transport, copies, monkeypatch, tmp_path, capsys
+    ):
+        read = []
+
+        def workflow_read(path):
+            read.append(path)
+            return Workflow.parse(MAIN_FIXTURE_WORKFLOW.read_text())
+
+        def allowances_read(path):
+            read.append(path)
+            return ()
+
+        monkeypatch.setattr(measure_module, "read_workflow_file", workflow_read)
+        monkeypatch.setattr(
+            measure_module, "load_release_step_allowances", allowances_read
+        )
+
+        estimate_release_task(
+            Context(),
+            run=[MAIN_FIXTURE_RUN],
+            offline=True,
+            copies=str(copies),
+        )
+
+        assert read == [
+            tmp_path / ".github/workflows/main.yml",
+            RELEASE_STEP_ALLOWANCES_FILE,
+        ]
+        assert capsys.readouterr().out.startswith(
+            "Release estimate for .github/workflows/main.yml: "
+        )
+
+    def test_each_argument_has_help(self):
+        assert set(estimate_release_task.help) == {
+            "run",
+            "workflow",
+            "allowances",
+            "offline",
+            "copies",
+            "signatures",
+            "repository",
+        }
+
+    def test_the_run_help_takes_an_attempt_as_optional(self):
+        assert estimate_release_task.help["run"].startswith(
+            "A Main run to estimate from: <run-id>, or <run-id>/<attempt>. "
+        )
+
+    def test_a_bare_run_id_reads_its_latest_attempt(
+        self, transport, copies, allowances, capsys
+    ):
+        self._estimate(
+            copies, allowances, run=(MAIN_FIXTURE_RUN.partition("/")[0],)
+        )
+
+        assert f"  {MAIN_FIXTURE_RUN}: " in capsys.readouterr().out
+
+    def test_the_default_paths_help_names_the_defaults(self):
+        assert estimate_release_task.help["workflow"].endswith(
+            f"(default {DEFAULT_RELEASE_WORKFLOW})."
+        )
+        assert estimate_release_task.help["allowances"].endswith(
+            f"(default {RELEASE_STEP_ALLOWANCES_FILE.relative_to(REPO_ROOT)})."
+        )

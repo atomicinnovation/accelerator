@@ -15,13 +15,13 @@ from tasks.measure import calibrate_speed as calibrate_speed_task
 from tasks.shared.ci_log_contract import ProbePart
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.calibration_file import load_calibration_file
-from tasks.shared.ci_timing.comparison import Stratum
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.record import (
     JobConclusion,
     OperatingSystem,
     ProbeDidNotMeasure,
 )
+from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.ci_experiment.push_world import (
     NOW,

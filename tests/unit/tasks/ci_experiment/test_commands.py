@@ -138,11 +138,19 @@ def _refusals() -> dict[type, object]:
         run_plan,
         runs,
         schedule,
+        speed_class_counts,
+        speed_records,
+        top_up,
         vcs,
     )
     from tasks.ci_experiment.gate_reasons import GateReason
     from tasks.ci_experiment.history import ExperimentRecord
     from tasks.ci_experiment.workflow import Step
+    from tasks.shared.ci_timing.record import NotReportedReason
+    from tasks.shared.ci_timing.speed_classes import (
+        UncalibratedClassification,
+    )
+    from tasks.shared.ci_timing.stratum import Stratum
 
     branch = branches.ExperimentBranch("s", branches.Arm.BASELINE, 1)
     attempt = vcs.AttemptCommit(
@@ -307,6 +315,24 @@ def _refusals() -> dict[type, object]:
         cache_quota.QuotaTrimInterruptedTransientlyError(
             [], refusals.GhRequestFailedError("gh api x", "HTTP 502", 502)
         ),
+        top_up.RepetitionsCannotBePlacedError(
+            speed_class_counts.UnplaceableRepetitions(
+                stratum=Stratum.of_runner_os("ubuntu-latest"),
+                arm=branches.Arm.BASELINE,
+                count=5,
+                reason=NotReportedReason.NO_RUNNER_SPEED_LINE,
+                remedy=speed_class_counts.remedy_for(
+                    NotReportedReason.NO_RUNNER_SPEED_LINE,
+                    UncalibratedClassification(),
+                ),
+            ),
+            "resume",
+        ),
+        push.RepetitionsNotLandingError(branches.Arm.BASELINE, request),
+        speed_records.SpeedRecordsUnreachableError(7, "HTTP 502"),
+        speed_records.SpeedRecordsUnreadableError(7, "no copy"),
+        speed_records.SignaturesUnreadableError("bad TOML"),
+        speed_records.CalibrationUnreadableError("bad TOML"),
     ]
     return {type(instance): instance for instance in instances}
 
@@ -1007,15 +1033,19 @@ def test_nothing_to_push_counts_the_pending_repetitions_apart():
     from tasks.ci_experiment.branches import Arm
     from tasks.ci_experiment.commands import report_of
     from tasks.ci_experiment.history import RepetitionTally
-    from tasks.ci_experiment.push import ExperimentRequest, NothingToPush
+    from tasks.ci_experiment.top_up import LandedStanding, NothingToPush
 
     report = report_of(
         NothingToPush(
-            ExperimentRequest(slug="aa-check-cli", repetitions=5),
-            {
-                Arm.BASELINE: RepetitionTally(landed=5, pending=0),
-                Arm.CANDIDATE: RepetitionTally(landed=3, pending=2),
-            },
+            LandedStanding(
+                5,
+                {
+                    Arm.BASELINE: RepetitionTally(landed=5, pending=0),
+                    Arm.CANDIDATE: RepetitionTally(landed=3, pending=2),
+                },
+            ),
+            "mise run ci-experiment:push -- --slug aa-check-cli "
+            "--repetitions 6",
         )
     )
 
@@ -1025,3 +1055,22 @@ def test_nothing_to_push_counts_the_pending_repetitions_apart():
         "add more, raise --repetitions: mise run ci-experiment:push -- "
         "--slug aa-check-cli --repetitions 6"
     )
+
+
+def test_the_repetitions_help_names_both_targets_and_the_cap():
+    from tasks.ci_experiment.commands import push
+
+    assert push.help["repetitions"] == (
+        "Landed repetitions each arm should reach in one speed class of "
+        "each stratum, pushing at most three times this per arm; for an "
+        "A/A experiment, repetitions landed or pending per arm (default 5)."
+    )
+
+
+def test_the_push_docstring_says_every_push_waits_so_to_run_it_apart():
+    from tasks.ci_experiment.commands import push
+
+    assert "Every push waits for its pending repetitions" in " ".join(
+        (push.__doc__ or "").split()
+    )
+    assert "run it in the background" in " ".join((push.__doc__ or "").split())

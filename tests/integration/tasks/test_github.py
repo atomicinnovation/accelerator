@@ -1,4 +1,5 @@
 import json
+import shlex
 import shutil
 import subprocess
 from collections.abc import Mapping
@@ -107,6 +108,10 @@ class TestCreateRelease:
         cmd = ctx.run.call_args.args[0]
         assert "v1.20.0" in cmd
         assert "--draft" in cmd
+
+    def test_creates_the_release_only_against_an_existing_tag(self, ctx):
+        create_release(ctx, target_version="1.20.0")
+        assert "--verify-tag" in shlex.split(ctx.run.call_args.args[0])
 
     def test_malformed_version_raises_before_run(self, ctx):
         with pytest.raises(InvalidVersionError):

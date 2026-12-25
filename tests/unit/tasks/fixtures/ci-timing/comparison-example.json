@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "stratum": {
     "os": "macos",
     "cpus": 3
@@ -8,45 +8,107 @@
   "qualifying_only": true,
   "baseline_runs": [
     "49655686661/4",
-    "49686152022/1"
+    "49686152022/1",
+    "49686152023/1"
   ],
   "candidate_runs": [
     "49856472226/2"
   ],
-  "spreads": [
-    {
-      "figure": "job:Run integration tests (macos-latest)",
-      "unit": "seconds",
-      "baseline": {
-        "median": 1842.0,
-        "minimum": 1800.5,
-        "maximum": 1900.0,
-        "values": 5
-      },
-      "candidate": {
-        "median": 1830.0,
-        "minimum": 1790.0,
-        "maximum": 1850.25,
-        "values": 6
-      }
+  "judgement": {
+    "kind": "per speed class",
+    "calibration": {
+      "path": "tasks/shared/ci_timing/runner_speed_calibration.toml",
+      "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+      "runner_label": "macos-latest",
+      "classifying_part": "all-core"
     },
-    {
-      "figure": "lane:test:integration:tasks",
-      "unit": "tests",
-      "baseline": {
-        "median": 1842.0,
-        "minimum": 1800.5,
-        "maximum": 1900.0,
-        "values": 5
+    "speed_classes": [
+      {
+        "speed_class": "fast",
+        "baseline_runs": 5,
+        "candidate_runs": 6,
+        "baseline_needs": 0,
+        "candidate_needs": 0,
+        "spreads": [
+          {
+            "figure": "job:Run integration tests (macos-latest)",
+            "unit": "seconds",
+            "baseline": {
+              "median": 1842.0,
+              "minimum": 1800.5,
+              "maximum": 1900.0,
+              "values": 5
+            },
+            "candidate": {
+              "median": 1830.0,
+              "minimum": 1790.0,
+              "maximum": 1850.25,
+              "values": 6
+            }
+          },
+          {
+            "figure": "task:Run integration tests (macos-latest)/build:cli:dev",
+            "unit": "seconds",
+            "baseline": {
+              "median": 1842.0,
+              "minimum": 1800.5,
+              "maximum": 1900.0,
+              "values": 5
+            },
+            "candidate": {
+              "median": 1830.0,
+              "minimum": 1790.0,
+              "maximum": 1850.25,
+              "values": 6
+            }
+          }
+        ],
+        "regressions": [
+          {
+            "figure": "task:Run integration tests (macos-latest)/build:cli:dev",
+            "kind": "the candidate median is more than 5% above the baseline median",
+            "baseline": 10.2,
+            "candidate": 10.72
+          }
+        ],
+        "not_judged": [
+          {
+            "figure": "crates:Run integration tests (macos-latest)/build:cli:dev",
+            "baseline_values": 5,
+            "candidate_values": 4
+          }
+        ],
+        "verdict": "rejected"
       },
-      "candidate": {
-        "median": 1830.0,
-        "minimum": 1790.0,
-        "maximum": 1850.25,
-        "values": 6
+      {
+        "speed_class": "slow",
+        "baseline_runs": 1,
+        "candidate_runs": 0,
+        "baseline_needs": 4,
+        "candidate_needs": 5,
+        "spreads": [],
+        "regressions": [],
+        "not_judged": [],
+        "verdict": "too thin"
       }
-    }
-  ],
+    ],
+    "test_count_regressions": [
+      {
+        "figure": "lane:test:integration:tasks",
+        "kind": "the candidate's lowest count is below the baseline's lowest",
+        "baseline": 100.0,
+        "candidate": 99.0
+      }
+    ],
+    "test_count_not_judged": [
+      {
+        "figure": "lane:test:integration:hooks",
+        "baseline_values": 5,
+        "candidate_values": 0
+      }
+    ],
+    "recalibration_needed": true
+  },
   "left_out": [
     {
       "arm": "baseline",
@@ -54,7 +116,28 @@
       "figure": "job:Run integration tests (macos-latest)",
       "job": "Run integration tests (macos-latest)",
       "reason": "the job ran off the stratum's CPU count",
-      "not_reported": null
+      "not_reported": null,
+      "speed": null
+    },
+    {
+      "arm": "baseline",
+      "run": "49686152023/1",
+      "figure": "job:Run integration tests (macos-latest)",
+      "job": "Run integration tests (macos-latest)",
+      "reason": "the job's runner speed places it in no speed class",
+      "not_reported": null,
+      "speed": {
+        "reason": "the job's runner speed is beyond every speed class",
+        "classifying_part": "all-core",
+        "classifying_figure_seconds": 1.85,
+        "nearest_spans": [
+          {
+            "name": "slow",
+            "lowest_seconds": 1.4,
+            "highest_seconds": 1.8
+          }
+        ]
+      }
     }
   ],
   "failing_candidate_tasks": [
@@ -64,20 +147,7 @@
       "task": "test:integration:research"
     }
   ],
-  "regressions": [
-    {
-      "figure": "task:Run integration tests (macos-latest)/build:cli:dev",
-      "kind": "the candidate median is more than 5% above the baseline median",
-      "baseline": 10.2,
-      "candidate": 10.72
-    }
-  ],
-  "not_judged": [
-    {
-      "figure": "lane:test:integration:tasks",
-      "baseline_values": 5,
-      "candidate_values": 4
-    }
-  ],
-  "verdict": "rejected"
+  "verdict": "rejected",
+  "pooled_across_speed_classes": false,
+  "stratum_uncalibrated": false
 }

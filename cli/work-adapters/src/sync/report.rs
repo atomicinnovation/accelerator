@@ -25,6 +25,7 @@ use crate::sync::operation::SyncOperation;
 use crate::sync::run::ConflictDossier;
 use crate::sync::run::DiscoveryStatus;
 use crate::sync::run::RunMode;
+use work::sync::RewriteNotice;
 
 pub enum ItemOutcome {
     Applied,
@@ -51,6 +52,25 @@ pub struct ReportedItem {
     /// A local create's marker this run linked yet could not remove.
     pub leftover_marker: Option<LeftoverMarker>,
     pub notice: Option<CreateNotice>,
+    /// The push this run made that the tracker stored with a different
+    /// meaning.
+    pub rewrite: Option<RewriteNotice>,
+}
+
+impl ReportedItem {
+    /// `planned` and what came of it, with nothing else to report.
+    #[must_use]
+    pub const fn of(planned: PlannedAction, outcome: ItemOutcome) -> Self {
+        Self {
+            planned,
+            outcome,
+            validation: None,
+            kept_edits: None,
+            leftover_marker: None,
+            notice: None,
+            rewrite: None,
+        }
+    }
 }
 
 /// An issue an adopt order links, named so a person can see it is the

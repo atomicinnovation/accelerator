@@ -20,7 +20,6 @@ from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.push import (
     ExperimentRequest,
-    NothingToPush,
     PushedPaired,
     WouldPush,
     push_experiment,
@@ -30,7 +29,15 @@ from tasks.ci_experiment.run_plan import (
     ExperimentRunPlan,
     RepetitionRange,
 )
+from tasks.ci_experiment.top_up import NothingToPush
 from tasks.ci_experiment.workflow import Workflow
+from tasks.shared.ci_timing.record import NotReported, NotReportedReason
+from tasks.shared.ci_timing.speed_classes import (
+    CalibratedClassification,
+    RunnerSpeedClassification,
+    UncalibratedClassification,
+)
+from tasks.shared.ci_timing.stratum import Stratum
 from tests.unit.tasks.ci_experiment.actions_api import (
     experiment_run_record,
     job_record,
@@ -41,12 +48,15 @@ from tests.unit.tasks.ci_experiment.jj_experiment import (
     a_top_up_also_named_on_git,
 )
 from tests.unit.tasks.ci_experiment.push_world import (
+    FAST_RUNNER,
     MAIN_TEXT,
     MARKER_STEP,
     NOW,
     PIPELINE_PATH,
     PUBLISH,
     PUBLISH_POLICIES,
+    REQUESTS_PER_SPEED_READ,
+    SLOW_RUNNER,
     RecordedProgress,
     RunScript,
     World,
@@ -56,8 +66,14 @@ from tests.unit.tasks.ci_experiment.push_world import (
     runs_listed_for,
 )
 from tests.unit.tasks.shared.build_measurement.repositories import isolate
+from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
+    MACOS_ON_3,
+    SOURCE,
+    fast_and_slow_entry,
+)
 
 SLUG = "aa-check-cli"
+AA_RECORD = ExperimentRecord(base="base", baseline="base", candidate="base")
 FIRST_PUSH = ExperimentRequest(
     slug=SLUG,
     base="base",
@@ -471,14 +487,20 @@ def _seed_attempt(
     conclusion: str = "success",
     tree_from: str | None = None,
     repetition_jobs: Sequence[dict] = (),
+    record: ExperimentRecord | None = None,
     **design,
 ) -> str:
-    pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
+    pipeline = (
+        MAIN_TEXT
+        if branch.arm is Arm.BASELINE or record == AA_RECORD
+        else candidate_pipeline()
+    )
     commit = world.seed(
         branch,
         generated_workflow(branch, first, last, pipeline=pipeline, **design),
         pushed_at=NOW - pushed_ago,
         tree_from=tree_from,
+        record=record,
     )
     if gate is not None:
         world.github.start_run(
@@ -977,6 +999,7 @@ def _start_on_first_poll(
 def test_a_second_command_waits_for_the_lock_and_sees_the_first_ones_pushes(
     world,
 ):
+    world.default_script = RunScript()
     for arm in Arm:
         world.github.unlisted_polls[_branch(arm).name] = 2
     thread, result, waiting = _second_command(world, FIRST_PUSH)
@@ -992,21 +1015,20 @@ def test_a_second_command_waits_for_the_lock_and_sees_the_first_ones_pushes(
     assert len(world.repository.pushes) == 1
 
 
-def test_a_second_commands_pre_check_counts_the_first_ones_runs(world):
+def test_a_second_commands_dry_run_counts_the_first_ones_runs(world):
     for arm in Arm:
         world.github.unlisted_polls[_branch(arm).name] = 2
     thread, result, waiting = _second_command(
-        world, ExperimentRequest(slug=SLUG, repetitions=7)
+        world, ExperimentRequest(slug=SLUG, repetitions=7, dry_run=True)
     )
     _start_on_first_poll(world, thread, waiting)
 
     push_with(FIRST_PUSH, world.ports())
     thread.join(timeout=30)
 
-    refusal = result["refusal"]
-    assert refusal.code == 75
-    assert "4 against a limit of 2 experiment runs in flight" in str(
-        refusal.message
+    assert (
+        "4 against a limit of 2 experiment runs in flight (breached)"
+        in result["report"]
     )
     assert len(world.repository.pushes) == 1
 
@@ -1033,15 +1055,17 @@ LANDING_STATES = [
 ]
 
 
-def test_landed_repetitions_follow_each_attempts_run(world):
+def test_an_aa_experiments_landed_repetitions_follow_each_attempts_run(
+    world,
+):
     for attempt, (pushed_ago, run) in enumerate(LANDING_STATES, start=1):
         branch = _branch(Arm.CANDIDATE, attempt)
         commit = world.seed(
             branch,
-            generated_workflow(
-                branch, attempt, attempt, pipeline=candidate_pipeline()
-            ),
+            generated_workflow(branch, attempt, attempt),
             pushed_at=NOW - pushed_ago,
+            tree_from="base",
+            record=AA_RECORD,
         )
         if run is not None:
             world.github.start_run(
@@ -1121,6 +1145,7 @@ def test_a_dry_run_pushes_nothing_and_reports_attempts_and_headroom(world):
 
 
 def test_push_experiment_names_its_outcome(world):
+    world.default_script = RunScript()
     assert isinstance(push_experiment(FIRST_PUSH, world.ports()), PushedPaired)
     assert isinstance(push_experiment(FIRST_PUSH, world.ports()), NothingToPush)
     assert isinstance(
@@ -1214,7 +1239,7 @@ def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
     assert any("alternating" in line for line in progress.lines)
     for name, _ in _pushed(world):
         assert any(name in line for line in progress.lines)
-    assert "baseline 5 landed, candidate 5 landed" in report
+    assert "every runner (uncalibrated) baseline 5, candidate 5" in report
 
 
 def test_off_peak_a_macos_pair_that_fits_the_day_is_pushed_together(world):
@@ -1331,14 +1356,25 @@ def test_a_rejected_alternating_attempt_stops_the_command(world, reason, code):
     assert len(world.repository.pushes) == 2
 
 
-def test_re_running_after_a_rejection_alternates_from_the_arm_behind(world):
+def _calibrated_macos(stratum: Stratum) -> RunnerSpeedClassification:
+    if stratum != MACOS_ON_3:
+        return UncalibratedClassification()
+    entry = dataclasses.replace(
+        fast_and_slow_entry(), stratum=MACOS_ON_3, runner_label="macos-latest"
+    )
+    return CalibratedClassification(entry, SOURCE)
+
+
+def test_re_running_after_a_rejection_alternates_by_the_larger_push(world):
     _at_peak(world)
     world.default_script = RunScript()
+    world.classification = _calibrated_macos
     for arm, attempts in ((Arm.BASELINE, 3), (Arm.CANDIDATE, 2)):
         for attempt in range(1, attempts + 1):
             _seed_attempt(
                 world, _attempt(arm, attempt), attempt, attempt, **MACOS_DESIGN
             )
+    world.speeds.figures[Arm.BASELINE, 3] = SLOW_RUNNER
     _seed_attempt(
         world,
         _attempt(Arm.CANDIDATE, 3),
@@ -1354,10 +1390,11 @@ def test_re_running_after_a_rejection_alternates_from_the_arm_behind(world):
     )
 
     assert _pushed(world) == _alternating(
-        (Arm.CANDIDATE, 4, 4),
         (Arm.BASELINE, 4, 4),
-        (Arm.CANDIDATE, 5, 5),
+        (Arm.CANDIDATE, 4, 4),
         (Arm.BASELINE, 5, 5),
+        (Arm.CANDIDATE, 5, 5),
+        (Arm.BASELINE, 6, 6),
         (Arm.CANDIDATE, 6, 6),
     )
 
@@ -2317,7 +2354,7 @@ def test_a_runner_shortage_stops_the_alternation_after_two_attempts(world):
     assert _macos_request().short_form in message
     assert "at most 1000 GitHub API requests" not in message
     assert _settled_lines(progress, runs[_attempt(Arm.BASELINE, 2).name])
-    counted = [line for line in progress.lines if "landed repetitions" in line]
+    counted = [line for line in progress.lines if "landed repetitions:" in line]
     assert counted
     assert all("baseline 0, candidate 0" in line for line in counted)
 
@@ -2469,3 +2506,390 @@ def test_each_line_of_a_runner_shortage_names_its_cancelled_repetition(world):
             f"rep {number} cancelled "
             f"(aa-test-unit / baseline / macos-latest / rep {number})"
         ) in settled
+
+
+TARGET_LINE = (
+    "target: 5 landed repetitions per arm in one speed class of each "
+    "stratum, at most 15 per arm"
+)
+UBUNTU_CALIBRATION = f"ubuntu (calibration calibration.toml, sha256 {'0' * 64})"
+BEYOND_EVERY_CLASS = 2.5
+
+
+def _landed(
+    world: World,
+    arm: Arm,
+    figures: Sequence[float],
+    *,
+    first: int = 1,
+    attempt: int = 1,
+) -> None:
+    last = first + len(figures) - 1
+    _seed_attempt(world, _branch(arm, attempt), first, last)
+    for number, figure in enumerate(figures, start=first):
+        world.speeds.figures[arm, number] = figure
+
+
+def test_every_push_opens_with_its_target_line(world):
+    progress = RecordedProgress()
+
+    push_with(FIRST_PUSH, world.ports(progress))
+
+    assert progress.lines[0] == TARGET_LINE
+
+
+def test_e1s_draw_tops_up_the_slow_class_by_one_baseline_repetition(world):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 6 + [SLOW_RUNNER] * 4)
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 3 + [SLOW_RUNNER] * 7)
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert _pushed(world) == [
+        (_branch(Arm.BASELINE, 2).name, RepetitionRange(11, 11))
+    ]
+
+
+def test_each_push_step_prints_the_class_counts_with_the_calibration(world):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 3)
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
+    progress = RecordedProgress()
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports(progress))
+
+    assert (
+        f"speed classes in {UBUNTU_CALIBRATION}: fast baseline 3, "
+        "candidate 5; slow baseline 0, candidate 0"
+    ) in progress.lines
+
+
+def test_a_class_holding_the_target_in_every_arm_pushes_nothing(world):
+    _completed_pair(world)
+
+    report = push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert world.repository.pushes == []
+    assert report.splitlines() == [
+        "the target of 5 landed repetitions per arm is met in a speed class "
+        "of every stratum:",
+        f"{UBUNTU_CALIBRATION}: fast baseline 5, candidate 5; slow "
+        "baseline 0, candidate 0",
+        "to add more, raise --repetitions: mise run ci-experiment:push -- "
+        "--slug aa-check-cli --repetitions 6",
+    ]
+
+
+def _baseline_capped(
+    world: World, candidate: Sequence[float] = (FAST_RUNNER,) * 5
+) -> None:
+    _landed(world, Arm.BASELINE, [BEYOND_EVERY_CLASS] * 14 + [FAST_RUNNER] * 2)
+    _landed(world, Arm.CANDIDATE, candidate)
+
+
+def test_every_arm_short_and_capped_is_classes_too_thin(world):
+    _baseline_capped(world)
+
+    report = push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert world.repository.pushes == []
+    assert report.splitlines() == [
+        "cap reached (15 per arm): the experiment cannot be judged at this "
+        "target",
+        f"{UBUNTU_CALIBRATION}: fast baseline 2, candidate 5; slow "
+        "baseline 0, candidate 0",
+        "record it as too few runs, or raise --repetitions, and with it the "
+        "cap, with:",
+        "mise run ci-experiment:push -- --slug aa-check-cli --repetitions 7",
+    ]
+
+
+def test_a_named_arm_at_its_cap_names_the_other_arm_that_can_push(world):
+    _baseline_capped(world, [FAST_RUNNER] * 3)
+
+    report = push_with(
+        ExperimentRequest(slug=SLUG, arms=(Arm.BASELINE,)), world.ports()
+    )
+
+    assert world.repository.pushes == []
+    assert (
+        report == "nothing to push for baseline; the candidate arm can push "
+        "2: mise run ci-experiment:push -- --slug aa-check-cli --arm "
+        "candidate --repetitions 5"
+    )
+
+
+def test_both_arms_capped_are_too_thin_even_for_one_named_arm(world):
+    _baseline_capped(world, [BEYOND_EVERY_CLASS] * 13 + [FAST_RUNNER] * 3)
+
+    report = push_with(
+        ExperimentRequest(slug=SLUG, arms=(Arm.BASELINE,)), world.ports()
+    )
+
+    assert world.repository.pushes == []
+    assert report.splitlines()[0].startswith("cap reached (15 per arm)")
+    assert report.splitlines()[-1] == (
+        "mise run ci-experiment:push -- --slug aa-check-cli --arm baseline "
+        "--repetitions 7"
+    )
+
+
+def test_a_repetition_not_landed_takes_no_place_and_its_run_is_not_read(
+    world,
+):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 5)
+    _seed_attempt(
+        world,
+        _branch(Arm.CANDIDATE),
+        1,
+        5,
+        conclusion="failure",
+        gate="failure",
+    )
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert _pushed(world) == [
+        (_branch(Arm.CANDIDATE, 2).name, RepetitionRange(6, 10))
+    ]
+    assert len(world.speeds.fetched) == 1
+
+
+THIN_TARGET_WARNING = (
+    "warning: measure:compare-ci judges a speed class only with 5 runs per "
+    "arm, so at a target of 4 it will call every class too thin; give "
+    "--repetitions 5 or more"
+)
+
+
+def test_a_per_class_target_below_what_compare_ci_judges_warns(world):
+    progress = RecordedProgress()
+
+    push_with(
+        dataclasses.replace(FIRST_PUSH, repetitions=4), world.ports(progress)
+    )
+
+    assert progress.lines[1] == THIN_TARGET_WARNING
+
+
+def test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin(
+    world,
+):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 4)
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 4)
+
+    report = push_with(
+        ExperimentRequest(slug=SLUG, repetitions=4), world.ports()
+    )
+
+    assert report.splitlines()[-1] == THIN_TARGET_WARNING
+
+
+def test_a_target_compare_ci_judges_gives_no_warning(world):
+    progress = RecordedProgress()
+
+    push_with(FIRST_PUSH, world.ports(progress))
+
+    assert not any(line.startswith("warning:") for line in progress.lines)
+
+
+def test_an_aa_target_below_what_compare_ci_judges_gives_no_warning(world):
+    _aa_landed(world, Arm.BASELINE, 1)
+    _aa_landed(world, Arm.CANDIDATE, 3)
+    progress = RecordedProgress()
+
+    push_with(
+        ExperimentRequest(slug=AA_SLUG, repetitions=3), world.ports(progress)
+    )
+
+    assert not any(line.startswith("warning:") for line in progress.lines)
+
+    assert _pushed(world) == [
+        (_branch(Arm.BASELINE, 2, slug=AA_SLUG).name, RepetitionRange(2, 3))
+    ]
+
+
+def test_an_arm_none_of_whose_landed_repetitions_can_be_placed_is_refused(
+    world,
+):
+    _completed_pair(world)
+    for number in range(1, 6):
+        world.speeds.speeds[Arm.BASELINE, number] = NotReported(
+            reason=NotReportedReason.RUNNER_SPEED_CHECKSUM_DIFFERS
+        )
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG), world)
+
+    assert refusal.code == 1
+    message = str(refusal.message)
+    assert NotReportedReason.RUNNER_SPEED_CHECKSUM_DIFFERS in message
+    assert "push from a workspace whose probe matches the arms'" in message
+    assert message.startswith(
+        "the baseline arm's last 5 landed repetitions on ubuntu could not be "
+        "placed in a speed class"
+    )
+    assert message.endswith(
+        "; then, unless that starts a new slug, re-run: mise run "
+        "ci-experiment:push -- --slug aa-check-cli --repetitions 5"
+    )
+    assert world.repository.pushes == []
+
+
+def test_three_attempts_of_an_arm_in_a_row_that_land_nothing_stop_the_push(
+    world,
+):
+    _at_peak(world)
+    world.default_script = RunScript(
+        conclusion="failure", other_repetitions="skipped"
+    )
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 1
+    assert "3 attempts in a row" in str(refusal.message)
+    assert (
+        f"mise run ci-experiment:runs -- --slug {ALTERNATING_SLUG} names why"
+        in str(refusal.message)
+    )
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2), (Arm.BASELINE, 3, 3)
+    )
+
+
+def test_attempts_that_land_nothing_do_not_stop_a_push_a_landing_interrupts(
+    world,
+):
+    _at_peak(world)
+    world.default_script = RunScript()
+    skipped = RunScript(conclusion="failure", other_repetitions="skipped")
+    for attempt in (1, 2, 4, 5):
+        world.run_scripts[_attempt(Arm.BASELINE, attempt).name] = skipped
+
+    push_with(_macos_request(repetitions=2), world.ports())
+
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1),
+        (Arm.BASELINE, 2, 2),
+        (Arm.BASELINE, 3, 3),
+        (Arm.CANDIDATE, 1, 1),
+        (Arm.BASELINE, 4, 4),
+        (Arm.BASELINE, 5, 5),
+        (Arm.BASELINE, 6, 6),
+        (Arm.CANDIDATE, 2, 2),
+    )
+
+
+AA_SLUG = "aa-calibration"
+
+
+def _aa_landed(world: World, arm: Arm, last: int) -> None:
+    _seed_attempt(
+        world,
+        _branch(arm, slug=AA_SLUG),
+        1,
+        last,
+        record=AA_RECORD,
+        tree_from="base",
+    )
+    for number in range(1, last + 1):
+        world.speeds.figures[arm, number] = BEYOND_EVERY_CLASS
+
+
+def test_an_aa_experiment_tops_up_by_landed_count_and_reads_no_speed(world):
+    _aa_landed(world, Arm.BASELINE, 3)
+    _aa_landed(world, Arm.CANDIDATE, 5)
+    progress = RecordedProgress()
+
+    push_with(ExperimentRequest(slug=AA_SLUG), world.ports(progress))
+
+    assert _pushed(world) == [
+        (_branch(Arm.BASELINE, 2, slug=AA_SLUG).name, RepetitionRange(4, 5))
+    ]
+    assert progress.lines[:2] == [
+        "target: 5 landed repetitions per arm",
+        "A/A experiment: counting landed repetitions, not speed classes",
+    ]
+    assert world.speeds.fetched == []
+
+
+def test_an_aa_experiment_stops_at_its_repetitions(world):
+    _aa_landed(world, Arm.BASELINE, 5)
+    _aa_landed(world, Arm.CANDIDATE, 5)
+
+    report = push_with(ExperimentRequest(slug=AA_SLUG), world.ports())
+
+    assert world.repository.pushes == []
+    assert report.startswith("every arm named meets the target of 5")
+
+
+def _seed_ubuntu_in_flight(
+    world: World, branch: ExperimentBranch, first: int, last: int, script
+) -> None:
+    commit = world.seed(
+        branch,
+        generated_workflow(branch, first, last),
+        pushed_at=NOW - timedelta(minutes=2),
+    )
+    run_id = world.github.start_run(
+        branch.name,
+        commit,
+        status="in_progress",
+        created_at=NOW - timedelta(minutes=2),
+    )
+    world.github.scripts[run_id] = script
+
+
+def _thirteen_settled_and_two_pending(world: World, script: RunScript) -> None:
+    _landed(world, Arm.BASELINE, [BEYOND_EVERY_CLASS] * 9 + [FAST_RUNNER] * 4)
+    _seed_ubuntu_in_flight(world, _branch(Arm.BASELINE, 2), 14, 15, script)
+    for number in (14, 15):
+        world.speeds.figures[Arm.BASELINE, number] = BEYOND_EVERY_CLASS
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
+
+
+def test_a_push_waits_for_pending_repetitions_then_counts_them_at_the_cap(
+    world,
+):
+    _thirteen_settled_and_two_pending(world, RunScript())
+    progress = RecordedProgress()
+
+    report = push_with(ExperimentRequest(slug=SLUG), world.ports(progress))
+
+    assert "waiting for 2 pending repetitions" in progress.lines
+    assert world.repository.pushes == []
+    assert report.startswith("cap reached (15 per arm)")
+
+
+def test_a_pending_repetition_cancelled_leaves_room_for_one_more(world):
+    _thirteen_settled_and_two_pending(
+        world, RunScript(conclusion="failure", repetitions={15: "cancelled"})
+    )
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert _pushed(world) == [
+        (_branch(Arm.BASELINE, 3).name, RepetitionRange(16, 16))
+    ]
+
+
+def test_the_request_record_counts_every_request_the_speed_reads_make(world):
+    _completed_pair(world)
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    assert world.request_count() == (
+        len(world.github.calls) + 2 * REQUESTS_PER_SPEED_READ
+    )
+
+
+def test_a_step_reaching_the_limit_during_its_speed_reads_pushes_nothing(
+    world,
+):
+    _landed(world, Arm.BASELINE, [FAST_RUNNER] * 3)
+    _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
+    history_requests = 2
+    _seed_requests(world, API_REQUEST_LIMIT - history_requests - 1)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG), world)
+
+    assert refusal.code == 75
+    assert "at most 1000 GitHub API requests" in str(refusal.message)
+    assert world.repository.pushes == []

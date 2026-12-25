@@ -64,6 +64,10 @@ use crate::sync::item_snapshot::ItemSnapshot;
 use crate::sync::pending_push;
 use crate::sync::synced_fields;
 use work::identity_run::IdentityRunGuard;
+use work::sync::PushOrigin;
+use work::sync::PushVerdict;
+use work::sync::PushedItem;
+use work::sync::RewriteNotice;
 
 /// What became of one draft a run set out to promote.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,17 +113,55 @@ pub struct PromotionRow {
     /// least one path, and so does a promotion the next sync will find in
     /// conflict.
     pub details: Vec<Detail>,
+    /// This run's retitle, or that of the promotion it finished, when the
+    /// tracker stored it with a different meaning; reported whether or not
+    /// the promotion then finished.
+    pub rewrite: Option<RewriteNotice>,
+}
+
+/// One promotion's result, with the verdict on the remote its landed
+/// retitle left, which stands whether or not the promotion then finished.
+#[derive(Debug)]
+pub struct PromotionAttempt {
+    pub result: Result<Promotion, NotPromoted>,
+    pub verdict: PushVerdict,
+}
+
+impl PromotionAttempt {
+    /// An attempt that stopped before anything could be judged.
+    const fn stopped(reason: NotPromoted) -> Self {
+        Self {
+            result: Err(reason),
+            verdict: PushVerdict::unread(PushOrigin::Pushed),
+        }
+    }
+}
+
+impl From<FinishedPromotion> for PromotionAttempt {
+    fn from(finished: FinishedPromotion) -> Self {
+        Self {
+            result: Ok(finished.promotion),
+            verdict: finished.verdict,
+        }
+    }
 }
 
 impl PromotionRow {
+    /// `outcome` of promoting `draft`, with nothing else to report.
+    #[must_use]
+    pub fn new(draft: &str, path: PathBuf, outcome: PromotionOutcome) -> Self {
+        Self {
+            draft: draft.to_owned(),
+            path,
+            outcome,
+            details: Vec::new(),
+            rewrite: None,
+        }
+    }
+
     #[must_use]
     pub fn previewed(draft: &DraftId, path: PathBuf) -> Self {
-        Self {
-            draft: draft.as_str().to_owned(),
-            path,
-            outcome: PromotionOutcome::Previewed,
-            details: Vec::new(),
-        }
+        Self::new(draft.as_str(), path, PromotionOutcome::Previewed)
     }
 
     /// The row for a promotion that ran over `ports`, naming the key its
@@ -129,15 +171,18 @@ impl PromotionRow {
     pub fn of(
         draft: &DraftId,
         path: PathBuf,
-        result: Result<Promotion, NotPromoted>,
+        attempt: PromotionAttempt,
         ports: &PromotionPorts<'_>,
         state_dir: &Path,
     ) -> Self {
-        let (outcome, details) = match result {
-            Ok(promotion) => (
-                PromotionOutcome::Promoted(promotion.clone()),
-                conflict_subject(&promotion, ports.retirement),
-            ),
+        let (outcome, details, key) = match attempt.result {
+            Ok(promotion) => {
+                let (Promotion::Completed(key, _)
+                | Promotion::AlreadyDone(key)) = &promotion;
+                let key = key.clone();
+                let details = conflict_subject(&promotion, ports.retirement);
+                (PromotionOutcome::Promoted(promotion), details, Some(key))
+            }
             Err(reason) => {
                 let held_key = held_key(&reason, draft, ports.records);
                 let details = unpromoted_subjects(
@@ -148,16 +193,42 @@ impl PromotionRow {
                     ports.retirement,
                     state_dir,
                 );
-                (PromotionOutcome::NotPromoted { reason, held_key }, details)
+                let key = held_key.clone();
+                (
+                    PromotionOutcome::NotPromoted { reason, held_key },
+                    details,
+                    key,
+                )
             }
         };
+        let rewrite =
+            key.filter(|_| attempt.verdict.is_rewritten())
+                .and_then(|key| {
+                    let promoted = promoted_path(&key, ports.retirement)
+                        .unwrap_or_else(|| path.clone());
+                    attempt.verdict.into_notice(PushedItem {
+                        path: &promoted,
+                        external_id: &key,
+                    })
+                });
         Self {
-            draft: draft.as_str().to_owned(),
-            path,
-            outcome,
             details,
+            rewrite,
+            ..Self::new(draft.as_str(), path, outcome)
         }
     }
+}
+
+/// Where the item now carrying `key` lives, once the draft has taken it.
+pub(crate) fn promoted_path(
+    key: &ExternalId,
+    ports: &RetirementPorts<'_>,
+) -> Option<PathBuf> {
+    corpus_identities(ports)
+        .ok()?
+        .into_iter()
+        .find(|item| same(&item.id, key.as_str()))
+        .map(|item| item.path)
 }
 
 fn conflict_subject(
@@ -400,51 +471,49 @@ pub fn promote(
     mode: &PromotionMode,
     ports: &PromotionPorts<'_>,
     identity_run: &IdentityRunGuard,
-) -> Result<Promotion, NotPromoted> {
-    let lock = acquire_retirement_lock(ports.retirement.lock, identity_run)
-        .map_err(|error| {
-            store_failure(ports.retirement.layout.work_dir.to_path_buf(), error)
-        })?;
-    let items = identities(ports.retirement)?;
+) -> PromotionAttempt {
+    let (items, lock) = match locked_items(ports, identity_run) {
+        Ok(opened) => opened,
+        Err(reason) => return PromotionAttempt::stopped(reason),
+    };
     let Some(item) = items.iter().find(|item| same(&item.id, draft.as_str()))
     else {
-        return already_promoted(draft, &items, ports, &lock);
+        return match already_promoted(draft, &items, ports, &lock) {
+            Ok(finished) => finished.into(),
+            Err(reason) => PromotionAttempt::stopped(reason),
+        };
     };
-    let content = read_draft(item, ports.retirement)?;
-    let promotion = Promoting {
+    let content = match read_draft(item, ports.retirement) {
+        Ok(content) => content,
+        Err(reason) => return PromotionAttempt::stopped(reason),
+    };
+    Promoting {
         draft,
         content: &content,
         ports,
         lock: &lock,
-    };
-    loop {
-        let stored = ports.records.read(draft);
-        match next_step(record_state(&stored), mode) {
-            PromotionStep::CreateIssue => promotion.create_issue()?,
-            PromotionStep::VerifyThenAdopt(key) => {
-                promotion.adopt(&key, &stored)?;
-            }
-            PromotionStep::RetitleRemote(key) => {
-                promotion.retitle_remote(&key, &stored)?;
-            }
-            PromotionStep::Retire(key) => {
-                return promotion.retire(&key, &stored);
-            }
-            PromotionStep::Finish => {
-                let StoredRecord::Present(record) = stored else {
-                    return Err(NotPromoted::CreateOutcomeUnknown);
-                };
-                return finish_promotion(
-                    &record,
-                    &ports.remote_reading(),
-                    ports.retirement,
-                    ports.records,
-                    &lock,
-                );
-            }
-            PromotionStep::Stop(reason) => return Err(reason),
-        }
     }
+    .run(mode)
+}
+
+fn locked_items(
+    ports: &PromotionPorts<'_>,
+    identity_run: &IdentityRunGuard,
+) -> Result<(Vec<ItemIdentity>, RetirementLockGuard), NotPromoted> {
+    let lock = acquire_retirement_lock(ports.retirement.lock, identity_run)
+        .map_err(|error| {
+            store_failure(ports.retirement.layout.work_dir.to_path_buf(), error)
+        })?;
+    Ok((identities(ports.retirement)?, lock))
+}
+
+/// How far one step carried a promotion.
+enum Progress {
+    Onward,
+    /// The issue was retitled, and its new body judged; or the remote was
+    /// kept, and nothing was.
+    Retitled(PushVerdict),
+    Finished(FinishedPromotion),
 }
 
 /// A draft ID no item holds as its `id`: promoted already when an item
@@ -454,7 +523,7 @@ fn already_promoted(
     items: &[ItemIdentity],
     ports: &PromotionPorts<'_>,
     lock: &RetirementLockGuard,
-) -> Result<Promotion, NotPromoted> {
+) -> Result<FinishedPromotion, NotPromoted> {
     let Some(holder) = items.iter().find(|item| {
         item.aliases.iter().any(|alias| same(alias, draft.as_str()))
     }) else {
@@ -462,18 +531,26 @@ fn already_promoted(
             draft.as_str().to_owned(),
         )));
     };
-    if let StoredRecord::Present(record) = ports.records.read(draft) {
-        if matches!(record.stage, PromotionStage::Retiring { .. }) {
+    let verdict = match ports.records.read(draft) {
+        StoredRecord::Present(record)
+            if matches!(record.stage, PromotionStage::Retiring { .. }) =>
+        {
             finish_promotion(
                 &record,
+                PushVerdict::unread(PushOrigin::Pushed),
                 &ports.remote_reading(),
                 ports.retirement,
                 ports.records,
                 lock,
-            )?;
+            )?
+            .verdict
         }
-    }
-    Ok(Promotion::AlreadyDone(ExternalId::new(holder.id.clone())))
+        _ => PushVerdict::unread(PushOrigin::Pushed),
+    };
+    Ok(FinishedPromotion {
+        promotion: Promotion::AlreadyDone(ExternalId::new(holder.id.clone())),
+        verdict,
+    })
 }
 
 struct Promoting<'a> {
@@ -484,6 +561,70 @@ struct Promoting<'a> {
 }
 
 impl Promoting<'_> {
+    fn run(&self, mode: &PromotionMode) -> PromotionAttempt {
+        let mut verdict = PushVerdict::unread(PushOrigin::Pushed);
+        loop {
+            match self.take_next_step(mode, &verdict) {
+                Ok(Progress::Onward) => {}
+                Ok(Progress::Retitled(retitled)) => {
+                    verdict = verdict.superseded_by(retitled);
+                }
+                Ok(Progress::Finished(finished)) => return finished.into(),
+                Err(reason) => {
+                    return PromotionAttempt {
+                        result: Err(reason),
+                        verdict,
+                    };
+                }
+            }
+        }
+    }
+
+    fn take_next_step(
+        &self,
+        mode: &PromotionMode,
+        verdict: &PushVerdict,
+    ) -> Result<Progress, NotPromoted> {
+        let stored = self.ports.records.read(self.draft);
+        match next_step(record_state(&stored), mode) {
+            PromotionStep::CreateIssue => {
+                self.create_issue().map(|()| Progress::Onward)
+            }
+            PromotionStep::VerifyThenAdopt(key) => {
+                self.adopt(&key, &stored).map(|()| Progress::Onward)
+            }
+            PromotionStep::RetitleRemote(key) => {
+                self.retitle_remote(&key, &stored).map(Progress::Retitled)
+            }
+            PromotionStep::Retire(key) => self
+                .retire(&key, &stored, verdict.clone())
+                .map(Progress::Finished),
+            PromotionStep::Finish => {
+                let StoredRecord::Present(record) = stored else {
+                    return Err(NotPromoted::CreateOutcomeUnknown);
+                };
+                self.finish(&record, verdict.clone())
+                    .map(Progress::Finished)
+            }
+            PromotionStep::Stop(reason) => Err(reason),
+        }
+    }
+
+    fn finish(
+        &self,
+        record: &PromotionRecord,
+        verdict: PushVerdict,
+    ) -> Result<FinishedPromotion, NotPromoted> {
+        finish_promotion(
+            record,
+            verdict,
+            &self.ports.remote_reading(),
+            self.ports.retirement,
+            self.ports.records,
+            self.lock,
+        )
+    }
+
     fn record(
         &self,
         request: RequestFingerprint,
@@ -694,11 +835,13 @@ impl Promoting<'_> {
             .map_err(|_| NotPromoted::ReadBackFailed(id))
     }
 
+    /// The promoted body's verdict once the retitle lands; unjudged when
+    /// the remote is kept instead.
     fn retitle_remote(
         &self,
         key: &TrackerKey,
         stored: &StoredRecord,
-    ) -> Result<(), NotPromoted> {
+    ) -> Result<PushVerdict, NotPromoted> {
         let StoredRecord::Present(record) = stored else {
             return Err(NotPromoted::CreateOutcomeUnknown);
         };
@@ -718,13 +861,15 @@ impl Promoting<'_> {
             &read_back,
             matches_draft,
         ) {
-            Retitling::Keep(reason) => self.advance(
-                stored,
-                PromotionStage::RemoteKept {
-                    key: key.clone(),
-                    reason,
-                },
-            ),
+            Retitling::Keep(reason) => self
+                .advance(
+                    stored,
+                    PromotionStage::RemoteKept {
+                        key: key.clone(),
+                        reason,
+                    },
+                )
+                .map(|()| PushVerdict::unread(PushOrigin::Pushed)),
             Retitling::Retitle => {
                 let promoted = self.promoted_content(key);
                 let (_, body) = digest::split_frontmatter_and_body(&promoted)
@@ -739,24 +884,32 @@ impl Promoting<'_> {
                     )
                     .is_err()
                 {
-                    return self.advance(
-                        stored,
-                        PromotionStage::RemoteKept {
-                            key: key.clone(),
-                            reason: RemoteKeptReason::UpdateFailed {
-                                read_back,
+                    return self
+                        .advance(
+                            stored,
+                            PromotionStage::RemoteKept {
+                                key: key.clone(),
+                                reason: RemoteKeptReason::UpdateFailed {
+                                    read_back,
+                                },
                             },
-                        },
-                    );
+                        )
+                        .map(|()| PushVerdict::unread(PushOrigin::Pushed));
                 }
                 let updated = self.show(key)?;
+                let digester = self.digester();
                 self.advance(
                     stored,
                     PromotionStage::RemoteRetitled {
                         key: key.clone(),
-                        read_back: read_back_of(&self.digester(), &updated),
+                        read_back: read_back_of(&digester, &updated),
                     },
-                )
+                )?;
+                Ok(digester.comparison().push_verdict(
+                    PushOrigin::Pushed,
+                    &promoted,
+                    Some(&updated.body),
+                ))
             }
         }
     }
@@ -765,7 +918,8 @@ impl Promoting<'_> {
         &self,
         key: &TrackerKey,
         stored: &StoredRecord,
-    ) -> Result<Promotion, NotPromoted> {
+        verdict: PushVerdict,
+    ) -> Result<FinishedPromotion, NotPromoted> {
         let StoredRecord::Present(record) = stored else {
             return Err(NotPromoted::CreateOutcomeUnknown);
         };
@@ -809,13 +963,7 @@ impl Promoting<'_> {
             ..(**record).clone()
         };
         self.save(&retiring)?;
-        finish_promotion(
-            &retiring,
-            &self.ports.remote_reading(),
-            self.ports.retirement,
-            self.ports.records,
-            self.lock,
-        )
+        self.finish(&retiring, verdict)
     }
 }
 
@@ -832,29 +980,69 @@ pub struct RemoteReading<'a> {
 }
 
 impl RemoteReading<'_> {
-    /// The state the next sync finds the promoted item at `path` in; a read
-    /// that fails predicts `Synced`, as nothing can be compared.
-    fn next_sync(
+    /// The state the next sync finds the promoted item at `path` in, and the
+    /// verdict on the body the retitle sent, from one read of the remote. A
+    /// read that fails predicts `Synced`, as nothing can be compared.
+    ///
+    /// `retitled` is the remote as the retitle left it. A remote that has
+    /// moved since may hold a person's edit, so it is not judged.
+    fn read_promoted(
         &self,
         baseline: &IntendedBaseline,
         key: &ExternalId,
         path: &Path,
-    ) -> work::sync::SyncState {
+        retitled: Option<&ReadBack>,
+    ) -> (work::sync::SyncState, PushVerdict) {
         let digester = BaselineDigester::new(self.tracker, self.parser);
         let projection = self.tracker.show(key).ok().map(|issue| issue.body);
-        let promoted = ItemSnapshot::new(path, projection, &digester);
-        baseline
+        let promoted = ItemSnapshot::new(path, projection.clone(), &digester);
+        let as_retitled = projection.as_deref().filter(|current| {
+            retitled.is_some_and(|retitled| {
+                digester.remote(current).0 == retitled.hash
+            })
+        });
+        let verdict = promoted.read().map_or_else(
+            |_| PushVerdict::unread(PushOrigin::Pushed),
+            |content| {
+                digester.comparison().push_verdict(
+                    PushOrigin::Pushed,
+                    content,
+                    as_retitled,
+                )
+            },
+        );
+        let next_sync = baseline
             .next_sync(key, &promoted, &promoted)
-            .unwrap_or(work::sync::SyncState::Synced)
+            .unwrap_or(work::sync::SyncState::Synced);
+        (next_sync, verdict)
     }
+}
+
+/// The remote as the retitle left it, when `stage` shows one landed.
+const fn landed_retitle(stage: &PromotionStage) -> Option<&ReadBack> {
+    match stage {
+        PromotionStage::RemoteRetitled { read_back, .. } => Some(read_back),
+        _ => None,
+    }
+}
+
+/// A promotion carried to its end, with the verdict on the remote its
+/// retitle left.
+pub struct FinishedPromotion {
+    pub promotion: Promotion,
+    pub verdict: PushVerdict,
 }
 
 /// The one tail every promotion ends with, whoever runs it.
 ///
 /// Retires the draft ID to the key if that is still outstanding, records
 /// the intended baseline once the draft ID is only an alias of the key's
-/// item, then removes the record. The completed promotion names the state
-/// that baseline leaves the promoted item in.
+/// item, then removes the record. When the record shows the retitle
+/// landed and the remote has not moved since, the promoted file is judged
+/// against it, so a finish resumed by a later run marks the key as the
+/// retitling run's would have; else `verdict`, the retitling run's own,
+/// stands. The completed promotion names the state that baseline leaves the
+/// promoted item in.
 ///
 /// A refused or rolled-back retirement rewinds the record to its stage
 /// before `Retiring`, so no `Retiring` record stands for a retirement that
@@ -866,11 +1054,12 @@ impl RemoteReading<'_> {
 /// baseline or record cannot be written.
 pub fn finish_promotion(
     record: &PromotionRecord,
+    verdict: PushVerdict,
     remote: &RemoteReading<'_>,
     retirement_ports: &RetirementPorts<'_>,
     records: &dyn PromotionRecords,
     lock: &RetirementLockGuard,
-) -> Result<Promotion, NotPromoted> {
+) -> Result<FinishedPromotion, NotPromoted> {
     let PromotionStage::Retiring {
         key,
         baseline,
@@ -907,21 +1096,38 @@ pub fn finish_promotion(
                 .iter()
                 .any(|alias| same(alias, record.draft_id.as_str()))
     });
-    let next_sync = promoted_item
-        .map_or(work::sync::SyncState::Synced, |item| {
-            remote.next_sync(baseline, &ExternalId::from(key), &item.path)
-        });
+    let (next_sync, reread) = promoted_item.map_or_else(
+        || {
+            (
+                work::sync::SyncState::Synced,
+                PushVerdict::unread(PushOrigin::Pushed),
+            )
+        },
+        |item| {
+            remote.read_promoted(
+                baseline,
+                &ExternalId::from(key),
+                &item.path,
+                landed_retitle(before),
+            )
+        },
+    );
+    let verdict = verdict.superseded_by(reread);
     if let (Some(_), Some(store)) = (promoted_item, retirement_ports.baseline) {
         record_created_baseline(
             key.as_str(),
             baseline,
             store,
             UNSYNCED_WATERMARK,
+            verdict.mark_change(),
         )
         .map_err(|error| unwritable(Some(key), &error))?;
     }
     records
         .remove(&record.draft_id)
         .map_err(|error| unwritable(Some(key), &error))?;
-    Ok(Promotion::Completed(ExternalId::from(key), next_sync))
+    Ok(FinishedPromotion {
+        promotion: Promotion::Completed(ExternalId::from(key), next_sync),
+        verdict,
+    })
 }

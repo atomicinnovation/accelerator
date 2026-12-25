@@ -3,7 +3,7 @@
 The unit tests in `tests/unit/tasks/test_build.py` prove the byte scan spots
 the marker in planted bytes; these prove a release build carrying the feature
 does not compile, and that one forced past that with debug assertions still
-contains those bytes after `strip` and thin LTO.
+contains those bytes after `strip`.
 
 The release launcher built here is also the only one a test runs, so it is
 where the launcher's release stamp is checked.

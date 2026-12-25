@@ -1,6 +1,7 @@
 //! Test doubles shared by this binary's unit tests.
 #![allow(clippy::expect_used, clippy::literal_string_with_formatting_args)]
 
+pub mod real_trackers;
 pub mod written_item;
 
 use std::cell::RefCell;
@@ -106,7 +107,11 @@ pub struct FixedRegistry(RefCell<Option<Box<dyn RemoteTracker>>>);
 
 impl FixedRegistry {
     pub fn holding(tracker: impl RemoteTracker + 'static) -> Self {
-        Self(RefCell::new(Some(Box::new(tracker))))
+        Self::holding_boxed(Box::new(tracker))
+    }
+
+    pub fn holding_boxed(tracker: Box<dyn RemoteTracker>) -> Self {
+        Self(RefCell::new(Some(tracker)))
     }
 }
 
@@ -597,6 +602,45 @@ pub fn documented_exit_code(line: &str) -> u8 {
         4
     } else {
         1
+    }
+}
+
+/// What a command printed, and the code it exits with.
+pub struct Printed {
+    pub out: String,
+    pub err: String,
+    pub code: std::process::ExitCode,
+}
+
+/// Runs `report` over captured streams.
+pub fn printed(
+    report: impl FnOnce(
+        &mut dyn std::io::Write,
+        &mut dyn std::io::Write,
+    ) -> std::process::ExitCode,
+) -> Printed {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = report(&mut out, &mut err);
+    Printed {
+        out: String::from_utf8(out).expect("stdout is UTF-8"),
+        err: String::from_utf8(err).expect("stderr is UTF-8"),
+        code,
+    }
+}
+
+/// Asserts `lines` are one rewrite warning and its notes, each naming the
+/// item by `path`.
+#[track_caller]
+pub fn assert_rewrite_block(lines: &[String], path: &str) {
+    assert!(!lines.is_empty(), "no rewrite is warned of");
+    let (warning, notes) = (&lines[0], &lines[1..]);
+    assert!(
+        warning.starts_with(&format!("warning: {path}: rewritten on push: ")),
+        "{warning}"
+    );
+    assert!(notes.len() >= 3, "{notes:?}");
+    for note in notes {
+        assert!(note.starts_with(&format!("note: {path}: ")), "{note}");
     }
 }
 

@@ -65,9 +65,27 @@ pub struct BatchItem {
     /// A line stderr carries as it is, beside an outcome that is not a
     /// failure.
     pub warning: Option<String>,
+    /// The block stderr carries for this item's push, when the tracker
+    /// stored it with a different meaning.
+    pub rewrite_warnings: Vec<String>,
 }
 
 impl BatchItem {
+    /// `reference`'s entry as `keyword`, with nothing else to report.
+    fn of(reference: &str, keyword: BatchKeyword) -> Self {
+        Self {
+            reference: reference.to_owned(),
+            path: None,
+            keyword,
+            key: None,
+            resulting_id: None,
+            cause: None,
+            details: Vec::new(),
+            warning: None,
+            rewrite_warnings: Vec::new(),
+        }
+    }
+
     #[must_use]
     pub fn line(&self) -> String {
         format!(
@@ -123,6 +141,11 @@ pub fn report(items: &[BatchItem]) -> BatchReport {
             warnings.push(warning.clone());
         }
     }
+    warnings.extend(
+        items
+            .iter()
+            .flat_map(|item| item.rewrite_warnings.iter().cloned()),
+    );
     BatchReport {
         lines,
         warnings,
@@ -295,6 +318,7 @@ fn creation_order(
 
 /// Where the batch reads the corpus from and journals what it creates.
 struct BatchWorkspace {
+    root: PathBuf,
     work_dir: PathBuf,
     journal: Option<BatchJournal>,
 }
@@ -319,7 +343,11 @@ impl BatchWorkspace {
                 )
             })
             .transpose()?;
-        Ok(Self { work_dir, journal })
+        Ok(Self {
+            root: root.to_path_buf(),
+            work_dir,
+            journal,
+        })
     }
 
     fn items(&self) -> Result<Vec<ItemIdentity>, String> {
@@ -383,19 +411,20 @@ impl Batch<'_> {
             self.identity_run,
         );
         let mut item = match result {
-            Ok(outcome) => created(&entry.reference, outcome),
+            Ok(outcome) => created(
+                &entry.reference,
+                outcome,
+                self.config,
+                &self.workspace.root,
+            ),
             Err(CreateFailure::Pending {
                 message,
                 existing_draft,
             }) => BatchItem {
-                reference: entry.reference.clone(),
                 resulting_id: existing_draft.as_deref().and_then(id_at),
                 path: existing_draft,
-                keyword: BatchKeyword::Pending,
-                key: None,
                 cause: Some(message),
-                details: Vec::new(),
-                warning: None,
+                ..BatchItem::of(&entry.reference, BatchKeyword::Pending)
             },
             Err(CreateFailure::Failed(message)) => return Err(message),
         };
@@ -473,14 +502,10 @@ impl Batch<'_> {
             .or_else(|| recorded.key.as_deref().and_then(found));
         let item =
             |keyword, path, key: Option<String>, resulting_id| BatchItem {
-                reference: entry.reference.clone(),
                 path,
-                keyword,
                 key,
                 resulting_id,
-                cause: None,
-                details: Vec::new(),
-                warning: None,
+                ..BatchItem::of(&entry.reference, keyword)
             };
         let reported = match (holder, recorded.key.clone()) {
             (Some(held), _) if DraftId::parse(&held.id).is_some() => item(
@@ -515,19 +540,21 @@ impl Batch<'_> {
 /// The item a create left, and the ID its children link to: the tracker
 /// key once an issue exists that the item is still to take, otherwise the
 /// ID of the file it wrote.
-fn created(reference: &str, outcome: CreationOutcome) -> BatchItem {
+fn created(
+    reference: &str,
+    outcome: CreationOutcome,
+    config: &dyn ConfigAccess,
+    root: &Path,
+) -> BatchItem {
+    let rewrite_warnings =
+        crate::create::rewrite_warnings(outcome.push.as_ref(), config, root);
     let CreationOutcome { path, push } = outcome;
     let id_on_disk = path.as_deref().and_then(id_at);
     let Some(report) = push else {
         return BatchItem {
-            reference: reference.to_owned(),
             path,
-            keyword: BatchKeyword::Declined,
-            key: None,
             resulting_id: id_on_disk,
-            cause: None,
-            details: Vec::new(),
-            warning: None,
+            ..BatchItem::of(reference, BatchKeyword::Declined)
         };
     };
     let resulting_id = match report.outcome {
@@ -545,6 +572,7 @@ fn created(reference: &str, outcome: CreationOutcome) -> BatchItem {
         cause: report.cause,
         details: report.details,
         warning: report.warning,
+        rewrite_warnings,
     }
 }
 
@@ -980,6 +1008,50 @@ mod tests {
     }
 
     #[test]
+    fn create_batch_warns_once_per_rewritten_item() {
+        let repo = BatchRepo::tracker_owned();
+        repo.write("dotted.md", "Published to crates.io first.\n");
+        let tracker = Rc::new(RecordingTracker::rewriting(
+            Vec::new(),
+            tracker_test_support::Rewrite::AutolinkDottedTokens,
+        ));
+        let manifest = format!(
+            r#"[
+                {{"ref": "a", "title": "A", "kind": "story",
+                  "priority": "low", "body_file": "{dotted}"}},
+                {{"ref": "b", "title": "B", "kind": "story",
+                  "priority": "low", "body_file": "{dotted}"}},
+                {{"ref": "c", "title": "C", "kind": "story",
+                  "priority": "low"}}
+            ]"#,
+            dotted = repo.path("dotted.md").display()
+        );
+
+        let report = reported(repo.run(&manifest, true, &tracker));
+
+        assert_eq!(report.code, 0);
+        let rewritten = report
+            .warnings
+            .iter()
+            .filter(|line| line.contains(": rewritten on push: "))
+            .count();
+        assert_eq!(rewritten, 2, "{:?}", report.warnings);
+        for key in ["REC-1", "REC-2"] {
+            let label = format!(
+                "meta/work/{key}-{}.md",
+                if key == "REC-1" { "a" } else { "b" }
+            );
+            let block: Vec<String> = report
+                .warnings
+                .iter()
+                .filter(|line| line.contains(&format!(" {label}: ")))
+                .cloned()
+                .collect();
+            crate::test_support::assert_rewrite_block(&block, &label);
+        }
+    }
+
+    #[test]
     fn a_cycle_stops_the_batch_before_any_create_naming_the_members() {
         let repo = BatchRepo::tracker_owned();
         let tracker = Rc::new(RecordingTracker::holding(Vec::new()));
@@ -1105,14 +1177,8 @@ mod tests {
 
     fn item(keyword: BatchKeyword, key: Option<&str>) -> BatchItem {
         BatchItem {
-            reference: keyword.keyword().to_owned(),
-            path: None,
-            keyword,
             key: key.map(str::to_owned),
-            resulting_id: None,
-            cause: None,
-            details: Vec::new(),
-            warning: None,
+            ..BatchItem::of(keyword.keyword(), keyword)
         }
     }
 

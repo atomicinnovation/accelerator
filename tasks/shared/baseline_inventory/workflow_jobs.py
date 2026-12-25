@@ -7,8 +7,8 @@ from tasks.shared.baseline_inventory.errors import (
     UnresolvableRunnerLabelsError,
 )
 from tasks.shared.ci_timing.errors import UnreadableRunnerOsError
-from tasks.shared.ci_timing.reading import operating_system_of
 from tasks.shared.ci_timing.record import NotReported, OperatingSystem
+from tasks.shared.ci_timing.runner_os import operating_system_of
 from tasks.shared.ci_timing.workflow import (
     JobInstance,
     Workflow,
