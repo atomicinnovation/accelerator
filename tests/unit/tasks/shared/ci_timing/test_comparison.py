@@ -3269,17 +3269,17 @@ class TestPostMergeComparisons:
 
         [fast] = comparison.judgement.speed_classes
         assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
+        assert comparison.verdict is Verdict.WITHIN_NOISE
         assert [
-            (entry.arm, entry.reason, entry.speed.reason)
+            (entry.arm, entry.run, entry.reason)
             for entry in comparison.left_out
-            if entry.speed is not None
         ] == [
-            (
-                Arm.BASELINE,
-                LeftOutReason.LEFT_OUT_FOR_SPEED,
-                SpeedLeftOutReason.SPEED_NOT_REPORTED,
-            )
-        ] * 3
+            (Arm.BASELINE, f"{run_id}/1", LeftOutReason.LEFT_OUT_FOR_SPEED)
+            for run_id in (100, 101, 102)
+        ]
+        assert [
+            entry.speed.reason for entry in comparison.left_out if entry.speed
+        ] == [SpeedLeftOutReason.SPEED_NOT_REPORTED] * 3
 
     def test_a_shell_form_job_without_the_probe_gives_too_few_runs(self):
         def arm(first: int) -> list:
