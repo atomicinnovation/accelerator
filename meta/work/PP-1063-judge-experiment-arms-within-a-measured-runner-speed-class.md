@@ -7,7 +7,7 @@ title: "Judge experiment arms within a measured runner speed class"
 date: "2026-12-23T01:36:01+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -23,7 +23,7 @@ schema_version: 1
 # PP-1063: Judge experiment arms within a measured runner speed class
 
 **Kind**: Story
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
