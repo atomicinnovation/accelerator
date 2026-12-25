@@ -4156,4 +4156,5 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `tasks/README.md` — `slow runners included, and at most 20 s on a 3-CPU macOS runner. It prints`
   - `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md` — `runner, slow runners included, and at most 20 s on every macOS runner`
+  - `meta/work/PP-1068-size-the-runner-speed-probe-s-workload-for-intel-macos.md` — `(20 s, PP-1063 D83) on a typical runner, well inside the 60 s deadline`
 - **Pinned by**: `tests/unit/tasks/test_measure.py::TestMeasureNamespaceDocs::test_runner_speed_probe_is_documented`
