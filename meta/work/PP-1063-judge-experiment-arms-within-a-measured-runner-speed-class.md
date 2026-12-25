@@ -553,8 +553,9 @@ are the epic's; the third is how this item applies its post-merge rule:
       baseline's.
       (Pinned by
       `test_comparison.py::test_equal_arms_on_an_uneven_draw_are_within_noise`:
-      within noise, no regression, and pooling the same runs puts the
-      candidate median more than 5% above the baseline's. The fixture's
+      within noise, no regression, and `compare_arms_pooled`, judging the
+      same runs pooled, rejects them on release-guard's candidate median
+      being more than 5% above the baseline's. The fixture's
       slow span, 1,087 to 1,127 s, is narrower than E1's, and its fast
       span, 720 to 970 s, wider; the verdict depends only on the arms
       being equal within each class, which holds whatever the spans.)
@@ -571,8 +572,8 @@ are the epic's; the third is how this item applies its post-merge rule:
       725 s below the baseline minimum 800 s; the slow class is too thin
       by 3 baseline and 2 candidate runs; the verdict is accepted; and
       pooling the same runs puts the candidate median at 900 s against
-      the baseline's 835 s, more than 5% up. Judged pooled, by
-      `compare_arms_pooled`, the same arms are rejected on that median.)
+      the baseline's 835 s, more than 5% up: `compare_arms_pooled`,
+      judging the same arms pooled, rejects them on that median.)
 - [x] Given fixture arms in which one judged class has a task whose
       candidate median is more than 5% above the baseline's, then the
       verdict is rejected and names the class and the task; the same

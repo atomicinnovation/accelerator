@@ -44,7 +44,6 @@ from tasks.shared.ci_timing.errors import (
     RepeatedRunError,
     UnknownFigureError,
 )
-from tasks.shared.ci_timing.exact_arithmetic import exactly
 from tasks.shared.ci_timing.figures import (
     CriticalPathFigure,
     FigureUnderTest,
@@ -2644,6 +2643,24 @@ def _by_speed(
     )
 
 
+def _pooled_release_guard_regressions(
+    baseline: Sequence[tuple[float, float]],
+    candidate: Sequence[tuple[float, float]],
+) -> list[RegressionKind]:
+    pooled = _compare_pooled(
+        [_speed_run(100, Arm.BASELINE, baseline)],
+        [_speed_run(200, Arm.CANDIDATE, candidate)],
+        RELEASE_GUARD_FIGURE,
+        stratum=UBUNTU,
+    )
+    assert pooled.verdict is Verdict.REJECTED
+    return [
+        regression.kind
+        for regression in pooled.regressions
+        if regression.figure == RELEASE_GUARD_FIGURE
+    ]
+
+
 def _class(comparison: ArmComparison, name: str) -> SpeedClassComparison:
     [found] = [
         each
@@ -2689,11 +2706,9 @@ class TestJudgingWithinSpeedClasses:
 
         assert comparison.verdict is Verdict.WITHIN_NOISE
         assert Judged(comparison).regressions == ()
-        pooled_baseline = exact_spread([exactly(g) for _, g in baseline])
-        pooled_candidate = exact_spread([exactly(g) for _, g in candidate])
-        assert pooled_candidate.median > pooled_baseline.median * Fraction(
-            105, 100
-        )
+        assert _pooled_release_guard_regressions(baseline, candidate) == [
+            RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT
+        ]
 
     def test_one_judged_class_decides_while_the_other_is_too_thin(self):
         baseline = [
@@ -2711,11 +2726,9 @@ class TestJudgingWithinSpeedClasses:
         fast = _class(comparison, "fast")
         assert fast.verdict is ClassVerdict.ACCEPTED
         assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
-        pooled_baseline = exact_spread([exactly(g) for _, g in baseline])
-        pooled_candidate = exact_spread([exactly(g) for _, g in candidate])
-        assert pooled_candidate.median > pooled_baseline.median * Fraction(
-            105, 100
-        )
+        assert _pooled_release_guard_regressions(baseline, candidate) == [
+            RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT
+        ]
         slow = _class(comparison, "slow")
         assert slow.verdict is ClassVerdict.TOO_THIN
         assert (slow.baseline_needs, slow.candidate_needs) == (3, 2)
