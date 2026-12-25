@@ -159,12 +159,6 @@ def test_a_plan_contributes_its_parallelism_capped_by_its_jobs(
     assert plan.macos_contribution == macos_contribution
 
 
-def test_planned_macos_job_hours_sum_the_macos_jobs_timeouts():
-    plan = _plan({"ubuntu-latest": 4, "macos-latest": 3}, 1, 50)
-
-    assert plan.macos_job_hours == timedelta(minutes=150)
-
-
 @pytest.mark.parametrize(
     ("size", "max_parallel", "duration"),
     [
@@ -187,7 +181,7 @@ def test_the_worst_case_plan_runs_every_job_on_macos_at_once_for_an_hour():
 
     assert plan.size == 5
     assert plan.macos_contribution == 5
-    assert plan.macos_job_hours == timedelta(hours=5)
+    assert plan.timeout == timedelta(hours=1)
 
 
 def test_the_worst_case_plan_counts_every_listed_job_past_five():

@@ -2249,25 +2249,26 @@ falls back to `${{ github.token }}`. A slug begun from arms whose mise step
 leaves the input out is refused on its next push: start a new slug.
 
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
-concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
-day, and 2 experiment runs in flight. Experiments pause while a real run has
-a job queued for over 3 minutes or a macOS job queued or running, and while
-3 or more real runs are in progress.
+concurrent experiment jobs, 24 experiment runs a UTC day, and 2 experiment
+runs in flight. macOS job-hours are not limited: the repository is public,
+so its runner minutes are free, and the other rules already keep macOS
+runners for real runs. Experiments pause while a real run has a job queued
+for over 3 minutes or a macOS job queued or running, and while 3 or more
+real runs are in progress.
 
 **macOS alternation.** A job under test on macOS pushes both arms together
-only when the pair fits: off-peak, within the macOS concurrency limit and
-the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with the larger push first (baseline
-on a tie), each pushed only after the previous attempt's run has
-finished; an arm at its cap, or with no shortfall in its class, is not
-picked while the other can push. It polls each run every 30 seconds
-without holding the push lock, and gives up on a run not listed within 5
-minutes of its push or not complete within its plan's duration plus 30
-minutes. Every push, on any OS, that finds one of the slug's attempts
-still in flight waits for that run first. An alternating command, or any
-push behind a run in flight, can take hours, so run it in the background
-with its output in a file; each line is stamped with UTC time and each
-arm's landed repetitions:
+only when the pair fits: off-peak and within the macOS concurrency limit.
+Otherwise the command alternates single-repetition attempts, the arm with
+the larger push first (baseline on a tie), each pushed only after the
+previous attempt's run has finished; an arm at its cap, or with no shortfall
+in its class, is not picked while the other can push. It polls each run
+every 30 seconds without holding the push lock, and gives up on a run not
+listed within 5 minutes of its push or not complete within its plan's
+duration plus 30 minutes. Every push, on any OS, that finds one of the
+slug's attempts still in flight waits for that run first. An alternating
+command, or any push behind a run in flight, can take hours, so run it in
+the background with its output in a file; each line is stamped with UTC time
+and each arm's landed repetitions:
 
 ```bash
 nohup mise run ci-experiment:push -- --slug aa-test-unit \

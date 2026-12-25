@@ -336,29 +336,6 @@ def _one_run_in_flight(world: World) -> ExperimentRequest:
     return FIRST_PUSH
 
 
-def _three_and_a_half_macos_hours_used(world: World) -> ExperimentRequest:
-    started = NOW - timedelta(hours=4, minutes=30)
-    world.github.runs.append(
-        experiment_run_record(
-            1,
-            "completed",
-            started,
-            updated_at=NOW - timedelta(hours=1),
-            branch="ci-experiment/old/baseline/1",
-        )
-    )
-    world.github.jobs[1] = [
-        job_record(
-            "completed",
-            ["macos-latest"],
-            started,
-            started_at=started,
-            completed_at=started + timedelta(hours=3, minutes=30),
-        )
-    ]
-    return MACOS_PUSH
-
-
 def _real_job_queued(world: World) -> ExperimentRequest:
     world.github.runs.append(run_record(1, "in_progress", NOW))
     world.github.jobs[1] = [
@@ -384,7 +361,6 @@ BREACHES = {
     BudgetLimit.EXPERIMENT_CONCURRENCY: _unreadable_sibling,
     BudgetLimit.DAILY_RUNS: _a_day_of_runs,
     BudgetLimit.RUNS_IN_FLIGHT: _one_run_in_flight,
-    BudgetLimit.DAILY_MACOS_JOB_HOURS: _three_and_a_half_macos_hours_used,
     BudgetLimit.REAL_JOB_QUEUED: _real_job_queued,
     BudgetLimit.REAL_MACOS_JOB: _real_macos_job,
     BudgetLimit.BUSY_PIPELINE: _busy_pipeline,
@@ -1139,7 +1115,7 @@ def test_a_dry_run_pushes_nothing_and_reports_attempts_and_headroom(world):
     assert world.repository.pushes == []
     assert "ci-experiment/aa-check-cli/baseline/1 reps 1-5" in report
     assert "ci-experiment/aa-check-cli/candidate/1 reps 1-5" in report
-    assert "0h00m macOS job-hours" in report
+    assert "macOS job-hours" not in report
     for limit in BudgetLimit:
         assert limit in report
 
@@ -1242,7 +1218,7 @@ def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
     assert "every runner (uncalibrated) baseline 5, candidate 5" in report
 
 
-def test_off_peak_a_macos_pair_that_fits_the_day_is_pushed_together(world):
+def test_off_peak_a_macos_pair_is_pushed_together(world):
     outcome = push_experiment(_macos_request(), world.ports())
 
     assert isinstance(outcome, PushedPaired)
@@ -1257,14 +1233,17 @@ def test_off_peak_a_macos_pair_that_fits_the_day_is_pushed_together(world):
     assert world.time.sleeps == []
 
 
-def test_off_peak_a_macos_pair_beyond_the_days_hours_alternates(world):
-    world.default_script = RunScript()
-
-    push_with(_macos_request(timeout_minutes=None), world.ports())
-
-    assert _pushed(world) == _alternating(
-        *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
+def test_off_peak_a_long_macos_pair_is_still_pushed_together(world):
+    outcome = push_experiment(
+        _macos_request(timeout_minutes=None), world.ports()
     )
+
+    assert isinstance(outcome, PushedPaired)
+    (push,) = world.repository.pushes
+    assert [attempt.branch for attempt in push] == [
+        _attempt(Arm.BASELINE, 1),
+        _attempt(Arm.CANDIDATE, 1),
+    ]
 
 
 def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):

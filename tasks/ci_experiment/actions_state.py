@@ -55,10 +55,6 @@ class ListedJob:
     started_at: datetime | None
     completed_at: datetime | None
 
-    @property
-    def is_unfinished(self) -> bool:
-        return self.phase is not JobPhase.FINISHED
-
 
 @dataclasses.dataclass(frozen=True)
 class RealRun:

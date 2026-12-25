@@ -95,35 +95,23 @@ def test_a_macos_experiment_alternates_at_peak():
     )
 
 
-def test_a_macos_pair_that_fits_the_day_is_paired_off_peak():
+def test_a_macos_pair_is_paired_off_peak():
     assert schedule_policy(_pair("macos-latest"), OFF_PEAK, NOW) is (
         Schedule.PAIRED
     )
 
 
-def test_a_macos_pair_beyond_the_days_hours_alternates_off_peak():
-    assert schedule_policy(
-        _pair("macos-latest", timeout=60), OFF_PEAK, NOW
-    ) is (Schedule.ALTERNATING)
+def test_a_long_macos_pair_is_still_paired_off_peak():
+    pair = _pair("macos-latest", timeout=180)
+
+    assert schedule_policy(pair, OFF_PEAK, NOW) is Schedule.PAIRED
 
 
-@pytest.mark.parametrize(
-    ("timeout", "schedule"),
-    [(60, Schedule.PAIRED), (61, Schedule.ALTERNATING)],
-)
-def test_a_pair_filling_the_days_macos_hours_exactly_still_fits(
-    timeout, schedule
-):
-    pair = _pair("macos-latest", repetitions=2, timeout=timeout)
-
-    assert schedule_policy(pair, OFF_PEAK, NOW) is schedule
-
-
-def test_the_macos_hours_already_used_today_count_against_the_pair():
-    state = _with_macos_hours_used(2)
+def test_the_macos_hours_already_used_today_do_not_split_the_pair():
+    state = _with_macos_hours_used(11)
 
     assert schedule_policy(_pair("macos-latest"), state, NOW) is (
-        Schedule.ALTERNATING
+        Schedule.PAIRED
     )
 
 

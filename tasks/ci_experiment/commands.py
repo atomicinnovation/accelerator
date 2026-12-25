@@ -10,7 +10,6 @@ from tasks.shared.paths import REPO_ROOT
 from .actions_state import GhActions
 from .admission import plan_of
 from .branches import Arm, ExperimentBranch
-from .budget import hours_and_minutes
 from .cache_quota import (
     ExperimentCaches,
     GhExperimentCaches,
@@ -238,10 +237,7 @@ def report_of(outcome: PushOutcome) -> str:
             ]
             lines.append(f"schedule: {schedule}")
             lines += [
-                f"would push {_described(attempt)}, "
-                f"{hours_and_minutes(plan_of(attempt).macos_job_hours)} macOS "
-                "job-hours"
-                for attempt in attempts
+                f"would push {_described(attempt)}" for attempt in attempts
             ]
             lines += [
                 f"{reading.limit}: {reading.detail}"
