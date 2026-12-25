@@ -468,3 +468,38 @@ Notes:
   it has landed enough.
 
 ## Runner speed probe checks
+
+#### e1-release-guard-macos-2: macos-latest
+
+- **OS label**: `macos-latest`
+- **Runner CPU count**: 3 on every repetition read
+- **Experiment slug**: `e1-release-guard-macos-2`, E1's experiment of the
+  release guard on `macos-latest`, on base `6b5ce800`, which carries the
+  three-part probe. The check reads E1's landed repetitions rather than a
+  probe check of its own; `measure:calibrate-speed` refuses an experiment
+  that is not A/A, so each run was read with `mise run measure:ci-run`
+  on 2026-12-25 (UTC), 20 GitHub API requests in all
+- **Run IDs**: 51706940578, 51713722233 and 51762957631 (baseline reps
+  2, 3 and 5), 51701341666 and 51718254100 (candidate reps 7 and 9), each
+  attempt 1 and each a success
+- **Repetitions**: figures in seconds, each probe figure with its lowest
+  and highest repeat, the checksum its probe line carried and its probe
+  step time as `measure:ci-run` records it:
+
+  | run ID | rep | arm | CPUs | all-core (lowest, highest) | single-core (lowest, highest) | memory (lowest, highest) | checksum | probe step |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 51706940578 | 2 | baseline | 3 | 0.7718 (0.6794, 0.8918) | 0.1147 (0.1096, 0.1563) | 0.0783 (0.0717, 0.0860) | `cd057ad050d3ab64` | 11 |
+  | 51713722233 | 3 | baseline | 3 | 1.0429 (1.0139, 1.1628) | 0.1618 (0.1506, 0.1749) | 0.1218 (0.1018, 0.2181) | `cd057ad050d3ab64` | 15 |
+  | 51762957631 | 5 | baseline | 3 | 0.8849 (0.8487, 1.0582) | 0.1215 (0.1072, 0.1261) | 0.0771 (0.0745, 0.0793) | `cd057ad050d3ab64` | 13 |
+  | 51701341666 | 7 | candidate | 3 | 1.1765 (0.9224, 1.3206) | 0.1577 (0.1464, 0.1962) | 0.0968 (0.0863, 0.1122) | `cd057ad050d3ab64` | 16 |
+  | 51718254100 | 9 | candidate | 3 | 0.8275 (0.7825, 0.9257) | 0.1084 (0.0972, 0.1215) | 0.0646 (0.0634, 0.0747) | `cd057ad050d3ab64` | 11 |
+
+  Every probe step ran straight after "Report the runner's CPU counts"
+  and succeeded. Candidate rep 7's step took 16.08 s by its log, from
+  01:35:54.06 to the next step's start at 01:36:10.13 (UTC)
+- **Pass criterion**: not met. Five repetitions landed on 3-CPU
+  `macos-latest` runners, each carrying the pinned checksum, but
+  candidate rep 7 (run 51701341666) took 16 s, over the 15 s budget;
+  the other four took 11 to 15 s
+- **Status**: pending, for the user's decision on the 16 s step; no
+  follow-up item owns it yet
