@@ -29,7 +29,7 @@ schema_version: 1
 ### Automated Verification Results
 
 ✓ Build-system checks: `mise run build-system:check`
-✓ Build-system unit tests: `mise run test:unit:tasks` (12,338 passed, 1 skipped)
+✓ Build-system unit tests: `mise run test:unit:tasks` (12,342 passed, 1 skipped)
 ✓ Corpus check: `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
 ✓ Ledger template test: `mise run test:unit:tasks --filter experiment_ledger`
 ✓ Full suite: bare `mise run`, run before the PR is raised
