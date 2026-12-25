@@ -541,16 +541,21 @@ are the epic's; the third is how this item applies its post-merge rule:
       baseline's.
       (Within noise, no regression and a pooled median more than 5% up
       are pinned; the fixture's spans are wider than E1's ranges.)
-- [ ] Given fixture arms with 6 runs per arm in the fast class, the
+- [x] Given fixture arms with 6 runs per arm in the fast class, the
       candidate's median below the baseline's minimum there, and 2
       baseline and 3 candidate slow runs whose figures would raise a
       pooled candidate median by more than 5%, then the verdict is
       accepted, the fast class is judged on its 6 runs per arm alone, and
       the slow class is reported too thin, short by 3 baseline and 2
       candidate runs.
-      (Accepted, and the slow class too thin by 3 baseline and 2
-      candidate runs, are pinned; that pooling the slow runs would raise
-      the candidate median by more than 5% is not asserted.)
+      (Pinned by
+      `test_comparison.py::test_one_judged_class_decides_while_the_other_is_too_thin`:
+      the fast class is judged on 6 runs per arm, its candidate median
+      725 s below the baseline minimum 800 s; the slow class is too thin
+      by 3 baseline and 2 candidate runs; the verdict is accepted; and
+      pooling the same runs puts the candidate median at 900 s against
+      the baseline's 835 s, more than 5% up. Judged pooled, by
+      `compare_arms_pooled`, the same arms are rejected on that median.)
 - [ ] Given fixture arms in which one judged class has a task whose
       candidate median is more than 5% above the baseline's, then the
       verdict is rejected and names the class and the task; the same

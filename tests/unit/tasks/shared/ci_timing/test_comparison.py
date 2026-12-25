@@ -2696,19 +2696,26 @@ class TestJudgingWithinSpeedClasses:
         )
 
     def test_one_judged_class_decides_while_the_other_is_too_thin(self):
-        comparison = _by_speed(
-            [
-                *_fast(800.0, 810.0, 820.0, 830.0, 840.0, 850.0),
-                *_slow(1100.0, 1110.0),
-            ],
-            [
-                *_fast(700.0, 710.0, 720.0, 730.0, 740.0, 750.0),
-                *_slow(1100.0, 1110.0, 1120.0),
-            ],
-        )
+        baseline = [
+            *_fast(800.0, 810.0, 820.0, 830.0, 840.0, 850.0),
+            *_slow(1100.0, 1110.0),
+        ]
+        candidate = [
+            *_fast(700.0, 710.0, 720.0, 730.0, 900.0, 910.0),
+            *_slow(1100.0, 1110.0, 1120.0),
+        ]
+
+        comparison = _by_speed(baseline, candidate)
 
         assert comparison.verdict is Verdict.ACCEPTED
-        assert _class(comparison, "fast").verdict is ClassVerdict.ACCEPTED
+        fast = _class(comparison, "fast")
+        assert fast.verdict is ClassVerdict.ACCEPTED
+        assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
+        pooled_baseline = exact_spread([exactly(g) for _, g in baseline])
+        pooled_candidate = exact_spread([exactly(g) for _, g in candidate])
+        assert pooled_candidate.median > pooled_baseline.median * Fraction(
+            105, 100
+        )
         slow = _class(comparison, "slow")
         assert slow.verdict is ClassVerdict.TOO_THIN
         assert (slow.baseline_needs, slow.candidate_needs) == (3, 2)
