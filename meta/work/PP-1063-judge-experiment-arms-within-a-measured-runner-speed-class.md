@@ -538,9 +538,8 @@ are the epic's; the third is how this item applies its post-merge rule:
       `test_comparison.py::test_e1s_draw_is_too_few_runs_naming_what_each_class_lacks`:
       the verdict is too few runs, the fast class short by 2 candidate
       runs, the slow class short by 1 baseline run, and no regression is
-      named. The fixture's class medians are close to, not equal to,
-      E1's; the verdict depends only on the runs each arm drew in each
-      class.)
+      named. Each arm's release-guard median in each class is E1's:
+      fast 835.5 s and 832.2 s, slow 1,096.2 s and 1,106.9 s.)
 - [x] Given fixture arms with at least 5 runs per arm in both classes, in
       which each arm's release-guard figures in each class span E1's
       range for that class (fast 766–915 s, slow 1,078–1,149 s) with E1's
@@ -553,10 +552,10 @@ are the epic's; the third is how this item applies its post-merge rule:
       `test_comparison.py::test_equal_arms_on_an_uneven_draw_are_within_noise`:
       within noise, no regression, and `compare_arms_pooled`, judging the
       same runs pooled, rejects them on release-guard's candidate median
-      being more than 5% above the baseline's. The fixture's
-      slow span, 1,087 to 1,127 s, is narrower than E1's, and its fast
-      span, 720 to 970 s, wider; the verdict depends only on the arms
-      being equal within each class, which holds whatever the spans.)
+      being more than 5% above the baseline's. Each arm's release-guard
+      figures span 766 to 915 s in the fast class and 1,078 to 1,149 s in
+      the slow, with E1's medians: fast 835.5 s and 832.2 s, slow
+      1,096.2 s and 1,106.9 s.)
 - [x] Given fixture arms with 6 runs per arm in the fast class, the
       candidate's median below the baseline's minimum there, and 2
       baseline and 3 candidate slow runs whose figures would raise a
@@ -589,9 +588,13 @@ are the epic's; the third is how this item applies its post-merge rule:
       past both. Pinned by
       `test_comparison.py::test_a_regression_in_one_judged_class_rejects_naming_it`
       for the task median, the crate count and the job maximum; the
-      accepted and within-noise cases by
-      `test_comparison.py::test_the_class_verdicts_and_guards_map_to_one_verdict`,
-      through the verdict mapping, not a two-class fixture.)
+      accepted case by
+      `test_comparison.py::test_every_judged_class_below_its_baseline_minimum_is_accepted`
+      and the within-noise case by
+      `test_comparison.py::test_one_class_below_its_baseline_minimum_and_one_within_noise`,
+      each on a two-class fixture, and every combination of class
+      verdicts by
+      `test_comparison.py::test_the_class_verdicts_and_guards_map_to_one_verdict`.)
 - [x] Given a candidate run with a failed task in a class too thin to
       judge, or left out as speed not reported, unclassified or
       uncalibrated, with no class judged, then the verdict is rejected.
