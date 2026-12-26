@@ -694,10 +694,47 @@ previous daemon's record before it spawns a new one, and never reads it.
 | `reason`               | `idle`, `sigterm`, `sigint`, `daemon-stop` or `wall-clock`. |
 | `stopped_at`           | When the record was written, as ISO 8601, for people reading it. |
 | `shutdown_began_at_ms` | When shutdown began, in epoch milliseconds. |
-| `last_activity_at_ms`  | The daemon's last activity, in epoch milliseconds: when its last request ended (answered, or its client gone), or when it started listening if no request has ended. |
+| `last_activity_at_ms`  | The daemon's last activity, in epoch milliseconds: when its last accepted request ended (answered, or its client or connection gone), or when it started listening if no request has ended. |
 | `idle_ms`              | The idle budget it ran with (`ACCELERATOR_PLAYWRIGHT_IDLE_MS`), a duration in milliseconds. |
-| `requests_in_flight`   | How many requests had been accepted and not yet ended when shutdown began. |
+| `requests_in_flight`   | How many accepted requests were in flight when shutdown began. For `wall-clock` it includes the command that overran its budget, which is answered as shutdown begins, so it is at least 1. |
 | `op`, `wall_clock_ms`  | For `wall-clock` only: the operation that ran past its budget, and that budget. |
+
+---
+
+## Daemon Lifetime
+
+A request is **accepted** once it passes Authentication. A refused request
+neither counts as in flight nor restarts the idle period. An accepted request
+is **in flight** until its response closes or its connection closes,
+whichever comes first.
+
+- **Idle.** The daemon stops once no accepted request has been in flight for
+  `ACCELERATOR_PLAYWRIGHT_IDLE_MS` (default 600000 ms), counted on a monotonic
+  clock from start-up or from the end of the last accepted request. The idle
+  period never runs while a request is in flight.
+- **Wall clock.** Each blocking command (a member of `BLOCKING_OPS`) has a
+  backstop of its own, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` (default
+  300000 ms) plus 2000 ms, started once Chromium has launched (at once on a
+  warm daemon). It covers the browser context, page and request interception
+  set up after the launch, as well as the operation. No command can cancel
+  another's backstop. When one fires, the daemon answers that command with
+  `wall-clock-exceeded` and stops, so while blocking commands are in flight
+  the daemon stops no later than the oldest one's backstop.
+- **Launching Chromium** is bounded by Playwright's launch timeout, which the
+  daemon does not set, inheriting Playwright's default of 180000 ms.
+- **Receiving a request** is bounded by Node's HTTP server timeouts, which the
+  daemon also inherits: `headersTimeout` (60000 ms) and `requestTimeout`
+  (300000 ms) as of Node 18.
+- **The other commands** (`ping`, `daemon-status`, `daemon-stop`) answer
+  without the browser and have no backstop.
+
+The inherited values can change with a Playwright or Node upgrade.
+
+A client that disconnects ends its request at once, even if the command it
+sent is still running in the browser. The idle period can then run out, and an
+idle stop close the browser under that command, so an `idle` record with
+`requests_in_flight: 0` does not mean that nothing was executing. An abandoned
+blocking command keeps its backstop.
 
 ---
 
@@ -710,8 +747,8 @@ the daemon.
 
 | Variable                                | Default       | Set by    | Meaning |
 |-----------------------------------------|---------------|-----------|---------|
-| `ACCELERATOR_PLAYWRIGHT_IDLE_MS`        | `600000`      | caller    | Idle shutdown timeout (ms), counted from the daemon's last activity: start-up, or the end of its last request. It never runs while a request is in flight. Bounds the in-memory lifetime of an auth-bearing browser context between commands; while a command runs, the wall-clock budget bounds it, browser acquisition is bounded by Playwright's own launch timeout, and receiving a request's body (in flight from authentication) by the HTTP server's request timeout. Do not raise without considering auth-context exposure. Lowered from `1800000` in this release. |
-| `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`  | `300000`      | caller    | Per-op wall-clock budget (ms) for any `BLOCKING_OPS` command. Hard-capped at 1800000 (30 min) regardless of override. The budget starts once the browser is ready, so acquiring Chromium is not charged to the first operation. A command that honours the budget answers with its own typed envelope (`wait-for-timeout`, and `timeout_ms` capping below); `wall-clock-exceeded` is a backstop for a command that ignores its timeout entirely, and so fires 2000 ms past the budget, outside the cap. |
+| `ACCELERATOR_PLAYWRIGHT_IDLE_MS`        | `600000`      | caller    | Idle shutdown timeout (ms), counted from the daemon's last activity: start-up, or the end of its last accepted request (see Daemon Lifetime). Bounds the in-memory lifetime of an auth-bearing browser context between commands. Do not raise without considering auth-context exposure. Lowered from `1800000` in this release. |
+| `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`  | `300000`      | caller    | Per-op wall-clock budget (ms) for any `BLOCKING_OPS` command. Hard-capped at 1800000 (30 min) regardless of override. Each blocking command has a backstop of its own, started once Chromium has launched, so launching is not charged to the first operation but the setup that follows it is (see Daemon Lifetime). A command that honours the budget answers with its own typed envelope (`wait-for-timeout`, and `timeout_ms` capping below); `wall-clock-exceeded` is a backstop for a command that ignores its timeout entirely, and so fires 2000 ms past the budget, outside the cap. |
 | `ACCELERATOR_PLAYWRIGHT_STATE_DIR`      | derived       | launcher  | Per-project, per-browser slot; see State Directory. Set by `accelerator design executor`; callers should not set it directly. |
 | `ACCELERATOR_PLAYWRIGHT_IDENTITY_FD`    | derived       | launcher  | Descriptor the daemon reads its identity record from at startup. Set by `accelerator design executor` on the daemon spawn only; a daemon started without it exits. |
 | `ACCELERATOR_PLAYWRIGHT_NS_ROOT`        | derived       | launcher  | Root of the vendored driver tree. Set by `accelerator design executor` from the resolved runtime; the daemon imports `playwright-core` from it by absolute path, so callers must not set it directly. |

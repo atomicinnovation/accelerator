@@ -190,7 +190,7 @@ export async function startDaemon({ stateDir }) {
   // A pipelined request's response is queued behind the one before it, and
   // never closes if the connection drops first, so the connection's close
   // ends the request too.
-  function requestArrived(req, res) {
+  function requestAccepted(req, res) {
     requestsInFlight += 1;
     disarmIdleTimer();
     const connection = req.socket;
@@ -604,7 +604,7 @@ export async function startDaemon({ stateDir }) {
       req.resume();
       return;
     }
-    requestArrived(req, res);
+    requestAccepted(req, res);
 
     const chunks = [];
     req.on('data', c => chunks.push(c));
