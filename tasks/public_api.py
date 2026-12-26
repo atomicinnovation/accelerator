@@ -103,6 +103,11 @@ _EXEMPT_MEMBERS = {
         " LOWEST_LEASE_DESCRIPTOR, is enforced by a compile-time assertion in"
         " its consumer"
     ),
+    "test-loopback-seam": (
+        "two macros that expand in their caller: its contract is the release"
+        " guard and marker they emit there, held by the seamed binaries'"
+        " release-guard tests and the seam's structural test"
+    ),
     "http-test-support": _TEST_SUPPORT,
     "graphql-test-support": _TEST_SUPPORT,
     "tracker-test-support": _TEST_SUPPORT,

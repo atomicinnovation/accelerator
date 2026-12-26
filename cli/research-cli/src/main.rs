@@ -96,14 +96,7 @@ use crate::topic_set::Printed;
 use crate::topic_set::SetError;
 use crate::web_command::WebAdapters;
 
-// A release build that turns debug assertions back on slips past this guard, so
-// `main` reads the marker below: stripping and LTO then keep its bytes in the
-// binary, where a scan can find them.
-#[cfg(all(feature = "test-loopback", not(debug_assertions)))]
-compile_error!("test-loopback must never be enabled in a release build");
-
-#[cfg(feature = "test-loopback")]
-const TEST_LOOPBACK_MARKER: &str = "ACCELERATOR_RESEARCH_TEST_LOOPBACK_MARKER";
+test_loopback_seam::declare!("RESEARCH");
 
 /// Below Claude Code's default Bash timeout, so a call that cannot finish in
 /// time prints its outcome, unavailable or waiting, rather than being killed.
@@ -115,8 +108,7 @@ const REQUEST_BUDGET: Duration = Duration::from_secs(30);
 const USAGE: u8 = 2;
 
 fn main() -> ExitCode {
-    #[cfg(feature = "test-loopback")]
-    std::hint::black_box(TEST_LOOPBACK_MARKER);
+    test_loopback_seam::keep_marker!();
     let clock = selected_clock();
     let deadline =
         Deadline::starting(clock.now(), selected_call_budget(), REQUEST_BUDGET);

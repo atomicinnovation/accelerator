@@ -46,14 +46,7 @@ use crate::context::Intent;
 use crate::context::Session;
 use crate::team_key_writeback::Writeback;
 
-// A release build that turns debug assertions back on slips past this guard,
-// so `main` reads the marker below: stripping and LTO then keep its bytes in
-// the binary, where a scan can find them.
-#[cfg(all(feature = "test-loopback", not(debug_assertions)))]
-compile_error!("test-loopback must never be enabled in a release build");
-
-#[cfg(feature = "test-loopback")]
-const TEST_LOOPBACK_MARKER: &str = "ACCELERATOR_SHORTCUT_TEST_LOOPBACK_MARKER";
+test_loopback_seam::declare!("SHORTCUT");
 
 fn reported(error: ContextError) -> ExitCode {
     match error {
@@ -466,8 +459,7 @@ fn story_summary(story: &Value) -> Value {
 }
 
 fn main() -> ExitCode {
-    #[cfg(feature = "test-loopback")]
-    std::hint::black_box(TEST_LOOPBACK_MARKER);
+    test_loopback_seam::keep_marker!();
     if let Err(error) = kernel::logging::init_if_requested() {
         eprintln!("{error}");
     }

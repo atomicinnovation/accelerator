@@ -1131,6 +1131,35 @@ def test_adf_rule_permits_in_memory_conversion(tmp_path: Path) -> None:
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
 
+_SEAM_COMPLIANT = (
+    "use std::hint::black_box;\n\n"
+    'pub fn make() -> &\'static str {\n    black_box("MARKER")\n}\n'
+)
+
+
+def test_test_loopback_seam_rule_rejects_reading_the_filesystem(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(
+        tmp_path, "test-loopback-seam", _FILESYSTEM_VIOLATION
+    )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "test_loopback_seam_names_a_marker_only" in output, output
+
+
+def test_test_loopback_seam_rule_permits_keeping_a_marker(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "test-loopback-seam", _SEAM_COMPLIANT)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 def test_work_adapters_zero_spawn_rule_rejects_spawning(
     tmp_path: Path,
 ) -> None:

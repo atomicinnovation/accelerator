@@ -25,6 +25,7 @@ path = "src/main.rs"
 test-loopback = []
 
 [dependencies]
+test-loopback-seam = { path = "../test-loopback-seam" }
 research = { path = "../research" }
 network = { path = "../network" }
 research-adapters = { path = "../research-adapters" }

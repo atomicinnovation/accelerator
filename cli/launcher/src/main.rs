@@ -62,14 +62,7 @@ use config_adapters::credentials::{
 use config_adapters::{FileConfigStore, LegacyPolicy, TrackedConfigFile};
 use vcs_adapters::InProcessTracking;
 
-// A release build that turns debug assertions back on slips past this guard, so
-// `main` reads the marker below: stripping and LTO then keep its bytes in the
-// binary, where a scan can find them.
-#[cfg(all(feature = "test-loopback", not(debug_assertions)))]
-compile_error!("test-loopback must never be enabled in a release build");
-
-#[cfg(feature = "test-loopback")]
-const TEST_LOOPBACK_MARKER: &str = "ACCELERATOR_LAUNCHER_TEST_LOOPBACK_MARKER";
+test_loopback_seam::declare!("LAUNCHER");
 
 #[derive(Debug, PartialEq, Eq)]
 enum ReleaseTrust {
@@ -639,8 +632,7 @@ fn parse_cli() -> Result<Cli, clap::Error> {
 }
 
 fn main() -> ExitCode {
-    #[cfg(feature = "test-loopback")]
-    std::hint::black_box(TEST_LOOPBACK_MARKER);
+    test_loopback_seam::keep_marker!();
     // A fallible parse so the top-level `--help` can be intercepted and
     // augmented, and a usage error re-mapped from clap's exit 2 to 1; a
     // `foo --help` routes to External and is delegated to the child. The root
