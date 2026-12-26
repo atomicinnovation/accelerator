@@ -828,14 +828,14 @@ Notes:
 - **Measured saving**: pending (Phase 6 of the PP-1022 plan)
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
-- **Status**: open; the design note below is a draft awaiting the user's
-  dated decisions
+- **Status**: open; the user's decisions of 2026-12-26 are recorded in the
+  design note below, and its final approval waits on Phase 3
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 
-- Standing of this note: every design item is the agent's
-  recommendation, and none is the user's decision until a dated decision
-  line is added to it. The ubuntu figures come from E1's complete re-run
+- Standing of this note: drafted as the agent's recommendations; the
+  user's decisions of 2026-12-26 are recorded in the "Decisions" item
+  below, and the items they change are amended in place to match. The ubuntu figures come from E1's complete re-run
   after PR #335. Every macOS figure is provisional (3 baseline, 2
   candidate runs, below the 5 per arm the rule needs) and is marked so.
   E1's iterations are recorded on PP-1043's change, not yet on `main`;
@@ -846,24 +846,26 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   place, each item below marked "provisional", and the replaced item
   names the re-run's slug; the revisit rule at the end of this note then
   decides whether the macOS design returns to the user.
-- Chosen design, ubuntu (recommended, awaiting the user's dated
-  decision): (b). The release-guard lane keeps its name, task, job,
+- Chosen design, ubuntu (decided by the user on 2026-12-26, decision 1
+  below): (b). The release-guard lane keeps its name, task, job,
   target dir and cache entry, builds a test-loopback canary twice
   (with and without `test-loopback`) in place of the five seamed
   binaries, runs a fidelity check of the canary against the release
   builds, and keeps the five-crate release `cargo check` as before; the
-  build-stamp half of property 4 moves to the release path. Reason: the
+  build-stamp half of property 4 moves to the release path, and the
+  release path gains the cross-compiled canary scan (decisions 4 to 6).
+  Reason: the
   lane's time goes to recompiling workspace crates a canary depending
   only on the seam crate never compiles, and staying inside
   `test-integration` needs no harness, job, cache key, ruleset or
   `default` change.
-- Chosen design, macOS (recommended, awaiting the user's dated
-  decision; provisional): (b), the same canary lane. Reason: on macOS
+- Chosen design, macOS (decided by the user on 2026-12-26, decisions 1
+  and 2 below; figures provisional): (b), the same canary lane. Reason: on macOS
   the builds are an even larger share of the lane (97–98%), and the
   canary costs seconds while covering a native Mach-O link and `-C
   strip` on the host toolchain.
-- Delivery (recommended, awaiting the user's dated decision): both OSes
-  in one pull request, so no ubuntu-first sibling. Reason: the change
+- Delivery (decided by the user on 2026-12-26, decision 9 below): both
+  OSes in one pull request, so no ubuntu-first sibling. Reason: the change
   is one lane run by the same job on both OSes, and the macOS figures
   favour (b) at least as strongly as ubuntu's.
 - ubuntu, where the time goes (`e1-release-guard-ubuntu-2`, base
@@ -919,7 +921,13 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `test-loopback`, release profile, debug assertions on, fails
   `_assert_no_test_loopback`, with a byte-patched copy lacking the
   marker shown not rejected; release-guard lane, `test-integration`, both
-  OSes, on pull requests and on `main`, where `prerelease` needs it.
+  OSes, on pull requests and on `main`, where `prerelease` needs it. On
+  the `zigbuild` link path (decision 5): `cli_cross_compile` builds the
+  canary with `test-loopback` for each of the four release triples,
+  through the same `cargo zigbuild --release --target <triple>` as the
+  shipped artefacts with only debug assertions turned on, in a target dir
+  of its own, and refuses to continue unless `_assert_no_test_loopback`
+  rejects it; `prerelease:prepare` and `release:prepare`.
 - Property 2, clean build passes the scan, under (b): the canary built
   without `test-loopback` passes the scan, with a copy carrying the
   marker shown rejected; the same lane. The prerelease scan over every
@@ -931,29 +939,33 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `assert_staged_launchers_built_from` in `prerelease:prepare` and
   `release:prepare`, unchanged; its failing-fixture test is
   `tests/unit/tasks/test_build.py::TestAssertStagedLaunchersBuiltFrom::test_raises_when_a_launcher_lacks_the_head_commit`.
-- Property 4, build-stamp half, under (b) and under (f) alike: a new
-  release-path check, `assert_host_launcher_carries_build_stamp`, run by
-  `prerelease:prepare` and `release:prepare` right after
-  `assert_staged_launchers_built_from`, refuses a staged host launcher
-  whose `version` report lacks an RFC 3339 build timestamp. It runs only
-  the host launcher (`darwin-arm64` on today's macOS release runners),
-  since only that one executes there; the other three launchers' stamp
-  is inferred, not observed: the build script emits the commit and the
-  build timestamp together, only for a release build without
-  `VERGEN_IDEMPOTENT`, and the commit half shows that branch ran in all
-  four. The check leaves pull requests: today's pull-request check sees
+- Property 4, build-stamp half, under (b) and under (f) alike (decisions
+  4 and 6): two release-path checks, run by `prerelease:prepare` and
+  `release:prepare` right after `assert_staged_launchers_built_from`.
+  `assert_staged_launchers_carry_build_stamp` greps each of the four
+  staged launchers' bytes for an RFC 3339 build timestamp no earlier than
+  HEAD's commit time (less a clock-skew allowance) and no later than the
+  check, so all four are observed and none is inferred; the launcher
+  passes its build timestamp through `std::hint::black_box`, as it does
+  its commit, so the optimiser cannot leave it out of a stripped binary
+  as one run of bytes. `assert_host_launcher_carries_build_stamp` runs the
+  host launcher (`darwin-arm64` on today's macOS release runners) and
+  refuses one whose `version` report lacks the timestamp, so the report a
+  user sees is observed too. The checks leave pull requests: today's pull-request check sees
   only `VERGEN_IDEMPOTENT_OUTPUT`, while the release-path check sees the
   real timestamp of a shipped launcher before it is published; that
   move is part of the gate change the user approves. Recommended over
   keeping a release launcher build, which would bring back most of the
   workspace compile (b) removes.
-- Native host builds only: properties 1 and 2 are proven on
+- Native host builds on pull requests, `zigbuild` on the release path:
+  on pull requests properties 1 and 2 are proven on
   `x86_64-unknown-linux-gnu` with the system linker on ubuntu and
   `aarch64-apple-darwin` with Apple's linker on macOS. The shipped
   artefacts are linked by `cargo zigbuild` for two musl and two darwin
-  triples, a path no pull-request check covers today either; there the
-  prerelease scan over every shipped artefact is the only check, as
-  today.
+  triples, a path no pull-request check covers, today or after the
+  change. There property 1 is proven by the cross-compiled canary scan
+  (decision 5) and property 2 by the prerelease scan over every shipped
+  artefact, both before anything is signed or published.
 - The fidelity check's reach: it resolves the canary's effective release
   profile and the seamed binaries' as the `prerelease` and `release`
   jobs of `main.yml` build them, refuses any difference in opt-level,
@@ -984,13 +996,24 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   (8.4 + 9 + 0.7 s); upper: ubuntu's measured ratio of job saving to
   lane time (0.374–0.381) applied to the macOS lane median of 616.9 s,
   about 231–235 s, less the smallest release check observed, 7.7 s.
-- Merge-to-prerelease change: 0–15 s, from compiling the seam crate and
-  canary in each of the four cross-compiles and running the host
-  launcher's `version` once; against PP-1046's `prerelease:prepare`
-  median of 72.0 minutes (runs 51498542558/4 and 51522550007/2), under
-  0.4%.
+- Merge-to-prerelease change: about 10–40 s added to
+  `prerelease:prepare` (and `release:prepare`), derived, measured locally
+  in Phase 5: 0–15 s from compiling the seam crate and canary in each of
+  the four shipped cross-compiles and running the host launcher's
+  `version` once; 8–20 s from the cross-compiled canary scan, four
+  `cargo zigbuild` builds of a two-crate graph in a target dir of their
+  own at about 2–5 s each (std comes prebuilt with each rustup target and
+  zig's libc cache is warm from the shipped cross-compile of the same
+  triple), plus four scans of a binary of a few hundred kilobytes; under
+  2 s from grepping the four staged launchers, a few tens of megabytes
+  in all, for the timestamp; nothing at run time from `black_box`.
+  Against PP-1046's `prerelease:prepare` median of 72.0 minutes (runs
+  51498542558/4 and 51522550007/2), under 1%. The change alters the
+  release path, so the merge-to-prerelease comparison over 8 `main` runs
+  each side applies after merge.
 - macOS runner-seconds added on `main` or nightly: none beyond the
-  canary compile inside `prerelease`, counted above. Nothing moves to
+  canary compiles, scan and launcher checks inside `prerelease`, counted
+  above. Nothing moves to
   `main` or a nightly schedule, so no per-day comparison applies.
 - Calibration: the lane keeps its name, so `SPEED_GROUPING_TASK`
   (`test:integration:release-guard`) still finds its figure and the
@@ -1003,9 +1026,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   judged `e1-release-guard-ubuntu-without-lane` and
   `e1-release-guard-ubuntu-2` in both classes. A future calibration
   would group on a figure that no longer measures a compile, so a
-  sibling item moves the grouping figure, and no new calibration is
-  attempted until it lands (recommended, awaiting the user's dated
-  acceptance).
+  sibling item, PP-SIBLING-CALIBRATION, moves the grouping figure, and no
+  new calibration is attempted until it lands (accepted by the user on
+  2026-12-26, decision 7 below).
 - Checks left exactly as before: the five-crate release check (task
   `test:integration:release-guard`, fixture `guarded_release_check` and
   test `test_a_release_build_with_test_loopback_does_not_compile` for
@@ -1061,39 +1084,48 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   design changes as a result; on disagreement the macOS design returns
   to the user. If the re-run stalls, the work item's stall or pause
   clock of five working days applies and is recorded with its evidence.
-- Decisions awaiting the user, each with the agent's recommendation and
-  reason:
-  - the design per OS: (b) on both, since the time goes to a workspace
-    compile the canary never does;
-  - a macOS pull-request release-profile check of its own: yes, the
-    canary on macOS too, since it costs seconds and covers a native
-    Mach-O link and `-C strip` on the host toolchain;
-  - a job of its own: not applicable under (b);
-  - property 4's build-stamp half: the release-path host launcher check,
-    since a kept release launcher build would bring back most of the
-    workspace compile;
-  - scanning the cross-compiled canary for the marker in
-    `cli_cross_compile`: not in this change, since it adds a new
-    release-path check for a `zigbuild` link gap that exists today too;
-  - grepping all four staged launchers for a build timestamp instead of
-    inferring three: not in this change, since the build script emits
-    commit and timestamp together and the commit is checked on all
-    four, and the grep would also need `std::hint::black_box` on the
-    timestamp;
-  - calibration: the committed ubuntu classes stay in force and the
-    grouping figure moves to a sibling item, since placement reads only
-    the probe;
-  - the macro defining `TEST_LOOPBACK_MARKER` without naming it at the
-    call site: accept it, since the launcher's `tracing::warn!` needs
-    the name and the seam's structural test forbids any other
-    definition;
-  - delivery order: both OSes in one pull request;
-  - the harness: no change, so neither PP-1064 nor a new item.
-- Sibling items, once the user approves (split rule): "Share the
-  test-loopback seam across the seamed binaries", which blocks PP-1022,
-  and "Group runner speed calibration on a compile-heavy figure",
-  coordinated with PP-1065, which does not. Each is named here by its
-  ID when raised.
+- Decisions, the user's, given on 2026-12-26 (UTC), each with its reason:
+  - Decision 1, the design per OS (2026-12-26): (b), the canary, on both
+    OSes, as recommended; the time goes to a workspace compile the canary
+    never does.
+  - Decision 2, a macOS pull-request release-profile check (2026-12-26):
+    yes, the canary on macOS too, as recommended; it costs seconds and
+    covers a native Mach-O link and `-C strip` on the host toolchain.
+  - Decision 3, a job of its own (2026-12-26): not applicable under (b),
+    as recommended; the lane stays in `test-integration`.
+  - Decision 4, property 4's build-stamp half (2026-12-26): the
+    release-path launcher check, as recommended, solved fully in this
+    change together with decision 6; a kept release launcher build would
+    bring back most of the workspace compile, and no open work item
+    covers the build-stamp, cross-link or four-launcher gaps, so the user
+    would rather close them now.
+  - Decision 5, scanning the cross-compiled canary (2026-12-26): in this
+    change, reversing the recommendation; `cli_cross_compile` scans a
+    `zigbuild`-linked test-loopback canary on each release triple, since
+    that closes the `zigbuild` link-path gap no check covers today.
+  - Decision 6, every staged launcher's build timestamp (2026-12-26): in
+    this change, reversing the recommendation, with
+    `std::hint::black_box` around the launcher's build timestamp as
+    around its commit; the release-path build-stamp check then observes
+    all four launchers instead of inferring three.
+  - Decision 7, calibration (2026-12-26): the committed ubuntu classes
+    stay in force and the grouping figure moves to the sibling item
+    PP-SIBLING-CALIBRATION, as recommended; placement reads only the
+    probe.
+  - Decision 8, the macro defining `TEST_LOOPBACK_MARKER` unnamed at the
+    call site (2026-12-26): accepted as a residual, as recommended; the
+    launcher's `tracing::warn!` needs the name and the seam's structural
+    test forbids any other definition.
+  - Decision 9, delivery (2026-12-26): both OSes in one pull request, as
+    recommended; the change is one lane run by one job on both OSes.
+  - Decision 10, the harness (2026-12-26): no change, as recommended, so
+    neither PP-1064 nor a new item; the lane keeps its name and job, and
+    `--job test-integration` judges it today.
+- Sibling items, raised on 2026-12-26 under the split rule:
+  PP-SIBLING-SEAM, "Share the test-loopback seam across the seamed
+  binaries", which blocks PP-1022; and PP-SIBLING-CALIBRATION, "Group
+  runner speed calibration on a compile-heavy figure", coordinated with
+  PP-1065, which does not.
 - Fresh baseline: pending (Phase 3 of the PP-1022 plan), at least 8
   qualifying full-suite pull-request runs per OS on bases after #335.
 - Saving figure, prediction and falsifier per OS: pending (Phase 3 of

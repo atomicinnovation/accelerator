@@ -28,16 +28,20 @@ release-safety properties about a byte scan, a compile guard and the
 launcher's release stamp. This plan replaces the two full release builds
 with a tiny **test-loopback canary** that carries the marker through a new
 **shared seam crate**, keeps the existing release `cargo check` exactly as
-it is, moves the launcher's build-stamp check onto the release path, and
-proves the runner-cost saving under PP-1063's decision rule on both OSes.
+it is, moves the launcher's build-stamp check onto the release path,
+where it observes all four staged launchers, adds to the release path a
+scan of the canary cross-compiled by `cargo zigbuild` on each release
+triple, and proves the runner-cost saving under PP-1063's decision rule on
+both OSes.
 
 The work is ordered by PP-1022's Requirement 4: the **design note** first
 (drafted from E1's complete ubuntu verdict and its provisional macOS
 figures), then the user's approval, then the fresh baseline and the
 prediction, then the test-driven implementation, then the experiment, then
-the pull request. The design recommended here is the agent's; the user
-decides it at the approval point, and a different decision sends the plan
-back to Phase 2 (see "If the user chooses otherwise").
+the pull request. The design was the agent's recommendation; the user
+decided it on 2026-12-26 (Phase 2), accepting it and adding two release-path
+checks the plan had left out, the cross-compiled canary scan and the
+four-launcher build-timestamp check.
 
 ## Current State Analysis
 
@@ -133,8 +137,13 @@ it first.
 - All five seamed binaries and the canary take the seam from
   `cli/test-loopback-seam`; no seamed binary's `main.rs` defines its own
   marker `const`.
-- `prerelease:prepare` and `release:prepare` refuse to continue when the
-  staged host launcher does not report a release build timestamp.
+- `prerelease:prepare` and `release:prepare` refuse to continue when any
+  of the four staged launchers lacks a build timestamp from this build,
+  when the staged host launcher's `version` report lacks one, or when
+  `_assert_no_test_loopback` does not reject the test-loopback canary
+  cross-compiled by `cargo zigbuild` on any of the four release triples.
+- The launcher passes its build timestamp through `std::hint::black_box`,
+  as it does its commit.
 - Every guarded property is checked on every path to a release, mapped in
   the ledger's Gate change entry; the design note, the fresh baseline, the
   prediction and the experiment verdicts are in the ledger; the pull
@@ -157,6 +166,22 @@ rewritten lane passing.
   new violating fixtures.
 - The commit half of property 4 already has its failing-fixture test on
   the release path; only the build-stamp half needs a new check.
+- The commit is greppable in every staged launcher only because it passes
+  through `std::hint::black_box` (commit `96c76a05`: on
+  `x86_64-apple-darwin` the optimiser wrote the SHA as instruction
+  immediates, so a correctly stamped launcher was refused). The build
+  timestamp needs the same before a grep of all four launchers can rely
+  on it.
+- A build script that stamped HEAD's commit ran after HEAD existed, so a
+  launcher carrying HEAD's commit carries a build timestamp no earlier
+  than HEAD's commit time; that window tells the launcher's own stamp
+  from any other timestamp in its bytes.
+- `tests/unit/tasks/rust_cache_rules.py` refuses a `CARGO_PROFILE_*`
+  variable set in `tasks/`, so the cross-compiled test-loopback canary
+  turns debug assertions on with `--config
+  profile.release.debug-assertions=true` on its own cargo command, never
+  on the shipped cross-compile, whose `--config` the fidelity check
+  refuses.
 - Because the lane keeps its name and stays in `test-integration`, no
   harness change, no new job, no cache key, no `ci-passed` or ruleset
   change, and no `default` change are needed.
@@ -167,11 +192,10 @@ rewritten lane passing.
   no `RUST_CACHE_JOBS` change; candidate (d) and (b) plus (d) are
   rejected in the design note.
 - No change to what `_assert_no_test_loopback` scans for or over, or to
-  `cli_cross_compile`; its marker literal only moves to the module
-  constant `TEST_LOOPBACK_MARKER` so the fidelity check can name it.
-- No check of the cross-compiled canary inside `cli_cross_compile`: the
-  `zigbuild` link path stays covered only by the prerelease scan, as
-  today (the design note offers it as an option for the user).
+  how `cli_cross_compile` builds and stages the shipped binaries; its
+  marker literal only moves to the module constant `TEST_LOOPBACK_MARKER`
+  so the fidelity check can name it. `cli_cross_compile` gains only the
+  cross-compiled canary scan (5.6), which stages nothing.
 - No change to `runtime-pin-guard.yml`, and no release job is dispatched,
   approved or run by this work.
 - No calibration change: the lane keeps its name, so
@@ -189,10 +213,11 @@ together**:
 | Guarded property | Check after the change | Where it runs |
 |---|---|---|
 | 1. Scan sees the marker | canary built with `test-loopback`, release profile, debug assertions on, fails `_assert_no_test_loopback` | release-guard lane, `test-integration`, both OSes, PR and `main` (in `prerelease`'s needs) |
+| 1. Scan sees the marker, `zigbuild` link path | canary cross-compiled with `test-loopback` by the shipped artefacts' `cargo zigbuild --release --target <triple>`, debug assertions on, in `cli/target/canary-cross`, must fail `_assert_no_test_loopback` on each of the four triples, or the cross-compile stops | `cli_cross_compile`, in `prerelease:prepare` and `release:prepare` |
 | 2. Clean build passes the scan | canary built without `test-loopback` passes the scan; the prerelease scan over every shipped artefact stays | the same lane; `prerelease`/`release` jobs |
 | 3. The seam cannot ship | the existing `cargo check --release --keep-going` over the five seamed binaries, exactly as before | the same lane |
 | 4. Release stamping, commit half | `assert_staged_launchers_built_from` | `prerelease:prepare`, `release:prepare` |
-| 4. Release stamping, build-stamp half | new `assert_host_launcher_carries_build_stamp`, run on the host launcher (`darwin-arm64` on today's macOS release runners); for the other three the stamp is inferred, not observed: the build script emits the commit and the build timestamp together, only for a release build without `VERGEN_IDEMPOTENT`, and the commit half already shows that branch ran in all four | `prerelease:prepare`, `release:prepare` |
+| 4. Release stamping, build-stamp half | new `assert_staged_launchers_carry_build_stamp`, grepping each of the four staged launchers for an RFC 3339 build timestamp no earlier than HEAD's commit time less a clock-skew allowance and no later than the check, the timestamp kept greppable by `std::hint::black_box`; and new `assert_host_launcher_carries_build_stamp`, reading the host launcher's `version` report (`darwin-arm64` on today's macOS release runners) | `prerelease:prepare`, `release:prepare` |
 
 The canary is faithful by construction (it takes the seam from the shared
 crate and inherits the workspace release profile) and by check (a
@@ -201,18 +226,24 @@ seamed binaries' as the prerelease and release jobs build them, from the
 same sources, refuses any difference, and refuses any profile source it
 does not model).
 
-Properties 1 and 2 are proven on native host builds only
+On pull requests properties 1 and 2 are proven on native host builds
 (`x86_64-unknown-linux-gnu` with the system linker on ubuntu,
 `aarch64-apple-darwin` with Apple's linker on macOS). The shipped
 artefacts are linked by `cargo zigbuild` for two musl and two darwin
-triples, a path no pull-request check covers today either; there the
-prerelease scan over every shipped artefact is the only check. The design
-note states this gap.
+triples, a path no pull-request check covers, today or after the change.
+On the release path property 1 is proven there by the cross-compiled
+canary scan and property 2 by the prerelease scan over every shipped
+artefact, before anything is signed or published.
 
 Property 4 leaves pull requests: today's pull-request check only sees the
-idempotent placeholder, while the new release-path check sees the real
-timestamp of a shipped launcher before it is published. That move is
-part of the gate change the user approves.
+idempotent placeholder, while the new release-path checks see the real
+timestamp in every shipped launcher before it is published. That move is
+part of the gate change the user approved.
+
+The release path changes (`cli_cross_compile`, `prerelease:prepare`,
+`release:prepare`), so after merge the merge-to-prerelease comparison
+over 8 `main` runs each side applies, as well as the pull-request
+comparison.
 
 Rejected, with the reasons the design note records:
 
@@ -417,11 +448,49 @@ A different design returns to Phase 1 with that design; the phases below
 apply to (b) only. A design adding a job brings in the harness change of
 PP-1022's Dependencies before Phase 6.
 
+### Decisions recorded
+
+The user's decisions of 2026-12-26 are in the design note's "Decisions"
+item (`meta/measurements/PP-1014-experiment-ledger.md`, iteration
+`release-guard-canary-ubuntu`), numbered 1 to 10 as listed above, each
+dated with its reason, and in this plan's Decision Log as D1 to D10. The
+user accepted every recommendation except the two optional additions,
+which the user brought into this change (decisions 5 and 6), with
+decision 4 to be solved fully together with decision 6.
+
+### Progress
+
+- [x] The ten decisions recorded, dated 2026-12-26, in the design note
+      and the Decision Log; the design note's items they change (the
+      chosen design, property 1, property 4's build-stamp half, the
+      native-host item, the merge-to-prerelease change, calibration,
+      delivery and the sibling items) amended in place.
+- [x] The plan amended for decisions 5 and 6: Overview, Desired End
+      State, Key Discoveries, What We're NOT Doing, the guarded-property
+      table, Phase 3's prediction, Phase 5 (new 5.1b and 5.6 with their
+      TDD steps and success criteria), Phase 7, Testing Strategy,
+      Performance Considerations and Migration Notes.
+- [ ] The sibling items raised and reviewed to ready.
+
+### Deviations
+
+- The user brought both optional additions into this change, so the
+  section "Decisions to record" above no longer describes the plan's
+  scope for them: the cross-compiled canary scan is 5.6 and the
+  four-launcher build-timestamp check with `black_box` is 5.1b.
+- Phase 1's design-note item on the merge-to-prerelease change predicted
+  0–15 s; with decisions 5 and 6 the note now predicts about 10–40 s, and
+  Phase 3 records it with a falsifier.
+- The four-launcher check bounds the timestamp by a window from HEAD's
+  commit time, which the decision did not specify: a bare timestamp
+  regex could be satisfied by a timestamp that is not the launcher's
+  own stamp.
+
 ### Success Criteria
 
 #### Manual Verification
 
-- [ ] Each decision above is in the design note with its date.
+- [x] Each decision above is in the design note with its date.
 - [ ] The sibling items exist and are named in the design note.
 
 ---
@@ -457,7 +526,16 @@ step 5 must be complete before Phase 6.
    the residual bound of Phase 1 using the canary-lane time measured
    locally in Phase 5. The falsifier is the saving, in the experiment or
    the pull-request comparison, falling below the lower bound in any
-   judged class.
+   judged class. Record beside it the merge-to-prerelease prediction:
+   about 10–40 s added to `prerelease:prepare`, derived in the design
+   note (0–15 s for the canary inside the four shipped cross-compiles
+   and one `version` run; 8–20 s for four test-loopback canary
+   cross-compiles of a two-crate graph at about 2–5 s each, with std
+   prebuilt and zig's libc cache warm, and their scans; under 2 s for
+   grepping the four launchers), replaced by 5.6's local measurement
+   when it lands. Its falsifier is the post-merge merge-to-prerelease
+   comparison showing `prerelease:prepare` more than 40 s slower at the
+   median.
 4. **Confirmation re-run.** When the macOS re-run's arms are complete (5
    landed per arm), replace the provisional macOS figures with its
    figures and run IDs. The re-run **disagrees** if any of these hold:
@@ -597,11 +675,16 @@ seamed package depends on `test-loopback-seam`, invokes
 
 ### Overview
 
-Five steps, each red, green, refactor. 5.1 is not a gate change and may
-merge first; it must be on `main`, or in the same pull request, before
-5.4 removes `test_a_release_launcher_reports_its_commit_and_build_time`,
-so the build-stamp half is never without a check on a path to a release.
-5.2–5.5 change the lane and form the gate change.
+Seven steps, each red, green, refactor. 5.1 and 5.1b are not gate
+changes and may merge first; they must be on `main`, or in the same pull
+request, before 5.4 removes
+`test_a_release_launcher_reports_its_commit_and_build_time`, so the
+build-stamp half is never without a check on a path to a release.
+5.2–5.5 change the lane and form the gate change. 5.6 adds the
+cross-compiled canary scan to the release path; it needs the canary of
+5.2 and lands in the gate change's pull request. 5.1, 5.1b and 5.6 change
+the release path, so the merge-to-prerelease comparison applies after
+merge (Phase 7).
 
 ### 5.1 The build-stamp check on the release path
 
@@ -678,6 +761,100 @@ Before the gate change merges, a manual run on Apple silicon runs
 `zigbuild`-linked darwin-arm64 launcher the prerelease will execute is
 staged, then runs `assert_host_launcher_carries_build_stamp` against it,
 recording the output.
+
+### 5.1b The build timestamp in every staged launcher
+
+**File**: `cli/launcher/src/version/outbound/build_metadata.rs`,
+`tasks/build.py`, `tasks/git.py`, `tasks/release.py`
+**Changes**: `build_date` returns
+`or_unknown(std::hint::black_box(option_env!("VERGEN_BUILD_TIMESTAMP")))`,
+as `commit_sha` does, and the reason the commit's comment gives covers
+both, so the comment moves above the pair rather than being repeated. A
+named check greps each of the four staged launchers' bytes for an RFC 3339
+build timestamp inside a window, and `prerelease_prepare` and
+`release_prepare` call it right after `assert_staged_launchers_built_from`
+with the window from HEAD's commit time to now.
+
+```python
+_BUILD_TIMESTAMP_BYTES = re.compile(
+    rb"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z"
+)
+_STAMP_CLOCK_SKEW = timedelta(minutes=5)
+
+
+@dataclass(frozen=True)
+class BuildWindow:
+    opened: datetime
+    closed: datetime
+
+    @classmethod
+    def since_commit(cls, committed: datetime, now: datetime) -> Self:
+        return cls(committed - _STAMP_CLOCK_SKEW, now + _STAMP_CLOCK_SKEW)
+
+    def holds(self, stamp: datetime) -> bool:
+        return self.opened <= stamp <= self.closed
+
+
+def assert_staged_launchers_carry_build_stamp(window: BuildWindow) -> None:
+    for _triple, platform in TARGETS:
+        binary = cli_binary_path("accelerator", platform)
+        if not any(
+            window.holds(stamp) for stamp in build_timestamps_in(binary)
+        ):
+            raise RuntimeError(
+                f"staged launcher {binary.name} embeds no build time between "
+                f"{window.opened:%Y-%m-%dT%H:%M:%SZ} and "
+                f"{window.closed:%Y-%m-%dT%H:%M:%SZ}; the launcher's build "
+                "script stamps it only in a release-profile build without "
+                "VERGEN_IDEMPOTENT"
+            )
+```
+
+`build_timestamps_in` parses each match to a UTC `datetime`, truncating a
+fraction past microseconds, which `datetime` cannot hold. `git.head_commit_time`
+reads `git show -s --format=%cI HEAD`. The window is sound because a
+launcher carrying HEAD's commit was stamped by a build script that ran
+after HEAD existed; the skew allowance covers a commit made on a machine
+whose clock differs from the runner's. A stray timestamp elsewhere in a
+launcher's bytes cannot pass the check unless it falls inside the window.
+
+TDD (`tests/unit/tasks/test_build.py`, class
+`TestAssertStagedLaunchersCarryBuildStamp`, staging four fake launchers in
+`tmp_path` as `TestAssertStagedLaunchersBuiltFrom._stage` does; and
+`tests/unit/tasks/test_git.py` or the module's existing test file):
+
+1. Red: passes when each launcher embeds a whole-second timestamp inside
+   the window, and when each embeds a nanosecond-fraction one.
+2. Red: fails, naming `accelerator-linux-x64`, when that launcher embeds
+   `VERGEN_IDEMPOTENT_OUTPUT` and no timestamp.
+3. Red: fails when that launcher's only timestamp lies before the window
+   (a stale stamp), and when it lies after it.
+4. Red: passes when an out-of-window timestamp sits beside an in-window
+   one, and fails when only the out-of-window one is left.
+5. Red: `BuildWindow.since_commit` opens five minutes before the commit
+   and closes five minutes after now.
+6. Red: `git.head_commit_time` parses `%cI` output with a non-UTC offset
+   to the same instant in UTC.
+7. Red (`tests/integration/tasks/test_release.py`): `prerelease_prepare`
+   and `release_prepare` each call it once, after
+   `assert_staged_launchers_built_from`, with
+   `BuildWindow.since_commit(<patched head_commit_time>, <patched now>)`;
+   it joins both `_setup` helpers' patches and the call-log test's
+   inline patch list, as 5.1's check does.
+8. `std::hint::black_box` around the build timestamp has no unit-level
+   red: whether the optimiser keeps a constant as one run of bytes
+   depends on the target and the compiler version, and only a real
+   cross-compile shows it. Its red is the manual run below, made first
+   without `black_box`: `mise run build:cli:cross-compile` on Apple
+   silicon with `VERGEN_IDEMPOTENT` unset, then
+   `assert_staged_launchers_carry_build_stamp` over the four staged
+   launchers, recording each triple's result. Then green: add
+   `black_box`, cross-compile again, and record all four passing. If the
+   first run already passes on every triple, `black_box` is added all
+   the same, on the user's decision of 2026-12-26 and the precedent of
+   `96c76a05`, and the plan's Deviations record that no triple failed
+   first. The existing `build_date_reads_its_vergen_key_or_unknown`
+   pins that the value itself is unchanged.
 
 ### 5.2 The canary crate
 
@@ -778,7 +955,9 @@ red test per acceptance-criterion case, each failing first against a stub:
   and step-only values; step over job over workflow; a same-named
   variable on an unrelated job or step, ignored; the `prerelease` and
   `release` jobs disagreeing; no matching job or step; a `$GITHUB_ENV`
-  write; `--config` on the cross-compile command;
+  write; `--config` on the cross-compile command; the canary's own
+  cross-compile command (5.6), carrying `--config`, not read as the
+  shipped one;
 - `UnmodelledProfileSource` for each refused source listed above,
   including a rustflags key in a config file and one in `$CARGO_HOME`.
 
@@ -840,8 +1019,9 @@ rejects its copy.
 ### 5.5 Documentation, the task description and the ledger's Gate change entry
 
 - `tasks/README.md` "The test-loopback release guard": describe the
-  canary, the shared seam and the fidelity check; drop the "relinks only
-  the binaries" sentence. The "Debug builds for the test lanes"
+  canary, the shared seam, the fidelity check, the cross-compiled canary
+  scan in `cli_cross_compile` and the four-launcher build-timestamp
+  check; drop the "relinks only the binaries" sentence. The "Debug builds for the test lanes"
   paragraph's "Five packages declare `test-loopback`" names the canary
   as a sixth, never shipped, and "Release-guard builds every seamed
   binary" becomes that release-guard builds the canary and checks the
@@ -857,18 +1037,101 @@ rejects its copy.
   its name, `run`, `depends` and target dir stay.
 - Ledger `## Gate changes`: one entry from its template; **Replaced by**
   lists each guarded property's check, its pipelines and jobs, the paths
-  to a release (`main.yml`'s `prerelease` and `release`) and the slug
-  `release-guard-canary-ubuntu`; **Baseline references replaced** maps
+  to a release (`main.yml`'s `prerelease` and `release`), the
+  cross-compiled canary scan and the four-launcher build-timestamp check
+  among them, and the slug `release-guard-canary-ubuntu`; **Baseline references replaced** maps
   each removed release-guard test, on both OSes, to its canary test or
   to `test:unit:tasks`' build-stamp test, using the reference text from
   `meta/measurements/PP-1014-baseline-inventory.json`; the other fields
   read `none`.
 
+### 5.6 The cross-compiled canary scan on the release path
+
+**File**: `tasks/build.py`
+**Changes**: inside `cli_cross_compile`, after each triple's shipped
+binaries are scanned and staged, cross-compile the canary with
+`test-loopback` for that triple and refuse to continue unless
+`_assert_no_test_loopback` rejects it. Nothing it builds is staged.
+
+```python
+CANARY_CROSS_TARGET_DIR = CLI_DIR / "target" / "canary-cross"
+
+
+def _canary_cross_compile(triple: str) -> CargoCommand:
+    shipped = _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML)
+    return dataclasses.replace(
+        shipped,
+        arguments=(
+            *shipped.arguments,
+            "-p",
+            "test-loopback-canary",
+            "--features",
+            "test-loopback",
+            "--target-dir",
+            str(CANARY_CROSS_TARGET_DIR),
+            "--config",
+            "profile.release.debug-assertions=true",
+        ),
+    )
+
+
+def assert_release_scan_sees_test_loopback(canary: Path) -> None:
+    try:
+        _assert_no_test_loopback(canary)
+    except RuntimeError:
+        return
+    raise RuntimeError(
+        f"{canary}: the test-loopback scan did not reject a canary built "
+        "with test-loopback, so it cannot be trusted to guard this "
+        "triple's release artefacts"
+    )
+```
+
+The canary's command is the shipped cross-compile's plus only what
+selects the canary, its feature, its own target dir and debug assertions
+on, so the canary is linked by the same `zigbuild` path, profile and
+environment as the shipped artefacts. Its own target dir keeps the debug
+assertion change from touching the shipped artefacts' build. Debug
+assertions are turned on by `--config` on this command, never by a
+`CARGO_PROFILE_*` variable, which `rust_cache_rules.py` refuses in
+`tasks/`, and never on the shipped command, whose `--config` the fidelity
+check refuses.
+
+TDD (`tests/unit/tasks/test_build.py`):
+
+1. Red (`TestAssertReleaseScanSeesTestLoopback`): passes on a fake canary
+   carrying `ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER`; fails, with the
+   message above, on one without it.
+2. Red (`TestCompilingBuilds`): `cli_cross_compile`'s argvs are, per
+   triple, the shipped `cargo zigbuild` argv followed by the canary's,
+   whose arguments are the shipped arguments plus exactly `-p
+   test-loopback-canary --features test-loopback --target-dir
+   <canary-cross> --config profile.release.debug-assertions=true`; the
+   existing `test_each_cross_compile_prints_cargos_messages_through_a_pty`
+   is split so the server keeps its one-command expectation.
+3. Red: `cli_cross_compile` stops, naming the triple's canary path under
+   `cli/target/canary-cross/<triple>/release/test-loopback-canary`, when
+   the scan does not reject the canary (the scan patched to pass), and
+   stages nothing from that directory.
+4. Red: the fidelity check's `ReleaseBuildEnvironment.read` still refuses
+   `--config` on the shipped command, and accepts the canary's command
+   being a different one (5.3's case list gains this).
+5. Green: the code above; `staging_nothing` gains
+   `assert_release_scan_sees_test_loopback`.
+6. Refactor: none expected beyond naming.
+
+The manual Apple silicon run of 5.1 and 5.1b runs the whole
+`build:cli:cross-compile`, so it also records the scan rejecting the
+canary on all four triples, and the time the four canary builds and scans
+add, for the merge-to-prerelease prediction.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "TestAssertLauncherCarriesBuildStamp or test_release_fidelity"`
+- [ ] `mise run test:unit:tasks --filter "TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestAssertReleaseScanSeesTestLoopback or TestCompilingBuilds or test_release_fidelity"`
+      passes.
+- [ ] `mise run test:unit:cli --filter 'test(build_date_reads_its_vergen_key_or_unknown)'`
       passes.
 - [ ] `mise run test:integration:tasks --filter test_release` passes.
 - [ ] `mise run test:integration:entrypoint` passes.
@@ -881,6 +1144,12 @@ rejects its copy.
 - [ ] The lane's local wall time, with the canary and seam cleaned from
       the target dir, is recorded for Phase 3's residual bound.
 - [ ] The manual release-launcher run of 5.1 is recorded.
+- [ ] The manual cross-compile of 5.1b is recorded twice, without and
+      with `black_box`: per triple, whether
+      `assert_staged_launchers_carry_build_stamp` passed.
+- [ ] The same run records the cross-compiled canary scan rejecting the
+      canary on all four triples, and the seconds the four canary builds
+      and scans added, against the 8–20 s predicted.
 - [ ] The pull request diff leaves `guarded_release_check`, its test, the
       task's name, `run`, `depends` and the lane's target dir unchanged.
 
@@ -954,7 +1223,12 @@ first run.
 2. The pull request description shows the design, the guarded-property
    table, the gate change entry and the experiment verdicts; it lists no
    new task, since none is added, and notes the lane's reworded
-   description.
+   description. It says that the change alters the release path (the
+   cross-compiled canary scan, the four-launcher build-timestamp check,
+   the host launcher check and `black_box` on the launcher's build
+   timestamp), that the manual Apple silicon cross-compile of 5.1b and
+   5.6 was run, with its results, and that the merge-to-prerelease
+   comparison follows merge.
 3. Record in the ledger: the required-checks list from the ruleset (still
    `CI passed`, unchanged), dated; the `needs` chain from `test-integration`
    to `prerelease` and `release` with no `always()`.
@@ -966,7 +1240,12 @@ first run.
    before merge and the first after, by run ID, scanning the same assets;
    the pull-request comparison over the next 8 qualifying runs against the
    8 before; and the merge-to-prerelease comparison over 8 `main` runs
-   each side, since `prerelease` changes.
+   each side, since the change alters the release path
+   (`cli_cross_compile`, `prerelease:prepare`, `release:prepare`), judged
+   against the predicted 10–40 s added to `prerelease:prepare`; and the
+   first post-merge prerelease log read for the four-launcher
+   build-timestamp check, the host launcher check and the cross-compiled
+   canary scan passing on all four triples.
 
 ### Success Criteria
 
@@ -977,8 +1256,12 @@ first run.
 #### Manual Verification
 
 - [ ] The user's approval is recorded before the merge commit.
-- [ ] `assert_host_launcher_carries_build_stamp` is on `main` or in this
-      pull request.
+- [ ] `assert_host_launcher_carries_build_stamp`,
+      `assert_staged_launchers_carry_build_stamp` and `black_box` on the
+      launcher's build timestamp are on `main` or in this pull request.
+- [ ] The cross-compiled canary scan is in this pull request, and the
+      manual Apple silicon cross-compile shows it rejecting the canary
+      on all four triples.
 
 ---
 
@@ -990,13 +1273,18 @@ first run.
 - `assert_launcher_carries_build_stamp` and its host wrapper: whole-second and
   fractional timestamps pass; `unknown`, the idempotent placeholder, a
   missing `built:` line, a failing launcher and a hung launcher fail.
+- `assert_staged_launchers_carry_build_stamp`, `BuildWindow` and
+  `git.head_commit_time`: in-window whole-second and fractional stamps
+  pass; a missing, stale or future stamp fails, naming the launcher.
+- `assert_release_scan_sees_test_loopback` and `cli_cross_compile`'s
+  canary command and refusal.
 - The fidelity model's cases listed in 5.3 (`tests/unit/tasks/`).
 - The existing `test_raises_when_a_launcher_lacks_the_head_commit` is the
   commit half's failing-fixture test.
 
 ### Integration Tests
 
-- `test:integration:tasks`: the build-stamp check's call order in both
+- `test:integration:tasks`: both build-stamp checks' call order in both
   prepare tasks.
 - `test:integration:entrypoint`: the dev-built launcher's real `version`
   output through `LauncherVersionReport.read`.
@@ -1009,15 +1297,23 @@ first run.
 
 1. `mise run test:integration:release-guard` locally, timed, with the
    canary and seam cleaned from the target dir.
-2. The release launcher built without `VERGEN_IDEMPOTENT`, staged and
-   checked, before merge (5.1).
-3. Read a post-merge prerelease log for the build-stamp check passing.
+2. The four release launchers cross-compiled on Apple silicon without
+   `VERGEN_IDEMPOTENT`, staged and checked, before merge, once without
+   and once with `black_box` on the build timestamp (5.1, 5.1b); the
+   same run shows the cross-compiled canary scan rejecting the canary on
+   all four triples and times it (5.6).
+3. Read a post-merge prerelease log for both build-stamp checks and the
+   cross-compiled canary scan passing.
 
 ## Performance Considerations
 
 The lane drops from two release builds of the five binaries' workspace
 graph to two builds of a two-crate graph plus the unchanged check. The
-prerelease gains a canary compile per triple and one `version` run.
+prerelease gains, per triple, the canary in the shipped cross-compile and
+a test-loopback canary cross-compile of its own with its scan, plus one
+`version` run and a grep of the four staged launchers: about 10–40 s on
+a `prerelease:prepare` median of 72.0 minutes, derived in the design
+note and measured locally in 5.6.
 `test-integration` stays the only job under test, so runner cost and job
 duration are the same figure.
 
@@ -1027,8 +1323,10 @@ duration are the same figure.
   rust-cache's full key changes once, since the canary changes
   `Cargo.lock`, and the first post-merge `main` save replaces it. The
   lane's directory shrinks after that save.
-- Revert path: revert the gate change pull request; the seam sibling is
-  behaviour-preserving and stays.
+- Revert path: revert the gate change pull request, which takes the
+  cross-compiled canary scan with it; the seam sibling is
+  behaviour-preserving and stays, and 5.1 and 5.1b, if merged apart,
+  stay too, since they only add release-path checks.
 
 ## References
 
@@ -1047,3 +1345,103 @@ duration are the same figure.
 Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: The canary design, (b), on both OSes
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: (a) a lighter full build; (d) a job of its own; (e) the full lane on `main` and nightly; (f) removal; no change
+- **Why**: the lane's time goes to recompiling workspace crates a canary depending only on the seam crate never compiles, on both OSes.
+- **Cost**: the canary proves the scan properties on a stand-in, so its fidelity to the release builds must itself be checked.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 1, the design per OS (2026-12-26)`
+- **Pinned by**: pending: the release-guard lane's canary tests (Phase 5.4)
+
+### D2: A pull-request release-profile check on macOS
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: ubuntu only, leaving macOS pull requests without one
+- **Why**: it costs seconds and covers a native Mach-O link and `-C strip` on the host toolchain.
+- **Cost**: a few seconds of macOS runner time on every pull request.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 2, a macOS pull-request release-profile check (2026-12-26)`
+- **Pinned by**: pending: the release-guard lane on `macos-latest` (Phase 5.4)
+
+### D3: No job of its own
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: a job for the canary's checks
+- **Why**: the lane stays in `test-integration`; a job would spend more on set-up than the checks take.
+- **Cost**: none.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 3, a job of its own (2026-12-26)`
+- **Pinned by**: none: the absence of a new job in `main.yml`
+
+### D4: Check the build stamp on the release path, solved fully now
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: keep a release launcher build on pull requests; defer the gaps to a later item
+- **Why**: a kept release launcher build brings back most of the workspace compile; no open work item covers the build-stamp, cross-link or four-launcher gaps.
+- **Cost**: a missing stamp is found at prerelease time, not on a pull request.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 4, property 4's build-stamp half (2026-12-26)`
+- **Pinned by**: pending: `TestAssertLauncherCarriesBuildStamp` (Phase 5.1)
+
+### D5: Scan a `zigbuild`-cross-compiled test-loopback canary in `cli_cross_compile`
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: leave the `zigbuild` link path to the prerelease scan of the shipped artefacts, as recommended
+- **Why**: it closes the `zigbuild` link-path gap that no check covers today.
+- **Cost**: four small cross-compiles and scans in every prerelease and release, derived at 8–20 s.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 5, scanning the cross-compiled canary (2026-12-26)`
+- **Pinned by**: pending: `TestAssertReleaseScanSeesTestLoopback` and `TestCompilingBuilds` (Phase 5.6)
+
+### D6: Check all four staged launchers for a build timestamp, kept greppable by `black_box`
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: check the host launcher only and infer the other three, as recommended
+- **Why**: the release-path check then observes all four launchers instead of inferring three.
+- **Cost**: a grep of four launchers per prerelease, under 2 s, and a `black_box` the optimiser cannot see through.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 6, every staged launcher's build timestamp (2026-12-26)`
+- **Pinned by**: pending: `TestAssertStagedLaunchersCarryBuildStamp` (Phase 5.1b)
+
+### D7: Keep the committed ubuntu speed classes; move the grouping figure to a sibling item
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: recalibrate within PP-1022
+- **Why**: placement reads only the probe, so the committed classes keep working.
+- **Cost**: a future calibration waits on the sibling item.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 7, calibration (2026-12-26)`
+- **Pinned by**: none: no code changes
+
+### D8: Accept the seam macro defining `TEST_LOOPBACK_MARKER` unnamed at the call site
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: name the constant at each call site
+- **Why**: the launcher's `tracing::warn!` needs the name and the seam's structural test forbids any other definition.
+- **Cost**: a reader of a seamed `main.rs` meets a constant defined by a macro.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 8, the macro defining `TEST_LOOPBACK_MARKER` unnamed at the`
+- **Pinned by**: pending: `tests/unit/tasks/test_test_loopback_seam.py` (Phase 4)
+
+### D9: Deliver both OSes in one pull request
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: ubuntu first, macOS in a sibling
+- **Why**: the change is one lane run by one job on both OSes.
+- **Cost**: the pull request waits on both OSes' experiments.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 9, delivery (2026-12-26)`
+- **Pinned by**: none: delivery
+
+### D10: No harness change
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: PP-1064 or a new item
+- **Why**: the lane keeps its name and job, and `--job test-integration` judges it today.
+- **Cost**: none.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 10, the harness (2026-12-26)`
+- **Pinned by**: none: no code changes
