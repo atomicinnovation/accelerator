@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T20:05:11+00:00"
+last_updated: "2026-12-26T21:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -470,7 +470,17 @@ decision 4 to be solved fully together with decision 6.
       table, Phase 3's prediction, Phase 5 (new 5.1b and 5.6 with their
       TDD steps and success criteria), Phase 7, Testing Strategy,
       Performance Considerations and Migration Notes.
-- [ ] The sibling items raised and reviewed to ready.
+- [x] The sibling items raised under PP-1014, related to PP-1022, and
+      reviewed to ready: `draft-r8d055`, "Share the test-loopback seam
+      across the seamed binaries", which blocks PP-1022 (review 1, pass
+      2, COMMENT); and `draft-pve89h`, "Group runner speed calibration on
+      a compile-heavy figure", which does not block PP-1022 and takes
+      over its calibration criterion (review 1, pass 4, COMMENT). Both
+      named in the design note.
+- [x] Phase 4's TDD step and 5.2 amended from the seam item's review:
+      the structural test's fixtures cover a missing `declare!`, a wrong
+      infix and a marker static in a submodule, and the canary's
+      exemption from the reverse check moves to 5.2.
 
 ### Deviations
 
@@ -481,6 +491,15 @@ decision 4 to be solved fully together with decision 6.
 - Phase 1's design-note item on the merge-to-prerelease change predicted
   0–15 s; with decisions 5 and 6 the note now predicts about 10–40 s, and
   Phase 3 records it with a falsifier.
+- Both sibling items are local drafts under provisional IDs: Linear was
+  unreachable (`linear.token_cmd` timed out after 30 s), so neither was
+  pushed. `/sync-work-items` promotes them; their keys then replace the
+  draft IDs in the design note, and PP-1022 gains the seam item in
+  `blocked_by`.
+- The calibration item's review brought a fresh `ubuntu` calibration
+  experiment on the new figure into its scope, since the PP-1022
+  criterion it carries needs a named calibration; the design note says
+  it takes over that criterion.
 - The four-launcher check bounds the timestamp by a window from HEAD's
   commit time, which the decision did not specify: a bare timestamp
   regex could be satisfied by a timestamp that is not the launcher's
@@ -491,7 +510,7 @@ decision 4 to be solved fully together with decision 6.
 #### Manual Verification
 
 - [x] Each decision above is in the design note with its date.
-- [ ] The sibling items exist and are named in the design note.
+- [x] The sibling items exist and are named in the design note.
 
 ---
 
@@ -639,15 +658,21 @@ seamed package depends on `test-loopback-seam`, invokes
 1. **Red**: `tests/unit/tasks/test_test_loopback_seam.py` reads the five
    seamed crates (from `tasks/shared/dev_builds.py`'s seamed set) and
    asserts each `main.rs` invokes `test_loopback_seam::declare!` with its
-   marker name, starts `main` with `test_loopback_seam::keep_marker!()`,
-   and defines no `TEST_LOOPBACK_MARKER` const. Fixture sources in
-   `tmp_path` show it failing on a `main.rs` with its own const and on
-   one whose `main` lacks the `keep_marker!` call, since external-macro
-   spans suppress `dead_code` and the compiler would not catch the
-   missing read. It also asserts the reverse: every workspace member
-   whose `Cargo.toml` depends on `test-loopback-seam`, other than the
-   canary, is in the seamed set, so a new seamed binary cannot escape the
-   five-crate release check. It fails on today's sources.
+   marker infix (`LAUNCHER`, `JIRA`, `LINEAR`, `RESEARCH`, `SHORTCUT`),
+   starts `main` with `test_loopback_seam::keep_marker!()`, and that no
+   file in its `src/` defines `TEST_LOOPBACK_MARKER`. Fixture sources in
+   `tmp_path` show it failing on a `main.rs` with its own const, on a
+   submodule with a marker static, on a `main.rs` without `declare!`, on
+   one with another crate's infix, and on one whose `main` lacks the
+   `keep_marker!` call, since external-macro spans suppress `dead_code`
+   and the compiler would not catch the missing read. It also asserts
+   the reverse: every workspace member whose `Cargo.toml` depends on
+   `test-loopback-seam` is in the seamed set, so a new seamed binary
+   cannot escape the five-crate release check (5.2 adds the canary as
+   its one exemption), and that the seam's `lib.rs` writes the marker
+   suffix, feature name and `compile_error!` condition literally, as
+   5.3's `MarkerMechanism.read` parses them. It fails on today's
+   sources.
 2. **Green**: the crate and the five moves above.
 3. The existing release-guard lane (unchanged in this phase) is the
    behavioural safety net: its 16 tests must still pass, proving the
@@ -870,7 +895,9 @@ command-runner alternation entry, a probe pair, and an exempt entry in
 not a library, are listed in the pull request. If
 `lint:crate-dependencies:check` refuses `test-support` for a binary, use
 the role it admits for a non-shipped binary and record it in the design
-note.
+note. The seam's structural test gains `test-loopback-canary`, by that
+exact name, as the one exemption to its reverse check, red first: a
+fixture member named otherwise that depends on the seam still fails it.
 
 ```rust
 test_loopback_seam::declare!("CANARY");
