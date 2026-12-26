@@ -1,3 +1,6 @@
+//! The test-loopback seam every seamed binary declares, expanded in the
+//! binary's own crate so its `test-loopback` feature gates the seam.
+
 #[macro_export]
 macro_rules! declare {
     ($binary:literal) => {
@@ -8,7 +11,7 @@ macro_rules! declare {
 
         #[cfg(feature = "test-loopback")]
         const TEST_LOOPBACK_MARKER: &str =
-            concat!("ACCELERATOR_", $binary, "_TEST_LOOPBACK_MARKER");
+            ::core::concat!("ACCELERATOR_", $binary, "_TEST_LOOPBACK_MARKER");
     };
 }
 
@@ -19,6 +22,6 @@ macro_rules! declare {
 macro_rules! keep_marker {
     () => {
         #[cfg(feature = "test-loopback")]
-        std::hint::black_box(TEST_LOOPBACK_MARKER);
+        ::std::hint::black_box(TEST_LOOPBACK_MARKER);
     };
 }

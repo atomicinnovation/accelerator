@@ -14,7 +14,7 @@ pr_number: 347
 tags: ["build-system", "ci", "release-guard", "test-loopback"]
 revision: "231e66a8b34a9119e743a765fc69c7247726eed5"
 repository: "accelerator"
-last_updated: "2026-12-26T22:13:47+00:00"
+last_updated: "2026-12-26T23:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -42,9 +42,13 @@ merge before PP-1022's gate-change PR.
     `TEST_LOOPBACK_MARKER` const,
     `ACCELERATOR_<NAME>_TEST_LOOPBACK_MARKER`, under the caller's own
     `test-loopback` feature.
-  - `keep_marker!()` reads the marker through `std::hint::black_box`. It
+  - `keep_marker!()` reads the marker through `::std::hint::black_box`. It
     carries the one remaining copy of the comment on why the marker is
     read: stripping and LTO keep a read marker's bytes in the binary.
+  - Both macros name `::core::concat!` and `::std::hint::black_box` by
+    absolute path, so a caller's own names can't change the expansion. The
+    crate opens with a `//!` summary and carries no Cargo `description`,
+    which in `cli/` marks a dispatched binary.
 - **The crate's registration**, by the "Registering a library crate"
   checklist in `tasks/README.md`:
   - workspace membership, with `cli/Cargo.lock` synced;
@@ -58,6 +62,12 @@ merge before PP-1022's gate-change PR.
     allowed;
   - an exempt entry in `tasks/public_api.py`, because the crate's whole
     surface is two macros.
+- **Each seamed binary's marker infix lives on the `DevBinary` model.**
+  `tasks/shared/dev_builds.py` replaces the `loopback_seam` flag with
+  `loopback_marker_infix`, from which `loopback_seam` is derived, and
+  `_LOOPBACK_SEAMED` with `_LOOPBACK_MARKER_INFIXES`, keyed by dispatch
+  token like its neighbours. The seamed set and each infix now have one
+  home, which PP-1022's canary can read too.
 - **The five binaries** each depend on the crate, call
   `test_loopback_seam::declare!` with their unchanged infix (`LAUNCHER`,
   `JIRA`, `LINEAR`, `RESEARCH`, `SHORTCUT`), and begin `main` with
@@ -65,41 +75,62 @@ merge before PP-1022's gate-change PR.
   `test-loopback = []` feature. The launcher's `tracing::warn!` still reads
   `TEST_LOOPBACK_MARKER`.
 - **A structural test, `tests/unit/tasks/test_test_loopback_seam.py`.** It
-  reads the seamed set from `tasks/shared/dev_builds.py` and checks every
-  seamed crate:
-  - its `main.rs` calls `declare!` exactly once, with its own infix;
-  - the first statement in `fn main` is `keep_marker!();`, with comments
-    allowed before it;
+  reads the seamed set and each infix from `tasks/shared/dev_builds.py`
+  and checks every seamed crate:
+  - it is a workspace member with a `src/main.rs`;
+  - its `main.rs` calls `declare!` exactly once, at the top level, with its
+    own infix; a commented-out call doesn't count;
+  - the first statement in the top-level `fn main` is `keep_marker!();`,
+    with comments allowed before it; a `fn main` in a doc example is
+    ignored;
   - no file in its `src/` defines a `TEST_LOOPBACK_MARKER` const or
     static.
 
-  The test also refuses any workspace member that depends on
-  `test-loopback-seam` but is outside the seamed set. It pins the three
-  literals in the seam's `lib.rs` that PP-1022's fidelity check will parse.
-  Fixtures in `tmp_path` show each refusal.
+  The test also refuses any workspace member outside the seamed set that
+  depends on the `test-loopback-seam` package. It matches on the resolved
+  package name, so a renamed dependency
+  (`seam = { package = "test-loopback-seam", ... }`) or one inherited from
+  `[workspace.dependencies]` is caught. It looks in `[dependencies]`,
+  `[dev-dependencies]` and `[build-dependencies]`, and in each
+  `[target.*]` table. It pins the seam's `lib.rs` literals that PP-1022's
+  fidelity check will parse: `_TEST_LOOPBACK_MARKER` once, the
+  release-only `#[cfg(all(feature = "test-loopback",
+  not(debug_assertions)))]` once, and `#[cfg(feature = "test-loopback")]`
+  twice, once gating the marker const and once gating its read. Fixtures
+  in `tmp_path` show each refusal, including one for each dependency table
+  and for renamed and inherited dependencies.
 - **`tasks/README.md`**: point 1 of the dispatched sub-binary checklist now
-  says that a seamed package depends on `test-loopback-seam`, calls
-  `declare!`, starts `main` with `keep_marker!()`, and adds its infix to
-  the structural test.
+  says that a seamed package maps its token to its infix in
+  `_LOOPBACK_MARKER_INFIXES`, depends on `test-loopback-seam`, calls
+  `declare!` and starts `main` with `keep_marker!()`. The section on the
+  test-loopback release guard now says the guard and marker come from
+  `declare!` in `cli/test-loopback-seam`.
 - **The work item** `draft-r8d055` and its review, now in progress. Its
   `derived_from` link to PP-1022's plan is dropped: that plan reaches
   `main` with PP-1022's own PR, and until then the corpus check rejects the
-  reference as dangling. The body still names the plan's path.
+  reference as dangling. The body no longer names paths that aren't on
+  `main` yet: PP-1022's plan, design note and research are described as
+  landing with PP-1022's PR, and the two decisions the item cited from the
+  design note are stated in the item itself.
 
 ## Context
 
 - Work item: `meta/work/drafts/draft-r8d055-share-the-test-loopback-seam-across-the-seamed-binaries.md`
   (parent PP-1014; blocks PP-1022)
-- Implements Phase 4 of PP-1022's plan,
-  `meta/plans/2026-12-26-PP-1022-redesign-release-guard.md`, which lands
-  with PP-1022's PR.
+- Implements the seam-crate part of PP-1022's plan, which lands with
+  PP-1022's PR.
 
 ## Testing
 
 - [x] Red, then green: `mise run test:unit:tasks --filter
       test_test_loopback_seam`. It failed against the copied seams and the
-      missing crate, and now passes: 16 tests, covering each refusal
-      fixture and the real sources.
+      missing crate, and now passes: 29 tests, covering each refusal
+      fixture and the real sources. The review's fixtures (renamed,
+      inherited and per-table dependencies, a duplicate or commented-out
+      `declare!`, a doc-example `fn main`, a missing member or `main.rs`,
+      and each gate in the release contract) were each run against the
+      previous logic first and failed there, apart from the duplicate
+      `declare!`, which the previous logic already refused.
 - [x] Red, then green: `mise run test:integration:pup --filter
       test_loopback_seam_rule`. The refusal probe failed until the rule
       existed. The full pup lane passes: 158 tests.
@@ -136,6 +167,11 @@ merge before PP-1022's gate-change PR.
 - The structural test's reverse check is what stops a new seamed binary
   escaping the five-crate release check. PP-1022 adds its canary as the one
   exemption.
+- The pup rule restricts the crate's imports, but the macro bodies expand
+  in each caller, so pup can't see what they expand to. The crate is two
+  short macros pinned by the structural test. A text scan of `lib.rs` for
+  the rule's denied paths would be a second copy of the rule's list, so
+  this PR doesn't add one.
 - `accelerator work update --remove` wrote `derived_from: []` instead of
   dropping the key, which the corpus validator rejects as an empty
   placeholder. The line was removed by hand.

@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1022"]
 tags: ["build-system", "ci", "release-guard", "test-loopback"]
-last_updated: "2026-12-26T21:25:00+00:00"
+last_updated: "2026-12-26T23:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,15 +41,13 @@ PP-1022 redesigns `test:integration:release-guard`, whose two release
 builds spend about 95% of the lane recompiling the workspace crates the
 five seamed binaries depend on. The user decided on 2026-12-26 to replace
 them with a tiny canary binary that carries the marker through a shared
-seam crate (design (b), recorded in the design note of the
-`release-guard-canary-ubuntu` iteration of
-`meta/measurements/PP-1014-experiment-ledger.md`). The canary is only a
-faithful stand-in if it gets the seam from the code the shipped binaries
-use, which today is five copies.
+seam crate, rather than building the shipped binaries themselves; that
+design and its rationale reach `main` with PP-1022's pull request. The
+canary is only a faithful stand-in if it gets the seam from the code the
+shipped binaries use, which today is five copies.
 
-PP-1022's split rule (its Requirement 1, restated in Phase 2 of the plan
-under References) raises each part that can merge separately as a sibling
-item under PP-1014. This part merges to `main` before PP-1022's
+PP-1022's split rule (its Requirement 1) raises each part that can merge
+separately as a sibling item under PP-1014. This part merges to `main` before PP-1022's
 gate-change pull request, since it changes no behaviour.
 
 The seam's three parts carry a release-safety contract:
@@ -113,13 +111,14 @@ seamed binary outside that set would escape it.
    says a seamed package depends on `test-loopback-seam`, invokes
    `declare!` and starts `main` with `keep_marker!()`.
 6. A structural unit test, `tests/unit/tasks/test_test_loopback_seam.py`,
-   reads the seamed set (the packages `tasks/shared/dev_builds.py` marks
-   `loopback_seam`) and enforces, for each seamed crate: its `main.rs`
+   reads the seamed set (the packages `tasks/shared/dev_builds.py` gives a
+   loopback marker infix) and enforces, for each seamed crate: its `main.rs`
    invokes `test_loopback_seam::declare!` with the infix in the table
    above; `keep_marker!();` is the first statement of its `fn main`;
    no file in its `src/` defines `TEST_LOOPBACK_MARKER`. It also enforces
-   that every workspace member whose `Cargo.toml` depends on
-   `test-loopback-seam` is in the seamed set, so a new seamed binary
+   that every workspace member whose `Cargo.toml` depends on the
+   `test-loopback-seam` package, in any dependency table and under any
+   dependency name, is in the seamed set, so a new seamed binary
    cannot escape the five-crate release check.
 7. Out of scope, staying in PP-1022: the canary crate, the canary's
    exemption from requirement 6's reverse check, the fidelity check and
@@ -182,10 +181,9 @@ binary's `main.rs` defining its own marker `const`.
 - Blocks: PP-1022, whose gate-change pull request merges only after
   this task's pull request is on `main`.
 - When `/sync-work-items` promotes this draft onto a tracker key, PP-1022
-  gains it in `blocked_by` and the sibling reference in the ledger's
-  `release-guard-canary-ubuntu` design note takes the key.
-- PP-1022's fidelity check (plan Phase 5.3, `MarkerMechanism.read`) reads
-  `cli/test-loopback-seam/src/lib.rs` for the literal text requirement 1
+  gains it in `blocked_by`, and PP-1022's documents, which reach `main`
+  with its pull request, take the key.
+- PP-1022's fidelity check reads `cli/test-loopback-seam/src/lib.rs` for the literal text requirement 1
   fixes; this task's structural test pins it, and PP-1022's fidelity
   tests pin it again.
 
@@ -198,16 +196,15 @@ binary's `main.rs` defining its own marker `const`.
 
 ## Technical Notes
 
-- Implementation follows Phase 4 of
-  `meta/plans/2026-12-26-PP-1022-redesign-release-guard.md`, test first.
+- Implementation follows the part of PP-1022's plan that covers the seam
+  crate, test first; the plan reaches `main` with PP-1022's pull request.
 - A `dead_code` warning raised inside an external macro's expansion is
   suppressed, so the compiler would not catch a missing `keep_marker!()`;
   the structural test does.
 - The user accepted on 2026-12-26 that the macro defines
-  `TEST_LOOPBACK_MARKER` without naming it at the call site (decision 8
-  of the design note).
-- PP-1022 names its canary package `test-loopback-canary` (plan Phase
-  5.2) and adds it, by that exact name and with its own failing fixture,
+  `TEST_LOOPBACK_MARKER` without naming it at the call site, since the
+  launcher's `tracing::warn!` reads the marker by that name.
+- PP-1022 names its canary package `test-loopback-canary` and adds it, by that exact name and with its own failing fixture,
   as the one exemption to requirement 6's reverse check.
 
 ## Drafting Notes
@@ -222,8 +219,5 @@ binary's `main.rs` defining its own marker `const`.
 
 - Parent: PP-1014
 - Related: PP-1022
-- Plan: `meta/plans/2026-12-26-PP-1022-redesign-release-guard.md` (Phases
-  2, 4 and 5.2–5.3)
-- Design note: `meta/measurements/PP-1014-experiment-ledger.md`,
-  iteration `release-guard-canary-ubuntu`
-- Research: `meta/research/codebase/2026-12-25-PP-1022-release-guard-redesign-candidates.md`
+- PP-1022's plan, design note and research, which reach `main` with
+  PP-1022's pull request

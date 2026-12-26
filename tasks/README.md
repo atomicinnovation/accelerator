@@ -588,7 +588,10 @@ the drop is understood.
 ### The test-loopback release guard
 
 `build:cli:cross-compile` refuses to stage a binary carrying a
-`*_TEST_LOOPBACK_MARKER`. `test:integration:release-guard` proves the scan
+`*_TEST_LOOPBACK_MARKER`. Each seamed binary takes that marker, and the
+`compile_error!` that refuses `test-loopback` in a release build, from
+`declare!` in `cli/test-loopback-seam`, not from its own `main.rs`.
+`test:integration:release-guard` proves the scan
 still sees the marker after `strip`: it builds the
 loopback-seamed binaries as release binaries, with and without the feature,
 and runs the guard over both. Each build turns debug assertions back on,
@@ -2786,12 +2789,12 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    touching. Then, if a test lane or eval runs its debug binary, **add** the
    token to `_DEV_BUILT` in `tasks/shared/dev_builds.py` (see
    [Debug builds for the test lanes](#debug-builds-for-the-test-lanes)). In
-   the same module, list the token in `_LOOPBACK_SEAMED` when its package
-   declares `test-loopback`, or in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY`
-   when its package is not `accelerator-<token>`. A seamed package depends
-   on `test-loopback-seam`, invokes `test_loopback_seam::declare!("<NAME>")`
-   in its `main.rs`, starts `main` with `test_loopback_seam::keep_marker!()`,
-   and has its `<NAME>` in `MARKER_INFIXES` in `test_test_loopback_seam.py`.
+   the same module, map the token to its marker infix `<NAME>` in
+   `_LOOPBACK_MARKER_INFIXES` when its package declares `test-loopback`, or
+   list it in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY` when its package is not
+   `accelerator-<token>`. A seamed package depends on `test-loopback-seam`,
+   invokes `test_loopback_seam::declare!("<NAME>")` in its `main.rs`, and
+   starts `main` with `test_loopback_seam::keep_marker!()`.
    `test_dev_builds.py` names a wrong package or seam,
    `test_test_loopback_seam.py` a seamed package that copies the seam or a
    package on the seam outside the seamed set, and `test_eval_toolchain.py`

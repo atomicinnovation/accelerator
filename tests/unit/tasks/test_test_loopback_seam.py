@@ -22,25 +22,17 @@ from tasks.shared.paths import (
 SEAM_PACKAGE = "test-loopback-seam"
 SEAM_SOURCE = CLI_DIR / SEAM_PACKAGE / "src" / "lib.rs"
 
-MARKER_INFIXES = {
-    "accelerator": "LAUNCHER",
-    "jira-cli": "JIRA",
-    "linear-cli": "LINEAR",
-    "accelerator-research": "RESEARCH",
-    "shortcut-cli": "SHORTCUT",
+RELEASE_CONTRACT = {
+    "_TEST_LOOPBACK_MARKER": 1,
+    '#[cfg(feature = "test-loopback")]': 2,
+    '#[cfg(all(feature = "test-loopback", not(debug_assertions)))]': 1,
 }
 
-RELEASE_CONTRACT = (
-    "_TEST_LOOPBACK_MARKER",
-    'feature = "test-loopback"',
-    'all(feature = "test-loopback", not(debug_assertions))',
-)
-
 _DECLARATION = re.compile(
-    r'\btest_loopback_seam::declare!\(\s*"(?P<infix>[^"]*)"\s*\)\s*;'
+    r'(?m)^test_loopback_seam::declare!\(\s*"(?P<infix>[^"]*)"\s*\)\s*;'
 )
 _KEPT_MARKER = re.compile(r"test_loopback_seam::keep_marker!\(\s*\)\s*;")
-_MAIN_BODY = re.compile(r"\bfn\s+main\s*\([^)]*\)[^{]*\{")
+_MAIN_BODY = re.compile(r"(?m)^fn\s+main\s*\([^)]*\)[^{]*\{")
 _LEADING_COMMENTS = re.compile(r"\A(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 _OWN_MARKER = re.compile(
     r"\b(?:const|static)\s+(?:mut\s+)?TEST_LOOPBACK_MARKER\b"
@@ -48,12 +40,12 @@ _OWN_MARKER = re.compile(
 _DEPENDENCY_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 
 
-def _seamed_packages() -> frozenset[str]:
-    return frozenset(
-        binary.package
+def _marker_infixes() -> dict[str, str]:
+    return {
+        binary.package: binary.loopback_marker_infix
         for binary in (LAUNCHER, *SUBBINARIES)
-        if binary.loopback_seam
-    )
+        if binary.loopback_marker_infix is not None
+    }
 
 
 def _members(workspace_manifest: Path) -> dict[str, Path]:
@@ -72,9 +64,26 @@ def _dependency_tables(manifest: dict) -> list[dict]:
     ]
 
 
-def _depends_on_the_seam(crate: Path) -> bool:
+def _workspace_dependencies(workspace_manifest: Path) -> dict:
+    workspace = load_toml(workspace_manifest)["workspace"]
+    return workspace.get("dependencies", {})
+
+
+def _resolved_package(name: str, spec: object, inherited: dict) -> str:
+    if not isinstance(spec, dict):
+        return name
+    if spec.get("workspace") is True:
+        return _resolved_package(name, inherited.get(name), {})
+    return spec.get("package", name)
+
+
+def _depends_on_the_seam(crate: Path, inherited: dict) -> bool:
     manifest = load_toml(crate / "Cargo.toml")
-    return any(SEAM_PACKAGE in table for table in _dependency_tables(manifest))
+    return any(
+        _resolved_package(name, spec, inherited) == SEAM_PACKAGE
+        for table in _dependency_tables(manifest)
+        for name, spec in table.items()
+    )
 
 
 def _starts_by_keeping_the_marker(main_source: str) -> bool:
@@ -95,9 +104,14 @@ def _own_marker_definitions(crate: Path) -> list[str]:
 
 
 def _seamed_crate_violations(
-    package: str, crate: Path, infix: str
+    package: str, crate: Path | None, infix: str
 ) -> list[str]:
-    main_source = (crate / "src" / "main.rs").read_text()
+    if crate is None:
+        return [f"{package}: seamed but not a workspace member"]
+    main = crate / "src" / "main.rs"
+    if not main.is_file():
+        return [f"{package}: seamed but has no src/main.rs"]
+    main_source = main.read_text()
     violations = []
     declared = _DECLARATION.findall(main_source)
     if declared != [infix]:
@@ -121,17 +135,19 @@ def seam_violations(
     workspace_manifest: Path, marker_infixes: Mapping[str, str]
 ) -> list[str]:
     members = _members(workspace_manifest)
+    inherited = _workspace_dependencies(workspace_manifest)
     violations = [
         violation
         for package, infix in sorted(marker_infixes.items())
         for violation in _seamed_crate_violations(
-            package, members[package], infix
+            package, members.get(package), infix
         )
     ]
     violations.extend(
         f"{package}: depends on {SEAM_PACKAGE} outside the seamed set"
         for package, crate in sorted(members.items())
-        if package not in marker_infixes and _depends_on_the_seam(crate)
+        if package not in marker_infixes
+        and _depends_on_the_seam(crate, inherited)
     )
     return violations
 
@@ -139,18 +155,15 @@ def seam_violations(
 def release_contract_violations(seam_source: Path) -> list[str]:
     text = seam_source.read_text()
     return [
-        f"{seam_source.name} does not write {literal} literally"
-        for literal in RELEASE_CONTRACT
-        if literal not in text
+        f"{seam_source.name} writes {literal} {text.count(literal)} times,"
+        f" not {expected}"
+        for literal, expected in RELEASE_CONTRACT.items()
+        if text.count(literal) != expected
     ]
 
 
-def test_every_seamed_package_has_its_marker_infix() -> None:
-    assert set(MARKER_INFIXES) == _seamed_packages()
-
-
 def test_the_seamed_binaries_take_the_shared_seam() -> None:
-    assert seam_violations(CLI_WORKSPACE_CARGO_TOML, MARKER_INFIXES) == []
+    assert seam_violations(CLI_WORKSPACE_CARGO_TOML, _marker_infixes()) == []
 
 
 def test_the_seam_writes_its_release_contract_literally() -> None:
@@ -186,6 +199,7 @@ class _Workspace:
         self.root = root
         self.manifest = root / "Cargo.toml"
         self._members: list[str] = []
+        self._inherited = ""
         self.add("seamed", _SEAMED_MANIFEST, {"main.rs": _SEAMED_MAIN})
 
     def add(
@@ -197,14 +211,28 @@ class _Workspace:
         for name, text in sources.items():
             (crate / "src" / name).write_text(text)
         self._members.append(package)
+        self._write_manifest()
+
+    def inherit(self, dependencies: str) -> None:
+        self._inherited = dependencies
+        self._write_manifest()
+
+    def _write_manifest(self) -> None:
         members = ", ".join(f'"{member}"' for member in self._members)
-        self.manifest.write_text(f"[workspace]\nmembers = [{members}]\n")
+        self.manifest.write_text(
+            f"[workspace]\nmembers = [{members}]\n"
+            f"\n[workspace.dependencies]\n{self._inherited}"
+        )
 
     def write(self, source: str, text: str) -> None:
         (self.root / "seamed" / "src" / source).write_text(text)
 
-    def violations(self) -> list[str]:
-        return seam_violations(self.manifest, {"seamed": "SEAMED"})
+    def violations(
+        self, marker_infixes: Mapping[str, str] | None = None
+    ) -> list[str]:
+        return seam_violations(
+            self.manifest, marker_infixes or {"seamed": "SEAMED"}
+        )
 
 
 @pytest.fixture
@@ -266,6 +294,60 @@ def test_a_seamed_main_declaring_another_crates_infix_is_refused(
     ]
 
 
+def test_a_seamed_main_declaring_the_seam_twice_is_refused(
+    workspace: _Workspace,
+) -> None:
+    workspace.write(
+        "main.rs",
+        'test_loopback_seam::declare!("SEAMED");\n' + _SEAMED_MAIN,
+    )
+    assert workspace.violations() == [
+        "seamed: main.rs declares the seam as ['SEAMED', 'SEAMED'],"
+        ' not once as test_loopback_seam::declare!("SEAMED")'
+    ]
+
+
+def test_a_commented_out_declaration_is_not_a_declaration(
+    workspace: _Workspace,
+) -> None:
+    workspace.write(
+        "main.rs",
+        _SEAMED_MAIN.replace(
+            'test_loopback_seam::declare!("SEAMED");',
+            '// test_loopback_seam::declare!("SEAMED");',
+        ),
+    )
+    assert workspace.violations() == [
+        "seamed: main.rs declares the seam as [],"
+        ' not once as test_loopback_seam::declare!("SEAMED")'
+    ]
+
+
+def test_a_documented_example_main_is_not_the_binarys_main(
+    workspace: _Workspace,
+) -> None:
+    workspace.write(
+        "main.rs",
+        "/// ```\n/// fn main() {}\n/// ```\nfn helper() {}\n\n" + _SEAMED_MAIN,
+    )
+    assert workspace.violations() == []
+
+
+def test_a_seamed_package_missing_from_the_workspace_is_refused(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.violations({"seamed": "SEAMED", "gone": "GONE"}) == [
+        "gone: seamed but not a workspace member"
+    ]
+
+
+def test_a_seamed_package_without_a_main_is_refused(
+    workspace: _Workspace,
+) -> None:
+    (workspace.root / "seamed" / "src" / "main.rs").unlink()
+    assert workspace.violations() == ["seamed: seamed but has no src/main.rs"]
+
+
 @pytest.mark.parametrize(
     "main",
     [
@@ -288,13 +370,89 @@ def test_a_main_that_does_not_start_by_keeping_the_marker_is_refused(
     ]
 
 
+_STRAY_MANIFEST = """\
+[package]
+name = "{{package}}"
+
+[{table}]
+{dependency}
+"""
+
+_SEAM_BY_PATH = 'test-loopback-seam = {{ path = "../seam" }}'
+_SEAM_RENAMED = 'seam = {{ package = "test-loopback-seam", path = "../seam" }}'
+
+
+@pytest.mark.parametrize(
+    ("table", "dependency"),
+    [
+        ("dependencies", _SEAM_BY_PATH),
+        ("dev-dependencies", _SEAM_BY_PATH),
+        ("build-dependencies", _SEAM_BY_PATH),
+        ("target.'cfg(unix)'.dependencies", _SEAM_BY_PATH),
+        ("target.'cfg(unix)'.dev-dependencies", _SEAM_BY_PATH),
+        ("dependencies", _SEAM_RENAMED),
+    ],
+    ids=[
+        "dependencies",
+        "dev-dependencies",
+        "build-dependencies",
+        "target-dependencies",
+        "target-dev-dependencies",
+        "renamed",
+    ],
+)
 def test_a_member_on_the_seam_outside_the_seamed_set_is_refused(
-    workspace: _Workspace,
+    workspace: _Workspace, table: str, dependency: str
 ) -> None:
-    workspace.add("stray", _SEAMED_MANIFEST, {"main.rs": _SEAMED_MAIN})
+    workspace.add(
+        "stray",
+        _STRAY_MANIFEST.format(table=table, dependency=dependency),
+        {"main.rs": _SEAMED_MAIN},
+    )
     assert workspace.violations() == [
         f"stray: depends on {SEAM_PACKAGE} outside the seamed set"
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "inherited"),
+    [
+        ("seam", '{ package = "test-loopback-seam", path = "seam" }'),
+        ("test-loopback-seam", '{ path = "seam" }'),
+    ],
+    ids=["renamed", "by-name"],
+)
+def test_a_member_inheriting_the_seam_outside_the_seamed_set_is_refused(
+    workspace: _Workspace, name: str, inherited: str
+) -> None:
+    workspace.inherit(f"{name} = {inherited}\n")
+    workspace.add(
+        "stray",
+        _STRAY_MANIFEST.format(
+            table="dependencies",
+            dependency=f"{name} = {{{{ workspace = true }}}}",
+        ),
+        {"main.rs": _SEAMED_MAIN},
+    )
+    assert workspace.violations() == [
+        f"stray: depends on {SEAM_PACKAGE} outside the seamed set"
+    ]
+
+
+def test_a_member_renaming_another_package_to_the_seams_name_conforms(
+    workspace: _Workspace,
+) -> None:
+    workspace.add(
+        "plain",
+        _STRAY_MANIFEST.format(
+            table="dependencies",
+            dependency=(
+                'test-loopback-seam = {{ package = "other", path = "../o" }}'
+            ),
+        ),
+        {"lib.rs": ""},
+    )
+    assert workspace.violations() == []
 
 
 def test_a_member_off_the_seam_outside_the_seamed_set_conforms(
@@ -315,7 +473,15 @@ macro_rules! declare {
 
         #[cfg(feature = "test-loopback")]
         const TEST_LOOPBACK_MARKER: &str =
-            concat!("ACCELERATOR_", $binary, "_TEST_LOOPBACK_MARKER");
+            ::core::concat!("ACCELERATOR_", $binary, "_TEST_LOOPBACK_MARKER");
+    };
+}
+
+#[macro_export]
+macro_rules! keep_marker {
+    () => {
+        #[cfg(feature = "test-loopback")]
+        ::std::hint::black_box(TEST_LOOPBACK_MARKER);
     };
 }
 """
@@ -330,31 +496,38 @@ def test_a_seam_source_writing_its_release_contract_conforms(
 
 
 @pytest.mark.parametrize(
-    ("written", "rewritten", "missing"),
+    ("written", "rewritten", "expected"),
     [
         (
-            "_TEST_LOOPBACK_MARKER",
-            "_LOOPBACK_MARKER",
-            ["_TEST_LOOPBACK_MARKER"],
+            '"_TEST_LOOPBACK_MARKER"',
+            '"_LOOPBACK_MARKER"',
+            ["lib.rs writes _TEST_LOOPBACK_MARKER 0 times, not 1"],
         ),
         (
-            '"test-loopback"',
-            '"loopback"',
-            list(RELEASE_CONTRACT[1:]),
+            '#[cfg(feature = "test-loopback")]\n        const',
+            '#[cfg(feature = "loopback")]\n        const',
+            ['lib.rs writes #[cfg(feature = "test-loopback")] 1 times, not 2'],
+        ),
+        (
+            '#[cfg(feature = "test-loopback")]\n        ::std',
+            "#[cfg(test)]\n        ::std",
+            ['lib.rs writes #[cfg(feature = "test-loopback")] 1 times, not 2'],
         ),
         (
             "not(debug_assertions)",
             "not(test)",
-            [RELEASE_CONTRACT[2]],
+            [
+                "lib.rs writes"
+                ' #[cfg(all(feature = "test-loopback", not(debug_assertions)))]'
+                " 0 times, not 1"
+            ],
         ),
     ],
-    ids=["marker-suffix", "feature", "release-condition"],
+    ids=["marker-suffix", "marker-gate", "read-gate", "release-condition"],
 )
 def test_a_seam_source_departing_from_its_release_contract_is_refused(
-    tmp_path: Path, written: str, rewritten: str, missing: list[str]
+    tmp_path: Path, written: str, rewritten: str, expected: list[str]
 ) -> None:
     seam_source = tmp_path / "lib.rs"
     seam_source.write_text(_SEAM_SOURCE.replace(written, rewritten))
-    assert release_contract_violations(seam_source) == [
-        f"lib.rs does not write {literal} literally" for literal in missing
-    ]
+    assert release_contract_violations(seam_source) == expected
