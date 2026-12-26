@@ -13,9 +13,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 20
+review_pass: 21
 tags: []
-last_updated: "2026-12-26T14:06:06+00:00"
+last_updated: "2026-12-26T14:09:28+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -718,3 +718,27 @@ A merge-A test pins last activity to the response time. The stderr
 requirement is conditional. An exit-without-file stub case is added.
 Retry totals are recorded. There is a two-level transitive fixture. The
 browser override is noted as existing and must not change in merge B.
+
+## Re-Review (Pass 21, clarity and testability) — 2026-12-26T14:09:28+00:00
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+- 🟡 Pass-20 majors (sibling paragraph referents, missing signal kinds, last activity untested before the baseline) — Resolved
+
+### New Issues Introduced
+- 🟡 **Testability**: The blanket 120 s budget makes the no-traffic case a two-minute test
+- 🟡 **Testability**: The cold-start precondition is timed from `server-info.json`, not from when the timer started
+- 🔵 Clarity minors (no majors): `premature` substring wording, rule 2 rationale vs precondition and deliberate idle tests, the unit of k, "replaced" used twice, "this lands in merge A", retry logging order, the helper's wait wording, undefined terms
+- 🔵 Testability minors: "no recorded reason" can't be told from the timeout, the Counted formula assumes one skipped test, missing member-call seeds
+
+### Assessment
+Fixed: the no-traffic case uses 2000 ms and probe daemons stop by
+SIGTERM. The cold-start test follows the recorded-field precondition
+rule. Non-premature stops omit `premature`. Rule 2 is scoped. k is per
+lane run. "Replaced" is kept for the load check. The merge-A note is
+moved to the top level. Retry logging comes after the rule and covers
+cold start. The wait is stated as a stop condition. The sibling kinds
+are listed. The SIGKILL and exit cases exclude `within 5000 ms` and are
+bounded to 2000 ms. Counted matches exact uncontended passed and skipped
+counts. Member-call seeds are added.
