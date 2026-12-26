@@ -56,8 +56,10 @@ def build_directory(tmp_path: Path) -> Path:
     return directory
 
 
-def tool_output(evidence: FileEvidence, tool: str) -> ToolOutput:
-    [output] = (output for output in evidence.tools if output.tool == tool)
+def tool_output(evidence: FileEvidence, command: str) -> ToolOutput:
+    [output] = (
+        output for output in evidence.tools if output.command == command
+    )
     return output
 
 

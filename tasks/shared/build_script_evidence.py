@@ -33,7 +33,7 @@ class ToolOutcome(StrEnum):
 
 @dataclasses.dataclass(frozen=True)
 class ToolOutput:
-    tool: str
+    command: str
     outcome: ToolOutcome
     text: str
 
@@ -87,7 +87,7 @@ class FileEvidence:
         else:
             facts = f"{self.path}\n{self.status.rendered()}"
         return facts + "".join(
-            f"  {output.tool} ({output.outcome}):\n{_indented(output.text)}"
+            f"  {output.command} ({output.outcome}):\n{_indented(output.text)}"
             for output in self.tools
         )
 
@@ -150,10 +150,10 @@ def _run(
     tool: tuple[str, ...], path: Path, timeout_seconds: float
 ) -> ToolOutput:
     name, *arguments = tool
-    shown = " ".join(tool)
+    command = " ".join(tool)
     executable = shutil.which(name)
     if executable is None:
-        return ToolOutput(shown, ToolOutcome.UNAVAILABLE, "not on PATH\n")
+        return ToolOutput(command, ToolOutcome.UNAVAILABLE, "not on PATH\n")
     try:
         completed = subprocess.run(
             [executable, *arguments, str(path)],
@@ -163,15 +163,17 @@ def _run(
         )
     except subprocess.TimeoutExpired:
         return ToolOutput(
-            shown,
+            command,
             ToolOutcome.TIMED_OUT,
             f"no result within {timeout_seconds} seconds\n",
         )
     except OSError as error:
-        return ToolOutput(shown, ToolOutcome.FAILED, f"{_described(error)}\n")
+        return ToolOutput(command, ToolOutcome.FAILED, f"{_described(error)}\n")
     if completed.returncode != 0:
-        return ToolOutput(shown, ToolOutcome.FAILED, _decoded(completed.stderr))
-    return ToolOutput(shown, ToolOutcome.RAN, _decoded(completed.stdout))
+        return ToolOutput(
+            command, ToolOutcome.FAILED, _decoded(completed.stderr)
+        )
+    return ToolOutput(command, ToolOutcome.RAN, _decoded(completed.stdout))
 
 
 def _described(error: OSError) -> str:
