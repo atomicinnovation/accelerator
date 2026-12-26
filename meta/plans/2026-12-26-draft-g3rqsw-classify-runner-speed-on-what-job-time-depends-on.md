@@ -5,7 +5,7 @@ title: "Classify Runner Speed on What Job Time Actually Depends On Implementatio
 date: "2026-12-26T18:34:08+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:draft-g3rqsw"
 parent: "work-item:draft-g3rqsw"
 derived_from: ["codebase-research:2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on"]
