@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,7 +25,9 @@ from tasks.release import (
     release_finalise,
     release_prepare,
 )
+from tasks.shared import clock
 from tasks.shared.errors import SigningError
+from tasks.shared.launcher_build_stamp import BuildWindow
 from tasks.shared.main_publication import (
     MainUpdate,
     PublishedMain,
@@ -96,6 +99,17 @@ class TestRefuseUnderCi:
         _refuse_under_ci("prerelease")  # must not raise
 
 
+def _logging_the_cross_compile_and_verification(mocker):
+    call_log = []
+    tb.cli_cross_compile.side_effect = lambda *a, **kw: call_log.append(
+        "cli_cross_compile"
+    )
+    tr._verify_staged_launchers.side_effect = lambda *a, **kw: call_log.append(
+        "_verify_staged_launchers"
+    )
+    return call_log
+
+
 # ── prerelease_prepare() ─────────────────────────────────────────────
 
 
@@ -110,8 +124,7 @@ class TestPrereleasePrepare:
         mocker.patch.object(tb, "frontend")
         mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
-        mocker.patch.object(tb, "assert_staged_launchers_built_from")
-        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
+        mocker.patch.object(tr, "_verify_staged_launchers")
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -127,14 +140,16 @@ class TestPrereleasePrepare:
         tb.server_cross_compile.assert_called_once_with(ctx)
         tb.cli_cross_compile.assert_called_once_with(ctx)
 
-    def test_asserts_the_staged_launchers_were_built_from_head(
+    def test_verifies_the_staged_launchers_after_the_cross_compile(
         self, ctx, mocker
     ):
         self._setup(mocker)
+        call_log = _logging_the_cross_compile_and_verification(mocker)
+
         prerelease_prepare(ctx)
-        tb.assert_staged_launchers_built_from.assert_called_once_with(
-            "1.21.0-pre.1", commit=_HEAD_COMMIT
-        )
+
+        tr._verify_staged_launchers.assert_called_once_with(ctx, "1.21.0-pre.1")
+        assert call_log == ["cli_cross_compile", "_verify_staged_launchers"]
 
     def test_cross_compile_happens_after_version_bump(self, ctx, mocker):
         call_log = []
@@ -153,8 +168,7 @@ class TestPrereleasePrepare:
             "cli_cross_compile",
             side_effect=lambda *a, **kw: call_log.append("cli_cross_compile"),
         )
-        mocker.patch.object(tb, "assert_staged_launchers_built_from")
-        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
+        mocker.patch.object(tr, "_verify_staged_launchers")
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -187,8 +201,7 @@ class TestReleasePrepare:
         mocker.patch.object(tb, "frontend")
         mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
-        mocker.patch.object(tb, "assert_staged_launchers_built_from")
-        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
+        mocker.patch.object(tr, "_verify_staged_launchers")
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -197,14 +210,70 @@ class TestReleasePrepare:
         release_prepare(ctx)
         tb.stage_notices.assert_called_once_with(ctx)
 
-    def test_asserts_the_staged_launchers_were_built_from_head(
+    def test_verifies_the_staged_launchers_after_the_cross_compile(
         self, ctx, mocker
     ):
         self._setup(mocker)
+        call_log = _logging_the_cross_compile_and_verification(mocker)
+
         release_prepare(ctx)
-        tb.assert_staged_launchers_built_from.assert_called_once_with(
-            "1.21.0", commit=_HEAD_COMMIT
+
+        tr._verify_staged_launchers.assert_called_once_with(ctx, "1.21.0")
+        assert call_log == ["cli_cross_compile", "_verify_staged_launchers"]
+
+
+# ── _verify_staged_launchers() ───────────────────────────────────────
+
+
+_COMMITTED = datetime(2026, 12, 26, 19, 0, 0, tzinfo=UTC)
+_NOW = datetime(2026, 12, 26, 20, 0, 0, tzinfo=UTC)
+
+
+class TestVerifyStagedLaunchers:
+    def _logging(self, mocker):
+        call_log = []
+
+        def logged(name, returned=None):
+            def record(*args, **kwargs):
+                call_log.append((name, args, kwargs))
+                return returned
+
+            return record
+
+        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
+        for name in (
+            "assert_staged_launchers_built_from",
+            "assert_host_launcher_carries_build_stamp",
+        ):
+            mocker.patch.object(tb, name, side_effect=logged(name))
+        mocker.patch.object(
+            tgit,
+            "head_commit_time",
+            side_effect=logged("head_commit_time", _COMMITTED),
         )
+        mocker.patch.object(
+            clock, "utc_now", side_effect=logged("utc_now", _NOW)
+        )
+        return call_log
+
+    def test_checks_commit_then_host_build_stamp_in_a_window_closed_now(
+        self, ctx, mocker
+    ):
+        call_log = self._logging(mocker)
+
+        tr._verify_staged_launchers(ctx, "1.21.0-pre.1")
+
+        window = BuildWindow.since_commit(_COMMITTED, _NOW)
+        assert call_log == [
+            (
+                "assert_staged_launchers_built_from",
+                ("1.21.0-pre.1",),
+                {"commit": _HEAD_COMMIT},
+            ),
+            ("head_commit_time", (ctx,), {}),
+            ("utc_now", (), {}),
+            ("assert_host_launcher_carries_build_stamp", (window,), {}),
+        ]
 
 
 # ── prerelease_sign() ─────────────────────────────────────────────────

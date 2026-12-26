@@ -12,6 +12,10 @@ class Clock:
     now: Callable[[], float] = time.monotonic
 
 
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(tz=dt.UTC)
+
+
 def today_or_now(text: str | None) -> dt.date:
     """Return the ISO date ``text`` names, or today's UTC date without one."""
     if text is None:

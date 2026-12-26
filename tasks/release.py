@@ -14,6 +14,8 @@ from . import (
     signing,
     version,
 )
+from .shared import clock
+from .shared.launcher_build_stamp import BuildWindow
 from .shared.main_publication import (
     FrozenFiles,
     ReleaseKind,
@@ -200,6 +202,16 @@ def _release_from_the_built_tree(
     github.upload_and_verify_release(context, resolved_version)
 
 
+def _verify_staged_launchers(context: Context, release_version: str) -> None:
+    build.assert_staged_launchers_built_from(
+        release_version, commit=git.head_commit(context)
+    )
+    window = BuildWindow.since_commit(
+        git.head_commit_time(context), clock.utc_now()
+    )
+    build.assert_host_launcher_carries_build_stamp(window)
+
+
 # ── CI split tasks ────────────────────────────────────────────────────
 
 PRERELEASE = ReleaseKind(frozen=None)
@@ -226,9 +238,7 @@ def prerelease_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    build.assert_staged_launchers_built_from(
-        resolved_version, commit=git.head_commit(context)
-    )
+    _verify_staged_launchers(context, resolved_version)
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)
@@ -261,9 +271,7 @@ def release_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    build.assert_staged_launchers_built_from(
-        resolved_version, commit=git.head_commit(context)
-    )
+    _verify_staged_launchers(context, resolved_version)
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)

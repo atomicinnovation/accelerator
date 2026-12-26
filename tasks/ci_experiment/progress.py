@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
-from .wall_clock import utc_now
+from tasks.shared.clock import utc_now
 
 
 class Progress(Protocol):

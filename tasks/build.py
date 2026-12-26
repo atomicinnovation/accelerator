@@ -18,6 +18,12 @@ from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.dev_builds import DEV_BUILD, dev_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
+from tasks.shared.launcher_build_stamp import (
+    BuildWindow,
+    LauncherVersionReport,
+    parse_build_timestamp,
+    stamp_refusal_cause,
+)
 from tasks.shared.limits import raise_descriptor_limit
 from tasks.shared.paths import (
     ATTRIBUTION_ARTEFACT,
@@ -40,7 +46,7 @@ from tasks.shared.paths import (
     subbinary_asset_path,
     vendored_shim_path,
 )
-from tasks.shared.targets import TARGETS
+from tasks.shared.targets import TARGETS, host_platform
 
 _CLI_RELEASE_BINARIES = (
     "accelerator",
@@ -626,6 +632,25 @@ def assert_staged_launchers_built_from(version: str, *, commit: str) -> None:
                 f"{commit}; the launcher's build script stamps it only in a "
                 "release-profile build without VERGEN_IDEMPOTENT"
             )
+
+
+def assert_launcher_carries_build_stamp(
+    launcher: Path, window: BuildWindow
+) -> None:
+    report = LauncherVersionReport.read(launcher)
+    stamp = parse_build_timestamp(report.built)
+    if stamp is None or not window.admits(stamp):
+        raise RuntimeError(
+            f"launcher {launcher} reports the build time {report.built!r}, "
+            f"not one {window}; {stamp_refusal_cause(stamp)}"
+        )
+    print(f"build stamp: {launcher.name} reports {report.built}")
+
+
+def assert_host_launcher_carries_build_stamp(window: BuildWindow) -> None:
+    assert_launcher_carries_build_stamp(
+        cli_binary_path("accelerator", host_platform()), window
+    )
 
 
 @task

@@ -1804,6 +1804,29 @@ and scans add, and, from `--timings`, the time the canary and seam add
 inside the four shipped cross-compiles, for the merge-to-prerelease
 prediction.
 
+### Progress
+
+- [x] 5.1 The build-stamp check on the release path:
+      `tasks/shared/launcher_build_stamp.py`, `clock.utc_now`,
+      `assert_launcher_carries_build_stamp` and its host wrapper,
+      `git.head_commit_time`, `_verify_staged_launchers` in both prepare
+      tasks, the entrypoint anchor and the release stamp's shape in
+      `version_stamp.rs`.
+
+### Deviations
+
+- `utc_now` is in `tasks/shared/clock.py` and the ci-experiment modules
+  outside the gate's closure import it from there, but
+  `tasks/ci_experiment/wall_clock.py` keeps its own: the gate's closure
+  must import only the standard library and `yaml`
+  (`test_gate_closure.py`), and `gate.py` reads `utc_now` (D18).
+- The entrypoint anchor (5.1 step 10) and the release stamp's shape
+  (step 11) passed on their first run: they pin behaviour the code of
+  steps 4–6 and vergen already had, so they had no red of their own.
+- `_verify_staged_launchers` names its second parameter
+  `release_version`, since `version` is the module `tasks/release.py`
+  imports.
+
 ### Success Criteria
 
 #### Automated Verification
@@ -2138,7 +2161,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a kept release launcher build brings back most of the workspace compile; no open work item covers the build-stamp, cross-link or four-launcher gaps.
 - **Cost**: a missing stamp is found at prerelease time, not on a pull request.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 4, property 4's build-stamp half (2026-12-26)`
-- **Pinned by**: pending: `TestAssertLauncherCarriesBuildStamp` (Phase 5.1)
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestAssertLauncherCarriesBuildStamp`, `tests/integration/tasks/test_release.py::TestVerifyStagedLaunchers`
 
 ### D5: Scan a `zigbuild`-cross-compiled test-loopback canary in `cli_cross_compile`
 
@@ -2269,3 +2292,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the check parses more of each manifest.
 - **Enforced at**: `tests/unit/tasks/test_test_loopback_seam.py` (PR #347); from 5.6a, its dependency reader in `tests/unit/tasks/cargo_manifests.py`, shared with the cache rule's admitted override
 - **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_a_member_on_the_seam_outside_the_seamed_set_is_refused`
+
+### D18: Keep `wall_clock.utc_now` beside the shared one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: move `utc_now` out of `tasks/ci_experiment/wall_clock.py` entirely, as the plan wrote
+- **Why**: the ci-experiment gate is copied and run with only its own package, and `test_gate_closure.py` holds it to the standard library and `yaml`; `gate.py` reads `utc_now`, so a `tasks.shared` import there would break the copied gate.
+- **Cost**: two one-line `utc_now` functions, one for the gate and one for everything else.
+- **Enforced at**: `tasks/shared/clock.py` — `def utc_now() -> dt.datetime:`
+- **Pinned by**: `tests/unit/tasks/shared/test_clock.py::TestUtcNow::test_is_an_aware_utc_instant`, `tests/unit/tasks/ci_experiment/test_gate_closure.py::test_the_gate_imports_only_the_standard_library_and_yaml`

@@ -1,6 +1,7 @@
 import shutil
 import tarfile
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -16,12 +17,15 @@ from tasks.build import (
     _debug_archive_targets,
     _is_statically_linked,
     _write_debug_archives,
+    assert_host_launcher_carries_build_stamp,
+    assert_launcher_carries_build_stamp,
     assert_staged_launchers_built_from,
     validate_version_coherence,
     vendor_shim_marker_digest,
 )
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
+from tasks.shared.launcher_build_stamp import BuildWindow
 from tasks.shared.paths import CARGO_TOML, CLI_WORKSPACE_CARGO_TOML
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
@@ -219,6 +223,80 @@ class TestAssertStagedLaunchersBuiltFrom:
             assert_staged_launchers_built_from(
                 "1.21.0-pre.4", commit=_HEAD_COMMIT
             )
+
+
+_COMMITTED = datetime(2026, 12, 26, 19, 0, 0, tzinfo=UTC)
+_WINDOW = BuildWindow.since_commit(
+    _COMMITTED, datetime(2026, 12, 26, 20, 0, 0, tzinfo=UTC)
+)
+_IN_WINDOW = "2026-12-26T19:30:21Z"
+
+
+def _launcher_reporting(directory: Path, built: str) -> Path:
+    launcher = directory / "accelerator-darwin-arm64"
+    launcher.write_text(
+        "#!/bin/sh\n"
+        "printf 'accelerator 1.21.0-pre.4\\n"
+        f"commit: {_HEAD_COMMIT}\\n"
+        f"built:  {built}\\n"
+        "target: aarch64-apple-darwin\\n'\n"
+    )
+    launcher.chmod(0o755)
+    return launcher
+
+
+class TestAssertLauncherCarriesBuildStamp:
+    @pytest.mark.parametrize(
+        "built",
+        [_IN_WINDOW, "2026-12-26T19:30:21.123456789Z"],
+        ids=["whole-second", "nanosecond-fraction"],
+    )
+    def test_passes_on_an_in_window_stamp(self, tmp_path, capsys, built):
+        launcher = _launcher_reporting(tmp_path, built)
+
+        assert_launcher_carries_build_stamp(launcher, _WINDOW)
+
+        assert capsys.readouterr().out == (
+            f"build stamp: {launcher.name} reports {built}\n"
+        )
+
+    @pytest.mark.parametrize(
+        ("built", "cause"),
+        [
+            ("unknown", "release-profile build"),
+            ("VERGEN_IDEMPOTENT_OUTPUT", "release-profile build"),
+            ("2026-12-26T18:54:59Z", "earlier build"),
+            ("2026-12-26T20:05:01Z", "earlier build"),
+        ],
+        ids=["unknown", "idempotent", "before", "after"],
+    )
+    def test_refuses_a_launcher_without_a_stamp_from_this_build(
+        self, tmp_path, built, cause
+    ):
+        launcher = _launcher_reporting(tmp_path, built)
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_launcher_carries_build_stamp(launcher, _WINDOW)
+
+        message = str(refusal.value)
+        assert repr(built) in message
+        assert "2026-12-26T18:55:00Z" in message
+        assert "2026-12-26T20:05:00Z" in message
+        assert cause in message
+
+    def test_the_host_check_reads_the_staged_launcher_for_the_host(
+        self, mocker, tmp_path
+    ):
+        launcher = _launcher_reporting(tmp_path, "unknown")
+        mocker.patch.object(tb, "host_platform", return_value="darwin-arm64")
+        located = mocker.patch.object(
+            tb, "cli_binary_path", return_value=launcher
+        )
+
+        with pytest.raises(RuntimeError, match="'unknown'"):
+            assert_host_launcher_carries_build_stamp(_WINDOW)
+
+        located.assert_called_once_with("accelerator", "darwin-arm64")
 
 
 class TestAssertNoE2eInsecure:
