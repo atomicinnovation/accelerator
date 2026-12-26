@@ -18,7 +18,10 @@ from tasks.shared.build_script_retry import (
 from tasks.shared.cargo_cache_guard import StaleCacheEntryError
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.workflow_annotations import annotations_file
-from tests.support.cache_guards import RecordingGuard
+from tests.support.cache_guards import (
+    RecordingGuard,
+    guarding_every_cargo_call,
+)
 from tests.support.cargo_build_script_failures import (
     A_COMPILE_ERROR,
     NEAR_MISSES,
@@ -73,13 +76,14 @@ def examination() -> RecordingExamination:
     return RecordingExamination()
 
 
-def retrying(context, examination, **options) -> Result:
+@pytest.fixture(autouse=True)
+def guard(monkeypatch) -> RecordingGuard:
+    return guarding_every_cargo_call(monkeypatch, RecordingGuard())
+
+
+def retrying(context, examination) -> Result:
     return run_cargo_retrying_an_unexecutable_build_script(
-        context,
-        COMMAND,
-        examination=examination,
-        guard=options.pop("guard", RecordingGuard()),
-        **options,
+        context, COMMAND, examination=examination
     )
 
 
@@ -193,44 +197,25 @@ def test_a_build_failing_otherwise_is_never_retried(examination, stderr):
     assert annotations() == ""
 
 
-def test_the_cache_guard_inspects_both_attempts(examination):
-    guard = RecordingGuard()
+def test_the_cache_guard_inspects_both_attempts(examination, guard):
     context = RecordingContext.replaying(UNEXECUTABLE, SUCCEEDED)
 
-    retrying(context, examination, guard=guard)
+    retrying(context, examination)
 
     assert [build.succeeded for build in guard.builds] == [False, True]
 
 
-def test_a_cache_guard_stop_on_the_first_attempt_is_not_retried(examination):
-    guard = RecordingGuard(fault=StaleCacheEntryError("stale"))
+def test_a_cache_guard_stop_on_the_first_attempt_is_not_retried(
+    examination, guard
+):
+    guard.fault = StaleCacheEntryError("stale")
     context = RecordingContext.replaying(UNEXECUTABLE)
 
     with pytest.raises(Exit):
-        retrying(context, examination, guard=guard)
+        retrying(context, examination)
 
     assert len(context.calls) == 1
     assert examination.examined == []
-
-
-def test_the_options_reach_run_cargo(examination, tmp_path):
-    guard = RecordingGuard()
-    context = RecordingContext.replaying(UNEXECUTABLE, SUCCEEDED)
-
-    retrying(
-        context,
-        examination,
-        guard=guard,
-        environment={"PROBE_RUN": "1"},
-        cwd=tmp_path,
-        hide="out",
-    )
-
-    for _, cwd, options in context.calls:
-        assert cwd == str(tmp_path)
-        assert options["env"]["PROBE_RUN"] == "1"
-        assert options["hide"] == "out"
-    assert len(guard.builds) == 2
 
 
 def test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry(
@@ -287,8 +272,6 @@ def test_the_examination_defaults_to_examining_the_build_script(
         Result(stdout="", stderr=unexecutable, exited=101), SUCCEEDED
     )
 
-    run_cargo_retrying_an_unexecutable_build_script(
-        context, COMMAND, guard=RecordingGuard()
-    )
+    run_cargo_retrying_an_unexecutable_build_script(context, COMMAND)
 
     assert f"{script}\n  size 16 bytes" in capsys.readouterr().err

@@ -25,7 +25,10 @@ from tasks.shared.cargo import run_cargo
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.unexecutable_build_script import UnexecutableBuildScript
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
-from tests.support.cache_guards import RecordingGuard
+from tests.support.cache_guards import (
+    RecordingGuard,
+    guarding_every_cargo_call,
+)
 from tests.support.tools import require
 
 pytestmark = pytest.mark.skipif(
@@ -165,24 +168,29 @@ def test_real_cargo_reruns_a_restored_build_script_with_nothing_changed(probe):
     assert "probe build script ran" in result.stderr
 
 
-def retrying_build_of(
-    probe: Path, run: str, context: Context, examination=examine_build_script
-) -> Result:
-    return run_cargo_retrying_an_unexecutable_build_script(
-        context,
-        CargoCommand(("build",), manifest=probe / "Cargo.toml"),
-        examination=examination,
-        environment={
-            "CARGO_TARGET_DIR": str(probe / "target"),
-            "PROBE_RUN": run,
-        },
-        guard=RecordingGuard(),
-        hide=True,
-    )
+@pytest.fixture
+def retrying_build_of(monkeypatch: pytest.MonkeyPatch):
+    guarding_every_cargo_call(monkeypatch, RecordingGuard())
+
+    def build(
+        probe: Path,
+        run: str,
+        context: Context,
+        examination=examine_build_script,
+    ) -> Result:
+        monkeypatch.setenv("CARGO_TARGET_DIR", str(probe / "target"))
+        monkeypatch.setenv("PROBE_RUN", run)
+        return run_cargo_retrying_an_unexecutable_build_script(
+            context,
+            CargoCommand(("build",), manifest=probe / "Cargo.toml"),
+            examination=examination,
+        )
+
+    return build
 
 
 def test_a_build_script_that_reads_back_valid_on_the_retry_runs(
-    probe, annotations, capsys
+    probe, annotations, capsys, retrying_build_of
 ):
     build_probe(probe, a_new_run())
     executable = inject_unexecutable_build_script(probe)
@@ -206,7 +214,7 @@ def test_a_build_script_that_reads_back_valid_on_the_retry_runs(
 
 
 def test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry(
-    probe,
+    probe, retrying_build_of
 ):
     build_probe(probe, a_new_run())
     inject_unexecutable_build_script(probe)
@@ -228,7 +236,7 @@ def test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry(
     ids=["exits 126 itself", "fails to compile"],
 )
 def test_a_build_script_failing_for_itself_is_never_retried(
-    probe, annotations, capsys, build_script
+    probe, annotations, capsys, build_script, retrying_build_of
 ):
     (probe / "build.rs").write_text(build_script)
 

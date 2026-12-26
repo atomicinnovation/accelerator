@@ -6,7 +6,7 @@ annotation reaches only the job's summary on a runner.
 
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
 
 from invoke import Context, Result, UnexpectedExit
@@ -16,7 +16,6 @@ from tasks.shared.build_script_evidence import (
     examine_build_script,
 )
 from tasks.shared.cargo import run_cargo
-from tasks.shared.cargo_cache_guard import CacheGuard
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.unexecutable_build_script import UnexecutableBuildScript
 from tasks.shared.workflow_annotations import (
@@ -39,21 +38,9 @@ def run_cargo_retrying_an_unexecutable_build_script(
     command: CargoCommand,
     *,
     examination: Examination = examine_build_script,
-    environment: Mapping[str, str] | None = None,
-    cwd: Path | None = None,
-    hide: bool | str | None = None,
-    guard: CacheGuard | None = None,
 ) -> Result:
     def attempt() -> Result:
-        return run_cargo(
-            context,
-            command,
-            environment=environment,
-            cwd=cwd,
-            hide=hide,
-            guard=guard,
-            warn=True,
-        )
+        return run_cargo(context, command, warn=True)
 
     first = attempt()
     if first.ok:

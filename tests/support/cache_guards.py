@@ -1,5 +1,8 @@
 """Cache guards a test hands to ``run_cargo`` in place of the real one."""
 
+import pytest
+
+from tasks.shared import cargo
 from tasks.shared.cargo_cache_guard import GuardedBuild
 
 
@@ -12,3 +15,10 @@ class RecordingGuard:
         self.builds.append(build)
         if self.fault:
             raise self.fault
+
+
+def guarding_every_cargo_call(
+    monkeypatch: pytest.MonkeyPatch, guard: RecordingGuard
+) -> RecordingGuard:
+    monkeypatch.setattr(cargo, "default_guard", lambda: guard)
+    return guard
