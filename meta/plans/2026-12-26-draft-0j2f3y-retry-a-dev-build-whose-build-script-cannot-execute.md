@@ -323,6 +323,20 @@ class ToolOutput:
 
 
 @dataclasses.dataclass(frozen=True)
+class FileStatus:
+    size: int
+    inode: int
+    links: int
+    mode: int
+    modified: float
+    changed: float
+    born: float | None
+
+    @classmethod
+    def of(cls, status: os.stat_result) -> FileStatus: ...
+
+
+@dataclasses.dataclass(frozen=True)
 class Unreadable:
     reason: str
 
@@ -330,14 +344,14 @@ class Unreadable:
 @dataclasses.dataclass(frozen=True)
 class FileEvidence:
     path: Path
-    status: os.stat_result | Unreadable
+    status: FileStatus | Unreadable
     tools: tuple[ToolOutput, ...]
 
 
 @dataclasses.dataclass(frozen=True)
 class BuildScriptEvidence:
     files: tuple[FileEvidence, ...]
-    linked_originals_unlisted_because: str | None
+    originals_unlisted_because: str | None
 
     def rendered(self) -> str: ...
 
@@ -541,11 +555,9 @@ subclass. No sleeps and no wall-clock waits: each step follows the last.
 - `test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry`:
   the real examination changes nothing. `UnexpectedExit` after exactly two
   runs, with the signature in its stderr.
-- `test_a_build_script_that_exits_126_itself_is_never_retried`: the
-  probe's `build.rs` calls `std::process::exit(126)`. One run, no evidence,
-  no annotation.
-- `test_a_build_script_that_fails_to_compile_is_never_retried`. One run,
-  no evidence, no annotation.
+- `test_a_build_script_failing_for_itself_is_never_retried`, parametrised
+  over a `build.rs` that calls `std::process::exit(126)` and one that does
+  not compile. One run, no evidence, no annotation.
 
 The integration tests are written first, against a
 `run_cargo_retrying_an_unexecutable_build_script` that only calls
@@ -576,14 +588,14 @@ exception for the dev builds.
 
 #### Automated Verification:
 
-- [ ] The new unit tests fail first, then pass:
+- [x] The new unit tests fail first, then pass:
       `mise run test:unit:tasks --filter "evidence or retry or test_build"`
-- [ ] The deterministic tests fail first (one run, then raise), then pass,
+- [x] The deterministic tests fail first (one run, then raise), then pass,
       on macOS: `mise run test:integration:tasks --filter unexecutable`
-- [ ] `tests/unit/tasks/test_rust_cache_workflow.py` still finds the guard
+- [x] `tests/unit/tasks/test_rust_cache_workflow.py` still finds the guard
       behind `build:server:dev` and `build:cli:dev`:
       `mise run test:unit:tasks --filter test_rust_cache_workflow`
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -714,9 +726,11 @@ a changed decision is a new entry that supersedes the old.
   build, the retry surfaces that error and fails.
 - **Cost**: an occurrence on a binary other than a build script is not
   covered.
-- **Enforced at**: `tasks/shared/unexecutable_build_script.py` —
-  `UnexecutableBuildScript.reported_in`; `tasks/shared/build_script_retry.py` —
-  `run_cargo_retrying_an_unexecutable_build_script`
+- **Enforced at**:
+  - `tasks/shared/unexecutable_build_script.py` —
+    `def reported_in(cls, cargo_stderr: str) -> UnexecutableBuildScript | None:`
+  - `tasks/shared/build_script_retry.py` —
+    `def run_cargo_retrying_an_unexecutable_build_script(`
 - **Pinned by**: `test_unexecutable_build_script.py`,
   `test_build_script_retry.py`, the integration tests
 
@@ -736,7 +750,9 @@ a changed decision is a new entry that supersedes the old.
   hard.
 - **Cost**: pytest-side builds (`build_shim()`, `build_launcher()`) and the
   visualiser lane's `cargo test` stay unprotected.
-- **Enforced at**: `tasks/build.py` — `server_dev`, `cli_dev`
+- **Enforced at**:
+  - `tasks/build.py` — `("--no-default-features", "--features", "dev-frontend"),`
+  - `tasks/build.py` — `context, dev_build_command(DEV_BUILD)`
 - **Pinned by**: `test_only_the_dev_builds_retry_an_unexecutable_build_script`,
   `test_release_builds_never_retry`
 
@@ -768,7 +784,8 @@ a changed decision is a new entry that supersedes the old.
   retried; an OS check would add a branch without adding safety.
 - **Cost**: none known; D9 treats a Linux occurrence as a reason to
   revisit.
-- **Enforced at**: `run_cargo_retrying_an_unexecutable_build_script`
+- **Enforced at**: `tasks/shared/build_script_retry.py` —
+  `script = UnexecutableBuildScript.reported_in(first.stderr)`
 - **Pinned by**: the unit tests, which run on both OSes
 
 ### D6: Refine the harness's artefact rule rather than drop the uploads
@@ -796,7 +813,8 @@ a changed decision is a new entry that supersedes the old.
   timing. Restoring by rename gives the kernel a fresh vnode, so code
   signing cannot confuse the success case.
 - **Cost**: skipped on Linux, where the unit tests still run.
-- **Enforced at**: `tests/integration/tasks/test_unexecutable_build_script.py`
+- **Enforced at**: `tests/integration/tasks/test_unexecutable_build_script.py` —
+  `pytestmark = pytest.mark.skipif(`
 - **Pinned by**: itself
 
 ### D8: Evidence and retry never fail anything themselves
@@ -810,8 +828,10 @@ a changed decision is a new entry that supersedes the old.
   the annotation to the printed line.
 - **Cost**: an occurrence whose annotation could not be written leaves only
   the step's log.
-- **Enforced at**: `build_script_evidence.py` — `examine_build_script`;
-  `build_script_retry.py` — `_announce_the_retry`
+- **Enforced at**:
+  - `tasks/shared/build_script_evidence.py` — `def examine_build_script(`
+  - `tasks/shared/build_script_retry.py` —
+    `except Exception as error:  # noqa: BLE001`
 - **Pinned by**: `test_a_tool_that_cannot_be_launched_is_failed`,
   `test_a_vanished_script_is_recorded_as_unreadable`,
   `test_a_vanished_build_directory_is_recorded_not_raised`,
@@ -879,8 +899,10 @@ a changed decision is a new entry that supersedes the old.
   valid on their own; damage that persists fails the task after one retry,
   with the evidence in the log. The log is kept for 90 days, as long as an
   artefact would have been.
-- **Enforced at**: `tasks/shared/build_script_retry.py`,
-  `tasks/shared/build_script_evidence.py`
+- **Enforced at**:
+  - `tasks/shared/build_script_retry.py` — `def _announce_the_retry(`
+  - `tasks/shared/build_script_evidence.py` —
+    `TOOLS: tuple[tuple[str, ...], ...] = (`
 - **Pinned by**: `test_build_script_retry.py`,
   `test_build_script_evidence.py`
 

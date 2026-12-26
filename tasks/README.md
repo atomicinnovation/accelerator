@@ -646,6 +646,21 @@ selection would relink the launcher.
 dev build's only while no member enables a feature on `minisign-verify`, which
 `test_dev_builds.py` pins.
 
+`build:server:dev` and `build:cli:dev` retry their cargo call once, and
+only when a build script fails with exit status 126 and the shell's
+"cannot execute binary file" message for that same file: on macOS the
+kernel refused the file as not an executable, which a runner defect has
+caused. Before the retry the task prints the build script's evidence to the
+step's log (size, inode, link count, mode, timestamps, and `xxd -l 64`,
+`file`, `otool -h` and `shasum -a 256` for the script and its original
+`build_script_build-<hash>`), a "Retrying:" line, and a warning annotation
+titled "Retried a build whose build script could not execute". The second
+result is final; the signature on both attempts also raises an error
+annotation, "A build script still could not execute after the retry".
+Release builds never retry. Because the dev builds raise annotations, any
+job that runs them must end with the step that prints the annotations file,
+which `test_rust_cache_workflow.py` enforces.
+
 The entrypoint and skill-invocation lanes carry the edge, so their
 `build_shim()` and `build_launcher()` calls are freshness checks. The calls
 stay so the suites run standalone, and so entrypoint can test `build_shim()`
@@ -675,6 +690,11 @@ hands them to the cache guard, which catches a rust-cache exact hit that
 still recompiles third-party crates. It runs cargo without the job token
 (`GH_TOKEN`, `GITHUB_TOKEN`, `MISE_GITHUB_TOKEN`). The guard is idle unless
 a workflow step hands it the cache state, so it never acts locally.
+
+The dev builds wrap `run_cargo` in
+`run_cargo_retrying_an_unexecutable_build_script` (see
+[Debug builds for the test lanes](#debug-builds-for-the-test-lanes)), and
+`test_build.py` holds every other task to `run_cargo`.
 
 A subcommand the helper does not know is refused. To add one, give it a
 message format in `MESSAGE_FORMATS`, or, when its stdout cannot carry
