@@ -455,7 +455,7 @@ reported `# pass` count (123 + 5 = 128).
 - [x] `mise run build-system:check`
 - [x] Corpus check:
       `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
