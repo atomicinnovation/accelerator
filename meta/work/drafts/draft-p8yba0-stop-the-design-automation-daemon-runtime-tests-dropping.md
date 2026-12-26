@@ -9,9 +9,10 @@ status: "draft"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
+blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-26T13:01:57+00:00"
+last_updated: "2026-12-26T13:45:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,215 +25,693 @@ schema_version: 1
 
 ## Summary
 
-`test:integration:design-automation` fails intermittently on
-`macos-latest`. A daemon runtime test's request gets `socket hang up`
-(`ECONNRESET`), a `daemon-stopping` envelope, or an empty error result,
-and which subtest fails changes from run to run. Every failure seen so far
-matches the Playwright daemon shutting itself down as idle while a request
-is still running. Fix the daemon so it never treats itself as idle during a
-request, and show that the suite is reliable on macOS.
+`test:integration:design-automation` fails intermittently on `macos-latest`. The
+subtest that fails changes from one CI run to the next, and its request gets
+`socket hang up` (`ECONNRESET`), a `daemon-stopping` envelope, or an empty error
+result. Every failure seen so far matches the Playwright daemon shutting itself
+down as idle too soon: while a request was still running, or before its idle
+budget had passed since its last response (see *premature idle stop* below).
+
+This item delivers four things:
+
+- a new shared request helper for the suite that reports why a daemon
+  stopped;
+- the repeat mechanism: a committed workflow that runs the lane many times
+  under CPU load;
+- the idle-timer fix;
+- evidence from CI under load on macOS. Before the fix, it confirms that
+  tests fail because their daemon stopped prematurely as idle (see
+  *premature idle stop* below). After the fix, it shows they no longer do.
+  The after-fix evidence is gathered only if the before-fix evidence is
+  accepted (see the baseline campaign).
 
 ## Context
 
-The suite is two `node --test` files run together by
-`test:integration:design-automation`:
-`skills/design/inventory-design/scripts/playwright/test-run.js` and
-`skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js`.
-Each test forks its own daemon (`lib/daemon.js`), which starts Chromium on
-the first browser command.
+**Terms.**
 
-Occurrences found between 2026-12-22 and 2026-12-26: **4 failed runs, 5
-failed subtests**. All are on `macos-latest`. None were found on Ubuntu.
+- *The suite*: the two `node --test` files that
+  `test:integration:design-automation` runs together, in parallel:
+  `skills/design/inventory-design/scripts/playwright/test-run.js` and
+  `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js`.
+- *Runtime test*: any test in either file. The occurrence table calls
+  these subtests, as `node --test` does. Most fork their own daemon
+  (`lib/daemon.js`), which starts Chromium on the first browser command.
+  The new stub-based and checker tests this item adds live in the same
+  files and count as runtime tests too.
+- *Production*: the daemon as the `inventory-design` skill uses it,
+  through the launcher in `cli/design-adapters`.
+- *Envelope*: the JSON body the daemon answers with. An error envelope
+  has an `error` code, such as `daemon-stopping` for a request that
+  arrives while the daemon is shutting down.
+- *`server-info.json`*: written by the daemon into its state directory once
+  it is listening. Tests wait for it before sending anything.
+- *`server-stopped.json`*: written by the daemon into its state directory
+  as it shuts down. It records the shutdown reason: `idle`, `sigterm`,
+  `sigint` or `wall-clock`.
+- *Accepted request*: a request whose body has finished arriving at the
+  daemon.
+- *Idle budget* (`ACCELERATOR_PLAYWRIGHT_IDLE_MS`): how long the daemon
+  waits without work before shutting down as `idle`. Production uses
+  600 s, `test-run.js` 10 s and `daemon-runtime.test.js` 20 s.
+  - **Today** the timer starts when the daemon starts listening. It
+    restarts when each request finishes arriving and keeps running while
+    that request is served.
+  - **After the fix** the timer starts when the daemon starts listening,
+    is disarmed while any request is being served, and is armed afresh,
+    with the full budget, when the last request in flight has been
+    answered.
+- *Wall-clock budget* (`ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`): a limit on
+  each blocking operation, 300 s by default. An operation that runs past
+  it is answered with `wall-clock-exceeded`, and the daemon then shuts
+  down as `wall-clock`. It does not limit the daemon's lifetime. It
+  starts counting only once Chromium is ready, so a cold start is not
+  counted.
+- *CI experiment*: a run of the `ci-experiment:*` harness. It pushes a
+  *baseline* arm and a *candidate* arm, and each arm repeats one `main.yml`
+  job as numbered *repetitions* ("rep 2"). The experiment fails if any
+  repetition fails. E1 is PP-1043's release-guard timing experiment. Its
+  macOS experiments are named `e1-release-guard-macos-<n>`.
 
-| Run | Trigger | Subtest | Symptom | Duration | Daemon idle budget |
+**Occurrences.** Between 2026-12-22 and 2026-12-26 there were **4 failed
+runs with 5 failed subtests**, all on `macos-latest`. None were found on
+Ubuntu. "Duration" is the subtest's duration as `node --test` reports
+it. The runner image versions of these runs were not recorded.
+
+| Run | Trigger | Subtest | Symptom | Duration | Idle budget |
 |---|---|---|---|---|---|
-| 51201569990 | `main` push, 2026-12-22 | navigate then snapshot returns the page as an ARIA snapshot | `navRes.ok` is `undefined` | 10.6 s | 10 s |
+| 51201569990 | `main` push, 2026-12-22 | navigate then snapshot returns the page as an ARIA snapshot | empty error result (`navRes.ok` is `undefined`) | 10.6 s | 10 s |
 | 51609594601 | `main` push, 2026-12-24 | navigate then snapshot returns the page as an ARIA snapshot | `socket hang up` | 16.8 s | 10 s |
 | 51609594601 | `main` push, 2026-12-24 | snapshot answers promptly for a document without a body | `daemon-stopping` envelope | 12.3 s | 10 s |
-| 51867993066 | experiment `e1-release-guard-macos-3`, candidate rep 2 | navigate then snapshot returns the page as an ARIA snapshot | `socket hang up` | 14.0 s | 10 s |
-| 51947104194 | experiment `e1-release-guard-macos-5`, baseline rep 1 | a header declared without a location warns and strips | `socket hang up` | 23.8 s | 20 s |
+| 51867993066 | E1 experiment `e1-release-guard-macos-3`, candidate rep 2 | navigate then snapshot returns the page as an ARIA snapshot | `socket hang up` | 14.0 s | 10 s |
+| 51947104194 | E1 experiment `e1-release-guard-macos-5`, baseline rep 1 | a header declared without a location warns and strips | `socket hang up` | 23.8 s | 20 s |
 
-How these were counted: the failed `Main` workflow runs since 2026-12-10,
-read with `gh`. The five most recent macOS integration-job failures outside
-the experiments were read in full. Two of them are the `main` runs above.
-The other three, all on pull requests, failed for unrelated reasons (an
-eval-fixtures lane, a stale `Cargo.lock`). About 24 older macOS
-integration-job failures, on pull requests between 2026-12-18 and
-2026-12-22, were not read. Attempts that passed on a re-run do not show
-up in a list of failed runs. So the true count is higher than 4.
+How these were counted:
 
-Two other failures in the same suite were already known: "two navigations
-on one daemon are judged under their own allowances" and "screenshot writes
-a non-empty PNG to the output root". PP-1024 calls this suite's flake the
-"design-automation ARIA" flake.
+- The two experiment failures were found in the E1 macOS experiments' run
+  records. Their job logs were read with `gh`.
+- For `main` and pull requests, the 100 most recent of the 135 failed
+  workflow runs created since 2026-12-10 were listed with `gh`, along with
+  their failed jobs. That listing reaches back to 2026-12-18. Earlier
+  failures were not listed.
+- Five macOS integration-job failures from 2026-12-22 to 2026-12-24 were
+  read in full. Two are the `main` runs above. The other three, on pull
+  requests, failed for unrelated reasons: an eval-fixtures lane and a stale
+  `Cargo.lock`.
+- About 24 macOS integration-job failures on pull requests between
+  2026-12-18 and 2026-12-22 were listed but not read.
+- An attempt that later passed on a re-run does not appear among the
+  failed runs.
 
-Impact:
+So 4 is a lower bound.
 
-- The CI experiment harness fails a whole experiment when any repetition
-  fails. This flake lost two of the PP-1043 (E1) macOS experiments in two
-  days (`e1-release-guard-macos-3` and `-5`). A different flake lost a
-  third (`-4`).
-- PP-1022's macOS experiment runs the same integration job, so this flake
-  will stop it the same way.
+**Other failures in the same suite.** Two were already known: "two
+navigations on one daemon are judged under their own allowances"
+(`daemon-runtime.test.js`) and "screenshot writes a non-empty PNG to the
+output root" (`test-run.js`). No logs of them were examined here. No work
+item tracks them beyond PP-1024's "design-automation ARIA" entry, which
+this item is a slice of. Each is in scope here only if the stop-reason
+reporting shows it failing with a premature idle stop. Otherwise
+it stays with PP-1024.
+
+**Impact.**
+
+- The E1 macOS experiments lost two experiments to this flake in two days
+  (`e1-release-guard-macos-3` and `-5`). A third (`-4`) was lost to an
+  unrelated `build:server:dev` failure.
+- Further `e1-release-guard-macos-<n>` experiments for PP-1043 repeat the
+  same integration job, so they are exposed to this flake.
+- PP-1022 waits on PP-1043. A macOS experiment for PP-1022 that repeats
+  the integration job would be exposed in the same way.
 - Pull requests and `main` need re-runs, and each re-run costs a macOS
   integration job.
 
 ## Requirements
 
-Reproduction (as observed in CI):
+Reproduction, as observed in CI:
 
-1. Run the `integration` job on `macos-latest`, a 3-CPU runner. In that job
-   `test:integration:design-automation` runs alongside other lanes such as
-   `test:integration:release-guard` (a cargo build), `dev`,
-   `eval-fixtures`, `tasks` and `conformance`.
-2. A test forks a daemon with `ACCELERATOR_PLAYWRIGHT_IDLE_MS` set to
-   10000 (`test-run.js`) or 20000 (`daemon-runtime.test.js`). It then sends
-   a command that starts Chromium or navigates.
-3. Under CPU contention, that command, or the sequence of commands, is
-   still running when the idle budget runs out, counted from when the
-   request arrived.
+1. Run the `integration` job on `macos-latest`, a 3-CPU runner. There
+   `test:integration:design-automation` runs at the same time as other
+   lanes: `release-guard` (a cargo build), `dev`, `eval-fixtures`, `tasks`
+   and `conformance`.
+2. A daemon-forking runtime test forks a daemon with an idle budget of
+   10 s or 20 s, then sends a command that starts Chromium or navigates.
+3. Under CPU contention, that command is still running when the idle
+   budget runs out, counted from when the request arrived.
 
-Expected: the daemon answers every request it has accepted. It shuts down
-as idle only after the idle budget has passed with no request running.
+The defect itself does not depend on the platform: any request that
+outlasts the idle budget triggers it. macOS CI exposes it because a cold
+start under contention takes longer than 10 s. The automated tests below
+reproduce it deterministically on any machine. Only the CI campaigns
+need `macos-latest`.
 
-Actual: the idle timer fires while the request is still running.
-`shutdown('idle')` closes the browser and the server, and the process exits
-within 3 s. The request in flight then sees one of three things: an empty
-error result, a dropped connection (`socket hang up`), or, for a request
-that arrives just after, a `daemon-stopping` envelope.
+Expected: the daemon never shuts down as idle while an accepted request
+is unanswered, and its idle timer behaves as the *Idle budget* term
+describes after the fix. Shutdown by signal keeps its current behaviour.
+Reporting and recording signal stops is in scope; changing them is not.
 
-Required:
+Actual: the idle timer fires during the request. `shutdown('idle')`
+closes the browser and the server, and the process exits within 3 s. The
+request in flight gets an empty error result or a dropped connection
+(`socket hang up`). A request that arrives just after gets a
+`daemon-stopping` envelope.
 
-- Confirm the root cause from evidence, not from timing alone. Do this
-  either by reproducing it deterministically, or by recording the daemon's
-  stop reason in a failing CI run. If the evidence points somewhere else
-  (port reuse, two daemons running at once, Chromium start-up crashing the
-  daemon), fix that cause instead and record what was found.
-- Fix the daemon so it never shuts down as idle while a request is
-  running, and so its idle period counts from when its last response
-  finished. The production idle shutdown must keep working.
-- Show the reason when a runtime test fails because its daemon stopped. A
-  failure message has to tell "the daemon stopped (with its reason)" apart
-  from "the daemon answered wrongly".
-- Show that the lane is reliable on macOS with a repeatable mechanism that
-  uses CI capacity sparingly.
+Terms used below:
+
+- A **lane run** is one execution of `test:integration:design-automation`.
+  A **contended lane run** is a lane run on `macos-latest` during which
+  busy-loop processes run throughout, at the **load level**: one per CPU
+  the runner reports by default, or two per CPU at the raised level. The
+  load starts before the lane run and stops after it. The **default idle
+  budget** each suite file gives tests that do not set their own stays
+  exactly 10000 ms in `test-run.js` and 20000 ms in
+  `daemon-runtime.test.js`. Tests this item adds that set their own budget
+  are exempt.
+- The **repeat mechanism** is a committed `workflow_dispatch` workflow.
+  It makes contended lane runs back to back within one job, up to a
+  requested count, on a given commit SHA. For each lane run it logs:
+  - the runner's CPU count and image version;
+  - the number of busy-loop processes started;
+  - each suite file's default idle budget, as printed by the file;
+  - when the load and the lane run started and stopped;
+  - how many busy loops were still alive when the lane run ended;
+  - each suite file's `node --test` summary: passed, failed, skipped and
+    cancelled;
+  - each failing test's name and its helper error text.
+  It serves this lane only. It stays in the repository so this flake can
+  be re-checked later, and it belongs to the same owners as the lane.
+- A **dispatched job** is one GitHub Actions job started from the repeat
+  mechanism. The repeat mechanism's workflow has exactly one macOS job, so each
+  dispatch makes one dispatched job. A **workflow run ID** is the GitHub Actions
+  ID of a dispatch. Every dispatched job counts toward the **macOS job limit**
+  of 4 for this item, including one that fails during setup.
+- **Merge A** adds stop-reason reporting and the repeat mechanism.
+  **Merge B** is the idle-timer fix. Both are described in the steps
+  below.
+- The **baseline campaign** is the set of contended lane runs made on
+  merge A's commit. The **post-fix campaign** is the set made on merge
+  B's commit.
+- A request is **in flight** from when it is accepted (its body has
+  finished arriving) until its response body has been written. The
+  daemon's **last activity** is when it last wrote a response body, or
+  when it started listening if it has not answered a request yet.
+- A **premature idle stop** is a stop with reason `idle` that, by the
+  daemon's own record in `server-stopped.json`, meets either condition:
+  - one or more requests were in flight when shutdown began; or
+  - shutdown began less than the idle budget minus 50 ms after the
+    daemon's last activity.
+  The helper's error names every condition that held: `in flight`,
+  `early`, or both. A stop counts toward k_inflight (defined in the
+  baseline campaign) whenever `in flight` is among them.
+  It is the defect this item fixes. An idle stop that is not premature
+  is a legitimate one: the test's own pacing left the daemon idle for the
+  whole budget.
+- A test **fails because its daemon stopped** when it fails with a
+  helper `daemon stopped` error. Only such failures count as daemon stops
+  in this item. The SIGTERM each test sends its own daemon at teardown,
+  after the test has finished with it, is never one.
+- A lane run **fails with a premature idle stop** when a test in it fails
+  because its daemon stopped, and the error reports reason `idle`,
+  premature.
+
+Required, in this order. Each merge goes through the normal pull-request
+flow.
+
+1. **Merge A: make the stop visible and add the repeat mechanism.**
+   - Both suite files send every daemon request through one request
+     helper module, shared between them. Creating that helper is part of
+     this step.
+   - When a request fails because the daemon stopped, the helper raises an
+     error saying `daemon stopped`. The error gives the reason from
+     `server-stopped.json`, or says the daemon exited without recording a
+     reason. For an `idle` stop it also says whether the stop was
+     premature, judged from the recorded fields alone.
+   - The helper decides as follows. It raises `daemon stopped` when the
+     daemon answers with a `daemon-stopping` envelope, or when the request
+     fails without an answer (connection refused, reset or closed). Any
+     other envelope, including `wall-clock-exceeded`, is a complete answer,
+     and the helper returns it. Before naming a reason, the helper waits
+     until the daemon process has exited, or up to 5000 ms, for
+     `server-stopped.json` to appear. The error's `envelope` property holds
+     the error code of any envelope received.
+   - All recorded times, on the daemon's side and the client's, are epoch
+     milliseconds from `Date.now()`.
+   - The daemon records new fields in `server-stopped.json`, alongside the
+     existing ones:
+     - when shutdown began;
+     - its last activity;
+     - its idle budget;
+     - how many requests were in flight when shutdown began.
+     The launcher in `cli/design-adapters` also reads this file and must
+     keep accepting it.
+   - The daemon's stderr appears in a failing test's CI output, in both
+     suite files.
+   - The repeat mechanism is added. GitHub dispatches a `workflow_dispatch`
+     workflow only once its file is on the default branch, so this merge
+     has to come before required step 2 (the baseline campaign).
+   - Each suite file prints its default idle budget when it starts, and the
+     repeat mechanism logs that printed value.
+   - The repeat mechanism has a `stderr_probe` input. When that is set,
+     the mechanism first runs one opt-in runtime test in each suite file
+     that fails on purpose. These tests are enabled by an environment
+     variable. The probe is not a lane run, and it does not affect
+     `mise run`.
+   - Merge A does not add the three tests that must fail against the
+     pre-fix daemon. Those land in merge B with the fix, so they cannot
+     inflate the baseline campaign.
+2. **Baseline campaign.** Dispatch the repeat mechanism on merge A's
+   commit SHA.
+3. **Merge B: the idle-timer fix.** It lands whatever the baseline
+   campaign shows, because the fix's own automated tests justify it. It
+   lands once the baseline campaign's dispatches have finished, including
+   any raised-load batch. It does not wait for any refinement that an
+   inconclusive baseline triggers. The order means baseline and post-fix
+   dispatches never run at the same time, so the baseline is fully
+   classified before any post-fix job is spent. The baseline
+   measures merge A's commit SHA, so a later baseline re-planned in
+   refinement can still measure the pre-fix code.
+4. **Post-fix campaign.** Dispatch the repeat mechanism on merge B's
+   commit SHA, unless the baseline campaign was inconclusive (see the
+   Acceptance Criteria).
+
+If, in either campaign, a test fails because its daemon stopped and the stop is
+not a premature idle stop, record it on this item and raise a sibling work item
+under PP-1024. Such a stop is one of: no recorded reason, which suggests a
+crash; `wall-clock`; or an idle stop that was not premature, which means a test
+paced itself past its budget. This applies wherever such a stop first appears,
+including only after the fix, and for every lane run a campaign makes,
+classified or not. A raised sibling becomes an extra blocker of further
+`e1-release-guard-macos-<n>` experiments. These stops never
+hold this item open.
 
 Out of scope:
 
-- Other flakes, including the e2e dark-theme teardown timeout, unless the
-  same fix removes them.
-- Changing the CI experiment harness's rule that a failed repetition fails
-  the whole experiment.
+- Changing the behaviour behind daemon stops for any reason other than
+  `idle`, or behind idle stops that are not premature, under the rule
+  above. Reporting and recording them stays in scope.
+- Failures in which the daemon answers and the answer is wrong.
+- Failures in other lanes or steps of the integration job, including the
+  e2e dark-theme teardown timeout and the `build:server:dev` failure.
+- Changing the CI experiment harness's rule that one failed repetition
+  fails the whole experiment.
+- A general-purpose way to repeat any lane.
 
 ## Acceptance Criteria
 
-- [ ] Given a daemon whose idle budget is shorter than a request it is
-      serving, when that request finishes, then the client receives the
-      request's own response, not a dropped connection or a
-      `daemon-stopping` envelope. A regression test checks this
-      deterministically: it uses a short idle budget and a command that
-      outlasts it, such as an `evaluate` awaiting a promise that resolves
-      after the budget. The test fails against the current `lib/daemon.js`
-      and passes after the fix.
-- [ ] Given a daemon that has answered its last request, when the idle
-      budget then passes with no request arriving, then it stops with
-      `server-stopped.json` reason `idle`. The existing idle-shutdown
-      test still passes.
-- [ ] Given a daemon whose idle budget has nearly run out, when a new
-      request arrives and outlasts what remained of the budget, then the
-      daemon serves it to completion. The idle period starts again from
-      that response.
-- [ ] The root cause is written in this work item's Technical Notes, or in
-      the fix's description, with the evidence behind it: the
-      deterministic reproduction, or the daemon stop reason from a failing
-      run.
-- [ ] When a runtime test fails because its daemon stopped, the test output
-      includes the daemon's stop reason from `server-stopped.json`. The
-      check: kill a daemon mid-request and read the failure message.
-- [ ] `test:integration:design-automation` runs 30 times on `macos-latest`
-      with zero failures. The runs happen while the lane competes for CPU
-      as it does in the `integration` job: either inside that job, or
-      alongside an equivalent load. The mechanism is repeatable from a
-      documented command (for example `ci-experiment:push` aimed at a job
-      that runs the lane, or a repeat option on the lane run within one
-      job). It uses no more than 4 macOS jobs in total. The commit, run
-      IDs and pass count are recorded on this work item.
-- [ ] Before the fix, the same mechanism reproduces the failure at least
-      once, or the regression test above reproduces it deterministically.
-      This shows that the 30 clean runs are evidence of the fix and not of
-      a run that could not trigger the failure.
+"The pre-fix daemon" means `lib/daemon.js` as of merge A: it records
+times in `server-stopped.json` but does not have the idle-timer fix.
+
+The **timing tests** are "Idle counts from the last response" and "A late
+request is served and restarts the idle period". They compare two times that the
+daemon records itself in `server-stopped.json`: when its last response body was
+written, and when shutdown began. CPU contention can delay a stop but never
+bring it forward, so lower bounds measured this way do not flake. The upper
+bounds leave at least 5000 ms for contention. Each lower bound allows 50 ms for
+timer granularity.
+
+Each timing test first sends a **warm-up** command, so Chromium's cold start is
+not part of any **timed command**. It also checks the recorded times against the
+client's clock. The last-response time must lie between the client sending the
+last timed command and 5000 ms after receiving its response, which allows for
+the daemon being descheduled between writing and recording. A client timestamp
+used as a lower bound is taken immediately before the action it marks. One used
+as an upper bound is taken immediately after the observation it marks. The stop
+time must be no later than when the client sees the daemon process exit.
+
+**Precondition rule.** This applies to the timing tests and to "The
+in-flight request is answered". The test checks the recorded fields.
+If they show an idle stop that is not premature, with no request in
+flight, and a last activity earlier than the client's sending of the
+timed command, the client's own pacing outlasted the budget before the
+measured part of the test began. Such a test retries once with a fresh
+daemon. If that happens again, it fails with a message containing
+`precondition`. This keeps a slow client start from being reported as a
+defect.
+
+The deterministic tests below carry the claim that the fix is correct.
+The two campaigns are supporting evidence about CI.
+
+**Deterministic tests**
+
+- [ ] **The in-flight request is answered.** An automated test sets an
+      idle budget of 2000 ms and, after a warm-up, sends a timed command
+      that takes 5000 ms, such as an `evaluate` awaiting a promise that
+      resolves after 5000 ms. The client receives that command's own
+      successful response.
+- [ ] **Idle counts from the last response.** An automated test sets an idle
+      budget of 2000 ms and, after the warm-up, sends one timed command that
+      takes 4000 ms. The recorded last-response time is at least 3950 ms after
+      the client sent the timed command. With nothing else arriving, the daemon
+      stops with reason `idle`, between 1950 ms and 7000 ms after the recorded
+      last-response time. If no `idle` stop is recorded within that window, the
+      test fails. The recorded stop is not premature.
+- [ ] **A late request is served and restarts the idle period.** An
+      automated test sets an idle budget of 3000 ms. The warm-up's
+      response finishes, and 500 ms later a timed command is sent that
+      takes 6000 ms. The timed command gets its own successful response.
+      The recorded last-response time is at least 5950 ms after the client
+      sent the timed command. The recorded `idle` stop is between 2950 ms
+      and 8000 ms after that last-response time. If no `idle` stop is
+      recorded within that window, the test fails. The recorded stop is
+      not premature.
+- [ ] **The three tests above fail against the pre-fix daemon.** They
+      are run from merge B's tree with `lib/daemon.js` restored from merge
+      A. Each fails with a helper error reporting a premature idle stop,
+      during either the warm-up or the timed command. A `precondition`
+      failure does not count. Each passes after the fix. The command used
+      and each test's failing assertion are recorded on this item.
+- [ ] **The daemon records its new fields correctly.** A daemon sent
+      SIGTERM during the *during a request* `evaluate` from "Stop reasons
+      are reported" (sent once its local server has seen the fetch) records
+      an
+      in-flight count of 1. A daemon that stops with no traffic records an
+      in-flight count of 0. Both record an idle budget equal to
+      `ACCELERATOR_PLAYWRIGHT_IDLE_MS`.
+      - For the no-traffic daemon, the recorded last activity lies between
+        the client spawning the daemon and `server-info.json` appearing.
+        Shutdown began between the idle budget minus 50 ms and the idle
+        budget plus 5000 ms after the recorded last activity.
+      - For the SIGTERM daemon, shutdown began no earlier than when the
+        client sent the signal and no more than 5000 ms after it. Its
+        recorded last activity is earlier than the client's sending of the
+        in-flight `evaluate`.
+- [ ] **Signal and wall-clock shutdown keep working.** The existing tests
+      "daemon-stop: writes server-stopped.json and removes state files" and
+      "an operation that hangs past the backstop returns a complete
+      envelope" in `test-run.js` still pass. Their assertions are unchanged;
+      the only change allowed is sending requests through the shared
+      helper. For the backstop test, the helper returns the
+      `wall-clock-exceeded` envelope to the caller rather than raising
+      `daemon stopped`. "The backstop" is the wall-clock budget's forced
+      answer.
+- [ ] **Idle shutdown with no traffic keeps working.** The existing test
+      "idle shutdown: no traffic → server-stopped.json with reason: idle"
+      in `test-run.js` still passes, with its assertions unchanged.
+- [ ] **The launcher accepts the new file shape.** An automated test in
+      `cli/design-adapters` reads a `server-stopped.json` that has all four
+      new fields (shutdown time, last activity, idle budget, in-flight
+      count) alongside the existing ones, and gets the correct reason.
+- [ ] **Every daemon request goes through the helper.** An automated check fails
+      if either suite file, or any repository-local module reachable from them
+      through imports (excluding `node_modules` and the shared helper), makes an
+      outbound request: `http.request`, `http.get`, their `https` forms,
+      `net.connect`, or `fetch`, under any import form, with or without the
+      `node:` prefix. The forms covered are ES named, default, namespace and
+      aliased imports, `require` with and without destructuring, and dynamic
+      `import()`. Code passed to the browser inside an `evaluate` script is
+      exempt, since it runs in the page, not in Node. `net.createConnection`,
+      `tls.connect` and `http2.connect` count as outbound requests too. Creating
+      local test servers (`createServer`) stays allowed. Tests give the check
+      seeded files. One must-fail file exists for each of these forms:
+      `http.request`; an aliased `node:http` import; `import { request } from
+      'node:http'`; `import http from 'node:http'`; `import * as https from
+      'https'`; `const http = require('http')`; `const { get } =
+      require('https')`; `net.connect`; `net.createConnection`; `tls.connect`;
+      `http2.connect`; a dynamic `import('node:http')`; the global `fetch`; and
+      an entry file that imports a local module which calls `http.request`. The
+      checker also runs against both real suite files in the normal test lane.
+      These must pass: a file that creates a server and uses the helper, a file
+      whose `evaluate` script calls `fetch`, and an entry file that imports only
+      the shared helper and a `node_modules` package.
+- [ ] **Stop reasons are reported.** Automated tests go through the shared
+      helper. A **daemon stub** is a small forked process that stands in for the
+      daemon. It writes a given `server-stopped.json`, answers or drops requests
+      as each case says, and exits, so the helper sees the same responses and
+      failures it would from a real daemon. A stub that **refuses** a request
+      has already exited, so the connection is refused. Each suite file runs at
+      least one of the cases below, and every case runs at least once. In each
+      case marked *during a request*, the request is an `evaluate` whose script
+      first fetches a URL from a local test server and then awaits a 4000 ms
+      promise. The OS signal is sent only once that server has seen the fetch,
+      so the request is certainly in flight. The navigate case uses the same
+      trigger: SIGTERM is sent once its server sees the navigation request. The
+      SIGTERM, SIGKILL and navigate cases signal a real forked daemon. The
+      helper raises:
+      - for SIGTERM sent during a request: an error containing
+        `daemon stopped` and `sigterm`;
+      - for SIGKILL sent during a request: an error containing
+        `daemon stopped` and `no recorded reason`;
+      - for a daemon stub that writes a `server-stopped.json` with reason
+        `sigterm` and answers with a `daemon-stopping` envelope: an error
+        containing `daemon stopped` and `sigterm`, whose `envelope`
+        property is `daemon-stopping`;
+      - for SIGTERM sent during a navigate to a page whose response never
+        completes: an error containing `daemon stopped` and `sigterm`,
+        not an empty error result;
+      - for a daemon stub that drops the connection without answering and
+        writes a `server-stopped.json` with reason `idle` and one request
+        in flight: an error containing `daemon stopped`, `idle`, `premature`
+        and `in flight`. Stubs are used so these cases keep working after
+        merge B, when the real daemon can no longer stop this way;
+      - for a stub that writes an `idle` stop with nothing in flight, shutting
+        down 1000 ms after last activity with a 2000 ms budget, that then
+        refuses the next request: an error containing `daemon stopped`, `idle`,
+        `premature` and `early`. The same stub shutting down 1950 ms after last
+        activity gives an error without `premature`;
+      - for a stub that writes a non-premature `idle` stop (nothing in
+        flight, shutdown 2500 ms after last activity with a 2000 ms budget)
+        and refuses the next request: an error containing `daemon stopped`
+        and `idle`, but not `premature`;
+      - for a stub that writes `server-stopped.json` with reason
+        `wall-clock` and refuses the next request: an error containing
+        `daemon stopped` and `wall-clock`. (The backstop test above
+        receives the `wall-clock-exceeded` envelope itself, because it is a
+        complete answer.)
+      - for a stub that drops the connection and writes
+        `server-stopped.json` with reason `sigterm` 200 ms later: an error
+        containing `daemon stopped` and `sigterm`, not
+        `no recorded reason`.
+      As a negative case, a live daemon answering with an ordinary error
+      envelope (for example, an unknown command) makes the helper raise an
+      error that does not contain `daemon stopped`. The daemon is still
+      running afterwards.
+- [ ] **Daemon stderr is visible.** Every baseline dispatch sets `stderr_probe`
+      until one dispatched job gets past setup and runs the probe. Each probe
+      test makes its daemon write the marker `[daemon] stderr-probe <file name>`
+      before the test fails on purpose. The job log shows that marker for both
+      suite files. A local automated test runs the opt-in probe tests under
+      `node --test` and checks that the output contains both markers. The probe
+      runs are not lane runs and do not count toward the baseline campaign's k
+      (defined below). The job log shows the probe markers followed by the
+      requested number of lane runs, and the probe's failures appear in no
+      lane run's summary. If a line does not appear, the only acceptable fallback
+      is a named limitation of `node --test` or of the runner, shown by a
+      minimal reproduction recorded in Technical Notes.
+
+**CI campaigns**
+
+- [ ] **Load is verified.** For every lane run in either campaign, the
+      repeat mechanism's log shows four things: the load started before
+      the lane run and stopped after it; the busy-loop count equalled the
+      CPU count, or twice it at the raised level; every busy loop was still
+      alive when the lane run ended; and the default idle budgets were exactly
+      10000 ms and 20000 ms. A lane run that fails this check is replaced.
+      In the baseline campaign it is never classified as anything else,
+      even if it shows a premature idle stop, because the baseline measures
+      a rate under controlled load. In the post-fix campaign a premature
+      idle stop still fails the campaign (see below), since any such stop
+      on the fixed daemon disproves the fix.
+- [ ] **Baseline campaign.** Each dispatch requests 40 contended lane runs on
+      merge A's commit. Lane runs are classified in execution order, and the
+      sample is the first 30 that pass the load check. Lane runs after those are
+      not counted toward k, but the sibling rule in Requirements still applies
+      to them.
+      - *k* is the number of those 30 that fail with a premature idle
+        stop. *k_inflight* is how many of those report the `in flight`
+        condition. The campaign is accepted when k ≥ 3.
+      - A lane run with any other failure stays among the 30, and any stop
+        it shows is handled by the rule in Requirements. Only a failed
+        load check causes a lane run to be replaced. This is deliberately
+        unlike the post-fix campaign: the baseline measures a rate over
+        all lane runs, while the post-fix campaign needs 30 clean ones.
+      - If k < 3, the load is raised once, to two busy loops per CPU, and
+        30 more load-verified lane runs are made. k is then counted afresh
+        over those 30.
+      - From here on, k refers only to the 30 lane runs at the load level
+        that was accepted.
+      - At least one job of the macOS job limit is kept back for the
+        post-fix campaign. If the jobs left for the baseline run out before
+        30 load-verified lane runs at the current load level, the baseline
+        campaign is **inconclusive**.
+      - If k is still below 3 after the load is raised, the baseline
+        campaign is also **inconclusive**.
+      - Either way, an inconclusive baseline means the root cause is
+        recorded as unconfirmed, and merge B still lands. The post-fix
+        campaign is not dispatched, and the root-cause criterion below is
+        replaced by that record. This item stays open and goes back to
+        refinement so its CI criteria can be rewritten. The block on PP-1043
+        stays until a rewritten post-fix campaign passes.
+      - Recorded on this item: the commit SHA, workflow run IDs, the load
+        level, the CPU count, the image version, and the count for each of:
+        premature idle (`in flight`), premature idle (`early` only),
+        non-premature idle, `sigterm`, `wall-clock`, and no recorded
+        reason.
+- [ ] **Post-fix campaign.** Each dispatch requests 40 contended lane runs
+      on merge B's commit, at the accepted load level, until 30 lane runs
+      are counted. Every lane run in its dispatched jobs is classified, in
+      execution order. A premature idle stop in any lane run of the
+      campaign, whether or not it passes the load check, makes that lane
+      run Failed. That fails the whole campaign, even if 30 lane runs had
+      already been counted, because a premature stop at any point would show
+      the fix does not hold. Since k ≥ 3,
+      the pre-fix rate observed was at least 10%, and (1 − 0.1)^30 ≈ 0.042, so
+      30 clean lane runs would happen by chance less than 5% of the time at that
+      rate. This treats the observed rate as the true one, so the campaign is
+      supporting evidence, not proof. The campaign may use several dispatched
+      jobs within the macOS job limit. After the premature-stop rule above,
+      each lane run is given the load check. A lane run that passes it is
+      classified into exactly one category, in this order of precedence:
+      1. **Failed**: it fails with a premature idle stop. Zero failed
+         lane runs are required. A failed lane run ends the campaign, and
+         the item goes back to implementation.
+      2. **Counted**: for each suite file, the `node --test` summary
+         logged by the repeat mechanism shows 0 failed and 0 cancelled
+         tests. The passed count also equals that file's expected test
+         count at merge B's commit, minus its skipped opt-in probe test.
+         Both expected counts are recorded on this item.
+      3. **Excluded**: every other lane run that passes the load check.
+         Examples are a wrong answer, any other stop (handled by the rule
+         in Requirements), a lane run that ended early, and a mismatched
+         passed count. An excluded lane run is replaced and recorded with
+         its output.
+      - If more than 10 lane runs are excluded, or the macOS job limit is
+        reached before 30 lane runs are counted, the campaign is
+        inconclusive and the item stays open.
+      - Recorded on this item: the commit SHA, workflow run IDs, the
+        counted, excluded and failed totals, the CPU count and the image
+        version.
+      - No timing test, nor "The in-flight request is answered", fails
+        (including with `precondition`) in any lane run of the campaign that
+        passes the load check. If one does, the item goes back to
+        implementation, because the new tests must not become a flake of
+        their own.
+- [ ] **Bounded and repeatable.** Every dispatch is started by the
+      `gh workflow run` command documented in the repeat mechanism's
+      workflow file, given the commit SHA. Each recorded workflow run ID
+      is listed on this item with the exact command and SHA used. All
+      dispatched jobs together stay within the macOS job limit.
+- [ ] **Root cause recorded.** The root cause is written in Technical
+      Notes, citing the baseline campaign's k and k_inflight. A
+      k_inflight of at least 1 is direct evidence that a request outlasted
+      the budget. If k_inflight is 0, the record says the premature stops
+      were all `early` ones, from the timer counting from arrival.
+
+**Done**
+
 - [ ] `mise run` exits 0.
 
 ## Open Questions
 
-- Should the tests keep a short idle budget once the daemon is fixed?
-  A short budget keeps the idle-shutdown path exercised. A longer one only
-  hides the problem. The fix should not depend on raising it.
+Two unknowns remain, and named steps answer them. A third is left open
+deliberately.
+
+- Can `node --test` show daemon stderr in CI? The stderr criterion answers
+  this.
+- How often does the failure happen under the synthetic load? The
+  baseline campaign answers this.
+- Do any of the roughly 24 unread pull-request failures, or the two
+  already-known failures, come from this flake? This item does not need
+  the answer. Stop-reason reporting will show any future cases.
 
 ## Dependencies
 
-- Blocked by: none
-- Blocks: the macOS experiment of PP-1022, and any further macOS
-  repetitions of PP-1043
+- Blocked by: none. The parent PP-1024's blockers (PP-1020, PP-1027,
+  PP-1015, PP-1049, PP-1063) do not apply to this slice. It changes only
+  the daemon, its tests, the repeat mechanism, and additive fields
+  in `server-stopped.json`, which the launcher in `cli/design-adapters`
+  also reads. It does not use the CI experiment harness.
+- Blocks: further `e1-release-guard-macos-<n>` experiments for PP-1043.
+  PP-1043's Ubuntu work is not blocked. The block lifts when the post-fix
+  campaign passes: 30 lane runs counted, none failed, and not
+  inconclusive. Once this item has its tracker ID, PP-1043's
+  `blocked_by` should list it, noting that only the macOS experiments are
+  blocked.
+- Related: PP-1022, which waits on PP-1043.
+- Uses: GitHub-hosted `macos-latest` runners. The repeat mechanism
+  logs the CPU count and image version for each lane run. A dispatched
+  job may run for at most 6 hours. A lane run takes about 100–140 s, so
+  30 contended lane runs take about 70 minutes, which fits in one
+  dispatched job.
+- Exposed to: PP-1024's "Playwright install" flake. A dispatched job
+  that fails in setup still counts toward the macOS job limit and makes
+  no lane runs.
+- May raise: a sibling item under PP-1024 for a daemon stop that is not a
+  premature idle stop. A raised sibling becomes an extra blocker of
+  further `e1-release-guard-macos-<n>` experiments.
 
 ## Assumptions
 
-- The idle timer is the root cause. Every failure ran past its daemon's
-  idle budget, and one failure returned `daemon-stopping`, which only the
-  shutdown path produces. Of the four shutdown reasons, `sigint` is never
-  sent here, `sigterm` is sent only in each test's `finally`, and the
-  wall-clock budget is 300 s. That leaves `idle`. If evidence contradicts
-  this, the Requirements say to fix the real cause.
-- Fixing the daemon, rather than only raising the tests' idle budgets, is
-  in scope. Production has the same defect: an operation that runs longer
-  than `ACCELERATOR_PLAYWRIGHT_IDLE_MS` would lose its daemon. That can
-  happen when `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` is set above the idle
-  budget, or when a cold Chromium start, which the wall clock does not
-  count, is slow.
+- The idle timer is the root cause. Every failing subtest ran longer
+  than its daemon's idle budget. That only shows a request could have
+  outlasted the budget, since passing subtests are often that long too.
+  More telling, one returned `daemon-stopping`, which only the shutdown
+  path produces. Of the four shutdown reasons, `sigint` is never sent in
+  tests, `sigterm` is sent only in each test's `finally`, and no subtest
+  came near the 300 s wall-clock budget. That leaves `idle`. The baseline
+  campaign confirms or refutes this.
+- The daemon itself should be fixed, not just the tests' idle budgets
+  raised. Production has the same defect: an operation that outlasts the
+  idle budget loses its daemon. That can happen when the wall-clock budget
+  is set above the idle budget, or when a slow cold start, which the wall
+  clock does not count, runs past it.
+- No daemon-forking runtime test pauses between requests for anywhere near its idle
+  budget, since gaps are milliseconds. So on the pre-fix daemon, an
+  `early` premature stop means the timer counted from a request's
+  arrival, which is the defect, and not test pacing.
+- Saturating every CPU with busy loops recreates the integration job's
+  contention closely enough. The baseline campaign's k ≥ 3 requirement checks
+  this.
 
 ## Technical Notes
 
-- `lib/daemon.js` calls `resetIdle()` once, when a request body finishes
-  arriving. Nothing resets or pauses the timer when the response is sent.
-  So `IDLE_MS` counts from when the request arrived, and a request that
-  outlasts it is shut down underneath itself.
+- A hung Chromium cold start, before the wall clock starts, is ended by
+  Playwright's own launch timeout. This item does not change that.
+- `lib/daemon.js` calls `resetIdle()` at start-up and when a request body
+  finishes arriving. Nothing resets or pauses the timer when a response is
+  sent.
 - `shutdown()` removes the server files, closes the browser and calls
   `server.close()`. A 3 s timer then forces `process.exit`. Closing the
   browser makes the running navigate return an error. If the process
-  exits before the response is written, the client sees a dropped
-  connection.
-- One possible shape for the fix: count requests in flight, and only arm
-  the idle timer when the count drops to zero after a response. Leave the
-  timer unarmed while any request is running.
-- The cold start is slow because `ensurePage()` starts Chromium inside the
-  first browser command, and the integration job runs several lanes at
-  once on a 3-CPU runner. Passing daemon tests there often take 10–13 s.
-- `node --test` runs the two suite files in parallel, so two daemons and
-  two Chromium instances compete for CPU as well.
-- The daemon's stderr is forwarded with a `[daemon]` prefix in
-  `test-run.js`, but none of it appeared in the failed CI logs. Find out
-  where it goes when meeting the stop-reason criterion.
-- "Two navigations on one daemon…" (40 s timeout, two navigations, one to
-  an unreachable link-local host) may fail by the same mechanism. Check
-  whether it does, but it is not required here.
+  exits before the response is written, the connection drops.
+- One possible fix: count the requests in flight, and arm the idle timer
+  only when that count falls to zero after a response.
+- The daemon protocol is single-flight: clients send one request at a
+  time, and `lib/daemon.js` relies on that. No criterion covers
+  overlapping requests. Counting requests in flight keeps the fix correct
+  even if requests did overlap.
+- `test-run.js` forwards daemon stderr with a `[daemon]` prefix, but none
+  of it appeared in the failed CI logs. The stderr criterion covers this.
+- Passing runtime tests often take 10–13 s in the contended integration
+  job, against a 10 s idle budget in `test-run.js`.
 
 ## Drafting Notes
 
-- The brief said this flake killed three macOS experiments. The ledger
-  records two lost to this flake (`e1-release-guard-macos-3` and `-5`) and
-  one (`-4`) lost to a `build:server:dev` "cannot execute binary file"
-  failure. The item says two, plus a third lost to a different flake.
-- The bar of 30 clean runs is a judgement call. If a contended lane run
-  fails about 10% of the time, which is roughly what the E1 macOS
-  repetitions saw, then 30 clean runs by chance has a probability of about
-  4%. A cap of 4 macOS jobs keeps the cost bounded.
-- The "repeatable mechanism" is left open between the experiment harness
-  and a repeat option within one job, as long as it is documented and
-  stays under the job cap.
-- The occurrence count is a lower bound, for the reasons given in Context.
+- The request for this item said the flake killed three macOS
+  experiments. The E1 run records show two lost to it (`-3` and `-5`), and
+  one (`-4`) lost to a different failure.
+- "The suite is reliable" is read as "its daemons no longer stop as idle
+  before a test has finished with them". Other stop reasons go to a
+  sibling item, so work of unknown size cannot hold this item open.
+- `blocks` names only PP-1043. PP-1022's exposure comes through PP-1043
+  and through a macOS experiment that PP-1022 does not yet describe, so
+  PP-1022 stays in `relates_to`.
+- The post-fix campaign's size of 30 is enough for any accepted k (at
+  least 3).
+- A `workflow_dispatch` workflow was chosen over the CI experiment
+  harness. The harness repeats the whole integration job, which costs
+  about one macOS job per lane run.
+- The fix does not wait on the baseline's outcome. Its deterministic tests
+  justify it, so an inconclusive baseline sends only the evidence back to
+  refinement.
+- The current short idle budgets stay. The fix must not depend on raising
+  them.
 
 ## References
 
-- Parent: PP-1024
-- Related: PP-1043, PP-1022
-- CI runs: 51201569990, 51609594601, 51867993066, 51947104194
+- Parent: `meta/work/PP-1024-fix-recurring-flakes-and-schedule-time-driven-checks.md`
+- Related: `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  `meta/work/PP-1022-redesign-or-remove-release-guard.md`
+- CI runs: https://github.com/atomicinnovation/accelerator/actions/runs/51201569990,
+  https://github.com/atomicinnovation/accelerator/actions/runs/51609594601,
+  https://github.com/atomicinnovation/accelerator/actions/runs/51867993066,
+  https://github.com/atomicinnovation/accelerator/actions/runs/51947104194
+- Harness terms: `tasks/README.md`, "The ci-experiment namespace"
