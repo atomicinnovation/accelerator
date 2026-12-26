@@ -450,6 +450,55 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
   Findings, "ubuntu (`e1-release-guard-ubuntu-2`)"
 
+#### e1-release-guard-ubuntu-without-lane: what release-guard costs the integration job on ubuntu (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: release-guard sets much of `test-integration`'s
+  duration on ubuntu, so leaving it out shortens the job, and the
+  runner time each pull request spends, by a measurable amount
+- **Predicted saving**: less than the lane's own 237–342 s
+  (`e1-release-guard-ubuntu-2`'s baseline medians), as
+  `test:integration:skill-invocation` ends about 14 s after
+  release-guard and the other tasks share the runner with it
+- **Falsifier**: the job not shorter beyond noise in a judged class
+- **Experiment slug**: `e1-release-guard-ubuntu-without-lane`
+- **Base commit**: `eb91890a` (the merge of PR #341); the candidate is
+  `35cba6fe`, the base with the body of the `release_guard` invoke task
+  removed, so the lane runs nothing; `mise.toml` and the rust-cache key
+  are the base's
+- **Run IDs per arm** (all 4 CPUs, full match on `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`):
+  - baseline: 51953929800 (attempt 1, reps 1–5), 51956412530
+    (attempt 2, reps 6–7)
+  - candidate: 51953929812 (attempt 1, reps 1–5), 51956413199
+    (attempt 2, reps 6–7)
+- **Decision**: diagnostic, not for merge. On the job figure
+  `job:e1-release-guard-ubuntu-without-lane / ubuntu-latest` the fast
+  class is accepted with no regression; the slow class is too thin. The
+  overall verdict prints "rejected" only through the test-count guard,
+  release-guard's 16 tests against none, which is the change under test
+- **Speed classes**: fast, baseline 5 and candidate 5 runs, judged
+  (accepted); slow, baseline 2 and candidate 2 runs, too thin;
+  calibration sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: none (diagnostic); without the lane the job's
+  fast-class median falls from 342.0 s to 225.0 s (−117 s, −34%), and
+  the slow class's two pairs from 418.0 s to 294.0 s (unjudged)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "ubuntu without the lane"
+
+Notes:
+
+- Every other integration task ran a third to a half faster without the
+  lane (fast-class medians: `build:cli:dev` 101.7 → 52.5 s,
+  `test:integration:skill-invocation` 182.3 → 103.2 s,
+  `test:integration:tasks` 230.7 → 146.6 s), the contention the lane's
+  release builds cause on the 4-CPU runner.
+
 #### e1-release-guard-macos-3: where release-guard's time goes on 3-CPU macOS after PR #335 (PP-1043, E1)
 
 - **Loop or stage**: Stage 1, tuning what exists; the release-guard lane

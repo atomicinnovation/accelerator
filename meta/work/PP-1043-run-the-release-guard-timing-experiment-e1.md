@@ -609,33 +609,79 @@ bounds on the baseline's, which the slow class's verdict supports):
   and 341.9 s (slow) of the job's 319.5 s and 420.0 s (baseline
   medians), 74–81%; the runner time a pull request would save without
   it is the job-time difference that
-  `e1-release-guard-ubuntu-without-lane` measures, below.
+  `e1-release-guard-ubuntu-without-lane` measures, below: 117 s, as
+  the other tasks share the runner with the lane.
 
 #### ubuntu without the lane (`e1-release-guard-ubuntu-without-lane`)
 
-**Designed, not yet pushed**, to measure the runner time the lane costs
-the integration job, as PP-1022's re-scope asks (a baseline arm and a
-without-lane arm, each complete at 5 landed repetitions per class).
+**Complete: fast class accepted, slow class too thin.** Without
+release-guard the integration job takes 117 s less on ubuntu (fast
+class, job medians 342 → 225 s, −34%), so release-guard costs each
+pull-request run about 2 runner-minutes on ubuntu, well under its own
+237–342 s, because the job's other tasks run alongside it.
 
-- Base: `eb91890a`, the same as `e1-release-guard-ubuntu-2`, so both
-  arms restore the same `main` entry.
-- Candidate: `35cba6fe` ("Leave release-guard out of test-integration
-  (PP-1043 E1 without-lane candidate)"), the base with the body of the
-  `release_guard` invoke task removed, so `test:integration` still
-  lists the lane but it runs nothing. The release path and the
-  prerelease are untouched. Removing the lane from `mise.toml`'s
-  `test:integration` roll-up instead would change `mise.toml`, which
-  the mise cache key hashes, so the candidate would restore a cold
-  toolchain and its job time would not compare.
-- Figure under test: the job, `job:e1-release-guard-ubuntu-without-lane
-  / ubuntu-latest`, judged per class.
-- Command, from a workspace with `@` at the base:
-  `mise run ci-experiment:push -- --slug
-  e1-release-guard-ubuntu-without-lane --base eb91890a --candidate
-  35cba6fe --job test-integration --os ubuntu-latest --repetitions 5`,
-  dry run first, then the top-ups it advises; judged with `mise run
-  measure:compare-ci -- --os ubuntu --figure
-  'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`.
+**Design.** Base `eb91890a`, the same as `e1-release-guard-ubuntu-2`, so
+both arms restore the same `main` entry. Candidate `35cba6fe` ("Leave
+release-guard out of test-integration (PP-1043 E1 without-lane
+candidate)"), the base with the body of the `release_guard` invoke task
+removed, so `test:integration` still lists the lane but it runs nothing
+(about 1 s). The release path and the prerelease are untouched.
+Removing the lane from `mise.toml`'s `test:integration` roll-up instead
+would change `mise.toml`, which the mise cache key hashes, so the
+candidate would restore a cold toolchain and its job time would not
+compare; the candidate's rust-cache key matched the base's.
+
+**Runs.** Job `test-integration` on `ubuntu-latest`, restore-only,
+`--repetitions 5`, pushed at 13:23 and 13:45 UTC on 2026-12-26:
+
+- baseline: runs 51953929800 (attempt 1, reps 1–5) and 51956412530
+  (attempt 2, reps 6–7)
+- candidate: runs 51953929812 (attempt 1, reps 1–5) and 51956413199
+  (attempt 2, reps 6–7)
+
+All 14 repetitions restored
+`v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` with a
+full match, on 4 CPUs, and succeeded; none is left out.
+
+**Speed classes**: fast baseline 5, candidate 5, judged; slow baseline
+2, candidate 2, too thin.
+
+| Class | Arm | Job, median (min–max) | Release-guard, median |
+|---|---|---|---|
+| fast | baseline (5) | 342.0 s (322–377) | 270.5 s (245.9–297.9) |
+| fast | without the lane (5) | 225.0 s (217–263) | 1.1 s |
+| slow | baseline (2) | 418.0 s (401–435) | 341.4 s |
+| slow | without the lane (2) | 294.0 s (291–297) | 1.5 s |
+
+**Verdict** (`measure:compare-ci --os ubuntu --figure
+'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`): fast
+class **accepted**, no regression; slow class too thin (it needs 3
+more runs per arm). The overall verdict prints "rejected" only through
+the test-count guard: release-guard's lane runs 16 tests in the
+baseline and none in the candidate, which is the change under test.
+
+**What the lane costs.**
+
+- **S2, runner cost.** The job's duration is the runner time a pull
+  request spends on it. Without the lane the job is 117 s shorter in
+  the fast class (and 124 s in the slow class's two pairs, unjudged):
+  about 2 runner-minutes per pull-request run on ubuntu, 34% of the
+  job. Options (e) and (f) would save that on ubuntu; option (d) would
+  move it into a job of its own, which would pay that job's own
+  set-up and run the lane free of the other tasks' contention, likely
+  in less than its present 237–342 s.
+- **Contention.** Release-guard's builds slow every other integration
+  task: without it, `build:cli:dev` falls from 101.7 to 52.5 s,
+  `test:integration:skill-invocation` from 182.3 to 103.2 s,
+  `test:integration:tasks` from 230.7 to 146.6 s and
+  `test:integration:conformance` from 144.9 to 77.1 s (fast-class
+  medians), each by a third to a half. So the lane's 270 s on the
+  runner cost the job only 117 s, and option (b)'s smaller build would
+  return part of the same 117 s.
+- **S3.** Without the lane the job is about 225 s, against the pull
+  request's critical path of about 1303–1342 s (macOS's unit tests), so
+  the ubuntu saving frees runner time but does not shorten a pull
+  request.
 
 #### macOS, 3-CPU (`e1-release-guard-macos-3`, `-4`, `-5`)
 
