@@ -926,8 +926,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   canary with `test-loopback` for each of the four release triples,
   through the same `cargo zigbuild --release --target <triple>` as the
   shipped artefacts with only debug assertions turned on, in a target dir
-  of its own, and refuses to continue unless `_assert_no_test_loopback`
-  rejects it; `prerelease:prepare` and `release:prepare`.
+  of its own, and refuses to continue unless the scan's marker test,
+  shared with `_assert_no_test_loopback`, sees the canary's marker;
+  `prerelease:prepare` and `release:prepare`.
 - Property 2, clean build passes the scan, under (b): the canary built
   without `test-loopback` passes the scan, with a copy carrying the
   marker shown rejected; the same lane. The prerelease scan over every
@@ -944,13 +945,15 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `release:prepare` right after `assert_staged_launchers_built_from`.
   `assert_staged_launchers_carry_build_stamp` greps each of the four
   staged launchers' bytes for an RFC 3339 build timestamp no earlier than
-  HEAD's commit time (less a clock-skew allowance) and no later than the
-  check, so all four are observed and none is inferred; the launcher
+  HEAD's commit time and no later than the check, each bound widened by
+  a five-minute clock-skew allowance, so all four are observed and none
+  is inferred; the launcher
   passes its build timestamp through `std::hint::black_box`, as it does
   its commit, so the optimiser cannot leave it out of a stripped binary
   as one run of bytes. `assert_host_launcher_carries_build_stamp` runs the
   host launcher (`darwin-arm64` on today's macOS release runners) and
-  refuses one whose `version` report lacks the timestamp, so the report a
+  refuses one whose `version` report lacks a timestamp inside the same
+  window, so the report a
   user sees is observed too. The checks leave pull requests: today's pull-request check sees
   only `VERGEN_IDEMPOTENT_OUTPUT`, while the release-path check sees the
   real timestamp of a shipped launcher before it is published; that
@@ -996,7 +999,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   (8.4 + 9 + 0.7 s); upper: ubuntu's measured ratio of job saving to
   lane time (0.374–0.381) applied to the macOS lane median of 616.9 s,
   about 231–235 s, less the smallest release check observed, 7.7 s.
-- Merge-to-prerelease change: about 10–40 s added to
+- Merge-to-prerelease change: about 8–40 s added to
   `prerelease:prepare` (and `release:prepare`), derived, measured locally
   in Phase 5: 0–15 s from compiling the seam crate and canary in each of
   the four shipped cross-compiles and running the host launcher's
@@ -1006,11 +1009,18 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   zig's libc cache is warm from the shipped cross-compile of the same
   triple), plus four scans of a binary of a few hundred kilobytes; under
   2 s from grepping the four staged launchers, a few tens of megabytes
-  in all, for the timestamp; nothing at run time from `black_box`.
-  Against PP-1046's `prerelease:prepare` median of 72.0 minutes (runs
-  51498542558/4 and 51522550007/2), under 1%. The change alters the
-  release path, so the merge-to-prerelease comparison over 8 `main` runs
-  each side applies after merge.
+  in all, for the timestamp; nothing at run time from `black_box`. The
+  parts sum to 8–37 s, the upper bound rounded up. Against PP-1046's
+  `prerelease:prepare` median of 72.0 minutes (runs 51498542558/4 and
+  51522550007/2), under 1%, far inside that step's run-to-run spread, so
+  the falsifier is the duration of the work that runs on its own (the
+  four canary cross-compiles and scans and the launcher checks) in each
+  of the first three post-merge prereleases exceeding 22 s, read from
+  the canary builds' cargo `Finished` lines and the log timestamps of
+  the new checks' success lines; the 0–15 s inside the shipped
+  cross-compiles is measured once with `--timings` before merge. The change alters the release path, so the
+  merge-to-prerelease comparison over 8 `main` runs each side is still
+  recorded after merge, as a coarse check.
 - macOS runner-seconds added on `main` or nightly: none beyond the
   canary compiles, scan and launcher checks inside `prerelease`, counted
   above. Nothing moves to

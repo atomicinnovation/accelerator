@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "standards", "portability"]
 review_number: 1
-review_pass: 2
+review_pass: 4
 tags: ["build-system", "ci", "release-guard", "gate-change"]
-last_updated: "2026-12-26T19:53:37+00:00"
+last_updated: "2026-12-26T22:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -346,3 +346,286 @@ or accepted (the implicit `TEST_LOOPBACK_MARKER` name). The plan is ready
 for the user's approval point. Points that need the user's decision are
 listed in the plan's Phase 2: the two optional additions and the
 calibration acceptance, alongside the design decisions themselves.
+
+## Re-Review (Pass 3) — 2026-12-26: the amended plan
+
+**Verdict:** REVISE
+
+**Scope.** Since pass 2, Phase 2 recorded the user's decisions (D1 to D10)
+and brought two release-path checks into the plan: step 5.1b (`black_box`
+on `VERGEN_BUILD_TIMESTAMP`, `BuildWindow`, a build-timestamp grep of all
+four staged launchers, `git.head_commit_time`) and step 5.6 (a
+test-loopback canary cross-compiled by `cargo zigbuild` on each release
+triple, which the scan must reject, inside `cli_cross_compile`). The plan
+also gained the 10–40 s merge-to-prerelease prediction. This pass
+reviewed the amended plan afresh. The decisions themselves were taken as
+final; the lenses judged whether the plan implements them soundly,
+safely and testably. Lenses: correctness, safety, test-coverage,
+portability, standards, code-quality.
+
+**Assessment.** The decisions are implemented soundly in outline. Every
+new check fails closed and runs inside the prepare step, before signing,
+attestation and publishing. The canary builds into its own target dir
+under a name no staging path or attestation glob matches. The canary
+command derives from the shipped `zigbuild` command, so it cannot drift
+from it. None of pass 2's resolved findings recurs. Seven major findings
+gave REVISE. All concern how the new checks are wired, proven and
+documented, not the design. The largest gap: nothing pinned when or how
+the window's "now" is read. A naive `datetime.now()`, or a `now` read
+before the cross-compile, which runs for many minutes, would pass every
+planned test and then refuse every release.
+
+### Findings
+
+#### Major
+
+- 🟡 **Correctness / Test Coverage / Portability**: The type and timing of
+  the window's "now" are not pinned
+  **Location**: 5.1b, TDD step 7 and the manual run
+  Both inputs were patched constants, so a naive clock or a window built
+  before `cli_cross_compile` passed every test. The manual run built its
+  window by hand.
+- 🟡 **Correctness**: The 10–40 s falsifier cannot be judged against
+  `prerelease:prepare`'s 72-minute median
+  **Location**: Phase 3 step 3; Phase 7 step 5; Performance
+  40 s is under 1% of the step, inside its run-to-run spread. The parts
+  also sum to 8–37 s, not 10–40 s.
+- 🟡 **Safety**: The real-binary proof was gated on the gate-change pull
+  request, but 5.1 and 5.1b may merge first
+  **Location**: Phase 5 overview; 5.1; 5.1b step 8
+  The first real run of either check could have been a production
+  prerelease.
+- 🟡 **Code Quality**: Both prepare tasks duplicate a growing,
+  order-sensitive verification tail
+  **Location**: 5.1, 5.1b; `tasks/release.py`
+  Two copies, kept in step by hand, were each pinned by separate tests.
+- 🟡 **Code Quality / Standards**: Two timestamp regexes had already
+  drifted, and only the four-launcher check applied the window
+  **Location**: 5.1 `_BUILD_TIMESTAMP`, 5.1b `_BUILD_TIMESTAMP_BYTES`
+- 🟡 **Standards**: `--config profile.release.debug-assertions` was framed
+  as a way round `rust_cache_rules.py`
+  **Location**: Key Discoveries; 5.6
+  The plan did not argue that the flag meets the rule's intent.
+- 🟡 **Standards**: RELEASING.md's `prerelease_prepare` steps were not
+  updated for the new refusals
+  **Location**: 5.5
+
+#### Minor
+
+- 🔵 **Correctness**: The window does not catch stale stamps; the commit
+  check does. In the post-stable prerelease the gap between stamp and
+  HEAD lies inside the skew allowance.
+- 🔵 **Safety**: New refusals in the post-stable `prerelease:prepare` fire
+  after the stable release is published, and the plan gave no recovery.
+  Re-running the job is unsafe.
+- 🔵 **Safety**: The revert path did not cover a false refusal by a
+  separately merged 5.1 or 5.1b.
+- 🔵 **Safety / Code Quality / Test Coverage**: The canary proof accepted
+  any `RuntimeError` as "the scan saw the marker", and nothing pinned that
+  a missing canary is not a rejection.
+- 🔵 **Code Quality**: The window refusal did not report the stamps it
+  found.
+- 🔵 **Code Quality / Standards**: `LauncherVersionReport` and
+  `BuildWindow` sat in `tasks/build.py` rather than `tasks/shared/`.
+  `CANARY_CROSS_TARGET_DIR` belongs in `tasks/shared/paths.py`. Some
+  helpers were needlessly public, and the 30 s timeout was unnamed.
+- 🔵 **Code Quality / Standards**: Moving the `black_box` comment "above
+  the pair" of trait methods leaves it ambiguously attached. A named
+  helper would replace it.
+- 🔵 **Code Quality**: `cli_cross_compile`'s loop gained a second
+  build-and-assert stage inline, and its docstring was stale.
+- 🔵 **Test Coverage**: Missing cases: the window's inclusive edges,
+  invalid-calendar matches (which would crash the parse), stamps packed
+  between other bytes, fraction widths, an unclear 5.6 fidelity case, and
+  a Phase 5 filter that omitted several new tests. The Rust test claim
+  was overstated, since it runs in the debug profile.
+- 🔵 **Portability**: Nothing on the Rust side pinned the `Z`-suffixed
+  stamp shape, and `SOURCE_DATE_EPOCH` was unmentioned. `git show`
+  honours `log.showSignature`. The manual run's environment was
+  unrecorded. The canary skipped `_assert_magic_bytes`. Nothing recorded
+  cargo-zigbuild forwarding `--config`.
+- 🔵 **Safety**: HEAD's commit time always lies inside the window, so a
+  future commit-timestamp key would satisfy the check alone. The host
+  `version` run executed start-up side effects with job tokens present.
+- 🔵 **Standards**: Phase 1 and 2 text still described the pre-decision
+  scope. D8's anchor was truncated. Phase 7 step 1 named only 5.1.
+
+### The four-launcher time window
+
+The window runs from HEAD's committer time less 5 minutes to the check's
+"now" plus 5 minutes. It is sound for the release flow.
+
+- **Where it runs.** The check runs only in `prerelease:prepare` and
+  `release:prepare`, right after the cross-compile. A finalise that runs
+  much later than the build never evaluates it.
+- **Lower bound.** HEAD is read after `git.pull`. The commit check
+  requires the launcher to carry HEAD's SHA, so its build script ran
+  after HEAD existed. A `release:prepare` cut days after HEAD's commit
+  still passes, since the bound only requires the stamp to be later.
+- **Re-runs and caches.** A re-run, or a rust-cache restore, rebuilds at
+  the same or a later HEAD. The version bump and vergen's watch on
+  `.git/HEAD` rerun the build script, and a stamp from an earlier run at
+  the same HEAD still lies after HEAD's commit time.
+- **Post-stable prerelease.** HEAD there is the commit `release:finalise`
+  made on the same runner moments earlier, so no skew is possible.
+- **Clock skew.** The commits on `main` come from GitHub's merge or the
+  release runner itself, both NTP-synchronised. A false refusal needs a
+  committer clock running ahead by more than the whole CI and build time
+  plus 5 minutes, which only a direct push from a badly skewed machine
+  could produce. Even then the check fails closed, and its message now
+  names the stamps found and the bounds.
+- **Upper bound.** The launcher is stamped on the same machine as the
+  check, before it, so the stamp always precedes "now".
+
+The real hazard was the unpinned "now": a naive clock, or one read before
+the cross-compile, would have refused every release. The plan now fixes
+it.
+
+Two refinements were applied. The rationale now says that staleness is
+the commit check's job and the window only separates the launcher's own
+stamp from other timestamp-shaped bytes; the two checks run together in
+one function. A Rust test now pins that no other embedded key holds a
+timestamp, since one at HEAD's commit time would always lie inside the
+window.
+
+### Changes made to the plan
+
+- 5.1 and 5.1b rewritten:
+  - **Shared domain module.** A new `tasks/shared/launcher_build_stamp.py`
+    holds one `BUILD_TIMESTAMP` pattern (the bytes form derived from it),
+    `parse_build_timestamp` (skipping invalid-calendar matches) and
+    `BuildWindow` (aware bounds only, `admits`, `earliest`/`latest`). It
+    also holds `LauncherVersionReport`, with a named timeout, no job
+    tokens and its own `ACCELERATOR_CACHE_DIR`.
+  - **One release verification.** `tasks/release.py` gains
+    `_verify_staged_launchers`, called by both prepare tasks. It builds
+    the window after the cross-compile from `git.head_commit_time` and an
+    aware `_now()`. A call-log test pins that order.
+  - **Window and messages.** The host check holds `built` to the same
+    window. Refusals name the stamps found and mention
+    `SOURCE_DATE_EPOCH`. Each check prints a success line.
+  - **Commit time.** `git.head_commit_time` uses `git log -1
+    --no-show-signature`.
+  - **Launcher stamp.** A `greppable` helper in `build_metadata.rs`
+    replaces the moved comment. New Rust tests pin the stamp's shape and
+    uniqueness and pass a present value through `greppable`.
+  - **New test cases.** Window edges, fraction widths, packed bytes and
+    invalid-calendar matches are now tested.
+- 5.6 rewritten:
+  - **Shared predicate.** `_carries_test_loopback_marker` replaces
+    exception-as-boolean.
+  - **Extracted helper.** `_prove_scan_sees_cross_compiled_canary` holds
+    the per-triple build and proof, with `_assert_magic_bytes` on the
+    canary and a success line.
+  - **Named constants.** `shipped_cli_cross_compile` is named for the
+    fidelity check, and `CANARY_CROSS_TARGET_DIR` moves into
+    `tasks/shared/paths.py`.
+  - **New tests.** Added cases for a missing canary and a wrong-format
+    canary. The fidelity `--config` case is restated.
+- Key Discoveries justifies `--config` on `rust_cache_rules.py`'s intent:
+  the canary has its own target dir, and its only units are workspace
+  members, which rust-cache prunes.
+- Phase 5 overview: the manual Apple silicon run, now with a recorded
+  clean toolchain environment and the canaries' `-C debug-assertions=on`,
+  is a merge precondition of whichever pull request first puts 5.1 or
+  5.1b on the release path.
+- Prediction: 8–40 s, with the parts' sum stated, in the plan and the
+  ledger's design note. The falsifier is now the added work's own
+  duration in the first three post-merge prereleases; the 8-run median
+  comparison stays as a coarse check.
+- 5.5 adds RELEASING.md and completes the README list. Migration Notes
+  add a revert unit per check, with the symptom that points to it, and
+  the recovery for a refusal in the post-stable prerelease.
+- Plan hygiene: Phase 2 deviations for the superseded Phase 1 items and
+  the decision numbering; D8's anchor fixed; Phase 7 step 1 names 5.1
+  and 5.1b; the Phase 5 filters cover every new test class.
+
+### For the user's decision (not applied)
+
+- **Extending `rust_cache_rules.py` to `--config profile.*`.** The rule's
+  regex scans only environment assignments, so a `--config profile.*`
+  passed to cargo from `tasks/` escapes it today. Extending the rule to
+  flag `--config profile.` in `tasks/`, with a named exception for the
+  canary cross-compile, would close the loophole for future code. It is
+  a new guardrail beyond this item's scope, so the plan only justifies
+  the one use.
+
+## Re-Review (Pass 4) — 2026-12-26
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Correctness / Test Coverage / Portability**: The window's "now" is
+  unpinned — Resolved. The clock is aware, read inside
+  `_verify_staged_launchers` after the cross-compile, and pinned by the
+  call-log test. Naive bounds are refused.
+- 🟡 **Correctness**: The 10–40 s falsifier cannot be judged against a
+  72-minute median — Partially resolved, then fixed. The log-read
+  falsifier could not see the 0–15 s share inside the shipped
+  cross-compiles. It now covers only the separately timed work, against
+  22 s, and the in-build share is measured once with `--timings`.
+- 🟡 **Safety**: Real-binary proof gated on the wrong pull request —
+  Resolved.
+- 🟡 **Code Quality**: Duplicated prepare tail — Resolved.
+- 🟡 **Code Quality / Standards**: Two regexes; the host check had no
+  window — Resolved.
+- 🟡 **Standards**: `--config` framed as a loophole — Resolved.
+- 🟡 **Standards**: RELEASING.md not updated — Resolved.
+- 🔵 **Correctness**: The window does not catch staleness — Resolved.
+- 🔵 **Safety**: No post-stable recovery — Partially resolved, then
+  fixed. The recovery now says the docs build and deploy (which need
+  `release`) must be run by hand, and that a refusal recurring on the
+  next push means removing the check first.
+- 🔵 **Safety**: Revert path for 5.1 and 5.1b — Partially resolved, then
+  fixed. A commit revert would not apply cleanly once later steps build
+  on it, so the recovery unit is now each check's one call.
+- 🔵 **Safety / Code Quality / Test Coverage**: Exception-as-boolean; a
+  missing canary — Resolved.
+- 🔵 All other pass-3 minor findings (refusal messages, module placement,
+  `greppable`, loop extraction, test cases, portability records, plan
+  hygiene) — Resolved.
+
+### New Issues Introduced (all fixed in this pass)
+
+- 🟡 **Test Coverage / Code Quality**: Stubbing the whole canary proof in
+  `staging_nothing` would hide the canary argv from 5.6 step 2's test.
+  The fixture now stubs `_carries_test_loopback_marker` instead, and step
+  3 overrides it to false.
+- 🔵 **Test Coverage**: 5.6's real-binary evidence was tied to a manual
+  run that could precede the canary. The gate change's pull request now
+  carries its own manual cross-compile as a merge precondition.
+- 🔵 **Test Coverage**: Filters missed `TestAssertNoTestLoopback`, the
+  clock test and an unnamed Rust test. They are now named and filtered
+  (`TestUtcNow`, `greppable_passes_a_present_value_through`).
+- 🔵 **Standards**: The plan hand-listed the job tokens and re-implemented
+  `utc_now`. It now uses `JOB_TOKEN_VARIABLES`, and `utc_now` moves into
+  `tasks/shared/clock.py`.
+- 🔵 **Portability**: The `version` run inherited start-up-steering
+  `ACCELERATOR_*` variables. It now removes the four that the launcher's
+  own hermetic tests remove.
+- 🔵 **Standards**: The Python `TEST_LOOPBACK_MARKER` holds only the
+  suffix. It is renamed `TEST_LOOPBACK_MARKER_SUFFIX`.
+- 🔵 **Standards**: The guarded-property table and the ledger's design
+  note still described the canary proof as `_assert_no_test_loopback`
+  rejecting it, and the window without its skew allowance. Both are
+  reworded.
+- 🔵 **Code Quality**: The refusal hint blamed `VERGEN_IDEMPOTENT` even
+  for out-of-window stamps. `stamp_refusal_cause` now names the cause
+  for each case, and `BuildWindow.__str__` renders the bounds once.
+- 🔵 **Standards**: Unit tests for the new shared modules now sit under
+  `tests/unit/tasks/shared/`. The post-stable recovery is placed in
+  RELEASING.md's post-stable paragraph.
+
+### Assessment
+
+The amended plan implements the user's decisions soundly. Every new
+release-path check fails closed before signing. Each check's behaviour
+is test-first, and the parts no unit test can see (the optimiser, the
+`zigbuild` link) are covered by recorded manual runs, each a merge
+precondition. The plan now gives both prediction and falsifier in terms
+it can actually observe. The four-launcher window is sound, as judged in
+pass 3. The one pass-4 major, a TDD contradiction, is fixed in the plan,
+with no open finding above minor. The plan is ready for Phase 3's
+remaining steps and implementation. One item awaits the user's decision:
+extending `rust_cache_rules.py` to `--config profile.*` (pass 3).
