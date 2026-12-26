@@ -1812,6 +1812,9 @@ prediction.
       `git.head_commit_time`, `_verify_staged_launchers` in both prepare
       tasks, the entrypoint anchor and the release stamp's shape in
       `version_stamp.rs`.
+- [x] 5.1b, release-path half: `build_timestamps_in` and
+      `assert_staged_launchers_carry_build_stamp`, called by
+      `_verify_staged_launchers` after the host check.
 
 ### Deviations
 
@@ -1823,6 +1826,9 @@ prediction.
 - The entrypoint anchor (5.1 step 10) and the release stamp's shape
   (step 11) passed on their first run: they pin behaviour the code of
   steps 4–6 and vergen already had, so they had no red of their own.
+- Phase 5 was started on PR #347's branch, then rebased onto
+  `main@origin` at `d4370a92` once PR #347 merged; the work item
+  `draft-r8d055` and its review take PR #347's versions.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -2181,7 +2187,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the release-path check then observes all four launchers instead of inferring three.
 - **Cost**: a grep of four launchers per prerelease, under 2 s, and a `black_box` the optimiser cannot see through.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 6, every staged launcher's build timestamp (2026-12-26)`
-- **Pinned by**: pending: `TestAssertStagedLaunchersCarryBuildStamp` (Phase 5.1b)
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestAssertStagedLaunchersCarryBuildStamp`
 
 ### D7: Keep the committed ubuntu speed classes; move the grouping figure to a sibling item
 

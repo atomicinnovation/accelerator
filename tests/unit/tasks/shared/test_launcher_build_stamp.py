@@ -10,6 +10,7 @@ from tasks.shared.cargo_command import JOB_TOKEN_VARIABLES
 from tasks.shared.launcher_build_stamp import (
     BuildWindow,
     LauncherVersionReport,
+    build_timestamps_in,
     parse_build_timestamp,
     stamp_refusal_cause,
 )
@@ -82,6 +83,27 @@ class TestParseBuildTimestamp:
     )
     def test_is_none_for_text_that_is_no_build_timestamp(self, text):
         assert parse_build_timestamp(text) is None
+
+
+class TestBuildTimestampsIn:
+    def test_finds_a_stamp_packed_between_other_bytes(self):
+        contents = b"\x00c90" + b"2026-12-26T19:30:21.5Z" + b"x86_64\x00"
+
+        assert build_timestamps_in(contents) == [
+            datetime(2026, 12, 26, 19, 30, 21, 500000, tzinfo=UTC)
+        ]
+
+    def test_finds_a_stamp_preceded_by_a_digit(self):
+        assert build_timestamps_in(b"92026-12-26T19:30:21Z") == [
+            datetime(2026, 12, 26, 19, 30, 21, tzinfo=UTC)
+        ]
+
+    def test_skips_a_match_that_is_no_calendar_instant(self):
+        contents = b"2026-13-45T99:00:00Z\x002026-12-26T19:30:21Z"
+
+        assert build_timestamps_in(contents) == [
+            datetime(2026, 12, 26, 19, 30, 21, tzinfo=UTC)
+        ]
 
 
 COMMITTED = datetime(2026, 12, 26, 19, 0, 0, tzinfo=UTC)

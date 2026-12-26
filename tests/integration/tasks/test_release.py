@@ -244,6 +244,7 @@ class TestVerifyStagedLaunchers:
         for name in (
             "assert_staged_launchers_built_from",
             "assert_host_launcher_carries_build_stamp",
+            "assert_staged_launchers_carry_build_stamp",
         ):
             mocker.patch.object(tb, name, side_effect=logged(name))
         mocker.patch.object(
@@ -256,7 +257,7 @@ class TestVerifyStagedLaunchers:
         )
         return call_log
 
-    def test_checks_commit_then_host_build_stamp_in_a_window_closed_now(
+    def test_checks_commit_then_every_build_stamp_in_a_window_closed_now(
         self, ctx, mocker
     ):
         call_log = self._logging(mocker)
@@ -273,6 +274,7 @@ class TestVerifyStagedLaunchers:
             ("head_commit_time", (ctx,), {}),
             ("utc_now", (), {}),
             ("assert_host_launcher_carries_build_stamp", (window,), {}),
+            ("assert_staged_launchers_carry_build_stamp", (window,), {}),
         ]
 
 

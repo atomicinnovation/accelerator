@@ -20,6 +20,7 @@ from tasks.build import (
     assert_host_launcher_carries_build_stamp,
     assert_launcher_carries_build_stamp,
     assert_staged_launchers_built_from,
+    assert_staged_launchers_carry_build_stamp,
     validate_version_coherence,
     vendor_shim_marker_digest,
 )
@@ -297,6 +298,101 @@ class TestAssertLauncherCarriesBuildStamp:
             assert_host_launcher_carries_build_stamp(_WINDOW)
 
         located.assert_called_once_with("accelerator", "darwin-arm64")
+
+
+class TestAssertStagedLaunchersCarryBuildStamp:
+    def _stage(self, mocker, tmp_path, stamp: str) -> None:
+        mocker.patch.object(
+            tb,
+            "cli_binary_path",
+            side_effect=lambda n, p: tmp_path / f"{n}-{p}",
+        )
+        for _, platform in TARGETS:
+            self._embed(tmp_path, platform, stamp)
+
+    def _embed(self, tmp_path, platform: str, *stamps: str) -> None:
+        (tmp_path / f"accelerator-{platform}").write_bytes(
+            b"\x00".join(
+                [b"1.21.0-pre.4", _HEAD_COMMIT.encode()]
+                + [stamp.encode() for stamp in stamps]
+            )
+        )
+
+    @pytest.mark.parametrize(
+        "stamp",
+        [_IN_WINDOW, "2026-12-26T19:30:21.123456789Z"],
+        ids=["whole-second", "nanosecond-fraction"],
+    )
+    def test_passes_when_every_launcher_embeds_an_in_window_stamp(
+        self, mocker, tmp_path, capsys, stamp
+    ):
+        self._stage(mocker, tmp_path, stamp)
+
+        assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        assert capsys.readouterr().out == (
+            "build stamp: all 4 staged launchers in window\n"
+        )
+
+    def test_refuses_a_launcher_with_only_the_idempotent_placeholder(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", "VERGEN_IDEMPOTENT_OUTPUT")
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        message = str(refusal.value)
+        assert "accelerator-linux-x64" in message
+        assert "found: none" in message
+        assert "release-profile build" in message
+
+    @pytest.mark.parametrize(
+        "stamp",
+        ["2026-12-26T18:54:59Z", "2026-12-26T20:05:01Z"],
+        ids=["before", "after"],
+    )
+    def test_refuses_a_launcher_whose_only_stamp_is_out_of_window(
+        self, mocker, tmp_path, stamp
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", stamp)
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        message = str(refusal.value)
+        assert "accelerator-linux-x64" in message
+        assert f"found: {stamp}" in message
+        assert "earlier build" in message
+
+    @pytest.mark.parametrize(
+        "beside",
+        ["2026-12-26T18:54:59Z", "2026-13-45T99:00:00Z"],
+        ids=["out-of-window", "invalid-calendar"],
+    )
+    def test_passes_when_another_timestamp_sits_beside_the_stamp(
+        self, mocker, tmp_path, beside
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", beside, _IN_WINDOW)
+
+        assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+    def test_refuses_once_only_the_out_of_window_timestamp_is_left(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(
+            tmp_path,
+            "linux-x64",
+            "2026-12-26T18:54:59Z",
+            "2026-13-45T99:00:00Z",
+        )
+
+        with pytest.raises(RuntimeError, match="found: 2026-12-26T18:54:59Z"):
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
 
 
 class TestAssertNoE2eInsecure:

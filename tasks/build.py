@@ -5,6 +5,7 @@ import subprocess
 import tarfile
 import tomllib
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from pathlib import Path
 
 from invoke import Context, task
@@ -21,6 +22,7 @@ from tasks.shared.files import atomic_write_text
 from tasks.shared.launcher_build_stamp import (
     BuildWindow,
     LauncherVersionReport,
+    build_timestamps_in,
     parse_build_timestamp,
     stamp_refusal_cause,
 )
@@ -651,6 +653,30 @@ def assert_host_launcher_carries_build_stamp(window: BuildWindow) -> None:
     assert_launcher_carries_build_stamp(
         cli_binary_path("accelerator", host_platform()), window
     )
+
+
+_STAMPS_LISTED = 3
+
+
+def _listed(stamps: list[datetime]) -> str:
+    if not stamps:
+        return "none"
+    return ", ".join(
+        f"{stamp:%Y-%m-%dT%H:%M:%SZ}" for stamp in stamps[:_STAMPS_LISTED]
+    )
+
+
+def assert_staged_launchers_carry_build_stamp(window: BuildWindow) -> None:
+    for _triple, platform in TARGETS:
+        binary = cli_binary_path("accelerator", platform)
+        stamps = build_timestamps_in(binary.read_bytes())
+        if not any(window.admits(stamp) for stamp in stamps):
+            raise RuntimeError(
+                f"staged launcher {binary.name} embeds no build time "
+                f"{window} (found: {_listed(stamps)}); "
+                f"{stamp_refusal_cause(stamps[0] if stamps else None)}"
+            )
+    print(f"build stamp: all {len(TARGETS)} staged launchers in window")
 
 
 @task

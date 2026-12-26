@@ -210,6 +210,7 @@ def _verify_staged_launchers(context: Context, release_version: str) -> None:
         git.head_commit_time(context), clock.utc_now()
     )
     build.assert_host_launcher_carries_build_stamp(window)
+    build.assert_staged_launchers_carry_build_stamp(window)
 
 
 # ── CI split tasks ────────────────────────────────────────────────────

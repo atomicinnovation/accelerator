@@ -19,6 +19,7 @@ from tasks.shared.cargo_command import JOB_TOKEN_VARIABLES
 BUILD_TIMESTAMP = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z"
 )
+_BUILD_TIMESTAMP_BYTES = re.compile(BUILD_TIMESTAMP.pattern.encode())
 STAMP_CLOCK_SKEW = timedelta(minutes=5)
 _VERSION_REPORT_TIMEOUT = timedelta(seconds=30)
 _MICROSECOND_DIGITS = 6
@@ -43,6 +44,14 @@ def parse_build_timestamp(text: str) -> datetime | None:
         ).replace(tzinfo=UTC)
     except ValueError:
         return None
+
+
+def build_timestamps_in(contents: bytes) -> list[datetime]:
+    return [
+        stamp
+        for match in _BUILD_TIMESTAMP_BYTES.finditer(contents)
+        if (stamp := parse_build_timestamp(match.group().decode())) is not None
+    ]
 
 
 @dataclass(frozen=True)
