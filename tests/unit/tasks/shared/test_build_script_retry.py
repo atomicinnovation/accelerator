@@ -22,10 +22,13 @@ from tests.support.cache_guards import RecordingGuard
 from tests.support.cargo_build_script_failures import (
     A_COMPILE_ERROR,
     NEAR_MISSES,
+    PROBE,
     PROBE_BUILD_SCRIPT,
     UNEXECUTABLE_PROBE_BUILD_SCRIPT,
     UNEXECUTABLE_VISUALISER_BUILD_SCRIPT,
     VISUALISER_BUILD_SCRIPT,
+    failed_build_script,
+    the_shell_could_not_execute,
 )
 from tests.unit.tasks.recording_context import RecordingContext
 
@@ -264,11 +267,28 @@ def test_an_examination_that_raises_still_gives_exactly_one_retry(capsys):
     )
 
 
-def test_the_examination_defaults_to_examining_the_build_script(capsys):
-    context = RecordingContext.replaying(UNEXECUTABLE, SUCCEEDED)
+def test_the_examination_defaults_to_examining_the_build_script(
+    tmp_path, capsys
+):
+    script = (
+        tmp_path
+        / "target/debug/build/probe-0123456789abcdef"
+        / "build-script-build"
+    )
+    script.parent.mkdir(parents=True)
+    script.write_bytes(bytes(16))
+    unexecutable = failed_build_script(
+        PROBE,
+        str(script),
+        "exit status: 126",
+        the_shell_could_not_execute(str(script)),
+    )
+    context = RecordingContext.replaying(
+        Result(stdout="", stderr=unexecutable, exited=101), SUCCEEDED
+    )
 
     run_cargo_retrying_an_unexecutable_build_script(
         context, COMMAND, guard=RecordingGuard()
     )
 
-    assert f"{VISUALISER_BUILD_SCRIPT}: unreadable" in capsys.readouterr().err
+    assert f"{script}\n  size 16 bytes" in capsys.readouterr().err
