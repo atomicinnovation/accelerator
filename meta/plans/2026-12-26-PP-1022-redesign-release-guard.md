@@ -1930,6 +1930,14 @@ prediction.
         other units; on the musl triples its unit time is mostly that
         contention, not wall time the shipped build gains, which the
         report cannot isolate.
+- [x] Phase checks: `mise run fix && mise run check` exit 0; bare
+      `mise run` exited 0 on its second run (the first failed only in
+      `test:integration:design-automation`, whose browser archive
+      download from the v1.24.0-pre.142 release timed out after 900 s;
+      the lane passed alone, then the whole run passed);
+      `test:integration:release-guard` passed twice in a row; `pup:check`,
+      `public-api:check`, `deny:check` and `test:integration:pup`'s
+      canary probes exit 0.
 - [x] 5.5 Documentation: `RELEASING.md` step 5 and the post-stable
       recovery paragraph; `tasks/README.md` "The test-loopback release
       guard" rewritten (canary, seam, fidelity check, cross-compiled
@@ -1978,6 +1986,13 @@ prediction.
   sub-bullet per guarded property, since one line could not list them.
 - `zigbuild` left an `.intentionally-empty-file.o` in the workspace root
   after the manual cross-compiles; it was deleted, not committed.
+- 5.6a's new cache-rule cases cost about 119 s of `test:unit:tasks`
+  run serially on this Mac (87 cases; `test_rust_cache_workflow.py`
+  is 203 s in all), since each fixture copies the repository and runs
+  every rust-cache rule. That time lands in `test-unit` on both OSes,
+  against this change's saving; checking the `--config` fixtures with
+  `fingerprinted_config_findings` alone would cut most of it, and is
+  left to the user's call.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -1986,9 +2001,9 @@ prediction.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "test_launcher_build_stamp or TestUtcNow or TestAssertNoTestLoopback or TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestHeadCommitTime or TestProveScanSeesCrossCompiledCanary or TestCompilingBuilds or test_release_fidelity or test_test_loopback_seam or test_rust_cache_workflow or test_task_source_scan"`
+- [x] `mise run test:unit:tasks --filter "test_launcher_build_stamp or TestUtcNow or TestAssertNoTestLoopback or TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestHeadCommitTime or TestProveScanSeesCrossCompiledCanary or TestCompilingBuilds or test_release_fidelity or test_test_loopback_seam or test_rust_cache_workflow or test_task_source_scan"`
       passes.
-- [ ] The widened cache rule (5.6a, D20) refuses a `--config` profile
+- [x] The widened cache rule (5.6a, D20) refuses a `--config` profile
       override, and one setting `build.rustflags`,
       `build.rustdocflags`, `target.<triple>.rustflags`,
       `build.incremental` or `build.target`, in every argument form
@@ -2000,17 +2015,21 @@ prediction.
       or `{ workspace = true }` dependency or no manifest; every
       existing environment-assignment case passes unedited with the
       canary's override in place.
-- [ ] `mise run test:unit:cli --filter 'test(build_date_reads_its_vergen_key_or_unknown) | test(greppable_passes_a_present_value_through) | test(a_release_build_embeds_the_head_commit_build_time_and_target)'`
+- [x] `mise run test:unit:cli --filter 'test(build_date_reads_its_vergen_key_or_unknown) | test(greppable_passes_a_present_value_through) | test(a_release_build_embeds_the_head_commit_build_time_and_target)'`
       passes.
-- [ ] `mise run test:integration:tasks --filter test_release` passes.
-- [ ] `mise run test:integration:entrypoint` passes.
-- [ ] `mise run test:integration:release-guard` passes twice in a row
+- [x] `mise run test:integration:tasks --filter test_release` passes.
+- [x] `mise run test:integration:entrypoint` passes.
+- [x] `mise run test:integration:release-guard` passes twice in a row
       locally, with the five `does_not_compile` cases unchanged.
-- [ ] `mise run check` and then bare `mise run` exit 0.
+- [x] `mise run check` and then bare `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] The lane's local wall time, with the canary and seam cleaned from
+The three manual cross-compiles below were run on 2026-12-26/27 and are
+recorded under Progress; each stays unticked until its record is copied
+into the pull request that carries it (Phase 7).
+
+- [x] The lane's local wall time, with the canary and seam cleaned from
       the target dir, is recorded for Phase 3's residual bound.
 - [ ] The manual release-launcher run of 5.1 is recorded, with its
       toolchain and clean-environment evidence, in the pull request that
@@ -2026,7 +2045,7 @@ prediction.
       four canary builds and scans added, against the 8–20 s predicted,
       and the canary and seam's share of the shipped cross-compiles,
       against 0–15 s, before it merges.
-- [ ] The pull request diff leaves `guarded_release_check`, its test, the
+- [x] The pull request diff leaves `guarded_release_check`, its test, the
       task's name, `run`, `depends` and the lane's target dir unchanged.
 
 ---
@@ -2363,7 +2382,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: name the constant at each call site
 - **Why**: the launcher's `tracing::warn!` needs the name and the seam's structural test forbids any other definition.
 - **Cost**: a reader of a seamed `main.rs` meets a constant defined by a macro.
-- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 8, the macro defining TEST_LOOPBACK_MARKER unnamed at the call site (2026-12-26)`
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 8, the macro defining`
 - **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_the_seamed_binaries_take_the_shared_seam`
 
 ### D9: Deliver both OSes in one pull request
@@ -2413,7 +2432,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: leave the rule reading environment assignments only, and argue in Key Discoveries that the canary's `--config` meets the rule's intent
 - **Why**: a `--config` that sets a profile key is the same fingerprinted setting as `CARGO_PROFILE_*`, so a rule that reads only the environment form is escaped by the canary's override and by any later one; the exception's conditions are the reasons the canary's use is safe, and each is checked.
 - **Cost**: a wider rule, a source scan for `--config` in every argument form whatever the tool, a refusal of any `--config` value the scan cannot read, and code under `tasks/` that names the flag (5.3) written in a form the scan reads as no override.
-- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 11, the cache rule and --config profile overrides (2026-12-26)`
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 11, the cache rule and`
 - **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_one_use_of_the_canarys_override_is_admitted`, `tests/unit/tasks/test_task_source_scan.py::test_each_override_form_is_read_once_as_a_profile_setting`, `tests/unit/tasks/test_rust_cache_workflow.py::test_the_canarys_admitted_override_covers_its_one_use_in_tasks`
 
 ### D14: Keep the seam's structural checker in its test module
