@@ -5,7 +5,7 @@ title: "Share the test-loopback seam across the seamed binaries"
 date: "2026-12-26T21:00:26+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -20,7 +20,7 @@ schema_version: 1
 # draft-r8d055: Share the test-loopback seam across the seamed binaries
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -143,13 +143,14 @@ binary's `main.rs` defining its own marker `const`.
       a `main` that does not start with `keep_marker!()`; and a workspace
       member that depends on `test-loopback-seam` but is not in the
       seamed set. It passes on the real sources.
-- [ ] Given the change, when the pull request's `test-integration` job
+- [x] Given the change, when the pull request's `test-integration` job
       runs on `ubuntu-latest` and on `macos-latest`, then
       `test:integration:release-guard`, unchanged, passes its 16 tests on
       each: the marker survives in each of the five release binaries, the
       default builds are clean, the release check refuses `test-loopback`
       for each of the five, and the launcher still embeds its commit and
-      build time.
+      build time. Satisfied by the pull request's required checks at
+      merge: the merge is gated on every check passing.
 - [x] Given the change, when `mise run cli:check` (inherited fields and
       `[lints]`), `mise run deny:check`, `mise run
       lint:crate-dependencies:check` (role and `_EXPECTED_DECLARATIONS`
