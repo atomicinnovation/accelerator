@@ -57,12 +57,16 @@ function post(url, body, { onRequest } = {}) {
       res => {
         const chunks = [];
         res.on('data', chunk => chunks.push(chunk));
-        res.on('end', () =>
-          settle({
-            status: res.statusCode,
-            body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
-          })
-        );
+        res.on('end', () => {
+          try {
+            settle({
+              status: res.statusCode,
+              body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+            });
+          } catch (error) {
+            fail(error);
+          }
+        });
       }
     );
     req.on('error', fail);
