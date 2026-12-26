@@ -11,11 +11,20 @@ import uuid
 from pathlib import Path
 
 import pytest
-from invoke import Config, Context, Result
+from invoke import Config, Context, Result, UnexpectedExit
 
+from tasks.shared.build_script_evidence import (
+    BuildScriptEvidence,
+    examine_build_script,
+)
+from tasks.shared.build_script_retry import (
+    RETRY_ANNOTATION_TITLE,
+    run_cargo_retrying_an_unexecutable_build_script,
+)
 from tasks.shared.cargo import run_cargo
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.unexecutable_build_script import UnexecutableBuildScript
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.support.cache_guards import RecordingGuard
 from tests.support.tools import require
 
@@ -33,9 +42,11 @@ fn main() {
 
 
 @pytest.fixture(autouse=True)
-def runner_temp_in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path / "runner-temp"))
-    (tmp_path / "runner-temp").mkdir()
+def annotations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    runner_temp = tmp_path / "runner-temp"
+    runner_temp.mkdir()
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+    return runner_temp / ANNOTATIONS_FILE_NAME
 
 
 @pytest.fixture
@@ -54,6 +65,16 @@ def probe(tmp_path: Path) -> Path:
 
 def a_quiet_context() -> Context:
     return Context(Config(overrides={"run": {"in_stream": False}}))
+
+
+class CountingContext(Context):
+    def __init__(self):
+        super().__init__(Config(overrides={"run": {"in_stream": False}}))
+        self.runs = 0
+
+    def run(self, command, **kwargs):
+        self.runs += 1
+        return super().run(command, **kwargs)
 
 
 def build_probe(
@@ -142,3 +163,79 @@ def test_real_cargo_reruns_a_restored_build_script_with_nothing_changed(probe):
 
     assert build_script_executed(result.stdout)
     assert "probe build script ran" in result.stderr
+
+
+def retrying_build_of(
+    probe: Path, run: str, context: Context, examination=examine_build_script
+) -> Result:
+    return run_cargo_retrying_an_unexecutable_build_script(
+        context,
+        CargoCommand(("build",), manifest=probe / "Cargo.toml"),
+        examination=examination,
+        environment={
+            "CARGO_TARGET_DIR": str(probe / "target"),
+            "PROBE_RUN": run,
+        },
+        guard=RecordingGuard(),
+        hide=True,
+    )
+
+
+def test_a_build_script_that_reads_back_valid_on_the_retry_runs(
+    probe, annotations, capsys
+):
+    build_probe(probe, a_new_run())
+    executable = inject_unexecutable_build_script(probe)
+
+    def examine_then_read_back_valid(path: Path) -> BuildScriptEvidence:
+        evidence = examine_build_script(path)
+        restore_build_script(probe, executable)
+        return evidence
+
+    context = CountingContext()
+    result = retrying_build_of(
+        probe, a_new_run(), context, examine_then_read_back_valid
+    )
+
+    assert context.runs == 2
+    assert result.ok
+    assert build_script_executed(result.stdout)
+    assert "probe build script ran" in result.stderr
+    assert "0000 0000 0000 0000" in capsys.readouterr().err
+    assert RETRY_ANNOTATION_TITLE in annotations.read_text()
+
+
+def test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry(
+    probe,
+):
+    build_probe(probe, a_new_run())
+    inject_unexecutable_build_script(probe)
+
+    context = CountingContext()
+    with pytest.raises(UnexpectedExit) as failure:
+        retrying_build_of(probe, a_new_run(), context)
+
+    assert context.runs == 2
+    assert UnexecutableBuildScript.reported_in(failure.value.result.stderr)
+
+
+@pytest.mark.parametrize(
+    "build_script",
+    [
+        "fn main() { std::process::exit(126); }\n",
+        "fn main() { this does not compile }\n",
+    ],
+    ids=["exits 126 itself", "fails to compile"],
+)
+def test_a_build_script_failing_for_itself_is_never_retried(
+    probe, annotations, capsys, build_script
+):
+    (probe / "build.rs").write_text(build_script)
+
+    context = CountingContext()
+    with pytest.raises(UnexpectedExit):
+        retrying_build_of(probe, a_new_run(), context)
+
+    assert context.runs == 1
+    assert not annotations.exists()
+    assert "Retrying" not in capsys.readouterr().err
