@@ -245,12 +245,6 @@ rewritten lane passing.
   never in it.
 - No second exception: the cross-compiled canary's debug assertions are
   the only `--config` profile override the rule admits.
-- No refusal of the `--config` forms of the other settings the
-  environment rule refuses (`build.rustflags`, `build.rustdocflags`,
-  `target.<triple>.rustflags`, `build.incremental`, `build.target`),
-  which cargo fingerprints too and no task passes today. The user's
-  decision covered profile overrides; widening further is theirs to
-  make, and the README paragraph (5.6a) names the gap.
 
 ## Implementation Approach
 
@@ -1399,6 +1393,18 @@ scan reads `--config` whatever tool it is passed to, so a `jj` or
 `playwright` call whose value the scan cannot read is refused too; that
 is the cost of failing closed.
 
+**Widened on the user's decision of 2026-12-26 ("Yes, widen", D20):**
+besides a `profile` key, the rule refuses a `--config`, in every form
+below, that sets or may set `build.rustflags`, `build.rustdocflags`,
+`target.<triple>.rustflags` (any triple, `cfg(...)` tables included),
+`build.incremental` or `build.target`. So `TomlSetting` carries the
+whole dotted `key`, `table` being its first segment, and the rule
+refuses a key that is a prefix of, or extends, one of those (so
+`build={rustflags=[..]}` and `target={..}` are refused; `build.jobs` and
+`target.<triple>.linker` are not). The rule is named
+`Rule.FINGERPRINTED_CONFIG_IN_TASK` and its findings
+`fingerprinted_config_findings`. The admitted override does not widen.
+
 `task_source_scan.py` gains `config_overrides(source)`. It reads each
 string node once, in one form, and never a docstring or an f-string's
 constant part, as `cargo_invocations` skips them:
@@ -1658,7 +1664,9 @@ TDD:
    its name and shape: the two admissions differ in what they check.
 
 `tasks/README.md` "Compiling cargo calls" gains a paragraph, since no
-document describes the rule today: a task never sets a variable cargo
+document describes the rule today (widened by D20 to name the
+non-profile settings, so the "does not yet read" clause below is
+dropped): a task never sets a variable cargo
 fingerprints (the rustflags variables, `CARGO_PROFILE_*`,
 `CARGO_INCREMENTAL`, `CARGO_BUILD_TARGET`) nor passes cargo a
 `--config` that sets a `profile` key, in any argument form, because no
@@ -1846,6 +1854,16 @@ prediction.
         recompiled, its build script's stamp kept): the host check and
         all four launchers passed, `darwin-x64` now embedding
         `2026-12-26T23:17:14.325004Z`.
+- [x] 5.6a The widened cache rule: `config_overrides` and its value
+      and word classes in `tests/unit/tasks/task_source_scan.py`;
+      `Rule.FINGERPRINTED_CONFIG_IN_TASK`, the admitted override and
+      `fingerprinted_config_findings` in `rust_cache_rules.py`, widened
+      to the non-profile settings (D20); the manifest reader shared in
+      `tests/unit/tasks/cargo_manifests.py`; copies of the repository
+      carry the `cli/` manifests; one iterator over `tasks/` modules;
+      the README paragraph. Red on collection first, and with the rule
+      stubbed to admit nothing 73 of the 85 new cases failed (the 12
+      passing are the cases that must break no rule).
 
 ### Deviations
 
@@ -1866,6 +1884,11 @@ prediction.
   the `Error` suffix.
 - `seam_mismatches` takes the scan's marker as `scan_marker`, which the
   lane passes from `tasks.build.TEST_LOOPBACK_MARKER_SUFFIX` (D19).
+- 5.6a's rule is `Rule.FINGERPRINTED_CONFIG_IN_TASK`, with
+  `fingerprinted_config_findings` and `_may_set_fingerprinted_setting`,
+  not the plan's `PROFILE_OVERRIDE_IN_TASK`, `profile_override_findings`
+  and `_may_set_profile`, since it also refuses non-profile settings
+  (D20). `TomlSetting` carries `key`, `table` derived from it.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -1876,9 +1899,11 @@ prediction.
 
 - [ ] `mise run test:unit:tasks --filter "test_launcher_build_stamp or TestUtcNow or TestAssertNoTestLoopback or TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestHeadCommitTime or TestProveScanSeesCrossCompiledCanary or TestCompilingBuilds or test_release_fidelity or test_test_loopback_seam or test_rust_cache_workflow or test_task_source_scan"`
       passes.
-- [ ] The widened cache rule (5.6a) refuses a `--config` profile
-      override in every argument form `tasks/` writes and an unreadable
-      `--config` value, and reads `"--config" in arguments` as no
+- [ ] The widened cache rule (5.6a, D20) refuses a `--config` profile
+      override, and one setting `build.rustflags`,
+      `build.rustdocflags`, `target.<triple>.rustflags`,
+      `build.incremental` or `build.target`, in every argument form
+      `tasks/` writes, and an unreadable `--config` value, and reads `"--config" in arguments` as no
       override; `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` admits exactly
       one override on the real repository, the canary's, and refuses a
       second use, another profile key, another target dir, another or
@@ -2054,8 +2079,14 @@ first run.
 - `greppable` passing a present value through, and the release stamp's
   shape and uniqueness in `cli/launcher/tests/version_stamp.rs`.
 - The fidelity model's cases listed in 5.3 (`tests/unit/tasks/`).
-- The widened cache rule (5.6a): `config_overrides` over every
-  argument form, each read once, the unreadable values and the
+- The widened cache rule (5.6a, D20): `config_overrides` over every
+  argument form, each read once; a fixture per fingerprinted setting
+  (`profile`, `build.rustflags`, `build.rustdocflags`,
+  `target.<triple>.rustflags` and a `cfg(...)` target, `build.incremental`,
+  `build.target`, and inline `build`/`target` tables) in the tuple, the
+  joined-list and the command-string forms; `jj --config
+  git.colocate=false`, a Playwright config path, `build.jobs` and a
+  target linker breaking no rule; the unreadable values and the
   non-overrides (5.3's membership test among them);
   `Rule.PROFILE_OVERRIDE_IN_TASK` on each violating fixture;
   `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` admitting one use and
@@ -2294,7 +2325,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a `--config` that sets a profile key is the same fingerprinted setting as `CARGO_PROFILE_*`, so a rule that reads only the environment form is escaped by the canary's override and by any later one; the exception's conditions are the reasons the canary's use is safe, and each is checked.
 - **Cost**: a wider rule, a source scan for `--config` in every argument form whatever the tool, a refusal of any `--config` value the scan cannot read, and code under `tasks/` that names the flag (5.3) written in a form the scan reads as no override.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 11, the cache rule and --config profile overrides (2026-12-26)`
-- **Pinned by**: pending: `tests/unit/tasks/test_rust_cache_workflow.py` and `tests/unit/tasks/test_task_source_scan.py` (Phase 5.6a, and 5.6 step 5)
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_one_use_of_the_canarys_override_is_admitted`, `tests/unit/tasks/test_task_source_scan.py::test_each_override_form_is_read_once_as_a_profile_setting`; pending: the real repository's one use (5.6 step 5)
 
 ### D14: Keep the seam's structural checker in its test module
 
@@ -2333,7 +2364,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: read `[dependencies]` alone, by the key as written
 - **Why**: a seamed binary could reach the seam through a dev, build or target-specific table, or under a renamed key with `package = "test-loopback-seam"`; after review the check resolves package names, so neither escapes the five-crate release check.
 - **Cost**: the check parses more of each manifest.
-- **Enforced at**: `tests/unit/tasks/test_test_loopback_seam.py` (PR #347); from 5.6a, its dependency reader in `tests/unit/tasks/cargo_manifests.py`, shared with the cache rule's admitted override
+- **Enforced at**: `tests/unit/tasks/cargo_manifests.py` — `def dependencies(manifest: dict) -> Iterator[tuple[str, object]]:`
 - **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_a_member_on_the_seam_outside_the_seamed_set_is_refused`
 
 ### D18: Keep `wall_clock.utc_now` beside the shared one
@@ -2355,3 +2386,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the caller names the marker, so the lane must pass `TEST_LOOPBACK_MARKER_SUFFIX` itself.
 - **Enforced at**: `tasks/shared/release_fidelity.py` — `    scan_marker: bytes,`
 - **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestSeamMismatches::test_a_renamed_marker_is_named`
+
+### D20: Widen the cache rule to the `--config` forms of every fingerprinted setting
+
+- **Decided in**: plan (the user's decision of 2026-12-26, "Yes, widen")
+- **Status**: active
+- **Alternatives**: refuse `--config` profile overrides only, naming the other settings as a gap, as D13's plan text had it
+- **Why**: cargo fingerprints `build.rustflags`, `build.rustdocflags`, `target.<triple>.rustflags`, `build.incremental` and `build.target` set by `--config` exactly as it does their environment forms, which the rule already refuses.
+- **Cost**: the scan refuses more `--config` keys, and an inline `build` or `target` table, whatever it holds.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` — `_FINGERPRINTED_CONFIG_KEYS = (`; `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 12, the cache rule and further`
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks`, `tests/unit/tasks/test_rust_cache_workflow.py::test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule`

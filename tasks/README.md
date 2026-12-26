@@ -718,6 +718,22 @@ It follows only a call within a module, an imported name, an attribute of
 an imported `tasks` module, or a function passed as a value, so a new route
 to `run_cargo` must be one of those.
 
+A task never sets a variable cargo fingerprints (the rustflags variables,
+`CARGO_PROFILE_*`, `CARGO_INCREMENTAL`, `CARGO_BUILD_TARGET`), nor passes a
+`--config` that sets one of those settings (a `profile` key,
+`build.rustflags`, `build.rustdocflags`, `target.<triple>.rustflags`,
+`build.incremental` or `build.target`), in any argument form: no rust-cache
+key input covers either, so cached units would rebuild.
+`test_rust_cache_workflow.py` enforces it. A `--config` whose value the rule
+cannot read is refused too, whatever tool it is passed to; a `--config`
+naming a config file, or setting anything else (`jj --config
+git.colocate=false`), is not. The two admitted cases are `test:unit:cli`'s
+`RUSTFLAGS` under `cargo-llvm-cov`, and the cross-compiled canary's
+`profile.release.debug-assertions=true`, admitted once, in a command
+selecting `test-loopback-canary` alone and its own target dir, while the
+canary compiles workspace members alone. Adding one is a reviewed test
+change in `test_rust_cache_workflow.py`.
+
 If the guard keeps failing `main`, stop it by removing the "Hand the cache
 state to the cargo guard" step from the affected job, which leaves the
 guard idle. Then find the dirty crate with `cargo build -v`, whose `Dirty`

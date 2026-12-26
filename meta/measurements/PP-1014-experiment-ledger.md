@@ -1151,6 +1151,15 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     override, admitted once, in a command selecting the canary and its
     own target dir, while the canary compiles workspace members alone;
     the environment-assignment detection is unchanged.
+  - Decision 12, the cache rule and further `--config` overrides
+    (2026-12-26): widen it further, on the user's decision ("Yes,
+    widen"). Besides a `profile` key, the rule refuses a `--config`, in
+    every argument form it reads, that sets or may set `build.rustflags`,
+    `build.rustdocflags`, `target.<triple>.rustflags` (any triple or
+    `cfg(...)` table), `build.incremental` or `build.target`, the
+    `--config` forms of the settings its environment form already
+    refuses. A value it cannot read stays refused. The canary's override
+    stays the one named exception, unwidened.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group

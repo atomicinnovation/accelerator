@@ -13,13 +13,17 @@ from tasks.shared.cargo_cache_guard import (
     CACHED_TARGET_DIRECTORIES,
     RELEASE_PATH_JOBS,
 )
-from tasks.shared.paths import REPO_ROOT
+from tasks.shared.paths import REPO_ROOT, cli_member_manifests
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
 from tests.unit.tasks.rust_cache_rules import (
+    ADMITTED_PROFILE_OVERRIDES,
     CACHE_PINS_OUTPUT,
+    CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,
     SHOW_ENV_CAPTURE,
+    Finding,
     Repository,
     Rule,
+    fingerprinted_config_findings,
     rust_cache_findings,
 )
 from tests.unit.tasks.workflow_model import (
@@ -274,6 +278,11 @@ def _copied_repository(repository: Repository, tmp_path: Path) -> Repository:
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     shutil.copy(repository.root / "mise.toml", root / "mise.toml")
+    workspace = repository.root / "cli" / "Cargo.toml"
+    for manifest in (workspace, *cli_member_manifests(workspace)):
+        copied = root / manifest.relative_to(repository.root)
+        copied.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(manifest, copied)
     return dataclasses.replace(repository, root=root)
 
 
@@ -340,6 +349,136 @@ def _cargo_variable_in_a_job_env_block(wf, repository, tmp_path) -> Broken:
     wf["jobs"]["check-cli"]["env"] = {"CARGO_TERM_COLOR": "always"}
     return wf, repository
 
+
+CANARY_SETTING = "profile.release.debug-assertions=true"
+
+
+def _canary_arguments(
+    *,
+    setting: str = CANARY_SETTING,
+    selection: tuple[str, ...] = ("-p", "test-loopback-canary"),
+    target_dir: str = "str(CANARY_CROSS_TARGET_DIR)",
+    extra: tuple[str, ...] = (),
+) -> str:
+    words = ", ".join(repr(word) for word in (*selection, *extra))
+    return (
+        f"CANARY = (*shipped.arguments, {words}, '--features', "
+        f"'test-loopback', '--target-dir', {target_dir}, '--config', "
+        f"{setting!r})"
+    )
+
+
+def _fingerprinted_config(source: str, name: str) -> pytest.ParameterSet:
+    return pytest.param(
+        _appended_to_a_task_module(source),
+        Rule.FINGERPRINTED_CONFIG_IN_TASK,
+        id=name,
+    )
+
+
+FINGERPRINTED_SETTINGS = {
+    "profile": "profile.release.lto=true",
+    "build-rustflags": 'build.rustflags=["-Cdebug-assertions"]',
+    "build-rustdocflags": 'build.rustdocflags=["-Zunstable-options"]',
+    "target-rustflags": (
+        'target.x86_64-unknown-linux-musl.rustflags=["-Copt-level=1"]'
+    ),
+    "cfg-target-rustflags": 'target."cfg(unix)".rustflags=["-Copt-level=1"]',
+    "build-incremental": "build.incremental=false",
+    "build-target": 'build.target="aarch64-apple-darwin"',
+    "build-inline-table": 'build={rustflags=["-Cx"]}',
+    "target-inline-table": 'target={x86_64-apple-darwin={rustflags=["-Cx"]}}',
+}
+
+FINGERPRINTED_CONFIG_FIXTURES = [
+    *(
+        _fingerprinted_config(
+            f'ARGS = CargoCommand(("zigbuild",), ("--release", "--config", '
+            f"{setting!r}))",
+            f"a-{name}-config-in-an-argument-tuple",
+        )
+        for name, setting in FINGERPRINTED_SETTINGS.items()
+    ),
+    *(
+        _fingerprinted_config(
+            f"ARGS = ['--release', {'--config=' + setting!r}]",
+            f"a-joined-{name}-config-in-an-argument-list",
+        )
+        for name, setting in FINGERPRINTED_SETTINGS.items()
+    ),
+    *(
+        _fingerprinted_config(
+            f"COMMAND = {f'tool --config {setting}'!r}",
+            f"a-{name}-config-in-a-command-string",
+        )
+        for name, setting in FINGERPRINTED_SETTINGS.items()
+    ),
+    _fingerprinted_config(
+        'ARGS = ["--release", "--config", "profile.release.lto=true"]',
+        "a-profile-config-in-an-argument-list",
+    ),
+    _fingerprinted_config(
+        'COMMAND = f"tool --config {setting}"', "a-spaced-f-string-config"
+    ),
+    _fingerprinted_config(
+        'ARGS = ("--release", "--config", setting)', "an-unreadable-config"
+    ),
+    _fingerprinted_config(
+        'ARGS = ("--release", "--target", TRIPLE, "--config", '
+        f"{CANARY_SETTING!r})",
+        "the-canary-setting-on-the-shipped-cross-compile",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(setting="profile.release.lto=true"),
+        "the-canary-command-overriding-another-profile-key",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(setting="profile.dev.debug-assertions=true"),
+        "the-canary-command-overriding-another-profile",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(target_dir="str(CLI_TARGET_DIR)"),
+        "the-canary-command-in-another-target-dir",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(selection=("-p", "accelerator")),
+        "the-canary-command-selecting-another-package",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("-p", "accelerator")),
+        "the-canary-command-selecting-an-extra-package",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("--package", "accelerator")),
+        "the-canary-command-selecting-an-extra-long-package",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("--package=accelerator",)),
+        "the-canary-command-selecting-an-extra-joined-package",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("-paccelerator",)),
+        "the-canary-command-selecting-an-extra-short-package",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("-p",)),
+        "the-canary-command-with-a-trailing-package-flag",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("--workspace",)),
+        "the-canary-command-selecting-the-workspace",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(extra=("--all",)),
+        "the-canary-command-selecting-every-member",
+    ),
+    _fingerprinted_config(
+        _canary_arguments(
+            selection=("-p", "--release", "test-loopback-canary")
+        ),
+        "the-canary-command-with-its-package-flag-apart",
+    ),
+]
 
 RULE_FIXTURES = [
     pytest.param(
@@ -552,6 +691,17 @@ RULE_FIXTURES = [
         Rule.CARGO_CALL_OUTSIDE_HELPER,
         id="a-cached-job-reaching-the-unscanned-measure-module",
     ),
+    pytest.param(
+        _appended_to_a_task_module(
+            "def _canary():\n"
+            '    ENV = {"CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "true"}\n'
+            '    return ("-p", "test-loopback-canary", "--target-dir", '
+            "str(CANARY_CROSS_TARGET_DIR))"
+        ),
+        Rule.FINGERPRINT_VARIABLE_IN_TASK,
+        id="the-environment-form-beside-the-canary-command",
+    ),
+    *FINGERPRINTED_CONFIG_FIXTURES,
 ]
 
 
@@ -580,6 +730,195 @@ def test_a_cargo_variable_in_a_job_env_block_breaks_no_rule(
     )
 
     assert rust_cache_findings(broken_wf, broken_repository) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'ARGS = ["jj", "--config", "git.colocate=false", "git", "init"]',
+        'ARGS = ["jj", "--config=git.colocate=false", "git", "init"]',
+        'COMMAND = "jj --config git.colocate=false git init"',
+        'run("jj", "--config", "git.colocate=false")',
+        'COMMAND = "npx playwright test --config playwright.docker.config.ts"',
+        'ARGS = ("--config", "build.jobs=4")',
+        'ARGS = ("--config", "target.x86_64-apple-darwin.linker=\'zig\'")',
+    ],
+    ids=[
+        "jj-list",
+        "jj-joined",
+        "jj-string",
+        "jj-call",
+        "playwright-config-file",
+        "build-jobs",
+        "target-linker",
+    ],
+)
+def test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule(
+    wf, repository, tmp_path, source
+):
+    broken_wf, broken_repository = _appended_to_a_task_module(source)(
+        copy.deepcopy(wf), repository, tmp_path
+    )
+
+    assert rust_cache_findings(broken_wf, broken_repository) == []
+
+
+def test_a_copied_repository_carries_the_cli_manifests(repository, tmp_path):
+    copied = _copied_repository(repository, tmp_path)
+    workspace = REPO_ROOT / "cli" / "Cargo.toml"
+
+    for manifest in (workspace, *cli_member_manifests(workspace)):
+        copy_of = copied.root / manifest.relative_to(REPO_ROOT)
+        assert copy_of.read_bytes() == manifest.read_bytes()
+
+
+def test_the_only_admitted_profile_override_is_the_canarys():
+    assert ADMITTED_PROFILE_OVERRIDES == (
+        CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,
+    )
+
+
+CANARY_COMMAND = (
+    "def canary(shipped):\n"
+    "    return (*shipped.arguments, '-p', 'test-loopback-canary', "
+    "'--features', 'test-loopback', '--target-dir', "
+    "str(CANARY_CROSS_TARGET_DIR), '--config', "
+    f"{CANARY_SETTING!r})\n"
+)
+SEAM_PATH = 'test-loopback-seam = { path = "../test-loopback-seam" }'
+
+
+class MinimalRepository:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        (root / "tasks").mkdir()
+        (root / "cli").mkdir()
+        (root / "cli" / "Cargo.toml").write_text(
+            "[workspace]\n"
+            'members = ["test-loopback-canary", "test-loopback-seam", '
+            '"elsewhere"]\n'
+        )
+        self.manifest("test-loopback-canary", f"[dependencies]\n{SEAM_PATH}\n")
+        self.manifest("test-loopback-seam", "")
+        self.manifest("elsewhere", "")
+        self.task("canary.py", CANARY_COMMAND)
+
+    def manifest(self, crate: str, tables: str, package: str = "") -> None:
+        directory = self.root / "cli" / crate
+        directory.mkdir(exist_ok=True)
+        (directory / "Cargo.toml").write_text(
+            f'[package]\nname = "{package or crate}"\n\n{tables}'
+        )
+
+    def task(self, name: str, source: str) -> None:
+        (self.root / "tasks" / name).write_text(source)
+
+    def findings(self) -> list[Finding]:
+        return list(fingerprinted_config_findings(Repository.at(self.root)))
+
+
+@pytest.fixture
+def minimal(tmp_path: Path) -> MinimalRepository:
+    return MinimalRepository(tmp_path)
+
+
+def test_one_use_of_the_canarys_override_is_admitted(minimal):
+    assert minimal.findings() == []
+
+
+def test_a_second_use_of_the_canarys_override_is_refused_with_both(minimal):
+    minimal.task("again.py", CANARY_COMMAND)
+
+    findings = minimal.findings()
+
+    assert {finding.rule for finding in findings} == {
+        Rule.FINGERPRINTED_CONFIG_IN_TASK
+    }
+    assert sorted(finding.where.split(":")[0] for finding in findings) == [
+        "tasks/again.py",
+        "tasks/canary.py",
+    ]
+
+
+THIRD_PARTY = [
+    'regex = "1"',
+    "regex = { workspace = true }",
+    'regex = { git = "https://example.com/regex" }',
+]
+TABLES = [
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "target.'cfg(unix)'.dependencies",
+]
+
+
+@pytest.mark.parametrize("dependency", THIRD_PARTY)
+@pytest.mark.parametrize("table", TABLES)
+@pytest.mark.parametrize(
+    "crate", ["test-loopback-canary", "test-loopback-seam"]
+)
+def test_the_canarys_override_is_refused_once_it_compiles_a_third_party_crate(
+    minimal, crate, table, dependency
+):
+    seam = [SEAM_PATH] if crate == "test-loopback-canary" else []
+    tables = {"dependencies": seam}
+    tables.setdefault(table, []).append(dependency)
+    minimal.manifest(
+        crate,
+        "".join(
+            f"[{name}]\n" + "".join(f"{line}\n" for line in lines) + "\n"
+            for name, lines in tables.items()
+        ),
+    )
+
+    assert len(minimal.findings()) == 1
+
+
+def test_the_canarys_override_is_refused_without_the_canarys_manifest(minimal):
+    (minimal.root / "cli" / "test-loopback-canary" / "Cargo.toml").unlink()
+
+    assert len(minimal.findings()) == 1
+
+
+@pytest.mark.parametrize(
+    "seam",
+    [
+        'test-loopback-seam = { path = "../../outside" }',
+        'test-loopback-seam = { path = "../stray" }',
+        'test-loopback-seam = { path = "../elsewhere" }',
+        'seam = { package = "test-loopback-seam", path = "../stray" }',
+    ],
+    ids=["outside-cli", "no-member", "another-member", "renamed-no-member"],
+)
+def test_the_canarys_override_is_refused_for_a_seam_off_the_workspace(
+    minimal, seam
+):
+    minimal.manifest("stray", "", package="test-loopback-seam")
+    minimal.manifest("test-loopback-canary", f"[dependencies]\n{seam}\n")
+
+    assert len(minimal.findings()) == 1
+
+
+def test_a_dev_dependency_cycle_ends_the_walk(minimal):
+    minimal.manifest(
+        "test-loopback-seam",
+        "[dev-dependencies]\n"
+        'test-loopback-canary = { path = "../test-loopback-canary" }\n',
+    )
+
+    assert minimal.findings() == []
+
+
+def test_a_renamed_path_dependency_on_the_seam_is_admitted(minimal):
+    minimal.manifest(
+        "test-loopback-canary",
+        "[dependencies]\n"
+        'seam = { package = "test-loopback-seam", '
+        'path = "../test-loopback-seam" }\n',
+    )
+
+    assert minimal.findings() == []
 
 
 def test_the_repository_keys_jobs_on_the_cache_pins_table():
