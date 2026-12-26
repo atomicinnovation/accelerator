@@ -39,12 +39,20 @@ EVIDENCE_MARKER = "the bytes read back as zeros"
 
 
 class RecordingExamination:
-    def __init__(self, fault: Exception | None = None):
+    def __init__(
+        self,
+        fault: Exception | None = None,
+        watching: RecordingContext | None = None,
+    ):
         self.examined: list[Path] = []
+        self.cargo_calls_already_run: list[int] = []
         self.fault = fault
+        self.watching = watching
 
     def __call__(self, path: Path) -> BuildScriptEvidence:
         self.examined.append(path)
+        if self.watching:
+            self.cargo_calls_already_run.append(len(self.watching.calls))
         if self.fault:
             raise self.fault
         return BuildScriptEvidence(
@@ -108,6 +116,15 @@ def test_a_build_failing_on_the_signature_is_retried_once_and_succeeds(
     assert "accelerator-visualiser" in raised
     assert VISUALISER_BUILD_SCRIPT in raised
     assert PERSISTED_ANNOTATION_TITLE not in raised
+
+
+def test_the_build_script_is_examined_before_the_retry_runs():
+    context = RecordingContext.replaying(UNEXECUTABLE, SUCCEEDED)
+    examination = RecordingExamination(watching=context)
+
+    retrying(context, examination)
+
+    assert examination.cargo_calls_already_run == [1]
 
 
 def test_a_retry_that_fails_again_on_the_signature_fails(examination):
