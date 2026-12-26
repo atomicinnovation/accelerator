@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T23:30:00+00:00"
+last_updated: "2026-12-26T23:59:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -188,11 +188,21 @@ rewritten lane passing.
   `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS`, which
   `tests/unit/tasks/rust_cache_rules.py` refuses in `tasks/` because a
   fingerprinted setting no key input covers makes cached units rebuild.
-  It meets that rule's intent, not only its letter: it builds into its
-  own `cli/target/canary-cross`, which no other command shares, and
-  every unit it compiles is a workspace member (the canary and the seam,
-  no third-party crate), which rust-cache prunes before saving, so no
-  cached unit is ever fingerprinted with it.
+  That rule reads only environment assignments, so today a `--config`
+  that sets a profile key, in any of the forms `tasks/` writes
+  (`"--config", "<key>=<value>"` in an argument tuple or list,
+  `"--config=<key>=<value>"`, or `--config <key>=<value>` inside a
+  command string), escapes it. On the user's decision of 2026-12-26 the
+  rule widens to refuse those (5.6a), and the canary's override is its
+  one named exception rather than an argument that the use meets the
+  rule's intent. The exception's conditions are the reasons it is safe,
+  each checked: the override is exactly
+  `profile.release.debug-assertions=true`, in a command that selects
+  `test-loopback-canary` and builds into `CANARY_CROSS_TARGET_DIR`
+  (`cli/target/canary-cross`), which no other command shares, and the
+  canary depends on nothing but the seam, which depends on nothing, so
+  every unit it compiles is a workspace member that rust-cache prunes
+  before saving and no cached unit is ever fingerprinted with it.
 - Because the lane keeps its name and stays in `test-integration`, no
   harness change, no new job, no cache key, no `ci-passed` or ruleset
   change, and no `default` change are needed.
@@ -217,6 +227,20 @@ rewritten lane passing.
 - No probe-precision work (`draft-g3rqsw`'s follow-up).
 - Keeping any of E1's diagnostics.
 - `--save-caches` on any experiment push.
+- No change to what the cache rule's environment-assignment detection
+  reads or refuses; the widened rule (5.6a) adds `--config` profile
+  overrides beside it.
+- No detection of `--config <path>` naming a cargo config file, whose
+  `[profile]` tables cargo would read: no task passes cargo a config
+  file, and 5.3's fidelity check refuses any `--config` on the shipped
+  cross-compile. No scan of `mise.toml` `run` strings or of `tests/`
+  for `--config`: no mise task runs cargo itself (compiling cargo calls
+  go through `run_cargo` under `tasks/`, which the cargo-helper rule
+  holds), and the rule's scope stays `tasks/`, where the release-guard
+  lane's `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS` assignments were
+  never in it.
+- No second exception: the cross-compiled canary's debug assertions are
+  the only `--config` profile override the rule admits.
 
 ## Implementation Approach
 
@@ -231,6 +255,11 @@ together**:
 | 3. The seam cannot ship | the existing `cargo check --release --keep-going` over the five seamed binaries, exactly as before | the same lane |
 | 4. Release stamping, commit half | `assert_staged_launchers_built_from` | `prerelease:prepare`, `release:prepare` |
 | 4. Release stamping, build-stamp half | new `assert_staged_launchers_carry_build_stamp`, grepping each of the four staged launchers for an RFC 3339 build timestamp no earlier than HEAD's commit time less a clock-skew allowance and no later than the check, the timestamp kept greppable by `std::hint::black_box`; and new `assert_host_launcher_carries_build_stamp`, reading the host launcher's `version` report (`darwin-arm64` on today's macOS release runners) and holding its `built` value to the same window | `prerelease:prepare`, `release:prepare` |
+
+The `zigbuild` row's debug assertions come from a `--config` profile
+override on the canary's own command, which the widened cache rule
+(5.6a) admits as its one named exception, and only while the canary
+builds into its own target dir and compiles workspace members alone.
 
 The canary is faithful by construction (it takes the seam from the shared
 crate and inherits the workspace release profile) and by check (a
@@ -514,6 +543,11 @@ decision 4 to be solved fully together with decision 6.
   cross-link path left to the prerelease scan", is replaced by decision
   5's cross-compiled canary scan. The design note was amended in place;
   Phase 1's list above is kept as it was drafted.
+- A later decision of the user's, also dated 2026-12-26, widened the
+  cache rule in `tests/unit/tasks/rust_cache_rules.py` to `--config`
+  profile overrides, with the cross-compiled canary's as its one named
+  exception (5.6a). It is decision 11 in the design note and D13 in the
+  Decision Log.
 - "Decisions to record" lists eight bullets, not ten: the two optional
   additions share one, and the macro-defined `TEST_LOOPBACK_MARKER`
   (decision 8) arose in the review of the note. The ledger's numbered
@@ -759,19 +793,43 @@ seamed package depends on `test-loopback-seam`, invokes
    guard fires per crate and the launcher still stamps.
 4. **Refactor**: remove the now-unused imports and comments.
 
+### Progress
+
+- [x] Implemented separately as PR #347 (workspace `seam-crate`,
+      bookmark `draft-r8d055-share-the-test-loopback-seam`), under the
+      sibling item `draft-r8d055`. **Still in review; its merge, and so
+      Phase 5's start on `main`, waits on PR #347.**
+
+### Deviations
+
+- The seam's structural checker (`seam_violations`,
+  `release_contract_violations` and `MARKER_INFIXES`) lives in the test
+  module `tests/unit/tasks/test_test_loopback_seam.py`, not under
+  `tasks/`. So 5.2 adds the canary's exemption to that module's reverse
+  check, and the canary's infix does not join `MARKER_INFIXES`. PR
+  #347's review response may still move `MARKER_INFIXES` onto the
+  `DevBinary` model in `tasks/shared/dev_builds.py`; 5.2 is worded to
+  hold either way.
+- `draft-r8d055` dropped its `derived_from` link to this plan, since
+  the plan is not on `main` yet. Restore it when PP-1022's pull request
+  lands (Phase 7).
+- `tasks/README.md` checklist point 1 also tells a new seamed package to
+  add its marker infix to `MARKER_INFIXES`.
+- Each of PR #347's commits carries its own matching `Cargo.lock`.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:integration:release-guard` passes unchanged.
-- [ ] `mise run test:unit:tasks --filter test_test_loopback_seam` passes.
-- [ ] `mise run cli:check`, `mise run deny:check`, `mise run lint:crate-dependencies:check`
+- [x] `mise run test:integration:release-guard` passes unchanged.
+- [x] `mise run test:unit:tasks --filter test_test_loopback_seam` passes.
+- [x] `mise run cli:check`, `mise run deny:check`, `mise run lint:crate-dependencies:check`
       and `mise run public-api:check` exit 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] `rg 'const TEST_LOOPBACK_MARKER' cli/*/src/main.rs` finds nothing.
+- [x] `rg 'const TEST_LOOPBACK_MARKER' cli/*/src/main.rs` finds nothing.
 
 ---
 
@@ -779,7 +837,7 @@ seamed package depends on `test-loopback-seam`, invokes
 
 ### Overview
 
-Seven steps, each red, green, refactor. 5.1 and 5.1b are not gate
+Eight steps, each red, green, refactor. 5.1 and 5.1b are not gate
 changes and may merge first; they must be on `main`, or in the same pull
 request, before 5.4 removes
 `test_a_release_launcher_reports_its_commit_and_build_time`, so the
@@ -792,7 +850,11 @@ launcher, and without it the first real run of either check would be a
 production prerelease. The gate change's pull request carries its own
 manual cross-compile for 5.6 (see 5.6), since the canary does not exist
 before 5.2.
-5.2–5.5 change the lane and form the gate change. 5.6 adds the
+5.2–5.5 change the lane and form the gate change. 5.6a widens the cache
+rule to `--config` profile overrides, with the cross-compiled canary's
+as its one named exception; it needs the canary of 5.2, and lands in the
+gate change's pull request before 5.6, so the canary's override is
+written under the widened rule. 5.6 adds the
 cross-compiled canary scan to the release path; it needs the canary of
 5.2 and lands in the gate change's pull request. 5.1, 5.1b and 5.6 change
 the release path, so the merge-to-prerelease comparison applies after
@@ -1099,9 +1161,16 @@ command-runner alternation entry, a probe pair, and an exempt entry in
 not a library, are listed in the pull request. If
 `lint:crate-dependencies:check` refuses `test-support` for a binary, use
 the role it admits for a non-shipped binary and record it in the design
-note. The seam's structural test gains `test-loopback-canary`, by that
-exact name, as the one exemption to its reverse check, red first: a
-fixture member named otherwise that depends on the seam still fails it.
+note. The reverse check in `tests/unit/tasks/test_test_loopback_seam.py`
+(every member depending on the seam is a seamed package) gains
+`test-loopback-canary`, by that exact name, as its one exemption, red
+first: a fixture member named otherwise that depends on the seam still
+fails it. The canary's `CANARY` infix does not join `MARKER_INFIXES`,
+which names the seamed binaries the five-crate release check covers,
+wherever `MARKER_INFIXES` then lives: in that test module, or on the
+`DevBinary` model in `tasks/shared/dev_builds.py` if PR #347's review
+moves it there. The exemption sits in the reverse check either way, so
+the canary never becomes a seamed package.
 
 ```rust
 test_loopback_seam::declare!("CANARY");
@@ -1117,7 +1186,11 @@ fn main() {
 **Changes**: the domain model the lane uses. It lives under `tasks/` so
 it is held to the build system's lint and type standards;
 `tests/unit/tasks/rust_cache_rules.py` forbids only setting
-`CARGO_PROFILE_*`, and this model only reads them.
+`CARGO_PROFILE_*` (and, after 5.6a, passing a `--config` profile
+override), and this model only reads them. Its refusal of `--config`
+on the shipped cross-compile names the flag in a membership or prefix
+test, never as the last element of an argument tuple, which 5.6a's
+rule would read as an override whose value it cannot see.
 
 - `ReleaseProfile`: opt-level, LTO, strip, codegen units, debug
   assertions.
@@ -1264,7 +1337,9 @@ rejects its copy.
   and a recurring refusal means removing the check first.
 - `tasks/README.md` "The test-loopback release guard": describe the
   canary, the shared seam, the fidelity check, the cross-compiled canary
-  scan in `cli_cross_compile`, the host launcher's build-stamp check, the
+  scan in `cli_cross_compile` (pointing to "Compiling cargo calls" for
+  its `--config` debug-assertions override, the cache rule's one named
+  profile-override exception, 5.6a), the host launcher's build-stamp check, the
   four-launcher build-timestamp check and `greppable` on the launcher's
   build timestamp; drop the "relinks only the binaries" sentence. The "Debug builds for the test lanes"
   paragraph's "Five packages declare `test-loopback`" names the canary
@@ -1289,6 +1364,181 @@ rejects its copy.
   to `test:unit:tasks`' build-stamp test, using the reference text from
   `meta/measurements/PP-1014-baseline-inventory.json`; the other fields
   read `none`.
+
+### 5.6a Widen the cache rule to `--config` profile overrides
+
+**File**: `tests/unit/tasks/task_source_scan.py`,
+`tests/unit/tasks/rust_cache_rules.py`,
+`tests/unit/tasks/test_task_source_scan.py`,
+`tests/unit/tasks/test_rust_cache_workflow.py`, `tasks/README.md`
+**Changes**: on the user's decision of 2026-12-26, the rule that refuses
+a task setting a variable cargo fingerprints also refuses a task passing
+cargo a `--config` that sets, or may set, a `profile` key, since cargo
+fingerprints that exactly as it does `CARGO_PROFILE_*` and no rust-cache
+key input covers it. The rule admits one named exception, the
+cross-compiled canary's debug assertions, and only while the reasons it
+is safe hold. The environment-assignment detection is untouched.
+
+`task_source_scan.py` gains `config_overrides(source)`, reading every
+form `tasks/` writes, docstrings skipped as `cargo_invocations` skips
+them:
+
+- in a tuple or list of arguments, including one with a starred
+  element: `"--config"` followed by its value element, and a
+  `"--config=<setting>"` element;
+- in a string or f-string, tokenised as a shell would (so
+  `--config 'profile.release.lto="thin"'` unquotes): `--config
+  <setting>` and `--config=<setting>`;
+- a value element naming a module string constant reads as that
+  constant, as `environment_assignments` resolves keys.
+
+```python
+@dataclasses.dataclass(frozen=True)
+class ConfigOverride:
+    setting: str | None
+    line: int
+    command: tuple[str, ...]
+
+    @property
+    def may_set_profile(self) -> bool:
+        table = _top_level_table(self.setting)
+        return table is _UNREADABLE or table == "profile"
+
+    def passes(self, flag: str, value: str) -> bool:
+        return any(
+            pair == (flag, value)
+            for pair in itertools.pairwise(self.command)
+        )
+```
+
+`setting` is the value as written, `None` when the scan cannot read it
+(a local variable, an expression, a trailing `--config` with no value
+in its list). `command` is the words of the argument list or string the
+override sits in, an interpolation written `{}` and any other
+non-literal element as its unparsed source (`str(CANARY_CROSS_TARGET_DIR)`,
+`*shipped.arguments`). `_top_level_table` reads the first segment of a
+`KEY=VALUE` setting's dotted TOML key, unquoting a quoted segment and
+allowing TOML's whitespace around the dots; it is unreadable when that
+segment holds an interpolation, and absent (not a profile) for a value
+with no `=`, which cargo reads as a config file path.
+
+`rust_cache_rules.py` gains the rule, its exception and their findings:
+
+```python
+@dataclasses.dataclass(frozen=True)
+class ProfileOverrideException:
+    override: str
+    package: str
+    target_dir: str
+
+    def covers(self, override: ConfigOverride) -> bool:
+        return (
+            override.setting == self.override
+            and override.passes("-p", self.package)
+            and override.passes("--target-dir", self.target_dir)
+        )
+
+    def holds(self, root: Path) -> bool:
+        return _compiles_only_workspace_members(root, self.package)
+
+
+CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS = ProfileOverrideException(
+    override="profile.release.debug-assertions=true",
+    package="test-loopback-canary",
+    target_dir="str(CANARY_CROSS_TARGET_DIR)",
+)
+PROFILE_OVERRIDE_EXCEPTIONS = (CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,)
+```
+
+- `Rule.PROFILE_OVERRIDE_IN_TASK`: "a task passes cargo a --config that
+  sets, or may set, a profile key, which no key input covers".
+- `_profile_override_findings(repository)`: every override under
+  `tasks/` for which `may_set_profile` holds is a finding, naming its
+  `path:line` and setting (or that the rule cannot read it), unless an
+  exception covers it, holds, and covers no other override in `tasks/`.
+  An exception covering two overrides reports both: it admits one use.
+- `_compiles_only_workspace_members(root, package)`: the package's
+  manifest under `cli/` names only workspace path dependencies, each of
+  which does the same, read across every dependency table (normal,
+  dev, build and target-specific). For the canary that is the seam and
+  nothing else, so every unit the override fingerprints is one
+  rust-cache prunes before saving.
+
+TDD:
+
+1. **Red** (`test_task_source_scan.py`), `config_overrides`
+   parametrised over each form, each read with its setting:
+   `("cargo", "build", "--config", "profile.release.lto=true")`; the
+   list form; `(*shipped.arguments, "--config",
+   "profile.release.debug-assertions=true")`; a
+   `"--config=profile.release.lto=true"` element; a command string with
+   `--config profile.release.lto=true`, and one with a shell-quoted
+   value; an f-string `--config profile.{name}.lto=true`; a value named
+   by a module constant. `may_set_profile` holds for each, for a quoted
+   `"profile".release.lto=true` key, and for each unreadable value (a
+   local variable, `f"--config={setting}"`, a trailing `("--config",)`,
+   an f-string whose key starts `{section}.`). It does not hold for `jj
+   --config git.colocate=false` as `tasks/measure.py` writes it in both
+   its literal and f-string forms, nor for `npx playwright test --config
+   playwright.docker.config.ts`, a path. `--config-dir` and a docstring
+   mentioning `--config profile.release.lto=true` are no override. An
+   override records its line and its command words, `{}` and unparsed
+   elements included.
+2. **Red** (`test_rust_cache_workflow.py`, `RULE_FIXTURES`, appended to
+   a copy of the repository by `_appended_to_a_task_module`, each
+   reporting only `Rule.PROFILE_OVERRIDE_IN_TASK`): a profile override
+   in each argument form of step 1; an unreadable `--config` value;
+   `profile.release.debug-assertions=true` added to
+   `shipped_cli_cross_compile`'s arguments, which select neither the
+   canary nor its target dir; the canary's argument tuple with
+   `profile.release.lto=true` in place of debug assertions, and with
+   `profile.dev.debug-assertions=true`, so the exception cannot cover a
+   different profile key or profile; the canary's tuple with
+   `str(CLI_TARGET_DIR)` as its target dir.
+3. **Red** (`test_rust_cache_workflow.py`, a minimal `tasks/` and `cli/`
+   tree in `tmp_path`, so the result does not depend on whether 5.6 has
+   landed): one use of the canary's exact override in a command
+   selecting the canary and its target dir breaks no rule; a second,
+   identical use in another module is refused, both uses named; the
+   one use is refused once the canary's manifest gains a third-party
+   dependency, in a normal, a dev, a build and a target-specific table,
+   and once the seam's does. `PROFILE_OVERRIDE_EXCEPTIONS` is exactly
+   `(CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,)`, so a second exception is
+   a reviewed test change.
+4. **Regression**: every existing environment-assignment case in
+   `RULE_FIXTURES` and `test_task_source_scan.py` passes unedited and
+   still reports only `Rule.FINGERPRINT_VARIABLE_IN_TASK`, the
+   `test:unit:cli` `RUSTFLAGS` exception included. New: a
+   `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS` environment assignment
+   appended inside a function that builds the canary's command reports
+   `Rule.FINGERPRINT_VARIABLE_IN_TASK` alone, so the `--config`
+   exception never extends to the environment form; and a non-profile
+   `--config` (`jj --config git.colocate=false`) appended in each
+   argument form breaks no rule.
+   `test_the_workflow_and_tasks_break_no_rust_cache_rule` stays green
+   on the real repository; if it reports 5.3's own naming of the flag,
+   that refusal is rewritten as a membership test (5.3).
+5. **Green**: `config_overrides`, `ConfigOverride`, the rule, the
+   exception and `_profile_override_findings`, called from
+   `rust_cache_findings` beside `_fingerprint_variable_findings`.
+6. **Refactor**: one iterator over `tasks/` modules shared by the
+   environment, cargo-call and override scans; `NAMED_EXCEPTIONS`
+   renamed `FINGERPRINT_VARIABLE_EXCEPTIONS` to stand beside
+   `PROFILE_OVERRIDE_EXCEPTIONS`, its behaviour unchanged.
+
+Docs: no document describes the rule today. `tasks/README.md`
+"Compiling cargo calls" gains a paragraph: a task never sets a variable
+cargo fingerprints (the rustflags variables, `CARGO_PROFILE_*`,
+`CARGO_INCREMENTAL`, `CARGO_BUILD_TARGET`) nor passes cargo a
+`--config` that sets a `profile` key, in any argument form, because no
+rust-cache key input covers either and cached units would rebuild; a
+`--config` whose value the rule cannot read is refused too; the two
+named exceptions are `test:unit:cli`'s `RUSTFLAGS` under
+`cargo-llvm-cov` and the cross-compiled canary's
+`profile.release.debug-assertions=true`, admitted once, in a command
+selecting `test-loopback-canary` and its own target dir, while the
+canary compiles workspace members alone; adding an exception is a
+reviewed test change in `test_rust_cache_workflow.py`.
 
 ### 5.6 The cross-compiled canary scan on the release path
 
@@ -1360,9 +1610,12 @@ The canary's command is the shipped cross-compile's plus only what
 selects the canary, its feature, its own target dir and debug assertions
 on, so the canary is linked by the same `zigbuild` path, profile and
 environment as the shipped artefacts. Its own target dir keeps the debug
-assertion change from touching the shipped artefacts' build, and Key
-Discoveries records why `--config` there meets
-`rust_cache_rules.py`'s intent. It is never on the shipped command,
+assertion change from touching the shipped artefacts' build, and its
+`--config` is admitted by 5.6a's widened cache rule only as
+`CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS`, whose conditions (that exact
+setting, `-p test-loopback-canary`, `--target-dir
+str(CANARY_CROSS_TARGET_DIR)`, and a canary compiling workspace members
+alone) this command must keep meeting. It is never on the shipped command,
 whose `--config` the fidelity check refuses. If the pinned
 cargo-zigbuild ever dropped the flag, the canary would build with debug
 assertions off, hit its own `compile_error!` and stop the cross-compile:
@@ -1391,6 +1644,12 @@ TDD (`tests/unit/tasks/test_build.py`, class
    stages nothing from `cli/target/canary-cross`.
 4. Red: the existing `_assert_no_test_loopback` tests still pass through
    the predicate, with their messages unchanged.
+4b. Red (`test_rust_cache_workflow.py`): on the real repository,
+   `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` covers exactly one override,
+   the one `_canary_cross_compile` passes, and holds; it fails until the
+   code below lands, so an exception left with no use cannot stand.
+   `test_the_workflow_and_tasks_break_no_rust_cache_rule` stays green
+   with the canary's override in place.
 5. Green: the code above; `staging_nothing` stubs
    `_carries_test_loopback_marker` to return true, beside its existing
    `_assert_magic_bytes` stub, not the whole proof, so both `run_cargo`
@@ -1413,8 +1672,15 @@ prediction.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "test_launcher_build_stamp or TestUtcNow or TestAssertNoTestLoopback or TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestHeadCommitTime or TestProveScanSeesCrossCompiledCanary or TestCompilingBuilds or test_release_fidelity or test_test_loopback_seam"`
+- [ ] `mise run test:unit:tasks --filter "test_launcher_build_stamp or TestUtcNow or TestAssertNoTestLoopback or TestAssertLauncherCarriesBuildStamp or TestAssertStagedLaunchersCarryBuildStamp or TestHeadCommitTime or TestProveScanSeesCrossCompiledCanary or TestCompilingBuilds or test_release_fidelity or test_test_loopback_seam or test_rust_cache_workflow or test_task_source_scan"`
       passes.
+- [ ] The widened cache rule (5.6a) refuses a `--config` profile
+      override in every argument form `tasks/` writes and an unreadable
+      `--config` value; `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` covers
+      exactly one override on the real repository, the canary's, and
+      refuses a second use, another profile key, another target dir and
+      a canary with a third-party dependency; every existing
+      environment-assignment case passes unedited.
 - [ ] `mise run test:unit:cli --filter 'test(build_date_reads_its_vergen_key_or_unknown) | test(greppable_passes_a_present_value_through) | test(a_release_build_embeds_the_head_commit_build_time_and_target)'`
       passes.
 - [ ] `mise run test:integration:tasks --filter test_release` passes.
@@ -1510,7 +1776,8 @@ first run.
 
 1. Rebase on `main` (with the seam sibling merged, and 5.1 and 5.1b
    merged or in this pull request) and run `mise run fix && mise run check`, then bare
-   `mise run` to 0.
+   `mise run` to 0. Restore `draft-r8d055`'s `derived_from` link to this
+   plan, which PR #347 dropped while the plan was not on `main`.
 2. The pull request description shows the design, the guarded-property
    table, the gate change entry and the experiment verdicts; it lists no
    new task, since none is added, and notes the lane's reworded
@@ -1582,6 +1849,14 @@ first run.
 - `greppable` passing a present value through, and the release stamp's
   shape and uniqueness in `cli/launcher/tests/version_stamp.rs`.
 - The fidelity model's cases listed in 5.3 (`tests/unit/tasks/`).
+- The widened cache rule (5.6a): `config_overrides` over every
+  argument form, the unreadable values and the non-overrides;
+  `Rule.PROFILE_OVERRIDE_IN_TASK` on each violating fixture;
+  `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` admitting one use and
+  refusing a second, another key, another target dir and a canary with
+  a third-party dependency; on the real repository, its one use is the
+  canary's (5.6); the environment-assignment cases unchanged, and the
+  environment form refused even beside the canary's command.
 - The existing `test_raises_when_a_launcher_lacks_the_head_commit` is the
   commit half's failing-fixture test.
 
@@ -1647,7 +1922,9 @@ duration are the same figure.
   first); a `test-loopback scan does not see the marker` refusal, or a
   canary build failing on its own `compile_error!`, to 5.6, removed by
   dropping the `_prove_scan_sees_cross_compiled_canary` call from
-  `cli_cross_compile`. Removing 5.1's or 5.1b's call after 5.4 has
+  `cli_cross_compile`; if that leaves `_canary_cross_compile` unused and
+  it goes too, `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` and its
+  one-use test (5.6, step 4b) go with it. Removing 5.1's or 5.1b's call after 5.4 has
   merged reopens the build-stamp gap on the release path, so it goes
   with restoring `test_a_release_launcher_reports_its_commit_and_build_time`.
 - A refusal in the `release` job's post-stable `prerelease:prepare`
@@ -1759,7 +2036,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the launcher's `tracing::warn!` needs the name and the seam's structural test forbids any other definition.
 - **Cost**: a reader of a seamed `main.rs` meets a constant defined by a macro.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 8, the macro defining TEST_LOOPBACK_MARKER unnamed at the call site (2026-12-26)`
-- **Pinned by**: pending: `tests/unit/tasks/test_test_loopback_seam.py` (Phase 4)
+- **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_the_seamed_binaries_take_the_shared_seam`
 
 ### D9: Deliver both OSes in one pull request
 
@@ -1800,3 +2077,53 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the lower bounds sit 2–5 s under what E1's arms alone would give.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `without-lane saving (fast 103 s, slow 130 s) and the fresh baseline's`
 - **Pinned by**: none: a ledger figure
+
+### D13: Widen the cache rule to `--config` profile overrides, with one named exception
+
+- **Decided in**: plan (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: leave the rule reading environment assignments only, and argue in Key Discoveries that the canary's `--config` meets the rule's intent
+- **Why**: a `--config` that sets a profile key is the same fingerprinted setting as `CARGO_PROFILE_*`, so a rule that reads only the environment form is escaped by the canary's override and by any later one; the exception's conditions are the reasons the canary's use is safe, and each is checked.
+- **Cost**: a wider rule, a source scan for `--config` in every argument form, and a refusal of any `--config` value the scan cannot read.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 11, the cache rule and --config profile overrides (2026-12-26)`
+- **Pinned by**: pending: `tests/unit/tasks/test_rust_cache_workflow.py` and `tests/unit/tasks/test_task_source_scan.py` (Phase 5.6a, and 5.6 step 4b)
+
+### D14: Keep the seam's structural checker in its test module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a checker under `tasks/`, held to the build system's lint and type standards
+- **Why**: only the test uses it, so `seam_violations`, `release_contract_violations` and `MARKER_INFIXES` sit beside the tests that pin them; PR #347's review may still move `MARKER_INFIXES` onto the `DevBinary` model.
+- **Cost**: 5.2 adds the canary's exemption in a test module, and the checker is held to the relaxed test standards.
+- **Enforced at**: `tests/unit/tasks/test_test_loopback_seam.py` (PR #347)
+- **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_the_seamed_binaries_take_the_shared_seam`
+
+### D15: The seam crate's pup rule is a deny list
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: an allow list of the seam's imports
+- **Why**: denying `std::process`, `std::fs`, `std::net`, `reqwest` and `hyper` refuses the side effects a test seam must never gain, without enumerating what its macros may expand to.
+- **Cost**: an import outside the five is not refused.
+- **Enforced at**: `cli/pup.ron` (PR #347)
+- **Pinned by**: the seam's probe pair in `tests/integration/pup/test_import_rule.py` (PR #347)
+
+### D16: Exempt the seam crate from `public-api:check`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a committed public-API snapshot of the seam
+- **Why**: its surface is two macros, `declare!` and `keep_marker!`, whose contract the release-guard lane and the seam's structural test already hold.
+- **Cost**: a change to the macros' surface shows in no API diff.
+- **Enforced at**: `tasks/public_api.py` (PR #347)
+- **Pinned by**: none: the exemption's reason in `tasks/public_api.py`
+
+### D17: The reverse check reads every dependency table, by resolved package name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read `[dependencies]` alone, by the key as written
+- **Why**: a seamed binary could reach the seam through a dev, build or target-specific table, or under a renamed key with `package = "test-loopback-seam"`; after review the check resolves package names, so neither escapes the five-crate release check.
+- **Cost**: the check parses more of each manifest.
+- **Enforced at**: `tests/unit/tasks/test_test_loopback_seam.py` (PR #347)
+- **Pinned by**: `tests/unit/tasks/test_test_loopback_seam.py::test_a_member_on_the_seam_outside_the_seamed_set_is_refused`

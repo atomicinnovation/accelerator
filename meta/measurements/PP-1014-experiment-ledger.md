@@ -1139,6 +1139,18 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   - Decision 10, the harness (2026-12-26): no change, as recommended, so
     neither PP-1064 nor a new item; the lane keeps its name and job, and
     `--job test-integration` judges it today.
+  - Decision 11, the cache rule and `--config` profile overrides
+    (2026-12-26): widen the guard in this change. The rule in
+    `tests/unit/tasks/rust_cache_rules.py` that refuses `CARGO_PROFILE_*`
+    environment assignments in `tasks/` reads only environment
+    assignments, so the cross-compiled canary's `--config
+    profile.release.debug-assertions=true`, and any later `--config`
+    that sets a profile key, escapes it. The rule now also refuses a
+    `--config` that sets, or may set, a `profile` key in every argument
+    form `tasks/` writes, with one named exception for the canary's
+    override, admitted once, in a command selecting the canary and its
+    own target dir, while the canary compiles workspace members alone;
+    the environment-assignment detection is unchanged.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group
