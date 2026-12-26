@@ -1898,6 +1898,47 @@ prediction.
       3.3–3.6 s for the mise task, over three runs. This is C for
       Phase 3's residual bound; the ledger's bounds are not yet
       rewritten with it (Phase 3 step 3).
+- [x] 5.6 The cross-compiled canary scan: `CANARY_CROSS_TARGET_DIR`,
+      `_canary_cross_compile`, `_carries_test_loopback_marker` (shared
+      by `_assert_no_test_loopback`) and
+      `_prove_scan_sees_cross_compiled_canary`, called last in each
+      triple's iteration of `cli_cross_compile`. Red: the build tests
+      failed on import, and the cache rule's real-repository test found
+      no use of the admitted override until the canary's command landed.
+- [x] Manual gate-change cross-compile on Apple silicon, 2026-12-26, in
+      the clean environment recorded for 5.1 (same toolchain), with
+      `CARGO_TERM_VERBOSE=true` and `cli/target/canary-cross` removed
+      first:
+      - the scan saw the canary's marker on all four triples
+        (`test-loopback scan: sees the canary's marker on <triple>` for
+        `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+        `aarch64-unknown-linux-musl`, `x86_64-unknown-linux-musl`);
+      - each triple's canary rustc invocation carried `-C
+        debug-assertions=on` (and the seam's too), under
+        `cli/target/canary-cross/<triple>`;
+      - the four canary builds and scans took 1.63, 1.60, 1.73 and
+        0.89 s, 5.8 s in all, measured from each shipped build's
+        `Finished` line to the scan's line (so including the shipped
+        binaries' staging checks), **under** the 8–20 s predicted;
+      - `--timings`, with the canary and seam cleaned from each
+        triple's shipped target dir, gave the canary and seam units
+        10.75 s (`aarch64-unknown-linux-musl`), 7.07 s
+        (`x86_64-unknown-linux-musl`), 1.64 s (`aarch64-apple-darwin`)
+        and 1.69 s (`x86_64-apple-darwin`), 21.2 s of unit time in all,
+        **above** the 0–15 s predicted. Cleaning the seam also relinks
+        the five seamed binaries, so the canary linked beside eight
+        other units; on the musl triples its unit time is mostly that
+        contention, not wall time the shipped build gains, which the
+        report cannot isolate.
+- [x] 5.5 Documentation: `RELEASING.md` step 5 and the post-stable
+      recovery paragraph; `tasks/README.md` "The test-loopback release
+      guard" rewritten (canary, seam, fidelity check, cross-compiled
+      canary scan, both build-stamp checks, `greppable`; the "relinks
+      only the binaries" sentence dropped) and "Five packages declare
+      `test-loopback`" naming the canary; the `test-integration`
+      rust-cache comment in `main.yml` (comment only); the lane's
+      `mise.toml` description; and the ledger's Gate change entry,
+      which `read_gate_changes` reads with nothing malformed.
 
 ### Deviations
 
@@ -1929,6 +1970,14 @@ prediction.
   showed cargo does.
 - The canary's LTO-only mismatch case is set through the canary's
   build environment, since cargo refuses `lto` in a package override.
+- `tasks/build.py`'s existing
+  `test_each_cross_compile_prints_cargos_messages_through_a_pty` was
+  split into a server test and a cli test that expects the canary's
+  argv after each shipped one.
+- The ledger's Gate change entry writes **Replaced by** as one
+  sub-bullet per guarded property, since one line could not list them.
+- `zigbuild` left an `.intentionally-empty-file.o` in the workspace root
+  after the manual cross-compiles; it was deleted, not committed.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -2285,7 +2334,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: it closes the `zigbuild` link-path gap that no check covers today.
 - **Cost**: four small cross-compiles and scans in every prerelease and release, derived at 8–20 s.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 5, scanning the cross-compiled canary (2026-12-26)`
-- **Pinned by**: pending: `TestProveScanSeesCrossCompiledCanary` and `TestCompilingBuilds` (Phase 5.6)
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestProveScanSeesCrossCompiledCanary`, `tests/unit/tasks/test_build.py::TestCompilingBuilds::test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary`
 
 ### D6: Check all four staged launchers for a build timestamp, kept greppable by `black_box`
 
@@ -2365,7 +2414,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: a `--config` that sets a profile key is the same fingerprinted setting as `CARGO_PROFILE_*`, so a rule that reads only the environment form is escaped by the canary's override and by any later one; the exception's conditions are the reasons the canary's use is safe, and each is checked.
 - **Cost**: a wider rule, a source scan for `--config` in every argument form whatever the tool, a refusal of any `--config` value the scan cannot read, and code under `tasks/` that names the flag (5.3) written in a form the scan reads as no override.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 11, the cache rule and --config profile overrides (2026-12-26)`
-- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_one_use_of_the_canarys_override_is_admitted`, `tests/unit/tasks/test_task_source_scan.py::test_each_override_form_is_read_once_as_a_profile_setting`; pending: the real repository's one use (5.6 step 5)
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_one_use_of_the_canarys_override_is_admitted`, `tests/unit/tasks/test_task_source_scan.py::test_each_override_form_is_read_once_as_a_profile_setting`, `tests/unit/tasks/test_rust_cache_workflow.py::test_the_canarys_admitted_override_covers_its_one_use_in_tasks`
 
 ### D14: Keep the seam's structural checker in its test module
 
