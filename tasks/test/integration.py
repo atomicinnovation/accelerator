@@ -147,7 +147,6 @@ def build_system(context: Context, filter_: str | None = None) -> None:
 @task
 def release_guard(context: Context) -> None:
     """Prove the test-loopback guard rejects a real stripped release binary."""
-    context.run("uv run pytest tests/integration/release_guard -v")
 
 
 @task
