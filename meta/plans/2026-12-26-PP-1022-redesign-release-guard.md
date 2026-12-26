@@ -1815,6 +1815,12 @@ prediction.
 - [x] 5.1b, release-path half: `build_timestamps_in` and
       `assert_staged_launchers_carry_build_stamp`, called by
       `_verify_staged_launchers` after the host check.
+- [x] 5.3 The fidelity check: `tasks/shared/release_fidelity.py`, with
+      `env` read at workflow, job and step level in
+      `tasks/shared/ci_timing/workflow.py`, and the scan's marker named
+      `TEST_LOOPBACK_MARKER_SUFFIX` in `tasks/build.py`; each case red on
+      a stub first (48 of 57 failed, the 9 passing ones being the
+      "matches" cases).
 
 ### Deviations
 
@@ -1829,6 +1835,12 @@ prediction.
 - Phase 5 was started on PR #347's branch, then rebased onto
   `main@origin` at `d4370a92` once PR #347 merged; the work item
   `draft-r8d055` and its review take PR #347's versions.
+- The fidelity model's exceptions are `UnmodelledProfileSourceError`
+  and `UnreadableReleaseBuildError` (the latter for the workflow, the
+  cross-compile command and the seam source), since ruff's N818 wants
+  the `Error` suffix.
+- `seam_mismatches` takes the scan's marker as `scan_marker`, which the
+  lane passes from `tasks.build.TEST_LOOPBACK_MARKER_SUFFIX` (D19).
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -2308,3 +2320,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: two one-line `utc_now` functions, one for the gate and one for everything else.
 - **Enforced at**: `tasks/shared/clock.py` — `def utc_now() -> dt.datetime:`
 - **Pinned by**: `tests/unit/tasks/shared/test_clock.py::TestUtcNow::test_is_an_aware_utc_instant`, `tests/unit/tasks/ci_experiment/test_gate_closure.py::test_the_gate_imports_only_the_standard_library_and_yaml`
+
+### D19: Pass the scan's marker into `seam_mismatches`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: import `TEST_LOOPBACK_MARKER_SUFFIX` from `tasks.build` inside `tasks/shared/release_fidelity.py`
+- **Why**: `tasks.build` imports the shared modules; a shared module importing it back would invert that layering.
+- **Cost**: the caller names the marker, so the lane must pass `TEST_LOOPBACK_MARKER_SUFFIX` itself.
+- **Enforced at**: `tasks/shared/release_fidelity.py` — `    scan_marker: bytes,`
+- **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestSeamMismatches::test_a_renamed_marker_is_named`

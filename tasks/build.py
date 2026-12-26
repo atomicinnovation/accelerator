@@ -103,6 +103,7 @@ _MACHO_MAGIC = frozenset(
     ]
 )
 _ELF_MAGIC = b"\x7fELF"
+TEST_LOOPBACK_MARKER_SUFFIX = b"TEST_LOOPBACK_MARKER"
 
 
 def _read_plugin_json_version(root: Path) -> str:
@@ -372,10 +373,10 @@ def _assert_no_test_loopback(src: Path) -> None:
     this is a no-op, so a seamed binary is covered once it joins
     ``_CLI_RELEASE_BINARIES``.
     """
-    marker = b"TEST_LOOPBACK_MARKER"
-    if marker in src.read_bytes():
+    if TEST_LOOPBACK_MARKER_SUFFIX in src.read_bytes():
         raise RuntimeError(
-            f"{src}: release artifact contains a {marker.decode()} — the "
+            f"{src}: release artifact contains a "
+            f"{TEST_LOOPBACK_MARKER_SUFFIX.decode()} — the "
             "test-loopback feature must never be built into a release binary"
         )
 
