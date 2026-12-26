@@ -10,7 +10,6 @@ kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
-derived_from: ["plan:2026-12-26-PP-1022-redesign-release-guard"]
 relates_to: ["work-item:PP-1022"]
 tags: ["build-system", "ci", "release-guard", "test-loopback"]
 last_updated: "2026-12-26T21:25:00+00:00"
