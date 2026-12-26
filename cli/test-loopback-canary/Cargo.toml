@@ -1,0 +1,19 @@
+[package]
+name = "test-loopback-canary"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.accelerator]
+role = "test-support"
+
+[features]
+test-loopback = []
+
+[dependencies]
+test-loopback-seam = { path = "../test-loopback-seam" }
+
+[lints]
+workspace = true

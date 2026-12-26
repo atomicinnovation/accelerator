@@ -387,6 +387,10 @@ def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
     )
 
 
+def shipped_cli_cross_compile(triple: str) -> CargoCommand:
+    return _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML)
+
+
 @task
 def server_cross_compile(context: Context) -> None:
     """Cross-compile the visualiser server for all four release targets.
@@ -457,9 +461,7 @@ def cli_cross_compile(context: Context) -> None:
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
     for triple, platform in TARGETS:
-        run_cargo(
-            context, _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML), pty=True
-        )
+        run_cargo(context, shipped_cli_cross_compile(triple), pty=True)
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name
             _assert_magic_bytes(src, triple)

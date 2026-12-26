@@ -21,6 +21,7 @@ from tests.unit.tasks.cargo_manifests import (
 )
 
 SEAM_PACKAGE = "test-loopback-seam"
+CANARY_PACKAGE = "test-loopback-canary"
 SEAM_SOURCE = CLI_DIR / SEAM_PACKAGE / "src" / "lib.rs"
 
 RELEASE_CONTRACT = {
@@ -117,6 +118,7 @@ def seam_violations(
         f"{package}: depends on {SEAM_PACKAGE} outside the seamed set"
         for package, crate in sorted(crates.items())
         if package not in marker_infixes
+        and package != CANARY_PACKAGE
         and _depends_on_the_seam(crate, inherited)
     )
     return violations
@@ -381,6 +383,31 @@ def test_a_member_on_the_seam_outside_the_seamed_set_is_refused(
     )
     assert workspace.violations() == [
         f"stray: depends on {SEAM_PACKAGE} outside the seamed set"
+    ]
+
+
+def test_the_canary_on_the_seam_outside_the_seamed_set_conforms(
+    workspace: _Workspace,
+) -> None:
+    workspace.add(
+        "test-loopback-canary",
+        _STRAY_MANIFEST.format(table="dependencies", dependency=_SEAM_BY_PATH),
+        {"main.rs": _SEAMED_MAIN},
+    )
+    assert workspace.violations() == []
+
+
+def test_a_member_named_almost_as_the_canary_on_the_seam_is_refused(
+    workspace: _Workspace,
+) -> None:
+    workspace.add(
+        "test-loopback-canary-2",
+        _STRAY_MANIFEST.format(table="dependencies", dependency=_SEAM_BY_PATH),
+        {"main.rs": _SEAMED_MAIN},
+    )
+    assert workspace.violations() == [
+        f"test-loopback-canary-2: depends on {SEAM_PACKAGE} outside the"
+        " seamed set"
     ]
 
 

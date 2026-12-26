@@ -1864,6 +1864,25 @@ prediction.
       the README paragraph. Red on collection first, and with the rule
       stubbed to admit nothing 73 of the 85 new cases failed (the 12
       passing are the cases that must break no rule).
+- [x] 5.2 The canary crate, `cli/test-loopback-canary`: workspace
+      member with its lockfile entry, inherited fields and `[lints]`,
+      role `test-support` (which `lint:crate-dependencies:check`
+      accepts for a binary), its `_EXPECTED_DECLARATIONS` row, a
+      `cli/pup.ron` deny-list rule like the seam's and the
+      command-runner alternation entry, a probe pair, and an exempt
+      entry in `tasks/public_api.py`; the seam's reverse check exempts
+      `test-loopback-canary` by that exact name (red first, and a
+      fixture member named `test-loopback-canary-2` is still refused).
+      Departures from the library checklist, for the pull request: it
+      is a binary (`src/main.rs`, no library surface); its pup probe
+      drives a synthetic `lib.rs`, as every probe pair does; and `main`
+      carries `#[allow(clippy::missing_const_for_fn, reason = ...)]`,
+      since without the feature its body is empty and a binary's `main`
+      cannot be `const`. `pup:check`, `public-api:check`,
+      `deny:check`, `lint:crate-dependencies:check` and `cli:check`
+      exit 0.
+- [x] `shipped_cli_cross_compile(triple)` named in `tasks/build.py`;
+      `cli_cross_compile` builds through it.
 
 ### Deviations
 
