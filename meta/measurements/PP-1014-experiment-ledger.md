@@ -6,9 +6,9 @@ arm, the decision with its measured saving and, for a merged change, the
 post-merge comparison. The ledger also records each gate change, each stage
 or loop closed below target, each child abandoned by the user's decision,
 each runner speed calibration, each classifying measure search and each
-runner speed probe check. The
-comparisons, measured savings and calibrations come from PP-1020's CI
-timing tool; this ledger only records them.
+runner speed probe check. The comparisons, measured savings and
+calibrations come from PP-1020's CI timing tool; this ledger only records
+them.
 
 Append entries to the section for their kind, copying the kind's template
 below and filling in every field. In a Gate change entry, replace each
@@ -129,7 +129,7 @@ Notes: <optional; the evidence the fields rest on, as a list>
 ### Classifying measure search
 
 ```markdown
-#### <work item> classifying measure search: <qualified or no candidate qualifies>
+#### <stratum> against <calibration experiment slug>: <qualified or no candidate qualifies>
 
 - **Work item**: <the work item that ran the search>
 - **Calibration in force**: <the calibration file's full sha256, its
@@ -142,7 +142,7 @@ Notes: <optional; the evidence the fields rest on, as a list>
 - **Candidates**: <a table with a row per candidate: its grouping,
   placing figures and guard band rule, its guard bands, its measured
   value on each selection criterion, and each criterion it failed, or
-  none>
+  none, in a `fails` column>
 - **Outcome**: <the chosen measure and why, or that none qualified and
   the criteria that ruled the candidates out>
 - **Reproduction**: <the script's and expected output's location and
@@ -495,7 +495,7 @@ Notes:
 
 ## Classifying measure searches
 
-#### draft-g3rqsw classifying measure search: no candidate qualifies
+#### ubuntu against speed-calibration-ubuntu-2: no candidate qualifies
 
 - **Work item**: draft-g3rqsw, Classify runner speed on what job time
   actually depends on
@@ -539,7 +539,13 @@ Notes:
 - **Candidates**: K0 to K7 keep PP-1063's grouping (release-guard time,
   a gap above 10% starting a group); G1 to G3 regroup. A figure-less-lowest
   floor of 0.0263 s (all-core) and 0.0013 s (single-core) applies; the
-  multiple is the narrowest adjacent gap over twice the guard band:
+  multiple is the narrowest adjacent gap over twice the guard band. S4
+  and the smallest rise say nothing about a class that already names
+  `build:server:dev` before any rise, as every candidate's fast class
+  (G1's class 2) does. For K0 to K4 the slow class alone sets the 9–10%.
+  For K5, K6 and G1, whose only judged class is that one, S4's yes and
+  the 1% are vacuous: they show the false rejection already there, not
+  that a 1% regression would be caught:
 
   | candidate | bands (s) | S1 holds; band ≥ floor; narrowest gap ÷ 2·band | S2 judged runs (b, c); pre-lane named | S3 | S4 | smallest rise named everywhere | tie-break: judged E1 runs; narrowest multiple | fails |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -548,10 +554,10 @@ Notes:
   | K2 all-core, median spread | 0.0247 | yes; **no** (0.0247 < 0.0263); 1.103 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.103 | S1, S2 |
   | K3 all-core, trimmed widest spread | 0.2996 | **no**; yes; 0.091 | not judged | not evaluated | not judged | not judged | not judged | S1 |
   | K4 all-core, median spread floored | 0.0263 | yes; yes; 1.036 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.036 | S2 |
-  | K5 all-core + single-core, largest figure-less-lowest | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | 15/27 (56%), 15/23 (65%), slow too thin (9 b, 4 c), 0 disagree; yes (fast) | not evaluated | yes | 1% | 30; 1.036 | S2 (coverage and pre-lane) |
-  | K6 all-core + single-core, median floored | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | as K5 | not evaluated | yes | 1% | 30; 1.036 | S2 (coverage and pre-lane) |
+  | K5 all-core + single-core, largest figure-less-lowest | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | 15/27 (56%), 15/23 (65%); slow class under the run threshold (9 b, 4 c); no job placed differently by the two placing figures; yes (fast) | not evaluated | yes, vacuously | 1%, vacuously | 30; 1.036 | S2 (coverage and pre-lane) |
+  | K6 all-core + single-core, median floored | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | as K5 | not evaluated | yes, vacuously | 1%, vacuously | 30; 1.036 | S2 (coverage and pre-lane) |
   | K7 all-core + single-core, widest spread | 0.3116; 0.0045 | **no** (all-core 0.087); yes; 0.087 and 1.567 | not judged | not evaluated | not judged | not judged | not judged | S1 |
-  | G1 grouped on all-core; all-core, largest figure-less-lowest | 0.0263 | yes (5 groups: 3, 11, 1, 4, 1); yes; 1.036 | 9/27 (33%), 11/23 (48%); yes: `build:cli:dev`, `build:cli:fixture-size`, `build:server:dev` (class 2) | not evaluated | yes | 1% | 20; 1.036 | S2 (coverage and pre-lane) |
+  | G1 grouped on all-core; all-core, largest figure-less-lowest | 0.0263 | yes (5 groups: 3, 11, 1, 4, 1); yes; 1.036 | 9/27 (33%), 11/23 (48%); yes: `build:cli:dev`, `build:cli:fixture-size`, `build:server:dev` (class 2) | not evaluated | yes, vacuously | 1%, vacuously | 20; 1.036 | S2 (coverage and pre-lane) |
   | G2 release-guard 5%; all-core, largest figure-less-lowest | 0.0263 | **no** (groups 1, 1, 13, 5; 0.464); yes; 0.464 | not judged | not evaluated | not judged | not judged | not judged | S1 |
   | G3 release-guard 5%; single-core, widest spread | 0.0045 | **no** (0.111); yes; 0.111 | not judged | not evaluated | not judged | not judged | not judged | S1 |
 
@@ -566,11 +572,11 @@ Notes:
 - **Reproduction**: the script and its expected output are the
   "Appendix: the evaluation script" and "Appendix: the expected output"
   of `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`,
-  run against the code of jj change `tppuxwxs` (commit `b3a1f0a7`, to be
-  replaced by its commit on `main` once the branch merges, since a rebase
-  rewrites commit IDs); the script uses internal APIs, so it is valid only
-  at that revision. From the repository root, with the script extracted
-  to `<script.py>`: `mise exec -- uv run python -I -c "import sys;
+  run against the code of commit `94d7a120` on `main` (the merge of PR
+  #344); the script uses internal APIs, so it is valid only at that
+  revision. The search ran on a change that added only documents under
+  `meta/` to that commit, so its code was the same. From the repository
+  root, with the script extracted to `<script.py>`: `mise exec -- uv run python -I -c "import sys;
   sys.path.insert(0, '.'); sys.argv = ['x',
   'meta/measurements/PP-1014-experiment-ledger.md', '<copies root>'];
   exec(open('<script.py>').read())"`, then `diff` its output against the

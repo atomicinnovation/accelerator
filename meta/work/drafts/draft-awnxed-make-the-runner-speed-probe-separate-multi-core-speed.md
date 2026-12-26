@@ -68,8 +68,8 @@ rule. Also:
 - **figure-less-lowest** is a repetition's figure less its lowest
   repeat.
 
-**What the search found.** The ledger entry
-"draft-g3rqsw classifying measure search: no candidate qualifies" in
+**What the search found.** The ledger entry "ubuntu against
+speed-calibration-ubuntu-2: no candidate qualifies" in
 `meta/measurements/PP-1014-experiment-ledger.md` judged eight measures on
 PP-1063's grouping and three regroupings, offline, on
 `speed-calibration-ubuntu-2` and `e1-release-guard-ubuntu-2`. No candidate
@@ -330,7 +330,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 ## References
 
 - Ledger entry: `meta/measurements/PP-1014-experiment-ledger.md`,
-  "draft-g3rqsw classifying measure search: no candidate qualifies"
+  "ubuntu against speed-calibration-ubuntu-2: no candidate qualifies"
 - Source: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
 - Parent: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`

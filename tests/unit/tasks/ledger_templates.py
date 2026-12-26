@@ -17,6 +17,12 @@ def ledger_section(text: str, heading: str) -> str:
     return text[start : end if end != -1 else len(text)]
 
 
+def field_body(text: str, field: str) -> str:
+    start = text.index(f"- **{field}**:")
+    end = text.find("\n- **", start + 1)
+    return text[start : end if end != -1 else None]
+
+
 def ledger_templates() -> dict[str, str]:
     templates_section = ledger_section(LEDGER.read_text(), "Templates")
     kinds = re.split(r"^### (.+)$", templates_section, flags=re.MULTILINE)

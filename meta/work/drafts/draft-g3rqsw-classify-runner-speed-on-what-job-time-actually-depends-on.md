@@ -366,23 +366,23 @@ multiplied before the comparison reads it.
   PP-1022's expected saving, about 30% (100–130 s per ubuntu run in the
   without-lane experiment, accepted in both classes), is far larger than
   the differences today's classes cannot judge. PP-1022's own item is
-  not edited here; its design note must state that runner-speed classes
-  cannot reliably judge differences under about 10% until draft-awnxed
-  lands, and that PP-1022's expected saving is far larger. PP-1014's
-  "Tooling and preconditions" children carry this item and the
+  not edited here; its design note must state that ubuntu runner-speed
+  classes cannot reliably judge differences under about 10% until
+  draft-awnxed lands, and that PP-1022's expected saving is far larger.
+  PP-1014's "Tooling and preconditions" children carry this item and the
   follow-up.
 - PP-1068 (draft) sizes the probe's workload for Intel macOS and requires
   the ubuntu workload, checksum and calibration to stay valid. This item
-  leaves the probe and checksum unchanged but replaces the ubuntu
-  calibration entry; if it lands first, PP-1068's "committed ubuntu
-  calibration" is the recalibrated entry. On promotion, PP-1068 gains a
-  note saying so.
+  closed on the negative path, leaving the probe, checksum and ubuntu
+  calibration unchanged, so PP-1068's "committed ubuntu calibration" is
+  still PP-1063's. PP-1068 gained a note saying so, naming draft-awnxed
+  as the item that may change it.
 - PP-1065 (draft) restructures the same calibration and placement modules
   and names the classifying part; its criterion keeps the calibration
-  report goldens unchanged. Preferably its value-type moves land first;
-  if this item lands first, PP-1065's classifying-part requirement and
-  goldens criterion are updated to the classifying measure and the new
-  report. On promotion, PP-1065 gains a note saying so.
+  report goldens unchanged. This item closed on the negative path,
+  leaving the classifying part and the goldens unchanged, so PP-1065's
+  requirement and criterion stand. PP-1065 gained a note naming
+  draft-awnxed as the item that owns any change it must absorb.
 - Ordering: PP-1043's findings and ledger entries, which this item's
   evidence and ledger entry build on, are on PP-1043's branch; they merge
   first, or this item's ledger entry is rebased onto them once they do.
@@ -390,9 +390,8 @@ multiplied before the comparison reads it.
   timing tool, so the first phase does not wait on that merge. Any
   ubuntu judgement PP-1043 still has to make is made under the
   calibration in force where it runs, and its ledger entry names that
-  calibration's sha256. On landing, PP-1022 and, if still open,
-  PP-1043's Findings point to the recalibration's ledger entry for the
-  re-judged ubuntu verdicts; PP-1043's own verdicts stay as recorded.
+  calibration's sha256. No recalibration landed, so no ubuntu verdict
+  was re-judged; PP-1043's own verdicts stay as recorded.
 - External: re-fetching relies on GitHub Actions' log retention (90 days
   by default). The runs date from 2026-12-23 to 2026-12-26, so the copies
   of the three experiments in Requirement 4 are saved before late March

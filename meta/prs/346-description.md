@@ -8,7 +8,7 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "draft-g3rqsw"
 parent: "work-item:draft-g3rqsw"
-relates_to: ["work-item:draft-awnxed", "work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1014"]
+relates_to: ["work-item:draft-awnxed", "work-item:draft-t7whcn", "work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/346"
 pr_number: 346
 tags: ["build-system", "ci", "measurement", "speed-classes"]
@@ -49,11 +49,15 @@ calibration change.
   - a self-contained reproduction, valid until about 2027-03-24;
   - the follow-up.
 - **Ledger structure tests** (`tests/unit/tasks/test_experiment_ledger.py`),
-  written and seen failing first. They pin the new kind's eight fields and
-  its section's position, the opening paragraph naming the kind, and a
-  non-empty "fails" cell in every candidate row.
-- **`tasks/README.md`**: four added lines, ending the classifying part's
-  paragraph, that point at the ledger entry. No other file under `tasks/`
+  written and seen failing first. They pin the new kind's eight fields, in
+  the template and in every entry, its section's position, the opening
+  paragraph naming the kind, a `fails` column the template names, a
+  non-empty `fails` cell in every full-width candidate row that agrees
+  with the heading's outcome, and the README pointer naming an entry's
+  heading.
+- **`tasks/README.md`**: five added lines, ending the classifying part's
+  paragraph, that point at the ledger entry by its heading,
+  `ubuntu against speed-calibration-ubuntu-2`, which names no work item. No other file under `tasks/`
   changes, and the calibration file's sha256 is unchanged.
 - **Follow-up draft-awnxed**: a story under PP-1014. It owns making ubuntu
   speed classes separate multi-core differences of a few percent. It may
@@ -101,8 +105,9 @@ the without-lane experiment, accepted in both classes, which is far larger.
       against the committed expected output. The in-force control (K0) was
       diffed first, then the whole output; both were identical. The run
       made no request (offline read, read-only copy source, no transport).
-- [x] `mise run test:unit:tasks --filter experiment_ledger`: 28 passed
-      (6 failed before the ledger change).
+- [x] `mise run test:unit:tasks --filter experiment_ledger`: 30 passed
+      (6 failed before the ledger change; after review, 2 more failed
+      before the template and README changes).
 - [x] `mise run build-system:check` and `mise run check` exit 0.
 - [x] `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
       exits 0.
@@ -110,18 +115,24 @@ the without-lane experiment, accepted in both classes, which is far larger.
 - [x] The calibration file's sha256 is unchanged, and the only change under
       `tasks/` is the README pointer, which adds lines and removes none.
 - [ ] Linear promotion: `linear.token_cmd` timed out on every try, so
-      draft-g3rqsw and draft-awnxed are still drafts. Run
+      draft-g3rqsw, draft-awnxed and draft-t7whcn are still drafts. Run
       `accelerator work sync --push-only --target <id>` (preview first)
-      for both, then for PP-1014, PP-1065 and PP-1068.
+      for each, then for PP-1014, PP-1065 and PP-1068.
 
 ## Notes for Reviewers
 
-- Until the next sync promotes them, the README pointer, the ledger
-  heading and PP-1014's entries name the draft IDs. Draft IDs resolve
-  locally, and promotion rewrites them.
-- The ledger's reproduction names jj change `tppuxwxs`. Replace it with
-  its `main` commit after merge, since the script uses internal APIs and
-  is valid only at that revision.
+- Promotion rewrites a draft's ID only under the document type
+  directories (`meta/work`, `meta/plans`, the research and review
+  directories and so on), not in `meta/measurements/` or `tasks/`. So the
+  ledger heading and the README pointer name no work item: the entry is
+  `ubuntu against speed-calibration-ubuntu-2`. The entry's Work item and
+  Follow-up fields still name `draft-g3rqsw` and `draft-awnxed` with
+  their titles. Promotion keeps a draft's ID in the promoted item's
+  `aliases`, so those IDs still resolve. draft-t7whcn records the
+  narrow rewrite scope as a bug.
+- The ledger's reproduction pins commit `94d7a120` on `main` (the merge
+  of PR #344). The search ran on a change that added only documents under
+  `meta/` to it, so no edit is needed after merge.
 - The plan's design-time decisions are relabelled P1–P11 under "Planning
   Decisions". This frees "Decision Log" for implement-plan's log, which
   is the plan's last section.

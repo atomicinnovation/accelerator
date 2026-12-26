@@ -3,10 +3,12 @@ import re
 import pytest
 
 from tasks.shared.ci_timing.baseline_inventory import CheckKey, TestReference
+from tasks.shared.sources import repo_root
 from tests.unit.tasks.ledger_templates import (
     FIELD,
     ITEM,
     LEDGER,
+    field_body,
     gate_change_examples,
     gate_change_fields,
     ledger_section,
@@ -109,9 +111,9 @@ RECORD_SECTIONS = [
 ]
 
 
-def _placeholder(field_body: str) -> str:
+def _placeholder(body: str) -> str:
     return " ".join(
-        line.strip() for line in field_body.splitlines() if not ITEM.match(line)
+        line.strip() for line in body.splitlines() if not ITEM.match(line)
     )
 
 
@@ -171,10 +173,7 @@ def test_the_opening_paragraph_names_every_kind_of_entry():
 
 
 def _template_field(kind: str, field: str) -> str:
-    template = ledger_templates()[kind]
-    start = template.index(f"- **{field}**:")
-    end = template.find("\n- **", start + 1)
-    return " ".join(template[start : end if end != -1 else None].split())
+    return " ".join(field_body(ledger_templates()[kind], field).split())
 
 
 def test_a_calibration_records_an_outcome_or_too_cold_never_too_few_warm():
@@ -226,10 +225,7 @@ def test_a_post_merge_comparison_records_each_sides_runs_per_class():
     assert "each side's runs per speed class" in post_merge
 
 
-def _entry_field(entry: str, field: str) -> str:
-    start = entry.index(f"- **{field}**:")
-    end = entry.find("\n- **", start + 1)
-    return entry[start : end if end != -1 else None]
+_ALIGNMENT_CELL = re.compile(r":?-+:?")
 
 
 def _table_rows(text: str) -> list[list[str]]:
@@ -238,21 +234,62 @@ def _table_rows(text: str) -> list[list[str]]:
         for line in text.splitlines()
         if line.strip().startswith("|")
     ]
-    return [row for row in rows if not all(set(c) <= {"-"} for c in row)]
+    return [
+        row
+        for row in rows
+        if not all(_ALIGNMENT_CELL.fullmatch(cell) for cell in row)
+    ]
+
+
+def _classifying_measure_searches() -> dict[str, str]:
+    section = ledger_section(LEDGER.read_text(), "Classifying measure searches")
+    entries = section.split("\n#### ")[1:]
+    return {entry.split("\n", 1)[0]: entry for entry in entries}
 
 
 def test_a_classifying_measure_search_names_each_criterion_a_candidate_failed():
     candidates = _template_field("Classifying measure search", "Candidates")
-    assert "each criterion it failed" in candidates
+    assert (
+        "each criterion it failed, or none, in a `fails` column" in candidates
+    )
+
+
+def test_a_classifying_measure_search_records_every_field_of_its_kind():
+    searches = _classifying_measure_searches()
+    assert searches
+    for entry in searches.values():
+        fields = [match["name"] for match in FIELD.finditer(entry)]
+        assert fields == FIELDS_BY_KIND["Classifying measure search"]
 
 
 def test_a_classifying_measure_search_tabulates_each_candidate_with_its_fails():
-    section = ledger_section(LEDGER.read_text(), "Classifying measure searches")
-    entries = section.split("\n#### ")[1:]
-    assert entries
-    for entry in entries:
-        header, *rows = _table_rows(_entry_field(entry, "Candidates"))
+    searches = _classifying_measure_searches()
+    assert searches
+    for heading, entry in searches.items():
+        header, *rows = _table_rows(field_body(entry, "Candidates"))
         fails = header.index("fails")
         assert rows
         for row in rows:
+            assert len(row) == len(header), row
             assert row[fails], row
+        qualifying = [row for row in rows if row[fails] == "none"]
+        if heading.endswith(": no candidate qualifies"):
+            assert not qualifying, heading
+        else:
+            assert qualifying, heading
+
+
+_README_SEARCH_POINTER = re.compile(
+    r'under "Classifying measure searches", in its `(?P<key>[^`]+)` entry'
+)
+
+
+def test_the_readme_points_at_a_classifying_measure_search_by_its_heading():
+    readme = " ".join((repo_root() / "tasks/README.md").read_text().split())
+    pointer = _README_SEARCH_POINTER.search(readme)
+    assert pointer
+    keys = [
+        heading.rsplit(": ", 1)[0]
+        for heading in _classifying_measure_searches()
+    ]
+    assert pointer["key"] in keys

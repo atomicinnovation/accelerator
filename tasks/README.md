@@ -1458,8 +1458,9 @@ named fastest first: `one group`, or `fast` and `slow`, with `middle 1`,
 figures widened by the guard band on both sides. All arithmetic is exact.
 Why ubuntu is still classified on single-core, and the other measures
 judged on the probe's recorded figures, are recorded in
-`meta/measurements/PP-1014-experiment-ledger.md`'s
-`draft-g3rqsw classifying measure search` entry.
+`meta/measurements/PP-1014-experiment-ledger.md` under "Classifying
+measure searches", in its `ubuntu against speed-calibration-ubuntu-2`
+entry.
 
 The result is one of five:
 
