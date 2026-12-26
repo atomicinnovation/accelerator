@@ -682,6 +682,23 @@ volume, and an absolute `paths.tmp` are supported. Slot directories, and
 state files an earlier version left directly under
 `inventory-design-playwright/`, can be deleted whenever no crawl is running.
 
+### `server-stopped.json`
+
+As it shuts down, the daemon writes `server-stopped.json` into its slot, a
+record of why and when it stopped. It is diagnostic: the executor removes a
+previous daemon's record before it spawns a new one, and never reads it.
+
+| Field                  | Meaning |
+|------------------------|---------|
+| `protocol`             | `1`. |
+| `reason`               | `idle`, `sigterm`, `sigint`, `daemon-stop` or `wall-clock`. |
+| `stopped_at`           | When the record was written, as ISO 8601, for people reading it. |
+| `shutdown_began_at_ms` | When shutdown began, in epoch milliseconds. |
+| `last_activity_at_ms`  | The daemon's last activity, in epoch milliseconds: when its last request ended (answered, or its client gone), or when it started listening if no request has ended. |
+| `idle_ms`              | The idle budget it ran with (`ACCELERATOR_PLAYWRIGHT_IDLE_MS`), a duration in milliseconds. |
+| `requests_in_flight`   | How many requests had been accepted and not yet ended when shutdown began. |
+| `op`, `wall_clock_ms`  | For `wall-clock` only: the operation that ran past its budget, and that budget. |
+
 ---
 
 ## Environment Variables

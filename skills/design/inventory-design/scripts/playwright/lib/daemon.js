@@ -103,6 +103,8 @@ export async function startDaemon({ stateDir }) {
   let shutdownInitiated = false;
   let idleTimer = null;
   let wallClockTimer = null;
+  let requestsInFlight = 0;
+  let lastActivityAt;
 
   // Set per request at the top of dispatch (deny-all default) and read by the
   // page-lifetime route handler; the refusal it records is cleared per request
@@ -126,11 +128,20 @@ export async function startDaemon({ stateDir }) {
   async function shutdown(reason, extra = {}) {
     if (shutdownInitiated) return;
     shutdownInitiated = true;
+    const shutdownBeganAt = Date.now();
 
     clearTimeout(idleTimer);
     clearTimeout(wallClockTimer);
 
-    try { writeServerStopped(stateDir, reason, extra); } catch {}
+    try {
+      writeServerStopped(stateDir, reason, {
+        ...extra,
+        shutdown_began_at_ms: shutdownBeganAt,
+        last_activity_at_ms: lastActivityAt,
+        idle_ms: IDLE_MS,
+        requests_in_flight: requestsInFlight,
+      });
+    } catch {}
 
     // Stop being discoverable before the browser goes away. Closing the
     // browser first leaves a window as long as Chromium takes to exit in
@@ -151,6 +162,18 @@ export async function startDaemon({ stateDir }) {
   function resetIdle() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => shutdown('idle'), IDLE_MS).unref();
+  }
+
+  // ------ Requests in flight ----------------------------------------------
+
+  function requestArrived(res) {
+    requestsInFlight += 1;
+    res.once('close', requestEnded);
+  }
+
+  function requestEnded() {
+    requestsInFlight -= 1;
+    lastActivityAt = Date.now();
   }
 
   // ------ Responding ------------------------------------------------------
@@ -545,6 +568,7 @@ export async function startDaemon({ stateDir }) {
       req.resume();
       return;
     }
+    requestArrived(res);
 
     const chunks = [];
     req.on('data', c => chunks.push(c));
@@ -596,6 +620,7 @@ export async function startDaemon({ stateDir }) {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
       const url = `http://127.0.0.1:${port}/`;
+      lastActivityAt = Date.now();
       writeServerInfo(stateDir, {
         protocol: PROTOCOL,
         // The launcher's own observation, relayed rather than recomputed.

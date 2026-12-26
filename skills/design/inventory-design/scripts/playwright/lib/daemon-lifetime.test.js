@@ -1,0 +1,256 @@
+// How long the daemon lives: what it records when it stops, and when its idle
+// budget lets it stop. The real daemon is forked against a fake browser that
+// evaluates expressions in Node, so a command takes exactly as long as the
+// test asks and Chromium's speed never enters the timings.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
+
+const TIMER_GRANULARITY_MS = 50;
+const CONTENTION_ALLOWANCE_MS = 5000;
+
+const HANDOFF_FD = 4;
+const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
+const BROWSER_THAT_EVALUATES_IN_NODE = resolve(
+  import.meta.dirname,
+  '__fixtures__/playwright-that-evaluates-in-node'
+);
+
+function evaluation(ms, value = 'done') {
+  return {
+    protocol: 1,
+    command: 'evaluate',
+    expression: `new Promise(resolve => setTimeout(() => resolve(${JSON.stringify(value)}), ${ms}))`,
+  };
+}
+
+const EVALUATION_THAT_NEVER_SETTLES = {
+  protocol: 1,
+  command: 'evaluate',
+  expression: 'new Promise(() => {})',
+};
+
+function post(url, body, { onRequest } = {}) {
+  return new Promise((settle, fail) => {
+    const { hostname, port } = new URL(url);
+    const req = request(
+      {
+        hostname,
+        port,
+        path: '/',
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          'x-accelerator-token': TEST_TOKEN,
+        },
+      },
+      res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () =>
+          settle({
+            status: res.statusCode,
+            body: JSON.parse(Buffer.concat(chunks).toString('utf8')),
+          })
+        );
+      }
+    );
+    req.on('error', fail);
+    req.end(body);
+    onRequest?.(req);
+  });
+}
+
+async function eventually(observe, ms, description) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    const observed = observe();
+    if (observed) return observed;
+    await sleep(25);
+  }
+  throw new Error(`${description} within ${ms}ms`);
+}
+
+function forkedDaemon(stateDir, idleMs, extraEnv) {
+  const child = fork(
+    resolve(import.meta.dirname, '../run.js'),
+    ['daemon', '--state-dir', stateDir],
+    {
+      env: {
+        ...process.env,
+        ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(HANDOFF_FD),
+        ACCELERATOR_PLAYWRIGHT_NS_ROOT: BROWSER_THAT_EVALUATES_IN_NODE,
+        ACCELERATOR_PLAYWRIGHT_IDLE_MS: String(idleMs),
+        FAKE_PLAYWRIGHT_LOG: resolve(stateDir, 'playwright.log'),
+        ...extraEnv,
+      },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc', 'pipe'],
+    }
+  );
+  child.stdio[HANDOFF_FD].end(`${child.pid}\n1700000000\np\n${TEST_TOKEN}\n`);
+  return child;
+}
+
+async function withDaemon({ idleMs, env = {} }, exercise) {
+  const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-lifetime-')));
+  const forkedAt = Date.now();
+  const child = forkedDaemon(stateDir, idleMs, env);
+  const exited = new Promise(settle => child.once('exit', settle));
+  try {
+    const info = await eventually(
+      () => readServerInfo(stateDir),
+      CONTENTION_ALLOWANCE_MS,
+      'server-info.json did not appear'
+    );
+    const readyAt = Date.now();
+    const log = resolve(stateDir, 'playwright.log');
+    await exercise({
+      forkedAt,
+      readyAt,
+      signal: name => child.kill(name),
+      send: async command => (await post(info.url, JSON.stringify(command))).body,
+      sendText: text => post(info.url, text),
+      abandon: command =>
+        new Promise(settle => {
+          post(info.url, JSON.stringify(command), { onRequest: settle }).catch(() => {});
+        }),
+      evaluationsStarted: count =>
+        eventually(
+          () =>
+            existsSync(log) &&
+            readFileSync(log, 'utf8').split('\n').filter(line => line === 'evaluate')
+              .length >= count,
+          CONTENTION_ALLOWANCE_MS,
+          `${count} evaluation(s) did not start`
+        ),
+      stopRecord: ms =>
+        eventually(
+          () => {
+            const path = resolve(stateDir, SERVER_STOPPED_FILE);
+            return existsSync(path) && JSON.parse(readFileSync(path, 'utf8'));
+          },
+          ms,
+          'server-stopped.json did not appear'
+        ),
+    });
+  } finally {
+    child.kill('SIGTERM');
+    await exited;
+    rmSync(stateDir, { recursive: true, force: true });
+  }
+}
+
+function assertBetween(actual, low, high, what) {
+  assert.ok(
+    actual >= low && actual <= high,
+    `${what} was ${actual}, expected between ${low} and ${high}`
+  );
+}
+
+describe("the daemon's lifetime", { concurrency: true }, () => {
+  test('a signal stop records the request it interrupted', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: 120000 }, async daemon => {
+      const sentAt = Date.now();
+      const interrupted = daemon.send(evaluation(4000)).catch(error => error);
+      await daemon.evaluationsStarted(1);
+      const signalledAt = Date.now();
+      daemon.signal('SIGTERM');
+      const record = await daemon.stopRecord(CONTENTION_ALLOWANCE_MS);
+      await interrupted;
+
+      assert.equal(record.reason, 'sigterm');
+      assert.equal(record.requests_in_flight, 1);
+      assert.equal(record.idle_ms, 120000);
+      assert.ok(
+        record.last_activity_at_ms <= sentAt,
+        `last activity ${record.last_activity_at_ms} is after the evaluate was sent at ${sentAt}`
+      );
+      assertBetween(
+        record.shutdown_began_at_ms,
+        signalledAt,
+        signalledAt + CONTENTION_ALLOWANCE_MS,
+        'shutdown began'
+      );
+    });
+  });
+
+  test('a daemon that stops with no traffic records start-up as its last activity', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assert.equal(record.idle_ms, budget);
+      assertBetween(record.last_activity_at_ms, daemon.forkedAt, daemon.readyAt, 'last activity');
+      assertBetween(
+        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        budget - TIMER_GRANULARITY_MS,
+        budget + CONTENTION_ALLOWANCE_MS,
+        'idle period'
+      );
+    });
+  });
+
+  test("an answered command is the daemon's last activity", { timeout: 30000 }, async () => {
+    const duration = 3000;
+    await withDaemon({ idleMs: 120000 }, async daemon => {
+      const sentAt = Date.now();
+      const answer = await daemon.send(evaluation(duration));
+      const receivedAt = Date.now();
+      daemon.signal('SIGTERM');
+      const record = await daemon.stopRecord(CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
+      assertBetween(
+        record.last_activity_at_ms,
+        sentAt + duration - TIMER_GRANULARITY_MS,
+        receivedAt + CONTENTION_ALLOWANCE_MS,
+        'last activity'
+      );
+    });
+  });
+
+  test('an invalid request still lets the daemon go idle', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      const answer = await daemon.sendText('not json');
+      const answeredAt = Date.now();
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(answer.status, 400);
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assert.ok(
+        record.shutdown_began_at_ms <= answeredAt + budget + CONTENTION_ALLOWANCE_MS,
+        `shutdown began at ${record.shutdown_began_at_ms}, long after the answer at ${answeredAt}`
+      );
+    });
+  });
+
+  test('a client that abandons a running command still lets the daemon go idle', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      const running = await daemon.abandon(EVALUATION_THAT_NEVER_SETTLES);
+      await daemon.evaluationsStarted(1);
+      running.destroy();
+      const abandonedAt = Date.now();
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assert.ok(
+        record.shutdown_began_at_ms <= abandonedAt + budget + CONTENTION_ALLOWANCE_MS,
+        `shutdown began at ${record.shutdown_began_at_ms}, long after the client left at ${abandonedAt}`
+      );
+    });
+  });
+});

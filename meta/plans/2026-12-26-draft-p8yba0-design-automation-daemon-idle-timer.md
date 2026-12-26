@@ -333,17 +333,17 @@ lane reports after this phase (118 + 5 = 123).
 
 #### Automated Verification:
 
-- [ ] The five new tests fail before the daemon change and pass after it:
+- [x] The five new tests fail before the daemon change and pass after it:
       `mise run test:unit:design-automation --filter 'records|last activity|still lets'`
-- [ ] Unit lane passes: `mise run test:unit:design-automation`
-- [ ] Integration lane passes: `mise run test:integration:design-automation`
-- [ ] Launcher test passes:
+- [x] Unit lane passes: `mise run test:unit:design-automation`
+- [x] Integration lane passes: `mise run test:integration:design-automation`
+- [x] Launcher test passes:
       `mise run test:unit:cli --filter 'test(clearing_the_stop_reason_removes_a_previous_daemon_s_record)'`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification:
 
-- [ ] None.
+- [x] None.
 
 ---
 
@@ -503,3 +503,82 @@ already running keep their old behaviour until they exit.
 - Related codebase research: `meta/research/codebase/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`
 - Plan review: `meta/reviews/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer-review-1.md`
 - Similar implementation: `PLAYWRIGHT/lib/daemon.test.js:465-495` (forking the daemon against a fake browser)
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Prove the daemon's lifetime against a fake browser that evaluates in Node
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - real Chromium in the integration suites, with a wrapper that delays launch
+  - a fake whose `close()` leaves running evaluations alone
+- **Why**: a command then takes exactly as long as the test asks, so the
+  timings never depend on Chromium's speed under CI contention; rejecting
+  running evaluations on close, as Playwright does, makes an idle stop
+  mid-command fail deterministically instead of racing the forced exit.
+- **Cost**: the tests do not exercise real Chromium; the unchanged integration
+  suites still do.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `return Promise.race([(0, eval)(expression), browserClosed.promise]);`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js` — `const BROWSER_THAT_EVALUATES_IN_NODE = resolve(`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a signal stop records the request it interrupted`
+
+### D2: A request is in flight from authentication until its response closes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - from when its body has finished arriving
+  - until the handler finishes, whether or not the client is still there
+- **Why**: registering for the response's `close` before any body is read
+  means the event cannot already have fired, and `close` is the one event
+  every ending shares: the normal answer, the invalid-JSON 400, the wall-clock
+  backstop and a client that goes away. Unauthenticated requests stay outside
+  the count, so they cannot keep the daemon alive.
+- **Cost**: a client that abandons a running command ends its request while
+  the browser may still be working on it.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `res.once('close', requestEnded);`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::an invalid request still lets the daemon go idle`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a client that abandons a running command still lets the daemon go idle`
+
+### D3: Record shutdown and activity times as epoch milliseconds beside `stopped_at`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - ISO 8601 strings like `stopped_at`
+  - a nested diagnostics object
+- **Why**: tests and diagnosticians subtract these times; flat `_ms` fields
+  follow the existing `wall_clock_ms` and keep `server-stopped.json` additive.
+- **Cost**: `stopped_at` and `shutdown_began_at_ms` describe nearly the same
+  moment in two formats; PROTOCOL.md says which is for people.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `shutdown_began_at_ms: shutdownBeganAt,`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon that stops with no traffic records start-up as its last activity`
+
+### D4: The new suite owns a small daemon harness
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a shared harness module imported by every daemon suite
+- **Why**: extracting one would touch existing suites a trimmed change has no
+  reason to touch; each existing suite already owns its harness.
+- **Cost**: one more copy of the fork-and-handoff plumbing to keep in step.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js` — `async function withDaemon({ idleMs, env = {} }, exercise) {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::an answered command is the daemon's last activity`
+
+### D5: The launcher's stop-record fixture carries the new fields
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the old one-field fixture
+- **Why**: shows the launcher still removes a record in the shape the daemon
+  now writes; the removal never reads the file.
+- **Cost**: a Rust fixture that illustrates a JavaScript-owned record.
+- **Enforced at**: `cli/design-adapters/src/state.rs` — `"requests_in_flight":0}"#,`
+- **Pinned by**: `cli/design-adapters/src/state.rs::clearing_the_stop_reason_removes_a_previous_daemon_s_record`
