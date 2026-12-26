@@ -247,11 +247,15 @@ They pass an explicit no-op guard (moved from `test_cargo.py`'s
 
 Shared helpers in the module:
 
-- `inject_unexecutable_build_script(target) -> bytes` finds the one
+- `inject_unexecutable_build_script(probe) -> bytes` finds the build
+  script's original, `build_script_build-<hash>` beside the one
   `debug/build/probe-*/build-script-build`, keeps its bytes, and overwrites
-  it in place with as many zero bytes (same inode, same mode).
-- `restore_build_script(target, original)` writes the kept bytes to a new
-  file beside it and renames it over `build-script-build`, so the kernel
+  it in place with as many zero bytes (same inode, same mode). Cargo copies
+  the original over `build-script-build` (a new inode, link count 1)
+  before each run, so zero-filling `build-script-build` itself does not
+  last (D13).
+- `restore_build_script(probe, executable)` writes the kept bytes to a new
+  file beside the original and renames it over the original, so the kernel
   sees a fresh vnode, never a rewritten signed one.
 
 Tests:
@@ -275,15 +279,15 @@ phase relies on it; stop and revise the plan.
 
 #### Automated Verification:
 
-- [ ] The new unit tests fail before the module exists, then pass:
+- [x] The new unit tests fail before the module exists, then pass:
       `mise run test:unit:tasks --filter unexecutable_build_script`
-- [ ] The fidelity tests pass on macOS:
+- [x] The fidelity tests pass on macOS:
       `mise run test:integration:tasks --filter unexecutable`
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
-- [ ] The fidelity test's captured stderr shows the doubled-path message
+- [x] The fidelity test's captured stderr shows the doubled-path message
       for the injected file.
 
 ---
@@ -346,9 +350,10 @@ def examine_build_script(
 The module knows nothing of the signature: it describes a file and its
 hard links, so the dependency points only from the retry to both modules.
 
-- `examine_build_script` covers `build-script-build` and every file in the same
-  directory that shares its inode: the original cargo hard-links it from,
-  never the `.d` dep-info file beside them. For each it keeps the
+- `examine_build_script` covers `build-script-build` and its original,
+  every `build_script_build-*` file in the same directory except the `.d`
+  dep-info file. Cargo copies the original over `build-script-build`
+  before each run, so they share no inode (D13). For each it keeps the
   `os.stat_result` (size, inode, link count, mode, mtime, ctime and, where
   the platform has it, birth time) and runs `xxd -l 64`, `file`,
   `otool -h` and `shasum -a 256`, each with the timeout, decoding output
@@ -461,9 +466,8 @@ results. The existing constructor is unchanged.
 and record their argv, so the tests pin structure and arguments on both
 operating systems and never reach a real tool.
 
-- `test_the_evidence_covers_the_script_and_its_linked_original`: same
-  inode, link count 2, and each tool given its expected arguments
-  (`-l 64`, `-h`, `-a 256`).
+- `test_the_evidence_covers_the_script_and_its_original`: both files, and
+  each tool given its expected arguments (`-l 64`, `-h`, `-a 256`).
 - `test_the_dep_info_file_beside_the_script_is_left_out`.
 - `test_a_missing_tool_is_unavailable`,
   `test_a_failing_tool_is_failed_with_its_stderr`,
@@ -879,3 +883,26 @@ a changed decision is a new entry that supersedes the old.
   `tasks/shared/build_script_evidence.py`
 - **Pinned by**: `test_build_script_retry.py`,
   `test_build_script_evidence.py`
+
+### D13: Inject into, and examine, the build script's original by name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - zero-fill `build-script-build` itself, as the plan said;
+  - find the original as the file sharing `build-script-build`'s inode.
+- **Why**: real cargo 1.90 on macOS copies `build_script_build-<hash>`
+  over `build-script-build` (a new inode, link count 1) before each run of
+  a dirty build script. Zero-filling `build-script-build` was undone by
+  that copy and the build succeeded; zero-filling the original reproduced
+  the exact signature. No file shares the script's inode, so the evidence
+  finds the original by name.
+- **Cost**: the tests depend on cargo's naming of the original
+  (`build_script_build-<hash>` beside a `.d` file); a rename upstream
+  fails the fidelity tests, which is where it should show.
+- **Enforced at**:
+  - `tests/integration/tasks/test_unexecutable_build_script.py` —
+    `def the_probes_build_script_original(probe: Path) -> Path:`
+- **Pinned by**:
+  `test_real_cargo_reports_an_injected_build_script_as_unexecutable`,
+  `test_real_cargo_reruns_a_restored_build_script_with_nothing_changed`
