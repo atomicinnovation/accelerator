@@ -94,10 +94,10 @@ async function waitForInfo(stateDir, ms = 10000) {
 // argument exposes the daemon's accumulated stderr — where its warnings land in
 // production via the bootstrap log — so a test can assert a warning without a
 // header value in it.
-async function withDaemon(body) {
+async function withDaemon(body, extraEnv = {}) {
   const runtime = requireRuntime();
   return withTmpDir(async dir => {
-    const child = forkDaemon(dir, runtime);
+    const child = forkDaemon(dir, { ...runtime, ...extraEnv });
     let stderr = '';
     child.stderr?.on('data', chunk => {
       stderr += chunk.toString('utf8');
@@ -241,6 +241,11 @@ test('links on about:blank returns an empty list rather than an error', { timeou
 
 const INTERNAL_URL = 'http://169.254.169.254/';
 
+// Nothing answers at the link-local address, and on some hosts the connection
+// neither completes nor fails, so a navigation allowed through to it ends only
+// when its own timeout, the wall-clock budget, runs out.
+const GIVE_UP_ON_A_DEAD_HOST_QUICKLY = { ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '5000' };
+
 async function withServer(handler, body) {
   const server = createServer(handler);
   await new Promise(started => server.listen(0, '127.0.0.1', started));
@@ -307,7 +312,7 @@ test('allow_internal lets a link-local redirect past classification', { timeout:
       // fails, so the outcome is a connection error, never navigation-refused.
       assert.notEqual(res.error, 'navigation-refused', JSON.stringify(res));
     });
-  });
+  }, GIVE_UP_ON_A_DEAD_HOST_QUICKLY);
 });
 
 test('two navigations on one daemon are judged under their own allowances', { timeout: 40000 }, async () => {
@@ -332,7 +337,7 @@ test('two navigations on one daemon are judged under their own allowances', { ti
       assert.equal(refused.error, 'navigation-refused', JSON.stringify(refused));
       assert.equal(refused.details.classification, 'link-local');
     });
-  });
+  }, GIVE_UP_ON_A_DEAD_HOST_QUICKLY);
 });
 
 test('a sub-frame navigation to an internal host does not mask the main frame', { timeout: 30000 }, async () => {

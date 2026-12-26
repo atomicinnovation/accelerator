@@ -582,3 +582,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a Rust fixture that illustrates a JavaScript-owned record.
 - **Enforced at**: `cli/design-adapters/src/state.rs` — `"requests_in_flight":0}"#,`
 - **Pinned by**: `cli/design-adapters/src/state.rs::clearing_the_stop_reason_removes_a_previous_daemon_s_record`
+
+### D9: Runtime tests that navigate to a dead link-local host run with a short wall clock
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - point them at an address that refuses connections at once
+  - raise their test timeouts past the default 300 s wall clock
+- **Why**: on some hosts a connection to the link-local address neither
+  completes nor fails, so the navigation they allow through ends only on its
+  own timeout. They passed only because the idle timer killed the daemon
+  mid-navigation; once a running command is no longer an idle stop, a
+  5000 ms wall-clock budget gives the navigation a timeout that is the
+  test's own. The same idle kill is the likely source of the known
+  intermittent failure of the two-navigations test.
+- **Cost**: these tests now depend on the wall clock bounding `goto`.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js` — `const GIVE_UP_ON_A_DEAD_HOST_QUICKLY = { ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '5000' };`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js::two navigations on one daemon are judged under their own allowances`
