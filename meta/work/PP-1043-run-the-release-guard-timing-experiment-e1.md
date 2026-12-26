@@ -664,16 +664,18 @@ supports):
   and 341.9 s (slow) of the job's 326.0 s and 420.0 s (baseline
   medians), 75–81%; the runner time a pull request would save without
   it is the job-time difference that
-  `e1-release-guard-ubuntu-without-lane` measures, below: 117 s, as
-  the other tasks share the runner with the lane.
+  `e1-release-guard-ubuntu-without-lane` measures, below: 103 s
+  (fast) and 130 s (slow), as the other tasks share the runner with
+  the lane.
 
 #### ubuntu without the lane (`e1-release-guard-ubuntu-without-lane`)
 
-**Complete: fast class accepted, slow class too thin.** Without
-release-guard the integration job takes 117 s less on ubuntu (fast
-class, job medians 342 → 225 s, −34%), so release-guard costs each
-pull-request run about 2 runner-minutes on ubuntu, well under its own
-237–342 s, because the job's other tasks run alongside it.
+**Complete: both classes accepted.** Without release-guard the
+integration job takes 103 s less on ubuntu in the fast class (job
+medians 342 → 239 s, −30%) and 130 s less in the slow class (427 →
+297 s, −30%), so release-guard costs each pull-request run about
+2 runner-minutes on ubuntu, well under its own 245–348 s, because the
+job's other tasks run alongside it.
 
 **Design.** Base `eb91890a`, the same as `e1-release-guard-ubuntu-2`, so
 both arms restore the same `main` entry. Candidate `35cba6fe` ("Leave
@@ -687,53 +689,69 @@ candidate would restore a cold toolchain and its job time would not
 compare; the candidate's rust-cache key matched the base's.
 
 **Runs.** Job `test-integration` on `ubuntu-latest`, restore-only,
-`--repetitions 5`, pushed at 13:23 and 13:45 UTC on 2026-12-26:
+`--repetitions 5`, pushed at 13:23 and 13:45 UTC on 2026-12-26, then
+topped up for the slow class at 15:00 (`--repetitions 10`), 15:27
+(`--repetitions 13`) and 17:44 UTC (`--arm candidate --repetitions
+17`):
 
-- baseline: runs 51953929800 (attempt 1, reps 1–5) and 51956412530
-  (attempt 2, reps 6–7)
-- candidate: runs 51953929812 (attempt 1, reps 1–5) and 51956413199
-  (attempt 2, reps 6–7)
+- baseline: runs 51953929800 (attempt 1, reps 1–5), 51956412530
+  (attempt 2, reps 6–7), 51964984038 (attempt 3, reps 8–12) and
+  51968102467 (attempt 4, reps 13–16)
+- candidate: runs 51953929812 (attempt 1, reps 1–5), 51956413199
+  (attempt 2, reps 6–7), 51964984190 (attempt 3, reps 8–12),
+  51968102841 (attempt 4, reps 13–16) and 51984519499 (attempt 5,
+  reps 17–21)
 
-All 14 repetitions restored
+The harness plans a top-up from the class nearest its target, so the
+target was raised past the fast class's count to push 4–5 repetitions
+per attempt until the slow class held 5 per arm. After attempt 4 the
+slow class held 5 baseline and 4 candidate runs; the candidate-only
+attempt 5 waited from 15:44 to 17:43 UTC while `main`'s runs had macOS
+jobs queued or running (the dry runs reported the gate breached), and
+was the day's 24th experiment run.
+
+All 37 repetitions restored
 `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` with a
 full match, on 4 CPUs, and succeeded; none is left out.
 
-**Speed classes**: fast baseline 5, candidate 5, judged; slow baseline
-2, candidate 2, too thin.
+**Speed classes**: fast baseline 11, candidate 14, judged; slow
+baseline 5, candidate 7, judged.
 
 | Class | Arm | Job, median (min–max) | Release-guard, median |
 |---|---|---|---|
-| fast | baseline (5) | 342.0 s (322–377) | 270.5 s (245.9–297.9) |
-| fast | without the lane (5) | 225.0 s (217–263) | 1.1 s |
-| slow | baseline (2) | 418.0 s (401–435) | 341.4 s |
-| slow | without the lane (2) | 294.0 s (291–297) | 1.5 s |
+| fast | baseline (11) | 342.0 s (322–377) | 270.5 s (243.9–297.9) |
+| fast | without the lane (14) | 239.0 s (216–263) | 1.1 s |
+| slow | baseline (5) | 427.0 s (396–435) | 348.0 s (323.0–369.8) |
+| slow | without the lane (7) | 297.0 s (277–315) | 1.5 s |
 
 **Verdict** (`measure:compare-ci --os ubuntu --figure
-'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`): fast
-class **accepted**, no regression; slow class too thin (it needs 3
-more runs per arm). The overall verdict prints "rejected" only through
+'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`): both
+classes **accepted**, no regression. The first 5 fast runs per arm
+gave 342 → 225 s (−117 s); with 11 and 14 the fast saving is 103 s.
+The overall verdict prints "rejected" only through
 the test-count guard: release-guard's lane runs 16 tests in the
 baseline and none in the candidate, which is the change under test.
 
 **What the lane costs.**
 
 - **S2, runner cost.** The job's duration is the runner time a pull
-  request spends on it. Without the lane the job is 117 s shorter in
-  the fast class (and 124 s in the slow class's two pairs, unjudged):
-  about 2 runner-minutes per pull-request run on ubuntu, 34% of the
-  job. Options (e) and (f) would save that on ubuntu; option (d) would
+  request spends on it. Without the lane the job is 103 s shorter in
+  the fast class and 130 s shorter in the slow class: about 2
+  runner-minutes per pull-request run on ubuntu, 30% of the job. Options (e) and (f) would save that on ubuntu; option (d) would
   move it into a job of its own, which would pay that job's own
   set-up and run the lane free of the other tasks' contention, likely
-  in less than its present 237–342 s.
+  in less than its present 245–348 s.
 - **Contention.** Release-guard's builds slow every other integration
-  task: without it, `build:cli:dev` falls from 101.7 to 52.5 s,
-  `test:integration:skill-invocation` from 182.3 to 103.2 s,
-  `test:integration:tasks` from 230.7 to 146.6 s and
-  `test:integration:conformance` from 144.9 to 77.1 s (fast-class
-  medians), each by a third to a half. So the lane's 270 s on the
-  runner cost the job only 117 s, and option (b)'s smaller build would
-  return part of the same 117 s.
-- **S3.** Without the lane the job is about 225 s, against the pull
+  task: without it, `build:cli:dev` falls from 102.6 to 51.1 s,
+  `test:integration:skill-invocation` from 172.6 to 116.2 s,
+  `test:integration:tasks` from 230.7 to 168.1 s and
+  `test:integration:conformance` from 142.8 to 94.8 s (fast-class
+  medians), by a quarter to a half, and by similar shares in the slow
+  class (`build:cli:dev` 125.6 → 77.3 s, `test:integration:tasks`
+  277.1 → 187.0 s). So the lane's 270–348 s on the runner cost the job
+  only 103–130 s, and option (b)'s smaller build would return part of
+  the same saving.
+- **S3.** Without the lane the job is about 239–297 s, against the pull
   request's critical path of about 1303–1342 s (macOS's unit tests), so
   the ubuntu saving frees runner time but does not shorten a pull
   request.
