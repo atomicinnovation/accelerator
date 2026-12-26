@@ -34,6 +34,8 @@ const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
 // the ones that honour it.
 const WALL_CLOCK_GRACE_MS = 2000;
 
+const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
+
 // BLOCKING_OPS membership: operations that perform browser I/O and must
 // be wall-clock bounded. `links` joins the set because page.evaluate()
 // can hang on a hostile page, mirroring the existing `evaluate` and
@@ -102,7 +104,8 @@ export async function startDaemon({ stateDir }) {
   let page = null;
   let shutdownInitiated = false;
   let idleTimer = null;
-  let wallClockTimer = null;
+  let requestsInFlight = 0;
+  let lastActivity;
 
   // Set per request at the top of dispatch (deny-all default) and read by the
   // page-lifetime route handler; the refusal it records is cleared per request
@@ -126,11 +129,19 @@ export async function startDaemon({ stateDir }) {
   async function shutdown(reason, extra = {}) {
     if (shutdownInitiated) return;
     shutdownInitiated = true;
+    const shutdownBeganAt = Date.now();
 
-    clearTimeout(idleTimer);
-    clearTimeout(wallClockTimer);
+    disarmIdleTimer();
 
-    try { writeServerStopped(stateDir, reason, extra); } catch {}
+    try {
+      writeServerStopped(stateDir, reason, {
+        ...extra,
+        shutdown_began_at_ms: shutdownBeganAt,
+        last_activity_at_ms: lastActivity.atEpochMs,
+        idle_ms: IDLE_MS,
+        requests_in_flight: requestsInFlight,
+      });
+    } catch {}
 
     // Stop being discoverable before the browser goes away. Closing the
     // browser first leaves a window as long as Chromium takes to exit in
@@ -148,9 +159,57 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Idle timer ------------------------------------------------------
 
-  function resetIdle() {
+  // The epoch stamp is only for the stop record; the idle budget is measured on
+  // the monotonic clock, so a step in the system clock cannot stretch it.
+  function recordActivity() {
+    lastActivity = { atEpochMs: Date.now(), atMonotonicMs: performance.now() };
+  }
+
+  function idleBudgetRemaining() {
+    return IDLE_MS - (performance.now() - lastActivity.atMonotonicMs);
+  }
+
+  function armIdleTimer() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => shutdown('idle'), IDLE_MS).unref();
+    const delay = Math.min(idleBudgetRemaining(), LONGEST_TIMER_DELAY_MS);
+    idleTimer = setTimeout(stopIfIdleBudgetSpent, delay).unref();
+  }
+
+  function disarmIdleTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+
+  function stopIfIdleBudgetSpent() {
+    if (idleBudgetRemaining() > 0) armIdleTimer();
+    else shutdown('idle');
+  }
+
+  // ------ Requests in flight ----------------------------------------------
+
+  // A pipelined request's response is queued behind the one before it, and
+  // never closes if the connection drops first, so the connection's close
+  // ends the request too.
+  function requestAccepted(req, res) {
+    requestsInFlight += 1;
+    disarmIdleTimer();
+    const connection = req.socket;
+    let ended = false;
+    function endOnce() {
+      if (ended) return;
+      ended = true;
+      res.off('close', endOnce);
+      connection.off('close', endOnce);
+      requestEnded();
+    }
+    res.once('close', endOnce);
+    connection.once('close', endOnce);
+  }
+
+  function requestEnded() {
+    requestsInFlight -= 1;
+    recordActivity();
+    if (requestsInFlight === 0) armIdleTimer();
   }
 
   // ------ Responding ------------------------------------------------------
@@ -174,8 +233,7 @@ export async function startDaemon({ stateDir }) {
   // caller gets a dead daemon where the operation was about to return a typed
   // envelope. The grace is what leaves room for that envelope.
   function armWallClock(opName, res) {
-    clearTimeout(wallClockTimer);
-    wallClockTimer = setTimeout(async () => {
+    const backstop = setTimeout(async () => {
       const envelope = makeError({
         error: 'wall-clock-exceeded',
         message: `Operation exceeded the ${WALL_CLOCK_MS}ms wall-clock budget.`,
@@ -190,17 +248,18 @@ export async function startDaemon({ stateDir }) {
       respond(res, 200, envelope);
       await shutdown('wall-clock', { op: opName, wall_clock_ms: WALL_CLOCK_MS });
     }, WALL_CLOCK_MS + WALL_CLOCK_GRACE_MS);
-  }
-
-  function disarmWallClock() {
-    clearTimeout(wallClockTimer);
-    wallClockTimer = null;
+    return function disarmWallClock() {
+      clearTimeout(backstop);
+    };
   }
 
   // ------ Browser / page --------------------------------------------------
 
-  async function ensurePage() {
-    if (page) return;
+  async function ensurePage({ onBrowserLaunched }) {
+    if (page) {
+      onBrowserLaunched?.();
+      return;
+    }
     const { chromium } = await importPlaywright({
       nsRoot: process.env.ACCELERATOR_PLAYWRIGHT_NS_ROOT,
     });
@@ -217,6 +276,7 @@ export async function startDaemon({ stateDir }) {
       executablePath,
       args: ['--disable-site-isolation-trials'],
     });
+    onBrowserLaunched?.();
     try {
       const ctx = await browser.newContext({ serviceWorkers: 'block' });
       const intercepted = await ctx.newPage();
@@ -248,7 +308,7 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Request handler -------------------------------------------------
 
-  async function handleRequest(req, { onBrowserReady } = {}) {
+  async function handleRequest(req, { onBrowserLaunched } = {}) {
     if (req.protocol !== PROTOCOL) return protocolMismatch(req.protocol);
 
     const cmd = req.command;
@@ -316,8 +376,7 @@ export async function startDaemon({ stateDir }) {
     }
 
     // All remaining commands require the browser
-    await ensurePage();
-    onBrowserReady?.();
+    await ensurePage({ onBrowserLaunched });
 
     switch (cmd) {
       case 'navigate': {
@@ -545,11 +604,11 @@ export async function startDaemon({ stateDir }) {
       req.resume();
       return;
     }
+    requestAccepted(req, res);
 
     const chunks = [];
     req.on('data', c => chunks.push(c));
     req.on('end', async () => {
-      resetIdle();
       let parsed;
       try {
         parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -561,17 +620,19 @@ export async function startDaemon({ stateDir }) {
       }
 
       const isBlocking = BLOCKING_OPS.has(parsed.command);
+      let disarmWallClock = () => {};
 
       let result;
       try {
         result = await handleRequest(parsed, {
-          // Armed once the browser exists, not before the call: acquiring
-          // Chromium can outrun any sane per-op budget, and charging a cold
-          // start to the operation kills the daemon on its first browser
-          // command. The hook fires after `ensurePage`, so the commands that
-          // return before it — and a request arriving mid-shutdown — arm nothing.
-          onBrowserReady: () => {
-            if (isBlocking) armWallClock(parsed.command, res);
+          // Armed once Chromium has launched, not before the call: launching
+          // can outrun any sane per-op budget, and charging a cold start to
+          // the operation kills the daemon on its first browser command. The
+          // setup that follows the launch is charged, since nothing else
+          // bounds it. The commands that return before acquiring the browser
+          // — and a request arriving mid-shutdown — arm nothing.
+          onBrowserLaunched: () => {
+            if (isBlocking) disarmWallClock = armWallClock(parsed.command, res);
           },
         });
       } catch (e) {
@@ -584,7 +645,7 @@ export async function startDaemon({ stateDir }) {
         currentAuthHeader = null;
       }
 
-      if (isBlocking) disarmWallClock();
+      disarmWallClock();
 
       respond(res, 200, result);
     });
@@ -596,6 +657,7 @@ export async function startDaemon({ stateDir }) {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
       const url = `http://127.0.0.1:${port}/`;
+      recordActivity();
       writeServerInfo(stateDir, {
         protocol: PROTOCOL,
         // The launcher's own observation, relayed rather than recomputed.
@@ -614,7 +676,7 @@ export async function startDaemon({ stateDir }) {
     server.once('error', reject);
   });
 
-  resetIdle();
+  armIdleTimer();
 
   process.on('SIGTERM', () => shutdown('sigterm'));
   process.on('SIGINT', () => shutdown('sigint'));
