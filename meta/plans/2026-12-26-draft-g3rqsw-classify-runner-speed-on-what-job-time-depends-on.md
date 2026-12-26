@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-ru
 tags: ["build-system", "ci", "measurement", "experiments", "speed-classes"]
 revision: "ef0e7118826bb8e3efca8c87e8e4101199cc59d1"
 repository: "accelerator"
-last_updated: "2026-12-26T18:34:08+00:00"
+last_updated: "2026-12-26T18:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,273 +31,370 @@ choice the first phase: judge every candidate offline against the
 that adopts a measure.
 
 That evaluation has been run (Phase 1, results below). **No candidate
-qualifies.** So this plan carries out the item's negative path
-(Requirement 5). It records the search in the ledger, adds a one-line
-README pointer, hands the search and PP-1022's Blocks edge to a
-follow-up item under PP-1014, and closes the item as done. The calibration
-file and every other file under `tasks/` stay unchanged.
+qualifies**, and that includes three regrouping candidates added at plan
+review. So this plan carries out the item's negative path
+(Requirement 5):
+
+- record the search in the ledger;
+- add a one-sentence README pointer;
+- hand the search, and PP-1022's Blocks edge, to a follow-up item under
+  PP-1014;
+- close the item as done.
+
+The calibration file and every other file under `tasks/` stay unchanged.
 
 The adopting path (Path B) is kept as conditional phases. They run only if
-a re-run of Phase 1's evaluation, for example with a candidate a reviewer
-adds, finds a qualifying measure. Path A and Path B are mutually
-exclusive. Phase 1's gate chooses between them.
+a re-run of Phase 1 finds a candidate meeting every selection criterion,
+S3 included, which requires the calibration copies to be re-fetched
+first. Path A and Path B are mutually exclusive, and Phase 1's gate
+chooses between them.
+
+`<item-id>` below means this item's tracker ID. The item is promoted
+from `draft-g3rqsw` before Path A starts (Phase 1, step 0), so every
+permanent reference names the tracker ID.
 
 ## Current State Analysis
 
 From the research document
 (`meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`):
 
-- Calibration groups warm repetitions by release-guard time, with a gap
-  of more than 10% starting a new group (`speed_groups`,
-  `tasks/shared/ci_timing/speed_calibration.py:286`). Each part's guard
-  band is the widest highest-less-lowest spread (`guard_band`, `:299`).
-  A part separates when every adjacent gap exceeds twice its band
-  (`:332`). Class span is the group's observed span widened by the band
-  (`_classes`, `:395`).
-- The file (`calibration_file.py`) is `format_version = 1`, with one
+- **Calibration.**
+  - Warm repetitions are grouped by release-guard time, with a gap of
+    more than 10% starting a new group (`speed_groups`,
+    `tasks/shared/ci_timing/speed_calibration.py:286`).
+  - Each part's guard band is its widest highest-less-lowest spread
+    (`guard_band`, `:299`).
+  - A part separates the groups when every adjacent gap exceeds twice
+    its band (`:332`).
+  - A class span is the group's observed span widened by the band
+    (`_classes`, `:395`).
+- **The file** (`calibration_file.py`) is `format_version = 1`, with one
   `classifying_part` and one `guard_band_seconds` per stratum. Any other
-  version is refused outright (`load_calibration_file`, `:218`).
-- Placement reads one figure (`_placed_by_figure`,
-  `speed_classes.py:173`). `recalibration_needed` comes only from
-  left-out reasons (`comparison.py:659`).
-- The record keeps, per part, the figure (`median_low` of 5 repeats),
-  the lowest repeat and the highest repeat (`record.py:238`).
-- Saved copies of `e1-release-guard-ubuntu-2` and
-  `e1-release-guard-ubuntu-without-lane` are under
-  `workspaces/e1-ubuntu-2/.accelerator-measure/ci/`. No copy of
-  `speed-calibration-ubuntu-2` is saved anywhere. Its ledger entry does
-  tabulate every repetition's figure, lowest and highest on all three
-  parts, with release-guard time and warmth, which are exactly
-  calibration's inputs.
-- The calibration file in force has sha256
+  version is refused (`load_calibration_file`, `:218`).
+- **Placement** reads one figure (`_placed_by_figure`,
+  `speed_classes.py:173`). An entry calibrated on another probe leaves
+  every job out and sets `recalibration_needed` (`:159`, `:44`).
+- **The record** keeps, per part, the figure (`median_low` of 5
+  repeats), the lowest repeat and the highest repeat (`record.py:238`).
+- **Saved copies.**
+  - `e1-release-guard-ubuntu-2`'s and
+    `e1-release-guard-ubuntu-without-lane`'s saved copies are under
+    `workspaces/e1-ubuntu-2/.accelerator-measure/ci/`.
+  - No copy of `speed-calibration-ubuntu-2` is saved anywhere.
+  - This branch's ledger (`meta/measurements/PP-1014-experiment-ledger.md`,
+    "speed-calibration-ubuntu-2: holds") tabulates every repetition's
+    figure, lowest and highest on all three parts, with release-guard
+    time and warmth. Those are exactly calibration's inputs.
+  - This branch's ledger has no E1 entries; they are on PP-1043's
+    branch.
+- **The calibration file in force** has sha256
   `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
+- **PP-1022** does not yet name this item. The item's Dependencies say
+  promotion adds it to PP-1022's `blocked_by` and to PP-1014's "Tooling
+  and preconditions" children, and adds notes to PP-1065 and PP-1068.
 
 ## Desired End State
 
-Path A (the path the recorded evaluation selects):
+Path A, the path the recorded evaluation selects:
 
 - `tasks/shared/ci_timing/runner_speed_calibration.toml`'s sha256 is
-  still `f2f1c4db…46ad2`. Under `tasks/`, only `tasks/README.md`
-  changes, and only by a pointer to the ledger entry.
-- `meta/measurements/PP-1014-experiment-ledger.md` holds a "Classifying
-  measure search" template and an entry under "Runner speed
-  calibrations". The entry lists each candidate with its measured values
-  and the selection criterion it failed, the calibration in force, the
-  reproducing command and the follow-up.
-- A follow-up work item under PP-1014 owns the search, may change the
-  probe or the record, and cites the entry. PP-1022's `blocked_by` names
-  the follow-up and not this item. This item's `blocks` no longer names
-  PP-1022, and the follow-up's `blocks` does.
+  still `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
+- Under `tasks/`, only `tasks/README.md` changes, and only by one added
+  pointer sentence.
+- `meta/measurements/PP-1014-experiment-ledger.md` has a "Classifying
+  measure search" template and a "Classifying measure searches" section.
+  That section holds this search's entry, which carries:
+  - every candidate with its measured values and each selection
+    criterion it failed;
+  - the calibration in force;
+  - the source runs;
+  - a reproduction that can be used on its own, with its deadline;
+  - the follow-up.
+- A follow-up work item under PP-1014 owns the search. It may change the
+  probe, the record, the grouping or the experiment design, it has an
+  exit condition, and it cites the entry.
+- The Blocks edge has moved:
+  - PP-1022's `blocked_by` and Dependencies name the follow-up and not
+    this item;
+  - this item's `blocks` no longer names PP-1022;
+  - the follow-up's `blocks` does;
+  - PP-1014's "Tooling and preconditions" list carries the follow-up.
 - This item's status is done, and `mise run` exits 0.
-
-Verify with:
-
-```bash
-shasum -a 256 tasks/shared/ci_timing/runner_speed_calibration.toml
-jj diff --from <commit before Phase 2A> --to @ --name-only | grep '^tasks/'
-mise run
-```
 
 ### Key Discoveries:
 
-- The classes are calibration groups, and the groups come from
-  release-guard time, not the probe
-  (`speed_calibration.py:286`, `:395`). A classifying measure decides
-  where boundaries fall between groups and how far a class reaches past
-  its group. It cannot make a class narrower than its group.
-- Under the all-core candidates, the fast class spans 0.5547–1.0121 s.
-  E1's fast runs have all-core figures from 0.5737 to 0.9424 s
-  (baseline) and 0.5782 to 0.7975 s (candidate), all inside it, so they
-  are placed exactly as single-core places them. The arms' 7% all-core
-  gap (medians 0.7328 → 0.7847 s) lies inside one group whose own
-  all-core figures span 0.581–0.9858 s.
-- The `RunnerSpeedClassification` protocol (`speed_classes.py`) lets
-  any classification be passed to `compare_arms`. That is how the
-  candidates were judged with the repository's own comparison.
+- **Fixed grouping.** A class is its calibration group's observed span
+  widened by the band (`speed_calibration.py:395`), and the groups come
+  from release-guard time (`:286`). With the grouping fixed, a
+  classifying measure can move class boundaries between groups and widen
+  classes, but never make a class narrower than its group.
+- **Any grouping.** The calibration's all-core figures from 0.6901 to
+  0.8234 s have no adjacent gap above 0.0526 s, twice the smallest band
+  the floor admits. The E1 arms' fast-class all-core medians are
+  0.7328 s and 0.7847 s, both in that run. So any classification whose
+  boundaries stay outside the probe's noise puts most of both arms' fast
+  runs in one class. This is why regrouping on the all-core figure (G1)
+  still names the pre-lane tasks.
+- **Same placement as today.** K1 places every E1 run as K0 does,
+  except two baseline runs in the slow region:
+  - rep 24 is slow under K0 and beyond the spans under K1;
+  - rep 25 is the reverse.
+
+  Fast-class membership is identical. The slow-class swap is why K1's
+  smallest rise named everywhere is 9% against K0's 10%.
+- **Evaluation seam.** The `RunnerSpeedClassification` protocol
+  (`speed_classes.py`) lets any classification be passed to
+  `compare_arms`. The candidates were judged by the repository's own
+  comparison.
 
 ## What We're NOT Doing
 
-- Changing the probe, its contract line, the record, the grouping rule
-  (release-guard, 10%), the 5% / 2 s rule, the 5-runs-per-class threshold
-  or the overall verdict.
+- Changing the probe, its contract line, the record, the 5% / 2 s rule,
+  the 5-runs-per-class threshold or the overall verdict.
+- Shipping a grouping change. The regroupings G1–G3 were evaluated
+  (D10). None qualifies, and the follow-up owns further grouping work.
 - Judging `e1-release-guard-ubuntu-without-lane` under any new
-  calibration on Path A. No new calibration exists, so the item's
-  hold-out is kept trivially.
-- Fetching anything from GitHub. Everything is judged from the saved
-  copies and the ledger table.
-- The macOS statement and README documentation of a new measure, which
-  Requirement 3 and 6 ask for only when a measure ships (Path B).
-- Normalising timings by a probe figure (out of scope in the item).
+  calibration on Path A. None exists, so the hold-out is kept.
+- Any GitHub request. Path A judges everything from the saved copies and
+  the ledger table.
+- The macOS statement and the README documentation of a new measure.
+  Requirements 3 and 6 ask for them only when a measure ships (Path B).
+- Normalising timings by a probe figure, which is out of scope in the
+  item.
 
 ## Implementation Approach
 
-Phase 1 is the gate. It re-runs the committed evaluation command and
-checks that the results match the table recorded below. The first check
-is the control: today's classification (K0) must reproduce the ledger's
-recorded E1 verdicts before any candidate's figures are trusted. If no
-candidate meets every selection criterion, Path A (Phases 2A–4A) runs.
-If one does, this plan is first updated with that candidate's row and
-committed, and then Path B (Phases 2B–6B) runs.
+Phase 1 is the gate:
 
-Path A ships no production code. There is nothing to test-drive, so each
-of its phases starts from a check that fails before the change and
-passes after it (red, then green). Path B is strict TDD: every behaviour
-starts as a failing test.
+- Promote the item first.
+- Re-run the evaluation script recorded in the research document's
+  appendix, at a named revision.
+- Diff its output against the committed expected output. The control
+  (K0) must match first: it reproduces the committed calibration and the
+  ledger's recorded E1 verdicts.
+
+If no candidate meets every selection criterion, Path A (Phases 2A–4A)
+runs. A candidate counts as qualifying only when S1, S2, S3 and S4 are
+all measured as met. S3 needs the calibration copies re-fetched before
+about 2027-03-24. Only then does Path B (Phases 2B–6B) run, and this
+plan is updated with that candidate's row first.
+
+Path A ships no production code. Each of its phases therefore starts
+from a precise check that fails before the change and passes after it.
+Path B is strict TDD: every behaviour starts as a failing test.
 
 ## Decision Log
 
-- **D1. Candidates evaluated.** Each is computable from figure, lowest
-  and highest, as Requirement 1 demands. K0 single-core with the widest
-  spread is the control, the classification in force. The rest:
-  - K1: all-core with the largest figure-less-lowest band.
-  - K2: all-core with the median spread band.
-  - K3: all-core with a trimmed widest spread band. Trimming drops the
-    single widest spread. The record holds no per-repeat data, so this
-    is the only trimming available.
-  - K4: all-core with the median spread band floored at the largest
-    figure-less-lowest, so Requirement 2's floor holds by construction.
-  - K5 and K6: all-core and single-core together, with the K1 and K4
-    bands respectively, placed only when both agree.
-  - K7: all-core and single-core together, each with the widest spread
-    band.
-  Memory is not a candidate: in `speed-calibration-ubuntu-2` its groups
-  overlap by 0.0888 s, whatever band it gets.
-- **D2. Calibration inputs come from the ledger table, not run copies.**
-  No copy of `speed-calibration-ubuntu-2` is saved. Its ledger entry
-  holds every input calibration reads, to the same four decimals the
-  record holds. The control reproduces the committed calibration exactly
-  (single-core band 0.0045 s, classes 0.0474–0.083 and 0.0881–0.1087 s).
-- **D3. The A/A selection criterion is recorded as not evaluated.**
-  Judging `speed-calibration-ubuntu-2`'s arms needs their task times,
-  which only the unsaved copies hold. It cannot change the outcome,
-  because every candidate that calibrates already fails the E1 criterion.
-  Re-fetching would break the zero-request rule for no decision value.
-  The follow-up item carries the re-fetch deadline (about 2027-03-24).
-- **D4. "Placing figures disagree" is counted apart.** In the evaluation,
-  a multi-figure candidate counts a job whose figures fall in different
-  classes' spans as disagreeing, separately from unclassified. No E1 job
-  disagreed under K5 or K6. Their coverage loss is jobs lying outside
-  every class span on at least one of the two figures, which leaves the
-  slow class too thin.
-- **D5. The negative path's README change is one pointer sentence**, in
-  the "Runner speed calibration" section's "When to recalibrate"
-  paragraph. The item allows only a pointer.
-- **D6. A new ledger template, "Classifying measure search".** The
-  ledger allows no text outside a kind's fields. The search is not a
-  calibration (it writes no entry), so it gets its own template in
-  "Templates". The entry itself sits under "Runner speed calibrations",
-  as Requirement 5 places it.
-- **D7. The follow-up item is created as a draft and promoted before
-  the edges move.** Then PP-1022's `blocked_by` and the follow-up's
-  `blocks` name a tracker ID, which sync can push as a Linear relation.
-- **D8. Path B's old-version entries (conditional).** Requirement 2 says
-  an entry of the old version is read as uncalibrated, with
-  recalibration asked for. Path B reads every stratum of a
-  `format_version = 1` file as a **stale entry**. Its jobs take PP-1063's
-  uncalibrated outcome (judged as one class, `every runner
-  (uncalibrated)`, `stratum_uncalibrated` true), and `recalibration_needed`
-  is true. The AC's "left out as uncalibrated" is read as that outcome,
-  which is the only uncalibrated outcome PP-1063 defines. Writing an
-  entry into a stale file regenerates the file at the new version, and
-  the written line names the stale strata it dropped.
-- **D9. Path B's file shape (conditional).** It uses
-  `format_version = 2`. Each stratum names `classifying_measure` and
-  `why_this_measure`, and holds one `[[stratum.placing_figure]]` table
-  per placing figure: `part`, `guard_band_rule` and
-  `guard_band_seconds`, with `[[stratum.placing_figure.class]]` spans.
-  Class names and order must match across placing figures, and each
-  figure's spans are ordered and apart.
+- **D1. Candidates.** Each is computable from figure, lowest and highest,
+  as Requirement 1 demands. K0 is the control (in force):
+  single-core with the widest spread band.
 
-## Phase 1: Evaluate the Candidates Offline (the Gate)
+  | id | placing figures | band rule |
+  | --- | --- | --- |
+  | K1 | all-core | largest figure-less-lowest |
+  | K2 | all-core | median spread |
+  | K3 | all-core | trimmed widest spread (the widest dropped) |
+  | K4 | all-core | median spread floored at largest figure-less-lowest |
+  | K5 | all-core and single-core | K1's rule on each |
+  | K6 | all-core and single-core | K4's rule on each |
+  | K7 | all-core and single-core | widest spread on each |
+
+  Memory is not a candidate, because its groups overlap by 0.0888 s
+  whatever its band. No trimmed or quantile all-core band can qualify.
+  To pass S1 a band must lie in [0.0263, 0.02725) s, and no
+  per-repetition spread falls there (the nearest are 0.0215 and
+  0.0279 s). Any rule that lands in that interval gives classes
+  essentially identical to K1's.
+- **D2. Calibration inputs come from the ledger table**, not run copies.
+  No copy of `speed-calibration-ubuntu-2` is saved, and its ledger entry
+  holds every input calibration reads, to the record's four decimals.
+  The control reproduces the committed calibration exactly.
+- **D3. Reading of "every candidate's result on each criterion".** A
+  criterion that cannot be judged for a candidate is recorded with its
+  reason:
+  - S3 is "not evaluated: no saved copy of the A/A runs", for every
+    candidate.
+  - S2 and S4 are "not judged: the calibration does not hold" for the
+    candidates that fail S1.
+
+  Neither can change the outcome, because a candidate must meet every
+  criterion and each already fails S1 or S2. Re-fetching for S3 would
+  break the zero-request rule for no decision value. It is required
+  before Path B's gate. The ledger entry states this reading.
+- **D4. "Placing figures disagree" is counted apart from unclassified.**
+  A job with a figure outside every span is unclassified. No E1 job
+  disagreed under K5 or K6. Their coverage loss is jobs outside every
+  span on one figure, which leaves the slow class too thin.
+- **D5. The README pointer** is one sentence. It names the ledger's path
+  and is appended to the paragraph that defines the classifying part, in
+  "Runner speed calibration".
+- **D6. A new kind, with its own section.** The ledger allows entries
+  only in their kind's section and no text outside a kind's fields. The
+  search writes no calibration, so it is a new kind: a "Classifying
+  measure search" template under "Templates", and a "Classifying measure
+  searches" section after "Runner speed calibrations". The intro names
+  the kind.
+- **D7. Promotion order.** This item is promoted before Path A writes
+  its ID (Phase 1, step 0). The follow-up is promoted before the edges
+  move. Every permanent reference therefore names a tracker ID that sync
+  can push as a Linear relation.
+- **D8. Path B (conditional): old-version entries.**
+  - A stratum of a file whose `format_version` is below the current one
+    is read as a stale entry, from its identity keys (`os`, `cpus`)
+    only.
+  - Its jobs are left out with a new reason, "the stratum's speed classes
+    were calibrated under an earlier calibration format". The reason
+    sets `recalibration_needed`, as calibrated on another probe does.
+    This follows the AC's "left out as uncalibrated" and the existing
+    staleness pattern, and it avoids pooled judgement.
+  - The identity keys are a cross-version contract. This file
+    deliberately departs from the shared "regenerated, never upgraded"
+    refusal.
+- **D9. Path B (conditional): class-major file shape, version 2.**
+  - Each stratum names `classifying_measure` and `why_this_measure`.
+  - It holds one `[[stratum.placing_figure]]` per figure (`part`,
+    `guard_band_rule`, `guard_band_seconds`).
+  - It holds one `[[stratum.class]]` per class, with `name` and a span
+    table keyed by part (observed and class span).
+  - Name agreement across figures is therefore structural. Order and
+    apartness are checked per figure.
+- **D10. Grouping candidates.** The item defines classes on PP-1063's
+  speed groups, but plan review asked whether a regrouping computable
+  from today's record could qualify. Three were evaluated:
+  - G1: grouping on the all-core figure, split where the gap exceeds
+    twice its band;
+  - G2: release-guard grouping with a 5% gap, all-core K1 band;
+  - G3: release-guard grouping with a 5% gap, single-core widest band.
+
+  G1 holds but fails S2. G2 and G3 fail S1. The ledger entry records
+  that the grouping was explored this far and no further. The follow-up
+  owns anything beyond it.
+- **D11. Path B's phases each land without degrading ubuntu.** Version 1
+  stays readable as a one-figure measure until the phase that
+  recalibrates ubuntu, which turns version 1 stale in the same change.
+
+## Phase 1: Promote, Then Evaluate the Candidates Offline (the Gate)
 
 ### Overview
 
-Reproduce the evaluation from the saved records with no request, check
-the control first, and confirm the recorded table. This decides the path.
+Promote this item, reproduce the evaluation from the saved records with
+no request, check the control first, and confirm the committed expected
+output. This decides the path.
 
 ### Steps
 
-1. **Control first (red until it matches).** Run the evaluation script
-   from the research document's appendix:
+0. **Promote this item.**
+   - Preview, then run,
+     `accelerator work sync --push-only --target draft-g3rqsw`. If it
+     fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s.
+   - Rewrite every `draft-g3rqsw` reference to `<item-id>`.
+   - Make the promotion edits the item lists:
+     - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
+       gain `<item-id>`;
+     - PP-1014's "Tooling and preconditions" list gains `<item-id>`;
+     - PP-1065 and PP-1068 gain their notes.
+   - Check with `grep -rn "draft-g3rqsw" meta/` that only historical
+     reviews or aliases still name it.
+1. **Control first (red until it matches).**
+   - Extract the script and the expected output from the research
+     document's two appendices, at the research document's committed
+     revision.
+   - Run the script as its appendix shows, against this branch's ledger
+     and a root holding `e1-release-guard-ubuntu-2`'s copies. Use the
+     `e1-ubuntu-2` workspace's `.accelerator-measure/ci/`, or refill a
+     root with `mise run measure:ci-run -- <run-id>` while GitHub keeps
+     the logs.
+   - `diff` the K0 block first. It must show:
+     - band 0.0045 s;
+     - classes 0.0474–0.0830 and 0.0881–0.1087 s;
+     - fast 15/15 rejected, naming `build:cli:fixture-size` and
+       `build:server:dev`;
+     - slow 11/8 within noise;
+     - 26/27 and 23/23 judged.
 
-   ```bash
-   mise exec -- uv run python -I -c "import sys; sys.path.insert(0, '.'); \
-     sys.argv = ['x', \
-       '<ledger with the speed-calibration-ubuntu-2 entry>', \
-       '<root holding e1-release-guard-ubuntu-2 copies>']; \
-     exec(open('<script extracted from the research appendix>').read())"
-   ```
-
-   The ledger with that entry is this repository's
-   `meta/measurements/PP-1014-experiment-ledger.md` once PP-1043 has
-   merged. Until then it is PP-1043's branch copy. The copies root is the
-   `e1-ubuntu-2` workspace's `.accelerator-measure/ci/` or any root the
-   CI timing tool has re-fetched them into. Before any other row is read,
-   K0 must show: band 0.0045 s; classes 0.0474–0.0830 and 0.0881–0.1087 s;
-   fast 15/15 rejected naming `build:cli:fixture-size` and
-   `build:server:dev`; slow 11/8 within noise; 26/27 and 23/23 judged.
-   These match the ledger entry for `e1-release-guard-ubuntu-2` and
-   `measure:compare-ci --offline --copies <root>`'s report.
-2. **Read every candidate's row** and check it against the table below.
-3. **Decide.** No candidate meets every selection criterion, so Path A
-   follows. If a re-run with an added candidate finds one that does,
-   first add its row here and commit this plan, then follow Path B.
+     That matches the committed calibration and
+     `measure:compare-ci --offline --copies <root>`'s report (and
+     PP-1043's ledger entry).
+2. **Diff the whole output** against the expected output. They must be
+   identical.
+3. **Decide.**
+   - No candidate meets every criterion, so Path A follows.
+   - A candidate counts only when S1, S2 and S4 hold. For Path B it also
+     needs S3 measured as met, after re-fetching the
+     `speed-calibration-ubuntu-2` copies and adding an S3 judgement to
+     the script.
+   - If such a candidate exists, its row is added here and this plan is
+     committed before any adopting commit.
 
 ### Recorded evaluation
 
-Calibration (`speed-calibration-ubuntu-2`, 20 warm repetitions): groups
-of 15 fast and 5 slow. All-core adjacent gap 0.0545 s, single-core
-0.0141 s. Largest figure-less-lowest: all-core 0.0263 s (candidate rep
-4), single-core 0.0013 s.
+**Calibration** (`speed-calibration-ubuntu-2`, 20 warm repetitions):
+- Groups of 15 (fast) and 5 (slow).
+- Adjacent gaps: all-core 0.0545 s, single-core 0.0141 s.
+- Largest figure-less-lowest: all-core 0.0263 s (candidate rep 4),
+  single-core 0.0013 s.
 
-E1 (`e1-release-guard-ubuntu-2`): 27 baseline and 23 candidate landed
-repetitions; figure under test `job:e1-release-guard-ubuntu-2 /
-ubuntu-latest`. The release-guard task figure gives the same class
-verdicts.
+**E1** (`e1-release-guard-ubuntu-2`):
+- Run IDs:
+  - baseline: 51798493221, 51849294360, 51869748986, 51872390660,
+    51951449280, 51952797404, 51958793032, 51963239081;
+  - candidate: 51798492921, 51849294380, 51869748630, 51958792800,
+    51963238524.
+- Landed repetitions: 27 baseline, 23 candidate.
+- Figure under test: `job:e1-release-guard-ubuntu-2 / ubuntu-latest`.
+  The release-guard task figure gives the same class verdicts.
 
 Selection criteria (the item's ACs marked **(selection)**):
 
-- **S1**: holds, every gap more than twice its band, and every band at
-  least the largest figure-less-lowest.
-- **S2**: at least 80% of each arm judged, with no pre-lane task named,
-  where the old calibration names one.
-- **S3**: the A/A arms judged, with at least one class judged and not
-  rejected.
-- **S4**: +10% on `build:server:dev` rejected in every judged class,
-  naming it.
+- **S1**: `measure:calibrate-speed` holds; every gap is more than twice
+  its band; every band is at least the largest figure-less-lowest.
+- **S2**: at least 80% of each arm's landed runs lie in judged classes;
+  no judged class names a pre-lane task; the old calibration names one.
+- **S3**: the A/A arms are judged; at least one class is judged; the
+  verdict is not rejected.
+- **S4**: +10% on the candidate's `build:server:dev` is rejected in
+  every judged class, naming it.
 
 | candidate | bands (s) | S1 holds; band ≥ floor; narrowest gap ÷ 2·band | S2 judged runs (b, c); pre-lane named | S3 | S4 | smallest rise named everywhere | tie-break: judged E1 runs; narrowest multiple | fails |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| K0 single-core, widest spread (control, in force) | 0.0045 | yes; yes; 1.567 | 26/27 (96%), 23/23 (100%); yes: `build:cli:fixture-size`, `build:server:dev` (fast) | not evaluated (D3) | yes | 10% | 49; 1.567 | S2 |
+| K0 single-core, widest spread (control, in force) | 0.0045 | yes; yes; 1.567 | 26/27 (96%), 23/23 (100%); yes: `build:cli:fixture-size`, `build:server:dev` (fast) | not evaluated | yes | 10% | 49; 1.567 | S2 |
 | K1 all-core, largest figure-less-lowest | 0.0263 | yes; yes; 1.036 | 26/27, 23/23; yes (same two, fast) | not evaluated | yes | 9% | 49; 1.036 | S2 |
 | K2 all-core, median spread | 0.0247 | yes; **no** (0.0247 < 0.0263); 1.103 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.103 | S1, S2 |
-| K3 all-core, trimmed widest spread | 0.2996 | **no** (0.0545 ≤ 0.5992); yes; 0.091 | not judged | not evaluated | not judged | — | — | S1 |
+| K3 all-core, trimmed widest spread | 0.2996 | **no**; yes; 0.091 | not judged | not evaluated | not judged | not judged | not judged | S1 |
 | K4 all-core, median spread floored | 0.0263 | yes; yes; 1.036 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.036 | S2 |
-| K5 all-core + single-core, largest figure-less-lowest | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | 15/27 (56%), 15/23 (65%), slow too thin (9 b, 4 c); 0 disagree; yes (fast) | not evaluated | yes | 1% | 30; 1.036 | S2 (coverage and pre-lane) |
+| K5 all-core + single-core, largest figure-less-lowest | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | 15/27 (56%), 15/23 (65%), slow too thin (9 b, 4 c), 0 disagree; yes (fast) | not evaluated | yes | 1% | 30; 1.036 | S2 (coverage and pre-lane) |
 | K6 all-core + single-core, median floored | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | as K5 | not evaluated | yes | 1% | 30; 1.036 | S2 (coverage and pre-lane) |
-| K7 all-core + single-core, widest spread | 0.3116; 0.0045 | **no** (all-core 0.087); yes; 0.087 and 1.567 | not judged | not evaluated | not judged | — | — | S1 |
+| K7 all-core + single-core, widest spread | 0.3116; 0.0045 | **no** (all-core 0.087); yes; 0.087 and 1.567 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+| G1 grouped on all-core; all-core, largest figure-less-lowest | 0.0263 | yes (5 groups: 3, 11, 1, 4, 1); yes; 1.036 | 9/27 (33%), 11/23 (48%); yes: `build:cli:dev`, `build:cli:fixture-size`, `build:server:dev` (class 2) | not evaluated | yes | 1% | 20; 1.036 | S2 (coverage and pre-lane) |
+| G2 release-guard 5%; all-core, largest figure-less-lowest | 0.0263 | **no** (groups 1, 1, 13, 5; 0.464); yes; 0.464 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+| G3 release-guard 5%; single-core, widest spread | 0.0045 | **no** (0.111); yes; 0.111 | not judged | not evaluated | not judged | not judged | not judged | S1 |
 
-Class spans of the candidates that hold, for the ledger:
+Class spans of the candidates that hold:
 
-- K1, K4 and the all-core figure of K5 and K6: fast 0.5547–1.0121 s,
+- K1, K4, and the all-core figure of K5 and K6: fast 0.5547–1.0121 s,
   slow 1.0140–1.4265 s.
 - K2: fast 0.5563–1.0105 s, slow 1.0156–1.4249 s.
 - The single-core figure of K5 and K6: fast 0.0506–0.0798 s, slow
   0.0913–0.1055 s.
+- G1: 0.5547–0.6584, 0.6638–0.8497, 0.9595–1.0121, 1.0140–1.0962 and
+  1.3739–1.4265 s.
 
-Outcome: **no candidate qualifies**, so Path A follows. The criterion
-that rules out every calibrating candidate is S2: the fast class still
-names `build:server:dev` and `build:cli:fixture-size`.
+Outcome: **no candidate qualifies**, so Path A follows. S2 rules out
+every candidate that calibrates, because a judged class still names
+pre-lane tasks. S1 rules out the rest.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] The control row reproduces the ledger's E1 verdicts and the
-      committed calibration's spans exactly.
-- [ ] Every candidate row matches the table above.
-- [ ] The script's run makes no request: the copy source is read-only,
-      and the run is `offline=True`.
+- [ ] `diff` of the K0 block against the expected output is empty, and
+      it is checked before any other block.
+- [ ] `diff` of the whole output against the expected output is empty.
+- [ ] The run makes no request. The copy source is
+      `CopySource(root, writable=False)`, the read is `offline=True`,
+      and the transport passed is `None`, so any request would raise.
+- [ ] `grep -rn "draft-g3rqsw" meta/work meta/plans meta/measurements tasks`
+      finds no live reference after step 0.
 
 #### Manual Verification:
 
@@ -309,22 +406,26 @@ names `build:server:dev` and `build:cli:fixture-size`.
 
 ## Path A: No Candidate Qualifies
 
+The **baseline** for every "only README changes" check is the parent of
+Phase 2A's first commit, as it stands after any rebase onto PP-1043's
+merge (`jj log -r '<phase 2A commit>-'`).
+
 ### Phase 2A: Record the Search in the Ledger
 
 #### Overview
 
-Add a "Classifying measure search" template and the entry for this
-search under "Runner speed calibrations".
+Add the kind, its section and its entry.
 
 #### Changes Required:
 
-**Check first (red)**: `grep -n "Classifying measure search" meta/measurements/PP-1014-experiment-ledger.md`
-finds nothing.
+**Check first (red)**:
+`grep -c "Classifying measure search" meta/measurements/PP-1014-experiment-ledger.md`
+prints 0.
 
 **File**: `meta/measurements/PP-1014-experiment-ledger.md`
 
-1. In the intro, add "each classifying measure search" to the list of
-   what the ledger records.
+1. In the intro, add "each classifying measure search" to what the
+   ledger records.
 2. Under "Templates", after "Runner speed calibration", add:
 
    ````markdown
@@ -334,85 +435,92 @@ finds nothing.
    #### <work item> classifying measure search: <qualified or no candidate qualifies>
 
    - **Work item**: <the work item that ran the search>
-   - **Calibration in force**: <the calibration file's sha256, its
+   - **Calibration in force**: <the calibration file's full sha256, its
      stratum, classifying part and guard band>
-   - **Source experiments and runs**: <the calibration experiment and
-     its run IDs, and each judged experiment with its run IDs per arm>
-   - **Selection criteria**: <each criterion the work item names>
-   - **Candidates**: <a table with a row per candidate: its placing
-     figures and guard band rule, its guard bands, its measured value on
-     each selection criterion, and the first criterion it failed, or
+   - **Source experiments and runs**: <the calibration experiment and its
+     run IDs, and each judged experiment with its run IDs per arm>
+   - **Selection criteria**: <each criterion stated in full, and how a
+     criterion that could not be judged for a candidate is recorded, with
+     the reason>
+   - **Candidates**: <a table with a row per candidate: its grouping,
+     placing figures and guard band rule, its guard bands, its measured
+     value on each selection criterion, and each criterion it failed, or
      none>
-   - **Outcome**: <the chosen measure and why, or that none qualified
-     and the criterion that ruled out every candidate>
-   - **Reproduction**: <the command that reproduces the candidates'
-     values from the saved records, and where its script is kept>
+   - **Outcome**: <the chosen measure and why, or that none qualified and
+     the criteria that ruled the candidates out>
+   - **Reproduction**: <the script's and expected output's location and
+     revision, the command, how to refill the copies, and the date until
+     which GitHub keeps the logs>
    - **Follow-up**: <the work item that takes the search over, or none>
    ```
    ````
 
-3. Under "Runner speed calibrations", after
-   `speed-calibration-ubuntu-2: holds`, add
-   `#### <this item's ID> classifying measure search: no candidate qualifies`.
-   It fills every field from Phase 1's table:
-   - The calibration in force: `f2f1c4db…46ad2`, ubuntu, single-core,
-     0.0045 s.
-   - The source runs:
+3. After "## Runner speed calibrations" and its entries, add
+   "## Classifying measure searches". Under it, add
+   `#### <item-id> classifying measure search: no candidate qualifies`,
+   with each field filled from Phase 1:
+   - **Calibration in force**:
+     `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`,
+     ubuntu, single-core, 0.0045 s.
+   - **Source experiments and runs**:
      - `speed-calibration-ubuntu-2`: 51554964779 and 51554964640, read
-       from its ledger table.
-     - `e1-release-guard-ubuntu-2`: run IDs as in its entry.
-   - The candidate table K0–K7.
-   - The outcome, with S2 ruling out every calibrating candidate, and why
-     (the fast group's all-core span contains E1's fast runs).
-   - The reproduction: the research document's appendix.
-   - The follow-up, filled in Phase 4A. Until then it reads `pending`.
-
-   If PP-1043's ledger entries have not merged, this entry is rebased
-   onto them when they do.
+       from its ledger table;
+     - `e1-release-guard-ubuntu-2`'s run IDs per arm, written out as in
+       Phase 1.
+   - **Selection criteria**: S1–S4 in full, and D3's reading.
+   - **Candidates**: the K0–K7 and G1–G3 table.
+   - **Outcome**: S2 ruled out every candidate that calibrates. Why:
+     there is no noise-respecting gap where the E1 arms differ. Also
+     state that the grouping was explored only as far as G1–G3.
+   - **Reproduction**:
+     - the research document's path, its "Appendix: the evaluation
+       script" and "Appendix: the expected output", and its revision;
+     - the command;
+     - `mise run measure:ci-run -- <run-id>` to refill the copies;
+     - "reproducible until about 2027-03-24".
+   - **Follow-up**: `pending`, filled in Phase 4A.
 
 #### Success Criteria:
 
 ##### Automated Verification:
 
-- [ ] The check above now finds the template and the entry.
-- [ ] Every field of the template appears in the entry, with no text
-      outside its fields:
-      `grep -c "^- \*\*" ` over the entry gives 8.
+- [ ] The entry has the template's eight labels, in order:
+      `awk '/^#### <item-id> classifying measure search/{f=1;next} /^##/{f=0} f' meta/measurements/PP-1014-experiment-ledger.md | grep -o '^- \*\*[^*]*\*\*' `
+      prints Work item, Calibration in force, Source experiments and
+      runs, Selection criteria, Candidates, Outcome, Reproduction and
+      Follow-up, once each.
+- [ ] The same range holds one Candidates table row for each of K0–K7
+      and G1–G3, each with a non-empty "fails" cell.
 - [ ] `mise run check` exits 0.
-
-##### Manual Verification:
-
-- [ ] Each candidate row's values agree with Phase 1's table.
 
 ---
 
 ### Phase 3A: Point the README at the Ledger Entry
 
-#### Overview
-
-Add one sentence to `tasks/README.md`'s "When to recalibrate" paragraph.
-
 #### Changes Required:
 
-**Check first (red)**: `grep -n "classifying measure search" tasks/README.md`
-finds nothing.
+**Check first (red)**:
+`grep -c "classifying measure search" tasks/README.md` prints 0.
 
-**File**: `tasks/README.md` ("Runner speed calibration", "When to
-recalibrate" paragraph). Append:
+**File**: `tasks/README.md`, "Runner speed calibration". Append to the
+paragraph ending "…ties going to the earlier part (all-core first).":
 
 ```markdown
-Why ubuntu is still classified on single-core, and which other measures
-the probe's recorded figures were judged on, is recorded in the ledger's
-`<this item's ID> classifying measure search` entry.
+Why ubuntu is still classified on single-core, and the other measures
+judged on the probe's recorded figures, are recorded in
+`meta/measurements/PP-1014-experiment-ledger.md`'s
+`<item-id> classifying measure search` entry.
 ```
 
 #### Success Criteria:
 
 ##### Automated Verification:
 
-- [ ] The check above finds the sentence.
-- [ ] `jj diff --name-only` since Phase 1 lists no file under `tasks/`
-      except `tasks/README.md`.
+- [ ] The check above prints 1.
+- [ ] `jj diff --from <baseline> --git tasks/README.md` adds only the
+      pointer sentence's lines and removes none.
+- [ ] `jj diff --from <baseline> --name-only` lists no file under
+      `tasks/` except `tasks/README.md`.
 - [ ] `shasum -a 256 tasks/shared/ci_timing/runner_speed_calibration.toml`
       prints `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
 - [ ] `mise run check` exits 0.
@@ -421,55 +529,59 @@ the probe's recorded figures were judged on, is recorded in the ledger's
 
 ### Phase 4A: Hand the Search to a Follow-Up and Close
 
-#### Overview
-
-Create the follow-up under PP-1014, move PP-1022's Blocks edge to it,
-and close this item as done.
-
 #### Changes Required:
 
-**Check first (red)**: PP-1022's `blocked_by` names this item, and no
-work item under PP-1014 cites the ledger entry
-(`grep -rl "classifying measure search" meta/work` finds only this item,
-if any).
+**Check first (red)**:
+- PP-1022's `blocked_by` names `<item-id>`, which step 0 added.
+- This item's `blocks` names PP-1022.
+- No work item under PP-1014 other than this one cites the ledger entry.
 
 1. **Create the follow-up** with `/accelerator:create-work-item`: a
-   story under PP-1014, "Tooling and preconditions" group. It owns
-   finding a classification under which E1's pre-lane tasks are not
-   named, and it is free to change the probe, its contract line, the
-   record or the grouping, within PP-1063's 20 s probe step budget. It
-   cites the ledger entry and carries:
-   - the structural finding: classes cannot be narrower than their
-     release-guard group;
-   - the open directions: finer grouping with enough calibration
-     repetitions per class; recording every repeat or a stall count;
-     placing on more than one figure with narrower groups;
-   - the copies' re-fetch deadline: about 2027-03-24 for
-     `speed-calibration-ubuntu-2`, and late March 2027 for the E1
-     experiments.
-   It has `blocks: ["work-item:PP-1022"]`.
-2. **Promote it**:
-   `accelerator work sync --push-only --target <draft id> --preview`,
-   then the same without `--preview`. Then fix any reference to its
-   draft ID.
-3. **Move the edge**:
-   - PP-1022: replace this item in `blocked_by` and in Dependencies'
-     "Blocked by" line with the follow-up's ID.
-   - This item: drop `work-item:PP-1022` from `blocks`, and say in
-     Dependencies that the follow-up took the edge over.
+   story under PP-1014, in the "Tooling and preconditions" group.
+   - **Scope.** It owns finding a way to judge ubuntu arms under which
+     E1's pre-lane tasks are not named. It is free to change the probe,
+     its contract line, the record, the grouping or the experiment
+     design, within PP-1063's 20 s probe step budget.
+   - **Citations.** The ledger entry, and the finding that no
+     noise-respecting gap exists where the arms differ.
+   - **Directions, each with its cost in runs per class:**
+     - recording every repeat, or a stall count, so the band can shrink;
+     - larger calibrations that may show gaps;
+     - finer classes, with the runs per arm they need for the
+       5-per-class threshold;
+     - designs beyond classes.
+   - **Exit.** Either a qualifying classification, or a recorded decision
+     on how PP-1022 proceeds with the known exposure.
+   - **Deadline.** The copies' re-fetch deadline, about 2027-03-24.
+   - **Edge.** `blocks: ["work-item:PP-1022"]`.
+2. **Promote it.** Preview, then run,
+   `accelerator work sync --push-only --target <draft id>`. Then rewrite
+   any reference to its draft ID.
+3. **Move the edge:**
+   - PP-1022: replace `<item-id>` with the follow-up's ID in
+     `blocked_by` and in Dependencies' "Blocked by" line.
+   - This item: drop `work-item:PP-1022` from `blocks`. Its Dependencies
+     say the follow-up took the edge over.
+   - PP-1014: add the follow-up to "Tooling and preconditions", ordered
+     before PP-1022.
    - The ledger entry: set **Follow-up** to the follow-up's ID.
-4. **Close**: this item's status becomes done (`/accelerator:update-work-item`),
-   then `accelerator work sync --push-only --target <this item's ID>`,
-   previewed first.
+4. **Close.** Set this item's status to done
+   (`/accelerator:update-work-item`). Then sync the follow-up, PP-1022
+   and this item with
+   `accelerator work sync --push-only --target <id>`, previewing each
+   first.
 
 #### Success Criteria:
 
 ##### Automated Verification:
 
-- [ ] PP-1022's `blocked_by` names the follow-up and not this item.
-- [ ] This item's `blocks` does not name PP-1022.
-- [ ] The follow-up's `blocks` names PP-1022, its `parent` is PP-1014,
-      and its body cites the ledger entry.
+- [ ] PP-1022's `blocked_by` contains the follow-up's ID, and no PP-1022
+      field names `<item-id>`.
+- [ ] This item's `blocks` does not contain `work-item:PP-1022`.
+- [ ] The follow-up's `blocks` equals `["work-item:PP-1022"]`.
+- [ ] The follow-up's `parent` is `work-item:PP-1014`.
+- [ ] The follow-up's body cites the ledger entry.
+- [ ] `grep -n "<follow-up id>" meta/work/PP-1014-*.md` finds its line.
 - [ ] `accelerator corpus frontmatter validate --file <each edited work item>`
       exits 0.
 - [ ] The calibration file's sha256 is unchanged.
@@ -483,100 +595,116 @@ if any).
 
 ## Path B: A Candidate Qualifies (Conditional; Not Taken Under the Recorded Evaluation)
 
-Each phase lands on its own with `mise run` green. Tests are written first
-and seen failing. Fixture tests build repetitions with
-`calibration_doubles.py`'s `repetition_job` and an explicit
-figure/lowest/highest helper, since `part_figure` gives only symmetric
-spreads.
+Path B runs only after Phase 1's gate passes with S3 measured as met.
+Each phase lands on its own with `mise run` green. Ubuntu stays
+classified throughout (D11). Tests are written first and seen failing.
+Repetitions are built with `calibration_doubles.py`'s `repetition_job`
+and a new explicit figure/lowest/highest helper, since `part_figure`
+gives only symmetric spreads.
 
-### Phase 2B: The Calibration File Names a Classifying Measure
+### Phase 2B: The Calibration File Holds a Classifying Measure
 
-**Tests first** (`tests/unit/tasks/shared/ci_timing/test_calibration_file.py`):
+**Tests first** (`test_calibration_file.py`):
+- A version-2 file with one or two placing figures loads its
+  `ClassifyingMeasure` (placing figures with part, guard band rule and
+  band) and its classes (a span per part).
+- A version-2 file is refused when a class lacks a span for a placing
+  figure, or when a figure's spans are unordered or not apart.
+- A version-1 file still loads, as a one-figure measure whose
+  `guard_band_rule` is widest spread.
+- A version-2 round trip is exact.
 
-- A version-2 file with one or two placing figures loads into a
-  `CalibrationEntry` whose `classifying_measure` holds each
-  `PlacingFigure` (part, guard band rule, band, classes).
-- A version-2 file is refused when its class names or order differ
-  between placing figures, or when a figure's spans are unordered or not
-  apart.
-- A `format_version = 1` file loads every stratum as a stale entry,
-  reading only `os` and `cpus`, and is not refused.
-- Writing an entry into a version-1 file regenerates it at version 2,
-  and the result names the stale strata dropped. A round trip is exact.
+**Code**: `calibration_file.py` gains `GuardBandRule`,
+`PlacingFigure`, `ClassifyingMeasure`, the class-major version-2 shape
+(D9) and the version-1 reader. `CALIBRATION_FORMAT_VERSION` becomes 2
+for writing.
 
-**Code**: `calibration_file.py` gains `GuardBandRule` (StrEnum),
-`PlacingFigure`, `ClassifyingMeasure`, `StaleEntry` and the version-2
-keys (D9), and `CALIBRATION_FORMAT_VERSION` becomes 2.
-`strict_toml.py` is unchanged.
+### Phase 3B: Placement on Every Placing Figure
 
-### Phase 3B: Placement on Every Placing Figure, and Stale Strata
-
-**Tests first** (`test_speed_classes.py`, `test_comparison.py`):
-
-- A job inside one class's span on every placing figure is placed there.
-- A job in the fast class's span on one figure and the slow class's on
-  another is left out as **placing figures disagree**. Its `NotPlaceable`
-  record carries every placing figure.
+**Tests first** (`test_speed_classes.py`, `test_comparison.py`,
+`test_compare_ci_golden.py`):
+- A job inside one class's span on every figure is placed there.
+- A job in different classes' spans on two figures is left out as
+  **placing figures disagree**, and `NotPlaceable` carries every placing
+  figure.
+- A job inside a span on one figure and outside every span on the other
+  is left out as unclassified, with its nearest spans.
 - PP-1063's placement cases pass, rebuilt on the new entry shape.
-- A stale stratum places every reported job in `every runner
-  (uncalibrated)`, the document has `stratum_uncalibrated` true and
-  `recalibration_needed` true, and the report asks for recalibration.
 - `test_a_regression_in_one_judged_class_rejects_naming_it`, the
-  failed-task and test-count guard cases pass unchanged apart from their
-  fixtures.
+  failed-task cases and the test-count guard cases pass, with only their
+  fixtures changed.
+- The comparison document is schema version 3, and the golden is updated.
 
-**Code**: `speed_classes.py` gains `SpeedLeftOutReason.PLACING_FIGURES_DISAGREE`,
-and `NotPlaceable` carries placing figures. `CalibrationSource` names the
-measure. The protocol gains `recalibration_needed`, which
-`_SpeedPlacement.recalibration_needed` ORs in. The comparison document's
-`schema_version` rises to 3.
+**Code**: `speed_classes.py` gains `PLACING_FIGURES_DISAGREE`, a
+multi-figure `NotPlaceable`, and a `CalibrationSource` that names the
+measure.
 
 ### Phase 4B: Calibrate by the New Rule
 
-**Tests first** (`test_speed_calibration.py`, `test_calibrate_speed_task.py`,
-goldens):
+**Tests first** (`test_speed_calibration.py`,
+`test_calibrate_speed_task.py`, report goldens):
+- The item's stall fixture holds, with an all-core band below 0.05 s.
+- The item's ±0.02 s fixture fails and writes no entry.
+- Both fixtures report each placing figure's band, and each gap as a
+  multiple of twice the band. A one-group fixture reports the bands and
+  says there is no adjacent gap.
+- A lopsided fixture, where the median spread falls below the largest
+  figure-less-lowest, gives a band equal to the floor.
 
-- The item's stall fixture holds with an all-core band below 0.05 s:
-  20 warm repetitions in two groups of 10, all-core figures 0.1 s apart
-  with repeats −0.01/+0.01 s except two at +0.29 s, and other placing
-  figures 0.03 s apart with repeats ±0.005 s.
-- The item's ±0.02 s fixture, with figures 0.03 s apart, fails and
-  writes no entry.
-- Both fixtures report each placing figure's band and each gap as a
-  multiple of twice its band. A one-group fixture reports bands and says
-  there is no adjacent gap.
-- Every band is at least the largest figure-less-lowest.
-
-**Code**: `speed_calibration.py` computes each placing figure's band by
-its rule and separation per figure, and holds only when every figure
+**Code**: `speed_calibration.py` computes each figure's band by its rule
+and its separation per figure, and holds only when every figure
 separates. `calibration_report.py` changes its wording, and the goldens
 are regenerated.
 
-### Phase 5B: Recalibrate Ubuntu and Record the Evidence
+### Phase 5B: Recalibrate Ubuntu, Turn Old Versions Stale, Record the Evidence
 
-- Re-fetch `speed-calibration-ubuntu-2`'s copies, then
+**Tests first:**
+- A file whose version is below the current one is read as stale
+  entries from `os` and `cpus` (D8). Every job of that stratum is left
+  out as calibrated under an earlier calibration format, and
+  `measure:compare-ci` sets `recalibration_needed` and asks for
+  recalibration.
+- Writing into such a file regenerates it at the current version and
+  names the stale strata dropped.
+- `test_committed_calibration.py` checks each placing figure. Class spans
+  equal observed spans widened by that figure's band, spans are ordered
+  and apart, and `classifying_measure` and `why_this_measure` are
+  non-empty.
+- Small committed fixtures reproduce the pre-lane false rejection under
+  the old shape, its absence under the new one, and the injected rise,
+  so CI runs the core of the evidence.
+
+**Steps:**
+- With the re-fetched copies, run
   `measure:calibrate-speed --experiment speed-calibration-ubuntu-2 --os ubuntu --offline --copies <root> --run 51554964779 --run 51554964640 --write`.
-- **Tests first**: an evidence task that loads the saved copies (skipped
-  with a reason when absent, and never committed) and judges the
-  following:
+- Add an explicit offline evidence task. It fails, rather than skips,
+  when the copies are missing. It judges:
   - `e1-release-guard-ubuntu-2` on every task figure and the job;
   - the A/A arms;
-  - the held-out `e1-release-guard-ubuntu-without-lane`, judged only
-    after this plan's evaluation commit;
-  - the injected `build:server:dev` rises from 1% to 10%.
-  It asserts the item's evidence ACs.
-- Add the ledger entry under "Runner speed calibrations" with both
-  calibrations' verdicts and left-out counts, the smallest rejected rise,
-  the rejected candidates, the new sha256, and the macOS statement
-  computed from `e1-release-guard-macos-2` to `-5`.
+  - the held-out `e1-release-guard-ubuntu-without-lane`, only after this
+    plan's evaluation commit;
+  - injected `build:server:dev` rises from 1% to 10%.
+
+  It asserts the item's evidence ACs. Its full output goes into the
+  ledger entry.
+- The ledger entry under "Runner speed calibrations" records:
+  - both calibrations' verdicts and left-out counts;
+  - the smallest rejected rise;
+  - the rejected candidates;
+  - the new sha256;
+  - the macOS statement, with its inputs (warm count and groups observed
+    for `e1-release-guard-macos-2` to `-5`), so each of Requirement 3's
+    three branches can be checked.
 
 ### Phase 6B: Document the Measure
 
-- `tasks/README.md` documents the classifying measure, its guard band,
-  why single-core alone was replaced, the macOS statement and when to
-  recalibrate.
-- Then the promotion notes on PP-1022, PP-1043, PP-1065 and PP-1068 that
-  the item lists.
+- `tasks/README.md` documents:
+  - the classifying measure;
+  - its guard band;
+  - why single-core alone was replaced;
+  - the macOS statement, checked equal to the ledger's by grep;
+  - when to recalibrate.
+- Add the notes the item lists on PP-1022 and PP-1043.
 
 ---
 
@@ -584,39 +712,39 @@ are regenerated.
 
 ### Unit Tests:
 
-- Path A adds none, as no code changes. The existing suite must stay
-  green (`mise run`).
-- Path B's are listed per phase above, all written red first.
+- Path A adds none, because no code changes. The existing suite must
+  stay green (`mise run`).
+- Path B's tests are listed per phase above, all written red first.
 
 ### Integration Tests:
 
-- Phase 1's evaluation, run against saved copies, is the integration
-  check of the choice. Its control row ties it to the comparison the
-  ledger recorded.
+- Phase 1's evaluation is the integration check of the choice. It runs
+  against saved copies, is diffed against the committed expected output,
+  and is tied by its control to the comparison the ledger recorded.
 
 ### Manual Testing Steps:
 
-1. Run Phase 1's command and compare the output with the recorded
-   table.
-2. After Phase 4A, open PP-1022 and the follow-up in Linear and check
-   the Blocks relation.
+1. Run Phase 1's command and diff its output.
+2. After Phase 4A, open PP-1022 and the follow-up in Linear and check the
+   Blocks relation.
 
 ## Performance Considerations
 
-The evaluation reads 13 saved runs and judges about 90 comparisons in
+The evaluation reads 13 saved runs and judges about 110 comparisons in
 about 6 s.
 
 ## Migration Notes
 
-Path A changes no data shape. Under Path B, the version-1 file is read as
-stale until recalibrated (D8).
+Path A changes no data shape. Under Path B, version-1 files stay readable
+until Phase 5B, which turns them stale in the same change that
+recalibrates ubuntu (D11).
 
 ## References
 
 - Original work item: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Work item review: `meta/reviews/work/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on-review-1.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
-  (appendix: the evaluation script)
+  (appendices: the evaluation script and its expected output)
+- Plan review: `meta/reviews/plans/2026-12-26-draft-g3rqsw-classify-runner-speed-on-what-job-time-depends-on-review-1.md`
 - PP-1063 plan: `meta/plans/2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`
-- Ledger: `meta/measurements/PP-1014-experiment-ledger.md`, "Runner
-  speed calibrations"
+- Ledger: `meta/measurements/PP-1014-experiment-ledger.md`

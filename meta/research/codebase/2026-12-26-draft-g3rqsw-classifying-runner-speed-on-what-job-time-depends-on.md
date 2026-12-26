@@ -13,7 +13,8 @@ topic: "How runner speed classes are calibrated, placed and judged, and whether 
 tags: ["research", "codebase", "build-system", "ci", "measurement", "experiments", "ci-timing", "speed-classes"]
 revision: "c2c9b54b082483b0f25166efc82380e926fa6005"
 repository: "accelerator"
-last_updated: "2026-12-26T18:31:32+00:00"
+last_updated: "2026-12-26T18:45:00+00:00"
+last_updated_note: "Added follow-up research on grouping candidates and per-run placement, and the expected output"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -376,17 +377,64 @@ own all-core figures span 0.581 to 0.9858 s, a factor of 1.7.
 - Copies of `speed-calibration-ubuntu-2` must be re-fetched before about
   2027-03-24 if any later work needs its task times (the A/A judgement).
 
+## Follow-up Research 2026-12-26T18:45:00+00:00
+
+Plan review asked two more questions: whether a different grouping,
+computable from today's record, could qualify, and whether all-core
+really places the same E1 runs as single-core.
+
+- **Per-run placement.** K1 and K0 place every E1 run in the same class
+  except two baseline runs in the slow region. Rep 24 (all-core 1.4392 s)
+  is slow under K0 but beyond the spans under K1. Rep 25 (single-core
+  0.1101 s) is the reverse. Fast-class membership is identical, so the
+  false rejection is unchanged. The swap in the slow class explains
+  K1's 9% smallest rise against K0's 10%.
+- **Grouping candidates**, evaluated with the same script:
+  - G1, grouped on the all-core figure itself, splitting where the gap
+    exceeds twice the 0.0263 s band, gives 5 groups (3, 11, 1, 4, 1). It
+    holds. The 11-member class (0.6638–0.8497 s) still holds 9 baseline
+    and 11 candidate E1 runs and still names `build:cli:dev`,
+    `build:cli:fixture-size` and `build:server:dev`. Only 9/27 and
+    11/23 runs lie in judged classes.
+  - G2 and G3 use release-guard grouping with a 5% gap, on all-core and
+    on single-core. They give groups of 1, 1, 13 and 5, and fail
+    separation (multiples 0.464 and 0.111).
+- **Why no grouping helps.** The calibration's all-core figures from
+  0.6901 to 0.8234 s have no adjacent gap above 0.0526 s. That is twice
+  the smallest band the floor admits, so it is the widest gap a class
+  boundary needs. The E1 arms' all-core medians (0.7328 and 0.7847 s)
+  both lie in this run of figures. So any classification whose
+  boundaries stay out of the probe's noise puts most of both arms' fast
+  runs in one class. Narrower classes need either a smaller noise
+  estimate, which means more of each repeat recorded, or calibration
+  data with gaps where the E1 arms differ. Each of these is a probe,
+  record or new-experiment change.
+- **Trimming, restated.** An all-core band that passes the first
+  selection criterion must lie in [0.0263, 0.02725) s: at least the
+  floor, and under half the 0.0545 s gap. No per-repetition spread falls
+  in that interval (the spreads nearest it are 0.0215 and 0.0279 s), so
+  no trimmed or quantile spread rule qualifies. Any rule landing in the
+  interval gives classes essentially identical to K1's.
+
 ## Appendix: the evaluation script
 
-Run from the repository root, with the ledger holding the
-`speed-calibration-ubuntu-2` entry and the copies root holding
-`e1-release-guard-ubuntu-2`'s copies:
+Saved at this document's revision of the repository. Extract the Python
+block below into a file (`<script.py>`), then run it from the repository
+root, with the ledger holding the `speed-calibration-ubuntu-2` entry (this
+repository's `meta/measurements/PP-1014-experiment-ledger.md`) and a
+copies root holding `e1-release-guard-ubuntu-2`'s copies:
 
 ```bash
 mise exec -- uv run python -I -c "import sys; sys.path.insert(0, '.'); \
-  sys.argv = ['x', '<ledger.md>', '<copies root>']; \
-  exec(open('<script.py>').read())"
+  sys.argv = ['x', 'meta/measurements/PP-1014-experiment-ledger.md', \
+    '<copies root>']; exec(open('<script.py>').read())" > <output.txt>
+diff <output.txt> <expected output extracted from the next appendix>
 ```
+
+A copies root can be refilled while GitHub keeps the logs (until about
+2027-03-24 for the E1 runs) with `mise run measure:ci-run -- <run-id>`,
+once for each run of `e1-release-guard-ubuntu-2` listed above. The copies
+land under `.accelerator-measure/ci/`.
 
 ```python
 """Offline evaluation of candidate classifying measures (draft-g3rqsw).
@@ -481,16 +529,42 @@ def calibration_repetitions(ledger: Path) -> list[Repetition]:
     return repetitions
 
 
-def speed_groups(warm: list[Repetition]) -> list[list[Repetition]]:
+def speed_groups(
+    warm: list[Repetition], gap_ratio=Fraction(1, 10)
+) -> list[list[Repetition]]:
     groups: list[list[Repetition]] = []
     for repetition in sorted(warm, key=lambda each: each.release_guard):
         if groups:
             previous = groups[-1][-1].release_guard
-            if repetition.release_guard - previous <= previous / 10:
+            if repetition.release_guard - previous <= previous * gap_ratio:
                 groups[-1].append(repetition)
                 continue
         groups.append([repetition])
     return groups
+
+
+def probe_figure_groups(warm, part, rule):
+    band = BAND_RULES[rule](part, warm)
+    groups: list[list[Repetition]] = []
+    for repetition in sorted(warm, key=lambda each: each.readings[part].figure):
+        if groups:
+            previous = groups[-1][-1].readings[part].figure
+            if repetition.readings[part].figure - previous <= 2 * band:
+                groups[-1].append(repetition)
+                continue
+        groups.append([repetition])
+    return groups
+
+
+GROUPINGS = {
+    "release-guard, 10% gap": lambda warm: speed_groups(warm),
+    "release-guard, 5% gap": lambda warm: speed_groups(warm, Fraction(1, 20)),
+    "all-core figure, gap above twice its band": lambda warm: (
+        probe_figure_groups(
+            warm, ProbePart.ALL_CORE, "largest figure-less-lowest"
+        )
+    ),
+}
 
 
 def widest_spread(part, warm):
@@ -561,6 +635,21 @@ CANDIDATES = {
         (ProbePart.ALL_CORE, "widest spread"),
         (ProbePart.SINGLE_CORE, "widest spread"),
     ),
+    "G1 grouped on all-core figure; all-core, largest figure-less-lowest": (
+        (ProbePart.ALL_CORE, "largest figure-less-lowest"),
+    ),
+    "G2 release-guard 5% gap; all-core, largest figure-less-lowest": (
+        (ProbePart.ALL_CORE, "largest figure-less-lowest"),
+    ),
+    "G3 release-guard 5% gap; single-core, widest spread": (
+        (ProbePart.SINGLE_CORE, "widest spread"),
+    ),
+}
+
+GROUPING_OF = {
+    "G1": "all-core figure, gap above twice its band",
+    "G2": "release-guard, 5% gap",
+    "G3": "release-guard, 5% gap",
 }
 
 
@@ -586,7 +675,7 @@ class PlacingFigure:
         return min(gap / (2 * self.band) for gap in self.gaps)
 
 
-def placing_figure(part, rule, groups, warm):
+def placing_figure(part, rule, groups, warm, order_by_figure=False):
     band = BAND_RULES[rule](part, warm)
     observed = [
         Span(
@@ -606,7 +695,7 @@ def placing_figure(part, rule, groups, warm):
         lower_side(part, warm),
         tuple(each.widened_by(band) for each in observed),
         gaps,
-        order == list(range(len(observed))),
+        order_by_figure or order == list(range(len(observed))),
     )
 
 
@@ -755,11 +844,6 @@ def judged_runs(comparison):
 
 def main(ledger: Path, copies: Path) -> None:
     warm = calibration_repetitions(ledger)
-    groups = speed_groups(warm)
-    names = ("fast", "slow") if len(groups) == 2 else tuple(
-        f"g{i}" for i in range(len(groups))
-    )
-    print(f"speed groups: {[len(g) for g in groups]}")
     baseline = load(copies, E1_BASELINE)
     candidate = load(copies, E1_CANDIDATE)
     landed_b, landed_c = landed(baseline), landed(candidate)
@@ -767,7 +851,20 @@ def main(ledger: Path, copies: Path) -> None:
           f"{landed_c} candidate")
     for name, rules in CANDIDATES.items():
         print(f"\n== {name}")
-        figures = [placing_figure(p, r, groups, warm) for p, r in rules]
+        grouping = GROUPING_OF.get(name[:2], "release-guard, 10% gap")
+        groups = GROUPINGS[grouping](warm)
+        if grouping.startswith("all-core"):
+            groups = sorted(groups, key=lambda g: g[0].readings[
+                ProbePart.ALL_CORE].figure)
+        names = ("fast", "slow") if len(groups) == 2 else tuple(
+            f"class {i + 1}" for i in range(len(groups))
+        )
+        print(f"  grouping {grouping}: sizes {[len(g) for g in groups]}")
+        figures = [
+            placing_figure(p, r, groups, warm,
+                           order_by_figure=grouping.startswith("all-core"))
+            for p, r in rules
+        ]
         holds = all(f.separates for f in figures)
         for f in figures:
             multiple = f.narrowest_multiple
@@ -833,6 +930,15 @@ def main(ledger: Path, copies: Path) -> None:
                       f"judged class rejects naming it {every}")
         print(f"  smallest whole-percent rise named in every judged "
               f"class: {smallest}")
+        print("  E1 placement per run:")
+        placement = CandidateClassification(figures, names)
+        for arm, records in (("baseline", baseline), ("candidate", candidate)):
+            for record in records:
+                for each in record.jobs:
+                    if " / rep " in each.name and each.ran:
+                        placed = placement.place(each)
+                        print(f"    {arm} {each.name.rsplit(' / ', 1)[-1]}: "
+                              f"{getattr(placed, 'speed_class', 'left out')}")
         print(
             f"  tie-break: judged e1 runs {jb + jc}; narrowest multiple "
             f"{min(float(f.narrowest_multiple or 0) for f in figures):.3f}"
@@ -841,4 +947,531 @@ def main(ledger: Path, copies: Path) -> None:
 
 if __name__ == "__main__":
     main(Path(sys.argv[1]), Path(sys.argv[2]))
+```
+
+## Appendix: the expected output
+
+```text
+e1-release-guard-ubuntu-2 landed: 27 baseline, 23 candidate
+
+== K0 single-core, widest spread (in force)
+  grouping release-guard, 10% gap: sizes [15, 5]
+  single-core: band 0.0045 (floor 0.0013, band >= floor True); gaps [0.0141]; narrowest multiple of twice the band 1.567; order matches True; separates True
+    class spans fast 0.0474-0.0830; slow 0.0881-0.1087
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 26/27 baseline (96%), 23/23 candidate (100%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 10
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: slow
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: slow
+    baseline rep 25: left out
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: slow
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: slow
+    candidate rep 2: slow
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: slow
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 49; narrowest multiple 1.567
+
+== K1 all-core, largest figure-less-lowest
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 1.036; order matches True; separates True
+    class spans fast 0.5547-1.0121; slow 1.0140-1.4265
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 26/27 baseline (96%), 23/23 candidate (100%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 9
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: slow
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: left out
+    baseline rep 25: slow
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: slow
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: slow
+    candidate rep 2: slow
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: slow
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 49; narrowest multiple 1.036
+
+== K2 all-core, median spread
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.0247 (floor 0.0263, band >= floor False); gaps [0.0545]; narrowest multiple of twice the band 1.103; order matches True; separates True
+    class spans fast 0.5563-1.0105; slow 1.0156-1.4249
+  (selection 1) holds True; meets criterion False
+  (selection 2) judged runs 26/27 baseline (96%), 23/23 candidate (100%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 9
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: slow
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: left out
+    baseline rep 25: slow
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: slow
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: slow
+    candidate rep 2: slow
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: slow
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 49; narrowest multiple 1.103
+
+== K3 all-core, trimmed widest spread
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.2996 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 0.091; order matches True; separates False
+    class spans fast 0.2814-1.2854; slow 0.7407-1.6998
+  (selection 1) holds False; meets criterion False
+  not judged further: the calibration does not hold
+
+== K4 all-core, median spread floored
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 1.036; order matches True; separates True
+    class spans fast 0.5547-1.0121; slow 1.0140-1.4265
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 26/27 baseline (96%), 23/23 candidate (100%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 11 baseline, 8 candidate; within noise; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 9
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: slow
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: left out
+    baseline rep 25: slow
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: slow
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: slow
+    candidate rep 2: slow
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: slow
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 49; narrowest multiple 1.036
+
+== K5 all-core + single-core, largest figure-less-lowest
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 1.036; order matches True; separates True
+    class spans fast 0.5547-1.0121; slow 1.0140-1.4265
+  single-core: band 0.0013 (floor 0.0013, band >= floor True); gaps [0.0141]; narrowest multiple of twice the band 5.423; order matches True; separates True
+    class spans fast 0.0506-0.0798; slow 0.0913-0.1055
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 15/27 baseline (56%), 15/23 candidate (65%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 9 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 9 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 1
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: left out
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: left out
+    baseline rep 25: left out
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: left out
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: left out
+    candidate rep 2: left out
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: left out
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 30; narrowest multiple 1.036
+
+== K6 all-core + single-core, median spread floored
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 1.036; order matches True; separates True
+    class spans fast 0.5547-1.0121; slow 1.0140-1.4265
+  single-core: band 0.0013 (floor 0.0013, band >= floor True); gaps [0.0141]; narrowest multiple of twice the band 5.423; order matches True; separates True
+    class spans fast 0.0506-0.0798; slow 0.0913-0.1055
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 15/27 baseline (56%), 15/23 candidate (65%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 9 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      fast: 15 baseline, 15 candidate; rejected; 10 regressions; pre-lane named ['build:cli:fixture-size', 'build:server:dev']
+      slow: 9 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 1
+  E1 placement per run:
+    baseline rep 1: fast
+    baseline rep 8: fast
+    baseline rep 4: fast
+    baseline rep 6: fast
+    baseline rep 5: fast
+    baseline rep 9: left out
+    baseline rep 2: fast
+    baseline rep 7: slow
+    baseline rep 10: slow
+    baseline rep 3: slow
+    baseline rep 18: slow
+    baseline rep 17: fast
+    baseline rep 15: slow
+    baseline rep 16: fast
+    baseline rep 20: slow
+    baseline rep 19: fast
+    baseline rep 21: slow
+    baseline rep 22: slow
+    baseline rep 23: fast
+    baseline rep 24: left out
+    baseline rep 25: left out
+    baseline rep 28: fast
+    baseline rep 26: slow
+    baseline rep 27: fast
+    baseline rep 29: fast
+    baseline rep 31: fast
+    baseline rep 30: fast
+    candidate rep 1: left out
+    candidate rep 10: slow
+    candidate rep 6: fast
+    candidate rep 7: fast
+    candidate rep 3: fast
+    candidate rep 8: slow
+    candidate rep 4: left out
+    candidate rep 2: left out
+    candidate rep 5: fast
+    candidate rep 9: slow
+    candidate rep 20: fast
+    candidate rep 19: fast
+    candidate rep 21: fast
+    candidate rep 17: left out
+    candidate rep 22: fast
+    candidate rep 18: fast
+    candidate rep 23: fast
+    candidate rep 27: fast
+    candidate rep 26: fast
+    candidate rep 28: fast
+    candidate rep 24: slow
+    candidate rep 25: fast
+    candidate rep 29: fast
+  tie-break: judged e1 runs 30; narrowest multiple 1.036
+
+== K7 all-core + single-core, widest spread
+  grouping release-guard, 10% gap: sizes [15, 5]
+  all-core: band 0.3116 (floor 0.0263, band >= floor True); gaps [0.0545]; narrowest multiple of twice the band 0.087; order matches True; separates False
+    class spans fast 0.2694-1.2974; slow 0.7287-1.7118
+  single-core: band 0.0045 (floor 0.0013, band >= floor True); gaps [0.0141]; narrowest multiple of twice the band 1.567; order matches True; separates True
+    class spans fast 0.0474-0.0830; slow 0.0881-0.1087
+  (selection 1) holds False; meets criterion False
+  not judged further: the calibration does not hold
+
+== G1 grouped on all-core figure; all-core, largest figure-less-lowest
+  grouping all-core figure, gap above twice its band: sizes [3, 11, 1, 4, 1]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.058, 0.1624, 0.0545, 0.3303]; narrowest multiple of twice the band 1.036; order matches True; separates True
+    class spans class 1 0.5547-0.6584; class 2 0.6638-0.8497; class 3 0.9595-1.0121; class 4 1.0140-1.0962; class 5 1.3739-1.4265
+  (selection 1) holds True; meets criterion True
+  (selection 2) judged runs 9/27 baseline (33%), 11/23 candidate (48%); placing figures disagree 0 jobs; pre-lane named True; meets criterion False
+    job figure:
+      class 1: 5 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      class 2: 9 baseline, 11 candidate; rejected; 15 regressions; pre-lane named ['build:cli:dev', 'build:cli:fixture-size', 'build:server:dev']
+      class 4: 8 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      class 5: 1 baseline, 0 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+    release-guard figure:
+      class 1: 5 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      class 2: 9 baseline, 11 candidate; rejected; 15 regressions; pre-lane named ['build:cli:dev', 'build:cli:fixture-size', 'build:server:dev']
+      class 4: 8 baseline, 4 candidate; too thin; 0 regressions; pre-lane named none
+      class 5: 1 baseline, 0 candidate; too thin; 0 regressions; pre-lane named none
+      overall: rejected
+  (selection 4) +10% on build:server:dev: every judged class rejects naming it True
+  smallest whole-percent rise named in every judged class: 1
+  E1 placement per run:
+    baseline rep 1: class 2
+    baseline rep 8: class 2
+    baseline rep 4: class 2
+    baseline rep 6: class 1
+    baseline rep 5: class 2
+    baseline rep 9: left out
+    baseline rep 2: left out
+    baseline rep 7: class 4
+    baseline rep 10: class 4
+    baseline rep 3: class 4
+    baseline rep 18: class 4
+    baseline rep 17: class 1
+    baseline rep 15: class 4
+    baseline rep 16: class 2
+    baseline rep 20: class 4
+    baseline rep 19: class 2
+    baseline rep 21: class 4
+    baseline rep 22: class 4
+    baseline rep 23: class 2
+    baseline rep 24: left out
+    baseline rep 25: class 5
+    baseline rep 28: class 1
+    baseline rep 26: left out
+    baseline rep 27: class 2
+    baseline rep 29: class 1
+    baseline rep 31: class 1
+    baseline rep 30: class 2
+    candidate rep 1: class 4
+    candidate rep 10: left out
+    candidate rep 6: class 2
+    candidate rep 7: class 2
+    candidate rep 3: class 2
+    candidate rep 8: class 4
+    candidate rep 4: left out
+    candidate rep 2: class 4
+    candidate rep 5: class 2
+    candidate rep 9: left out
+    candidate rep 20: class 2
+    candidate rep 19: class 2
+    candidate rep 21: class 2
+    candidate rep 17: class 4
+    candidate rep 22: class 1
+    candidate rep 18: class 2
+    candidate rep 23: class 1
+    candidate rep 27: class 1
+    candidate rep 26: class 1
+    candidate rep 28: class 2
+    candidate rep 24: left out
+    candidate rep 25: class 2
+    candidate rep 29: class 2
+  tie-break: judged e1 runs 20; narrowest multiple 1.036
+
+== G2 release-guard 5% gap; all-core, largest figure-less-lowest
+  grouping release-guard, 5% gap: sizes [1, 1, 13, 5]
+  all-core: band 0.0263 (floor 0.0263, band >= floor True); gaps [0.0267, 0.0244, 0.0545]; narrowest multiple of twice the band 0.464; order matches True; separates False
+    class spans class 1 0.5547-0.6073; class 2 0.5814-0.6340; class 3 0.6058-1.0121; class 4 1.0140-1.4265
+  (selection 1) holds False; meets criterion False
+  not judged further: the calibration does not hold
+
+== G3 release-guard 5% gap; single-core, widest spread
+  grouping release-guard, 5% gap: sizes [1, 1, 13, 5]
+  single-core: band 0.0045 (floor 0.0013, band >= floor True); gaps [0.001, 0.0023, 0.0141]; narrowest multiple of twice the band 0.111; order matches True; separates False
+    class spans class 1 0.0474-0.0564; class 2 0.0484-0.0574; class 3 0.0507-0.0830; class 4 0.0881-0.1087
+  (selection 1) holds False; meets criterion False
+  not judged further: the calibration does not hold
 ```
