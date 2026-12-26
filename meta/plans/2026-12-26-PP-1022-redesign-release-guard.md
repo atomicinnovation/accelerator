@@ -1821,6 +1821,31 @@ prediction.
       `TEST_LOOPBACK_MARKER_SUFFIX` in `tasks/build.py`; each case red on
       a stub first (48 of 57 failed, the 9 passing ones being the
       "matches" cases).
+- [x] 5.1b, launcher half: `greppable` on the commit and the build
+      timestamp, with `greppable_passes_a_present_value_through`.
+- [x] Manual Apple silicon cross-compile for 5.1 and 5.1b, run locally
+      on 2026-12-26 (logs kept outside the repository; to be copied into
+      the pull request that first puts 5.1 on the release path):
+      - toolchain: `rustc 1.90.0 (1159e78c4 2025-09-14)`, host
+        `aarch64-apple-darwin`, LLVM 20.1.8; zig 0.13.0; cargo-zigbuild
+        0.23.0; macOS 26.3 (25D125); Xcode 26.6 (17F113);
+      - clean environment: `VERGEN_IDEMPOTENT`, `SOURCE_DATE_EPOCH` and
+        every rustflags variable unset; the only `CARGO_*`/`RUST*`
+        variables were `CARGO_HOME`, `RUSTUP_HOME` and
+        `RUSTUP_TOOLCHAIN=1.90.0`; no cargo config file in `cli/`, any
+        directory above it, or `CARGO_HOME`;
+      - the window opened at `@-`'s commit time from `jj` (the brief
+        forbids running git), not `git.head_commit_time`, and closed with
+        `clock.utc_now()`;
+      - without `greppable` (351 s cross-compile): the host check passed
+        (`build stamp: accelerator-darwin-arm64 reports
+        2026-12-26T23:15:58.598682000Z`); the four-launcher check passed
+        on `darwin-arm64`, `linux-arm64` and `linux-x64` and **failed on
+        `darwin-x64`**, `found: none`, as the commit did before `96c76a05`;
+      - with `greppable` (25 s incremental cross-compile, the launcher
+        recompiled, its build script's stamp kept): the host check and
+        all four launchers passed, `darwin-x64` now embedding
+        `2026-12-26T23:17:14.325004Z`.
 
 ### Deviations
 

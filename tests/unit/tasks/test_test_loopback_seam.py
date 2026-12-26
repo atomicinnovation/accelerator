@@ -12,11 +12,12 @@ from pathlib import Path
 import pytest
 
 from tasks.shared.dev_builds import LAUNCHER, SUBBINARIES
-from tasks.shared.paths import (
-    CLI_DIR,
-    CLI_WORKSPACE_CARGO_TOML,
-    cli_member_manifests,
-    load_toml,
+from tasks.shared.paths import CLI_DIR, CLI_WORKSPACE_CARGO_TOML, load_toml
+from tests.unit.tasks.cargo_manifests import (
+    dependencies,
+    members,
+    resolved_package,
+    workspace_dependencies,
 )
 
 SEAM_PACKAGE = "test-loopback-seam"
@@ -37,7 +38,6 @@ _LEADING_COMMENTS = re.compile(r"\A(?:\s+|//[^\n]*|/\*.*?\*/)*", re.DOTALL)
 _OWN_MARKER = re.compile(
     r"\b(?:const|static)\s+(?:mut\s+)?TEST_LOOPBACK_MARKER\b"
 )
-_DEPENDENCY_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 
 
 def _marker_infixes() -> dict[str, str]:
@@ -48,41 +48,11 @@ def _marker_infixes() -> dict[str, str]:
     }
 
 
-def _members(workspace_manifest: Path) -> dict[str, Path]:
-    crates = {}
-    for manifest in cli_member_manifests(workspace_manifest):
-        crates[load_toml(manifest)["package"]["name"]] = manifest.parent
-    return crates
-
-
-def _dependency_tables(manifest: dict) -> list[dict]:
-    targets = manifest.get("target", {}).values()
-    return [
-        table.get(name, {})
-        for table in (manifest, *targets)
-        for name in _DEPENDENCY_TABLES
-    ]
-
-
-def _workspace_dependencies(workspace_manifest: Path) -> dict:
-    workspace = load_toml(workspace_manifest)["workspace"]
-    return workspace.get("dependencies", {})
-
-
-def _resolved_package(name: str, spec: object, inherited: dict) -> str:
-    if not isinstance(spec, dict):
-        return name
-    if spec.get("workspace") is True:
-        return _resolved_package(name, inherited.get(name), {})
-    return spec.get("package", name)
-
-
 def _depends_on_the_seam(crate: Path, inherited: dict) -> bool:
     manifest = load_toml(crate / "Cargo.toml")
     return any(
-        _resolved_package(name, spec, inherited) == SEAM_PACKAGE
-        for table in _dependency_tables(manifest)
-        for name, spec in table.items()
+        resolved_package(name, spec, inherited) == SEAM_PACKAGE
+        for name, spec in dependencies(manifest)
     )
 
 
@@ -134,18 +104,18 @@ def _seamed_crate_violations(
 def seam_violations(
     workspace_manifest: Path, marker_infixes: Mapping[str, str]
 ) -> list[str]:
-    members = _members(workspace_manifest)
-    inherited = _workspace_dependencies(workspace_manifest)
+    crates = members(workspace_manifest)
+    inherited = workspace_dependencies(workspace_manifest)
     violations = [
         violation
         for package, infix in sorted(marker_infixes.items())
         for violation in _seamed_crate_violations(
-            package, members.get(package), infix
+            package, crates.get(package), infix
         )
     ]
     violations.extend(
         f"{package}: depends on {SEAM_PACKAGE} outside the seamed set"
-        for package, crate in sorted(members.items())
+        for package, crate in sorted(crates.items())
         if package not in marker_infixes
         and _depends_on_the_seam(crate, inherited)
     )
