@@ -11,7 +11,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1047", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1029", "work-item:PP-1041", "work-item:PP-1016", "work-item:PP-1021"]
 tags: ["build-system", "ci", "flakes", "macos"]
-last_updated: "2026-12-26T16:30:00+00:00"
+last_updated: "2026-12-26T17:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -136,6 +136,21 @@ blocks E1's macOS re-run (PP-1043) and PP-1022's macOS experiment, and it
 causes pull-request re-runs on macOS.
 
 ## Requirements
+
+**Decision point outcome (2026-12-26).** The research
+(`meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`)
+rules out a corrupt cache entry, a second cargo on the build directory and
+any writer in this repository, and the failure fits a macOS runner defect
+(an exec of a freshly linked file failing with `ENOEXEC`, as with a
+zero-filled first page, matching upstream reports). On the coordinator's
+guidance, the item takes the narrow form for a runner defect: evidence
+capture on the signature, a single retry gated on exactly the signature,
+and a deterministic test. The Acceptance Criteria below are the closing
+criteria. Where the paragraphs on stages, the forced reproduction and the
+stress loop that follow disagree with them, the criteria win; those
+paragraphs record the investigation as it was framed. The fix leaves the
+job's duration unchanged on every run without the signature, so no tooling
+gate applies.
 
 **Two stages, one decision point.** Stage 1 investigates and is
 time-boxed to two working days. It records the baseline, confirms the root
@@ -269,122 +284,74 @@ fixed, and release-guard's own design (PP-1022).
 
 ## Acceptance Criteria
 
-- [ ] The macOS CI integration job captures the evidence listed under
-      "Capture the next occurrence" whenever a build script exits 126.
-      This is shown by one run, forced or real, whose uploaded artefact
-      holds that evidence, and Technical Notes records its run ID.
-- [ ] Technical Notes records the root cause. It names the process, step
-      or condition that leaves the build script invalid at the moment cargo
-      executes it, and says why cargo's build-directory lock does not
-      prevent it. It also says whether the mechanism reaches beyond the
-      visualiser's build script on macOS, states on which operating
-      systems (at least macOS and Linux) the mechanism can occur, with its
-      reasoning, and names any follow-up item filed for a wider part. The hypothesis named as the
-      root cause, and every *competing* hypothesis, is marked confirmed or
-      ruled out. A hypothesis competes if it would also explain the
-      observed log and exit status. The set is the hypotheses in Technical
-      Notes plus any added there before the end of Stage 1. The parent's
-      owner accepts the discriminating evidence and the ruled-out verdicts
-      at the decision point. A competing hypothesis counts as ruled
-      out when direct evidence from run 51871102351 (or a later real
-      occurrence) contradicts it, or when the discriminating evidence for
-      the confirmed hypothesis is something it cannot produce, stated per
-      hypothesis. A failure to reproduce it is never enough on its own.
-      Hypotheses that compete with none may be marked "not pursued" or
-      "inconclusive", with the reason. The confirmation includes at least
-      one piece of *discriminating* evidence: something that ties the
-      confirmed hypothesis to run 51871102351 (or a later real occurrence)
-      and that the competing hypotheses cannot explain. Examples are a log
-      line or file timestamp placing an outside writer in the 00:35:11 to
-      00:35:15 window, the outcome of other jobs that restored the same
-      cache entry, or `cargo build -v` output that tells a rebuild from a
-      rerun. A forced reproduction shows only that a mechanism *can* cause
-      the failure, so on its own it confirms nothing. If no hypothesis can
-      be confirmed within Stage 1's time-box, the item goes back to the
-      parent's owner, as Requirements describes.
-- [ ] Given the forced reproduction, when it runs on the baseline on
-      macOS, then it produces the failure signature on every run, at least
-      10 runs.
-- [ ] Given the forced reproduction, when it runs after the fix, then it
-      passes on every run, at least 10 runs. Where Requirements allows it,
-      Technical Notes instead records why the after-fix proof rests on the
-      deterministic test alone.
-- [ ] Given the confirmed root cause, the deterministic test fails on the
-      baseline and passes after the fix, and it contains no sleep or
-      wall-clock wait that orders the operations it tests. On the
-      baseline, it fails on its behavioural assertion: it sees an invalid
-      build script executed, or a build script's exit status 126, or the
-      per-outcome equivalent below. A failure at collection, import or
-      setup does not count. Technical Notes records the baseline failure
-      output, and, where the test injects, that the injection fired. After
-      the fix, the test also asserts that the visualiser's build script (or
-      the stand-in's equivalent) ran and succeeded. Its proof depends on the
-      outcome:
-      - for a race, the test forces the racing operations into the bad
-        order and shows the fixed build system no longer executes an
-        invalid build script. Where the race cannot be ordered from user
-        space, the test instead injects an invalid build script, gated on
-        the implicated operation as the forced reproduction does, and shows
-        the fixed build does not execute it and exits 0;
-      - for a corrupt Rust cache entry, given a restored `cli/target/`
-        whose build script is truncated, the build rejects or rebuilds it
-        and exits 0;
-      - for a toolchain or runner defect, given a build script made
-        invalid the way the defect makes it, the build with the workaround
-        does not execute it (or retries) and exits 0, and Technical Notes
-        cites the upstream issue (filed or found).
-      The test files alone are applied to the recorded baseline SHA and run
-      there, so the test drives the behaviour through an interface that
-      exists on the baseline (the task entry point, the cargo invocation,
-      or a stand-in). If it uses a stand-in for cargo, Technical Notes says
-      which real behaviour the stand-in reproduces (taking the lock, linking
-      and executing the build script). The test runs, and is not skipped,
-      in an existing macOS CI lane, and also in a Linux lane if Technical
-      Notes records "Linux in scope: yes" (with its reason) at the decision
-      point. For each lane, Technical Notes records a CI run ID, on a commit
-      containing the fix, whose test report shows the deterministic test
-      passed (not skipped).
+These criteria replace the two-stage criteria after the decision point
+(see "Decision point outcome" under Requirements). The forced reproduction
+on a runner is replaced by the deterministic test and the post-merge
+observation.
+
+- [ ] Technical Notes records the root cause as attributed to the macOS
+      runner: a freshly linked build script read back at exec time as
+      something other than a Mach-O image, so the kernel returned `ENOEXEC`
+      and the shell fallback printed "cannot execute binary file" and
+      exited 126. It marks hypotheses 1, 2 and 3 ruled out, each with the
+      evidence from the research, marks hypothesis 4 attributed (not
+      confirmed by a captured occurrence), cites the upstream reports, and
+      states that Linux is out of scope, with the reason.
+- [ ] Whenever `build:server:dev` or `build:cli:dev` fails with the
+      failure signature for any build script (the build script's
+      `(exit status: 126)` and the shell's "cannot execute binary file"
+      message naming the same file), the task writes an evidence report
+      for that file and its linked original: size, inode, link count,
+      mode, mtime, ctime and birth time where available, and the output
+      of `xxd -l 64`, `file`, `otool -h` and `shasum -a 256`. It takes them
+      once at once and, on a CI runner, once more after flushing the page
+      cache with `sudo -n /usr/sbin/purge` when that succeeds, and records
+      the flush's outcome and duration. Every CI job that runs a dev build
+      (`test-integration`, `test-e2e` and `test-visual-regression`)
+      uploads the reports as an artefact, and an upload failure never fails
+      the job. A job without the signature writes no report, uploads
+      nothing and prints nothing new, and the CI experiment harness can
+      still repeat the job. Capturing evidence never fails the build or
+      changes whether the retry happens.
+- [ ] On the failure signature, and only on it, the task runs the same
+      cargo command exactly once more, after writing the evidence, and
+      prints a line to the step's log and raises a warning annotation
+      saying it retried, naming the build script, the report and the
+      flush's outcome. Any other failure,
+      including a build script that exits 126 by itself, fails without a
+      retry. A second failure of any kind fails the task. Release builds
+      and every other cargo call never retry.
+- [ ] A deterministic test in `mise run test` injects a zero-filled build
+      script into a real cargo build on macOS, with no sleep or wall-clock
+      wait, and shows that: the retry runs and the build script runs and
+      succeeds when the injected bytes read back valid after the purge; the
+      task fails after exactly one retry when they do not; and a build
+      script that exits 126 itself, or fails to compile, is never retried.
+      Unit tests pin the signature against every near miss on both
+      operating systems. On the baseline, the first of those tests fails
+      on its behavioural assertion (one cargo run, then failure), and
+      Technical Notes records that output. The tests run, and are not
+      skipped, in the macOS `test:integration:tasks` lane; Technical Notes
+      records the CI run ID showing them passed.
 - [ ] After the fix merges, at least 20 qualifying macOS jobs that run
       `mise run test:integration` on a commit containing the fix are
-      recorded by run ID, and none shows the failure signature. They may
-      come from pull-request runs, `main` runs or any arm of any CI
-      experiment. A job qualifies if it restored the Rust cache with a full
-      match (as the failed job did), its
-      `build:server:dev` logged "Compiling accelerator-visualiser", and
-      it either completed `build:server:dev`, `build:cli:dev` and
-      `build:cli:fixture-size`, or failed in them with the failure
-      signature. A job that shows the signature anywhere fails this
-      criterion outright. A job that fails on something else after those
-      three builds still qualifies. If fewer than 20 have accumulated 14
-      days after the merge, the implementer starts a CI experiment on a
-      commit containing the fix to make up the shortfall. If 20 are still
-      not recorded 14 days after that experiment starts, Technical Notes
-      records the count reached, and the parent's owner decides whether it
-      is enough. At the decision point, Technical Notes confirms that
-      this qualifier still selects jobs that run the visualiser's build
-      script under the chosen fix, or records a revised qualifier. At the
-      rough rate in Context (about one in a few
-      dozen; taking 1 in 36), 20 clean jobs would still happen more than
-      half the time without a fix, so this is a smoke check, not proof.
+      recorded by run ID, and none fails with the failure signature. A job
+      qualifies if it restored the Rust cache with a full match, its
+      `build:server:dev` logged "Compiling accelerator-visualiser", and it
+      completed `build:server:dev`, `build:cli:dev` and
+      `build:cli:fixture-size`. A job that logged the signature and
+      recovered on the retry qualifies, and its run ID and evidence
+      artefact are recorded with what the bytes showed before and after the
+      purge. If fewer than 20 have accumulated 14 days after the merge,
+      Technical Notes records the count reached and the parent's owner
+      decides whether it is enough. At the rough rate in Context, this is
+      a smoke check, not proof.
 - [ ] `mise run` exits 0.
-
-If the parent's owner splits the fix out at the decision point, this item
-is done when the root-cause criterion and the baseline forced-reproduction
-criterion are met and Technical Notes names the new fix bug. The remaining
-criteria and the Dependencies couplings (the effect on PP-1043 and
-PP-1022, the place ahead of PP-1021 and PP-1016, the ordering against
-PP-1041) move to that bug. The cross-references listed under Dependencies
-are steps for when the item leaves draft, not closing criteria.
 
 ## Open Questions
 
-- Which hypothesis holds is unknown, so this item does not decide the
-  shape of the fix (serialising the dev builds, giving `build:server:dev`
-  its own target directory, fixing a writer outside cargo, rejecting a bad
-  cache entry, or working around the toolchain). The root cause decides it.
-- Is this fix exempt from the tooling gate, as PP-1047 was? The parent's
-  owner decides at the decision point, once the shape of the fix is known
-  (see Dependencies).
+- None. The fix's shape and its gate status were settled at the decision
+  point (see Requirements).
 
 ## Dependencies
 
@@ -505,8 +472,13 @@ Records the acceptance criteria ask for, filled in during the work:
   checked.
 - Baseline: the Stage 1 SHA and, if `main` moved, the Stage 2 SHA. The
   comparisons use the latest.
-- Root cause and hypothesis verdicts.
-- Fix shape and tooling-gate status (start of Stage 2).
+- Root cause and hypothesis verdicts: attributed to the runner (see the
+  decision point outcome). To be written out per hypothesis when the
+  plan's last phase runs.
+- Fix shape and tooling-gate status: a single retry of `build:server:dev`
+  and `build:cli:dev` on exactly the failure signature, after an evidence
+  report; no tooling gate. Plan:
+  `meta/plans/2026-12-26-draft-0j2f3y-retry-a-dev-build-whose-build-script-cannot-execute.md`.
 - Deterministic test: its name, the CI lane that runs it, and its
   baseline failure output.
 - Stress loop (if run): setup, iterations and failures.
