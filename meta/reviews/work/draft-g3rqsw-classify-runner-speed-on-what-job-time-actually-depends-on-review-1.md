@@ -10,12 +10,12 @@ parent: "work-item:PP-1014"
 target: "work-item:draft-g3rqsw"
 work_item_id: "draft-g3rqsw"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-26T18:45:00+00:00"
+last_updated: "2026-12-26T19:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -206,3 +206,38 @@ tie-break; moving fixture and report ACs under "When a candidate
 qualifies"; a 0.03 s gap against a 0.02 s band; a commit-order held-out
 check; defining the macOS derivation; edge removal on failure; and
 PP-1065/PP-1068 promotion notes.
+
+## Re-Review (Pass 3) — 2026-12-26
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Testability**: Injection on release-guard — Resolved (injected on `build:server:dev`)
+- 🟡 **Testability/Clarity**: Job-figure clause — Resolved (pre-lane tasks only; job and release-guard recorded)
+- 🟡 **Testability**: Held-out and A/A vacuity — Resolved (coverage floors)
+- 🟡 **Clarity**: Record- and probe-change paths — Resolved (candidates limited to what the record holds)
+- 🟡 **Clarity**: What ships on the negative path — Resolved (Requirement 5 and its AC group)
+- 🔵 Pass-2 minor clarity, completeness, dependency and scope issues — Resolved
+
+### New Issues Introduced
+
+No critical or major findings. Minor ones, all addressed in the item
+after this pass:
+
+- 🔵 **Testability**: Smallest rejected rise could be set by other tasks — now "every judged class names `build:server:dev`"
+- 🔵 **Testability**: Held-out verdict clause could not fail — now also no pre-lane task named
+- 🔵 **Testability/Clarity**: Fixture left other placing figures and within-group layout open — specified
+- 🔵 **Testability**: Disagree AC conditional unclear — made conditional on a multi-figure measure
+- 🔵 **Testability**: Candidate results not reproducible — plan records values and a reproducing command
+- 🔵 **Clarity**: Tie-break "E1 runs" ambiguous — names `e1-release-guard-ubuntu-2`
+- 🔵 **Clarity/Testability**: macOS statement form and sources — third case and named slugs added
+- 🔵 **Completeness**: Negative-path edge checked on one side — both sides checked
+- 🔵 **Completeness**: Evidence durability — committed test or task over uncommitted run copies
+- 🔵 **Dependency**: Readers of re-judged verdicts; in-flight PP-1043 judgements — ordering note added
+- 🔵 **Scope**: Negative ending credible — pre-lane normalised figures added to Context
+- 🔵 **Testability**: Old calibration shown failing on the same input — clause added
+
+### Assessment
+
+The work item is acceptable and ready for planning.
