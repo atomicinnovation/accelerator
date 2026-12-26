@@ -310,7 +310,7 @@ test('allow_internal lets a link-local redirect past classification', { timeout:
       });
       // Classification allows the hop; the fetch to a dead link-local host then
       // fails, so the outcome is a connection error, never navigation-refused.
-      assert.notEqual(res.error, 'navigation-refused', JSON.stringify(res));
+      assert.equal(res.error, 'internal-error', JSON.stringify(res));
     });
   }, GIVE_UP_ON_A_DEAD_HOST_QUICKLY);
 });
@@ -324,11 +324,7 @@ test('two navigations on one daemon are judged under their own allowances', { ti
         url: serverUrl,
         allow_internal: true,
       });
-      assert.notEqual(
-        allowed.error,
-        'navigation-refused',
-        JSON.stringify(allowed)
-      );
+      assert.equal(allowed.error, 'internal-error', JSON.stringify(allowed));
       const refused = await send(info.url, {
         protocol: 1,
         command: 'navigate',

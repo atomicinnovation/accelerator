@@ -1,7 +1,6 @@
-// How long the daemon lives: what it records when it stops, and when its idle
-// budget lets it stop. The real daemon is forked against a fake browser that
-// evaluates expressions in Node, so a command takes exactly as long as the
-// test asks and Chromium's speed never enters the timings.
+// The real daemon is forked against a fake browser that evaluates expressions
+// in Node, so a command takes exactly as long as the test asks and Chromium's
+// speed never enters the timings.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +14,7 @@ import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 
 const TIMER_GRANULARITY_MS = 50;
 const CONTENTION_ALLOWANCE_MS = 5000;
+const BUDGET_THAT_NEVER_RUNS_OUT = 120000;
 
 const HANDOFF_FD = 4;
 const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
@@ -23,11 +23,11 @@ const BROWSER_THAT_EVALUATES_IN_NODE = resolve(
   '__fixtures__/playwright-that-evaluates-in-node'
 );
 
-function evaluation(ms, value = 'done') {
+function evaluation(ms) {
   return {
     protocol: 1,
     command: 'evaluate',
-    expression: `new Promise(resolve => setTimeout(() => resolve(${JSON.stringify(value)}), ${ms}))`,
+    expression: `new Promise(resolve => setTimeout(() => resolve('done'), ${Number(ms)}))`,
   };
 }
 
@@ -159,7 +159,7 @@ function assertBetween(actual, low, high, what) {
 
 describe("the daemon's lifetime", { concurrency: true }, () => {
   test('a signal stop records the request it interrupted', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: 120000 }, async daemon => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
       const sentAt = Date.now();
       const interrupted = daemon.send(evaluation(4000)).catch(error => error);
       await daemon.evaluationsStarted(1);
@@ -170,7 +170,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
       assert.equal(record.reason, 'sigterm');
       assert.equal(record.requests_in_flight, 1);
-      assert.equal(record.idle_ms, 120000);
+      assert.equal(record.idle_ms, BUDGET_THAT_NEVER_RUNS_OUT);
       assert.ok(
         record.last_activity_at_ms <= sentAt,
         `last activity ${record.last_activity_at_ms} is after the evaluate was sent at ${sentAt}`
@@ -195,7 +195,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       assertBetween(record.last_activity_at_ms, daemon.forkedAt, daemon.readyAt, 'last activity');
       assertBetween(
         record.shutdown_began_at_ms - record.last_activity_at_ms,
-        budget - TIMER_GRANULARITY_MS,
+        budget,
         budget + CONTENTION_ALLOWANCE_MS,
         'idle period'
       );
@@ -204,7 +204,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
   test("an answered command is the daemon's last activity", { timeout: 30000 }, async () => {
     const duration = 3000;
-    await withDaemon({ idleMs: 120000 }, async daemon => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
       const sentAt = Date.now();
       const answer = await daemon.send(evaluation(duration));
       const receivedAt = Date.now();
@@ -257,17 +257,17 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
   });
 
   test('a cold start that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: 2000, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '6000' } }, async daemon => {
-      const answer = await daemon.send(evaluation(0, 'answered'));
+    await withDaemon({ idleMs: 4000, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '8000' } }, async daemon => {
+      const answer = await daemon.send(evaluation(0));
 
-      assert.equal(answer.result, 'answered', JSON.stringify(answer));
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
     });
   });
 
   test('a command that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: 2000 }, async daemon => {
+    await withDaemon({ idleMs: 4000 }, async daemon => {
       await daemon.send(WARM_UP);
-      const answer = await daemon.send(evaluation(5000));
+      const answer = await daemon.send(evaluation(8000));
 
       assert.equal(answer.result, 'done', JSON.stringify(answer));
     });
