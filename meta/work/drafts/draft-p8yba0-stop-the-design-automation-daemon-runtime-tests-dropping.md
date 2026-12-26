@@ -12,7 +12,7 @@ parent: "work-item:PP-1024"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-26T13:56:20+00:00"
+last_updated: "2026-12-26T14:02:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -253,20 +253,21 @@ flow.
      `server-stopped.json`, or says the daemon exited without recording a
      reason. For an `idle` stop it also says whether the stop was
      premature, judged from the recorded fields alone.
-   - The helper decides as follows. It raises `daemon stopped` when the
-     daemon answers with a `daemon-stopping` envelope, or when the request
-     fails without an answer (connection refused, reset or closed). It also
-     raises `daemon stopped` when any other error envelope arrives and,
-     within 500 ms, `server-stopped.json` exists or the daemon process has
-     exited. That covers a running command whose error comes from shutdown
-     closing the browser. Any other envelope, including `wall-clock-exceeded`
-     from a daemon that is still running, is a complete answer, and the
-     helper returns it. Before naming a reason, the helper waits
-     until the daemon process has exited, or up to 5000 ms, for
-     `server-stopped.json` to appear. If 5000 ms pass with the daemon still
-     running and no file, the error says `daemon stopped` and
-     `no recorded reason within 5000 ms`. The error's `envelope` property
-     holds the error code of any envelope received.
+   - The helper decides as follows. It raises `daemon stopped` when the daemon
+     answers with a `daemon-stopping` envelope, or when the request fails
+     without an answer (connection refused, reset or closed). It also raises
+     `daemon stopped` when any other error envelope except `wall-clock-exceeded`
+     arrives and, within 500 ms, `server-stopped.json` exists or the daemon
+     process has exited. That covers a running command whose error comes from
+     shutdown closing the browser. A `wall-clock-exceeded` envelope is always
+     returned, even though the daemon stops as `wall-clock` straight after
+     sending it, because it is the daemon's deliberate final answer. Every other
+     envelope is a complete answer, and the helper returns it. Before naming a
+     reason, the helper waits until the daemon process has exited, or up to 5000
+     ms, for `server-stopped.json` to appear. If 5000 ms pass with the daemon
+     still running and no file, the error says `daemon stopped` and `no recorded
+     reason within 5000 ms`. The error's `envelope` property holds the error
+     code of any envelope received.
    - All recorded times, on the daemon's side and the client's, are epoch
      milliseconds from `Date.now()`.
    - The daemon records new fields in `server-stopped.json`, alongside the
@@ -290,10 +291,11 @@ flow.
      variable. The probe is not a lane run, and it does not affect
      `mise run`.
    - Merge A adds the helper and all the other new tests: the stop-reason
-     cases, the new-fields test (apart from its timing-test clause), the
+     cases, the new-fields test, the
      launcher test, the helper-routing checker, the wall-clock-stop test and
-     the probe tests. It does not add "The in-flight request is answered" or
-     the two timing tests, which must fail against the pre-fix daemon. Those
+     the probe tests. It does not add the cold-start test, "The in-flight
+     request is answered" or the two timing tests, which must fail against
+     the pre-fix daemon. Those
      land in merge B with the fix, so they cannot inflate the baseline
      campaign.
 2. **Baseline campaign.** Dispatch the repeat mechanism on the commit that
@@ -315,18 +317,23 @@ flow.
 
 If, in either campaign, a test fails because its daemon stopped and the stop is
 not a premature idle stop, record it on this item and raise a sibling work item
-under PP-1024. Such a stop is one of: no recorded reason, which suggests a
-crash; `wall-clock`; or an idle stop that was not premature, which means a test
-paced itself past its budget. This applies to every lane run a campaign
-makes, classified or not, including a kind of stop that first appears only
-after the fix. A raised sibling becomes an extra blocker of further
-`e1-release-guard-macos-<n>` experiments. These stops never fail this
-item. In the post-fix campaign, a lane run that passes the load check and
-shows one is Excluded, but it does not count toward the exclusion limit.
-Only the macOS job limit bounds such lane runs, so frequent ones can still
-make the campaign inconclusive. A `precondition` failure of one of the
-new tests is not handled by this rule. It follows the post-fix campaign's
-rule for the new tests.
+under PP-1024, one sibling for each kind of stop, with later occurrences
+recorded on it. Such a stop is one of: no recorded reason, which suggests a
+crash; `wall-clock`; or, in the baseline campaign only, an idle stop that was
+not premature. In the post-fix campaign, an idle stop of any kind that fails a
+runtime test which existed before this item is Failed, not a sibling stop. No
+existing test pauses anywhere near its budget, so on the fixed daemon such a
+stop means the fix or its bookkeeping is wrong. This applies to every lane run a
+campaign makes, classified or not, including a kind of stop that first appears
+only after the fix. A raised sibling becomes an extra blocker of further
+`e1-release-guard-macos-<n>` experiments. These stops never fail this item. In
+the post-fix campaign, a lane run that passes the load check and shows one is
+Excluded, but it does not count toward the exclusion limit. Only the macOS job
+limit bounds such lane runs, so frequent ones can still make the campaign
+inconclusive. When one of the new tests (the in-flight, cold-start or timing
+tests) fails because of such a stop, this rule applies, not the new-test rule in
+the post-fix campaign. A `precondition` failure is not a daemon stop under this
+rule, and it follows the new-test rule.
 
 Out of scope:
 
@@ -342,8 +349,12 @@ Out of scope:
 
 ## Acceptance Criteria
 
-"The pre-fix daemon" means `lib/daemon.js` as of merge A: it records
-times in `server-stopped.json` but does not have the idle-timer fix.
+"The pre-fix daemon" means the daemon's non-test `lib/` files as of merge A:
+it records times in `server-stopped.json` but does not have the idle-timer
+fix. Every new test this item adds that forks a real daemon, apart from the
+cold-start, in-flight and timing tests, sets an idle budget of 120 s, or for
+the wall-clock-stop test its wall-clock budget plus 60 s. That way the pre-fix
+defect cannot hit these tests during the baseline campaign.
 
 The **timing tests** are "Idle counts from the last response" and "A late
 request is served and restarts the idle period". They compare two times that the
@@ -363,7 +374,10 @@ as an upper bound is taken immediately after the observation it marks. The stop
 time must be no later than when the client sees the daemon process exit.
 
 **Precondition rule.** This applies to the timing tests and to "The
-in-flight request is answered". The test checks the recorded fields.
+in-flight request is answered". The cold-start test has its own trigger,
+stated there. Each
+retry logs `precondition-retry <test name>`, and the repeat mechanism
+counts these for each lane run. The test checks the recorded fields.
 If they show an idle stop that is not premature, with no request in
 flight, and either the timed command had not yet been sent when the helper
 raised `daemon stopped` or the recorded last activity is earlier than its
@@ -378,6 +392,17 @@ The two campaigns are supporting evidence about CI.
 
 **Deterministic tests**
 
+- [ ] **A cold start that outlasts the budget is answered.** An automated
+      test sets an idle budget of 2000 ms and sends no warm-up. It points
+      `ACCELERATOR_DESIGN_BROWSER_EXECUTABLE` at a test wrapper that waits
+      6000 ms and then starts the real browser, so the cold start
+      deterministically outlasts the budget. The test's first browser
+      command gets its own successful response. Its only precondition
+      trigger is the client sending that command 2000 ms or more after
+      `server-info.json` appeared. That case retries once and then fails
+      with `precondition`. This test lands in merge B. Against the pre-fix
+      daemon it fails with a premature idle stop reporting `in flight`
+      during that first command.
 - [ ] **The in-flight request is answered.** An automated test sets an
       idle budget of 2000 ms and, after a warm-up, sends a timed command
       that takes 5000 ms, such as an `evaluate` awaiting a promise that
@@ -388,24 +413,28 @@ The two campaigns are supporting evidence about CI.
       takes 4000 ms. The recorded last-response time is at least 3950 ms after
       the client sent the timed command. With nothing else arriving, the daemon
       stops with reason `idle`, between 1950 ms and 7000 ms after the recorded
-      last-response time. If no `idle` stop is recorded within that window, the
-      test fails. The shared helper's classifier, applied to the file the real
-      daemon wrote, judges the stop not premature.
+      last-response time. If no `idle` stop file appears within 12000 ms of the
+      client receiving the timed response, the test fails. The shared helper's
+      classifier, applied to the file the real daemon wrote, judges the stop not
+      premature.
 - [ ] **A late request is served and restarts the idle period.** An
       automated test sets an idle budget of 3000 ms. The warm-up's
       response finishes, and 500 ms later a timed command is sent that
       takes 6000 ms. The timed command gets its own successful response.
       The recorded last-response time is at least 5950 ms after the client
       sent the timed command. The recorded `idle` stop is between 2950 ms
-      and 8000 ms after that last-response time. If no `idle` stop is
-      recorded within that window, the test fails. The recorded stop is
+      and 8000 ms after that last-response time. If no `idle` stop file
+      appears within 13000 ms of the client receiving the timed response,
+      the test fails. The recorded stop is
       not premature.
-- [ ] **The three tests above fail against the pre-fix daemon.** They
-      are run from merge B's tree with `lib/daemon.js` restored from merge
-      A. Each fails with a helper error reporting a premature idle stop,
-      during either the warm-up or the timed command. A `precondition`
-      failure does not count. Each passes after the fix. The command used
-      and each test's failing assertion are recorded on this item.
+- [ ] **The four tests above fail against the pre-fix daemon.** They are run
+      from merge B's tree, with every non-test file that merge B changes under
+      `lib/` restored from merge A. The list of restored files is recorded with
+      the command. Each fails with a helper error reporting a premature idle
+      stop: the cold-start test during its first command, the others during
+      the warm-up or the timed command. A `precondition`
+      failure does not count. Each passes after the fix. The command used and
+      each test's failing assertion are recorded on this item.
 - [ ] **The daemon records its new fields correctly.** A daemon running an
       `evaluate` that fetches from a local server and then awaits 4000 ms,
       and sent SIGTERM once that server has seen the fetch, records an
@@ -467,7 +496,9 @@ The two campaigns are supporting evidence about CI.
       These must pass: a file that creates a server and uses the helper, a file
       whose `evaluate` expression is a string literal calling `fetch`, one where
       it is a template literal calling `fetch`, and an entry file that imports
-      only the shared helper and a `node_modules` package.
+      only the shared helper and a `node_modules` package. One more must-fail
+      file has both an `evaluate` request whose `expression` calls `fetch`
+      and a top-level Node `fetch(...)` call.
 - [ ] **Stop reasons are reported.** Automated tests go through the shared
       helper. A **daemon stub** is a small forked process that stands in for the
       daemon. As each case says, it writes a given `server-stopped.json` or
@@ -502,9 +533,11 @@ The two campaigns are supporting evidence about CI.
         after last activity gives an error containing both `in flight` and
         `early`;
       - for a stub that answers a command with an ordinary error envelope
-        (`internal-error`) and writes an `idle` stop with one request in flight:
-        an error containing `daemon stopped`, `idle`, `premature` and `in
-        flight`, not the envelope returned. Stubs are used so these cases keep
+        (`internal-error`), having written an `idle` stop with one request in
+        flight just before answering: an error containing `daemon stopped`,
+        `idle`, `premature` and `in flight`, not the envelope returned. The
+        same stub writing the file only 3000 ms after answering, and staying
+        alive, has its envelope returned. Stubs are used so these cases keep
         working after merge B, when the real daemon can no longer stop this way;
       - for a stub that writes an `idle` stop with nothing in flight, shutting
         down 1000 ms after last activity with a 2000 ms budget, that then
@@ -525,7 +558,7 @@ The two campaigns are supporting evidence about CI.
         containing `daemon stopped` and `sigterm`, not
         `no recorded reason`;
       - for a stub that drops the connection, stays alive and writes no
-        file: between 5000 ms and 6000 ms after the connection drops, an
+        file: between 5000 ms and 10000 ms after the connection drops, an
         error containing `daemon stopped` and
         `no recorded reason within 5000 ms`.
       As a negative case, a live daemon answering with an ordinary error
@@ -537,8 +570,10 @@ The two campaigns are supporting evidence about CI.
       test makes its daemon write the marker `[daemon] stderr-probe <file
       name>`. The daemon then goes through its own shutdown and exits, and only
       then does the test fail on purpose. The job log shows that marker for both
-      suite files. A local automated test runs the opt-in probe tests under
-      `node --test` and checks that the output contains both markers. The probe
+      suite files. A separate local automated test, in its own file outside
+      the two suite files and run by `mise run`, runs the opt-in probe tests
+      under `node --test` and checks that the output contains both markers.
+      It is not part of either suite file's test count. The probe
       runs are not lane runs and do not count toward the baseline campaign's k
       (defined below). The job log shows the probe markers followed by the
       requested number of lane runs, and the probe's failures appear in no lane
@@ -555,15 +590,21 @@ The two campaigns are supporting evidence about CI.
       the lane run and stopped after it; the busy-loop count equalled the
       CPU count, or twice it at the raised level; every busy loop was still
       alive when the lane run ended; and the default idle budgets were exactly
-      10000 ms and 20000 ms. A lane run that fails this check is replaced.
+      10000 ms and 20000 ms. A lane run that fails this check is
+      **replaced**: it is left out of the sample, and a later lane run takes
+      its place.
       In the baseline campaign it is never classified as anything else,
       even if it shows a premature idle stop, because the baseline measures
       a rate under controlled load. In the post-fix campaign a premature
       idle stop still fails the campaign (see below), since any such stop
       on the fixed daemon disproves the fix.
 - [ ] **Baseline campaign.** Each dispatch requests 40 contended lane runs on
-      merge A's commit. Lane runs are classified in execution order, and the
-      sample is the first 30 that pass the load check. Lane runs after those are
+      merge A's commit. Here, classifying a lane run means judging whether it
+      fails with a premature idle stop, and applying the sibling rule. Lane
+      runs are classified in execution order, and the sample at each load
+      level is the first 30 that pass the load check, across all dispatches at
+      that level. Lane runs at an earlier load level never enter the
+      raised-level sample. Lane runs after those are
       not counted toward k, but the sibling rule in Requirements still applies
       to them.
       - *k* is the number of those 30 that fail with a premature idle
@@ -602,9 +643,10 @@ The two campaigns are supporting evidence about CI.
       on merge B's commit, at the accepted load level. Each dispatched job
       makes all 40 lane runs, and every one is classified, in execution
       order. Dispatches continue, within the macOS job limit, until 30 lane
-      runs are counted. A premature idle stop in any lane run of the
-      campaign, whether or not it passes the load check, makes that lane
-      run **Failed**. A Failed lane run fails the whole campaign and sends
+      runs are counted. In any lane run of the campaign, whether or not it
+      passes the load check, a premature idle stop, or any idle stop that
+      fails a runtime test that existed before this item, makes that lane run
+      **Failed**. A Failed lane run fails the whole campaign and sends
       the item back to implementation, even if 30 lane runs had already
       been counted, because a premature stop at any point would show the fix
       does not hold. Since k ≥ 3,
@@ -634,7 +676,7 @@ The two campaigns are supporting evidence about CI.
       - Recorded on this item: the commit SHA, workflow run IDs, the
         counted, excluded and failed totals, the CPU count and the image
         version.
-      - No timing test, nor "The in-flight request is answered", fails
+      - No timing test, nor the in-flight or cold-start test, fails
         (including with `precondition`) in any lane run of the campaign that
         passes the load check. If one does, the item goes back to
         implementation, because the new tests must not become a flake of

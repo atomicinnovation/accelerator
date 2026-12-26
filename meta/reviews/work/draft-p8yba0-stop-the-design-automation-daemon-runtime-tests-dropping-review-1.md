@@ -13,9 +13,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 17
+review_pass: 19
 tags: []
-last_updated: "2026-12-26T13:56:20+00:00"
+last_updated: "2026-12-26T14:03:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -650,3 +650,51 @@ is dropped (the rule stays as a design rule). There are in-flight stub
 variants with and without `early`. Timing tests classify the real file
 through the helper. Full failure messages are logged. The launcher
 fixtures name their reasons. Expected is scoped to single-flight use.
+
+## Re-Review (Pass 18, clarity and testability) — 2026-12-26T13:59:37+00:00
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+- 🟡 Pass-17 majors (sibling stops vs the exclusion limit, the expected-count reading, error envelopes during shutdown) — Resolved
+
+### New Issues Introduced
+- 🟡 **Testability**: The cold-start trigger seen in CI was not covered by any deterministic test
+- 🔵 **Clarity** (synthetic: the agent's output was malformed, with placeholder text in its only finding): the helper's 500 ms rule would catch the `wall-clock-exceeded` answer it must return. The agent's summary also mentioned that a new test hit by a non-idle stop fell under two rules.
+- 🔵 Testability minors: the restore procedure assumes a single-file fix, the "timing-test clause" was not identifiable, the 500 ms window was not pinned, the evaluate exemption had no limit, precondition retries were invisible, premature stops between a test's last request and teardown were not counted, and the logging was first checked only in CI
+
+### Assessment
+One major finding, so the verdict is COMMENT. All findings were still
+addressed. A cold-start test (200 ms budget, no warm-up) lands in merge B
+and must fail before the fix. `wall-clock-exceeded` is always returned.
+New tests hit by sibling-rule stops follow the sibling rule. The restore
+procedure covers every changed `lib/` file. The phantom clause is
+removed. The 500 ms window is pinned by a 300 ms and a 1000 ms stub
+case. A mixed must-fail fixture limits the evaluate exemption.
+Precondition retries are logged and counted. Not adopted: teardown-time
+stop checks, and a local dry run of the repeat mechanism. Both remain
+open for the implementer.
+
+## Re-Review (Pass 19, confirmation of pass-18 edits) — 2026-12-26T14:03:19+00:00
+
+**Verdict:** REVISE
+
+### New Issues Introduced
+- 🟡 **Testability**: Merge-A tests that fork a real daemon set no idle budget, so the pre-fix defect can hit them
+- 🟡 **Testability**: The 200 ms cold-start budget will flake under contention
+- 🟡 **Testability**: Stub cases rely on sub-second timer margins
+- 🟡 **Testability**: The post-fix verdict trusts the daemon's self-recorded fields for non-premature idle stops
+- 🔵 Clarity minors (no majors): the cold-start test vs the precondition and pre-fix wording, two definitions of the pre-fix daemon, the terms used before they are defined in the campaign rules, "classified" and "replaced", the sample across dispatches, where the probe test lives, sibling granularity, the title's actor
+
+### Assessment
+Fixed: merge-A daemon tests use a 120 s budget (wall-clock test: its
+budget plus 60 s). The cold-start test uses a 2000 ms budget and a browser
+wrapper that waits 6000 ms, with its own precondition trigger. Stubs are
+event-ordered (the file is written before answering, or 3000 ms after),
+and the timeout window is 5000–10000 ms. In the post-fix campaign, any
+idle stop that fails an existing test is Failed. Client deadlines are
+12000/13000 ms. The pre-fix daemon is defined once. "Replaced" and
+baseline "classified" are defined. The sample spans dispatches at one
+load level. The probe checker lives in its own file. There is one sibling
+per stop kind. Not changed: the title (kept as the brief requested) and
+the glossary layout.
