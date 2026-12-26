@@ -372,4 +372,27 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       }
     );
   });
+  test("a browser that wedges after launch is stopped by the command's backstop", { timeout: 30000 }, async () => {
+    const wallClock = 1000;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
+          FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES: '1',
+        },
+      },
+      async daemon => {
+        const answered = daemon.send(WARM_UP);
+        const record = await daemon.stopRecord(
+          wallClock + WALL_CLOCK_GRACE_MS + CONTENTION_ALLOWANCE_MS
+        );
+        const answer = await answered;
+
+        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
+        assert.equal(record.reason, 'wall-clock');
+        assert.equal(record.op, 'evaluate');
+      }
+    );
+  });
 });

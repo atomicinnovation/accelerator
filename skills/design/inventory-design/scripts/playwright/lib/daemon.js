@@ -233,8 +233,11 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Browser / page --------------------------------------------------
 
-  async function ensurePage() {
-    if (page) return;
+  async function ensurePage({ onBrowserLaunched }) {
+    if (page) {
+      onBrowserLaunched?.();
+      return;
+    }
     const { chromium } = await importPlaywright({
       nsRoot: process.env.ACCELERATOR_PLAYWRIGHT_NS_ROOT,
     });
@@ -251,6 +254,7 @@ export async function startDaemon({ stateDir }) {
       executablePath,
       args: ['--disable-site-isolation-trials'],
     });
+    onBrowserLaunched?.();
     try {
       const ctx = await browser.newContext({ serviceWorkers: 'block' });
       const intercepted = await ctx.newPage();
@@ -282,7 +286,7 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Request handler -------------------------------------------------
 
-  async function handleRequest(req, { onBrowserReady } = {}) {
+  async function handleRequest(req, { onBrowserLaunched } = {}) {
     if (req.protocol !== PROTOCOL) return protocolMismatch(req.protocol);
 
     const cmd = req.command;
@@ -350,8 +354,7 @@ export async function startDaemon({ stateDir }) {
     }
 
     // All remaining commands require the browser
-    await ensurePage();
-    onBrowserReady?.();
+    await ensurePage({ onBrowserLaunched });
 
     switch (cmd) {
       case 'navigate': {
@@ -600,12 +603,13 @@ export async function startDaemon({ stateDir }) {
       let result;
       try {
         result = await handleRequest(parsed, {
-          // Armed once the browser exists, not before the call: acquiring
-          // Chromium can outrun any sane per-op budget, and charging a cold
-          // start to the operation kills the daemon on its first browser
-          // command. The hook fires after `ensurePage`, so the commands that
-          // return before it — and a request arriving mid-shutdown — arm nothing.
-          onBrowserReady: () => {
+          // Armed once Chromium has launched, not before the call: launching
+          // can outrun any sane per-op budget, and charging a cold start to
+          // the operation kills the daemon on its first browser command. The
+          // setup that follows the launch is charged, since nothing else
+          // bounds it. The commands that return before acquiring the browser
+          // — and a request arriving mid-shutdown — arm nothing.
+          onBrowserLaunched: () => {
             if (isBlocking) disarmWallClock = armWallClock(parsed.command, res);
           },
         });
