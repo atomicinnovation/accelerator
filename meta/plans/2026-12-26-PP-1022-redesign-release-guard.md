@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T22:40:00+00:00"
+last_updated: "2026-12-26T23:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -608,19 +608,59 @@ step 5 must be complete before Phase 6.
 5. **Final approval.** The user approves the final note, dated, including
    the prediction per OS.
 
+### Progress
+
+- [x] Rebased onto `main@origin` at `11ab2fa2` (the merge of PR #346);
+      no conflict, and `main` gained nothing touching release-guard, the
+      release path or the calibration in force.
+- [x] Step 1: 12 qualifying pull-request runs per OS on bases containing
+      `1bc0f728`, each recorded in the design note with its class, lane
+      figure, job duration, critical path and runner image; ubuntu 7
+      fast and 5 slow, all placed by `speed-calibration-ubuntu-2`; macOS
+      11 in the medians and one left out for a cold cache (D11).
+- [x] Step 2: the saving figure and the job under test recorded in the
+      design note and the iterations' fields.
+- [ ] Step 3: the ubuntu prediction and falsifier recorded, per class,
+      with the canary's local time C left as a term (D12); the bounds
+      become numbers when Phase 5 measures C. The macOS prediction is
+      **waiting for `e1-release-guard-macos-6`**, its rule recorded. The
+      merge-to-prerelease prediction and falsifier recorded.
+- [ ] Step 4: **waiting for `e1-release-guard-macos-6`** (5 landed per
+      arm), then the provisional macOS figures are replaced and the
+      revisit rule applied.
+- [ ] Step 5: waiting for steps 3 and 4, then the user's dated approval.
+
+### Deviations
+
+- `jj git fetch` failed (the SSH remote refused the read), but
+  `main@origin` already stood at `11ab2fa2`, `main`'s head on GitHub,
+  so the rebase used it.
+- Phase 5 has not measured the canary lane, so the ubuntu bounds carry C
+  as a term instead of a number, with the C under which the lower bound
+  stays above the 10% the speed classes can judge (17.4 s).
+- The ubuntu prediction is per class, where Phase 1's range took its
+  lower bound from the fast class and its upper from the slow, since the
+  falsifier is judged per class.
+- The runner image is not in the record; it was read from each
+  integration job's log in the saved copy.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 
 #### Manual Verification
 
-- [ ] At least 8 baseline runs per OS, each with run ID, class, lane
+- [x] At least 8 baseline runs per OS, each with run ID, class, lane
       figure, job duration and critical-path job and duration.
-- [ ] Saving figure, prediction and falsifier recorded per OS.
+- [ ] Saving figure, prediction and falsifier recorded per OS: the
+      saving figure for both, ubuntu's prediction and falsifier with C
+      pending Phase 5; macOS's **waiting for
+      `e1-release-guard-macos-6`**.
 - [ ] No provisional macOS figure is left; the user's dated approval of
-      the final note is recorded.
+      the final note is recorded. **Waiting for
+      `e1-release-guard-macos-6`.**
 
 ---
 
@@ -1740,3 +1780,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 10, the harness (2026-12-26)`
 - **Pinned by**: none: no code changes
+
+### D11: Leave a cold-cache macOS run out of the fresh baseline's medians
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep every qualifying run in the medians
+- **Why**: 51610570646's macOS integration job restored no cache entry, so its lane compiled cold, a condition no experiment arm runs under; 11 runs remain, above the 8 the phase needs.
+- **Cost**: the macOS medians describe warm-cache runs only (787 s and 649.485 s with it, 781 s and 648.5 s without).
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `51610570646's macOS integration job`
+- **Pinned by**: none: a ledger figure
+
+### D12: Bound the ubuntu saving per class from the smaller job saving
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: E1's measured without-lane saving alone; one range across both classes, as Phase 1 drafted
+- **Why**: the falsifier is judged per class, and the fresh baseline less the without-lane arm (101 and 125 s) lies just under E1's own savings (103 and 130 s), so the smaller keeps the lower bound conservative.
+- **Cost**: the lower bounds sit 2–5 s under what E1's arms alone would give.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `without-lane saving (fast 103 s, slow 130 s) and the fresh baseline's`
+- **Pinned by**: none: a ledger figure

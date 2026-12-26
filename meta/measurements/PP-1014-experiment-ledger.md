@@ -815,9 +815,17 @@ Notes:
   shared seam crate instead proves the same scan properties without that
   recompile, so `test-integration` takes less runner time on each
   pull-request run
-- **Predicted saving**: pending (Phase 3 of the PP-1022 plan); the
-  provisional range and its derivation are in the design note below
-- **Falsifier**: pending (Phase 3 of the PP-1022 plan)
+- **Predicted saving**: `job:release-guard-canary-ubuntu /
+  ubuntu-latest`, ubuntu, per run: fast class 68.8 s − 2C to 95.6 s,
+  slow class 92.8 s − 2C to 119.6 s, where C is the canary's two builds
+  and its fidelity check, measured locally in Phase 5 of the PP-1022
+  plan; provisional until C is recorded. Derivation in the design note
+  below
+- **Falsifier**: the measured saving, in this experiment or in the
+  pull-request comparison, below the lower bound in any judged class.
+  Merge-to-prerelease: the four canary cross-compiles and scans and the
+  launcher checks taking more than 22 s in any of the first three
+  post-merge prereleases (see the design note)
 - **Experiment slug**: `release-guard-canary-ubuntu`
 - **Base commit**: pending (Phase 6 of the PP-1022 plan)
 - **Run IDs per arm**:
@@ -1139,10 +1147,108 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   criterion, so PP-1022 closes without waiting on it. Both are local drafts under provisional IDs:
   Linear was unreachable when they were raised, and `/sync-work-items`
   promotes them onto tracker keys, which replace these IDs here.
-- Fresh baseline: pending (Phase 3 of the PP-1022 plan), at least 8
-  qualifying full-suite pull-request runs per OS on bases after #335.
-- Saving figure, prediction and falsifier per OS: pending (Phase 3 of
-  the PP-1022 plan).
+- Fresh baseline (Phase 3, read on 2026-12-26 (UTC) with `mise run
+  measure:ci-run -- <run-id>`, each run's latest attempt): every
+  pull-request run of `main.yml` created after #335 merged
+  (2026-12-24T14:57:21Z, `1bc0f728`) that ended green, 12 runs. Each
+  qualifies as `measure:ci-run` judges it, its merge commit contains
+  `1bc0f728` (GitHub's compare, `behind_by` 0), every integration job
+  ran on 4 CPUs (ubuntu) or 3 (macOS), and every integration job ran on
+  runner image `ubuntu-26.04` version `20261214.36.1` or
+  `macos-26-arm64` version `20261215.0569.1`, read from its set-up log.
+  Per run, as run/attempt: ubuntu speed class (single-core figure),
+  release-guard's `Finished in`, `test-integration`'s execution time;
+  macOS release-guard, `test-integration`; the critical path's jobs
+  and probe-free time:
+  - 52001231885/3: fast (0.0774 s), 229.78 s, 318 s; 650.47 s, 1049 s;
+    macOS unit tests, 1272 s
+  - 51986491892/3: slow (0.0923 s), 333.6 s, 417 s; 722.84 s, 844 s;
+    macOS E2E tests, 342 s
+  - 51972426322/3: fast (0.0569 s), 267.59 s, 340 s; 681.01 s, 793 s;
+    macOS integration tests, 797 s
+  - 51799610741/1: fast (0.0712 s), 236.03 s, 308 s; 648.5 s, 766 s;
+    macOS unit tests, 1496 s
+  - 51792638763/1: fast (0.071 s), 271.8 s, 557 s; 698.6 s, 815 s;
+    macOS unit tests, 1363 s
+  - 51792499470/1: slow (0.0921 s), 354.76 s, 423 s; 692.89 s, 815 s;
+    macOS unit tests, 991 s
+  - 51776760739/2: fast (0.0751 s), 272.81 s, 369 s; 443.44 s, 533 s;
+    macOS E2E tests, 304 s
+  - 51667514177/4: slow (0.0937 s), 361.95 s, 421 s; 644.08 s, 781 s;
+    macOS integration tests, 785 s
+  - 51657706435/2: slow (0.091 s), 359.36 s, 428 s; 601.51 s, 717 s;
+    macOS integration tests, 719 s
+  - 51657597778/3: slow (0.0907 s), 347.45 s, 422 s; 641.36 s, 737 s;
+    macOS unit tests, 1320 s
+  - 51646611312/1: fast (0.0782 s), 233.02 s, 322 s; 585.24 s, 661 s;
+    macOS unit tests, 1240 s
+  - 51610570646/2: fast (0.0703 s), 282.56 s, 375 s; 1300.11 s, 1425 s;
+    macOS integration tests, 1428 s
+- Fresh baseline, medians: ubuntu fast class (7 runs) `test-integration`
+  340 s (308–557 s), release-guard 267.59 s (229.78–282.56 s); ubuntu
+  slow class (5 runs) 422 s (417–428 s), release-guard 354.76 s
+  (333.6–361.95 s); every ubuntu run placed by `speed-calibration-ubuntu-2`,
+  so no conditional blocker applies. macOS, one class, 11 runs:
+  `test-integration` 781 s (533–1049 s), release-guard 648.5 s
+  (443.44–722.84 s), 83% of the job. 51610570646's macOS integration job
+  is left out of the macOS medians: it restored no cache entry (no
+  match, a new entry saved), so its lane compiled cold, a condition no
+  experiment arm runs under; with it the medians are 787 s and
+  649.485 s. Every other integration job restored a full match. The
+  ubuntu medians agree with E1's baseline arm (342 and 427 s); macOS's
+  lie above the provisional 706 and 616.9 s.
+- Critical path in the fresh baseline: in every first attempt it is the
+  macOS unit tests, 991–1496 s. The paths ending in the macOS
+  integration or E2E job belong to re-run attempts, whose path covers
+  only that attempt's jobs, so `test-integration` still ends no
+  pull request's critical path on either OS.
+- Saving figure, both OSes: the baseline side's median
+  `job:test-integration` less the candidate side's, within a speed
+  class, in runner-seconds per run: in the experiment
+  `job:release-guard-canary-ubuntu / ubuntu-latest` in the fast and slow
+  classes of `speed-calibration-ubuntu-2`, and
+  `job:release-guard-canary-macos / macos-latest` in macOS's one
+  uncalibrated class; in the pull-request comparison `job:Run
+  integration tests (ubuntu-latest)` and `job:Run integration tests
+  (macos-latest)`. `test-integration` is the only job under test, so it
+  is the longest job of every experiment run after the change.
+- Predicted saving, ubuntu (Phase 3; provisional until Phase 5 records
+  C): the job saving per class is the smaller of E1's measured
+  without-lane saving (fast 103 s, slow 130 s) and the fresh baseline's
+  median less the without-lane arm's (fast 340 − 239 = 101 s, slow
+  422 − 297 = 125 s): fast 101 s, slow 125 s. The canary lane's residual
+  is at most twice the non-build share, 16.1 s (release check 10.7 s,
+  pytest's start-up 4.8 s, the scan and stamp checks 0.6 s), plus C, the
+  canary's two builds and its fidelity check measured locally in Phase 5
+  with the canary and seam cleaned from the target dir. Lower bound:
+  the job saving less 2 × (16.1 s + C), fast 68.8 s − 2C, slow
+  92.8 s − 2C. Upper bound: the job saving less the smallest release
+  check observed, 5.4 s, fast 95.6 s, slow 119.6 s. The lower bounds stay
+  above 10% of the fresh job medians (34 s fast, 42.2 s slow), the
+  smallest difference the speed classes can judge, while C is at most
+  17.4 s.
+- Falsifier, ubuntu: the measured saving, in `release-guard-canary-ubuntu`
+  or in the pull-request comparison, below the lower bound in any
+  judged class.
+- Predicted saving and falsifier, macOS: waiting for
+  `e1-release-guard-macos-6`. With its measured without-lane saving J
+  (the smaller of its arms' difference and the fresh baseline's 781 s
+  less its without-lane arm's median), the lower bound is J less
+  2 × (18.1 s + C) and the upper bound J less 7.7 s, and the falsifier
+  is the measured saving, in `release-guard-canary-macos` or in the
+  pull-request comparison, below the lower bound in the one class. Until
+  then the derived, provisional range stands, its upper bound raised by
+  the fresh lane median: ubuntu's ratio of job saving to lane time
+  (0.374–0.381) applied to 648.5 s is about 243–247 s, less 7.7 s, about
+  235–239 s; its lower bound stays the derived 53 s less 2 × (18.1 s +
+  C).
+- Merge-to-prerelease prediction and falsifier, both OSes: as derived
+  in the "Merge-to-prerelease change" item above, about 8–40 s added to
+  `prerelease:prepare`, replaced by 5.6's local measurement when it
+  lands; falsified when the four canary cross-compiles and scans and
+  the launcher checks exceed 22 s in any of the first three post-merge
+  prereleases, with the 8-run merge-to-prerelease comparison kept as a
+  coarse check.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 
@@ -1151,9 +1257,12 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - **Hypothesis**: as `release-guard-canary-ubuntu`, on 3-CPU
   `macos-latest`, where the two release builds are 97–98% of the lane
   (provisional)
-- **Predicted saving**: pending (Phase 3 of the PP-1022 plan); the
-  provisional range is in `release-guard-canary-ubuntu`'s design note
-- **Falsifier**: pending (Phase 3 of the PP-1022 plan)
+- **Predicted saving**: waiting for `e1-release-guard-macos-6`; the
+  rule and the provisional, derived range are in
+  `release-guard-canary-ubuntu`'s design note
+- **Falsifier**: the measured saving, in this experiment or in the
+  pull-request comparison, below the lower bound in the one macOS class,
+  its bound waiting for `e1-release-guard-macos-6`
 - **Experiment slug**: `release-guard-canary-macos`
 - **Base commit**: pending (Phase 6 of the PP-1022 plan)
 - **Run IDs per arm**:
