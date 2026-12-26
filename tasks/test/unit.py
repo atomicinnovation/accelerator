@@ -119,11 +119,11 @@ def vcs(context: Context, filter_: str | None = None) -> None:
 # gated itself on an absent runtime looked identical to a passing one. Both
 # floors are asserted, and the executed count comes from the runner's own TAP
 # summary rather than from anything this task counts itself.
-_EXPECTED_DESIGN_AUTOMATION_SUITES = 11
+_EXPECTED_DESIGN_AUTOMATION_SUITES = 12
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
-_EXPECTED_DESIGN_AUTOMATION_CASES = 114
+_EXPECTED_DESIGN_AUTOMATION_CASES = 133
 
 
 @task(help={"filter_": NODE_TEST_UNIT_FILTER_HELP})
