@@ -79,19 +79,27 @@ class TestEffectiveReleaseProfile:
         assert repository.profile("accelerator").opt_level == "s"
         assert repository.profile(CANARY).opt_level == "2"
 
-    def test_config_beats_the_manifest_at_each_level(self, repository):
+    def test_a_package_override_without_strip_strips_debuginfo(
+        self, repository
+    ):
         repository.write_workspace(
-            'lto = "thin"\n\n[profile.release.package.linear-cli]\n'
-            "codegen-units = 4\n"
+            "\n[profile.release.package.accelerator]\nopt-level = 1\n"
         )
 
-        profile = repository.profile(
-            "linear-cli",
-            CARGO_PROFILE_RELEASE_LTO="fat",
-            CARGO_PROFILE_RELEASE_PACKAGE_LINEAR_CLI_CODEGEN_UNITS="1",
+        assert repository.profile("accelerator").strip == "debuginfo"
+        assert repository.profile(CANARY).strip == "symbols"
+
+    def test_a_package_override_setting_strip_keeps_it(self, repository):
+        repository.write_workspace(
+            "\n[profile.release.package.accelerator]\nstrip = true\n"
         )
 
-        assert (profile.lto, profile.codegen_units) == ("fat", 1)
+        assert repository.profile("accelerator").strip == "symbols"
+
+    def test_config_beats_the_general_manifest_profile(self, repository):
+        repository.write_workspace('lto = "thin"\n')
+
+        assert repository.profile(CARGO_PROFILE_RELEASE_LTO="fat").lto == "fat"
 
     def test_a_package_override_in_the_manifest_beats_general_config(
         self, repository
@@ -106,12 +114,12 @@ class TestEffectiveReleaseProfile:
 
         assert profile.codegen_units == 4
 
-    def test_another_packages_override_does_not_apply(self, repository):
-        profile = repository.profile(
-            CANARY, CARGO_PROFILE_RELEASE_PACKAGE_LINEAR_CLI_OPT_LEVEL="1"
-        )
+    @pytest.mark.parametrize("package", ["LINEAR_CLI", "TEST_LOOPBACK_CANARY"])
+    def test_refuses_a_package_override_variable(self, repository, package):
+        variable = f"CARGO_PROFILE_RELEASE_PACKAGE_{package}_OPT_LEVEL"
 
-        assert profile.opt_level == "3"
+        with pytest.raises(UnmodelledProfileSourceError, match=variable):
+            repository.profile(**{variable: "1"})
 
     @pytest.mark.parametrize(
         ("extra", "named"),
@@ -124,6 +132,7 @@ class TestEffectiveReleaseProfile:
                 "\n[profile.release.package.accelerator]\npanic = 'abort'\n",
                 "panic",
             ),
+            ("\n[profile.release.package.accelerator]\nlto = true\n", "lto"),
         ],
         ids=[
             "every-package",
@@ -131,6 +140,7 @@ class TestEffectiveReleaseProfile:
             "inherits",
             "unmodelled-key",
             "unmodelled-package-key",
+            "package-lto",
         ],
     )
     def test_refuses_a_manifest_source_it_does_not_model(
@@ -211,10 +221,9 @@ class TestProfileMismatches:
     @pytest.mark.parametrize(
         ("attribute", "override"),
         [
-            ("opt-level", 'opt-level = "z"'),
-            ("lto", "lto = true"),
+            ("opt-level", 'opt-level = "z"\nstrip = true'),
             ("strip", 'strip = "debuginfo"'),
-            ("codegen-units", "codegen-units = 1"),
+            ("codegen-units", "codegen-units = 1\nstrip = true"),
         ],
     )
     def test_a_canary_differing_in_one_attribute_is_named(
@@ -228,6 +237,16 @@ class TestProfileMismatches:
 
         assert len(mismatches) == len(SEAMED)
         assert all(attribute in mismatch for mismatch in mismatches)
+
+    def test_a_canary_differing_in_lto_is_named(self, repository):
+        mismatches = self.mismatches(
+            repository, canary={"CARGO_PROFILE_RELEASE_LTO": "fat"}
+        )
+
+        assert mismatches == [
+            f"lto: the canary builds fat, {package} ships false"
+            for package in SEAMED
+        ]
 
     def test_a_canary_with_debug_assertions_off_is_named(self, repository):
         mismatches = self.mismatches(
@@ -253,6 +272,7 @@ class TestProfileMismatches:
     def test_a_seamed_package_only_override_is_named(self, repository, package):
         repository.write_workspace(
             f"\n[profile.release.package.{package}]\nopt-level = 1\n"
+            "strip = true\n"
         )
 
         mismatches = profile_mismatches(

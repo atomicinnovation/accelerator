@@ -106,6 +106,8 @@ class ReleaseProfile:
             yield field.name.replace("_", "-"), getattr(self, field.name)
 
 
+_STRIP_UNDER_A_PACKAGE_OVERRIDE = "debuginfo"
+
 CARGO_RELEASE_DEFAULTS: Mapping[str, object] = {
     "opt-level": 3,
     "lto": False,
@@ -120,19 +122,18 @@ def effective_release_profile(
 ) -> ReleaseProfile:
     _refuse_profile_sources_in_config(manifest.parent, environment)
     release = _manifest_release_profile(manifest)
-    general, packages = _release_variables(environment)
     settings = {
         **CARGO_RELEASE_DEFAULTS,
         **_modelled(release, f"{manifest} [profile.release]"),
-        **general,
-        **packages.get(_variable_spelling(package), {}),
+        **_release_variables(environment),
     }
-    for name, overrides in release.get("package", {}).items():
-        if name == package:
-            settings |= {
-                **_modelled(overrides, f"{manifest} package {name}"),
-                **packages.get(_variable_spelling(package), {}),
-            }
+    if package in release.get("package", {}):
+        settings |= {
+            "strip": _STRIP_UNDER_A_PACKAGE_OVERRIDE,
+            **_modelled(
+                release["package"][package], f"{manifest} package {package}"
+            ),
+        }
     return ReleaseProfile.of(settings)
 
 
@@ -151,7 +152,12 @@ def _manifest_release_profile(manifest: Path) -> dict[str, Any]:
             "dependency"
         )
     for name, overrides in packages.items():
-        _modelled(overrides, f"{manifest} [profile.release.package.{name}]")
+        source = f"{manifest} [profile.release.package.{name}]"
+        if "lto" in overrides:
+            raise UnmodelledProfileSourceError(
+                f"{source} sets lto, which cargo refuses in a package override"
+            )
+        _modelled(overrides, source)
     return release
 
 
@@ -164,39 +170,23 @@ def _modelled(table: Mapping[str, Any], source: str) -> dict[str, Any]:
     return {key: value for key, value in table.items() if key in _ATTRIBUTES}
 
 
-def _release_variables(
-    environment: Mapping[str, str],
-) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
-    general: dict[str, str] = {}
-    packages: dict[str, dict[str, str]] = {}
+def _release_variables(environment: Mapping[str, str]) -> dict[str, str]:
     spellings = {_variable_spelling(name): name for name in _ATTRIBUTES}
+    general: dict[str, str] = {}
     for variable, value in environment.items():
-        if variable.startswith(_PACKAGE_VARIABLE):
-            package, attribute = _package_variable(
-                variable.removeprefix(_PACKAGE_VARIABLE), spellings
+        if not variable.startswith(_RELEASE_VARIABLE):
+            continue
+        attribute = spellings.get(variable.removeprefix(_RELEASE_VARIABLE))
+        if attribute is None:
+            raise UnmodelledProfileSourceError(
+                f"{variable} is not modelled: cargo reads no package "
+                "override from the environment unless a config file names "
+                "the package, and no other profile key is modelled"
+                if variable.startswith(_PACKAGE_VARIABLE)
+                else f"{variable} is not modelled"
             )
-            if attribute is None:
-                raise UnmodelledProfileSourceError(
-                    f"{variable} is not modelled"
-                )
-            packages.setdefault(package, {})[attribute] = value
-        elif variable.startswith(_RELEASE_VARIABLE):
-            attribute = spellings.get(variable.removeprefix(_RELEASE_VARIABLE))
-            if attribute is None:
-                raise UnmodelledProfileSourceError(
-                    f"{variable} is not modelled"
-                )
-            general[attribute] = value
-    return general, packages
-
-
-def _package_variable(
-    spelled: str, spellings: Mapping[str, str]
-) -> tuple[str, str | None]:
-    for spelling, attribute in spellings.items():
-        if spelled.endswith(f"_{spelling}"):
-            return spelled.removesuffix(f"_{spelling}"), attribute
-    return spelled, None
+        general[attribute] = value
+    return general
 
 
 def _refuse_profile_sources_in_config(

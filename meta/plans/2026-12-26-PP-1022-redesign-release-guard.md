@@ -1883,6 +1883,21 @@ prediction.
       exit 0.
 - [x] `shipped_cli_cross_compile(triple)` named in `tasks/build.py`;
       `cli_cross_compile` builds through it.
+- [x] 5.4 The rewritten lane: `canary_builds`, the two property checks
+      and their violating copies, the live fidelity check, the rustc-flag
+      check, the cargo-backed precedence check and the canary's compile
+      guard; `guarded_release_check` and its five cases kept byte for
+      byte. Red: the new tests against the old module errored with
+      `fixture 'canary_builds' not found`; then the cargo-backed
+      precedence test failed twice against the resolver, which modelled
+      cargo wrongly (D21, D22), and passed once it was corrected. The
+      lane passed twice in a row afterwards (13 passed each time).
+- [x] Manual: the lane's local wall time on this Mac (Apple silicon),
+      the canary and seam cleaned from the target dir by the lane's own
+      fixture, with the five-crate check warm: 2.2–2.4 s of pytest,
+      3.3–3.6 s for the mise task, over three runs. This is C for
+      Phase 3's residual bound; the ledger's bounds are not yet
+      rewritten with it (Phase 3 step 3).
 
 ### Deviations
 
@@ -1908,6 +1923,12 @@ prediction.
   not the plan's `PROFILE_OVERRIDE_IN_TASK`, `profile_override_findings`
   and `_may_set_profile`, since it also refuses non-profile settings
   (D20). `TomlSetting` carries `key`, `table` derived from it.
+- The fidelity model refuses `CARGO_PROFILE_RELEASE_PACKAGE_*`
+  variables instead of modelling them, and models cargo's strip under
+  a package override (D21, D22), as the cargo-backed precedence test
+  showed cargo does.
+- The canary's LTO-only mismatch case is set through the canary's
+  build environment, since cargo refuses `lto` in a package override.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -2224,7 +2245,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: the lane's time goes to recompiling workspace crates a canary depending only on the seam crate never compiles, on both OSes.
 - **Cost**: the canary proves the scan properties on a stand-in, so its fidelity to the release builds must itself be checked.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 1, the design per OS (2026-12-26)`
-- **Pinned by**: pending: the release-guard lane's canary tests (Phase 5.4)
+- **Pinned by**: `tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected`
 
 ### D2: A pull-request release-profile check on macOS
 
@@ -2234,7 +2255,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: it costs seconds and covers a native Mach-O link and `-C strip` on the host toolchain.
 - **Cost**: a few seconds of macOS runner time on every pull request.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 2, a macOS pull-request release-profile check (2026-12-26)`
-- **Pinned by**: pending: the release-guard lane on `macos-latest` (Phase 5.4)
+- **Pinned by**: `tests/integration/release_guard/test_release_guard.py::test_the_canary_build_used_the_profile_the_fidelity_check_resolved`, run on `macos-latest` by `test-integration`
 
 ### D3: No job of its own
 
@@ -2415,3 +2436,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the scan refuses more `--config` keys, and an inline `build` or `target` table, whatever it holds.
 - **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` — `_FINGERPRINTED_CONFIG_KEYS = (`; `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 12, the cache rule and further`
 - **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks`, `tests/unit/tasks/test_rust_cache_workflow.py::test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule`
+
+### D21: Refuse package-override variables rather than model them
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: model `CARGO_PROFILE_RELEASE_PACKAGE_<NAME>_*` over the manifest's package override, as the plan wrote
+- **Why**: cargo applied no `CARGO_PROFILE_RELEASE_PACKAGE_PLAIN_OPT_LEVEL` in the lane's cargo-backed precedence test: it reads a package override from the environment only for a package a config file already names, and the model refuses every config-file profile.
+- **Cost**: a release job that sets such a variable is refused even where cargo would ignore it.
+- **Enforced at**: `tasks/shared/release_fidelity.py` — `f"{variable} is not modelled: cargo reads no package "`
+- **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestEffectiveReleaseProfile::test_refuses_a_package_override_variable`, `tests/integration/release_guard/test_release_guard.py::test_cargo_applies_the_profile_precedence_the_resolver_models`
+
+### D22: Model cargo's strip under a package override, and refuse LTO there
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let a package override inherit `strip` from `[profile.release]` like every other attribute
+- **Why**: cargo 1.90 passed `-C strip=debuginfo` for a package with a `[profile.release.package]` table that does not set `strip`, even under `strip = true` or `strip = "none"`, and refuses `lto` in a package override.
+- **Cost**: if cargo changes this, the precedence test fails and the model must follow.
+- **Enforced at**: `tasks/shared/release_fidelity.py` — `_STRIP_UNDER_A_PACKAGE_OVERRIDE = "debuginfo"`
+- **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestEffectiveReleaseProfile::test_a_package_override_without_strip_strips_debuginfo`, `tests/integration/release_guard/test_release_guard.py::test_cargo_applies_the_profile_precedence_the_resolver_models`
