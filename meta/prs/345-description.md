@@ -72,7 +72,10 @@ its 600 s budget, so the daemon is fixed rather than the tests' budgets raised.
   (`daemon-runtime.test.js`). The tests that let a navigation through to the
   dead link-local address passed only because the idle timer killed the daemon
   mid-navigation; they now run with a 5000 ms wall-clock budget and assert the
-  connection failure itself. One of them,
+  connection failure itself. They redirect to `169.254.0.1:65000`, which
+  nothing serves, rather than `169.254.169.254`: GitHub's Ubuntu runners answer
+  there with their cloud metadata service, so the navigation succeeded. One of
+  them,
   "two navigations on one daemon are judged under their own allowances", is a
   known intermittent failure, likely from the same cause.
 - **Launcher fixture** (`cli/design-adapters`). The launcher only removes a
