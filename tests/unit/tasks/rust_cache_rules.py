@@ -427,7 +427,7 @@ def _fingerprint_variable_findings(
     workflow: Mapping, repository: Repository
 ) -> Iterator[Finding]:
     settings = [
-        *_settings_in_task_modules(repository.root),
+        *_settings_intask_modules(repository.root),
         *_settings_in_mise_toml(repository.root / "mise.toml"),
     ]
     for setting in settings:
@@ -447,8 +447,8 @@ def _show_env_variables() -> frozenset[str]:
     return frozenset(parse_build_environment(SHOW_ENV_CAPTURE.read_text()))
 
 
-def _settings_in_task_modules(root: Path) -> Iterator[FingerprintSetting]:
-    for relative, source in _task_modules(root):
+def _settings_intask_modules(root: Path) -> Iterator[FingerprintSetting]:
+    for relative, source in task_modules(root):
         assigned = [
             (assignment.variable, assignment.line)
             for assignment in environment_assignments(source)
@@ -505,7 +505,7 @@ def _is_named_exception(
 def _cargo_calls_outside_the_helper(
     repository: Repository,
 ) -> Iterator[Finding]:
-    for relative, source in _task_modules(repository.root):
+    for relative, source in task_modules(repository.root):
         if relative == CARGO_HELPER or (
             _module_name(relative) == UNREACHED_BY_CACHED_JOBS
         ):
@@ -674,7 +674,7 @@ class _LocatedOverride:
 def fingerprinted_config_findings(repository: Repository) -> Iterator[Finding]:
     located = [
         _LocatedOverride(override, f"{relative}:{override.line}")
-        for relative, source in _task_modules(repository.root)
+        for relative, source in task_modules(repository.root)
         for override in config_overrides(source)
     ]
     overrides = [entry.override for entry in located]
@@ -701,6 +701,6 @@ def _described(override: ConfigOverride) -> str:
     return repr(override.value)
 
 
-def _task_modules(root: Path) -> Iterator[tuple[Path, str]]:
+def task_modules(root: Path) -> Iterator[tuple[Path, str]]:
     for path in sorted((root / "tasks").rglob("*.py")):
         yield path.relative_to(root), path.read_text()

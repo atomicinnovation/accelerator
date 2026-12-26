@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import json
 import shutil
@@ -30,6 +31,7 @@ from tasks.shared.limits import raise_descriptor_limit
 from tasks.shared.paths import (
     ATTRIBUTION_ARTEFACT,
     ATTRIBUTION_ARTEFACT_STAGED,
+    CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_DIR,
     CLI_TARGET_DIR,
@@ -373,12 +375,16 @@ def _assert_no_test_loopback(src: Path) -> None:
     this is a no-op, so a seamed binary is covered once it joins
     ``_CLI_RELEASE_BINARIES``.
     """
-    if TEST_LOOPBACK_MARKER_SUFFIX in src.read_bytes():
+    if _carries_test_loopback_marker(src):
         raise RuntimeError(
             f"{src}: release artifact contains a "
             f"{TEST_LOOPBACK_MARKER_SUFFIX.decode()} — the "
             "test-loopback feature must never be built into a release binary"
         )
+
+
+def _carries_test_loopback_marker(binary: Path) -> bool:
+    return TEST_LOOPBACK_MARKER_SUFFIX in binary.read_bytes()
 
 
 def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
@@ -389,6 +395,41 @@ def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
 
 def shipped_cli_cross_compile(triple: str) -> CargoCommand:
     return _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML)
+
+
+def _canary_cross_compile(triple: str) -> CargoCommand:
+    shipped = shipped_cli_cross_compile(triple)
+    return dataclasses.replace(
+        shipped,
+        arguments=(
+            *shipped.arguments,
+            "-p",
+            "test-loopback-canary",
+            "--features",
+            "test-loopback",
+            "--target-dir",
+            str(CANARY_CROSS_TARGET_DIR),
+            "--config",
+            "profile.release.debug-assertions=true",
+        ),
+    )
+
+
+def _prove_scan_sees_cross_compiled_canary(
+    context: Context, triple: str
+) -> None:
+    run_cargo(context, _canary_cross_compile(triple), pty=True)
+    canary = (
+        CANARY_CROSS_TARGET_DIR / triple / "release" / "test-loopback-canary"
+    )
+    _assert_magic_bytes(canary, triple)
+    if not _carries_test_loopback_marker(canary):
+        raise RuntimeError(
+            f"{canary}: the test-loopback scan does not see the marker in a "
+            "canary built with test-loopback, so it cannot be trusted to "
+            "guard this triple's release artefacts"
+        )
+    print(f"test-loopback scan: sees the canary's marker on {triple}")
 
 
 @task
@@ -457,6 +498,8 @@ def cli_cross_compile(context: Context) -> None:
 
     Stages each `accelerator-{platform}` and `accelerator-verify-{platform}`
     into dist/release/ after magic-byte and (musl) static-linking assertions.
+    On each triple it also proves the test-loopback scan sees the marker in
+    a canary cross-compiled with test-loopback, staging nothing from it.
     """
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
@@ -473,6 +516,7 @@ def cli_cross_compile(context: Context) -> None:
         # Asserted in place under cli/target/, never copied into dist/release/:
         # these are diagnostics, not product.
         _assert_fixture_pair(CLI_DIR / "target" / triple / "release", triple)
+        _prove_scan_sees_cross_compiled_canary(context, triple)
 
 
 def _minisign_verify_pin(cargo_toml_text: str) -> str:

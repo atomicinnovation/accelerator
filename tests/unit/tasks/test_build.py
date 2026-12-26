@@ -27,7 +27,11 @@ from tasks.build import (
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.launcher_build_stamp import BuildWindow
-from tasks.shared.paths import CARGO_TOML, CLI_WORKSPACE_CARGO_TOML
+from tasks.shared.paths import (
+    CANARY_CROSS_TARGET_DIR,
+    CARGO_TOML,
+    CLI_WORKSPACE_CARGO_TOML,
+)
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
     UNEXECUTABLE_VISUALISER_BUILD_SCRIPT,
@@ -833,6 +837,7 @@ def staging_nothing(monkeypatch, tmp_path):
         "_assert_fixture_pair",
     ):
         monkeypatch.setattr(tb, check, lambda *_: None)
+    monkeypatch.setattr(tb, "_carries_test_loopback_marker", lambda *_: True)
     monkeypatch.setattr(tb.shutil, "copy2", lambda *_: None)
 
 
@@ -895,25 +900,17 @@ class TestCompilingBuilds:
             ]
         ]
 
-    @pytest.mark.parametrize(
-        ("cross_compile", "manifest"),
-        [
-            (tb.server_cross_compile, CARGO_TOML),
-            (tb.cli_cross_compile, CLI_WORKSPACE_CARGO_TOML),
-        ],
-        ids=["server", "cli"],
-    )
-    def test_each_cross_compile_prints_cargos_messages_through_a_pty(
-        self, cargo, staging_nothing, cross_compile, manifest
+    def test_the_server_cross_compile_prints_cargos_messages_through_a_pty(
+        self, cargo, staging_nothing
     ):
-        cross_compile(cargo)
+        tb.server_cross_compile(cargo)
 
         assert cargo.argvs == [
             [
                 "cargo",
                 "zigbuild",
                 "--manifest-path",
-                str(manifest),
+                str(CARGO_TOML),
                 "--release",
                 "--target",
                 triple,
@@ -922,6 +919,129 @@ class TestCompilingBuilds:
             for triple, _ in TARGETS
         ]
         assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
+
+    def test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary(
+        self, cargo, staging_nothing
+    ):
+        tb.cli_cross_compile(cargo)
+
+        shipped = [
+            "cargo",
+            "zigbuild",
+            "--manifest-path",
+            str(CLI_WORKSPACE_CARGO_TOML),
+            "--release",
+            "--target",
+        ]
+        assert cargo.argvs == [
+            argv
+            for triple, _ in TARGETS
+            for argv in (
+                [*shipped, triple, _GUARDED],
+                [
+                    *shipped,
+                    triple,
+                    "-p",
+                    "test-loopback-canary",
+                    "--features",
+                    "test-loopback",
+                    "--target-dir",
+                    str(CANARY_CROSS_TARGET_DIR),
+                    "--config",
+                    "profile.release.debug-assertions=true",
+                    _GUARDED,
+                ],
+            )
+        ]
+        assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
+
+    def test_the_shipped_cross_compile_carries_no_config_override(self):
+        for triple, _ in TARGETS:
+            arguments = tb.shipped_cli_cross_compile(triple).arguments
+            assert arguments == ("--release", "--target", triple)
+
+    def test_the_cli_cross_compile_stops_when_the_canary_lacks_the_marker(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        staged = []
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda source, _: staged.append(source)
+        )
+        monkeypatch.setattr(
+            tb, "_carries_test_loopback_marker", lambda *_: False
+        )
+
+        with pytest.raises(RuntimeError, match="does not see the marker"):
+            tb.cli_cross_compile(cargo)
+
+        assert len(cargo.argvs) == 2
+        assert not any(
+            CANARY_CROSS_TARGET_DIR in Path(source).parents for source in staged
+        )
+
+
+_CANARY_TRIPLE = "aarch64-apple-darwin"
+_CANARY_MACH_O = b"\xcf\xfa\xed\xfe"
+
+
+class TestProveScanSeesCrossCompiledCanary:
+    def _canary(self, monkeypatch, tmp_path, contents: bytes | None) -> Path:
+        monkeypatch.setattr(tb, "CANARY_CROSS_TARGET_DIR", tmp_path)
+        canary = tmp_path / _CANARY_TRIPLE / "release" / "test-loopback-canary"
+        if contents is not None:
+            canary.parent.mkdir(parents=True)
+            canary.write_bytes(contents)
+        return canary
+
+    def test_passes_on_a_canary_carrying_the_marker(
+        self, cargo, monkeypatch, tmp_path, capsys
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            _CANARY_MACH_O + b"\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+
+        tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+        assert capsys.readouterr().out.splitlines()[-1] == (
+            f"test-loopback scan: sees the canary's marker on {_CANARY_TRIPLE}"
+        )
+
+    def test_refuses_a_canary_without_the_marker(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        canary = self._canary(
+            monkeypatch, tmp_path, _CANARY_MACH_O + b"\0no marker here\0"
+        )
+
+        with pytest.raises(RuntimeError) as refusal:
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+        assert str(refusal.value).startswith(
+            f"{canary}: the test-loopback scan does not see the marker in a "
+            "canary built with test-loopback"
+        )
+
+    def test_refuses_a_canary_of_the_wrong_format(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            b"\x7fELF\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+
+        with pytest.raises(RuntimeError, match="magic bytes"):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+    def test_raises_when_no_canary_was_built(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(monkeypatch, tmp_path, None)
+
+        with pytest.raises(FileNotFoundError):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
 
 
 # ── retrying a build script cargo could not execute ───────────────────

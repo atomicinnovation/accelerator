@@ -25,7 +25,9 @@ from tests.unit.tasks.rust_cache_rules import (
     Rule,
     fingerprinted_config_findings,
     rust_cache_findings,
+    task_modules,
 )
+from tests.unit.tasks.task_source_scan import config_overrides
 from tests.unit.tasks.workflow_model import (
     CHECKOUT_ACTION_USES_PREFIX,
     MISE_ACTION_USES_PREFIX,
@@ -770,6 +772,21 @@ def test_a_copied_repository_carries_the_cli_manifests(repository, tmp_path):
     for manifest in (workspace, *cli_member_manifests(workspace)):
         copy_of = copied.root / manifest.relative_to(REPO_ROOT)
         assert copy_of.read_bytes() == manifest.read_bytes()
+
+
+def test_the_canarys_admitted_override_covers_its_one_use_in_tasks():
+    covered = [
+        (relative, override)
+        for relative, source in task_modules(REPO_ROOT)
+        for override in config_overrides(source)
+        if CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.covers(override)
+    ]
+
+    assert [relative for relative, _ in covered] == [Path("tasks/build.py")]
+    [(_, override)] = covered
+    assert CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.admits(
+        override, [override], REPO_ROOT
+    )
 
 
 def test_the_only_admitted_profile_override_is_the_canarys():
