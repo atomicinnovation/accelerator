@@ -629,9 +629,95 @@ without-lane arm, each complete at 5 landed repetitions per class).
   measure:compare-ci -- --os ubuntu --figure
   'job:e1-release-guard-ubuntu-without-lane / ubuntu-latest'`.
 
-#### macOS, 3-CPU (`e1-release-guard-macos-3`)
+#### macOS, 3-CPU (`e1-release-guard-macos-3`, `-4`, `-5`)
 
-Not started: it waits on PR #343.
+**Incomplete: 3 baseline and 2 candidate repetitions landed across three
+slugs, against the 5 per arm the comparison needs.** Each slug was ruled
+out by a single failure outside the candidate's code, and the experiment
+stopped at the third. macOS 3-CPU runners are not calibrated, so every
+comparison is of one class of unmeasured speed.
+
+**Runs.** Base `728947bf` (the merge of PR #343), candidate `374235c1`,
+E1's diagnostics commit on the base: `--timings --verbose` on
+release-guard's own cargo builds, which use their own target directory
+(`_RELEASE_GUARD_TARGET_DIR`), and `-s` on its pytest call. Job
+`test-integration` on `macos-latest`, restore-only, paired
+single-repetition attempts with `--repetitions 10`. Every repetition
+had 3 CPUs and restored `main`'s
+`…-test-integration-Darwin-arm64-e4753c4d-6f165db2` with a full match.
+
+| Slug | Arm | Run | Outcome | Probe all-core / single-core | Release-guard | Job |
+|---|---|---|---|---|---|---|
+| macos-3 | baseline | 51865709125 | landed | 0.8617 / 0.1340 | 574.52 s | 665 s |
+| macos-3 | candidate | 51865709809 | landed | 0.9162 / 0.1507 | 709.57 s | 828 s |
+| macos-3 | baseline | 51867993845 | landed | 0.8256 / 0.1185 | 638.58 s | 744 s |
+| macos-3 | candidate | 51867993066 | failed: design-automation, "navigate then snapshot returns the page as an ARIA snapshot", `socket hang up` | 0.8746 / 0.1651 | – | 434 s |
+| macos-4 | baseline | 51871102766 | landed | 0.7410 / 0.1303 | 616.91 s | 706 s |
+| macos-4 | candidate | 51871102351 | failed: `build:server:dev`, `accelerator-visualiser` build script "cannot execute binary file" in `cli/target/debug` | 0.7234 / 0.1170 | – | 258 s |
+| macos-5 | baseline | 51947104194 | failed: design-automation, "a header declared without a location warns and strips", `socket hang up` | 0.6136 / 0.0971 | – | 337 s |
+| macos-5 | candidate | 51947104080 | landed | 0.7725 / 0.0961 | 514.63 s | 597 s |
+
+**Verdicts.** `measure:compare-ci --os macos --cpus 3` over
+`e1-release-guard-macos-5`'s runs gives "too few runs (uncalibrated)"
+on both `task:e1-release-guard-macos-5 /
+macos-latest/test:integration:release-guard` and `job:…`; the harness
+keys figures by slug, so the three slugs' landed runs cannot be pooled
+into one comparison. Read informally, the landed release-guard times
+are baseline 574.5–638.6 s (median 616.9) and candidate 514.6 and
+709.6 s, so the diagnostics show no consistent cost, but the rule has
+not judged it.
+
+**Diagnostics** (the 2 landed candidate repetitions, 51865709809 and
+51947104080; per-unit times are upper bounds on the baseline's):
+
+- **S1, where the time goes.** The lane takes 709.6 and 514.6 s:
+  `build-default` 665.2 and 477.5 s, `build-test-loopback` 28.5 and
+  23.1 s, `check-guarded` 7.7 and 8.4 s, pytest's start-up about 8–9 s
+  and the byte scan and stamp checks after the check 0.6–0.7 s. The two
+  builds are 97–98% of the lane.
+- **Warm or cold third-party crates.** Warm: no third-party crate
+  compiled; `build-default` 486 fresh and 32 dirty (the 25 workspace
+  library crates the binaries reach, the `accelerator` build script and
+  the five binaries); `build-test-loopback` 510 fresh and 8 dirty, all
+  for `test-loopback`; `check-guarded` 486 fresh and 32 dirty, reusing
+  nothing the builds made. The falsifier did not occur.
+- **The binary phase is small, as on ubuntu.** Split where the last unit
+  other than the five binaries finishes, the binary phase is 14.0 and
+  11.8 s of `build-default` (2–3%) and 2.5 and 2.3 s of
+  `build-test-loopback`; each binary takes 2–19 s, against 233–861 s
+  with thin LTO. What remains is compiling the workspace crates: 651.2
+  and 465.7 s of `build-default`, led by `research-adapters` (371 and
+  283 s, ending at 649 and 466 s, on the longest chain),
+  `work-adapters` (353 and 269 s), the `accelerator` library (307 and
+  258 s) and `vcs-adapters` (207 and 136 s).
+- **S3, the job.** On macOS release-guard is still the integration
+  job's last task: the last other one, `test:integration:conformance`,
+  ends 68 and 53 s before it. The job, 597–828 s in the landed
+  repetitions, is far off the pull request's critical path (macOS's
+  unit tests, about 1303–1342 s), so removing or shrinking the lane
+  would free runner time without shortening the pull request.
+- **S2, runner cost.** On 3-CPU macOS, release-guard is 574.5–638.6 s
+  (median 616.9 s, about 10.3 minutes) of runner time per pull-request
+  run, over the three landed baseline repetitions, within a job of
+  665–744 s (median 706 s, about 11.8 minutes, 12–13 billed minutes):
+  about 87% of the job. These experiments' own macOS jobs used about
+  76 minutes of execution (80 billed minutes) across the eight
+  repetitions.
+
+**Follow-ups.** Two flakes each failed a repetition outside the code
+under test and should be raised:
+
+- `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js`
+  (`test:integration:design-automation`) on macOS: `socket hang up`
+  (`ECONNRESET`) in "navigate then snapshot returns the page as an ARIA
+  snapshot" (candidate, 51867993066) and in "a header declared without a
+  location warns and strips" (baseline, 51947104194), so the base has
+  it too.
+- The macOS dev build: `build:server:dev` failing to run
+  `accelerator-visualiser`'s build script ("cannot execute binary
+  file") under `cli/target/debug` (51871102351), most likely a race
+  between concurrent dev builds, as in PP-1047. The baseline has not
+  been seen to fail this way.
 
 ### Thin LTO, before PR #335 (history)
 

@@ -439,6 +439,107 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
   Findings, "ubuntu (`e1-release-guard-ubuntu-2`)"
 
+#### e1-release-guard-macos-3: where release-guard's time goes on 3-CPU macOS after PR #335 (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos-3`
+- **Base commit**: `728947bf` (the merge of PR #343); the candidate is
+  `374235c1`, E1's diagnostics commit (`--timings --verbose` on
+  release-guard's own cargo builds under `_RELEASE_GUARD_TARGET_DIR`,
+  `-s` on its pytest call) on the base
+- **Run IDs per arm** (3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6f165db2`):
+  - baseline: 51865709125 (attempt 1, rep 1), 51867993845 (attempt 2,
+    rep 2)
+  - candidate: 51865709809 (attempt 1, rep 1); 51867993066 (attempt 2,
+    rep 2) failed
+- **Decision**: none: the slug was ruled out when candidate rep 2 failed
+  `test:integration:design-automation`'s "navigate then snapshot
+  returns the page as an ARIA snapshot" with `socket hang up`
+  (`ECONNRESET`), a test the candidate does not touch; the baseline
+  later failed the same file the same way (`e1-release-guard-macos-5`)
+- **Speed classes**: macOS 3-CPU is uncalibrated; one class of
+  unmeasured speed, baseline 2 and candidate 1 landed, too thin
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: closed, ruled out by a flake outside the candidate's code;
+  re-run as `e1-release-guard-macos-4`
+
+#### e1-release-guard-macos-4: the same, re-run (PP-1043, E1)
+
+- **Loop or stage**: as `e1-release-guard-macos-3`
+- **Hypothesis**: as `e1-release-guard-macos-3`
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: as `e1-release-guard-macos-3`
+- **Experiment slug**: `e1-release-guard-macos-4`
+- **Base commit**: `728947bf`; the candidate is `374235c1`
+- **Run IDs per arm**:
+  - baseline: 51871102766 (attempt 1, rep 1), landed
+  - candidate: 51871102351 (attempt 1, rep 1) failed
+- **Decision**: none: the slug was ruled out when candidate rep 1 failed
+  `build:server:dev` with "failed to run custom build command for
+  `accelerator-visualiser` … build-script-build: cannot execute binary
+  file" under `cli/target/debug`. The candidate builds only under
+  release-guard's own target directory, so it cannot share
+  `cli/target/debug`; most likely a race between concurrent dev builds
+  on macOS, as in PP-1047
+- **Speed classes**: uncalibrated; baseline 1 landed, candidate 0
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: closed, ruled out by the dev build-script race; re-run as
+  `e1-release-guard-macos-5`
+
+#### e1-release-guard-macos-5: the same, re-run again (PP-1043, E1)
+
+- **Loop or stage**: as `e1-release-guard-macos-3`
+- **Hypothesis**: as `e1-release-guard-macos-3`
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: as `e1-release-guard-macos-3`
+- **Experiment slug**: `e1-release-guard-macos-5`
+- **Base commit**: `728947bf`; the candidate is `374235c1`; pushed at
+  12:23 UTC on 2026-12-26 with `--repetitions 10`, after a first push
+  at 12:14 could not reach `origin` (exit 75)
+- **Run IDs per arm**:
+  - baseline: 51947104194 (attempt 1, rep 1) failed
+  - candidate: 51947104080 (attempt 1, rep 1), landed
+- **Decision**: none: the baseline's rep 1 failed
+  `test:integration:design-automation`'s "a header declared without a
+  location warns and strips" with `socket hang up` (`ECONNRESET`), in
+  the same `daemon-runtime.test.js` as `e1-release-guard-macos-3`'s
+  candidate failure, so that flake is the base's own. The harness
+  refuses every later push of the slug, and the experiment stopped
+  there, as instructed, with no further restart. `measure:compare-ci
+  --os macos --cpus 3` gave "too few runs (uncalibrated)" on both the
+  release-guard task and the job figure. The falsifier did not occur in
+  either landed candidate repetition (this slug's and
+  `e1-release-guard-macos-3`'s): no third-party unit compiled
+- **Speed classes**: uncalibrated; baseline 0 and candidate 1 landed
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: closed incomplete: across the three slugs, 3 baseline and
+  2 candidate repetitions landed, against 5 per arm; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "macOS, 3-CPU"
+
+Notes:
+
+- Follow-up: the design-automation daemon runtime test's `socket hang
+  up` on macOS (two subtests, one in each arm), and the macOS dev
+  build's "cannot execute binary file" build-script race, each failed a
+  repetition outside the code under test.
+
 ## Gate changes
 
 ## Closures below target
