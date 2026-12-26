@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-ru
 tags: ["build-system", "ci", "measurement", "experiments", "speed-classes"]
 revision: "ef0e7118826bb8e3efca8c87e8e4101199cc59d1"
 repository: "accelerator"
-last_updated: "2026-12-26T19:00:00+00:00"
+last_updated: "2026-12-26T19:04:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -152,7 +152,7 @@ Path A, the path the recorded evaluation selects:
 - Changing the probe, its contract line, the record, the 5% / 2 s rule,
   the 5-runs-per-class threshold or the overall verdict.
 - Shipping a grouping change. The regroupings G1–G3 were evaluated
-  (D10). None qualifies, and the follow-up owns further grouping work.
+  (P10). None qualifies, and the follow-up owns further grouping work.
 - Judging `e1-release-guard-ubuntu-without-lane` under any new
   calibration on Path A. None exists, so the hold-out is kept.
 - Any GitHub request. Path A judges everything from the saved copies and
@@ -183,9 +183,9 @@ Path A ships no production code. Each of its phases therefore starts
 from a precise check that fails before the change and passes after it.
 Path B is strict TDD: every behaviour starts as a failing test.
 
-## Decision Log
+## Planning Decisions
 
-- **D1. Candidates.** Each is computable from figure, lowest and highest,
+- **P1. Candidates.** Each is computable from figure, lowest and highest,
   as Requirement 1 demands. K0 is the control (in force):
   single-core with the widest spread band.
 
@@ -205,11 +205,11 @@ Path B is strict TDD: every behaviour starts as a failing test.
   per-repetition spread falls there (the nearest are 0.0215 and
   0.0279 s). Any rule that lands in that interval gives classes
   essentially identical to K1's.
-- **D2. Calibration inputs come from the ledger table**, not run copies.
+- **P2. Calibration inputs come from the ledger table**, not run copies.
   No copy of `speed-calibration-ubuntu-2` is saved, and its ledger entry
   holds every input calibration reads, to the record's four decimals.
   The control reproduces the committed calibration exactly.
-- **D3. Reading of "every candidate's result on each criterion".** A
+- **P3. Reading of "every candidate's result on each criterion".** A
   criterion that cannot be judged for a candidate is recorded with its
   reason:
   - S3 is "not evaluated: no saved copy of the A/A runs", for every
@@ -223,24 +223,24 @@ Path B is strict TDD: every behaviour starts as a failing test.
   criterion and each already fails S1 or S2. Re-fetching for S3 would
   break the zero-request rule for no decision value. It is required
   before Path B's gate. The ledger entry states this reading.
-- **D4. "Placing figures disagree" is counted apart from unclassified.**
+- **P4. "Placing figures disagree" is counted apart from unclassified.**
   A job with a figure outside every span is unclassified. No E1 job
   disagreed under K5 or K6. Their coverage loss is jobs outside every
   span on one figure, which leaves the slow class too thin.
-- **D5. The README pointer** is one sentence. It names the ledger's path
+- **P5. The README pointer** is one sentence. It names the ledger's path
   and is appended to the paragraph that defines the classifying part, in
   "Runner speed calibration".
-- **D6. A new kind, with its own section.** The ledger allows entries
+- **P6. A new kind, with its own section.** The ledger allows entries
   only in their kind's section and no text outside a kind's fields. The
   search writes no calibration, so it is a new kind: a "Classifying
   measure search" template under "Templates", and a "Classifying measure
   searches" section after "Runner speed calibrations". The intro names
   the kind.
-- **D7. Promotion order.** This item is promoted before Path A writes
+- **P7. Promotion order.** This item is promoted before Path A writes
   its ID (Phase 1, step 0). The follow-up is promoted before the edges
   move. Every permanent reference therefore names a tracker ID that sync
   can push as a Linear relation.
-- **D8. Path B (conditional): old-version entries.**
+- **P8. Path B (conditional): old-version entries.**
   - A stratum of a file whose `format_version` is below the current one
     is read as a stale entry, from its identity keys (`os`, `cpus`)
     only.
@@ -252,7 +252,7 @@ Path B is strict TDD: every behaviour starts as a failing test.
   - The identity keys are a cross-version contract. This file
     deliberately departs from the shared "regenerated, never upgraded"
     refusal.
-- **D9. Path B (conditional): class-major file shape, version 2.**
+- **P9. Path B (conditional): class-major file shape, version 2.**
   - Each stratum names `classifying_measure` and `why_this_measure`.
   - It holds one `[[stratum.placing_figure]]` per figure (`part`,
     `guard_band_rule`, `guard_band_seconds`).
@@ -260,7 +260,7 @@ Path B is strict TDD: every behaviour starts as a failing test.
     table keyed by part (observed and class span).
   - Name agreement across figures is therefore structural. Order and
     apartness are checked per figure.
-- **D10. Grouping candidates.** The item defines classes on PP-1063's
+- **P10. Grouping candidates.** The item defines classes on PP-1063's
   speed groups, but plan review asked whether a regrouping computable
   from today's record could qualify. Three were evaluated:
   - G1: grouping on the all-core figure, split where the gap exceeds
@@ -271,7 +271,7 @@ Path B is strict TDD: every behaviour starts as a failing test.
   G1 holds but fails S2. G2 and G3 fail S1. The ledger entry records
   that the grouping was explored this far and no further. The follow-up
   owns anything beyond it.
-- **D11. Path B's phases each land without degrading ubuntu.** Version 1
+- **P11. Path B's phases each land without degrading ubuntu.** Version 1
   stays readable as a one-figure measure until the phase that
   recalibrates ubuntu, which turns version 1 stale in the same change.
 
@@ -288,11 +288,15 @@ output. This decides the path.
 0. **Promote this item.**
    - Preview, then run,
      `accelerator work sync --push-only --target draft-g3rqsw`. If it
-     fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s.
+     fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s. (Both
+     tries timed out; promotion is pending, and `<item-id>` is
+     `draft-g3rqsw` until it lands: D1.)
    - Rewrite every `draft-g3rqsw` reference to `<item-id>`.
    - Make the promotion edits the item lists:
      - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
-       gain `<item-id>`;
+       gain `<item-id>` (not done: the user decided on 2026-12-26 that
+       PP-1022 is not edited here and that the follow-up does not block
+       it; see Phase 4A);
      - PP-1014's "Tooling and preconditions" list gains `<item-id>`;
      - PP-1065 and PP-1068 gain their notes, worded for the recorded
        negative outcome. The ubuntu calibration, its report and its
@@ -394,19 +398,21 @@ pre-lane tasks. S1 rules out the rest.
 
 #### Automated Verification:
 
-- [ ] `diff` of the K0 block against the expected output is empty, and
+- [x] `diff` of the K0 block against the expected output is empty, and
       it is checked before any other block.
-- [ ] `diff` of the whole output against the expected output is empty.
-- [ ] The run makes no request. The copy source is
+- [x] `diff` of the whole output against the expected output is empty.
+- [x] The run makes no request. The copy source is
       `CopySource(root, writable=False)`, the read is `offline=True`,
       and the transport passed is `None`, so any request would raise.
 - [ ] After step 0, `grep -rnE "work-item:draft-g3rqsw|draft-g3rqsw:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
       finds references to the work item only in its `aliases`. Artifact
-      IDs that embed the string are exempt.
+      IDs that embed the string are exempt. Not yet met: promotion is
+      pending (D1), so every reference still names the draft ID, which
+      resolves to the draft's file.
 
 #### Manual Verification:
 
-- [ ] This plan, with the table, is committed before any commit that
+- [x] This plan, with the table, is committed before any commit that
       judges `e1-release-guard-ubuntu-without-lane` under a new
       calibration.
 
@@ -489,7 +495,7 @@ criterion's "no file under `tasks/`" is unaffected.
        from its ledger table;
      - `e1-release-guard-ubuntu-2`'s run IDs per arm, written out as in
        Phase 1.
-   - **Selection criteria**: S1–S4 in full, and D3's reading.
+   - **Selection criteria**: S1–S4 in full, and P3's reading.
    - **Candidates**: the K0–K7 and G1–G3 table.
    - **Outcome**: S2 ruled out every candidate that calibrates. Why:
      there is no noise-respecting gap where the E1 arms differ. Also
@@ -630,7 +636,7 @@ judged on the probe's recorded figures, are recorded in
 
 Path B runs only after Phase 1's gate passes with S3 measured as met.
 Each phase lands on its own with `mise run` green. Ubuntu stays
-classified throughout (D11). Tests are written first and seen failing.
+classified throughout (P11). Tests are written first and seen failing.
 Repetitions are built with `calibration_doubles.py`'s `repetition_job`
 and a new explicit figure/lowest/highest helper, since `part_figure`
 gives only symmetric spreads.
@@ -649,7 +655,7 @@ gives only symmetric spreads.
 
 **Code**: `calibration_file.py` gains `GuardBandRule`,
 `PlacingFigure`, `ClassifyingMeasure`, the class-major version-2 shape
-(D9) and the version-1 reader. `CALIBRATION_FORMAT_VERSION` becomes 2
+(P9) and the version-1 reader. `CALIBRATION_FORMAT_VERSION` becomes 2
 for writing.
 
 ### Phase 3B: Placement on Every Placing Figure
@@ -693,7 +699,7 @@ are regenerated.
 
 **Tests first:**
 - A file whose version is below the current one is read as stale
-  entries from `os` and `cpus` (D8). Every job of that stratum is left
+  entries from `os` and `cpus` (P8). Every job of that stratum is left
   out as calibrated under an earlier calibration format, and
   `measure:compare-ci` sets `recalibration_needed` and asks for
   recalibration.
@@ -772,7 +778,7 @@ about 6 s.
 
 Path A changes no data shape. Under Path B, version-1 files stay readable
 until Phase 5B, which turns them stale in the same change that
-recalibrates ubuntu (D11).
+recalibrates ubuntu (P11).
 
 ## References
 
@@ -783,3 +789,28 @@ recalibrates ubuntu (D11).
 - Plan review: `meta/reviews/plans/2026-12-26-draft-g3rqsw-classify-runner-speed-on-what-job-time-depends-on-review-1.md`
 - PP-1063 plan: `meta/plans/2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Go on under the draft ID while promotion is pending
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: wait for Linear before writing the item's ID anywhere
+  (planning decision 7)
+- **Why**: `accelerator work sync --push-only --preview --target
+  draft-g3rqsw` failed twice with `E_COMMAND_TIMED_OUT` on
+  `linear.token_cmd`, 60 s apart, on 2026-12-26. The draft ID resolves to
+  the draft's file, and promotion rewrites every reference to it and keeps
+  it in `aliases`, so writing it does not leave a reference dangling.
+- **Cost**: the ledger entry, the README pointer and PP-1014's list name
+  `draft-g3rqsw` until a sync promotes the item, and no Linear relation
+  exists until then.
+- **Enforced at**:
+  `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+  — `id: "draft-g3rqsw"`
+- **Pinned by**: none; the next `accelerator work sync` promotes the item
