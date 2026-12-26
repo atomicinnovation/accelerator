@@ -31,6 +31,8 @@ function evaluation(ms, value = 'done') {
   };
 }
 
+const WARM_UP = { protocol: 1, command: 'evaluate', expression: '0' };
+
 const EVALUATION_THAT_NEVER_SETTLES = {
   protocol: 1,
   command: 'evaluate',
@@ -251,6 +253,86 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         record.shutdown_began_at_ms <= abandonedAt + budget + CONTENTION_ALLOWANCE_MS,
         `shutdown began at ${record.shutdown_began_at_ms}, long after the client left at ${abandonedAt}`
       );
+    });
+  });
+
+  test('a cold start that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: 2000, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '6000' } }, async daemon => {
+      const answer = await daemon.send(evaluation(0, 'answered'));
+
+      assert.equal(answer.result, 'answered', JSON.stringify(answer));
+    });
+  });
+
+  test('a command that outlasts the idle budget is answered', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: 2000 }, async daemon => {
+      await daemon.send(WARM_UP);
+      const answer = await daemon.send(evaluation(5000));
+
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
+    });
+  });
+
+  test('idle time counts from the last response', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    const duration = 4000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      await daemon.send(WARM_UP);
+      const sentAt = Date.now();
+      const answer = await daemon.send(evaluation(duration));
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assert.equal(record.idle_ms, budget);
+      assert.ok(
+        record.last_activity_at_ms >= sentAt + duration - TIMER_GRANULARITY_MS,
+        `last activity ${record.last_activity_at_ms} came before the command sent at ${sentAt} could finish`
+      );
+      assertBetween(
+        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        budget,
+        budget + CONTENTION_ALLOWANCE_MS,
+        'idle period'
+      );
+    });
+  });
+
+  test('a late request is served and restarts the idle period', { timeout: 40000 }, async () => {
+    const budget = 3000;
+    const duration = 6000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      await daemon.send(WARM_UP);
+      await sleep(500);
+      const sentAt = Date.now();
+      const answer = await daemon.send(evaluation(duration));
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
+      assert.equal(record.reason, 'idle');
+      assert.ok(
+        record.last_activity_at_ms >= sentAt + duration - TIMER_GRANULARITY_MS,
+        `last activity ${record.last_activity_at_ms} came before the late command sent at ${sentAt} could finish`
+      );
+      assertBetween(
+        record.shutdown_began_at_ms - record.last_activity_at_ms,
+        budget,
+        budget + CONTENTION_ALLOWANCE_MS,
+        'idle period'
+      );
+    });
+  });
+
+  test('an overlapping request does not end the idle period early', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: 2000 }, async daemon => {
+      await daemon.send(WARM_UP);
+      const long = daemon.send(evaluation(5000));
+      await daemon.evaluationsStarted(2);
+      await daemon.send(WARM_UP);
+      const answer = await long;
+
+      assert.equal(answer.result, 'done', JSON.stringify(answer));
     });
   });
 });

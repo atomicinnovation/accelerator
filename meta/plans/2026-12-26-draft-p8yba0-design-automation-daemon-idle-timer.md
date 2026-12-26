@@ -445,15 +445,15 @@ reported `# pass` count (123 + 5 = 128).
 
 #### Automated Verification:
 
-- [ ] The new tests are run against the phase-1 daemon first, with the failures
+- [x] The new tests are run against the phase-1 daemon first, with the failures
       recorded, and all pass after the fix:
       `mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping'`
-- [ ] Unit lane passes, with the existing idle and daemon-stop tests unchanged:
+- [x] Unit lane passes, with the existing idle and daemon-stop tests unchanged:
       `mise run test:unit:design-automation`
-- [ ] Integration lane passes, with the existing idle, backstop, cold-start and
+- [x] Integration lane passes, with the existing idle, backstop, cold-start and
       daemon-stop tests unchanged: `mise run test:integration:design-automation`
-- [ ] `mise run build-system:check`
-- [ ] Corpus check:
+- [x] `mise run build-system:check`
+- [x] Corpus check:
       `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
 - [ ] `mise run` exits 0
 
@@ -582,6 +582,47 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a Rust fixture that illustrates a JavaScript-owned record.
 - **Enforced at**: `cli/design-adapters/src/state.rs` — `"requests_in_flight":0}"#,`
 - **Pinned by**: `cli/design-adapters/src/state.rs::clearing_the_stop_reason_removes_a_previous_daemon_s_record`
+
+### D6: Disarm the idle timer while any request is in flight; arm it when the last one ends
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep resetting on arrival and raise the tests' idle budgets
+  - a single busy flag instead of a count
+- **Why**: the defect is the daemon's, and production has it too; counting
+  keeps the rule correct if requests ever overlap, which a flag would not.
+- **Cost**: the idle budget no longer bounds a running command; the wall clock,
+  Playwright's launch timeout and the HTTP request timeout do (PROTOCOL.md).
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `if (requestsInFlight === 0) armIdleTimer();`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a command that outlasts the idle budget is answered`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::an overlapping request does not end the idle period early`
+
+### D7: Arm the idle timer for the budget remaining since last activity, and re-check on firing
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `setTimeout` for the full budget at each arming
+- **Why**: Node measures timers from libuv's cached loop time, which can lag
+  `Date.now()`, so a full-budget timer can fire just before the budget has
+  passed by the clock the stop record uses; re-checking makes "idle counts
+  from last activity" exact.
+- **Cost**: two small functions instead of one `setTimeout`.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `if (idleBudgetRemaining() > 0) armIdleTimer();`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::idle time counts from the last response`
+
+### D8: No shutdown guard on arming the idle timer
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: skip arming once shutdown has begun
+- **Why**: `shutdown()` is idempotent and clears the idle timer, and the
+  process exits within 3 s, so a timer armed by a response that closes during
+  shutdown has no observable effect; no test could demand the guard.
+- **Cost**: an idle timer may sit armed during shutdown.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `function requestEnded() {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/test-run.js::an operation that hangs past the backstop returns a complete envelope`
 
 ### D9: Runtime tests that navigate to a dead link-local host run with a short wall clock
 

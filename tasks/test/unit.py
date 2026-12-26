@@ -123,7 +123,7 @@ _EXPECTED_DESIGN_AUTOMATION_SUITES = 12
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
-_EXPECTED_DESIGN_AUTOMATION_CASES = 123
+_EXPECTED_DESIGN_AUTOMATION_CASES = 128
 
 
 @task(help={"filter_": NODE_TEST_UNIT_FILTER_HELP})

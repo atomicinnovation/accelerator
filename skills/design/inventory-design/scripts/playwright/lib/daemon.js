@@ -159,21 +159,37 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Idle timer ------------------------------------------------------
 
-  function resetIdle() {
+  function idleBudgetRemaining() {
+    return IDLE_MS - (Date.now() - lastActivityAt);
+  }
+
+  function armIdleTimer() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => shutdown('idle'), IDLE_MS).unref();
+    idleTimer = setTimeout(stopIfIdleBudgetSpent, idleBudgetRemaining()).unref();
+  }
+
+  function disarmIdleTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+
+  function stopIfIdleBudgetSpent() {
+    if (idleBudgetRemaining() > 0) armIdleTimer();
+    else shutdown('idle');
   }
 
   // ------ Requests in flight ----------------------------------------------
 
   function requestArrived(res) {
     requestsInFlight += 1;
+    disarmIdleTimer();
     res.once('close', requestEnded);
   }
 
   function requestEnded() {
     requestsInFlight -= 1;
     lastActivityAt = Date.now();
+    if (requestsInFlight === 0) armIdleTimer();
   }
 
   // ------ Responding ------------------------------------------------------
@@ -573,7 +589,6 @@ export async function startDaemon({ stateDir }) {
     const chunks = [];
     req.on('data', c => chunks.push(c));
     req.on('end', async () => {
-      resetIdle();
       let parsed;
       try {
         parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -639,7 +654,7 @@ export async function startDaemon({ stateDir }) {
     server.once('error', reject);
   });
 
-  resetIdle();
+  armIdleTimer();
 
   process.on('SIGTERM', () => shutdown('sigterm'));
   process.on('SIGINT', () => shutdown('sigint'));
