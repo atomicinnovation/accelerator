@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -76,6 +77,30 @@ function post(url, body, { onRequest } = {}) {
   });
 }
 
+function rawRequest(command) {
+  const body = JSON.stringify(command);
+  return [
+    'POST / HTTP/1.1',
+    'host: 127.0.0.1',
+    'content-type: application/json',
+    `content-length: ${Buffer.byteLength(body)}`,
+    `x-accelerator-token: ${TEST_TOKEN}`,
+    '',
+    body,
+  ].join('\r\n');
+}
+
+function pipelined(url, commands) {
+  const { hostname, port } = new URL(url);
+  return new Promise((settle, fail) => {
+    const socket = connect({ host: hostname, port: Number(port) }, () => {
+      socket.write(commands.map(rawRequest).join(''));
+      settle(socket);
+    });
+    socket.on('error', fail);
+  });
+}
+
 async function eventually(observe, ms, description) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -125,6 +150,7 @@ async function withDaemon({ idleMs, env = {} }, exercise) {
       signal: name => child.kill(name),
       send: async command => (await post(info.url, JSON.stringify(command))).body,
       sendText: text => post(info.url, text),
+      pipeline: commands => pipelined(info.url, commands),
       abandon: command =>
         new Promise(settle => {
           post(info.url, JSON.stringify(command), { onRequest: settle }).catch(() => {});
@@ -257,6 +283,25 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       assert.ok(
         record.shutdown_began_at_ms <= abandonedAt + budget + CONTENTION_ALLOWANCE_MS,
         `shutdown began at ${record.shutdown_began_at_ms}, long after the client left at ${abandonedAt}`
+      );
+    });
+  });
+
+  test('pipelined requests on a dropped connection still let the daemon go idle', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      await daemon.send(WARM_UP);
+      const connection = await daemon.pipeline([EVALUATION_THAT_NEVER_SETTLES, WARM_UP]);
+      await daemon.evaluationsStarted(3);
+      connection.destroy();
+      const droppedAt = Date.now();
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
+
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assert.ok(
+        record.shutdown_began_at_ms <= droppedAt + budget + CONTENTION_ALLOWANCE_MS,
+        `shutdown began at ${record.shutdown_began_at_ms}, long after the connection dropped at ${droppedAt}`
       );
     });
   });

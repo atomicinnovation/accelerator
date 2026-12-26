@@ -178,10 +178,23 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Requests in flight ----------------------------------------------
 
-  function requestArrived(res) {
+  // A pipelined request's response is queued behind the one before it, and
+  // never closes if the connection drops first, so the connection's close
+  // ends the request too.
+  function requestArrived(req, res) {
     requestsInFlight += 1;
     disarmIdleTimer();
-    res.once('close', requestEnded);
+    const connection = req.socket;
+    let ended = false;
+    function endOnce() {
+      if (ended) return;
+      ended = true;
+      res.off('close', endOnce);
+      connection.off('close', endOnce);
+      requestEnded();
+    }
+    res.once('close', endOnce);
+    connection.once('close', endOnce);
   }
 
   function requestEnded() {
@@ -582,7 +595,7 @@ export async function startDaemon({ stateDir }) {
       req.resume();
       return;
     }
-    requestArrived(res);
+    requestArrived(req, res);
 
     const chunks = [];
     req.on('data', c => chunks.push(c));
