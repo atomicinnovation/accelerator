@@ -5,7 +5,7 @@ title: "Design-Automation Daemon Idle Timer Implementation Plan"
 date: "2026-12-26T15:01:57+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:draft-p8yba0"
 parent: "work-item:draft-p8yba0"
 derived_from: ["codebase-research:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
@@ -14,6 +14,7 @@ revision: "67c3dcce100667fa0735e933f2f8c50316d2ec9b"
 repository: "accelerator"
 last_updated: "2026-12-26T15:10:00+00:00"
 last_updated_by: "Toby Clemson"
+reviewer: "Toby Clemson"
 schema_version: 1
 ---
 
@@ -146,10 +147,13 @@ still running.
 
 Test conventions for the new suite:
 
-- Named allowances: `TIMER_GRANULARITY_MS = 50` (lower bounds) and
+- Named allowances: `TIMER_GRANULARITY_MS = 50` (lower bounds that involve a
+  client time, or the phase-1 timer) and
   `CONTENTION_ALLOWANCE_MS = 5000` (upper bounds); every bound is built from
   the test's own budget or command duration, e.g.
   `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`.
+  Once phase 2 arms for the remaining budget, a bound between two
+  daemon-recorded times starts at exactly `budget`.
 - A client time used as a lower bound is taken just before the action it
   marks; one used as an upper bound just after the observation. Comparisons
   are inclusive.
@@ -193,6 +197,7 @@ export const chromium = {
   launch: async () => {
     await sleep(Number(process.env.FAKE_PLAYWRIGHT_LAUNCH_MS ?? 0));
     const browserClosed = Promise.withResolvers();
+    browserClosed.promise.catch(() => {});
     const page = {
       evaluate: async expression => {
         record('evaluate');
@@ -215,8 +220,6 @@ export const chromium = {
 };
 ```
 
-`browserClosed.promise.catch(() => {})` follows its creation, so closing a
-browser with nothing evaluating rejects no unobserved promise.
 
 #### 2. Tests first (red)
 
@@ -241,13 +244,28 @@ sit in one `describe` with `{ concurrency: true }`.
   client forking the daemon to it seeing `server-info.json`, and
   `shutdown_began_at_ms − last_activity_at_ms` from
   `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`.
+  Once phase 2 arms for the remaining budget, a bound between two
+  daemon-recorded times starts at exactly `budget`.
 - **"an answered command is the daemon's last activity"**: idle budget
   120000 ms; an `evaluate` taking 3000 ms is answered; then SIGTERM. Expect
   `last_activity_at_ms` from `3000 - TIMER_GRANULARITY_MS` after the client
   sent the command to `CONTENTION_ALLOWANCE_MS` after it received the response.
 
-Run `mise run test:unit:design-automation --filter 'records|last activity'` and
-record the failures (the new fields are absent).
+- **"an invalid request still lets the daemon go idle"**: idle budget 2000 ms;
+  send a body that is not JSON and receive its 400; the record appears within
+  `budget + CONTENTION_ALLOWANCE_MS` of that answer with `reason` `idle` and
+  `requests_in_flight` 0.
+- **"a client that abandons a running command still lets the daemon go
+  idle"**: idle budget 2000 ms, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` left at
+  its default; send an `evaluate` that never resolves
+  (`new Promise(() => {})`), wait for the log to show it evaluating, then
+  destroy the client request; the record appears within
+  `budget + CONTENTION_ALLOWANCE_MS` of the destroy with `reason` `idle` and
+  `requests_in_flight` 0.
+
+Run `mise run test:unit:design-automation --filter 'records|last activity|still lets'`
+and record the failures (the new fields are absent). The last two stay in the
+suite as guards on phase 2's arming rule.
 
 #### 3. The daemon (green)
 
@@ -309,14 +327,14 @@ illustrates a current record.
 
 **File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_SUITES` 11 → 12;
 `_EXPECTED_DESIGN_AUTOMATION_CASES` set to the `# pass` count the unfiltered
-lane reports after this phase (118 + 3 = 121).
+lane reports after this phase (118 + 5 = 123).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] The three new tests fail before the daemon change and pass after it:
-      `mise run test:unit:design-automation --filter 'records|last activity'`
+- [ ] The five new tests fail before the daemon change and pass after it:
+      `mise run test:unit:design-automation --filter 'records|last activity|still lets'`
 - [ ] Unit lane passes: `mise run test:unit:design-automation`
 - [ ] Integration lane passes: `mise run test:integration:design-automation`
 - [ ] Launcher test passes:
@@ -352,43 +370,31 @@ launched.
   2000 ms; warm-up; an `evaluate` taking 5000 ms returns its own `result`.
 - **"idle time counts from the last response"**: idle budget 2000 ms; warm-up;
   an `evaluate` taking 4000 ms is answered; wait up to
-  `12000` ms after its response for the record. Expect `reason` `idle`,
+  `budget + 2 * CONTENTION_ALLOWANCE_MS` after its response for the record. Expect `reason` `idle`,
   `requests_in_flight` 0, `idle_ms` 2000, `last_activity_at_ms` at least
   `4000 - TIMER_GRANULARITY_MS` after the client sent the timed command, and
-  `shutdown_began_at_ms − last_activity_at_ms` from
-  `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`
-  (1950–7000).
+  `shutdown_began_at_ms − last_activity_at_ms` from `budget` to
+  `budget + CONTENTION_ALLOWANCE_MS` (2000–7000, inside the work item's
+  1950–7000).
 - **"a late request is served and restarts the idle period"**: idle budget
   3000 ms; warm-up; 500 ms after its response, an `evaluate` taking 6000 ms
-  returns its own `result`; wait up to 13000 ms after its response for the
-  record. Expect `reason` `idle`, `last_activity_at_ms` at least
+  returns its own `result`; wait up to
+  `budget + 2 * CONTENTION_ALLOWANCE_MS` after its response for the record. Expect `reason` `idle`, `last_activity_at_ms` at least
   `6000 - TIMER_GRANULARITY_MS` after the client sent the late command, and
-  `shutdown_began_at_ms − last_activity_at_ms` from 2950 to 8000.
+  `shutdown_began_at_ms − last_activity_at_ms` from `budget` to
+  `budget + CONTENTION_ALLOWANCE_MS` (3000–8000).
 - **"an overlapping request does not end the idle period early"**: idle budget
   2000 ms; warm-up; start an `evaluate` taking 5000 ms and, once the log shows
   it evaluating, send a second `evaluate` of `'0'` and await its answer. The
   long one still returns its own `result`: the short one's end must not arm
   the timer while the long one is in flight.
-- **"an invalid request still lets the daemon go idle"**: idle budget 2000 ms;
-  send a body that is not JSON and receive its 400; the record appears within
-  `budget + CONTENTION_ALLOWANCE_MS` of that answer with `reason` `idle` and
-  `requests_in_flight` 0.
-- **"a client that abandons a running command still lets the daemon go
-  idle"**: idle budget 2000 ms, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` left at
-  its default; warm-up; send an `evaluate` that never resolves
-  (`new Promise(() => {})`), wait for the log to show it evaluating, then
-  destroy the client request; the record appears within
-  `budget + CONTENTION_ALLOWANCE_MS` of the destroy with `reason` `idle` and
-  `requests_in_flight` 0.
-
 Run
-`mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping|still lets'`
+`mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping'`
 against the phase-1 daemon and record each test's failing assertion. Expected:
-the first four and the overlapping test fail because the daemon stopped as idle
-mid-command (`internal-error` from the closed browser instead of `result`, or a
-dropped connection for the cold start). The invalid-request and abandoned
-tests may already pass on the phase-1 daemon, since its timer was armed on
-arrival; they guard the new arming rule and are kept green through it.
+each fails because the daemon stopped as idle mid-command (`internal-error`
+from the closed browser instead of `result`, or a dropped connection for the
+cold start, whose red run relies on the forced exit, about 5000 ms after
+arrival, preceding the 6000 ms launch).
 
 #### 2. The fix (green)
 
@@ -426,12 +432,14 @@ function stopIfIdleBudgetSpent() {
 `ACCELERATOR_PLAYWRIGHT_IDLE_MS` meaning says the budget is counted from the
 daemon's last activity (start-up or the end of the last request) and never runs
 while a command is in flight; while a command runs, the wall-clock budget bounds
-it, and browser acquisition is bounded by Playwright's own launch timeout.
+it, browser acquisition is bounded by Playwright's own launch timeout, and a
+request counts as in flight from authentication, so receiving its body is
+bounded by the HTTP server's request timeout.
 
 #### 4. Lane floor
 
 **File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_CASES` set to the
-reported `# pass` count (121 + 7 = 128).
+reported `# pass` count (123 + 5 = 128).
 
 ### Success Criteria:
 
@@ -439,7 +447,7 @@ reported `# pass` count (121 + 7 = 128).
 
 - [ ] The new tests are run against the phase-1 daemon first, with the failures
       recorded, and all pass after the fix:
-      `mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping|still lets'`
+      `mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping'`
 - [ ] Unit lane passes, with the existing idle and daemon-stop tests unchanged:
       `mise run test:unit:design-automation`
 - [ ] Integration lane passes, with the existing idle, backstop, cold-start and
