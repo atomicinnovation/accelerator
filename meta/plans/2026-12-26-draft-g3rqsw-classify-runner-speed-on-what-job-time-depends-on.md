@@ -517,15 +517,15 @@ criterion's "no file under `tasks/`" is unaffected.
 
 ##### Automated Verification:
 
-- [ ] The entry has the template's eight labels, in order:
+- [x] The entry has the template's eight labels, in order:
       `awk '/^#### <item-id> classifying measure search/{f=1;next} /^##/{f=0} f' meta/measurements/PP-1014-experiment-ledger.md | grep -o '^- \*\*[^*]*\*\*' `
       prints Work item, Calibration in force, Source experiments and
       runs, Selection criteria, Candidates, Outcome, Reproduction and
       Follow-up, once each.
-- [ ] The same range holds one Candidates table row for each of K0–K7
+- [x] The same range holds one Candidates table row for each of K0–K7
       and G1–G3, each with a non-empty "fails" cell.
-- [ ] `mise run test:unit:tasks --filter experiment_ledger` passes.
-- [ ] `mise run check` exits 0.
+- [x] `mise run test:unit:tasks --filter experiment_ledger` passes.
+- [x] `mise run check` exits 0.
 
 ---
 
@@ -814,3 +814,38 @@ append-only; a changed decision is a new entry that supersedes the old.
   `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
   — `id: "draft-g3rqsw"`
 - **Pinned by**: none; the next `accelerator work sync` promotes the item
+
+### D2: A classifying measure search is a ledger kind with its own section
+
+- **Decided in**: plan (planning decision 6)
+- **Status**: active
+- **Alternatives**: notes under the `speed-calibration-ubuntu-2`
+  calibration entry
+- **Why**: the ledger allows an entry only in its kind's section and no
+  text outside a kind's fields, and the search writes no calibration.
+- **Cost**: a ninth template and a seventh record section to keep in step
+  with the structure tests.
+- **Enforced at**:
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `### Classifying measure search`
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `## Classifying measure searches`
+  - `tests/unit/tasks/test_experiment_ledger.py` — `"Classifying measure search": [`
+- **Pinned by**:
+  - `tests/unit/tasks/test_experiment_ledger.py::test_each_template_names_the_fields_of_its_kind`
+  - `tests/unit/tasks/test_experiment_ledger.py::test_the_records_follow_the_templates_in_a_section_per_kind`
+  - `tests/unit/tasks/test_experiment_ledger.py::test_a_classifying_measure_search_tabulates_each_candidate_with_its_fails`
+
+### D3: A criterion that cannot be judged is recorded with its reason
+
+- **Decided in**: plan (planning decision 3)
+- **Status**: active
+- **Alternatives**: re-fetch the A/A copies to judge S3 for every
+  candidate
+- **Why**: every candidate already fails S1 or S2, so S3 cannot change
+  the outcome, and a re-fetch would break the search's zero-request rule
+  for no decision value.
+- **Cost**: the entry carries no S3 value; Path B would need the re-fetch
+  before its gate.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` —
+  `a criterion that could not be judged is recorded with its reason`
+- **Pinned by**: the research document's expected output, which the
+  evaluation reproduced exactly

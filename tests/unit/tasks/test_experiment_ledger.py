@@ -9,6 +9,7 @@ from tests.unit.tasks.ledger_templates import (
     LEDGER,
     gate_change_examples,
     gate_change_fields,
+    ledger_section,
     ledger_templates,
 )
 
@@ -61,6 +62,16 @@ FIELDS_BY_KIND = {
         "Classifying part and why",
         "Status",
     ],
+    "Classifying measure search": [
+        "Work item",
+        "Calibration in force",
+        "Source experiments and runs",
+        "Selection criteria",
+        "Candidates",
+        "Outcome",
+        "Reproduction",
+        "Follow-up",
+    ],
     "Runner speed probe check": [
         "OS label",
         "Runner CPU count",
@@ -93,6 +104,7 @@ RECORD_SECTIONS = [
     "Closures below target",
     "Abandoned children",
     "Runner speed calibrations",
+    "Classifying measure searches",
     "Runner speed probe checks",
 ]
 
@@ -150,7 +162,11 @@ def test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms():
 
 def test_the_opening_paragraph_names_every_kind_of_entry():
     opening = " ".join(LEDGER.read_text().split("\n## ", 1)[0].lower().split())
-    for kind in ("runner speed calibration", "runner speed probe check"):
+    for kind in (
+        "runner speed calibration",
+        "classifying measure search",
+        "runner speed probe check",
+    ):
         assert kind in opening, kind
 
 
@@ -208,3 +224,35 @@ def test_an_iteration_records_its_speed_classes_or_that_it_was_pooled():
 def test_a_post_merge_comparison_records_each_sides_runs_per_class():
     post_merge = _template_field("Iteration", "Post-merge comparison")
     assert "each side's runs per speed class" in post_merge
+
+
+def _entry_field(entry: str, field: str) -> str:
+    start = entry.index(f"- **{field}**:")
+    end = entry.find("\n- **", start + 1)
+    return entry[start : end if end != -1 else None]
+
+
+def _table_rows(text: str) -> list[list[str]]:
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in text.splitlines()
+        if line.strip().startswith("|")
+    ]
+    return [row for row in rows if not all(set(c) <= {"-"} for c in row)]
+
+
+def test_a_classifying_measure_search_names_each_criterion_a_candidate_failed():
+    candidates = _template_field("Classifying measure search", "Candidates")
+    assert "each criterion it failed" in candidates
+
+
+def test_a_classifying_measure_search_tabulates_each_candidate_with_its_fails():
+    section = ledger_section(LEDGER.read_text(), "Classifying measure searches")
+    entries = section.split("\n#### ")[1:]
+    assert entries
+    for entry in entries:
+        header, *rows = _table_rows(_entry_field(entry, "Candidates"))
+        fails = header.index("fails")
+        assert rows
+        for row in rows:
+            assert row[fails], row
