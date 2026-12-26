@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-ru
 tags: ["build-system", "ci", "measurement", "experiments", "speed-classes"]
 revision: "ef0e7118826bb8e3efca8c87e8e4101199cc59d1"
 repository: "accelerator"
-last_updated: "2026-12-26T18:50:00+00:00"
+last_updated: "2026-12-26T19:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -215,7 +215,9 @@ Path B is strict TDD: every behaviour starts as a failing test.
   - S3 is "not evaluated: no saved copy of the A/A runs", for every
     candidate.
   - S2 and S4 are "not judged: the calibration does not hold" for the
-    candidates that fail S1.
+    candidates whose calibration does not hold (K3, K7, G2, G3).
+  - A candidate whose calibration holds but which fails S1 only on the
+    band floor (K2) is still judged on S2 and S4, for the record.
 
   Neither can change the outcome, because a candidate must meet every
   criterion and each already fails S1 or S2. Re-fetching for S3 would
@@ -292,9 +294,14 @@ output. This decides the path.
      - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
        gain `<item-id>`;
      - PP-1014's "Tooling and preconditions" list gains `<item-id>`;
-     - PP-1065 and PP-1068 gain their notes.
-   - Check with `grep -rn "draft-g3rqsw" meta/` that only historical
-     reviews or aliases still name it.
+     - PP-1065 and PP-1068 gain their notes, worded for the recorded
+       negative outcome. The ubuntu calibration, its report and its
+       goldens stay unchanged, and the follow-up named in Phase 4A may
+       change them.
+   - Sync promotion rewrites the work item's references and keeps the
+     draft ID in `aliases`. Artifact IDs and file names that merely embed
+     `draft-g3rqsw` (this plan, the research document, the reviews) keep
+     their names.
 1. **Control first (red until it matches).**
    - Extract the script and the expected output from the research
      document's two appendices, at the research document's committed
@@ -393,8 +400,9 @@ pre-lane tasks. S1 rules out the rest.
 - [ ] The run makes no request. The copy source is
       `CopySource(root, writable=False)`, the read is `offline=True`,
       and the transport passed is `None`, so any request would raise.
-- [ ] `grep -rn "draft-g3rqsw" meta/work meta/plans meta/measurements tasks`
-      finds no live reference after step 0.
+- [ ] After step 0, `grep -rnE "work-item:draft-g3rqsw|draft-g3rqsw:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
+      finds references to the work item only in its `aliases`. Artifact
+      IDs that embed the string are exempt.
 
 #### Manual Verification:
 
@@ -418,9 +426,23 @@ Add the kind, its section and its entry.
 
 #### Changes Required:
 
-**Check first (red)**:
-`grep -c "Classifying measure search" meta/measurements/PP-1014-experiment-ledger.md`
-prints 0.
+**Tests first (red)**: `tests/unit/tasks/test_experiment_ledger.py`
+pins the ledger's structure. Before the ledger is edited, the following
+tests are changed and seen failing with
+`mise run test:unit:tasks --filter experiment_ledger`:
+
+- `FIELDS_BY_KIND` gains "Classifying measure search" and its eight
+  fields, after "Runner speed calibration".
+- `RECORD_SECTIONS` gains "Classifying measure searches", after "Runner
+  speed calibrations".
+- The opening-paragraph test's kinds gain "classifying measure search".
+- A new test checks that a classifying measure search tabulates each
+  candidate with the criteria it failed. Its Candidates field must hold
+  a table whose header has a "fails" column, and every row must have a
+  non-empty cell there.
+
+That test file sits under `tests/`, not `tasks/`. The negative-path
+criterion's "no file under `tasks/`" is unaffected.
 
 **File**: `meta/measurements/PP-1014-experiment-ledger.md`
 
@@ -473,8 +495,13 @@ prints 0.
      there is no noise-respecting gap where the E1 arms differ. Also
      state that the grouping was explored only as far as G1–G3.
    - **Reproduction**:
-     - the research document's path, its "Appendix: the evaluation
-       script" and "Appendix: the expected output", and its revision;
+     - the research document's path, and its "Appendix: the evaluation
+       script" and "Appendix: the expected output";
+     - the code revision the script runs against: the jj change that
+       holds those appendices, replaced by its commit on `main` once the
+       branch merges, since a rebase rewrites commit IDs;
+     - a note that the script uses internal APIs, so it is valid only at
+       that revision;
      - the command;
      - `mise run measure:ci-run -- <run-id>` to refill the copies;
      - "reproducible until about 2027-03-24".
@@ -491,6 +518,7 @@ prints 0.
       Follow-up, once each.
 - [ ] The same range holds one Candidates table row for each of K0–K7
       and G1–G3, each with a non-empty "fails" cell.
+- [ ] `mise run test:unit:tasks --filter experiment_ledger` passes.
 - [ ] `mise run check` exits 0.
 
 ---
@@ -502,8 +530,10 @@ prints 0.
 **Check first (red)**:
 `grep -c "classifying measure search" tasks/README.md` prints 0.
 
-**File**: `tasks/README.md`, "Runner speed calibration". Append to the
-paragraph ending "…ties going to the earlier part (all-core first).":
+**File**: `tasks/README.md`, "Runner speed calibration". Insert
+immediately after the sentence that ends "…ties going to the earlier
+part (all-core first)." (mid-paragraph, before "Classes are named
+fastest first"):
 
 ```markdown
 Why ubuntu is still classified on single-core, and the other measures
@@ -562,12 +592,15 @@ judged on the probe's recorded figures, are recorded in
      `blocked_by` and in Dependencies' "Blocked by" line.
    - This item: drop `work-item:PP-1022` from `blocks`. Its Dependencies
      say the follow-up took the edge over.
-   - PP-1014: add the follow-up to "Tooling and preconditions", ordered
-     before PP-1022.
+   - PP-1014: add the follow-up at the end of "Tooling and
+     preconditions", after PP-1063 and this item. Its text says it comes
+     before PP-1022's option comparisons, as PP-1063's entry does.
+   - PP-1065 and PP-1068: their notes name the follow-up as the item
+     that may change the calibration.
    - The ledger entry: set **Follow-up** to the follow-up's ID.
 4. **Close.** Set this item's status to done
-   (`/accelerator:update-work-item`). Then sync the follow-up, PP-1022
-   and this item with
+   (`/accelerator:update-work-item`). Then sync the follow-up, PP-1022,
+   PP-1014, PP-1065, PP-1068 and this item with
    `accelerator work sync --push-only --target <id>`, previewing each
    first.
 
@@ -712,8 +745,10 @@ are regenerated.
 
 ### Unit Tests:
 
-- Path A adds none, because no code changes. The existing suite must
-  stay green (`mise run`).
+- Path A changes no production code. Its one test change is the
+  ledger-structure tests in `tests/unit/tasks/test_experiment_ledger.py`
+  (Phase 2A), written red first. The rest of the suite must stay green
+  (`mise run`).
 - Path B's tests are listed per phase above, all written red first.
 
 ### Integration Tests:
