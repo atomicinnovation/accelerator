@@ -13,7 +13,7 @@ pr_number: 344
 tags: ["build-system", "ci", "flakes", "macos"]
 revision: "c76c1d323fb7d0cf5e93e593aa47e998bd681a2c"
 repository: "accelerator"
-last_updated: "2026-12-26T15:37:01+00:00"
+last_updated: "2026-12-26T19:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -48,8 +48,8 @@ other failure, and every release build, fails as before.
   count, mode, timestamps (birth time where available), and the output
   of `xxd -l 64`, `file`, `otool -h` and `shasum -a 256`. It never
   raises: a missing or unlaunchable tool, a timeout, or a vanished file
-  or directory becomes part of the evidence. Tools are resolved once and
-  launched by absolute path.
+  or directory becomes part of the evidence. Each launch resolves its tool
+  on `PATH` and runs it by absolute path.
 - **The retry** (`tasks/shared/build_script_retry.py`):
   `run_cargo_retrying_an_unexecutable_build_script` wraps `run_cargo`.
   On the signature it prints the evidence and a `Retrying:` line to the
@@ -57,20 +57,26 @@ other failure, and every release build, fails as before.
   script could not execute"), and runs the same command once more. The
   second result is final. If the signature appears again, an error
   annotation ("A build script still could not execute after the retry")
-  marks it. A cache-guard verdict on the first attempt still wins, and
-  an examination that raises cannot stop the retry.
+  marks it, naming the build script the second attempt reported. A
+  cache-guard verdict on either attempt still wins, an examination that
+  raises cannot stop the retry, and an annotation that cannot be written
+  is reported in one line on stderr. Both attempts run with
+  `run_cargo`'s own defaults (only `warn` is set).
 - **Wiring** (`tasks/build.py`): only `server_dev` and `cli_dev` use the
   retrying call. A call-graph test holds every other function under
   `tasks/` to plain `run_cargo`.
 - **Docs**: `tasks/README.md` ("Debug builds for the test lanes",
-  "Compiling cargo calls") and `tasks/CLAUDE.md`.
+  "Compiling cargo calls") and `tasks/CLAUDE.md`. The README notes that
+  on glibc Linux the refusal surfaces as "Exec format error (os error
+  8)", so there the build fails without a retry or evidence.
 - **Tests**: unit tests on both operating systems for the matcher (with
   real cargo's stderr saved as a fixture), the evidence, the retry and
   the tasks. Deterministic macOS integration tests run real cargo over a
   probe crate whose build script is zero-filled.
 - **Records**: the work item (narrowed, then trimmed by the user), the
   research, the job-log excerpts, the plan with its Decision Log, two
-  plan reviews, and the validation.
+  plan reviews, the validation, and the PR review
+  (`meta/reviews/prs/344-review-1.md`).
 
 ## Context
 
@@ -96,7 +102,13 @@ is read from the step's log.
       fails to compile)
 - [x] `mise run build-system:check` exits 0
 - [x] `mise run test:unit:cli --filter 'test(this_repositorys_own_corpus_is_clean)'`
-- [x] The bare `mise run` exits 0 (870 s, no reruns)
+- [x] The bare `mise run` exits 0 (681 s after the review fixes, no
+      reruns)
+- [x] Review fixes, each test-first: the error annotation names the
+      second attempt's build script; a failed annotation write is
+      logged; the examination is pinned before the retry; the
+      default-examination test uses a build script under its own
+      temporary directory; a cache-guard stop on the retry is pinned
 - [ ] On this PR's macOS `test-integration` leg, the deterministic tests
       show as passed (not skipped) and no retry annotation appears
 - [ ] After merge: at least 20 qualifying macOS jobs recorded with no
@@ -116,6 +128,7 @@ is read from the step's log.
   end with the step that prints the annotations file;
   `test_rust_cache_workflow.py` enforces this, and the three jobs already
   comply.
-- The retry's options are a deliberate subset of `run_cargo`'s: `pty` is
-  left out because it would merge stderr into stdout and hide the
-  signature.
+- The retry takes no cargo options of its own: both attempts call
+  `run_cargo` with its defaults and `warn=True`. `pty` stays off because
+  it would merge stderr into stdout and hide the signature. Tests inject
+  a recording cache guard by replacing `run_cargo`'s default guard.
