@@ -449,8 +449,8 @@ if any).
      experiments.
    It has `blocks: ["work-item:PP-1022"]`.
 2. **Promote it**:
-   `accelerator work sync --push-only --target <draft id> --dry-run`,
-   then the same without `--dry-run`. Then fix any reference to its
+   `accelerator work sync --push-only --target <draft id> --preview`,
+   then the same without `--preview`. Then fix any reference to its
    draft ID.
 3. **Move the edge**:
    - PP-1022: replace this item in `blocked_by` and in Dependencies'
