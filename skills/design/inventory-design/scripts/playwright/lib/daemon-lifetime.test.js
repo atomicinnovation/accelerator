@@ -416,15 +416,32 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
     });
   });
 
-  test('an overlapping request does not end the idle period early', { timeout: 30000 }, async () => {
-    await withDaemon({ idleMs: 2000 }, async daemon => {
+  test('an overlapping request does not end the idle period early, and both ending lets the daemon go idle', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    const duration = 5000;
+    await withDaemon({ idleMs: budget }, async daemon => {
       await daemon.send(WARM_UP);
-      const long = daemon.send(evaluation(5000));
+      const longSentAt = Date.now();
+      const long = daemon.send(evaluation(duration));
       await daemon.evaluationsStarted(2);
       await daemon.send(WARM_UP);
       const answer = await long;
+      const longAnsweredAt = Date.now();
+      const record = await daemon.stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS);
 
       assert.equal(answer.result, 'done', JSON.stringify(answer));
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assertBetween(
+        record.last_activity_at_ms,
+        longSentAt + duration - TIMER_GRANULARITY_MS,
+        longAnsweredAt,
+        'last activity'
+      );
+      assert.ok(
+        record.shutdown_began_at_ms - record.last_activity_at_ms >= budget,
+        'the daemon stopped before its idle budget ran out'
+      );
     });
   });
 
