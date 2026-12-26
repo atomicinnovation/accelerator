@@ -2788,10 +2788,15 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    [Debug builds for the test lanes](#debug-builds-for-the-test-lanes)). In
    the same module, list the token in `_LOOPBACK_SEAMED` when its package
    declares `test-loopback`, or in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY`
-   when its package is not `accelerator-<token>`. `test_dev_builds.py` names
-   a wrong package or seam, and `test_eval_toolchain.py` an eval binary
-   missing from `_DEV_BUILT`. A claim of a binary missing from `_DEV_BUILT`
-   fails, naming the binary. **[PR]**
+   when its package is not `accelerator-<token>`. A seamed package depends
+   on `test-loopback-seam`, invokes `test_loopback_seam::declare!("<NAME>")`
+   in its `main.rs`, starts `main` with `test_loopback_seam::keep_marker!()`,
+   and has its `<NAME>` in `MARKER_INFIXES` in `test_test_loopback_seam.py`.
+   `test_dev_builds.py` names a wrong package or seam,
+   `test_test_loopback_seam.py` a seamed package that copies the seam or a
+   package on the seam outside the seamed set, and `test_eval_toolchain.py`
+   an eval binary missing from `_DEV_BUILT`. A claim of a binary missing
+   from `_DEV_BUILT` fails, naming the binary. **[PR]**
 2. **Add** an entry to `_SUBBINARY_MANIFESTS` (`tasks/manifest.py`) when the
    crate is not at `cli/<token>/`. Every dispatched token has an entry today,
    because each has a domain crate at `cli/<token>/` and a binary crate

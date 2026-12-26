@@ -33,6 +33,7 @@ path = "tests/fixtures/launcher_fixture_lease_holder.rs"
 test-loopback = []
 
 [dependencies]
+test-loopback-seam = { path = "../test-loopback-seam" }
 kernel = { path = "../kernel" }
 config = { path = "../config" }
 config-adapters = { path = "../config-adapters" }
