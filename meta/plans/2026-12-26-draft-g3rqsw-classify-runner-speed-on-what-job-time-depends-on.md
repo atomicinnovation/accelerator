@@ -627,7 +627,7 @@ judged on the probe's recorded figures, are recorded in
 - [x] `accelerator corpus frontmatter validate --file <each edited work item>`
       exits 0.
 - [x] The calibration file's sha256 is unchanged.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ##### Manual Verification:
 

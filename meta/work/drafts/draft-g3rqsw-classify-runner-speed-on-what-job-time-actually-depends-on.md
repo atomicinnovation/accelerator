@@ -266,7 +266,7 @@ multiplied before the comparison reads it.
       **(selection)** criterion below and the chosen measure, or that
       none qualified, and it is committed before any commit judging
       `e1-release-guard-ubuntu-without-lane` under a new calibration.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ### When a candidate qualifies
 
