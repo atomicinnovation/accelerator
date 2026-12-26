@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T20:10:00+00:00"
+last_updated: "2026-12-26T20:05:11+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -314,19 +314,50 @@ Fields not yet known read `pending`. The design note's items:
 - that the macOS figures are to be replaced by the confirmation re-run's,
   and the rule for revisiting (Phase 3, step 4).
 
+### Progress
+
+- [x] Rebased onto `main@origin` at `5f328b7c` (the merge of PR #345)
+      after `jj git fetch`; the work item and research read as before,
+      since `main` gained nothing touching release-guard, the release
+      path or E1's records.
+- [x] The rebase's one conflict, in
+      `.accelerator/state/integrations/linear/last-sync.json` on "Record
+      PP-1022's push to Linear", merged three-way from the old fork point
+      `eb91890a`; all 476 item entries kept, each side's changes kept.
+- [x] Restore-state re-check recorded, run 51986491892.
+- [x] Both ledger iterations added; the design note is in the Notes of
+      `release-guard-canary-ubuntu`.
+
+### Deviations
+
+- `main` was at `5f328b7c` (PR #345's merge) when rebased, not
+  `91e5575f`.
+- E1 ran no macOS without-lane arm, so the macOS runner-cost answer and
+  the macOS prediction are derived, not measured, and marked so: about
+  15–225 s per run, its lower bound from the lane's smallest lead over
+  the last other task with no contention relief. That lower bound lies
+  below the 10% the speed classes can judge, against this phase's
+  expectation that both provisional predictions lie above it; the note
+  says so, and Phase 3's revisit rule compares the re-run's
+  without-lane saving with the derived 231–235 s.
+- The restore-state re-check cannot count the lane's third-party units:
+  pytest captures the lane's cargo output in an unmodified run. The note
+  records the full-match restores and keeps E1's diagnostics as the
+  warm-units evidence.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run check` exits 0 (ledger Markdown only).
-- [ ] `mise run test:unit:tasks` passes, so the ledger parser still reads
+- [x] `mise run check` exits 0 (ledger Markdown only).
+- [x] `mise run test:unit:tasks` passes, so the ledger parser still reads
       the edited ledger.
 
 #### Manual Verification
 
-- [ ] Every item Requirement 4.1 lists is present or marked `pending`
+- [x] Every item Requirement 4.1 lists is present or marked `pending`
       with the phase that fills it.
-- [ ] Every macOS figure is marked provisional.
+- [x] Every macOS figure is marked provisional.
 
 ---
 
@@ -1010,3 +1041,9 @@ duration are the same figure.
 - Release path: `tasks/build.py` (`_assert_no_test_loopback`,
   `assert_staged_launchers_built_from`), `tasks/release.py`
 - Prepare tests: `tests/integration/tasks/test_release.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
