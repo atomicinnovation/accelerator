@@ -41,7 +41,7 @@ const EVALUATION_THAT_NEVER_SETTLES = {
   expression: 'new Promise(() => {})',
 };
 
-function post(url, body, { onRequest } = {}) {
+function post(url, body, { onRequest, token = TEST_TOKEN } = {}) {
   return new Promise((settle, fail) => {
     const { hostname, port } = new URL(url);
     const req = request(
@@ -53,7 +53,7 @@ function post(url, body, { onRequest } = {}) {
         headers: {
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(body),
-          'x-accelerator-token': TEST_TOKEN,
+          'x-accelerator-token': token,
         },
       },
       res => {
@@ -155,6 +155,8 @@ async function withDaemon({ idleMs, env = {} }, exercise) {
       stderr: () => stderr,
       send: async command => (await post(info.url, JSON.stringify(command))).body,
       sendText: text => post(info.url, text),
+      sendUnauthenticated: command =>
+        post(info.url, JSON.stringify(command), { token: 'not-the-token' }),
       pipeline: commands => pipelined(info.url, commands),
       abandon: command =>
         new Promise(settle => {
@@ -271,6 +273,30 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         record.shutdown_began_at_ms <= answeredAt + budget + CONTENTION_ALLOWANCE_MS,
         `shutdown began at ${record.shutdown_began_at_ms}, long after the answer at ${answeredAt}`
       );
+    });
+  });
+
+  test('a refused request neither counts as in flight nor restarts the idle period', { timeout: 30000 }, async () => {
+    const budget = 2000;
+    await withDaemon({ idleMs: budget }, async daemon => {
+      let stopped = false;
+      const refusals = (async () => {
+        while (!stopped) {
+          const refusal = await daemon.sendUnauthenticated(WARM_UP).catch(() => null);
+          if (refusal) assert.equal(refusal.status, 403);
+          await sleep(500);
+        }
+      })();
+      const record = await daemon
+        .stopRecord(budget + 2 * CONTENTION_ALLOWANCE_MS)
+        .finally(() => {
+          stopped = true;
+        });
+      await refusals;
+
+      assert.equal(record.reason, 'idle');
+      assert.equal(record.requests_in_flight, 0);
+      assertBetween(record.last_activity_at_ms, daemon.forkedAt, daemon.readyAt, 'last activity');
     });
   });
 
