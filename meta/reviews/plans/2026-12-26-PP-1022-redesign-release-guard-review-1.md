@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "standards", "portability"]
 review_number: 1
-review_pass: 4
+review_pass: 6
 tags: ["build-system", "ci", "release-guard", "gate-change"]
-last_updated: "2026-12-26T22:40:00+00:00"
+last_updated: "2026-12-26T22:56:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -629,3 +629,245 @@ pass 3. The one pass-4 major, a TDD contradiction, is fixed in the plan,
 with no open finding above minor. The plan is ready for Phase 3's
 remaining steps and implementation. One item awaits the user's decision:
 extending `rust_cache_rules.py` to `--config profile.*` (pass 3).
+
+## Re-Review (Pass 5) — 2026-12-26: the `--config` amendment (5.6a)
+
+**Verdict:** REVISE
+
+Lenses: correctness, test-coverage, code-quality, architecture,
+standards. Scope: commit `e17dba01`, which adds step 5.6a (the cache rule
+widened to `--config` profile overrides, with the cross-compiled
+canary's as its one named exception), 5.6 step 4b, 5.3's note, D13–D17
+and the Phase 4 updates. The user's decision to widen the rule, and the
+choice to fail closed on an unreadable value, were taken as given.
+
+The amendment's model is sound: a scanner beside the existing ones, a
+fail-closed policy, and an exception that checks its own conditions and
+admits one use. As written, though, it would not have gone green once
+5.6 landed, and it left the scanner's reading of shared AST nodes
+unspecified, so a faithful implementation could refuse today's
+`tasks/measure.py`.
+
+### Findings
+
+#### Critical
+
+- 🔴 **Correctness / Test Coverage**: Copied-repository fixtures lose
+  `cli/`, so the exception stops holding once 5.6 lands.
+  **Location**: 5.6a TDD steps 2 and 4, 5.6 step 4b.
+  `_copied_repository` copies only `tasks/` and `mise.toml`, while
+  `holds` reads the canary's and the seam's manifests. Once the
+  canary's override is in `tasks/build.py`, every copied-repository
+  fixture would also report `PROFILE_OVERRIDE_IN_TASK`, or raise.
+
+#### Major
+
+- 🟡 **Correctness / Test Coverage / Architecture**: The string form and
+  the tuple form overlap on the same nodes. **Location**: 5.6a scanner
+  forms, 5.3. A bare `"--config"` element, read again as a string, is a
+  trailing `--config` and so unreadable. That refuses `measure.py`'s
+  two `jj` lists, the canary's own tuple and 5.3's membership test, and
+  it double-counts `"--config=..."` elements.
+- 🟡 **Correctness**: The "environment assignment beside the canary's
+  command" fixture becomes a second use after 5.6. **Location**: 5.6a
+  step 4.
+- 🟡 **Test Coverage / Architecture**: Step 1's `cargo`-led forms,
+  reused as step 2 fixtures, also trip `CARGO_CALL_OUTSIDE_HELPER`.
+  **Location**: 5.6a step 2.
+- 🟡 **Test Coverage / Correctness / Architecture**: The exception never
+  checked that the canary is the only package selected (no fixture
+  fails without the `-p` condition; `--workspace` or an extra `-p` is
+  admitted). **Location**: 5.6a `covers`.
+- 🟡 **Test Coverage**: The `{ workspace = true }` form (cli/'s
+  convention for third-party crates), git dependencies and renamed path
+  dependencies were not among step 3's cases. **Location**: 5.6a step 3.
+- 🟡 **Architecture**: The rule covers only `profile`, not the `--config`
+  forms of the other refused settings (`build.rustflags`,
+  `target.<triple>.rustflags`, `build.incremental`, `build.target`).
+  **Location**: 5.6a, What We're NOT Doing.
+- 🟡 **Code Quality / Architecture**: The exception matches unparsed
+  source text (`target_dir="str(CANARY_CROSS_TARGET_DIR)"`) in a tuple
+  that mixes literals, `{}` and source. **Location**: 5.6a
+  `ConfigOverride.command`.
+- 🟡 **Standards**: `MARKER_INFIXES` is named in the wrong place and
+  under the wrong name. PR #347 moved it to `_LOOPBACK_MARKER_INFIXES`
+  on `DevBinary`. **Location**: Phase 4 Deviations, 5.2, D14.
+
+#### Minor
+
+- 🔵 **Correctness**: How a tuple's f-string value element is read was
+  unspecified, though `measure.py` relies on it. Tokenising failure
+  (unbalanced quotes) had no fallback.
+- 🔵 **Test Coverage**: Wholly interpolated values, TOML key spellings
+  (single-quoted, spaced dots, inline table, `profiler`) and exact
+  one-override assertions were missing. Step 3's entry point was
+  unnamed. A step 2 fixture targeted `shipped_cli_cross_compile`,
+  which 5.6 introduces.
+- 🔵 **Architecture**: "No other command shares the target dir" was
+  called checked but is not. 5.6a does not need 5.2 and could merge on
+  its own.
+- 🔵 **Code Quality**: Three-way value kind hidden behind `None` and a
+  sentinel; the admit decision split over three places; `holds`,
+  `override` and `passes` named vaguely; profile policy placed in the
+  scanner; a fourth dependency-table walker; an unreadable finding's
+  cause not named.
+- 🔵 **Standards**: `4b.` does not render as a list item. A class named
+  `…Exception` is not an exception. The decision-count bullet was out
+  of date. There was a one-off "Docs:" label.
+
+#### Suggestions
+
+- 🔵 **Standards**: The `(PR #347)` suffixes in D14–D17.
+- 🔵 **Architecture**: Verify that rust-cache prunes the nested
+  `canary-cross` dir.
+- 🔵 **Code Quality**: Asymmetric shapes for the two exception sets.
+
+### Changes made
+
+- 5.6a step 4 (new): `_copied_repository` copies `cli/Cargo.toml` and
+  every `cli/*/Cargo.toml`. A missing manifest does not hold and never
+  raises. 5.6 step 5 asserts that every `RULE_FIXTURES` case stays green
+  with the canary's override in place.
+- The scanner reads each string node once: as an element when it sits
+  in an argument tuple or list, never as an f-string part. A bare
+  `--config` or `--config=` string outside a list names the flag and is
+  no override. Only strings with a `--config` word are tokenised, with
+  a whitespace fallback. A tuple's f-string value is read as text with
+  `{}`.
+- Values are classified once as `TomlSetting | ConfigFilePath |
+  UnreadableValue`, and an interpolation's place decides which. Command
+  words are typed (`LiteralWord`, `InterpolatedWord`, `SourceWord`).
+  `_may_set_profile` moves to the rule module.
+- `ProfileOverrideException` is renamed `AdmittedProfileOverride`
+  (fields `setting`, `package`, `target_dir_expression`). One `admits`
+  method holds every condition, including single use. `covers` requires
+  the canary to be the only selected package and refuses `--workspace`
+  and `--all`. The opaque `*shipped.arguments` is trusted on 5.6 step
+  2's pin.
+- `_compiles_only_workspace_members` refuses `{ workspace = true }`,
+  registry and git dependencies, out-of-workspace paths and missing
+  manifests. It resolves renamed paths and shares D17's dependency
+  reader.
+- The step 2 fixtures use `CargoCommand`-shaped arguments and add the
+  other-package, extra-package, `--workspace` and non-adjacent `-p`
+  cases. The shipped-command fixture no longer names
+  `shipped_cli_cross_compile`. The env-form fixture carries no
+  `--config`. Step 3 asserts on a public `profile_override_findings`.
+- Step 1 gains the missing unreadable forms, the TOML spellings,
+  `profiler`, 5.3's membership and prefix tests, and exact
+  one-override assertions. 5.3's note names the forms the scan reads as
+  no override.
+- Key Discoveries now separates checked conditions from the unchecked,
+  non-load-bearing "no other command shares the target dir". The
+  overview says 5.6a needs none of 5.2–5.5 and may merge on its own
+  before 5.6.
+- What We're NOT Doing names the non-profile `--config` keys as an
+  open gap for the user, and the README paragraph says so.
+- `MARKER_INFIXES` is replaced by `_LOOPBACK_MARKER_INFIXES` /
+  `DevBinary.loopback_marker_infix` in the Phase 4 Deviations, 5.2 and
+  D14. The decision-count bullet covers decision 11 / D13.
+- 5.6 `4b.` becomes step 5 (Green 6, Refactor 7), and the Migration
+  Notes and D13 references are updated. The "Docs:" label is removed.
+  D13's cost names the tool-agnostic scope.
+- Not applied: the `(PR #347)` suffixes, which record where the evidence
+  lives until #347 merges; the rust-cache nested-prune check, which
+  earlier passes accepted and the cache argument does not hinge on; and
+  the symmetric exception shapes, kept apart on purpose (step 7 says
+  why).
+
+## Re-Review (Pass 6) — 2026-12-26
+
+**Verdict:** COMMENT
+
+Lenses: correctness and test-coverage (one reviewer), then architecture,
+code-quality and standards (another), followed by a narrow correctness
+and test-coverage check of the last edits.
+
+### Previously Identified Issues
+
+- 🔴 **Correctness / Test Coverage**: Copied-repository fixtures lose
+  `cli/`. Partially resolved, then fixed: the first fix copied
+  `cli/*/Cargo.toml`, which misses the nested `visualiser/server`
+  member that the shared reader loads. The copy now carries every
+  manifest `cli_member_manifests` names, and a test pins each one.
+- 🟡 **Correctness / Test Coverage / Architecture**: String and tuple
+  forms overlap — Resolved.
+- 🟡 **Correctness**: Env-form fixture becomes a second use — Resolved.
+- 🟡 **Test Coverage / Architecture**: `cargo`-led step 2 fixtures trip
+  the cargo-helper rule — Resolved.
+- 🟡 **Test Coverage / Correctness / Architecture**: Only-package check
+  — Resolved. The `--package=`, `-p<name>` and trailing `-p` spellings
+  now never match, and `--all`, `--package` and `-paccelerator` have
+  fixtures.
+- 🟡 **Test Coverage**: `{ workspace = true }`, git and renamed path
+  dependencies — Resolved. Out-of-workspace and non-member paths were
+  added.
+- 🟡 **Architecture**: Non-profile `--config` keys — Resolved as a
+  recorded gap for the user (What We're NOT Doing, README).
+- 🟡 **Code Quality / Architecture**: Source-text matching — Resolved
+  (typed `CommandWords`, `target_dir_expression`).
+- 🟡 **Standards**: `MARKER_INFIXES` — Partially resolved, then fixed.
+  5.2, D14 and the Phase 4 Deviations now describe the seamed set as
+  the `DevBinary`s carrying `loopback_marker_infix` (`LAUNCHER`, plus
+  the four in `_LOOPBACK_MARKER_INFIXES`).
+- 🔵 All pass-5 minors — Resolved. The pass-5 plan to rename
+  `NAMED_EXCEPTIONS` was dropped once its motive (pairing with
+  `PROFILE_OVERRIDE_EXCEPTIONS`) went away.
+
+### New Issues Introduced (all fixed in this pass)
+
+- 🟡 **Correctness**: The new call-positional form read
+  `argument.startswith("--config=")`, the prefix test 5.3 prescribes, as
+  an unreadable override. The call form now needs a positional value
+  after `--config` (or a non-empty `--config=<value>`). A bare
+  `--config`/`--config=` with no positional after it names the flag
+  (`startswith`, `index`), and other positional strings are still read
+  as command strings, so `c.run("<tool> --config …")` is read.
+- 🔵 **Correctness**: 5.3's note missed forms the scan reads as
+  unreadable. It now forbids the flag as a tuple or list element and as
+  a string's last word.
+- 🔵 **Correctness**: Positional `--config` in a call was skipped. It is
+  now read, with a step 1 case.
+- 🔵 **Correctness**: `CommandWords` lacked a prefix query. It gains
+  `words_starting`. Step 1 no longer names rule-module functions.
+- 🔵 **Correctness**: The dependency walk could loop on a dev-dependency
+  cycle. It now visits each member once, with a step 3 case.
+- 🔵 **Code Quality**: Prose mixed "exception" and "admitted override".
+  The overview, 5.5, 5.6a step 4 and the README paragraph now use
+  "admitted override". `covers` compares the setting's text, not a
+  rebuilt `TomlSetting`. "Two uses" is reworded to "two commands it
+  covers".
+- 🔵 **Architecture**: Cargo selection semantics moved into the rule
+  module (`_selected_packages`, `_selects_every_member`). `CommandWords`
+  answers plain word queries only.
+- 🔵 **Standards**: The direct test of private `_may_set_profile` was
+  dropped in favour of a config-file-path fixture through the rule.
+  Edited lines were reflowed to 80 columns. "The code below" became
+  "step 6's code". D17 records the dependency reader shared via
+  `tests/unit/tasks/cargo_manifests.py`.
+
+### Assessment
+
+The amendment now implements the user's decision soundly and testably.
+The scanner reads each node once, in one form, and finds no false
+positive on today's `tasks/` code (`measure.py`'s `jj` overrides are
+table `git`, and the Playwright value is a config file path). Every
+condition of the one admitted override is checked in `admits`, and each
+has a fixture that fails without it. The copied-repository fixtures
+stay green once 5.6 lands. 5.6a needs none of 5.2–5.5 and may merge on
+its own, as long as it lands before 5.6, whose step 5 binds the admitted
+override to its one use. No finding above minor is open.
+
+Left for the user:
+
+- Whether to also refuse the `--config` forms of the other fingerprinted
+  settings (`build.rustflags`, `build.rustdocflags`,
+  `target.<triple>.rustflags`, `build.incremental`, `build.target`).
+  This would be a further widening and is recorded as a gap.
+- Accepted cost of failing closed: the scan reads `--config` for every
+  tool, so a `jj` or `playwright` call with an unreadable value is
+  refused too.
+
+Not applied (suggestions): the `(PR #347)` suffixes in D14–D17, and a
+check that rust-cache prunes the nested `canary-cross` dir (the cache
+argument does not depend on it).
