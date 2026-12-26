@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-26-draft-p8yba0-design-automation-daem
 tags: ["design-automation", "playwright-daemon", "idle-timer", "flakes"]
 revision: "67c3dcce100667fa0735e933f2f8c50316d2ec9b"
 repository: "accelerator"
-last_updated: "2026-12-26T15:01:57+00:00"
+last_updated: "2026-12-26T15:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -27,7 +27,7 @@ arrives and nothing stops it firing mid-command. On contended macOS CI runners
 this drops runtime tests' sockets. This plan first makes the daemon record why
 and when it stopped (shutdown time, last activity, idle budget, requests in
 flight), then fixes the idle timer so it is disarmed while any request is in
-flight and counts from the last response, proven by four deterministic tests
+flight and counts from the last request's end, proven by deterministic tests
 that are shown failing against the phase-1 daemon first.
 
 All paths below are relative to the repository root;
@@ -57,16 +57,24 @@ All paths below are relative to the repository root;
   (`PLAYWRIGHT/lib/daemon.test.js:87-111`, `PLAYWRIGHT/lib/__fixtures__/`). No
   fake implements `page.evaluate`.
 - Unit-lane floors: `_EXPECTED_DESIGN_AUTOMATION_SUITES = 11` and
-  `_EXPECTED_DESIGN_AUTOMATION_CASES = 114` (`tasks/test/unit.py:122,126`).
+  `_EXPECTED_DESIGN_AUTOMATION_CASES = 114` (`tasks/test/unit.py:122,126`);
+  the lane actually reports `# pass 118` today.
+- `PROTOCOL.md:696` justifies the idle budget as bounding the in-memory
+  lifetime of an auth-bearing browser context, and does not describe
+  `server-stopped.json`'s fields.
 
 ## Desired End State
 
-- The daemon never stops as `idle` while a request is in flight; the idle
-  timer is armed with the full budget at start-up and whenever the last request
-  in flight has been answered; a request arriving in an idle period is served
-  and restarts it. Wall-clock, signal and `daemon-stop` shutdowns are unchanged.
+- A request is *in flight* from when the daemon accepts it (after
+  authentication) until it ends: its response has been written or its client
+  has gone. The daemon never stops as `idle` while a request is in flight; the
+  idle timer runs the full budget from the daemon's last activity (start-up, or
+  the end of the last request), by the daemon's own clock; a request arriving
+  in an idle period is served and restarts it. Wall-clock, signal and
+  `daemon-stop` shutdowns are unchanged.
 - `server-stopped.json` additionally carries `shutdown_began_at_ms`,
-  `last_activity_at_ms`, `idle_ms` and `requests_in_flight`.
+  `last_activity_at_ms`, `idle_ms` and `requests_in_flight`, documented in
+  `PROTOCOL.md`.
 - A new unit-lane suite `PLAYWRIGHT/lib/daemon-lifetime.test.js` proves both,
   against a new fake browser, with no dependency on Chromium's speed.
 - `mise run` exits 0.
@@ -77,35 +85,54 @@ Verify with `mise run test:unit:design-automation`,
 ### Key Discoveries:
 
 - A response's `close` event fires exactly once per response whichever path
-  wrote it, and also when a client disconnects early, so it is the single
-  place to mark a request finished.
-- The backstop writes its response before calling `shutdown('wall-clock')`, so
-  that response's `close` arrives after `shutdownInitiated` is set: arming the
-  idle timer must be skipped once shutdown has begun.
-- Lower bounds measured between two daemon-recorded times can only be delayed
-  by contention, never brought forward, so they do not flake.
+  wrote it, and also when a client disconnects (verified on the pinned Node
+  22: `close` fires after a completed response with `writableFinished`
+  true). Registering for it at the top of the request handler, before any
+  body is read, means it cannot already have fired.
+- Node's `setTimeout` measures from libuv's cached loop time, which can lag
+  `Date.now()`, so a timer armed for the full budget can fire slightly before
+  the budget has passed by `Date.now()`. Arming for the *remaining* budget and
+  re-checking on firing makes "idle counts from last activity" hold by the
+  daemon's own clock, which is what the stop record measures.
+- Lower bounds measured between two daemon-recorded times can then only be
+  delayed by contention, never brought forward.
+- With a fake browser whose `close()` does nothing, a phase-1 idle stop leaves
+  an in-flight evaluation running until the forced exit at budget + 3000 ms,
+  which is when the 5000 ms and 6000 ms commands finish. A fake `close()` that
+  rejects pending evaluations, as Playwright does ("Target page, context or
+  browser has been closed"), makes the red runs deterministic.
+- `shutdown()` is idempotent and clears the idle timer itself, so arming the
+  timer after shutdown has begun (as the backstop's response `close` would) has
+  no observable effect; no guard is needed.
 - `node --test` runs files concurrently; tests in one file run sequentially
-  unless a suite opts into concurrency. Each timing test owns its daemon, so the
-  new suite can run its tests concurrently.
+  unless a suite opts into concurrency. Each test owns its daemon, so the new
+  suite runs its tests concurrently.
 
 ## What We're NOT Doing
 
 - No change to wall-clock, signal or `daemon-stop` shutdown behaviour.
 - No change to the suite files' idle budgets (10 s and 20 s).
 - No change to the launcher's code (`cli/design-adapters`, `cli/design`).
-- No repeat workflow, CI load campaigns, shared request helper, outbound-request
-  checker or stderr probe (dropped from the work item).
-- No handling of overlapping requests beyond counting them; the protocol stays
-  single-flight.
+- No repeat workflow, CI load campaigns, shared stop-reason request helper,
+  outbound-request checker or stderr probe (dropped from the work item).
+- No new bound on browser acquisition. After the fix the idle budget no longer
+  limits a running command: a blocking command is bounded by the wall-clock
+  budget and browser acquisition by Playwright's own launch timeout, as they
+  already are once the idle timer is not the thing ending them. Documented in
+  `PROTOCOL.md`.
+- No extraction of an idle-lifetime module or a shared test harness: both
+  would widen a deliberately trimmed change and touch existing suites. The idle
+  logic stays as domain-named functions in `daemon.js`'s idle-timer section,
+  and the new suite owns a small harness, as each existing suite does.
 
 ## Implementation Approach
 
 Strict red-green-refactor. Phase 1 adds the stop diagnostics (with the request
 bookkeeping they need) without changing when the daemon stops; it is
-independently mergeable and gives phase 2's timing tests the recorded times
-they measure. Phase 2 writes the four timing tests first, runs them against the
-phase-1 daemon to record their failures, then changes only the idle-timer
-wiring in `daemon.js`.
+independently mergeable and gives phase 2's tests the recorded times they
+measure. Phase 2 writes its tests first, runs them against the phase-1 daemon
+to record their failures, then changes only the idle-timer wiring in
+`daemon.js`.
 
 The new fake browser, `playwright-that-evaluates-in-node`, launches after an
 optional delay (`FAKE_PLAYWRIGHT_LAUNCH_MS`) and evaluates each expression in
@@ -113,14 +140,28 @@ Node, so a test sends
 `new Promise(resolve => setTimeout(() => resolve('done'), 5000))` to get a
 command that takes 5000 ms. When `FAKE_PLAYWRIGHT_LOG` is set it appends
 `evaluate` as each evaluation starts, so a test can tell a request is in
-flight without guessing a delay.
+flight without guessing a delay (a test waits for the log to show as many
+`evaluate` lines as it has sent evaluations). Closing its browser rejects any evaluation
+still running.
+
+Test conventions for the new suite:
+
+- Named allowances: `TIMER_GRANULARITY_MS = 50` (lower bounds) and
+  `CONTENTION_ALLOWANCE_MS = 5000` (upper bounds); every bound is built from
+  the test's own budget or command duration, e.g.
+  `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`.
+- A client time used as a lower bound is taken just before the action it
+  marks; one used as an upper bound just after the observation. Comparisons
+  are inclusive.
+- Every test declares a `timeout` covering its waits plus the contention
+  allowance.
 
 ## Phase 1: Record why and when the daemon stopped
 
 ### Overview
 
-The daemon tracks how many requests are in flight and when it last answered,
-and records them, with when shutdown began and its idle budget, in
+The daemon tracks how many requests are in flight and when it last had
+activity, and records them, with when shutdown began and its idle budget, in
 `server-stopped.json`. Idle behaviour is unchanged.
 
 ### Changes Required:
@@ -151,10 +192,11 @@ const cdpSession = {
 export const chromium = {
   launch: async () => {
     await sleep(Number(process.env.FAKE_PLAYWRIGHT_LAUNCH_MS ?? 0));
+    const browserClosed = Promise.withResolvers();
     const page = {
       evaluate: async expression => {
         record('evaluate');
-        return (0, eval)(expression);
+        return Promise.race([(0, eval)(expression), browserClosed.promise]);
       },
     };
     const context = {
@@ -162,37 +204,47 @@ export const chromium = {
       newCDPSession: async () => cdpSession,
     };
     page.context = () => context;
-    return { newContext: async () => context, close: async () => {} };
+    return {
+      newContext: async () => context,
+      close: async () =>
+        browserClosed.reject(
+          new Error('Target page, context or browser has been closed')
+        ),
+    };
   },
 };
 ```
+
+`browserClosed.promise.catch(() => {})` follows its creation, so closing a
+browser with nothing evaluating rejects no unobserved promise.
 
 #### 2. Tests first (red)
 
 **File**: `PLAYWRIGHT/lib/daemon-lifetime.test.js` (new). Its own small
 harness, mirroring `lib/daemon.test.js`: `withTmpDir`, `forkDaemon(dir, env)`
 (identity handoff on fd 4, `ACCELERATOR_PLAYWRIGHT_NS_ROOT` pointed at the new
-fake), `send(url, body)` with the test token, `waitForInfo`, and
-`waitForStopRecord(dir, ms)` that polls for and parses `server-stopped.json`.
-An `evaluation(ms, value)` helper builds the delayed-promise expression. Tests
-sit in a `describe` with `{ concurrency: true }`.
+fake), `send(url, body)` with the test token, `waitForInfo`,
+`waitForStopRecord(dir, ms)` that polls for and parses `server-stopped.json`,
+and `evaluation(ms, value)` that builds the delayed-promise expression. Tests
+sit in one `describe` with `{ concurrency: true }`.
 
 - **"a signal stop records the request it interrupted"**: idle budget
-  120000 ms; send an `evaluate` taking 4000 ms without awaiting it; poll
-  `FAKE_PLAYWRIGHT_LOG` until it contains `evaluate`; send SIGTERM; read the
-  record. Expect `reason` `sigterm`, `requests_in_flight` 1, `idle_ms` 120000,
-  `last_activity_at_ms` before the client sent the `evaluate`, and
-  `shutdown_began_at_ms` no earlier than the signal was sent and no more than
-  5000 ms after.
+  120000 ms; keep `const interrupted = send(evaluation(4000)).catch(error => error)`;
+  poll `FAKE_PLAYWRIGHT_LOG` until it contains `evaluate`; send SIGTERM; read
+  the record; `await interrupted` before the test ends. Expect `reason`
+  `sigterm`, `requests_in_flight` 1, `idle_ms` 120000, `last_activity_at_ms`
+  no later than the client sent the `evaluate`, and `shutdown_began_at_ms`
+  from the signal's sending to `CONTENTION_ALLOWANCE_MS` after it.
 - **"a daemon that stops with no traffic records start-up as its last
   activity"**: idle budget 2000 ms, no requests. Expect `reason` `idle`,
-  `requests_in_flight` 0, `idle_ms` 2000, `last_activity_at_ms` between the
-  client forking the daemon and seeing `server-info.json`, and
-  `shutdown_began_at_ms − last_activity_at_ms` between 1950 and 7000.
+  `requests_in_flight` 0, `idle_ms` 2000, `last_activity_at_ms` from the
+  client forking the daemon to it seeing `server-info.json`, and
+  `shutdown_began_at_ms − last_activity_at_ms` from
+  `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`.
 - **"an answered command is the daemon's last activity"**: idle budget
   120000 ms; an `evaluate` taking 3000 ms is answered; then SIGTERM. Expect
-  `last_activity_at_ms` at least 2950 ms after the client sent the command and
-  no more than 5000 ms after it received the response.
+  `last_activity_at_ms` from `3000 - TIMER_GRANULARITY_MS` after the client
+  sent the command to `CONTENTION_ALLOWANCE_MS` after it received the response.
 
 Run `mise run test:unit:design-automation --filter 'records|last activity'` and
 record the failures (the new fields are absent).
@@ -204,22 +256,23 @@ record the failures (the new fields are absent).
 - New state beside `idleTimer`: `let requestsInFlight = 0;` and
   `let lastActivityAt;`, set to `Date.now()` in the `listen` callback before
   `writeServerInfo`.
-- Two small functions named for the domain:
+- Two functions named for the domain:
 
 ```js
 function requestArrived(res) {
   requestsInFlight += 1;
-  res.once('close', requestAnswered);
+  res.once('close', requestEnded);
 }
 
-function requestAnswered() {
+function requestEnded() {
   requestsInFlight -= 1;
   lastActivityAt = Date.now();
 }
 ```
 
-- In the body's `end` handler, call `requestArrived(res)` beside the existing
-  `resetIdle()`.
+- `requestArrived(res)` is called at the top of the `createServer` callback,
+  straight after a successful `authenticate(req)` and before the body is read.
+  The existing `resetIdle()` in the body's `end` handler stays.
 - In `shutdown()`, take `const shutdownBeganAt = Date.now();` first and record:
 
 ```js
@@ -232,19 +285,31 @@ writeServerStopped(stateDir, reason, {
 });
 ```
 
-#### 4. The launcher's fixture
+#### 4. Documentation
+
+**File**: `skills/design/inventory-design/PROTOCOL.md`: a short
+`server-stopped.json` subsection beside the state-directory description,
+listing every field: `protocol`; `reason` (`idle`, `sigterm`, `sigint`,
+`daemon-stop`, `wall-clock`); `stopped_at` (ISO 8601, for people);
+`shutdown_began_at_ms` and `last_activity_at_ms` (epoch milliseconds);
+`idle_ms` (the idle budget, a duration); `requests_in_flight`; and, for
+`wall-clock` only, `op` and `wall_clock_ms`. It says the launcher removes a
+previous daemon's record before a spawn and never reads it.
+
+#### 5. The launcher's fixture
 
 **File**: `cli/design-adapters/src/state.rs` (test
 `clearing_the_stop_reason_removes_a_previous_daemon_s_record`)
-**Changes**: the fixture body becomes a record in today's shape with the new
-fields (`protocol`, `reason: "idle"`, `stopped_at`, `shutdown_began_at_ms`,
-`last_activity_at_ms`, `idle_ms`, `requests_in_flight`). This is a
-characterisation change; the removal does not read the file, so it stays green.
+**Changes**: the fixture body becomes a record carrying the new fields, as the
+work item's compatibility criterion asks. This is a characterisation change:
+the removal does not read the file, so it stays green, and the body only
+illustrates a current record.
 
-#### 5. Lane floors
+#### 6. Lane floors
 
-**File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_SUITES` 11 → 12,
-`_EXPECTED_DESIGN_AUTOMATION_CASES` 114 → 117.
+**File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_SUITES` 11 → 12;
+`_EXPECTED_DESIGN_AUTOMATION_CASES` set to the `# pass` count the unfiltered
+lane reports after this phase (118 + 3 = 121).
 
 ### Success Criteria:
 
@@ -264,22 +329,21 @@ characterisation change; the removal does not read the file, so it stays green.
 
 ---
 
-## Phase 2: Count idle time from the last response
+## Phase 2: Count idle time from the last activity
 
 ### Overview
 
-Write the four timing tests, show them failing against the phase-1 daemon,
-then disarm the idle timer while any request is in flight and arm it afresh
-when the last one is answered.
+Write the timing and bookkeeping tests, show them failing against the phase-1
+daemon, then disarm the idle timer while any request is in flight and arm it
+for the remaining budget when the last one ends.
 
 ### Changes Required:
 
 #### 1. Tests first (red)
 
 **File**: `PLAYWRIGHT/lib/daemon-lifetime.test.js`, in the same concurrent
-`describe`. A **warm-up** is an `evaluate` of `'0'` so the browser is
-already launched. Timestamps: a client time used as a lower bound is taken just
-before the action; one used as an upper bound just after the observation.
+`describe`. A **warm-up** is an `evaluate` of `'0'`, so the browser is already
+launched.
 
 - **"a cold start that outlasts the idle budget is answered"**: idle budget
   2000 ms, `FAKE_PLAYWRIGHT_LAUNCH_MS` 6000, no warm-up; an `evaluate` of
@@ -287,60 +351,95 @@ before the action; one used as an upper bound just after the observation.
 - **"a command that outlasts the idle budget is answered"**: idle budget
   2000 ms; warm-up; an `evaluate` taking 5000 ms returns its own `result`.
 - **"idle time counts from the last response"**: idle budget 2000 ms; warm-up;
-  an `evaluate` taking 4000 ms is answered; wait up to 12000 ms for the record.
-  Expect `reason` `idle`, `requests_in_flight` 0, `idle_ms` 2000,
-  `last_activity_at_ms` at least 3950 ms after the client sent the timed
-  command, and `shutdown_began_at_ms − last_activity_at_ms` between 1950 and
-  7000.
+  an `evaluate` taking 4000 ms is answered; wait up to
+  `12000` ms after its response for the record. Expect `reason` `idle`,
+  `requests_in_flight` 0, `idle_ms` 2000, `last_activity_at_ms` at least
+  `4000 - TIMER_GRANULARITY_MS` after the client sent the timed command, and
+  `shutdown_began_at_ms − last_activity_at_ms` from
+  `budget - TIMER_GRANULARITY_MS` to `budget + CONTENTION_ALLOWANCE_MS`
+  (1950–7000).
 - **"a late request is served and restarts the idle period"**: idle budget
   3000 ms; warm-up; 500 ms after its response, an `evaluate` taking 6000 ms
-  returns its own `result`; wait up to 13000 ms for the record. Expect
-  `reason` `idle`, `last_activity_at_ms` at least 5950 ms after the client sent
-  the late command, and `shutdown_began_at_ms − last_activity_at_ms` between
-  2950 and 8000.
+  returns its own `result`; wait up to 13000 ms after its response for the
+  record. Expect `reason` `idle`, `last_activity_at_ms` at least
+  `6000 - TIMER_GRANULARITY_MS` after the client sent the late command, and
+  `shutdown_began_at_ms − last_activity_at_ms` from 2950 to 8000.
+- **"an overlapping request does not end the idle period early"**: idle budget
+  2000 ms; warm-up; start an `evaluate` taking 5000 ms and, once the log shows
+  it evaluating, send a second `evaluate` of `'0'` and await its answer. The
+  long one still returns its own `result`: the short one's end must not arm
+  the timer while the long one is in flight.
+- **"an invalid request still lets the daemon go idle"**: idle budget 2000 ms;
+  send a body that is not JSON and receive its 400; the record appears within
+  `budget + CONTENTION_ALLOWANCE_MS` of that answer with `reason` `idle` and
+  `requests_in_flight` 0.
+- **"a client that abandons a running command still lets the daemon go
+  idle"**: idle budget 2000 ms, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` left at
+  its default; warm-up; send an `evaluate` that never resolves
+  (`new Promise(() => {})`), wait for the log to show it evaluating, then
+  destroy the client request; the record appears within
+  `budget + CONTENTION_ALLOWANCE_MS` of the destroy with `reason` `idle` and
+  `requests_in_flight` 0.
 
 Run
-`mise run test:unit:design-automation --filter 'outlasts|counts from|late request'`
-against the phase-1 daemon and record each test's failing assertion (expected:
-a dropped connection or a missing `result`, because the daemon stopped as idle
-mid-command).
+`mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping|still lets'`
+against the phase-1 daemon and record each test's failing assertion. Expected:
+the first four and the overlapping test fail because the daemon stopped as idle
+mid-command (`internal-error` from the closed browser instead of `result`, or a
+dropped connection for the cold start). The invalid-request and abandoned
+tests may already pass on the phase-1 daemon, since its timer was armed on
+arrival; they guard the new arming rule and are kept green through it.
 
 #### 2. The fix (green)
 
-**File**: `PLAYWRIGHT/lib/daemon.js`
-
-- Rename `resetIdle` to `armIdleTimer` (it arms a fresh, full budget) and add
-  `disarmIdleTimer()`.
-- `requestArrived(res)` also calls `disarmIdleTimer()`; the `resetIdle()` call
-  in the body's `end` handler is removed.
-- `requestAnswered()` arms the timer once nothing is in flight:
+**File**: `PLAYWRIGHT/lib/daemon.js`, idle-timer section:
 
 ```js
-function requestAnswered() {
-  requestsInFlight -= 1;
-  lastActivityAt = Date.now();
-  if (requestsInFlight === 0 && !shutdownInitiated) armIdleTimer();
+function idleBudgetRemaining() {
+  return IDLE_MS - (Date.now() - lastActivityAt);
+}
+
+function armIdleTimer() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(stopIfIdleBudgetSpent, idleBudgetRemaining()).unref();
+}
+
+function disarmIdleTimer() {
+  clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function stopIfIdleBudgetSpent() {
+  if (idleBudgetRemaining() > 0) armIdleTimer();
+  else shutdown('idle');
 }
 ```
 
-- Start-up keeps arming the timer after `listen`.
+- `resetIdle` is removed, along with its call in the body's `end` handler.
+- `requestArrived(res)` also calls `disarmIdleTimer()`.
+- `requestEnded()` ends with `if (requestsInFlight === 0) armIdleTimer();`.
+- Start-up calls `armIdleTimer()` where it called `resetIdle()`.
 
 #### 3. Documentation
 
 **File**: `skills/design/inventory-design/PROTOCOL.md:696`: the
-`ACCELERATOR_PLAYWRIGHT_IDLE_MS` meaning gains "Counted from the daemon's last
-response; never fires while a command is running."
+`ACCELERATOR_PLAYWRIGHT_IDLE_MS` meaning says the budget is counted from the
+daemon's last activity (start-up or the end of the last request) and never runs
+while a command is in flight; while a command runs, the wall-clock budget bounds
+it, and browser acquisition is bounded by Playwright's own launch timeout.
 
 #### 4. Lane floor
 
-**File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_CASES` 117 → 121.
+**File**: `tasks/test/unit.py`: `_EXPECTED_DESIGN_AUTOMATION_CASES` set to the
+reported `# pass` count (121 + 7 = 128).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] The four tests fail against the phase-1 daemon and pass after the fix:
-      `mise run test:unit:design-automation --filter 'outlasts|counts from|late request'`
+- [ ] The new tests are run against the phase-1 daemon first, with the failures
+      recorded, and all pass after the fix:
+      `mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping|still lets'`
 - [ ] Unit lane passes, with the existing idle and daemon-stop tests unchanged:
       `mise run test:unit:design-automation`
 - [ ] Integration lane passes, with the existing idle, backstop, cold-start and
@@ -362,12 +461,13 @@ response; never fires while a command is running."
 
 ### Unit Tests:
 
-- The seven tests in `PLAYWRIGHT/lib/daemon-lifetime.test.js` fork the real
+- The ten tests in `PLAYWRIGHT/lib/daemon-lifetime.test.js` fork the real
   daemon against a fake browser, so they exercise the real timers, HTTP server
   and shutdown without Chromium.
 - Edge cases covered: a cold start longer than the budget (in flight before
   the browser exists), a command longer than the budget, a late request after
-  an idle gap, a signal mid-request (in-flight count 1), no traffic at all.
+  an idle gap, overlapping requests, an invalid request, an abandoned request,
+  a signal mid-request (in-flight count 1), no traffic at all.
 
 ### Integration Tests:
 
@@ -393,4 +493,5 @@ already running keep their old behaviour until they exit.
 
 - Original work item: `meta/work/drafts/draft-p8yba0-stop-the-design-automation-daemon-runtime-tests-dropping.md`
 - Related codebase research: `meta/research/codebase/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`
+- Plan review: `meta/reviews/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer-review-1.md`
 - Similar implementation: `PLAYWRIGHT/lib/daemon.test.js:465-495` (forking the daemon against a fake browser)
