@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-awnxed"
+id: "PP-1076"
+external_id: "PP-1076"
+aliases: ["draft-awnxed"]
 title: "Make the runner-speed probe separate multi-core speed differences of a few percent"
 date: "2026-12-26T19:09:45+00:00"
 author: "Toby Clemson"
@@ -10,13 +12,13 @@ kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1043"]
-source: "work-item:draft-g3rqsw"
+source: "work-item:PP-1075"
 tags: ["build-system", "ci", "measurement", "experiments"]
 last_updated: "2026-12-26T19:12:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-awnxed: Make the runner-speed probe separate multi-core speed differences of a few percent
+# PP-1076: Make the runner-speed probe separate multi-core speed differences of a few percent
 
 **Kind**: Story
 **Status**: Draft
@@ -31,7 +33,7 @@ multi-core speed differs by a few percent, so that two arms judged within
 one class ran on runners of matching speed, and a verdict reflects the
 change rather than the runner draw.
 
-draft-g3rqsw searched every classifying measure the probe's record
+PP-1075 searched every classifying measure the probe's record
 already supports and found none that stops E1's false rejection. This
 item takes the search over. It may change the probe, its contract line,
 the record, the grouping or the calibration experiment, but the outcome
@@ -47,7 +49,7 @@ all-core part measures. Each part's record holds three numbers: its
 figure (the median of 5 timed repeats), its lowest repeat and its highest
 repeat.
 
-**Terms.** Used as PP-1063 and draft-g3rqsw define them: **stratum**,
+**Terms.** Used as PP-1063 and PP-1075 define them: **stratum**,
 **speed group**, **speed class**, **guard band**, **observed span**,
 **class span**, **separates**, **warm**, **landed**, **judged class**,
 **placing figure**, **classifying measure** and **false rejection**; a
@@ -140,7 +142,7 @@ new runs.
    next cheapest is tried within the remaining run budget before
    Requirement 4 applies.
 3. **Implement** it, recalibrate ubuntu, and judge, by the same
-   selection criteria draft-g3rqsw used, E1's saved records, or new runs
+   selection criteria PP-1075 used, E1's saved records, or new runs
    of the same experiments where the change makes the saved records
    unjudgeable (a changed probe checksum, or a record field the saved
    copies lack). The change leaves behind:
@@ -212,7 +214,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
       entry records its run IDs, guard bands and the calibration file's sha256,
       and `tasks/README.md` documents the changed probe, record or
       classification; and PP-1014's entry for this item, PP-1022's design
-      note and the draft-g3rqsw note point to that ledger entry.
+      note and the PP-1075 note point to that ledger entry.
 - [ ] Or, given no direction meeting the criteria above within the run budget,
       then the ledger records each direction with the criterion it fails and the
       evidence for it, and a decision on how comparisons proceed with the known
@@ -229,7 +231,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 
 ## Dependencies
 
-- Blocked by: none; draft-g3rqsw's ledger entry and evaluation script
+- Blocked by: none; PP-1075's ledger entry and evaluation script
   are a soft precondition (see Ordering).
 - Blocks: none. PP-1022 proceeds without waiting for this item, by the
   user's decision of 2026-12-26: its expected saving is far larger than
@@ -253,14 +255,14 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
   named and re-based on the new probe and calibration, since a changed
   checksum leaves old-probe jobs out.
 - On closing, on either path: PP-1014's entry for this item, PP-1022's
-  design note and the draft-g3rqsw note on the exposure point to the
+  design note and the PP-1075 note on the exposure point to the
   ledger entry that closes this item (the recalibration or the
   decision); after a recalibration they stop saying differences under
   about 10% cannot be judged.
 - PP-1043 owns E1. A re-run of an E1 experiment under the changed probe
   serves this item's evaluation only; PP-1043's verdicts stay as
   recorded.
-- Ordering: draft-g3rqsw's ledger entry and evaluation script merge
+- Ordering: PP-1075's ledger entry and evaluation script merge
   first, or this item's branch rebases onto them.
 - External: GitHub Actions log retention, until about 2027-03-24 for the
   saved copies; hosted ubuntu and macOS runners and the organisation's
@@ -298,11 +300,11 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 
 ## Drafting Notes
 
-- Created autonomously while implementing draft-g3rqsw's negative path,
+- Created autonomously while implementing PP-1075's negative path,
   from the coordinator's brief; scope, deadline and relations come from
   that brief.
 - Kept PP-1022 out of `blocks`, by the user's decision of 2026-12-26,
-  overriding draft-g3rqsw's plan, which moved its Blocks edge here.
+  overriding PP-1075's plan, which moved its Blocks edge here.
 - Chose 2.5% of a figure's class median as the precision bar: twice the
   band then stays under 5%, the regression rule's threshold, so a class
   boundary can fall between runners as far apart as the E1 arms'. The
@@ -318,7 +320,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 - Kept the outcome a speed-class calibration after review, moving
   pairing and interleaving designs out of scope, so every success-path
   criterion can be judged.
-- Reused draft-g3rqsw's selection criteria (80% coverage, no pre-lane task
+- Reused PP-1075's selection criteria (80% coverage, no pre-lane task
   named, A/A not rejected, +10% rejected) so the two searches are judged
   alike, adding the bars the summary's precision needs.
 - Kept kind story rather than spike: the item delivers a recalibration
@@ -331,7 +333,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 
 - Ledger entry: `meta/measurements/PP-1014-experiment-ledger.md`,
   "ubuntu against speed-calibration-ubuntu-2: no candidate qualifies"
-- Source: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+- Source: `meta/work/drafts/../PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
 - Parent: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Terms and probe: `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`

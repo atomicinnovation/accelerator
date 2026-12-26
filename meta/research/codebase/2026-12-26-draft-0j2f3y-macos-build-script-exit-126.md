@@ -6,8 +6,8 @@ date: "2026-12-26T13:31:35+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-0j2f3y"
-parent: "work-item:draft-0j2f3y"
+work_item_id: "PP-1073"
+parent: "work-item:PP-1073"
 relates_to: ["codebase-research:2026-12-20-PP-1047-claiming-dev-binaries-from-cargo-output", "codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 topic: "Why the visualiser's build script could be unexecutable in a macOS test-integration job"
 tags: ["research", "codebase", "build-system", "ci", "cargo", "rust-cache", "macos", "flakes"]
@@ -28,7 +28,7 @@ schema_version: 1
 
 ## Research Question
 
-For work item `draft-0j2f3y` (the visualiser's build script failing with
+For work item `PP-1073` (the visualiser's build script failing with
 exit status 126, "cannot execute binary file", in `build:server:dev` on
 macOS CI run 51871102351):
 

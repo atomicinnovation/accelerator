@@ -84,10 +84,10 @@ per-class comparison.
 
 - Blocked by: none
 - Blocks: any calibration of the `macos-intel` stratum
-- Related: draft-g3rqsw searched for a classifying measure to replace
+- Related: PP-1075 searched for a classifying measure to replace
   the ubuntu calibration's classifying part and found none that
   qualifies, so the committed ubuntu calibration this item must keep valid
-  is still PP-1063's; draft-awnxed, which takes the search over, may
+  is still PP-1063's; PP-1076, which takes the search over, may
   change the probe, its checksum and that calibration.
 
 ## Assumptions

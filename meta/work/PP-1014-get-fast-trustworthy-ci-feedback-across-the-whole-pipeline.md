@@ -456,13 +456,13 @@ tool, inventory and harness. The harness in turn needs a writable cache.
   top-up. Before PP-1022's option comparisons, the improvement loops and
   every improvement but PP-1017 are decided by the rule; PP-1017 is not
   blocked, as PP-1063's calibration may need it to restore warm caches.
-- draft-g3rqsw: Classify runner speed on what job time actually depends
+- PP-1075: Classify runner speed on what job time actually depends
   on, so that arms judged within one class ran on runners of matching
   multi-core speed. Its offline search over measures the record already
   holds found none that qualifies, so the ubuntu calibration stays as
   PP-1063 committed it.
-- draft-awnxed: Make the runner-speed probe separate multi-core speed
-  differences of a few percent, taking draft-g3rqsw's search over, free
+- PP-1076: Make the runner-speed probe separate multi-core speed
+  differences of a few percent, taking PP-1075's search over, free
   to change the probe, the record or the grouping. Until it lands, ubuntu
   speed classes cannot reliably judge differences under about 10%. It does
   not block PP-1022, whose expected saving is far larger.

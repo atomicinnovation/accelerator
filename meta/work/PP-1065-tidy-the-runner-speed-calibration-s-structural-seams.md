@@ -115,11 +115,11 @@ these placements were chosen in the first place.
 
 - Blocked by: none
 - Blocks: none
-- Related: draft-g3rqsw searched for a classifying measure, built from
+- Related: PP-1075 searched for a classifying measure, built from
   the probe's recorded figures, to replace the classifying part, and found
   none that qualifies. The ubuntu calibration, its report and its goldens
   stay unchanged, so this item's classifying-part requirement and goldens
-  criterion stand; draft-awnxed, which takes the search over, may change
+  criterion stand; PP-1076, which takes the search over, may change
   them.
 
 ## Assumptions

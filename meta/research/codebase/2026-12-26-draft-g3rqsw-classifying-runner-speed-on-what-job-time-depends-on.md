@@ -6,8 +6,8 @@ date: "2026-12-26T18:31:32+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-g3rqsw"
-parent: "work-item:draft-g3rqsw"
+work_item_id: "PP-1075"
+parent: "work-item:PP-1075"
 relates_to: ["codebase-research:2026-12-23-PP-1063-judging-experiment-arms-within-a-runner-speed-class"]
 topic: "How runner speed classes are calibrated, placed and judged, and whether a classifying measure from today's record can stop E1's false rejection"
 tags: ["research", "codebase", "build-system", "ci", "measurement", "experiments", "ci-timing", "speed-classes"]
@@ -29,7 +29,7 @@ schema_version: 1
 
 ## Research Question
 
-For work item draft-g3rqsw: how `measure:calibrate-speed` and the
+For work item PP-1075: how `measure:calibrate-speed` and the
 calibration file choose the classifying part, compute guard bands and
 separation, and place jobs; what each record holds per probe part; how
 `measure:compare-ci` uses the classification; where the saved copies of
@@ -437,7 +437,7 @@ once for each run of `e1-release-guard-ubuntu-2` listed above. The copies
 land under `.accelerator-measure/ci/`.
 
 ```python
-"""Offline evaluation of candidate classifying measures (draft-g3rqsw).
+"""Offline evaluation of candidate classifying measures (PP-1075).
 
 Reads speed-calibration-ubuntu-2's repetitions from the ledger table and
 e1-release-guard-ubuntu-2's saved run copies; makes no request.

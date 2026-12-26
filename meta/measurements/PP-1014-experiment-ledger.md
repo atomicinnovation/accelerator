@@ -939,7 +939,7 @@ Notes:
 
 #### ubuntu against speed-calibration-ubuntu-2: no candidate qualifies
 
-- **Work item**: draft-g3rqsw, Classify runner speed on what job time
+- **Work item**: PP-1075, Classify runner speed on what job time
   actually depends on
 - **Calibration in force**: `runner_speed_calibration.toml` with sha256
   `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`;
@@ -1026,7 +1026,7 @@ Notes:
   copies root with `mise run measure:ci-run -- <run-id>` for each judged
   run; reproducible until about 2027-03-24, when GitHub stops keeping the
   logs. Reproduced exactly on 2026-12-26
-- **Follow-up**: draft-awnxed, Make the runner-speed probe separate
+- **Follow-up**: PP-1076, Make the runner-speed probe separate
   multi-core speed differences of a few percent
 
 ## Runner speed probe checks

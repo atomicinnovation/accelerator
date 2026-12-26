@@ -6,8 +6,8 @@ date: "2026-12-26T15:01:57+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "done"
-work_item_id: "work-item:draft-p8yba0"
-parent: "work-item:draft-p8yba0"
+work_item_id: "work-item:PP-1074"
+parent: "work-item:PP-1074"
 derived_from: ["codebase-research:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
 tags: ["design-automation", "playwright-daemon", "idle-timer", "flakes"]
 revision: "67c3dcce100667fa0735e933f2f8c50316d2ec9b"
@@ -499,7 +499,7 @@ already running keep their old behaviour until they exit.
 
 ## References
 
-- Original work item: `meta/work/drafts/draft-p8yba0-stop-the-design-automation-daemon-runtime-tests-dropping.md`
+- Original work item: `meta/work/PP-1074-stop-the-design-automation-daemon-runtime-tests-dropping.md`
 - Related codebase research: `meta/research/codebase/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`
 - Plan review: `meta/reviews/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer-review-1.md`
 - Similar implementation: `PLAYWRIGHT/lib/daemon.test.js:465-495` (forking the daemon against a fake browser)

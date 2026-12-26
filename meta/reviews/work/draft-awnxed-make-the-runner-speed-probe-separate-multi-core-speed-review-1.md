@@ -7,8 +7,8 @@ author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
 parent: "work-item:PP-1014"
-target: "work-item:draft-awnxed"
-work_item_id: "draft-awnxed"
+target: "work-item:PP-1076"
+work_item_id: "PP-1076"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
@@ -42,7 +42,7 @@ Dependencies.
   completeness, scope, testability) — the fork between implementing and
   deciding cannot be taken consistently.
 - **Vocabulary defined only elsewhere** (flagged by: clarity,
-  completeness) — terms come from draft-g3rqsw and PP-1063 without a
+  completeness) — terms come from PP-1075 and PP-1063 without a
   pointer.
 - **macOS effects of a probe change** (flagged by: scope, dependency,
   testability) — the step budget and probe check on macOS are not
@@ -80,7 +80,7 @@ None.
   no single meaning; no run budget stated
   **Location**: Requirements
   The implement-or-decide fork depends on them.
-- 🟡 **Clarity**: Domain vocabulary defined only in draft-g3rqsw and
+- 🟡 **Clarity**: Domain vocabulary defined only in PP-1075 and
   PP-1063, with no pointer
   **Location**: Context
   A reader cannot tell what the criteria require.
@@ -124,10 +124,10 @@ None.
   **Location**: Assumptions
 - 🔵 **Clarity**: "Against the same evidence" reads as circular
   **Location**: Requirements
-- 🔵 **Dependency**: Hand-off couplings to draft-g3rqsw, PP-1014 and the
+- 🔵 **Dependency**: Hand-off couplings to PP-1075, PP-1014 and the
   ledger not recorded
   **Location**: Dependencies
-- 🔵 **Dependency**: Reliance on PP-1043's E1 and on draft-g3rqsw's
+- 🔵 **Dependency**: Reliance on PP-1043's E1 and on PP-1075's
   unmerged script uncaptured
   **Location**: Dependencies
 
@@ -151,7 +151,7 @@ None.
 - ✅ Out of scope names the fixed rules and the neighbouring item that
   owns Intel macOS sizing.
 - ✅ The PP-1022 decision is recorded with its date and reason.
-- ✅ It reuses draft-g3rqsw's selection criteria, so the two searches are
+- ✅ It reuses PP-1075's selection criteria, so the two searches are
   judged alike.
 - ✅ The negative path gives the item a definite end, and the evidence
   deadline is concrete.
@@ -210,7 +210,7 @@ PP-1043.
 **Findings**: major — PP-1068 ordering (Dependencies); major — macOS
 probe check (Requirements); major — external GitHub Actions dependencies
 (Dependencies); minor — hand-off couplings (Dependencies); minor — PP-1043
-and draft-g3rqsw's script (Dependencies); suggestion — other consumers
+and PP-1075's script (Dependencies); suggestion — other consumers
 (Dependencies).
 
 ### Scope

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-t7whcn"
+id: "PP-1077"
+external_id: "PP-1077"
+aliases: ["draft-t7whcn"]
 title: "Promotion Leaves a Draft's ID Stale Outside the Document Type Directories"
 date: "2026-12-26T19:48:29+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-26T19:48:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-t7whcn: Promotion Leaves a Draft's ID Stale Outside the Document Type Directories
+# PP-1077: Promotion Leaves a Draft's ID Stale Outside the Document Type Directories
 
 **Kind**: Bug
 **Status**: Draft
@@ -42,7 +44,7 @@ plans, validations, prs, decisions, the research and review directories,
 and notes. Nothing outside those roots is read.
 
 PR #346 found this when its ledger entry heading, the entry's Work item
-field and a `tasks/README.md` pointer all named `draft-g3rqsw`, and the PR
+field and a `tasks/README.md` pointer all named `PP-1075`, and the PR
 described promotion as rewriting them. It would not have: the ledger lives
 in `meta/measurements/`, and `tasks/` is outside `meta/` altogether. A
 draft that reads one of those files, quoting it, would have had its quote

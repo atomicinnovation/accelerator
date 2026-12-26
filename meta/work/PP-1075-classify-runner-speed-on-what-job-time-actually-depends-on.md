@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-g3rqsw"
+id: "PP-1075"
+external_id: "PP-1075"
+aliases: ["draft-g3rqsw"]
 title: "Classify runner speed on what job time actually depends on"
 date: "2026-12-26T18:09:55+00:00"
 author: "Toby Clemson"
@@ -9,14 +11,14 @@ status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-relates_to: ["work-item:PP-1063", "work-item:PP-1043", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1022", "work-item:draft-awnxed"]
+relates_to: ["work-item:PP-1063", "work-item:PP-1043", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1022", "work-item:PP-1076"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
 last_updated: "2026-12-26T19:17:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-g3rqsw: Classify runner speed on what job time actually depends on
+# PP-1075: Classify runner speed on what job time actually depends on
 
 **Kind**: Story
 **Status**: Done
@@ -361,28 +363,28 @@ multiplied before the comparison reads it.
 - Blocks: none. This item blocked PP-1022, whose option comparisons on
   ubuntu are judged within speed classes and so are exposed to the false
   rejection E1 met. It closed on the negative path, and by the user's
-  decision of 2026-12-26 the follow-up, draft-awnxed, does not take the
+  decision of 2026-12-26 the follow-up, PP-1076, does not take the
   edge over: PP-1022 is blocked by neither, and relates to both.
   PP-1022's expected saving, about 30% (100–130 s per ubuntu run in the
   without-lane experiment, accepted in both classes), is far larger than
   the differences today's classes cannot judge. PP-1022's own item is
   not edited here; its design note must state that ubuntu runner-speed
   classes cannot reliably judge differences under about 10% until
-  draft-awnxed lands, and that PP-1022's expected saving is far larger.
+  PP-1076 lands, and that PP-1022's expected saving is far larger.
   PP-1014's "Tooling and preconditions" children carry this item and the
   follow-up.
 - PP-1068 (draft) sizes the probe's workload for Intel macOS and requires
   the ubuntu workload, checksum and calibration to stay valid. This item
   closed on the negative path, leaving the probe, checksum and ubuntu
   calibration unchanged, so PP-1068's "committed ubuntu calibration" is
-  still PP-1063's. PP-1068 gained a note saying so, naming draft-awnxed
+  still PP-1063's. PP-1068 gained a note saying so, naming PP-1076
   as the item that may change it.
 - PP-1065 (draft) restructures the same calibration and placement modules
   and names the classifying part; its criterion keeps the calibration
   report goldens unchanged. This item closed on the negative path,
   leaving the classifying part and the goldens unchanged, so PP-1065's
   requirement and criterion stand. PP-1065 gained a note naming
-  draft-awnxed as the item that owns any change it must absorb.
+  PP-1076 as the item that owns any change it must absorb.
 - Ordering: PP-1043's findings and ledger entries, which this item's
   evidence and ledger entry build on, are on PP-1043's branch; they merge
   first, or this item's ledger entry is rebased onto them once they do.
@@ -483,7 +485,7 @@ multiplied before the comparison reads it.
 - Related: PP-1063, PP-1043, PP-1068, PP-1065
 - Related: PP-1022 (no longer blocked, by the user's decision of
   2026-12-26)
-- Follow-up: draft-awnxed, which takes the search over
+- Follow-up: PP-1076, which takes the search over
 - Code: `tasks/shared/ci_timing/speed_calibration.py`,
   `tasks/shared/ci_timing/speed_classes.py`,
   `tasks/shared/ci_timing/calibration_file.py`,

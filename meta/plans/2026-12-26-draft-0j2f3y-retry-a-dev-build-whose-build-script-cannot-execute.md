@@ -6,8 +6,8 @@ date: "2026-12-26T13:47:09+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "done"
-work_item_id: "work-item:draft-0j2f3y"
-parent: "work-item:draft-0j2f3y"
+work_item_id: "work-item:PP-1073"
+parent: "work-item:PP-1073"
 derived_from: ["codebase-research:2026-12-26-draft-0j2f3y-macos-build-script-exit-126"]
 tags: ["build-system", "ci", "flakes", "macos"]
 revision: "0c8f5bbbef17fcd07d267fc1c79a465a85cbe83a"
@@ -680,7 +680,7 @@ None. Removing the retry later is a two-line change in `tasks/build.py`.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-0j2f3y-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos.md`
+- Work item: `meta/work/PP-1073-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos.md`
 - Review: `meta/reviews/work/draft-0j2f3y-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos-review-1.md`
 - Research: `meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`
 - Evidence: `meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md`

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-d3d6np"
+id: "PP-1078"
+external_id: "PP-1078"
+aliases: ["draft-d3d6np"]
 title: "Raise the CI experiment harness's daily experiment-run limit to 60"
 date: "2026-12-25T16:21:51+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-25T16:43:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-d3d6np: Raise the CI experiment harness's daily experiment-run limit to 60
+# PP-1078: Raise the CI experiment harness's daily experiment-run limit to 60
 
 **Kind**: Task
 **Status**: Done

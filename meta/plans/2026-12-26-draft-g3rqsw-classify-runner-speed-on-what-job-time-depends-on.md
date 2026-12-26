@@ -6,8 +6,8 @@ date: "2026-12-26T18:34:08+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "done"
-work_item_id: "work-item:draft-g3rqsw"
-parent: "work-item:draft-g3rqsw"
+work_item_id: "work-item:PP-1075"
+parent: "work-item:PP-1075"
 derived_from: ["codebase-research:2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on"]
 relates_to: ["plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class"]
 tags: ["build-system", "ci", "measurement", "experiments", "speed-classes"]
@@ -22,7 +22,7 @@ schema_version: 1
 
 ## Overview
 
-The work item (`meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`)
+The work item (`meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`)
 asks for a classifying measure, built from figures the record already
 holds, that stops the false rejection E1 met inside PP-1063's fast class
 while still catching a real regression. Its Requirement 1 makes the
@@ -50,7 +50,7 @@ first. Path A and Path B are mutually exclusive, and Phase 1's gate
 chooses between them.
 
 `<item-id>` below means this item's tracker ID. The item is promoted
-from `draft-g3rqsw` before Path A starts (Phase 1, step 0), so every
+from `PP-1075` before Path A starts (Phase 1, step 0), so every
 permanent reference names the tracker ID.
 
 ## Current State Analysis
@@ -287,11 +287,11 @@ output. This decides the path.
 
 0. **Promote this item.**
    - Preview, then run,
-     `accelerator work sync --push-only --target draft-g3rqsw`. If it
+     `accelerator work sync --push-only --target PP-1075`. If it
      fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s. (Both
      tries timed out; promotion is pending, and `<item-id>` is
-     `draft-g3rqsw` until it lands: D1.)
-   - Rewrite every `draft-g3rqsw` reference to `<item-id>`.
+     `PP-1075` until it lands: D1.)
+   - Rewrite every `PP-1075` reference to `<item-id>`.
    - Make the promotion edits the item lists:
      - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
        gain `<item-id>` (not done: the user decided on 2026-12-26 that
@@ -304,7 +304,7 @@ output. This decides the path.
        change them.
    - Sync promotion rewrites the work item's references and keeps the
      draft ID in `aliases`. Artifact IDs and file names that merely embed
-     `draft-g3rqsw` (this plan, the research document, the reviews) keep
+     `PP-1075` (this plan, the research document, the reviews) keep
      their names.
 1. **Control first (red until it matches).**
    - Extract the script and the expected output from the research
@@ -404,7 +404,7 @@ pre-lane tasks. S1 rules out the rest.
 - [x] The run makes no request. The copy source is
       `CopySource(root, writable=False)`, the read is `offline=True`,
       and the transport passed is `None`, so any request would raise.
-- [ ] After step 0, `grep -rnE "work-item:draft-g3rqsw|draft-g3rqsw:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
+- [ ] After step 0, `grep -rnE "work-item:PP-1075|PP-1075:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
       finds references to the work item only in its `aliases`. Artifact
       IDs that embed the string are exempt. Not yet met: promotion is
       pending (D1), so every reference still names the draft ID, which
@@ -787,7 +787,7 @@ recalibrates ubuntu (P11).
 
 ## References
 
-- Original work item: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+- Original work item: `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Work item review: `meta/reviews/work/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on-review-1.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
   (appendices: the evaluation script and its expected output)
@@ -808,16 +808,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: wait for Linear before writing the item's ID anywhere
   (planning decision 7)
 - **Why**: `accelerator work sync --push-only --preview --target
-  draft-g3rqsw` failed twice with `E_COMMAND_TIMED_OUT` on
+  PP-1075` failed twice with `E_COMMAND_TIMED_OUT` on
   `linear.token_cmd`, 60 s apart, on 2026-12-26. The draft ID resolves to
   the draft's file, and promotion rewrites every reference to it and keeps
   it in `aliases`, so writing it does not leave a reference dangling.
 - **Cost**: the ledger entry, the README pointer and PP-1014's list name
-  `draft-g3rqsw` until a sync promotes the item, and no Linear relation
+  `PP-1075` until a sync promotes the item, and no Linear relation
   exists until then.
 - **Enforced at**:
-  `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
-  — `id: "draft-g3rqsw"`
+  `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+  — `id: "PP-1075"`
 - **Pinned by**: none; the next `accelerator work sync` promotes the item
 
 ### D2: A classifying measure search is a ledger kind with its own section
@@ -867,7 +867,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   placement in the paragraph that defines the classifying part.
 - **Cost**: the pointer follows the class-span definition rather than the
   sentence naming the classifying part.
-- **Enforced at**: `tasks/README.md` — `` `draft-g3rqsw classifying measure search` entry.``
+- **Enforced at**: `tasks/README.md` — `` `PP-1075 classifying measure search` entry.``
 - **Pinned by**: `jj diff --from <baseline> --git tasks/README.md`, which
   adds four lines and removes none
 
@@ -884,11 +884,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: PP-1022's comparisons run with the known exposure; its design
   note must state it, which this workspace records but cannot write.
 - **Enforced at**:
-  - `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+  - `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
     — `- Blocks: none. This item blocked PP-1022, whose option comparisons on`
-  - `meta/work/drafts/draft-awnxed-make-the-runner-speed-probe-separate-multi-core-speed.md`
+  - `meta/work/PP-1076-make-the-runner-speed-probe-separate-multi-core-speed.md`
     — `- Blocks: none. PP-1022 proceeds without waiting for this item, by the`
   - `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
-    — `draft-awnxed: Make the runner-speed probe separate multi-core speed`
+    — `PP-1076: Make the runner-speed probe separate multi-core speed`
 - **Pinned by**: none; the next sync pushes PP-1022's relations as the
   items state them

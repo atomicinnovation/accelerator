@@ -6,8 +6,8 @@ date: "2026-12-26T14:57:28+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-p8yba0"
-parent: "work-item:draft-p8yba0"
+work_item_id: "PP-1074"
+parent: "work-item:PP-1074"
 topic: "The design-automation daemon's lifecycle, idle and wall-clock timers, and stop record"
 tags: ["research", "codebase", "design-automation", "playwright-daemon", "idle-timer", "flakes"]
 revision: "ed34742d1f5587b5dfaab3ec3836d90b2428469b"
@@ -27,7 +27,7 @@ schema_version: 1
 
 ## Research Question
 
-For work item draft-p8yba0: how does the Playwright daemon
+For work item PP-1074: how does the Playwright daemon
 (`skills/design/inventory-design/scripts/playwright/lib/daemon.js`) start, serve
 requests and shut down; how do its idle and wall-clock timers work; how is
 `server-stopped.json` written and who consumes it (including the launcher in

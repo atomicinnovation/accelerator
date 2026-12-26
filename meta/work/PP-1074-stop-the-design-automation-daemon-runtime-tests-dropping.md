@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-p8yba0"
+id: "PP-1074"
+external_id: "PP-1074"
+aliases: ["draft-p8yba0"]
 title: "Stop the design-automation daemon runtime tests dropping their socket on macOS"
 date: "2026-12-26T13:01:57+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-26T15:52:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-p8yba0: Stop the design-automation daemon runtime tests dropping their socket on macOS
+# PP-1074: Stop the design-automation daemon runtime tests dropping their socket on macOS
 
 **Kind**: Bug
 **Status**: In Progress

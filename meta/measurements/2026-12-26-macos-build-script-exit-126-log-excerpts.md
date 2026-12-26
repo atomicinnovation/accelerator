@@ -1,7 +1,7 @@
 # macOS build-script exit 126: CI job log excerpts
 
 Excerpts from three `macos-latest` jobs that ran `mise run test:integration`
-on 2026-12-26, for work item draft-0j2f3y. Each excerpt keeps the runner
+on 2026-12-26, for work item PP-1073. Each excerpt keeps the runner
 image, the Rust cache restore, the job's `CARGO_INCREMENTAL`, every task's
 start, cargo's build-directory lock waits, each dev build's finish and cache
 guard, every line `build:server:dev` printed except package-cache lock waits,
