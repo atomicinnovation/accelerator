@@ -615,20 +615,25 @@ judged on the probe's recorded figures, are recorded in
 ##### Automated Verification:
 
 - [ ] PP-1022's `blocked_by` contains the follow-up's ID, and no PP-1022
-      field names `<item-id>`.
-- [ ] This item's `blocks` does not contain `work-item:PP-1022`.
+      field names `<item-id>`. Superseded by D5: PP-1022 is not edited
+      here, and no PP-1022 field names this item.
+- [x] This item's `blocks` does not contain `work-item:PP-1022`.
 - [ ] The follow-up's `blocks` equals `["work-item:PP-1022"]`.
-- [ ] The follow-up's `parent` is `work-item:PP-1014`.
-- [ ] The follow-up's body cites the ledger entry.
-- [ ] `grep -n "<follow-up id>" meta/work/PP-1014-*.md` finds its line.
-- [ ] `accelerator corpus frontmatter validate --file <each edited work item>`
+      Superseded by D5: the follow-up has no `blocks`, and its
+      `relates_to` names PP-1022.
+- [x] The follow-up's `parent` is `work-item:PP-1014`.
+- [x] The follow-up's body cites the ledger entry.
+- [x] `grep -n "<follow-up id>" meta/work/PP-1014-*.md` finds its line.
+- [x] `accelerator corpus frontmatter validate --file <each edited work item>`
       exits 0.
-- [ ] The calibration file's sha256 is unchanged.
+- [x] The calibration file's sha256 is unchanged.
 - [ ] `mise run` exits 0.
 
 ##### Manual Verification:
 
 - [ ] Linear shows PP-1022 blocked by the follow-up and not by this item.
+      Superseded by D5, and pending promotion (D1): Linear's token
+      command timed out on every sync.
 
 ---
 
@@ -865,3 +870,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/README.md` — `` `draft-g3rqsw classifying measure search` entry.``
 - **Pinned by**: `jj diff --from <baseline> --git tasks/README.md`, which
   adds four lines and removes none
+
+### D5: The follow-up does not block PP-1022, and PP-1022 is not edited here
+
+- **Decided in**: implementation (the user's decision of 2026-12-26)
+- **Status**: active
+- **Alternatives**: move the Blocks edge from this item to the follow-up,
+  as Phase 4A and the item's Requirement 5 planned
+- **Why**: PP-1022's expected saving, about 30% (100–130 s per ubuntu run
+  in the without-lane experiment, accepted in both classes), is far
+  larger than the differences under about 10% that speed classes cannot
+  yet judge, and another workspace owns PP-1022's item.
+- **Cost**: PP-1022's comparisons run with the known exposure; its design
+  note must state it, which this workspace records but cannot write.
+- **Enforced at**:
+  - `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+    — `- Blocks: none. This item blocked PP-1022, whose option comparisons on`
+  - `meta/work/drafts/draft-awnxed-make-the-runner-speed-probe-separate-multi-core-speed.md`
+    — `- Blocks: none. PP-1022 proceeds without waiting for this item, by the`
+  - `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
+    — `draft-awnxed: Make the runner-speed probe separate multi-core speed`
+- **Pinned by**: none; the next sync pushes PP-1022's relations as the
+  items state them

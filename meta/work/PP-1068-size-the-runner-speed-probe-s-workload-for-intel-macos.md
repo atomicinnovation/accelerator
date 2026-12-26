@@ -87,8 +87,8 @@ per-class comparison.
 - Related: draft-g3rqsw searched for a classifying measure to replace
   the ubuntu calibration's classifying part and found none that
   qualifies, so the committed ubuntu calibration this item must keep valid
-  is still PP-1063's; the follow-up that takes the search over may change
-  it.
+  is still PP-1063's; draft-awnxed, which takes the search over, may
+  change the probe, its checksum and that calibration.
 
 ## Assumptions
 

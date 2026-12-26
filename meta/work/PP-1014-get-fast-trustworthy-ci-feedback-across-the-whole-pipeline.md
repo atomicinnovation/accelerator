@@ -458,6 +458,11 @@ tool, inventory and harness. The harness in turn needs a writable cache.
   multi-core speed. Its offline search over measures the record already
   holds found none that qualifies, so the ubuntu calibration stays as
   PP-1063 committed it.
+- draft-awnxed: Make the runner-speed probe separate multi-core speed
+  differences of a few percent, taking draft-g3rqsw's search over, free
+  to change the probe, the record or the grouping. Until it lands, speed
+  classes cannot reliably judge differences under about 10%. It does not
+  block PP-1022, whose expected saving is far larger.
 
 **Stage 1: tuning what exists.** Closes when stage 1's target holds or the
 user closes it below target.

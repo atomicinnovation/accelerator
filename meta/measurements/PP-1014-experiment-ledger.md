@@ -578,7 +578,8 @@ Notes:
   copies root with `mise run measure:ci-run -- <run-id>` for each judged
   run; reproducible until about 2027-03-24, when GitHub stops keeping the
   logs. Reproduced exactly on 2026-12-26
-- **Follow-up**: pending
+- **Follow-up**: draft-awnxed, Make the runner-speed probe separate
+  multi-core speed differences of a few percent
 
 ## Runner speed probe checks
 

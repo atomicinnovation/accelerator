@@ -119,7 +119,7 @@ these placements were chosen in the first place.
   the probe's recorded figures, to replace the classifying part, and found
   none that qualifies. The ubuntu calibration, its report and its goldens
   stay unchanged, so this item's classifying-part requirement and goldens
-  criterion stand; the follow-up that takes the search over may change
+  criterion stand; draft-awnxed, which takes the search over, may change
   them.
 
 ## Assumptions

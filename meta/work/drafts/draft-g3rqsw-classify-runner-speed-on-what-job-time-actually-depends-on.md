@@ -5,22 +5,21 @@ title: "Classify runner speed on what job time actually depends on"
 date: "2026-12-26T18:09:55+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1022"]
-relates_to: ["work-item:PP-1063", "work-item:PP-1043", "work-item:PP-1068", "work-item:PP-1065"]
+relates_to: ["work-item:PP-1063", "work-item:PP-1043", "work-item:PP-1068", "work-item:PP-1065", "work-item:PP-1022", "work-item:draft-awnxed"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-26T19:00:00+00:00"
+last_updated: "2026-12-26T19:17:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-g3rqsw: Classify runner speed on what job time actually depends on
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -263,7 +262,7 @@ multiplied before the comparison reads it.
 
 ### Whatever the outcome
 
-- [ ] The plan records, for every candidate measure, its result on each
+- [x] The plan records, for every candidate measure, its result on each
       **(selection)** criterion below and the chosen measure, or that
       none qualified, and it is committed before any commit judging
       `e1-release-guard-ubuntu-without-lane` under a new calibration.
@@ -339,14 +338,16 @@ multiplied before the comparison reads it.
 
 ### When no candidate qualifies
 
-- [ ] Given no qualifying candidate, then the calibration file's sha256 is
+- [x] Given no qualifying candidate, then the calibration file's sha256 is
       unchanged; no file under `tasks/` other than `tasks/README.md`
       changes, and that only by a pointer to the ledger entry; the ledger
       entry lists each candidate with the selection criterion it failed;
       a follow-up item under PP-1014 owns the search and cites the entry;
       PP-1022's `blocked_by` names the follow-up and not this item; this
       item's `blocks` no longer names PP-1022; and the follow-up's
-      `blocks` does.
+      `blocks` does. Met as amended by the user's decision of 2026-12-26:
+      the follow-up does not block PP-1022 and relates to it instead, and
+      PP-1022's own item is left to the workspace that owns it.
 
 ## Open Questions
 
@@ -357,10 +358,19 @@ multiplied before the comparison reads it.
 
 - Blocked by: none. PP-1063, done, built the probe, classes and per-class
   comparison this item changes.
-- Blocks: PP-1022, whose option comparisons on ubuntu are judged within
-  speed classes and so are exposed to the false rejection E1 met. On
-  promotion from draft, PP-1022's `blocked_by` and Dependencies, and
-  PP-1014's "Tooling and preconditions" children, gain this item.
+- Blocks: none. This item blocked PP-1022, whose option comparisons on
+  ubuntu are judged within speed classes and so are exposed to the false
+  rejection E1 met. It closed on the negative path, and by the user's
+  decision of 2026-12-26 the follow-up, draft-awnxed, does not take the
+  edge over: PP-1022 is blocked by neither, and relates to both.
+  PP-1022's expected saving, about 30% (100–130 s per ubuntu run in the
+  without-lane experiment, accepted in both classes), is far larger than
+  the differences today's classes cannot judge. PP-1022's own item is
+  not edited here; its design note must state that runner-speed classes
+  cannot reliably judge differences under about 10% until draft-awnxed
+  lands, and that PP-1022's expected saving is far larger. PP-1014's
+  "Tooling and preconditions" children carry this item and the
+  follow-up.
 - PP-1068 (draft) sizes the probe's workload for Intel macOS and requires
   the ubuntu workload, checksum and calibration to stay valid. This item
   leaves the probe and checksum unchanged but replaces the ubuntu
@@ -453,6 +463,14 @@ multiplied before the comparison reads it.
   judged within classes, but none runs an experiment before PP-1022's.
 - Did not edit PP-1022, PP-1014, PP-1065 or PP-1068 while this item is a
   draft; the promotion steps are recorded in Dependencies.
+- On closing (2026-12-26): no candidate qualified, so the item closed on
+  the negative path. The user decided then that the follow-up must not
+  block PP-1022, overriding Requirement 5's move of the Blocks edge and
+  the matching criterion: this item's `blocks` drops PP-1022, the
+  follow-up relates to PP-1022 without blocking it, and PP-1022's item is
+  left to the workspace that owns it. Linear's token command timed out on
+  every try, so this item and the follow-up are still drafts awaiting
+  promotion by the next sync.
 
 ## References
 
@@ -464,7 +482,9 @@ multiplied before the comparison reads it.
   PP-1043's branch until it merges
 - Parent: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Related: PP-1063, PP-1043, PP-1068, PP-1065
-- Blocks: PP-1022
+- Related: PP-1022 (no longer blocked, by the user's decision of
+  2026-12-26)
+- Follow-up: draft-awnxed, which takes the search over
 - Code: `tasks/shared/ci_timing/speed_calibration.py`,
   `tasks/shared/ci_timing/speed_classes.py`,
   `tasks/shared/ci_timing/calibration_file.py`,
