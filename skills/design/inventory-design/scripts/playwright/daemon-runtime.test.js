@@ -241,9 +241,13 @@ test('links on about:blank returns an empty list rather than an error', { timeou
 
 const INTERNAL_URL = 'http://169.254.169.254/';
 
-// Nothing answers at the link-local address, and on some hosts the connection
-// neither completes nor fails, so a navigation allowed through to it ends only
-// when its own timeout, the wall-clock budget, runs out.
+// A cloud runner's metadata service answers at INTERNAL_URL, so a navigation
+// allowed through to it can succeed. Nothing serves this port on a link-local
+// address that no platform claims; the connection is refused, unreachable or
+// never completes, and the last ends only when the navigation's own timeout,
+// the wall-clock budget, runs out.
+const UNSERVED_LINK_LOCAL_URL = 'http://169.254.0.1:65000/';
+
 const GIVE_UP_ON_A_DEAD_HOST_QUICKLY = { ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: '5000' };
 
 async function withServer(handler, body) {
@@ -301,7 +305,7 @@ test('a file:// navigation is refused, as the executor refuses the location', { 
 
 test('allow_internal lets a link-local redirect past classification', { timeout: 30000 }, async () => {
   await withDaemon(async info => {
-    await withServer(redirectTo(INTERNAL_URL), async serverUrl => {
+    await withServer(redirectTo(UNSERVED_LINK_LOCAL_URL), async serverUrl => {
       const res = await send(info.url, {
         protocol: 1,
         command: 'navigate',
@@ -317,7 +321,7 @@ test('allow_internal lets a link-local redirect past classification', { timeout:
 
 test('two navigations on one daemon are judged under their own allowances', { timeout: 40000 }, async () => {
   await withDaemon(async info => {
-    await withServer(redirectTo(INTERNAL_URL), async serverUrl => {
+    await withServer(redirectTo(UNSERVED_LINK_LOCAL_URL), async serverUrl => {
       const allowed = await send(info.url, {
         protocol: 1,
         command: 'navigate',
