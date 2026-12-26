@@ -218,6 +218,18 @@ def test_a_cache_guard_stop_on_the_first_attempt_is_not_retried(
     assert examination.examined == []
 
 
+def test_a_cache_guard_stop_on_the_retry_ends_the_build(examination, guard):
+    guard.fault = StaleCacheEntryError("stale")
+    guard.faulting_from_build = 2
+    context = RecordingContext.replaying(UNEXECUTABLE, UNEXECUTABLE)
+
+    with pytest.raises(Exit):
+        retrying(context, examination)
+
+    assert len(context.calls) == 2
+    assert PERSISTED_ANNOTATION_TITLE not in annotations()
+
+
 def test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry(
     examination, monkeypatch, capsys
 ):

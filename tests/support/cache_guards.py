@@ -7,13 +7,16 @@ from tasks.shared.cargo_cache_guard import GuardedBuild
 
 
 class RecordingGuard:
-    def __init__(self, fault: Exception | None = None):
+    def __init__(
+        self, fault: Exception | None = None, faulting_from_build: int = 1
+    ):
         self.builds: list[GuardedBuild] = []
         self.fault = fault
+        self.faulting_from_build = faulting_from_build
 
     def inspect(self, build: GuardedBuild) -> None:
         self.builds.append(build)
-        if self.fault:
+        if self.fault and len(self.builds) >= self.faulting_from_build:
             raise self.fault
 
 
