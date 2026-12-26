@@ -15,6 +15,7 @@ import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
 const TIMER_GRANULARITY_MS = 50;
 const CONTENTION_ALLOWANCE_MS = 5000;
 const BUDGET_THAT_NEVER_RUNS_OUT = 120000;
+const WALL_CLOCK_GRACE_MS = 2000;
 
 const HANDOFF_FD = 4;
 const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
@@ -338,5 +339,37 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
 
       assert.equal(answer.result, 'done', JSON.stringify(answer));
     });
+  });
+
+  test('a command that ignores its timeout still stops the daemon at its own backstop when another overlaps it', { timeout: 30000 }, async () => {
+    const wallClock = 1000;
+    const backstop = wallClock + WALL_CLOCK_GRACE_MS;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: { ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock) },
+      },
+      async daemon => {
+        await daemon.send(WARM_UP);
+        const sentAt = Date.now();
+        const stuck = daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+        await daemon.evaluationsStarted(2);
+        const overlapping = await daemon.send(evaluation(0));
+        const record = await daemon.stopRecord(backstop + CONTENTION_ALLOWANCE_MS);
+        const answer = await stuck;
+
+        assert.equal(overlapping.result, 'done', JSON.stringify(overlapping));
+        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
+        assert.equal(answer.details.op, 'evaluate');
+        assert.equal(record.reason, 'wall-clock');
+        assert.equal(record.op, 'evaluate');
+        assert.equal(record.wall_clock_ms, wallClock);
+        assert.equal(record.requests_in_flight, 1);
+        assert.ok(
+          record.shutdown_began_at_ms >= sentAt + backstop - TIMER_GRANULARITY_MS,
+          `shutdown began at ${record.shutdown_began_at_ms}, before the backstop of the command sent at ${sentAt}`
+        );
+      }
+    );
   });
 });

@@ -102,7 +102,6 @@ export async function startDaemon({ stateDir }) {
   let page = null;
   let shutdownInitiated = false;
   let idleTimer = null;
-  let wallClockTimer = null;
   let requestsInFlight = 0;
   let lastActivityAt;
 
@@ -130,8 +129,7 @@ export async function startDaemon({ stateDir }) {
     shutdownInitiated = true;
     const shutdownBeganAt = Date.now();
 
-    clearTimeout(idleTimer);
-    clearTimeout(wallClockTimer);
+    disarmIdleTimer();
 
     try {
       writeServerStopped(stateDir, reason, {
@@ -213,8 +211,7 @@ export async function startDaemon({ stateDir }) {
   // caller gets a dead daemon where the operation was about to return a typed
   // envelope. The grace is what leaves room for that envelope.
   function armWallClock(opName, res) {
-    clearTimeout(wallClockTimer);
-    wallClockTimer = setTimeout(async () => {
+    const backstop = setTimeout(async () => {
       const envelope = makeError({
         error: 'wall-clock-exceeded',
         message: `Operation exceeded the ${WALL_CLOCK_MS}ms wall-clock budget.`,
@@ -229,11 +226,9 @@ export async function startDaemon({ stateDir }) {
       respond(res, 200, envelope);
       await shutdown('wall-clock', { op: opName, wall_clock_ms: WALL_CLOCK_MS });
     }, WALL_CLOCK_MS + WALL_CLOCK_GRACE_MS);
-  }
-
-  function disarmWallClock() {
-    clearTimeout(wallClockTimer);
-    wallClockTimer = null;
+    return function disarmWallClock() {
+      clearTimeout(backstop);
+    };
   }
 
   // ------ Browser / page --------------------------------------------------
@@ -600,6 +595,7 @@ export async function startDaemon({ stateDir }) {
       }
 
       const isBlocking = BLOCKING_OPS.has(parsed.command);
+      let disarmWallClock = () => {};
 
       let result;
       try {
@@ -610,7 +606,7 @@ export async function startDaemon({ stateDir }) {
           // command. The hook fires after `ensurePage`, so the commands that
           // return before it — and a request arriving mid-shutdown — arm nothing.
           onBrowserReady: () => {
-            if (isBlocking) armWallClock(parsed.command, res);
+            if (isBlocking) disarmWallClock = armWallClock(parsed.command, res);
           },
         });
       } catch (e) {
@@ -623,7 +619,7 @@ export async function startDaemon({ stateDir }) {
         currentAuthHeader = null;
       }
 
-      if (isBlocking) disarmWallClock();
+      disarmWallClock();
 
       respond(res, 200, result);
     });
