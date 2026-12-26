@@ -95,8 +95,8 @@ Three modules, depending one way:
   `UnexecutableBuildScript`, which recognises the signature in cargo's
   stderr and nothing else.
 - `tasks/shared/build_script_evidence.py`: observation only.
-  `examine(script) -> BuildScriptEvidence`, which never raises, and the
-  pure `BuildScriptEvidence.rendered()`.
+  `examine_build_script(path) -> BuildScriptEvidence`, and the pure
+  `BuildScriptEvidence.rendered()`.
 - `tasks/shared/build_script_retry.py`: the effectful sequence,
   `run_cargo_retrying_an_unexecutable_build_script`.
 
@@ -167,7 +167,7 @@ executable.
 ```python
 _EXIT_126 = re.compile(
     r"process didn't exit successfully: "
-    r"`(?P<path>[^`]*/build/(?P<unit>[^/`]+)-[0-9a-f]+/build-script-build)` "
+    r"`(?P<path>[^`]*/build/(?P<package>[^/`]+)-[0-9a-f]+/build-script-build)` "
     r"\(exit status: 126\)"
 )
 
@@ -183,7 +183,7 @@ class UnexecutableBuildScript:
             return None
         return next(
             (
-                cls(package=exited["unit"], path=Path(exited["path"]))
+                cls(package=exited["package"], path=Path(exited["path"]))
                 for exited in _EXIT_126.finditer(cargo_stderr)
                 if _the_shell_could_not_execute(exited["path"], cargo_stderr)
             ),
@@ -205,8 +205,11 @@ path's `build/<package>-<hash>` segment, never from another error block.
 
 **File**: `tests/unit/tasks/shared/test_unexecutable_build_script.py` (new)
 
-Fixture text: the failed run's error block with real absolute paths in
-place of `…`.
+Fixture text lives in `tests/support/cargo_build_script_failures.py`, which
+both unit suites import: the failed run's error block with real absolute
+paths in place of `…`, the near misses, and the stderr real cargo printed
+in the fidelity test (tmp path normalised), saved during this phase so
+Linux also matches real cargo text.
 
 - `test_the_failed_runs_error_names_the_visualisers_build_script`: package
   `accelerator-visualiser`, path ending
@@ -220,6 +223,9 @@ place of `…`.
   process … (never executed)" with "Exec format error (os error 8)").
 - `test_a_binary_rather_than_a_build_script_is_not_recognised`.
 - `test_the_signature_is_found_among_other_output`.
+- `test_the_signature_without_the_custom_build_command_header_is_not_recognised`.
+- `test_real_cargos_stderr_for_an_injected_build_script_is_recognised`
+  (the saved fixture).
 - `test_an_unexecutable_build_script_is_found_after_another_failing_build_script`:
   two failure blocks, the first a script exiting 126 itself, the second
   the signature; the second's package and path are named.
@@ -313,41 +319,50 @@ class ToolOutput:
 
 
 @dataclasses.dataclass(frozen=True)
+class Unreadable:
+    reason: str
+
+
+@dataclasses.dataclass(frozen=True)
 class FileEvidence:
     path: Path
-    status: os.stat_result | None
-    unreadable_because: str | None
+    status: os.stat_result | Unreadable
     tools: tuple[ToolOutput, ...]
 
 
 @dataclasses.dataclass(frozen=True)
 class BuildScriptEvidence:
-    script: UnexecutableBuildScript
     files: tuple[FileEvidence, ...]
+    linked_originals_unlisted_because: str | None
 
     def rendered(self) -> str: ...
 
 
-def examine(
-    script: UnexecutableBuildScript, *, timeout_seconds: float = 10
+def examine_build_script(
+    path: Path, *, timeout_seconds: float = 10
 ) -> BuildScriptEvidence: ...
 ```
 
-- `examine` covers `build-script-build` and every file in the same
+The module knows nothing of the signature: it describes a file and its
+hard links, so the dependency points only from the retry to both modules.
+
+- `examine_build_script` covers `build-script-build` and every file in the same
   directory that shares its inode: the original cargo hard-links it from,
   never the `.d` dep-info file beside them. For each it keeps the
   `os.stat_result` (size, inode, link count, mode, mtime, ctime and, where
   the platform has it, birth time) and runs `xxd -l 64`, `file`,
   `otool -h` and `shasum -a 256`, each with the timeout, decoding output
-  with `errors="replace"`.
-- A failed stat (any `OSError`) gives status `None` and the error's name.
-  `subprocess.TimeoutExpired` gives `TIMED_OUT`; a missing executable gives
-  `UNAVAILABLE`; any other `OSError` when launching and any non-zero exit
-  give `FAILED`, with the error or stderr. These are the only errors it
-  catches, and together they cover everything the operating system can
-  raise here, so `examine` never raises.
-- `rendered` is pure: a heading naming the package and path, then per file
-  its path, size, inode, link count, mode, timestamps, and each tool's
+  with `errors="replace"`. Each tool is resolved once with `shutil.which`
+  and launched by absolute path, so a tool that cannot be launched is
+  reported, never silently replaced by a later `PATH` entry.
+- A failed directory listing records its reason and falls back to the
+  script alone. A failed stat (any `OSError`) gives `Unreadable` with the
+  error. A tool `shutil.which` cannot find gives `UNAVAILABLE`;
+  `subprocess.TimeoutExpired` gives `TIMED_OUT`; an `OSError` when
+  launching (for example a zero-byte executable, `ENOEXEC`) and any
+  non-zero exit give `FAILED`, with the error or stderr.
+- `rendered` is pure: per file its path, then either size, inode, link
+  count, mode and timestamps or the unreadable reason, then each tool's
   outcome and output.
 
 #### 2. The retry
@@ -357,51 +372,72 @@ def examine(
 ```python
 RETRY_ANNOTATION_TITLE = "Retried a build whose build script could not execute"
 
-Examination = Callable[[UnexecutableBuildScript], BuildScriptEvidence]
+PERSISTED_ANNOTATION_TITLE = (
+    "A build script still could not execute after the retry"
+)
+
+Examination = Callable[[Path], BuildScriptEvidence]
 
 
 def run_cargo_retrying_an_unexecutable_build_script(
     context: Context,
     command: CargoCommand,
     *,
-    examination: Examination | None = None,
+    examination: Examination = examine_build_script,
     environment: Mapping[str, str] | None = None,
     cwd: Path | None = None,
-    pty: bool = False,
     hide: bool | str | None = None,
     guard: CacheGuard | None = None,
 ) -> Result:
-    def attempt(*, warn: bool) -> Result:
+    def attempt() -> Result:
         return run_cargo(
             context,
             command,
             environment=environment,
             cwd=cwd,
-            pty=pty,
             hide=hide,
             guard=guard,
-            warn=warn,
+            warn=True,
         )
 
-    result = attempt(warn=True)
-    if result.ok:
-        return result
-    script = UnexecutableBuildScript.reported_in(result.stderr)
+    first = attempt()
+    if first.ok:
+        return first
+    script = UnexecutableBuildScript.reported_in(first.stderr)
     if script is None:
-        raise UnexpectedExit(result)
-    _announce_the_retry(script, (examination or examine)(script))
-    return attempt(warn=False)
+        raise UnexpectedExit(first)
+    _announce_the_retry(script, examination)
+    second = attempt()
+    if second.ok:
+        return second
+    if UnexecutableBuildScript.reported_in(second.stderr) is not None:
+        _report_that_it_persisted(script)
+    raise UnexpectedExit(second)
 ```
 
 - `_announce_the_retry` prints the rendered evidence to stderr, then one
   line ("Retrying: the build script of <package> could not execute:
   <path>"), then raises a warning annotation titled
   `RETRY_ANNOTATION_TITLE` naming the package and path, to
-  `annotations_file(os.environ)`. Writing the annotation catches `OSError`
-  and leaves the printed line alone.
-- `examination` defaults to `examine`, looked up at call time. The other
-  keyword options mirror `run_cargo`'s, typed the same, and pass straight
-  through. `warn` is deliberately absent; the call decides it.
+  `annotations_file(os.environ)`. The examination and its rendering run
+  inside one `except Exception` that prints "evidence unavailable:
+  <error>" instead: the evidence must never decide the retry (D8). Writing
+  an annotation catches `OSError` and leaves the printed line alone.
+- `_report_that_it_persisted` raises an error annotation titled
+  `PERSISTED_ANNOTATION_TITLE`, so the revisit trigger in D9 is visible on
+  the job without reading its log.
+- The keyword options are the subset of `run_cargo`'s the dev builds
+  need, typed the same. `pty` is left out because a pty merges cargo's
+  stderr into stdout, where the signature would never be seen; `inherited`
+  and `warn` are left out because the call decides them.
+- The cache guard inspects each attempt independently. A guard verdict on
+  the first attempt (`Exit` for a stale cache entry) ends the call before
+  the signature is looked for, so a stale cache always wins over the
+  retry.
+- The dev builds now reach `annotate`, so the workflow rule in
+  `tests/unit/tasks/rust_cache_rules.py` requires every job that runs
+  them to end with the step that prints the annotations file. The three
+  jobs already do; `test_rust_cache_workflow` pins it.
 - The retry reruns the same file, which cargo still holds fresh, so it
   succeeds only if the bytes now read back as an executable. If the
   damage persists, the second attempt fails with the same signature and
@@ -421,8 +457,9 @@ results. The existing constructor is unchanged.
 
 **File**: `tests/unit/tasks/shared/test_build_script_evidence.py` (new)
 
-Tool stubs first on `PATH` print known output and record their argv, so
-the tests pin structure and arguments on both operating systems.
+`PATH` is replaced by a directory of tool stubs that print known output
+and record their argv, so the tests pin structure and arguments on both
+operating systems and never reach a real tool.
 
 - `test_the_evidence_covers_the_script_and_its_linked_original`: same
   inode, link count 2, and each tool given its expected arguments
@@ -430,15 +467,17 @@ the tests pin structure and arguments on both operating systems.
 - `test_the_dep_info_file_beside_the_script_is_left_out`.
 - `test_a_missing_tool_is_unavailable`,
   `test_a_failing_tool_is_failed_with_its_stderr`,
-  `test_a_tool_that_overruns_is_timed_out` (a stub that blocks reading a
-  fifo nobody writes, with a timeout of a fraction of a second, so no
-  sleep).
-- `test_a_tool_that_cannot_be_launched_is_failed` (a stub without the
-  executable bit, and a stub of zero bytes).
+  `test_a_tool_that_overruns_is_timed_out` (a stub that `exec`s into a
+  blocking read of a fifo nobody writes, so killing it closes the pipes,
+  with a timeout of a fraction of a second, so no sleep).
+- `test_a_tool_that_cannot_be_launched_is_failed` (an executable stub of
+  zero bytes), and `test_a_tool_without_the_executable_bit_is_unavailable`.
 - `test_a_vanished_script_is_recorded_as_unreadable`.
+- `test_a_vanished_build_directory_is_recorded_not_raised`.
 - `test_undecodable_tool_output_is_kept_with_replacements`.
-- `test_the_rendered_evidence_names_the_script_and_each_files_facts`
-  (render over values).
+- `test_the_rendered_evidence_shows_each_files_facts`, over constructed
+  values: a file with a birth time, one without, an unreadable file, and
+  one tool in each `ToolOutcome`.
 
 **File**: `tests/unit/tasks/shared/test_build_script_retry.py` (new)
 
@@ -451,16 +490,21 @@ was asked about.
   and one retry line on stderr, and one annotation titled
   `RETRY_ANNOTATION_TITLE` naming the package and path.
 - `test_a_retry_that_fails_again_on_the_signature_fails`: exactly two
-  calls, one examination, one annotation, `UnexpectedExit` carrying the
+  calls, one examination, the retry warning and one error annotation
+  titled `PERSISTED_ANNOTATION_TITLE`, `UnexpectedExit` carrying the
   second result.
 - `test_a_retry_that_fails_otherwise_fails`: the same with a compile error
-  the second time.
+  the second time, and no persisted annotation.
 - `test_a_build_failing_otherwise_is_never_retried` (parametrised over
   Phase 1's near misses): one call, no examination, `UnexpectedExit`
   carrying cargo's result.
 - `test_the_cache_guard_inspects_both_attempts`.
+- `test_a_cache_guard_stop_on_the_first_attempt_is_not_retried`: a guard
+  raising `StaleCacheEntryError` over the signature gives `Exit`, one
+  call, no examination.
 - `test_the_options_reach_run_cargo` (environment, cwd, guard, hide).
 - `test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry`.
+- `test_an_examination_that_raises_still_gives_exactly_one_retry`.
 - `test_the_examination_defaults_to_examining_the_build_script`: with no
   examination given, the printed evidence names the script.
 
@@ -471,9 +515,10 @@ was asked about.
   success) make two calls.
 - `test_release_builds_never_retry`: `server_release` over a context that
   replays the signature makes one call and raises.
-- `test_only_the_dev_builds_retry_an_unexecutable_build_script`: a source
-  scan of `tasks/` finds the retrying call referred to by exactly
-  `server_dev` and `cli_dev`.
+- `test_only_the_dev_builds_retry_an_unexecutable_build_script`: over
+  `tests/unit/tasks/task_call_graph.py`, the set of tasks that reach
+  `run_cargo_retrying_an_unexecutable_build_script`, through helpers too,
+  is exactly `server_dev` and `cli_dev`.
 
 #### 4. The deterministic test against real cargo (red first)
 
@@ -498,9 +543,11 @@ subclass. No sleeps and no wall-clock waits: each step follows the last.
 - `test_a_build_script_that_fails_to_compile_is_never_retried`. One run,
   no evidence, no annotation.
 
-On the baseline (before the retry exists), the first test fails on its
-behavioural assertion: the call raises after one run. Record that output
-in the work item's Technical Notes.
+The integration tests are written first, against a
+`run_cargo_retrying_an_unexecutable_build_script` that only calls
+`run_cargo`. On that baseline the first test fails on its behavioural
+assertion: the call raises after one run. Record that output in the work
+item's Technical Notes, then drive the retry in with the unit tests.
 
 #### 5. Documentation
 
@@ -759,10 +806,12 @@ a changed decision is a new entry that supersedes the old.
   the annotation to the printed line.
 - **Cost**: an occurrence whose annotation could not be written leaves only
   the step's log.
-- **Enforced at**: `build_script_evidence.py` — `examine`;
+- **Enforced at**: `build_script_evidence.py` — `examine_build_script`;
   `build_script_retry.py` — `_announce_the_retry`
 - **Pinned by**: `test_a_tool_that_cannot_be_launched_is_failed`,
   `test_a_vanished_script_is_recorded_as_unreadable`,
+  `test_a_vanished_build_directory_is_recorded_not_raised`,
+  `test_an_examination_that_raises_still_gives_exactly_one_retry`,
   `test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry`
 
 ### D9: When to revisit the retry
@@ -775,7 +824,8 @@ a changed decision is a new entry that supersedes the old.
   to the parent's owner to remove or rethink the retry: an occurrence on
   Linux; the signature on both attempts in one job; or more than three
   recovered occurrences in any 30 days. Occurrences are found by the
-  annotation title and the "Retrying:" line in the step's log.
+  annotation titles and the "Retrying:" line in the step's log; the
+  signature on both attempts raises its own error annotation.
 - **Cost**: someone has to look; Phase 3 makes that part of closing the
   item.
 - **Enforced at**: the work item's Technical Notes
