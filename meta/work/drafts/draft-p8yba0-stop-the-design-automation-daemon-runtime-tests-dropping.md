@@ -271,6 +271,25 @@ at least 5000 ms for contention.
   launcher parses `server-stopped.json`. It only removes it before a spawn, so
   the criterion is that this removal still works with the new fields.
 
+## Follow-ups
+
+- **An idle-lifetime object with an injected clock.** The idle rule is closure
+  state over `performance.now()` and `setTimeout`, so it can be tested only by
+  forking the daemon and waiting. The re-check that re-arms a timer firing
+  before the budget is spent runs only when libuv's loop time lags, and a step
+  in the system clock cannot be reproduced at all. Extracting the rule behind
+  a clock seam would pin both directly.
+- **Concurrent cold starts launch two browsers.** Two browser commands that
+  arrive before the first `ensurePage` finishes each find no page and each
+  launch Chromium; the second overwrites `browser`, and the first browser is
+  never closed. The per-request allowance and auth-header state has the same
+  single-flight assumption. Serialising browser acquisition, or dispatch,
+  would remove both.
+- **An unknown command acquires the browser without a backstop.** It is not in
+  `BLOCKING_OPS`, yet it reaches `ensurePage` before it is refused, so a
+  browser that wedges after launch holds it in flight with no bound. Refusing
+  it before acquiring the browser would close the gap.
+
 ## References
 
 - Parent: `meta/work/PP-1024-fix-recurring-flakes-and-schedule-time-driven-checks.md`
