@@ -656,10 +656,14 @@ step's log (size, inode, link count, mode, timestamps, and `xxd -l 64`,
 `build_script_build-<hash>`), a "Retrying:" line, and a warning annotation
 titled "Retried a build whose build script could not execute". The second
 result is final; the signature on both attempts also raises an error
-annotation, "A build script still could not execute after the retry".
-Release builds never retry. Because the dev builds raise annotations, any
-job that runs them must end with the step that prints the annotations file,
-which `test_rust_cache_workflow.py` enforces.
+annotation, "A build script still could not execute after the retry", naming
+the build script the second attempt reported. An annotation that cannot be
+written is reported on stderr and never stops the retry. Release builds never
+retry. On glibc Linux the kernel's refusal surfaces as "Exec format error (os
+error 8)" rather than the shell's message, so there the build fails without a
+retry or evidence. Because the dev builds raise annotations, any job that runs
+them must end with the step that prints the annotations file, which
+`test_rust_cache_workflow.py` enforces.
 
 The entrypoint and skill-invocation lanes carry the edge, so their
 `build_shim()` and `build_launcher()` calls are freshness checks. The calls
