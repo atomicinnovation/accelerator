@@ -34,6 +34,8 @@ const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
 // the ones that honour it.
 const WALL_CLOCK_GRACE_MS = 2000;
 
+const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
+
 // BLOCKING_OPS membership: operations that perform browser I/O and must
 // be wall-clock bounded. `links` joins the set because page.evaluate()
 // can hang on a hostile page, mirroring the existing `evaluate` and
@@ -103,7 +105,7 @@ export async function startDaemon({ stateDir }) {
   let shutdownInitiated = false;
   let idleTimer = null;
   let requestsInFlight = 0;
-  let lastActivityAt;
+  let lastActivity;
 
   // Set per request at the top of dispatch (deny-all default) and read by the
   // page-lifetime route handler; the refusal it records is cleared per request
@@ -135,7 +137,7 @@ export async function startDaemon({ stateDir }) {
       writeServerStopped(stateDir, reason, {
         ...extra,
         shutdown_began_at_ms: shutdownBeganAt,
-        last_activity_at_ms: lastActivityAt,
+        last_activity_at_ms: lastActivity.atEpochMs,
         idle_ms: IDLE_MS,
         requests_in_flight: requestsInFlight,
       });
@@ -157,13 +159,20 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Idle timer ------------------------------------------------------
 
+  // The epoch stamp is only for the stop record; the idle budget is measured on
+  // the monotonic clock, so a step in the system clock cannot stretch it.
+  function recordActivity() {
+    lastActivity = { atEpochMs: Date.now(), atMonotonicMs: performance.now() };
+  }
+
   function idleBudgetRemaining() {
-    return IDLE_MS - (Date.now() - lastActivityAt);
+    return IDLE_MS - (performance.now() - lastActivity.atMonotonicMs);
   }
 
   function armIdleTimer() {
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(stopIfIdleBudgetSpent, idleBudgetRemaining()).unref();
+    const delay = Math.min(idleBudgetRemaining(), LONGEST_TIMER_DELAY_MS);
+    idleTimer = setTimeout(stopIfIdleBudgetSpent, delay).unref();
   }
 
   function disarmIdleTimer() {
@@ -199,7 +208,7 @@ export async function startDaemon({ stateDir }) {
 
   function requestEnded() {
     requestsInFlight -= 1;
-    lastActivityAt = Date.now();
+    recordActivity();
     if (requestsInFlight === 0) armIdleTimer();
   }
 
@@ -648,7 +657,7 @@ export async function startDaemon({ stateDir }) {
     server.listen(0, '127.0.0.1', () => {
       const { port } = server.address();
       const url = `http://127.0.0.1:${port}/`;
-      lastActivityAt = Date.now();
+      recordActivity();
       writeServerInfo(stateDir, {
         protocol: PROTOCOL,
         // The launcher's own observation, relayed rather than recomputed.

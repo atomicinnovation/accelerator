@@ -124,7 +124,7 @@ function forkedDaemon(stateDir, idleMs, extraEnv) {
         FAKE_PLAYWRIGHT_LOG: resolve(stateDir, 'playwright.log'),
         ...extraEnv,
       },
-      stdio: ['ignore', 'ignore', 'ignore', 'ipc', 'pipe'],
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
     }
   );
   child.stdio[HANDOFF_FD].end(`${child.pid}\n1700000000\np\n${TEST_TOKEN}\n`);
@@ -136,6 +136,10 @@ async function withDaemon({ idleMs, env = {} }, exercise) {
   const forkedAt = Date.now();
   const child = forkedDaemon(stateDir, idleMs, env);
   const exited = new Promise(settle => child.once('exit', settle));
+  let stderr = '';
+  child.stderr.on('data', chunk => {
+    stderr += chunk;
+  });
   try {
     const info = await eventually(
       () => readServerInfo(stateDir),
@@ -148,6 +152,7 @@ async function withDaemon({ idleMs, env = {} }, exercise) {
       forkedAt,
       readyAt,
       signal: name => child.kill(name),
+      stderr: () => stderr,
       send: async command => (await post(info.url, JSON.stringify(command))).body,
       sendText: text => post(info.url, text),
       pipeline: commands => pipelined(info.url, commands),
@@ -303,6 +308,17 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         record.shutdown_began_at_ms <= droppedAt + budget + CONTENTION_ALLOWANCE_MS,
         `shutdown began at ${record.shutdown_began_at_ms}, long after the connection dropped at ${droppedAt}`
       );
+    });
+  });
+
+  test('an idle budget beyond the longest timer delay is kept without overflowing it', { timeout: 30000 }, async () => {
+    const beyondTheLongestTimerDelay = 2 ** 32;
+    await withDaemon({ idleMs: beyondTheLongestTimerDelay }, async daemon => {
+      await sleep(500);
+      const answer = await daemon.send(WARM_UP);
+
+      assert.equal(answer.result, 0, JSON.stringify(answer));
+      assert.doesNotMatch(daemon.stderr(), /TimeoutOverflowWarning/);
     });
   });
 
