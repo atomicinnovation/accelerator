@@ -12,7 +12,7 @@ parent: "work-item:PP-1024"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-26T14:02:59+00:00"
+last_updated: "2026-12-26T14:05:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -278,7 +278,8 @@ flow.
      - how many requests were in flight when shutdown began.
      The launcher in `cli/design-adapters` also reads this file and must
      keep accepting it.
-   - The daemon's stderr appears in a failing test's CI output, in both
+   - Unless a recorded minimal reproduction shows a `node --test` or runner
+     limitation, the daemon's stderr appears in a failing test's CI output, in both
      suite files.
    - The repeat mechanism is added. GitHub dispatches a `workflow_dispatch`
      workflow only once its file is on the default branch, so this merge
@@ -315,25 +316,32 @@ flow.
    B produces on the default branch, unless the baseline campaign was
    inconclusive (see the Acceptance Criteria).
 
-If, in either campaign, a test fails because its daemon stopped and the stop is
-not a premature idle stop, record it on this item and raise a sibling work item
-under PP-1024, one sibling for each kind of stop, with later occurrences
-recorded on it. Such a stop is one of: no recorded reason, which suggests a
-crash; `wall-clock`; or, in the baseline campaign only, an idle stop that was
-not premature. In the post-fix campaign, an idle stop of any kind that fails a
-runtime test which existed before this item is Failed, not a sibling stop. No
-existing test pauses anywhere near its budget, so on the fixed daemon such a
-stop means the fix or its bookkeeping is wrong. This applies to every lane run a
-campaign makes, classified or not, including a kind of stop that first appears
-only after the fix. A raised sibling becomes an extra blocker of further
-`e1-release-guard-macos-<n>` experiments. These stops never fail this item. In
-the post-fix campaign, a lane run that passes the load check and shows one is
-Excluded, but it does not count toward the exclusion limit. Only the macOS job
-limit bounds such lane runs, so frequent ones can still make the campaign
-inconclusive. When one of the new tests (the in-flight, cold-start or timing
-tests) fails because of such a stop, this rule applies, not the new-test rule in
-the post-fix campaign. A `precondition` failure is not a daemon stop under this
-rule, and it follows the new-test rule.
+**Stop classification.** Whenever a test in a lane run fails because its
+daemon stopped, the stop is handled by the first matching rule below. This
+applies to every lane run a campaign makes, including lane runs replaced by
+the load check.
+
+1. **A premature idle stop.** In the baseline campaign it counts toward k
+   (if the lane run is in the sample). In the post-fix campaign it makes the
+   lane run **Failed**.
+2. **Post-fix only: any other idle stop.** It makes the lane run
+   **Failed**. No test pauses anywhere near its budget, so on the fixed
+   daemon an idle stop of any kind means the fix or its bookkeeping is
+   wrong.
+3. **Any other stop.** This covers no recorded reason (which suggests a
+   crash), `wall-clock`, a signal (`sigterm` or `sigint`) during a test, and,
+   in the baseline campaign, an idle stop that is not premature. This is a
+   **sibling stop**. It is recorded on this item, and one sibling work item is
+   raised under PP-1024 for each kind of sibling stop, with later occurrences
+   recorded on it. Each raised sibling becomes an extra blocker of further
+   `e1-release-guard-macos-<n>` experiments. A sibling stop never makes a lane
+   run Failed. In the post-fix campaign, a lane run that passes the load check
+   and has a sibling stop is Excluded, but it does not count toward the
+   exclusion limit. Only the macOS job limit bounds such lane runs, so
+   frequent ones can still make the post-fix campaign inconclusive.
+
+A `precondition` failure is not a daemon stop. It falls under the
+**new-test rule** in the post-fix campaign criterion.
 
 Out of scope:
 
@@ -396,7 +404,8 @@ The two campaigns are supporting evidence about CI.
       test sets an idle budget of 2000 ms and sends no warm-up. It points
       `ACCELERATOR_DESIGN_BROWSER_EXECUTABLE` at a test wrapper that waits
       6000 ms and then starts the real browser, so the cold start
-      deterministically outlasts the budget. The test's first browser
+      deterministically outlasts the budget. The daemon already honours that
+      variable, and merge B must not change how it does. The test's first browser
       command gets its own successful response. Its only precondition
       trigger is the client sending that command 2000 ms or more after
       `server-info.json` appeared. That case retries once and then fails
@@ -445,6 +454,11 @@ The two campaigns are supporting evidence about CI.
         the client spawning the daemon and `server-info.json` appearing.
         Shutdown began between the idle budget minus 50 ms and the idle
         budget plus 5000 ms after the recorded last activity.
+      - A daemon that answers a command taking 3000 ms and is then sent
+        SIGTERM records a last activity at least 2950 ms after the client
+        sent that command, and no more than 5000 ms after the client
+        received its response. This lands in merge A, so the baseline's
+        `early` judgement rests on a tested field.
       - For the SIGTERM daemon, shutdown began no earlier than when the
         client sent the signal and no more than 5000 ms after it. Its
         recorded last activity is earlier than the client's sending of the
@@ -491,7 +505,9 @@ The two campaigns are supporting evidence about CI.
       'https'`; `const http = require('http')`; `const { get } =
       require('https')`; `net.connect`; `net.createConnection`; `tls.connect`;
       `http2.connect`; a dynamic `import('node:http')`; the global `fetch`; and
-      an entry file that imports a local module which calls `http.request`. The
+      an entry file that imports a local module which calls `http.request`, and
+      an entry file importing module A, which imports module B, which calls
+      `fetch`. The
       checker also runs against both real suite files in the normal test lane.
       These must pass: a file that creates a server and uses the helper, a file
       whose `evaluate` expression is a string literal calling `fetch`, one where
@@ -557,6 +573,9 @@ The two campaigns are supporting evidence about CI.
         `server-stopped.json` with reason `sigterm` 200 ms later: an error
         containing `daemon stopped` and `sigterm`, not
         `no recorded reason`;
+      - for a stub that answers `internal-error`, writes no file and exits
+        within 500 ms: an error containing `daemon stopped` and
+        `no recorded reason`, whose `envelope` property is `internal-error`;
       - for a stub that drops the connection, stays alive and writes no
         file: between 5000 ms and 10000 ms after the connection drops, an
         error containing `daemon stopped` and
@@ -592,26 +611,23 @@ The two campaigns are supporting evidence about CI.
       alive when the lane run ended; and the default idle budgets were exactly
       10000 ms and 20000 ms. A lane run that fails this check is
       **replaced**: it is left out of the sample, and a later lane run takes
-      its place.
-      In the baseline campaign it is never classified as anything else,
-      even if it shows a premature idle stop, because the baseline measures
-      a rate under controlled load. In the post-fix campaign a premature
-      idle stop still fails the campaign (see below), since any such stop
-      on the fixed daemon disproves the fix.
+      its place. Stop classification still applies to it. So a replaced
+      post-fix lane run with an idle stop is still Failed, and a sibling
+      stop in any replaced lane run is still recorded. A replaced baseline
+      lane run never counts toward k, because the baseline measures a rate
+      under controlled load.
 - [ ] **Baseline campaign.** Each dispatch requests 40 contended lane runs on
-      merge A's commit. Here, classifying a lane run means judging whether it
-      fails with a premature idle stop, and applying the sibling rule. Lane
-      runs are classified in execution order, and the sample at each load
+      merge A's commit. Lane runs are judged by stop classification in
+      execution order, and the sample at each load
       level is the first 30 that pass the load check, across all dispatches at
       that level. Lane runs at an earlier load level never enter the
-      raised-level sample. Lane runs after those are
-      not counted toward k, but the sibling rule in Requirements still applies
-      to them.
+      raised-level sample. Lane runs after those are not counted toward k, but
+      stop classification still applies to them.
       - *k* is the number of those 30 that fail with a premature idle
         stop. *k_inflight* is how many of those report the `in flight`
         condition. The campaign is accepted when k ≥ 3.
       - A lane run with any other failure stays among the 30, and any stop
-        it shows is handled by the rule in Requirements. Only a failed
+        it shows is handled by stop classification. Only a failed
         load check causes a lane run to be replaced. This is deliberately
         unlike the post-fix campaign: the baseline measures a rate over
         all lane runs, while the post-fix campaign needs 30 clean ones.
@@ -637,25 +653,21 @@ The two campaigns are supporting evidence about CI.
         the number of lane runs with at least one stop of each kind:
         premature idle (`in flight`), premature idle (`early` only),
         non-premature idle, `sigterm`, `wall-clock`, and no recorded reason.
-        Lane runs outside the sample are recorded separately for the sibling
-        rule.
+        Lane runs outside the sample are recorded separately. The total of
+        `precondition-retry` lines is recorded too.
 - [ ] **Post-fix campaign.** Each dispatch requests 40 contended lane runs
       on merge B's commit, at the accepted load level. Each dispatched job
       makes all 40 lane runs, and every one is classified, in execution
       order. Dispatches continue, within the macOS job limit, until 30 lane
-      runs are counted. In any lane run of the campaign, whether or not it
-      passes the load check, a premature idle stop, or any idle stop that
-      fails a runtime test that existed before this item, makes that lane run
-      **Failed**. A Failed lane run fails the whole campaign and sends
-      the item back to implementation, even if 30 lane runs had already
-      been counted, because a premature stop at any point would show the fix
-      does not hold. Since k ≥ 3,
+      runs are counted. A lane run that stop classification makes **Failed**
+      fails the whole campaign and sends the item back to implementation,
+      even if 30 lane runs had already been counted. Since k ≥ 3,
       the pre-fix rate observed was at least 10%, and (1 − 0.1)^30 ≈ 0.042, so
       30 clean lane runs would happen by chance less than 5% of the time at that
       rate. This treats the observed rate as the true one, so the campaign is
       supporting evidence, not proof. The campaign may use several dispatched
-      jobs within the macOS job limit. A lane run not already Failed under
-      the rule above is given the load check. One that passes it is
+      jobs within the macOS job limit. A lane run not already Failed is
+      given the load check. One that passes it is
       classified into exactly one of two categories, in this order:
       1. **Counted**: for each suite file, the `node --test` summary logged by
          the repeat mechanism shows 0 failed and 0 cancelled tests. The passed
@@ -664,23 +676,22 @@ The two campaigns are supporting evidence about CI.
          skipped probe, is taken from an uncontended `node --test` run of the
          file at merge B's commit. They are recorded on this item before the
          first post-fix dispatch.
-      2. **Excluded**: every other lane run that passes the load check.
-         Examples are a wrong answer, any other stop (handled by the rule
-         in Requirements), a lane run that ended early, and a mismatched
-         passed count. An excluded lane run is replaced and recorded with
-         its output.
+      2. **Excluded**: every other lane run that passes the load check. Examples
+         are a wrong answer, a sibling stop, a lane run that ended early, and a
+         mismatched passed count. An excluded lane run is replaced and recorded
+         with its output.
       - If more than 10 lane runs are excluded (not counting those excluded
-        only for a stop under the rule in Requirements), or the macOS job limit is
+        only for a sibling stop), or the macOS job limit is
         reached before 30 lane runs are counted, the campaign is
         inconclusive and the item stays open.
       - Recorded on this item: the commit SHA, workflow run IDs, the
-        counted, excluded and failed totals, the CPU count and the image
-        version.
-      - No timing test, nor the in-flight or cold-start test, fails
-        (including with `precondition`) in any lane run of the campaign that
-        passes the load check. If one does, the item goes back to
-        implementation, because the new tests must not become a flake of
-        their own.
+        counted, excluded and failed totals, the total of
+        `precondition-retry` lines, the CPU count and the image version.
+      - **New-test rule.** No timing test, nor the in-flight or cold-start test,
+        fails (including with `precondition`) in any lane run of the campaign
+        that passes the load check. If one does, the item goes back to
+        implementation, because the new tests must not become a flake of their
+        own.
       - The post-fix campaign **passes** when 30 lane runs are counted, no
         lane run is Failed, none of the new tests fails as above, and the
         campaign is not inconclusive.

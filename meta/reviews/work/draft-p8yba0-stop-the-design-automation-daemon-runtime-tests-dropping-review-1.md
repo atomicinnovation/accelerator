@@ -13,9 +13,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 19
+review_pass: 20
 tags: []
-last_updated: "2026-12-26T14:03:19+00:00"
+last_updated: "2026-12-26T14:06:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -698,3 +698,23 @@ baseline "classified" are defined. The sample spans dispatches at one
 load level. The probe checker lives in its own file. There is one sibling
 per stop kind. Not changed: the title (kept as the brief requested) and
 the glossary layout.
+
+## Re-Review (Pass 20, clarity and testability) — 2026-12-26T14:06:06+00:00
+
+**Verdict:** REVISE
+
+### New Issues Introduced
+- 🟡 **Clarity**: The sibling-stop paragraph relies on loose referents and an unnamed "new-test rule"
+- 🟡 **Clarity**: `sigterm` and `sigint` stops are missing from the sibling kinds
+- 🟡 **Testability**: Last activity being set on response is untested before the baseline relies on it
+- 🔵 Minors: load-failed runs vs the sibling rule, an incomplete load-check restatement, non-premature idle stops in new tests after the fix, overloaded "fail", the stderr escape hatch vs the requirement, the process-exited branch untested, retry counts unused, transitive depth, the browser override assumption
+
+### Assessment
+Fixed: the paragraph is replaced by a numbered **Stop classification**
+rule (premature idle stop; post-fix any other idle stop is Failed;
+everything else, including signals, is a sibling stop). It applies to
+every lane run, including replaced ones. The **New-test rule** is named.
+A merge-A test pins last activity to the response time. The stderr
+requirement is conditional. An exit-without-file stub case is added.
+Retry totals are recorded. There is a two-level transitive fixture. The
+browser override is noted as existing and must not change in merge B.
