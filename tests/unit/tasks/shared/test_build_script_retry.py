@@ -226,7 +226,12 @@ def test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry(
 
     assert result.ok
     assert len(context.calls) == 2
-    assert "Retrying:" in capsys.readouterr().err
+    printed = capsys.readouterr().err
+    assert "Retrying:" in printed
+    assert (
+        f'could not write the annotation "{RETRY_ANNOTATION_TITLE}": '
+        "annotations file is read-only"
+    ) in printed
 
 
 def test_an_examination_that_raises_still_gives_exactly_one_retry(capsys):

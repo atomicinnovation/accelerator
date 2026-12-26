@@ -4,7 +4,6 @@ Before the retry the build script's evidence goes to the step's log: an
 annotation reaches only the job's summary on a runner.
 """
 
-import contextlib
 import os
 import sys
 from collections.abc import Callable, Mapping
@@ -98,7 +97,7 @@ def _evidence_or_why_it_is_missing(
 def _annotate(
     severity: Severity, title: str, script: UnexecutableBuildScript
 ) -> None:
-    with contextlib.suppress(OSError):
+    try:
         annotate(
             Annotation(
                 severity,
@@ -106,4 +105,10 @@ def _annotate(
                 f"the build script of {script.package}: {script.path}",
             ),
             annotations_file(os.environ),
+        )
+    except OSError as error:
+        print(
+            f'could not write the annotation "{title}": {error}',
+            file=sys.stderr,
+            flush=True,
         )
