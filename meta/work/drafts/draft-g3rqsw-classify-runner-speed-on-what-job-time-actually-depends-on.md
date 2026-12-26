@@ -13,7 +13,7 @@ blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1063", "work-item:PP-1043", "work-item:PP-1068", "work-item:PP-1065"]
 source: "work-item:PP-1043"
 tags: ["build-system", "ci", "measurement", "experiments"]
-last_updated: "2026-12-26T18:30:00+00:00"
+last_updated: "2026-12-26T18:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -36,23 +36,27 @@ experiment) shows that this leaves multi-core speed differences inside a
 class large enough for a diagnostics-only candidate to be rejected on
 tasks it cannot affect.
 
-This item chooses, on recorded evidence, a classification that follows
-the multi-core speed the builds and tests use, keeping the separation
-rule's intent that no class boundary lies inside the probe's noise;
-recalibrates ubuntu on it; shows on E1's records that the false rejection
-disappears while an injected regression is still rejected; and states
-where 3-CPU macOS stands under the new rule. If no candidate design
-qualifies, the item closes on a recorded negative result and a follow-up
-takes over.
+This item chooses, from the figures the probe and record already carry,
+a classifying measure that follows the multi-core speed the builds and
+tests use, keeping the separation rule's intent that no class boundary
+lies inside the probe's noise. It recalibrates ubuntu on it, and shows on
+E1's records that no judged class names a task the candidate cannot
+affect, while an injected regression on such a task is still rejected;
+and it states where 3-CPU macOS stands under the new rule. The probe
+itself is unchanged. If no such measure qualifies, the item closes on a
+recorded negative result and a follow-up, free to change the probe or
+the record, takes over.
 
 ## Context
 
 Child of PP-1014, group "Tooling and preconditions". PP-1063 (done)
-places every probe-bearing job in a speed class of its stratum against
+places every probe-bearing job (one whose log carries the probe's
+contract line) in a speed class of its stratum against
 `tasks/shared/ci_timing/runner_speed_calibration.toml`, and
 `measure:compare-ci` judges each class on its own. Its probe has three
 parts (all-core, single-core, memory), each reporting its figure (the
-median of 5 timed repeats) and its lowest and highest repeat.
+median of 5 timed repeats) and its lowest and highest repeat; the record
+keeps those three numbers per part.
 
 **Why single-core classifies today.** In `speed-calibration-ubuntu-2`
 (the ledger's "Runner speed calibrations") the all-core part failed the
@@ -70,11 +74,10 @@ class span 0.0474–0.083 s, slow 0.0881–0.1087 s.
 **What E1's re-run showed.** `e1-release-guard-ubuntu-2` is a
 perturbation check whose candidate adds only diagnostics to the
 release-guard lane, so it cannot slow the tasks that finish before that
-lane starts (`build:server:dev`, `build:cli:dev`,
-`build:cli:fixture-size`). Judged within PP-1063's classes, the slow
-class was within noise, but the fast class was rejected twice: over 10
-runs per arm naming 16 task times more than 5% up, and over 15 per arm
-naming 10, including `build:server:dev` (44.7 → 48.8 s, +9%) and
+lane starts. Judged within PP-1063's classes, the slow class was within
+noise, but the fast class was rejected twice: over 10 runs per arm
+naming 16 task times more than 5% up, and over 15 per arm naming 10,
+including `build:server:dev` (44.7 → 48.8 s, +9%) and
 `build:cli:fixture-size` (35.9 → 38.3 s, +7%). The probe figures explain
 it:
 
@@ -93,31 +96,33 @@ multi-core work cargo builds do, and that draw produced a rejection: the
 failure PP-1063 exists to prevent. Every comparison judged within today's
 classes is exposed to it, PP-1022's option comparisons next among them.
 
-Whether the diagnostics cost anything on release-guard itself is not
-known: PP-1043 states the fast-class release-guard rise as a cost of at
-most about 24 s, and the slow class, where the arms' runners match, shows
-none. This item therefore judges its fix on the tasks the candidate
-cannot affect, and records the release-guard verdict without requiring
-it.
+Whether the diagnostics cost anything on release-guard, and so on the
+job, which contains it, is not known: PP-1043 states the fast-class
+release-guard rise as a cost of at most about 24 s, and the slow class,
+where the arms' runners match, shows none. This item therefore judges
+its fix only on the pre-lane tasks, and records the release-guard, job
+and overall verdicts without requiring them.
 
 **Terms.** As PP-1063 defines them: **stratum**, **speed group**, **speed
 class**, **guard band**, **observed span**, **class span**, **separates**,
-**warm** and **judged timing**, and a calibration's outcomes **holds**,
-**one group observed**, **fails** and **too cold**. New here:
+**warm**, **judged timing**, and a calibration's outcomes **holds**,
+**one group observed**, **fails** and **too cold**. As PP-1015 and
+PP-1062 use them: an **A/A** experiment pushes both arms from one commit;
+a repetition has **landed** when its job ran and its record was read.
+New here:
 
-- a **placing figure** is a per-job number read from the probe that
-  placement compares with a class's span: a part's figure (as today), or
-  a statistic derived from one or more parts' figures, lowest and
-  highest;
+- a **placing figure** is a per-job number read from the probe's
+  recorded figure, lowest and highest of one part, which placement
+  compares with a class's span;
 - the **classifying measure** is the set of placing figures a stratum's
   calibration places on, with the rule computing each one's guard band;
   it replaces PP-1063's classifying part, which is the special case of
   one part's figure with the widest-spread band;
 - where a classifying measure has more than one placing figure, a job is
   placed in a class only when every placing figure lies in that class's
-  span on that figure; otherwise it is left out, as **placing figures
-  disagree** when they lie in different classes' spans, and as PP-1063's
-  unclassified or uncalibrated otherwise;
+  span on that figure; when they lie in different classes' spans it is
+  left out as **placing figures disagree**, and otherwise as PP-1063's
+  unclassified or uncalibrated;
 - a **false rejection** is a rejected verdict on a candidate whose change
   cannot have caused it;
 - a **pre-lane task** is one of `build:server:dev`, `build:cli:dev` and
@@ -128,41 +133,36 @@ class**, **guard band**, **observed span**, **class span**, **separates**,
 
 ### 1. Choosing the classifying measure (first phase)
 
-- Before any code or probe change, the contributor judges each candidate
-  classifying measure offline, on `speed-calibration-ubuntu-2`'s and
-  `e1-release-guard-ubuntu-2`'s saved records, against the Acceptance
-  Criteria that those records can answer, and records the results in the
-  plan. `e1-release-guard-ubuntu-without-lane` is held out: it is not
-  read while choosing.
-- Candidates include:
+- Only measures computable from what the record holds today (each part's
+  figure, lowest and highest) are candidates, so every candidate can be
+  judged on the saved records and the probe, its contract line, its step
+  time and the record are unchanged.
+- Candidates include at least:
   - the all-core figure, with a guard band a single stalled repeat cannot
-    set (for example the largest figure-less-lowest difference of any
-    warm repetition, or a median or trimmed statistic of the
-    repetitions' spreads);
-  - the all-core and single-core figures together, a job placed only
-    when both agree;
-  - classes with spans on both those figures (two-dimensional).
-- A candidate whose probe change could not keep the probe step within
-  20 s (Requirement 5) is ruled out before evidence is gathered.
-- The chosen measure is the first that meets the criteria in this order
-  of preference: no probe or record change, then a record change only,
-  then a probe change. Once chosen, the plan re-sizes the rest of the
-  item, since a probe change brings a new calibration experiment and
-  macOS probe check.
+    set: the largest figure-less-lowest difference of any warm
+    repetition, or the median of the warm repetitions' highest-less-lowest
+    spreads;
+  - the all-core and single-core figures together, each with its own
+    band, a job placed only when both lie in one class's span.
+- The contributor judges every candidate offline against the selection
+  criteria, the Acceptance Criteria marked **(selection)**, on
+  `speed-calibration-ubuntu-2`'s and `e1-release-guard-ubuntu-2`'s saved
+  records. `e1-release-guard-ubuntu-without-lane` is held out: the plan,
+  with every candidate's results and the chosen measure, is committed
+  before any commit that judges it under a new calibration.
+- Of the candidates meeting every selection criterion, the one placing
+  the most landed E1 runs in judged classes is chosen, then the one with
+  the largest narrowest-gap multiple of twice its guard band.
 
 ### 2. The classification
 
-- Whatever the measure, the separation rule's intent holds: in a
-  calibration that holds, the gap between every two adjacent classes on
-  every placing figure exceeds twice that figure's guard band.
+- The separation rule's intent holds: in a calibration that holds, the
+  gap between every two adjacent classes on every placing figure exceeds
+  twice that figure's guard band.
 - Each placing figure's guard band is no narrower than the largest
   figure-less-lowest difference of any warm repetition on that figure,
-  so that ordinary noise, as opposed to an upper-side stall, still widens
-  the class.
-- The guard band stays computable from saved records alone. If the chosen
-  band needs more of each part's repeats than the record keeps today
-  (figure, lowest, highest), the probe's contract line and the record
-  carry what it needs, and the record's schema version rises.
+  so ordinary noise, as opposed to an upper-side stall, still widens the
+  class.
 - The calibration file names each stratum's classifying measure and why
   it was chosen, and the file's version rises; a stratum entry of the old
   version is read as uncalibrated, with recalibration asked for.
@@ -174,21 +174,21 @@ class**, **guard band**, **observed span**, **class span**, **separates**,
 ### 3. Calibration
 
 - `measure:calibrate-speed` computes the classification by the new rule
-  and reports, for every candidate measure, each placing figure's guard
-  band and each adjacent gap as a multiple of twice that band.
-- The ubuntu stratum is recalibrated: from `speed-calibration-ubuntu-2`'s
-  saved records if they carry what the measure needs, otherwise from a
-  new A/A calibration experiment with the shipped probe under PP-1063's
-  rules (at least 20 warm repetitions, at most 40, a too-cold attempt
-  re-run).
+  and reports each placing figure's guard band and each adjacent gap as a
+  multiple of twice that band.
+- The ubuntu stratum is recalibrated from `speed-calibration-ubuntu-2`'s
+  saved records; no new calibration experiment is needed, as the probe is
+  unchanged.
 - A ledger entry under "Runner speed calibrations" records the
-  recalibration: its experiment and run IDs, every repetition's figures,
-  the guard bands, the outcome, the classifying measure and why, the
-  candidates rejected and the criterion each failed, and the new
-  calibration file's sha256.
+  recalibration: its source experiment and run IDs, the guard bands, the
+  outcome, the classifying measure and why, every candidate rejected with
+  the selection criterion it failed, and the new calibration file's
+  sha256.
 - 3-CPU macOS: the ledger entry and `tasks/README.md` state whether the
   new rule could calibrate it from the probe-bearing macOS repetitions on
-  record and, if not, how many more warm repetitions it would need.
+  record. If two groups are observed among them, the statement gives the
+  number of further warm repetitions needed as 20 less the warm ones on
+  record; otherwise it says "not determinable: one group observed".
   PP-1063's rules stand: a macOS stratum is never calibrated on one group
   observed, and until a calibration holds it is judged as one class.
 
@@ -196,37 +196,37 @@ class**, **guard band**, **observed span**, **class span**, **separates**,
 
 All judgements below are made with `measure:compare-ci` against the new
 calibration, by a test or task that loads the saved records; where a
-regression is injected, the named figures of every candidate run are
-multiplied before the comparison reads them.
+regression is injected, the named figure of every candidate run is
+multiplied before the comparison reads it.
 
 - `e1-release-guard-ubuntu-2` (every landed repetition) is re-judged on
-  the job figure and on each task figure.
+  each task figure and the job figure.
 - `speed-calibration-ubuntu-2`'s A/A arms are judged.
 - `e1-release-guard-ubuntu-without-lane`, held out from the choice, is
-  re-judged on the job figure, as a recorded verdict PP-1022 reads.
+  re-judged on the job figure; it is the other ubuntu verdict PP-1022
+  reads.
 - Detectability: `e1-release-guard-ubuntu-2` is judged with an injected
-  rise on the candidate's release-guard and job figures.
-- The ledger entry records each judgement's verdict under both the old
-  and the new calibration, how many runs per arm each leaves out and
-  why, and the smallest injected whole-percent rise, from 1% to 10%,
-  that the new calibration rejects.
+  rise on the candidate's `build:server:dev` figure, a pre-lane task whose
+  true change is nil.
+- The ledger entry records each judgement's verdicts under both the old
+  and the new calibration, including release-guard's, the job's and the
+  overall verdict per class; how many runs per arm each leaves out and
+  why; and the smallest injected whole-percent rise on `build:server:dev`,
+  from 1% to 10%, that the new calibration rejects.
 
-### 5. The probe's step budget
+### 5. When no candidate qualifies
 
-- The probe step stays within PP-1063's 20 s on every ubuntu runner and
-  every 3-CPU macOS runner, slow runners included.
-  `speed-calibration-ubuntu-2`'s steps took 8–16 s, so the headroom is
-  about 4 s.
+- If no candidate meets every selection criterion, no code, calibration
+  or README change ships beyond a pointer: the calibration file is left
+  unchanged, the ledger records each candidate and the selection
+  criterion it failed, and a follow-up item under PP-1014 owns the search,
+  including measures needing a probe or record change, within PP-1063's
+  20 s probe step budget. The follow-up takes over the Blocks edge to
+  PP-1022: this item leaves PP-1022's `blocked_by` and its own `blocks`,
+  and the follow-up enters both. This item closes as done on that
+  negative result.
 
-### 6. When no candidate qualifies
-
-- If no candidate measure meets the criteria, the calibration file is
-  left unchanged, the ledger records each candidate tried and the
-  criterion it failed, a follow-up item under PP-1014 owns the search and
-  cites the entry, the follow-up takes over this item's Blocks edge to
-  PP-1022, and this item closes as done on that negative result.
-
-### 7. Documentation
+### 6. Documentation
 
 - `tasks/README.md` documents the classifying measure, its guard band,
   why single-core alone was replaced, the macOS statement, and when to
@@ -236,6 +236,8 @@ multiplied before the comparison reads them.
 
 - The 5% / 2 s regression rule, the 5-runs-per-class threshold, and the
   overall verdict's rules, which PP-1014's decision rule fixes.
+- Changing the probe, its contract line or the record; on the negative
+  path these belong to the follow-up.
 - Judging timings normalised by a probe figure; the probe still only
   places jobs in classes.
 - The top-up in `ci-experiment:push`, except as the new classes feed it.
@@ -245,33 +247,29 @@ multiplied before the comparison reads them.
 
 ### Whatever the outcome
 
-- [ ] The plan records, for each candidate measure, its offline results
-      on `speed-calibration-ubuntu-2` and `e1-release-guard-ubuntu-2`
-      against the criteria below that those records answer, without
-      reading `e1-release-guard-ubuntu-without-lane`.
-- [ ] Given fixture calibration records of 20 warm repetitions in two
-      groups whose all-core figures are 0.1 s apart, each repetition's
-      repeats having lowest = figure − 0.01 s and highest = figure +
-      0.01 s, except two repetitions whose highest is figure + 0.29 s,
-      then `measure:calibrate-speed` reports that the all-core measure
-      separates the groups with an all-core guard band below 0.05 s.
-- [ ] Given fixture calibration records whose groups are 0.04 s apart on
-      every placing figure, each repetition's repeats having lowest =
-      figure − 0.02 s and highest = figure + 0.02 s, then
-      `measure:calibrate-speed` reports fails and writes no calibration
-      entry.
-- [ ] Given any calibration records, then `measure:calibrate-speed`
-      lists every candidate measure with each placing figure's guard band
-      and each adjacent gap as a multiple of twice that band.
-- [ ] Given PP-1063's existing comparison and placement tests (including
-      `test_comparison.py::test_a_regression_in_one_judged_class_rejects_naming_it`,
-      the failed-task and test-count guard cases, and
-      `test_speed_classes.py`'s placement cases), then they pass, adapted
-      only to the new calibration fixtures.
+- [ ] The plan records, for every candidate measure, its result on each
+      **(selection)** criterion below and the chosen measure, or that
+      none qualified, and it is committed before any commit judging
+      `e1-release-guard-ubuntu-without-lane` under a new calibration.
 - [ ] `mise run` exits 0.
 
 ### When a candidate qualifies
 
+- [ ] Given fixture calibration records of 20 warm repetitions in two
+      groups of 10 whose all-core figures are 0.1 s apart, each
+      repetition's all-core repeats having lowest = figure − 0.01 s and
+      highest = figure + 0.01 s, except two repetitions whose highest is
+      figure + 0.29 s, then `measure:calibrate-speed` reports holds, with
+      an all-core guard band below 0.05 s.
+- [ ] Given fixture calibration records of 20 warm repetitions in two
+      groups of 10, 0.03 s apart on every placing figure, each
+      repetition's repeats having lowest = figure − 0.02 s and highest =
+      figure + 0.02 s, then `measure:calibrate-speed` reports fails and
+      writes no calibration entry.
+- [ ] Given each of the two fixtures above, then `measure:calibrate-speed`
+      reports each placing figure's guard band and the adjacent gap as a
+      multiple of twice that band; given a fixture of one group observed,
+      then it reports the guard bands and says there is no adjacent gap.
 - [ ] Given a calibration file entry of the old version, then every job of
       that stratum is left out as uncalibrated and `measure:compare-ci`
       asks for recalibration.
@@ -279,38 +277,41 @@ multiplied before the comparison reads them.
       job whose figures lie in the fast class's span on one and the slow
       class's on another, then it is left out as placing figures
       disagree.
-- [ ] Given the ubuntu recalibration's records, then
+- [ ] Given PP-1063's existing comparison and placement tests (including
+      `test_comparison.py::test_a_regression_in_one_judged_class_rejects_naming_it`,
+      the failed-task and test-count guard cases, and
+      `test_speed_classes.py`'s placement cases), then they pass, changed
+      only to build their fixtures on the new calibration's shape.
+- [ ] **(selection)** Given `speed-calibration-ubuntu-2`'s records, then
       `measure:calibrate-speed` reports holds; every adjacent gap on every
-      placing figure exceeds twice that figure's guard band; each guard
-      band is at least the largest figure-less-lowest difference of any
-      warm repetition on that figure; and the calibration file's ubuntu
-      entry names the classifying measure and why, and agrees with the
-      ledger entry on classes, guard bands and run IDs.
-- [ ] Given every landed `e1-release-guard-ubuntu-2` repetition, then at
-      least 80% of each arm's landed runs lie in judged classes, no judged
-      class names a pre-lane task or the job figure as a regression, and
-      the release-guard verdict per class is recorded in the ledger.
-- [ ] Given `speed-calibration-ubuntu-2`'s baseline and candidate arms,
-      then the verdict is not rejected.
+      placing figure exceeds twice that figure's guard band; and each
+      guard band is at least the largest figure-less-lowest difference of
+      any warm repetition on that figure.
+- [ ] **(selection)** Given every landed `e1-release-guard-ubuntu-2`
+      repetition (27 baseline, 23 candidate), then at least 80% of each
+      arm's landed runs lie in judged classes, and no judged class names
+      a pre-lane task as a regression.
+- [ ] **(selection)** Given `speed-calibration-ubuntu-2`'s baseline and
+      candidate arms, then at least one class is judged and the verdict
+      is not rejected.
+- [ ] **(selection)** Given every landed `e1-release-guard-ubuntu-2`
+      repetition with each candidate run's `build:server:dev` figure
+      raised by 10%, then every judged class rejects, naming
+      `build:server:dev`.
 - [ ] Given every landed `e1-release-guard-ubuntu-without-lane`
-      repetition, then every judged class accepts on the job figure, as it
-      did under the old calibration.
-- [ ] Given every landed `e1-release-guard-ubuntu-2` repetition with each
-      candidate run's release-guard and job figures raised by 10%, then
-      every judged class rejects, naming release-guard.
-- [ ] Given the records the recalibration was computed from, then every
-      probe step took at most 20 s on runners of every group observed;
-      if the probe changed, at least 3 repetitions on 3-CPU macOS each
-      took at most 17 s.
-- [ ] If the record changed, then a new record's schema version is one
-      higher than today's, and a run copy saved before this item rebuilds
-      with every job's speed not reported.
+      repetition (16 baseline, 21 candidate), then at least 80% of each
+      arm's landed runs lie in judged classes, and every judged class
+      accepts on the job figure, as both classes did under the old
+      calibration.
+- [ ] Given the calibration file's ubuntu entry, then it names the
+      classifying measure and why, and agrees with the ledger entry on
+      classes, guard bands and run IDs.
 - [ ] Given the recalibration's ledger entry, then it records the new
-      calibration's sha256, every repetition's figures, the guard bands,
-      the outcome, the classifying measure and why, the rejected
-      candidates, the verdicts and left-out counts of Requirement 4 under
+      calibration's sha256, the guard bands, the outcome, the classifying
+      measure and why, each rejected candidate with the criterion it
+      failed, the verdicts and left-out counts of Requirement 4 under
       both calibrations, the smallest injected rise rejected, and the
-      macOS statement.
+      macOS statement in the form Requirement 3 gives.
 - [ ] `tasks/README.md` documents the classifying measure, its guard
       band, why single-core alone was replaced, the macOS statement and
       when to recalibrate.
@@ -318,15 +319,16 @@ multiplied before the comparison reads them.
 ### When no candidate qualifies
 
 - [ ] Given no qualifying candidate, then the calibration file's sha256 is
-      unchanged; the ledger entry lists each candidate with the criterion
-      it failed; a follow-up item under PP-1014 owns the search and cites
-      the entry; PP-1022's `blocked_by` names the follow-up; and
-      `tasks/README.md` is unchanged except for a pointer to the entry.
+      unchanged; no file under `tasks/` other than `tasks/README.md`
+      changes, and that only by a pointer to the ledger entry; the ledger
+      entry lists each candidate with the selection criterion it failed;
+      a follow-up item under PP-1014 owns the search and cites the entry;
+      and PP-1022's `blocked_by` names the follow-up and not this item.
 
 ## Open Questions
 
-- None blocking. Which candidate measure ships is decided in the first
-  phase (Requirement 1) and recorded in the plan and the ledger.
+- None blocking. Which candidate ships, or whether none does, is settled
+  in the first phase (Requirement 1) and recorded in the plan.
 
 ## Dependencies
 
@@ -337,25 +339,27 @@ multiplied before the comparison reads them.
   promotion from draft, PP-1022's `blocked_by` and Dependencies, and
   PP-1014's "Tooling and preconditions" children, gain this item.
 - PP-1068 (draft) sizes the probe's workload for Intel macOS and requires
-  the ubuntu workload, checksum and calibration to stay unchanged.
-  Whichever lands second adapts: if this item lands first, PP-1068's
-  "committed ubuntu calibration" is the recalibrated entry; if PP-1068
-  lands first, any probe change here keeps its per-stratum workload and
-  checksum scheme.
+  the ubuntu workload, checksum and calibration to stay valid. This item
+  leaves the probe and checksum unchanged but replaces the ubuntu
+  calibration entry; if it lands first, PP-1068's "committed ubuntu
+  calibration" is the recalibrated entry. On promotion, PP-1068 gains a
+  note saying so.
 - PP-1065 (draft) restructures the same calibration and placement modules
-  and names the classifying part. Preferably its value-type moves land
-  first; its classifying-part requirement is updated to the classifying
-  measure once this item ships.
+  and names the classifying part; its criterion keeps the calibration
+  report goldens unchanged. Preferably its value-type moves land first;
+  if this item lands first, PP-1065's classifying-part requirement and
+  goldens criterion are updated to the classifying measure and the new
+  report. On promotion, PP-1065 gains a note saying so.
 - Ordering: PP-1043's findings and ledger entries, which this item's
   evidence and ledger entry build on, are on PP-1043's branch; they merge
   first, or this item's ledger entry is rebased onto them once they do.
-- External: re-fetching saved runs relies on GitHub Actions' log
-  retention (90 days by default). The runs date from 2026-12-23 to
-  2026-12-26, so the saved run copies of the three experiments in
-  Requirement 4 are kept before then, or the evidence needs new runs.
-- Budget: a new ubuntu calibration experiment, if needed, is 20–40
-  repetitions of about 13–19 minutes, about 5–13 runner hours; any macOS
-  probe check spends macOS job time within the epic's budget.
+  The saved run copies themselves are re-fetched from GitHub by the CI
+  timing tool, so the first phase does not wait on that merge.
+- External: re-fetching relies on GitHub Actions' log retention (90 days
+  by default). The runs date from 2026-12-23 to 2026-12-26, so the copies
+  of the three experiments in Requirement 4 are saved before late March
+  2027, or the evidence needs new runs.
+- Budget: none on ubuntu, as the recalibration reuses saved records.
 - Related: PP-1063, whose classification this item replaces; PP-1043,
   whose E1 records are the evidence and test bed.
 
@@ -363,24 +367,19 @@ multiplied before the comparison reads them.
 
 - The saved run copies of `e1-release-guard-ubuntu-2`,
   `e1-release-guard-ubuntu-without-lane` and `speed-calibration-ubuntu-2`
-  are available to `measure:compare-ci` and `measure:calibrate-speed`,
-  or can be re-fetched within GitHub's retention.
+  can be read by `measure:compare-ci` and `measure:calibrate-speed`
+  within GitHub's retention.
 - A runner's multi-core speed holds for the job's life, as PP-1063
   assumed of its speed group, so a probe at the job's start predicts it.
 - The E1 diagnostics candidate cannot slow the pre-lane tasks, as they
-  finish before the diagnostics run; the E1 criterion relies only on
-  this, not on the diagnostics costing nothing on release-guard.
+  finish before the diagnostics run; the E1 criteria rely only on this,
+  not on the diagnostics costing nothing on release-guard or the job.
 
 ## Technical Notes
 
 - The guard band is `guard_band` in
   `tasks/shared/ci_timing/speed_calibration.py`: the maximum of each warm
-  repetition's `spread` (highest less lowest). The record keeps each
-  part's figure, lowest and highest only, so a band read from
-  figure-less-lowest, or from a statistic across repetitions, needs no
-  record change; one read from the repeats themselves does.
-- The probe repeats each part `REPEATS = 5` times after
-  `WARM_UP_REPEATS = 1` (`tasks/shared/runner_speed_probe.py`).
+  repetition's `spread` (highest less lowest).
 - In `speed-calibration-ubuntu-2`, the all-core figure-less-lowest
   difference is at most 0.0263 s (candidate rep 4), against
   highest-less-figure differences up to 0.2936 s. Twice 0.0263 s,
@@ -389,8 +388,9 @@ multiplied before the comparison reads them.
 - Placement lives in `tasks/shared/ci_timing/speed_classes.py`, the file
   in `tasks/shared/ci_timing/calibration_file.py`, and the comparison's
   pooled fallback in `comparison_pooled.py`.
-- `e1-release-guard-ubuntu-2` landed 27 baseline and 23 candidate
-  repetitions; PP-1063's classes judged 26 and 23 of them.
+- PP-1063's classes judged 26 of the 27 baseline and all 23 candidate
+  landed `e1-release-guard-ubuntu-2` repetitions, and all 37 landed
+  `e1-release-guard-ubuntu-without-lane` repetitions.
 
 ## Drafting Notes
 
@@ -402,26 +402,29 @@ multiplied before the comparison reads them.
   0.62 (release-guard) for all-core against 0.41 and 0.35 for
   single-core, over a set not recorded; either way all-core tracks job
   time markedly better.
-- Kept the design search inside this item as a first phase with a
-  re-sizing checkpoint rather than splitting a spike, because the search
-  runs offline on saved records in a short time and its result decides
-  only how much of the rest is built, as PP-1063's calibration did.
-- Made the pre-lane tasks and the job figure the E1 criterion's signal,
-  and only recorded release-guard's verdict, because the diagnostics
-  could truly cost something on release-guard.
+- Limited candidates to measures the record already supports, after
+  review: a probe or record change would make the saved evidence
+  unjudgeable and need new experiments, so it belongs to the negative
+  path's follow-up. This also keeps the probe's step budget, the macOS
+  probe check and PP-1068's checksum untouched, and keeps the design
+  search inside this item, offline and bounded.
+- Made the pre-lane tasks the only pass/fail signal of the false
+  rejection, and the injected regression land on one of them, because
+  the diagnostics could truly cost something on release-guard and so on
+  the job; their verdicts are recorded, not required.
 - Set the coverage floor at 80% of each arm's landed runs, so the false
   rejection cannot disappear by leaving the fast-class runs unjudged;
-  PP-1063's classes judged 26 of 27 and 23 of 23.
-- Chose a 10% injected rise as the must-reject check (double the 5% rule
-  and above the 7% all-core difference behind the false rejection), and
-  had the smallest rejected rise recorded rather than required, since
-  sensitivity near 5% depends on the classes' sizes.
-- Held `e1-release-guard-ubuntu-without-lane` out of the choice as the
-  out-of-sample check; it is also the other ubuntu verdict PP-1022 reads.
+  for the A/A arms, whose 10 runs per arm PP-1063's classes judged only
+  in one class, the floor is one judged class.
+- Chose a 10% injected rise (double the 5% rule; about 4.5 s on
+  `build:server:dev`, past the 2 s floor) as the must-reject check, and
+  had the smallest rejected rise recorded rather than required.
+- Merged the "both parts agree" and "two-dimensional" candidates of the
+  first draft, which the placement rule makes the same.
 - Blocks only PP-1022, as asked; the other items PP-1063 blocks are also
   judged within classes, but none runs an experiment before PP-1022's.
-- Did not edit PP-1022 or PP-1014 while this item is a draft; the
-  promotion step is recorded in Dependencies.
+- Did not edit PP-1022, PP-1014, PP-1065 or PP-1068 while this item is a
+  draft; the promotion steps are recorded in Dependencies.
 
 ## References
 
