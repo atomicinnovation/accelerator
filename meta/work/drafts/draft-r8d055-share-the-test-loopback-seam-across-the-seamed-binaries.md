@@ -5,7 +5,7 @@ title: "Share the test-loopback seam across the seamed binaries"
 date: "2026-12-26T21:00:26+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # draft-r8d055: Share the test-loopback seam across the seamed binaries
 
 **Kind**: Task
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
