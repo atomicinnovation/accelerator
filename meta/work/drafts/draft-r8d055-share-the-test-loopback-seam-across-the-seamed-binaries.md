@@ -131,12 +131,12 @@ Carried from PP-1022's third acceptance criterion, for this part: the
 shared seam crate is used by all five seamed binaries, with no seamed
 binary's `main.rs` defining its own marker `const`.
 
-- [ ] Given the five seamed crates, when
+- [x] Given the five seamed crates, when
       `rg '(const|static)( mut)? TEST_LOOPBACK_MARKER' cli/{launcher,jira-cli,linear-cli,research-cli,shortcut-cli}/src`
       runs, then it finds nothing, and each `main.rs` invokes
       `test_loopback_seam::declare!` with the infix in requirement 3's
       table.
-- [ ] Given `tests/unit/tasks/test_test_loopback_seam.py`, when it runs
+- [x] Given `tests/unit/tasks/test_test_loopback_seam.py`, when it runs
       on fixture sources in `tmp_path`, then it fails on each of: a
       `main.rs` that defines its own marker const; a `src/` submodule
       that defines a marker static; a `main.rs` that does not invoke
@@ -151,7 +151,7 @@ binary's `main.rs` defining its own marker `const`.
       default builds are clean, the release check refuses `test-loopback`
       for each of the five, and the launcher still embeds its commit and
       build time.
-- [ ] Given the change, when `mise run cli:check` (inherited fields and
+- [x] Given the change, when `mise run cli:check` (inherited fields and
       `[lints]`), `mise run deny:check`, `mise run
       lint:crate-dependencies:check` (role and `_EXPECTED_DECLARATIONS`
       row), `mise run public-api:check` (exempt entry) and
@@ -159,18 +159,18 @@ binary's `main.rs` defining its own marker `const`.
       command-runner alternation entry and the probe pair) run, then each
       exits 0, and `cli:check` lints the crate as a workspace member;
       `mise run` then leaves `cli/Cargo.lock` unchanged (lockfile sync).
-- [ ] Given `cli/test-loopback-seam/src/lib.rs`, then it contains
+- [x] Given `cli/test-loopback-seam/src/lib.rs`, then it contains
       `_TEST_LOOPBACK_MARKER`, `feature = "test-loopback"` and
       `all(feature = "test-loopback", not(debug_assertions))` literally,
       asserted by the structural test.
-- [ ] Given the change, when `rg -i 'stripping and LTO'` runs over the
+- [x] Given the change, when `rg -i 'stripping and LTO'` runs over the
       five seamed crates' `src/` and over `cli/test-loopback-seam/src`,
       then it finds no match in the former and exactly one, on
       `keep_marker!`, in the latter.
-- [ ] Given the change, point 1 of the dispatched sub-binary checklist in
+- [x] Given the change, point 1 of the dispatched sub-binary checklist in
       `tasks/README.md` names `test-loopback-seam`, `declare!` and
       `keep_marker!()`.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
