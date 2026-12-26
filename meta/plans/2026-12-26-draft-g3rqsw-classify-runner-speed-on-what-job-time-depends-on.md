@@ -552,14 +552,14 @@ judged on the probe's recorded figures, are recorded in
 
 ##### Automated Verification:
 
-- [ ] The check above prints 1.
-- [ ] `jj diff --from <baseline> --git tasks/README.md` adds only the
+- [x] The check above prints 1.
+- [x] `jj diff --from <baseline> --git tasks/README.md` adds only the
       pointer sentence's lines and removes none.
-- [ ] `jj diff --from <baseline> --name-only` lists no file under
+- [x] `jj diff --from <baseline> --name-only` lists no file under
       `tasks/` except `tasks/README.md`.
-- [ ] `shasum -a 256 tasks/shared/ci_timing/runner_speed_calibration.toml`
+- [x] `shasum -a 256 tasks/shared/ci_timing/runner_speed_calibration.toml`
       prints `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
-- [ ] `mise run check` exits 0.
+- [x] `mise run check` exits 0.
 
 ---
 
@@ -849,3 +849,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   `a criterion that could not be judged is recorded with its reason`
 - **Pinned by**: the research document's expected output, which the
   evaluation reproduced exactly
+
+### D4: The README pointer closes the classifying part's paragraph
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: insert it mid-paragraph, straight after "ties going
+  to the earlier part (all-core first).", as Phase 3A's step placed it
+- **Why**: a mid-line insertion rewraps the line it splits, so the diff
+  would remove a line, against the criterion that the README only gains
+  the pointer's lines; the paragraph's end keeps planning decision 5's
+  placement in the paragraph that defines the classifying part.
+- **Cost**: the pointer follows the class-span definition rather than the
+  sentence naming the classifying part.
+- **Enforced at**: `tasks/README.md` — `` `draft-g3rqsw classifying measure search` entry.``
+- **Pinned by**: `jj diff --from <baseline> --git tasks/README.md`, which
+  adds four lines and removes none
