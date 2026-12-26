@@ -19,3 +19,6 @@
   `tasks/README.md#registering-a-shared-fixture-family`.
 - Every compiling cargo call goes through `run_cargo` in
   `tasks/shared/cargo.py` — see `tasks/README.md#compiling-cargo-calls`.
+  The dev builds alone wrap it in
+  `run_cargo_retrying_an_unexecutable_build_script`, which retries once
+  on a build script the kernel would not execute.

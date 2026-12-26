@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import shlex
 
 from invoke import MockContext, Result
@@ -14,6 +16,22 @@ class RecordingContext(MockContext):
             return result
 
         self.run.side_effect = record
+
+    @classmethod
+    def replaying(cls, *results: Result) -> RecordingContext:
+        context = cls()
+        remaining = list(results)
+
+        def record(command, **kwargs):
+            context.calls.append((command, context.cwd, kwargs))
+            if not remaining:
+                raise AssertionError(
+                    f"run more often than the {len(results)} results given"
+                )
+            return remaining.pop(0)
+
+        context.run.side_effect = record
+        return context
 
     @property
     def only_call(self) -> tuple[str, str, dict]:

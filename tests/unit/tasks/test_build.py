@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from invoke import Context
+from invoke import Context, Result, UnexpectedExit
 
 import tasks.build as tb
 from tasks.build import (
@@ -24,7 +24,11 @@ from tasks.shared.errors import InvalidVersionError
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.paths import CARGO_TOML, CLI_WORKSPACE_CARGO_TOML
 from tasks.shared.targets import TARGETS
+from tests.support.cargo_build_script_failures import (
+    UNEXECUTABLE_VISUALISER_BUILD_SCRIPT,
+)
 from tests.unit.tasks.recording_context import RecordingContext
+from tests.unit.tasks.task_call_graph import Function, call_graph
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -744,3 +748,56 @@ class TestCompilingBuilds:
             for triple, _ in TARGETS
         ]
         assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
+
+
+# ── retrying a build script cargo could not execute ───────────────────
+
+RETRYING = Function(
+    "tasks.shared.build_script_retry",
+    "run_cargo_retrying_an_unexecutable_build_script",
+)
+
+
+def _unexecutable_then(*results: Result) -> RecordingContext:
+    return RecordingContext.replaying(
+        Result(
+            stdout="", stderr=UNEXECUTABLE_VISUALISER_BUILD_SCRIPT, exited=101
+        ),
+        *results,
+    )
+
+
+class TestRetryingAnUnexecutableBuildScript:
+    @pytest.mark.parametrize("dev_build", [tb.server_dev, tb.cli_dev])
+    def test_the_dev_builds_retry_an_unexecutable_build_script_once(
+        self, dev_build
+    ):
+        context = _unexecutable_then(Result(stdout="", exited=0))
+
+        dev_build(context)
+
+        first, second = context.argvs
+        assert first == second
+
+    def test_release_builds_never_retry(self):
+        context = _unexecutable_then()
+
+        with pytest.raises(UnexpectedExit):
+            tb.server_release(context)
+
+        assert len(context.calls) == 1
+
+    def test_only_the_dev_builds_retry_an_unexecutable_build_script(self):
+        graph = call_graph(_REPO_ROOT)
+
+        retrying = {
+            function
+            for function in graph.references
+            if function.module != RETRYING.module
+            and graph.reaches(function, RETRYING)
+        }
+
+        assert retrying == {
+            Function("tasks.build", "server_dev"),
+            Function("tasks.build", "cli_dev"),
+        }
