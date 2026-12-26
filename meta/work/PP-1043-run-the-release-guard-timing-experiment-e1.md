@@ -499,10 +499,14 @@ Recorded here as E1 runs, and linked from the ledger and from PP-1022.
 
 #### ubuntu (`e1-release-guard-ubuntu-2`)
 
-**Complete: fast class rejected, slow class within noise.** The
-diagnostics show no cost in the slow class. The fast class's rejection
-is a slower candidate runner pool rather than a cost of the
-diagnostics, as it names tasks that run before release-guard starts.
+**Complete: fast class rejected again after the repeat, slow class
+within noise.** The diagnostics show no cost in the slow class. In the
+fast class the repeat names release-guard's rise again (245.0 → 268.6
+s, +9.6%), so by the rule it is stated as a cost of at most about 24 s,
+and the candidate's per-unit times are upper bounds. The probe figures
+point to slower candidate runners instead: the arms' single-core
+figures match, per unit of them the rise vanishes, and the repeat again
+names tasks that finish before release-guard starts.
 
 **Runs.** Base `eb91890a` (the merge of PR #341, the commit before the
 `[skip ci]` bump to 1.24.0-pre.141), candidate `2546a4a6`, the
@@ -513,14 +517,19 @@ onto the base unchanged: it touches only `tasks/test/integration.py`
 which depends on the release profile, so it applies cleanly and
 measures the same things under `strip = true` alone. Job
 `test-integration` on `ubuntu-latest`, restore-only, `--repetitions
-10`, pushed from 14:17 UTC on 2026-12-25 to 13:13 UTC on 2026-12-26:
+10`, pushed from 14:17 UTC on 2026-12-25 to 13:13 UTC on 2026-12-26,
+then the repeat with `--repetitions 15` at 14:07 and 14:45 UTC on
+2026-12-26:
 
 - baseline: runs 51798493221 (attempt 1, reps 1–10), 51849294360
   (attempt 3, reps 15–18), 51869748986 (attempt 4, reps 19–20),
   51872390660 (attempt 5, rep 21), 51951449280 (attempt 6, rep 22) and
-  51952797404 (attempt 7, rep 23)
+  51952797404 (attempt 7, rep 23); the repeat: 51958793032 (attempt 8,
+  reps 24–28) and 51963239081 (attempt 9, reps 29–31)
 - candidate: runs 51798492921 (attempt 1, reps 1–10), 51849294380
-  (attempt 3, reps 17–22) and 51869748630 (attempt 4, rep 23)
+  (attempt 3, reps 17–22) and 51869748630 (attempt 4, rep 23); the
+  repeat: 51958792800 (attempt 5, reps 24–28) and 51963238524 (attempt
+  6, rep 29)
 - attempt 2 (baseline 51814576938, candidate 51814577268) was refused
   by the in-run gate while `main`'s run for PR #343 (51802913712) had
   macOS jobs queued; no repetition ran, and neither run counts
@@ -529,48 +538,94 @@ From attempt 4 the harness planned single-repetition attempts of the
 arm a class lacked, until `ci-experiment:push` reported the target met
 in the fast class. Attempt 6's push failed three times to reach
 `origin` (exit 75), as SSH on port 22 timed out from the user's
-network, and went through over SSH on port 443.
+network, and went through over SSH on port 443. The repeat's first
+push timed out the same way and went through over port 443. Its first
+attempt landed 2 fast repetitions in the baseline and 4 in the
+candidate, so the harness planned a second (baseline reps 29–31,
+candidate rep 29), after which the fast class held 15 per arm.
 
 **Cache.** `tasks.shared.cache_pins test-integration` at the base gives
 `c261ba7c…`, the prefix of `main`'s one saved ubuntu entry
 `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`
 (saved on 2026-12-24 at 15:11 UTC). The base's own `main` run
 (51780245475) restored that entry with a full match and, as rust-cache
-does on an exact hit, saved nothing. All 36 repetitions restored the
-same entry with a full match, 4 CPUs each, and succeeded; none is left
-out.
+does on an exact hit, saved nothing. All 50 repetitions restored the
+same entry with a full match, 4 CPUs each, and succeeded. One is left
+out: baseline rep 25 (run 51958793032), whose single-core figure,
+0.1101 s, lies past the slow class's 0.1087 s, for which
+`measure:compare-ci` asks for recalibration.
 
 **Speed classes** (PP-1063's ubuntu calibration, sha256 `f2f1c4db…`,
-single-core part): fast baseline 10, candidate 10; slow baseline 9,
-candidate 7. Both classes are judged.
+single-core part): fast baseline 15, candidate 15; slow baseline 11,
+candidate 8. Both classes are judged.
 
 | Class | Arm | Lane, median (min–max) | Job, median (min–max) |
 |---|---|---|---|
-| fast | baseline (10) | 236.5 s (225.2–282.7) | 319.5 s (303–374) |
-| fast | candidate (10) | 266.8 s (234.6–302.8) | 354.0 s (312–381) |
-| slow | baseline (9) | 341.9 s (331.3–369.1) | 420.0 s (410–444) |
-| slow | candidate (7) | 335.1 s (317.6–360.1) | 414.0 s (389–436) |
+| fast | baseline (15) | 245.0 s (225.2–282.7) | 326.0 s (303–374) |
+| fast | candidate (15) | 268.6 s (218.2–302.8) | 347.0 s (300–381) |
+| slow | baseline (11) | 341.9 s (323.5–369.1) | 420.0 s (404–444) |
+| slow | candidate (8) | 335.0 s (303.9–360.1) | 410.5 s (382–436) |
 
 **Perturbation check** (`measure:compare-ci --os ubuntu`, the task
 figure and the job figure give the same per-class verdicts):
 
 - **slow: within noise.** No regression; the candidate's lane is 7 s
-  and its job 6 s below the baseline's.
-- **fast: rejected**, by 16 task times more than 5% above the
-  baseline's, release-guard's among them (236.5 → 266.8 s, +13%). The
-  job's time (319.5 → 354.0 s) is not named. The regressions are read
-  as chance, not cost: they include `build:cli:dev` (91.2 → 102.9 s,
-  +13%), `build:server:dev` (+14%) and `build:cli:fixture-size` (+8%),
-  which finish before release-guard's first cargo invocation and which
-  the candidate does not touch, and every integration task rose by a
-  similar share, so the candidate's fast-class runners were slower
-  throughout, within the class's single-core spread. The repeat
-  (Requirement 1, 5 more repetitions per arm) has not been run.
+  and its job 10 s below the baseline's.
+- **fast: rejected, and rejected again by the repeat.** Over the first
+  10 runs per arm it named 16 task times more than 5% above the
+  baseline's, release-guard's among them (236.5 → 266.8 s, +13%), and
+  `build:cli:dev` (+13%), `build:server:dev` (+14%) and
+  `build:cli:fixture-size` (+8%), which finish before release-guard's
+  first cargo invocation and which the candidate does not touch. Given
+  the repeat (Requirement 1, 5 more fast repetitions per arm), the
+  comparison over 15 per arm names 10: release-guard (245.0 → 268.6 s,
+  +9.6%), `build:server:dev` (44.7 → 48.8 s, +9%),
+  `build:cli:fixture-size` (35.9 → 38.3 s, +7%),
+  `test:integration:conformance` (+22%), `research` (+16%),
+  `eval-fixtures` (+16%), `skill-invocation` (+13%),
+  `design-automation` (+11%), `deny` (+9%) and `tasks` (+8%);
+  `build:cli:dev` drops out (96.6 → 100.9 s, +4.5%). The job's time
+  (326.0 → 347.0 s) is not named, as its median stays below the
+  baseline's maximum (374 s). The repeat's own 5 fast repetitions had
+  release-guard medians of 258.4 s (baseline) and 282.4 s
+  (candidate).
+- **What the repeat means.** By the rule, release-guard's rise given
+  again is a cost of the diagnostics: at most about 24 s (10%) of the
+  lane in the fast class, none in the slow class, and the integration
+  tasks named again would be a cost through contention. That reading
+  cannot hold for `build:server:dev` and `build:cli:fixture-size`,
+  which finish before the diagnostics run and are named again, so the
+  probe figures were checked:
+  - **Single-core** (the classifying part): the arms sit at the same
+    place in the fast span (0.0474–0.083 s). Over the first 10 per arm
+    the medians are 0.0701 s (baseline, 0.0513–0.0774) and 0.0699 s
+    (candidate, 0.0543–0.0766), both 64% up the span; over 15, 0.0694
+    s (0.0513–0.0774) and 0.0700 s (0.0543–0.0766), means 0.0654 and
+    0.0676 s. The repeat's own 5 differ: baseline median 0.0598 s,
+    candidate 0.0701 s. Per unit of single-core figure the rise
+    vanishes: over 15 per arm, the job's median is 5187 and 5172 s per
+    probe-second, release-guard's 3937 and 3848, `build:server:dev`'s
+    683 and 686, `build:cli:dev`'s 1524 and 1457; only
+    `build:cli:fixture-size` stays up (520 → 563, +8%). Over the first
+    10 the rises shrank but stayed (job +8%, release-guard +9%).
+  - **All-core**: the candidate's fast runners are 7% slower (median
+    0.733 → 0.785 s over 15, and over the first 10), and all-core
+    tracks the job better than single-core does (correlation over the
+    30 fast runs 0.57 with the job and 0.46 with release-guard, against
+    0.34 and 0.24 for single-core). Per unit of all-core figure the
+    rises halve: release-guard +6%, job +5%, `build:server:dev` +10%,
+    `build:cli:fixture-size` +4%, `build:cli:dev` −2%.
+  - So the fast class's spread hides a runner-speed difference the
+    single-core classifier does not separate, in the multi-core speed
+    that the cargo builds use. The 24 s is an upper bound on the
+    diagnostics' cost, and most likely mostly runner speed; the slow
+    class, where the arms' runners match, shows none.
 - `crates:` for release-guard is 0 in both arms of both classes: no
   third-party crate compiled, so not even the expected rise appeared.
 
-**Diagnostics** (the 17 candidate repetitions; per-unit times are upper
-bounds on the baseline's, which the slow class's verdict supports):
+**Diagnostics** (the first 17 candidate repetitions; per-unit times are
+upper bounds on the baseline's, which the slow class's verdict
+supports):
 
 - **S1, where the time goes.** The lane takes 285.3 s at the median
   (234.6–360.1; fast 266.8, slow 335.1). `build-default` is 219.7 s
@@ -605,9 +660,9 @@ bounds on the baseline's, which the slow class's verdict supports):
   end is set by the two together. The job, 303–444 s, is far off the
   pull request's critical path (macOS's unit tests, about
   1303–1342 s), so no saving on ubuntu shortens a pull request.
-- **S2, runner cost.** On ubuntu, release-guard takes 236.5 s (fast)
-  and 341.9 s (slow) of the job's 319.5 s and 420.0 s (baseline
-  medians), 74–81%; the runner time a pull request would save without
+- **S2, runner cost.** On ubuntu, release-guard takes 245.0 s (fast)
+  and 341.9 s (slow) of the job's 326.0 s and 420.0 s (baseline
+  medians), 75–81%; the runner time a pull request would save without
   it is the job-time difference that
   `e1-release-guard-ubuntu-without-lane` measures, below: 117 s, as
   the other tasks share the runner with the lane.

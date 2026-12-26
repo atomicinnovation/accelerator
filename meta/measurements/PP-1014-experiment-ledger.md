@@ -419,29 +419,46 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   - baseline: 51798493221 (attempt 1, reps 1–10), 51849294360
     (attempt 3, reps 15–18), 51869748986 (attempt 4, reps 19–20),
     51872390660 (attempt 5, rep 21), 51951449280 (attempt 6, rep 22),
-    51952797404 (attempt 7, rep 23)
+    51952797404 (attempt 7, rep 23); the repeat: 51958793032 (attempt
+    8, reps 24–28), 51963239081 (attempt 9, reps 29–31)
   - candidate: 51798492921 (attempt 1, reps 1–10), 51849294380
-    (attempt 3, reps 17–22), 51869748630 (attempt 4, rep 23)
+    (attempt 3, reps 17–22), 51869748630 (attempt 4, rep 23); the
+    repeat: 51958792800 (attempt 5, reps 24–28), 51963238524 (attempt
+    6, rep 29)
   - refused by the in-run gate while `main`'s run 51802913712 had a
     macOS job queued, no repetition run: 51814576938 (baseline attempt
     2, reps 11–14) and 51814577268 (candidate attempt 2, reps 11–16)
 - **Decision**: diagnostic, not for merge. Perturbation verdict:
   rejected in the fast class, within noise in the slow class, on both
-  the release-guard task figure and the job figure. The fast class's
-  causes are 16 task times more than 5% above the baseline's,
-  release-guard's (236.5 → 266.8 s) among them, but also
-  `build:cli:dev`, `build:server:dev` and `build:cli:fixture-size`,
-  which finish before release-guard starts and which the candidate does
-  not touch, with every integration task up by a similar share; read as
-  a slower candidate runner pool within the class, not a cost. The job
-  figure (319.5 → 354.0 s) is not named. The repeat has not been run.
-  No `crates:` rise: release-guard compiled no third-party crate in
-  either arm. The falsifier did not occur: no third-party unit compiled
-  in any invocation of the 17 candidate repetitions, and the two builds
-  are 95% of the lane
-- **Speed classes**: fast, baseline 10 and candidate 10 runs, judged
-  (rejected); slow, baseline 9 and candidate 7 runs, judged (within
-  noise); calibration sha256
+  the release-guard task figure and the job figure. The first
+  comparison (10 fast runs per arm) named 16 task times more than 5%
+  above the baseline's, release-guard's (236.5 → 266.8 s) among them;
+  given the repeat (5 more fast repetitions per arm), the comparison
+  over 15 per arm names 10 again: release-guard (245.0 → 268.6 s,
+  +9.6%), `build:server:dev` (+9%), `build:cli:fixture-size` (+7%) and
+  seven integration tasks (+6 to +22%); `build:cli:dev` drops out
+  (+4.5%). By the rule the release-guard rise the repeat gives again
+  is stated as a cost, at most about 24 s (10%) in the fast class and
+  none in the slow class, so the candidate's per-unit times are upper
+  bounds. The evidence points to runner speed instead:
+  `build:server:dev` and `build:cli:fixture-size` finish before
+  release-guard starts and are named again; the arms' single-core probe
+  medians are equal (0.0694 and 0.0700 s), and per unit of single-core
+  figure the job and release-guard do not rise (job 5187 → 5172,
+  release-guard 3937 → 3848 s per probe-second, medians); the
+  candidate's all-core probe median is 7% slower (0.733 → 0.785 s),
+  and per unit of it the rises halve (release-guard +6%, job +5%). The
+  job figure (326.0 → 347.0 s) is not named, as it stays below the
+  baseline's maximum (374 s). No `crates:` rise: release-guard compiled
+  no third-party crate in either arm. The falsifier did not occur: no
+  third-party unit compiled in any invocation of the 23 candidate
+  repetitions, and the two builds are 95% of the lane
+- **Speed classes**: fast, baseline 15 and candidate 15 runs, judged
+  (rejected, after the repeat); slow, baseline 11 and candidate 8 runs,
+  judged (within noise); baseline rep 25 (run 51958793032) left out,
+  its single-core figure 0.1101 s past the slow class's 0.1087 s, which
+  `measure:compare-ci` reports as needing recalibration; calibration
+  sha256
   `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
 - **Measured saving**: none (diagnostic)
 - **Pull request**: none
