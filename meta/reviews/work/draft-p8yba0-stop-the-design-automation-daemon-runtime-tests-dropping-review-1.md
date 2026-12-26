@@ -10,12 +10,12 @@ parent: "work-item:PP-1024"
 target: "work-item:draft-p8yba0"
 work_item_id: "draft-p8yba0"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 21
+review_pass: 22
 tags: []
-last_updated: "2026-12-26T14:09:28+00:00"
+last_updated: "2026-12-26T14:12:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -742,3 +742,32 @@ cold start. The wait is stated as a stop condition. The sibling kinds
 are listed. The SIGKILL and exit cases exclude `within 5000 ms` and are
 bounded to 2000 ms. Counted matches exact uncontended passed and skipped
 counts. Member-call seeds are added.
+
+## Re-Review (Pass 22, clarity and testability) — 2026-12-26T14:12:27+00:00
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+- 🟡 Pass-21 majors (the 120 s no-traffic case, the cold-start precondition timing) — Resolved
+
+### New Issues Introduced
+- 🟡 **Testability**: The `early` judgement cannot separate client pacing from the defect
+- 🔵 Clarity minors (no majors): "legitimate" vs defect wording, "accepted" used in three senses, the "It" referent, the Out of scope referent, the names in merge A's test list, scattered glossaries, a redundant "no request in flight", the probe budget wording
+- 🔵 Testability minors: the precondition retry untested, repeat-mechanism logging first checked in CI, the checker's property broader than the requirement, the stderr escape hatch vs the local test
+
+### Assessment
+One major finding, so the verdict is COMMENT: the item is acceptable as
+it stands. Edits made after this pass: the helper reports the client-side
+gap, an `early`-only stop with a gap of at least the budget is a sibling
+stop and does not count toward k, and a stub case covers this. Also
+fixed: stub cases for the precondition rule, the "legitimate" wording,
+the "It" referent, the Out of scope referent, the stronger checker
+property stated as the requirement, and the escape hatch limited to the
+CI runner. Left as minor notes for refinement: the double meaning of
+"accepted", the glossary layout, the names in merge A's list, and a local
+dry run of the repeat mechanism.
+
+The review loop ran 22 passes. Five lenses ran in passes 1–4; later
+passes re-ran only clarity and testability, the lenses that still had
+major findings. Completeness, scope and dependency had only minor
+findings from pass 4 onwards.

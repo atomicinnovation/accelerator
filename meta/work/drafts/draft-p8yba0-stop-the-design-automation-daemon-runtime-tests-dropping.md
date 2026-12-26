@@ -5,21 +5,21 @@ title: "Stop the design-automation daemon runtime tests dropping their socket on
 date: "2026-12-26T13:01:57+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-26T14:09:09+00:00"
+last_updated: "2026-12-26T14:12:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-p8yba0: Stop the design-automation daemon runtime tests dropping their socket on macOS
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -230,10 +230,11 @@ Terms used below:
   The helper's error names every condition that held: `in flight`,
   `early`, or both. A non-premature idle stop is reported without the word
   `premature`. A lane run whose premature stop names `in flight` counts
-  toward k_inflight (defined in the baseline campaign).
-  It is the defect this item fixes. An idle stop that is not premature
-  is a legitimate one: the test's own pacing left the daemon idle for the
-  whole budget.
+  toward k_inflight (defined in the baseline campaign). A premature idle
+  stop is the defect this item fixes. An idle stop that is not premature is
+  expected only in the deliberately idle tests and in precondition retries.
+  Anywhere else it is unexpected, and Stop classification decides what it
+  means.
 - A test **fails because its daemon stopped** when it fails with a
   helper `daemon stopped` error. Only such failures count as daemon stops
   in this item. The SIGTERM each test sends its own daemon at teardown,
@@ -253,7 +254,9 @@ flow.
      error saying `daemon stopped`. The error gives the reason from
      `server-stopped.json`, or says the daemon exited without recording a
      reason. For an `idle` stop it includes `premature` only when the stop
-     was premature, judged from the recorded fields alone.
+     was premature, judged from the recorded fields alone. It also gives the
+     client-side **gap**: the time between receiving the previous response
+     and sending the failing request.
    - The helper decides as follows. It raises `daemon stopped` when the daemon
      answers with a `daemon-stopping` envelope, or when the request fails
      without an answer (connection refused, reset or closed). It also raises
@@ -324,8 +327,10 @@ applies to every lane run a campaign makes, including lane runs replaced by
 the load check.
 
 1. **A premature idle stop.** In the baseline campaign it makes its lane run
-   count toward k (if the lane run is in the sample). In the post-fix campaign
-   it makes the lane run **Failed**.
+   count toward k (if the lane run is in the sample), unless it is `early` only
+   and the helper's reported gap was at least the idle budget. That case was the
+   client's own pacing, not the defect, and it is a sibling stop. In the
+   post-fix campaign it makes the lane run **Failed**.
 2. **Post-fix only: any other idle stop.** It makes the lane run
    **Failed**. No test that goes on to send further requests pauses
    anywhere near its budget, so on the fixed daemon such an idle stop means
@@ -351,8 +356,8 @@ A `precondition` failure is not a daemon stop. It falls under the
 Out of scope:
 
 - Changing the behaviour behind daemon stops for any reason other than
-  `idle`, or behind idle stops that are not premature, under the rule
-  above. Reporting and recording them stays in scope.
+  `idle`, or behind idle stops that are not premature, as sorted by Stop
+  classification. Reporting and recording them stays in scope.
 - Failures in which the daemon answers and the answer is wrong.
 - Failures in other lanes or steps of the integration job, including the
   e2e dark-theme teardown timeout and the `build:server:dev` failure.
@@ -504,7 +509,9 @@ The two campaigns are supporting evidence about CI.
       `evaluate` script is exempt, since it runs in the page, not in Node. The
       exemption covers a string or template literal passed as the `expression`
       field of an `evaluate` request. Creating local test servers
-      (`createServer`) stays allowed. Tests give the check seeded files. One
+      (`createServer`) stays allowed. The suite files make no outbound Node
+      requests at all except through the helper, so this stronger property is
+      the requirement. Tests give the check seeded files. One
       must-fail file exists for each of these forms: `http.request`;
       `http.get(...)` as a member call; `https.request(...)` as a member call;
       an aliased `node:http` import; `import { request } from 'node:http'`;
@@ -571,6 +578,16 @@ The two campaigns are supporting evidence about CI.
         flight, shutdown 2500 ms after last activity with a 2000 ms budget)
         and refuses the next request: an error containing `daemon stopped`
         and `idle`, but not `premature`;
+      - for a stub that writes an `early`-only `idle` stop (500 ms after last
+        activity, 2000 ms budget), when the test client waited 2500 ms after
+        the previous response before sending: an error whose reported gap is
+        at least 2500 ms, so the stop is classed as client pacing, not
+        counted toward k;
+      - for the precondition rule, driven by stubs: a non-premature idle
+        stop before the timed command was sent leads to one retry and a
+        `precondition-retry` log line; two in a row fail with
+        `precondition`; and a premature stop (`in flight` or `early`) is
+        reported as a defect and not retried;
       - for a stub that writes `server-stopped.json` with reason
         `wall-clock` and refuses the next request: an error containing
         `daemon stopped` and `wall-clock`. (The backstop test above
@@ -605,8 +622,9 @@ The two campaigns are supporting evidence about CI.
       (defined below). The job log shows the probe markers followed by the
       requested number of lane runs, and the probe's failures appear in no lane
       run's summary. If either probe marker does not appear, the criterion is
-      still met only if a named limitation of `node --test` or of the runner is
-      shown by a minimal reproduction recorded in Technical Notes. The workflow
+      still met only if a named limitation of the CI runner is shown by a
+      minimal reproduction recorded in Technical Notes. The local test then
+      still passes, since the limitation is specific to the runner. The workflow
       run ID of the job that ran the probe, and the two marker lines quoted from
       its log, are recorded on this item.
 
