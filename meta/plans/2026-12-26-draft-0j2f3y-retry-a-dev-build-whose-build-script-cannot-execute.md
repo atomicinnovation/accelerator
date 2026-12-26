@@ -5,14 +5,14 @@ title: "Retry a Dev Build Whose Build Script Cannot Execute Implementation Plan"
 date: "2026-12-26T13:47:09+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:draft-0j2f3y"
 parent: "work-item:draft-0j2f3y"
 derived_from: ["codebase-research:2026-12-26-draft-0j2f3y-macos-build-script-exit-126"]
 tags: ["build-system", "ci", "flakes", "macos"]
 revision: "0c8f5bbbef17fcd07d267fc1c79a465a85cbe83a"
 repository: "accelerator"
-last_updated: "2026-12-26T18:00:00+00:00"
+last_updated: "2026-12-26T15:33:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---

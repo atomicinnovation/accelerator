@@ -5,20 +5,20 @@ title: "Stop macOS dev builds failing on an unexecutable visualiser build script
 date: "2026-12-26T13:02:09+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1047", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1029", "work-item:PP-1041", "work-item:PP-1016", "work-item:PP-1021"]
 tags: ["build-system", "ci", "flakes", "macos"]
-last_updated: "2026-12-26T18:00:00+00:00"
+last_updated: "2026-12-26T15:33:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-0j2f3y: Stop macOS dev builds failing on an unexecutable visualiser build script
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -293,7 +293,7 @@ These criteria replace the two-stage criteria after the decision point
 on a runner is replaced by the deterministic test and the post-merge
 observation.
 
-- [ ] Technical Notes records the root cause as attributed to the macOS
+- [x] Technical Notes records the root cause as attributed to the macOS
       runner: a freshly linked build script read back at exec time as
       something other than a Mach-O image, so the kernel returned `ENOEXEC`
       and the shell fallback printed "cannot execute binary file" and
@@ -301,7 +301,7 @@ observation.
       evidence from the research, marks hypothesis 4 attributed (not
       confirmed by a captured occurrence), cites the upstream reports, and
       states that Linux is out of scope, with the reason.
-- [ ] Whenever `build:server:dev` or `build:cli:dev` fails with the
+- [x] Whenever `build:server:dev` or `build:cli:dev` fails with the
       failure signature for any build script (the build script's
       `(exit status: 126)` and the shell's "cannot execute binary file"
       message naming the same file), the task prints evidence for that
@@ -311,7 +311,7 @@ observation.
       Nothing is uploaded and nothing flushes the page cache. A job
       without the signature prints nothing new. Capturing evidence never
       fails the build or changes whether the retry happens.
-- [ ] On the failure signature, and only on it, the task runs the same
+- [x] On the failure signature, and only on it, the task runs the same
       cargo command exactly once more, after printing the evidence, and
       prints a line to the step's log and raises a warning annotation
       saying it retried, naming the build script. Any other failure,
@@ -331,6 +331,9 @@ observation.
       that output. The tests run, and are not skipped, in the macOS
       `test:integration:tasks` lane; Technical Notes records the CI run ID
       showing them passed.
+      *(Open: everything else is met and the tests pass in the local
+      macOS lane; the pull request's macOS CI run ID is still to be
+      recorded.)*
 - [ ] After the fix merges, at least 20 qualifying macOS jobs that run
       `mise run test:integration` on a commit containing the fix are
       recorded by run ID, and none fails with the failure signature. A job
@@ -344,7 +347,9 @@ observation.
       Technical Notes records the count reached and the parent's owner
       decides whether it is enough. At the rough rate in Context, this is
       a smoke check, not proof, and it does not block merging.
-- [ ] `mise run` exits 0.
+      *(Open: accumulates after merge; evidence is read from the job
+      logs.)*
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
