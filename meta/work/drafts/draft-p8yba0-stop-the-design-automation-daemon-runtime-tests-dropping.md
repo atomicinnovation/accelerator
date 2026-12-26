@@ -5,21 +5,21 @@ title: "Stop the design-automation daemon runtime tests dropping their socket on
 date: "2026-12-26T13:01:57+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "in-progress"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
 blocks: ["work-item:PP-1043"]
 relates_to: ["work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
-last_updated: "2026-12-26T15:00:00+00:00"
+last_updated: "2026-12-26T15:52:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # draft-p8yba0: Stop the design-automation daemon runtime tests dropping their socket on macOS
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -146,17 +146,17 @@ after it. The tests do not depend on CPU speed: lower bounds come from times the
 daemon records itself, which contention can only delay, and upper bounds leave
 at least 5000 ms for contention.
 
-- [ ] **A cold start that outlasts the budget is answered.** With a 2000 ms
+- [x] **A cold start that outlasts the budget is answered.** With a 2000 ms
       idle budget and a browser whose launch takes 6000 ms, the first browser
       command, sent with no warm-up, gets its own successful response.
-- [ ] **An in-flight command that outlasts the budget is answered.** With a
+- [x] **An in-flight command that outlasts the budget is answered.** With a
       2000 ms idle budget, after a warm-up, a command that takes 5000 ms gets
       its own successful response.
-- [ ] **Idle counts from the last response.** With a 2000 ms idle budget and
+- [x] **Idle counts from the last response.** With a 2000 ms idle budget and
       nothing else arriving after a command is answered, the daemon stops with
       reason `idle` between 1950 ms and 7000 ms after the last activity it
       recorded in `server-stopped.json`, and records 0 requests in flight.
-- [ ] **A late request restarts the idle period.** With a 3000 ms idle budget,
+- [x] **A late request restarts the idle period.** With a 3000 ms idle budget,
       a command sent 500 ms after the previous response, and taking longer than
       the budget, gets its own successful response; the daemon then stops with
       reason `idle` no earlier than 2950 ms after the last activity it recorded,
@@ -165,12 +165,12 @@ at least 5000 ms for contention.
 
 **Diagnostics and compatibility.**
 
-- [ ] `server-stopped.json` records when shutdown began, the last activity,
+- [x] `server-stopped.json` records when shutdown began, the last activity,
       the idle budget and the in-flight count, alongside the existing
       `protocol`, `reason` and `stopped_at` fields.
-- [ ] The launcher in `cli/design-adapters` still clears a previous daemon's
+- [x] The launcher in `cli/design-adapters` still clears a previous daemon's
       `server-stopped.json` that carries the new fields.
-- [ ] The existing idle, wall-clock and signal tests pass with their
+- [x] The existing idle, wall-clock and signal tests pass with their
       assertions unchanged: "idle shutdown: no traffic → server-stopped.json
       with reason: idle", "an operation that hangs past the backstop returns a
       complete envelope", "the Chromium cold start is not charged to the first
@@ -181,7 +181,7 @@ at least 5000 ms for contention.
 
 **Done**
 
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 **Post-merge observation** (recorded later; does not block the merge)
 
@@ -190,6 +190,38 @@ at least 5000 ms for contention.
       `daemon-stopping` or other premature idle stop in
       `test:integration:design-automation`. The runs checked are listed on
       this item.
+      *Open: awaiting the first macOS integration jobs after merge.*
+
+**Evidence**
+
+- *Red first.* The four deterministic tests live in
+  `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js`,
+  forking the real daemon against a fake browser
+  (`lib/__fixtures__/playwright-that-evaluates-in-node`) whose launch can be
+  delayed and whose evaluations take as long as asked. Against the daemon with
+  the diagnostic fields but not the fix,
+  `mise run test:unit:design-automation --filter 'outlasts|counts from|late request|overlapping'`
+  failed all five: the cold start (6000 ms launch, 2000 ms budget) with
+  `socket hang up` (`ECONNRESET`); the 5000 ms command, the idle-from-last-
+  response and late-request tests, and an overlapping-request test each with
+  `internal-error: Target page, context or browser has been closed` instead of
+  their `result`. All pass after the fix.
+- *Diagnostics.* The record's fields were shown absent first
+  (`requests_in_flight`, `last_activity_at_ms` undefined) by
+  `mise run test:unit:design-automation --filter 'records|last activity|still lets'`.
+- *Checks.* Unit lane `# pass 128`; integration lane `# pass 39`; the
+  launcher's `clearing_the_stop_reason_removes_a_previous_daemon_s_record`
+  passes with a record in the new shape; the bare `mise run` exits 0.
+- *A finding along the way.* Two runtime tests that allow a navigation through
+  to the dead link-local address had passed only because the idle timer killed
+  the daemon mid-navigation; they now give that navigation a 5000 ms wall-clock
+  budget. One of them, "two navigations on one daemon are judged under their
+  own allowances", is one of the two already-known failures in the suite, so
+  the idle stop is its likely cause too; the post-merge observation should
+  say whether it has stopped.
+- Plan: `meta/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`;
+  validation:
+  `meta/validations/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer-validation.md`.
 
 ## Dependencies
 
