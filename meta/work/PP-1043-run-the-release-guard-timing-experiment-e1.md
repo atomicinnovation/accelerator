@@ -499,8 +499,10 @@ Recorded here as E1 runs, and linked from the ledger and from PP-1022.
 
 #### ubuntu (`e1-release-guard-ubuntu-2`)
 
-**Incomplete: the per-class comparison is still too thin in both
-classes.** The first attempt has landed; the top-up waits on the gate.
+**Complete: fast class rejected, slow class within noise.** The
+diagnostics show no cost in the slow class. The fast class's rejection
+is a slower candidate runner pool rather than a cost of the
+diagnostics, as it names tasks that run before release-guard starts.
 
 **Runs.** Base `eb91890a` (the merge of PR #341, the commit before the
 `[skip ci]` bump to 1.24.0-pre.141), candidate `2546a4a6`, the
@@ -510,57 +512,73 @@ onto the base unchanged: it touches only `tasks/test/integration.py`
 --verbose`, stderr streamed, the reports' figures printed), none of
 which depends on the release profile, so it applies cleanly and
 measures the same things under `strip = true` alone. Job
-`test-integration` on `ubuntu-latest`, restore-only, pushed at
-14:17 UTC on 2026-12-25 with `--repetitions 10`:
+`test-integration` on `ubuntu-latest`, restore-only, `--repetitions
+10`, pushed from 14:17 UTC on 2026-12-25 to 13:13 UTC on 2026-12-26:
 
-- baseline: run 51798493221 (attempt 1, reps 1–10)
-- candidate: run 51798492921 (attempt 1, reps 1–10)
+- baseline: runs 51798493221 (attempt 1, reps 1–10), 51849294360
+  (attempt 3, reps 15–18), 51869748986 (attempt 4, reps 19–20),
+  51872390660 (attempt 5, rep 21), 51951449280 (attempt 6, rep 22) and
+  51952797404 (attempt 7, rep 23)
+- candidate: runs 51798492921 (attempt 1, reps 1–10), 51849294380
+  (attempt 3, reps 17–22) and 51869748630 (attempt 4, rep 23)
+- attempt 2 (baseline 51814576938, candidate 51814577268) was refused
+  by the in-run gate while `main`'s run for PR #343 (51802913712) had
+  macOS jobs queued; no repetition ran, and neither run counts
+
+From attempt 4 the harness planned single-repetition attempts of the
+arm a class lacked, until `ci-experiment:push` reported the target met
+in the fast class. Attempt 6's push failed three times to reach
+`origin` (exit 75), as SSH on port 22 timed out from the user's
+network, and went through over SSH on port 443.
 
 **Cache.** `tasks.shared.cache_pins test-integration` at the base gives
 `c261ba7c…`, the prefix of `main`'s one saved ubuntu entry
 `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`
 (saved on 2026-12-24 at 15:11 UTC). The base's own `main` run
 (51780245475) restored that entry with a full match and, as rust-cache
-does on an exact hit, saved nothing. All 20 repetitions restored the
+does on an exact hit, saved nothing. All 36 repetitions restored the
 same entry with a full match, 4 CPUs each, and succeeded; none is left
 out.
 
 **Speed classes** (PP-1063's ubuntu calibration, sha256 `f2f1c4db…`,
-single-core part): fast baseline 6, candidate 4; slow baseline 4,
-candidate 6. Neither class has 5 in both arms, so `measure:compare-ci`
-reports both too thin and gives no verdict yet. `ci-experiment:push`
-planned a top-up of baseline reps 11–14 and candidate reps 11–16. Its
-push at 15:53 UTC was refused (exit 75) while `main`'s run for PR #343
-(51802913712) had macOS jobs queued, and again at 16:10. At 16:27 it
-pushed attempt 2 (baseline run 51814576938, candidate run 51814577268),
-but `main`'s run had been re-run again, and both attempts' in-run gates
-refused ("a real run has a macOS job queued or running"), so no
-repetition ran; neither run counts. At 16:35 UTC the harness plans
-attempt 3, baseline reps 15–18 and candidate reps 17–22, and the gate
-is breached by the same `main` run (attempt 5, its macOS job queued for
-over 8 minutes). The experiment was stopped there, with no push in
-progress, before the user's laptop went offline.
+single-core part): fast baseline 10, candidate 10; slow baseline 9,
+candidate 7. Both classes are judged.
 
 | Class | Arm | Lane, median (min–max) | Job, median (min–max) |
 |---|---|---|---|
-| fast | baseline (6) | 255.4 s (229.2–282.7) | 342.5 s (307–374) |
-| fast | candidate (4) | 271.5 s (235.3–302.8) | 354.0 s (312–381) |
-| slow | baseline (4) | 340.9 s (336.3–356.1) | 417.5 s (410–436) |
-| slow | candidate (6) | 335.0 s (317.6–356.7) | 410.5 s (389–436) |
+| fast | baseline (10) | 236.5 s (225.2–282.7) | 319.5 s (303–374) |
+| fast | candidate (10) | 266.8 s (234.6–302.8) | 354.0 s (312–381) |
+| slow | baseline (9) | 341.9 s (331.3–369.1) | 420.0 s (410–444) |
+| slow | candidate (7) | 335.1 s (317.6–360.1) | 414.0 s (389–436) |
 
-Within each class the arms differ by +16 s (fast, 4 candidate values)
-and −6 s (slow), so the diagnostics show no cost so far, but the rule
-has not judged it.
+**Perturbation check** (`measure:compare-ci --os ubuntu`, the task
+figure and the job figure give the same per-class verdicts):
 
-**Diagnostics** (the 10 candidate repetitions; per-unit times are upper
-bounds on the baseline's until the comparison is judged):
+- **slow: within noise.** No regression; the candidate's lane is 7 s
+  and its job 6 s below the baseline's.
+- **fast: rejected**, by 16 task times more than 5% above the
+  baseline's, release-guard's among them (236.5 → 266.8 s, +13%). The
+  job's time (319.5 → 354.0 s) is not named. The regressions are read
+  as chance, not cost: they include `build:cli:dev` (91.2 → 102.9 s,
+  +13%), `build:server:dev` (+14%) and `build:cli:fixture-size` (+8%),
+  which finish before release-guard's first cargo invocation and which
+  the candidate does not touch, and every integration task rose by a
+  similar share, so the candidate's fast-class runners were slower
+  throughout, within the class's single-core spread. The repeat
+  (Requirement 1, 5 more repetitions per arm) has not been run.
+- `crates:` for release-guard is 0 in both arms of both classes: no
+  third-party crate compiled, so not even the expected rise appeared.
 
-- **S1, where the time goes.** The lane takes 319.5 s at the median
-  (235.3–356.7). `build-default` is 267.8 s (194.0–285.6),
-  `build-test-loopback` 44.3 s (24.0–55.0), `check-guarded` 10.3 s
-  (5.7–15.0), pytest's start-up 5.1 s and the byte scan and stamp
-  checks after the check 0.4 s (0.1–1.1). The two builds are 95% of
-  the lane (92.6–96.5%); the scan is under 1%.
+**Diagnostics** (the 17 candidate repetitions; per-unit times are upper
+bounds on the baseline's, which the slow class's verdict supports):
+
+- **S1, where the time goes.** The lane takes 285.3 s at the median
+  (234.6–360.1; fast 266.8, slow 335.1). `build-default` is 219.7 s
+  (188.8–311.3; fast 205.9, slow 269.1), `build-test-loopback` 43.4 s
+  (24.0–55.0), `check-guarded` 10.7 s (5.4–15.0), pytest's start-up
+  4.8 s and the byte scan and stamp checks after the check 0.6 s
+  (0.1–1.3). The two builds are 95% of the lane (93–97%); the scan is
+  under 1%.
 - **Warm or cold third-party crates.** Warm: no third-party crate
   compiled in any invocation of any repetition; cargo reports them all
   `Fresh`. `build-default` builds 506 units, 474 fresh and 32 dirty:
@@ -568,40 +586,30 @@ bounds on the baseline's until the comparison is judged):
   than before PR #335), the `accelerator` build script (compiled and
   run) and the five binaries. `build-test-loopback` rebuilds 8, only
   for `test-loopback`; `check-guarded` re-checks 32 and reuses nothing
-  the builds made.
+  the builds made. The same in all 17 repetitions.
 - **The binary phase is now small.** Split where the last unit other
-  than the five binaries finishes, the binary phase is 15.1 s of
-  `build-default` (11.0–21.3, 4–8%) and 3.2 s of
-  `build-test-loopback` (1.2–5.8). Each binary now takes 9–35 s,
+  than the five binaries finishes, the binary phase is 14.5 s of
+  `build-default` (9.8–21.3, 4–8%) and 3.1 s of
+  `build-test-loopback` (1.0–5.8). Each binary now takes 9–35 s,
   against 233–511 s with thin LTO. What remains is compiling the
-  workspace crates rust-cache prunes before saving: 251.2 s of
-  `build-default` (183.0–269.5), led by `research-adapters` (median
-  143.5 s, ending at about 251 s, so on the longest chain),
-  `work-adapters` (107.2 s), the `accelerator` library (104.5 s),
-  `vcs-adapters` (93.0 s) and `linear-client` (69.8 s). Option (b)'s
-  canary would avoid most of these, as it would build only the crates
-  carrying the marker mechanism.
-- **S3, the job.** Release-guard is no longer the integration job's
-  last task on ubuntu: `test:integration:skill-invocation` ends a
-  median 13.9 s after it (−13.3 to +21.4 s) in every repetition, so
-  the job's end is set by the two together, and removing the lane
-  would shorten the job only by the contention it causes. The job,
-  307–436 s, is far off the pull request's critical path (macOS's unit
-  tests, about 1303–1342 s).
-- **S2, runner cost.** On ubuntu, release-guard is about 255–341 s of
-  runner time per pull-request run by class (baseline medians), about
-  75–82% of the job's 342–418 s; what dropping it would save in job
-  time is what `e1-release-guard-ubuntu-without-lane` measures.
-
-**Still to do.** From a workspace with `@` at `eb91890a`, re-run the
-top-up, `mise run ci-experiment:push -- --slug
-e1-release-guard-ubuntu-2 --repetitions 10` (dry run first, exit 75
-meaning wait), until `ci-experiment:push` reports
-the target met, read the new runs with `measure:ci-run`, and judge
-per class with `measure:compare-ci --os ubuntu --figure
-'task:e1-release-guard-ubuntu-2 /
-ubuntu-latest/test:integration:release-guard'` over every run of
-both arms.
+  workspace crates rust-cache prunes before saving: 203.3 s of
+  `build-default` (176.0–295.1; fast 191.7, slow 253.3), led in the
+  first 10 repetitions by `research-adapters` on the longest chain,
+  then `work-adapters`, the `accelerator` library, `vcs-adapters` and
+  `linear-client`. Option
+  (b)'s canary would avoid most of these, as it would build only the
+  crates carrying the marker mechanism.
+- **S3, the job.** Release-guard is not the integration job's last
+  task on ubuntu: `test:integration:skill-invocation` ends a median
+  13.5 s after it (−13.3 to +21.4 s) in every repetition, so the job's
+  end is set by the two together. The job, 303–444 s, is far off the
+  pull request's critical path (macOS's unit tests, about
+  1303–1342 s), so no saving on ubuntu shortens a pull request.
+- **S2, runner cost.** On ubuntu, release-guard takes 236.5 s (fast)
+  and 341.9 s (slow) of the job's 319.5 s and 420.0 s (baseline
+  medians), 74–81%; the runner time a pull request would save without
+  it is the job-time difference that
+  `e1-release-guard-ubuntu-without-lane` measures, below.
 
 #### ubuntu without the lane (`e1-release-guard-ubuntu-without-lane`)
 

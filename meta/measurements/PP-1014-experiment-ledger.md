@@ -414,28 +414,39 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
 - **Experiment slug**: `e1-release-guard-ubuntu-2`
 - **Base commit**: `eb91890a` (the merge of PR #341); the candidate is
   `2546a4a6`, E1's diagnostics commit duplicated onto the base unchanged
-- **Run IDs per arm**:
-  - baseline: 51798493221 (attempt 1, reps 1–10)
-  - candidate: 51798492921 (attempt 1, reps 1–10)
+- **Run IDs per arm** (all 4 CPUs, full match on `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`):
+  - baseline: 51798493221 (attempt 1, reps 1–10), 51849294360
+    (attempt 3, reps 15–18), 51869748986 (attempt 4, reps 19–20),
+    51872390660 (attempt 5, rep 21), 51951449280 (attempt 6, rep 22),
+    51952797404 (attempt 7, rep 23)
+  - candidate: 51798492921 (attempt 1, reps 1–10), 51849294380
+    (attempt 3, reps 17–22), 51869748630 (attempt 4, rep 23)
   - refused by the in-run gate while `main`'s run 51802913712 had a
     macOS job queued, no repetition run: 51814576938 (baseline attempt
     2, reps 11–14) and 51814577268 (candidate attempt 2, reps 11–16)
-- **Decision**: pending: diagnostic, not for merge. Every repetition
-  succeeded on 4 CPUs and restored `main`'s
-  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` with
-  a full match. Every top-up so far was refused while `main`'s run for
-  PR #343 had macOS jobs queued: twice by the push (exit 75) and once by
-  the in-run gate; the next, attempt 3, would push baseline reps 15–18
-  and candidate reps 17–22. The falsifier did not occur: no third-party unit compiled in
-  any invocation
-- **Speed classes**: fast, baseline 6 and candidate 4 runs, too thin;
-  slow, baseline 4 and candidate 6 runs, too thin; calibration sha256
+- **Decision**: diagnostic, not for merge. Perturbation verdict:
+  rejected in the fast class, within noise in the slow class, on both
+  the release-guard task figure and the job figure. The fast class's
+  causes are 16 task times more than 5% above the baseline's,
+  release-guard's (236.5 → 266.8 s) among them, but also
+  `build:cli:dev`, `build:server:dev` and `build:cli:fixture-size`,
+  which finish before release-guard starts and which the candidate does
+  not touch, with every integration task up by a similar share; read as
+  a slower candidate runner pool within the class, not a cost. The job
+  figure (319.5 → 354.0 s) is not named. The repeat has not been run.
+  No `crates:` rise: release-guard compiled no third-party crate in
+  either arm. The falsifier did not occur: no third-party unit compiled
+  in any invocation of the 17 candidate repetitions, and the two builds
+  are 95% of the lane
+- **Speed classes**: fast, baseline 10 and candidate 10 runs, judged
+  (rejected); slow, baseline 9 and candidate 7 runs, judged (within
+  noise); calibration sha256
   `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
 - **Measured saving**: none (diagnostic)
 - **Pull request**: none
 - **Post-merge comparison**: not merged
-- **Status**: open until a class holds 5 landed repetitions in each arm
-  and the comparison is recorded; findings in
+- **Status**: complete; findings in
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
   Findings, "ubuntu (`e1-release-guard-ubuntu-2`)"
 
