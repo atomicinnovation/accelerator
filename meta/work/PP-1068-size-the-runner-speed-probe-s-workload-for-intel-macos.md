@@ -13,7 +13,7 @@ priority: "low"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1063"]
 tags: []
-last_updated: "2026-12-25T14:00:00+00:00"
+last_updated: "2026-12-26T19:04:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -84,6 +84,11 @@ per-class comparison.
 
 - Blocked by: none
 - Blocks: any calibration of the `macos-intel` stratum
+- Related: draft-g3rqsw searched for a classifying measure to replace
+  the ubuntu calibration's classifying part and found none that
+  qualifies, so the committed ubuntu calibration this item must keep valid
+  is still PP-1063's; draft-awnxed, which takes the search over, may
+  change the probe, its checksum and that calibration.
 
 ## Assumptions
 

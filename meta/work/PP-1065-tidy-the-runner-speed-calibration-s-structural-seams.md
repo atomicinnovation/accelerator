@@ -13,7 +13,7 @@ priority: "low"
 parent: "work-item:PP-1014"
 relates_to: ["work-item:PP-1063"]
 tags: ["build-system", "ci", "measurement"]
-last_updated: "2026-12-24T14:40:23+00:00"
+last_updated: "2026-12-26T19:04:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -115,6 +115,12 @@ these placements were chosen in the first place.
 
 - Blocked by: none
 - Blocks: none
+- Related: draft-g3rqsw searched for a classifying measure, built from
+  the probe's recorded figures, to replace the classifying part, and found
+  none that qualifies. The ubuntu calibration, its report and its goldens
+  stay unchanged, so this item's classifying-part requirement and goldens
+  criterion stand; draft-awnxed, which takes the search over, may change
+  them.
 
 ## Assumptions
 
