@@ -1,0 +1,138 @@
+name: CI experiment
+run-name: e1-release-guard-macos-4 / candidate / attempt 1
+on:
+  push:
+    branches:
+    - ci-experiment/**
+permissions: {}
+jobs:
+  experiment-gate:
+    name: e1-release-guard-macos-4 / candidate / gate / attempt 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+    - name: Report the runner's CPU counts
+      shell: bash
+      run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+    - name: Check out the attempt
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      with:
+        persist-credentials: false
+    - name: Copy the gate out of the workspace
+      run: |
+        mkdir "${{ runner.temp }}/gate"
+        cp -R tasks/ci_experiment pyproject.toml uv.lock "${{ runner.temp }}/gate/"
+    - name: Install mise
+      uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+      env:
+        MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        version: 2026.10.8
+        sha256: c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428
+        working_directory: ${{ runner.temp }}/gate
+        install: false
+        cache: false
+        env: false
+    - name: Withdraw mise's copy of the job token
+      if: always() && github.ref != 'refs/heads/main'
+      env:
+        MISE_GITHUB_TOKEN: ''
+      run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
+    - name: Install the gate's tools
+      working-directory: ${{ runner.temp }}/gate
+      env:
+        MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
+        MISE_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        cat > mise.toml <<'EOF'
+        [tools]
+        uv = "0.11.6"
+        python = "3.14.4"
+        EOF
+        mise install
+    - name: Run the experiment gate
+      working-directory: ${{ runner.temp }}/gate
+      env:
+        MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: uv run --frozen --only-group build --project . python -E -s -m ci_experiment.gate --workflows "$GITHUB_WORKSPACE/.github/workflows"
+  test-integration:
+    name: e1-release-guard-macos-4 / candidate / ${{ matrix.os }} / rep ${{ matrix.rep }}
+    needs: experiment-gate
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os:
+        - macos-latest
+        rep:
+        - 1
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+      with:
+        persist-credentials: false
+    - name: Route the rust toolchain into the cached mise data dir
+      run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+    - name: Install dependencies
+      uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        version: 2026.10.8
+        install: true
+        cache: true
+        cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
+        experimental: true
+        cache_save: false
+    - name: Withdraw mise's copy of the job token
+      if: always() && github.ref != 'refs/heads/main'
+      env:
+        MISE_GITHUB_TOKEN: ''
+      run: echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
+    - name: Report the runner's CPU counts
+      run: mise run host:cpu-counts
+    - name: Probe the runner's speed
+      run: mise run host:runner-speed
+      timeout-minutes: 2
+    - name: Compute this job's cache key input
+      id: cache-pins
+      run: uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
+    - name: Cache cargo build
+      id: rust-cache
+      uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+      with:
+        key: ${{ steps.cache-pins.outputs.key }}
+        workspaces: |
+          cli
+          cli -> target/release-guard
+        save-if: false
+    - name: Hand the cache state to the cargo guard
+      env:
+        CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+      run: |
+        echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+        echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+    - name: Cache the design-automation runtime trees
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: cli/target/design-automation-cache
+        key: design-automation-trees-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
+    - name: Install zsh
+      if: runner.os == 'Linux'
+      run: sudo apt-get install --yes zsh
+    - name: Run integration tests
+      env:
+        GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}
+      run: mise run test:integration
+    - name: Raise the job's annotations
+      if: always()
+      run: if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then cat "$RUNNER_TEMP/workflow-annotations"; fi
