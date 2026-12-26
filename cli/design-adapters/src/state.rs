@@ -281,7 +281,10 @@ mod tests {
         let work = tempfile::tempdir()?;
         let store = StateDirectory::new(work.path().to_path_buf());
         let stopped = work.path().join("server-stopped.json");
-        fs::write(&stopped, r#"{"reason":"idle-timeout"}"#)?;
+        fs::write(
+            &stopped,
+            r#"{"protocol":1,"reason":"idle","stopped_at":"2026-12-26T15:00:02.000Z","shutdown_began_at_ms":1798297202000,"last_activity_at_ms":1798297200000,"idle_ms":2000,"requests_in_flight":0}"#,
+        )?;
 
         store.clear_stop_reason()?;
         assert!(!stopped.exists());
