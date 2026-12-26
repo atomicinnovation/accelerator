@@ -1,0 +1,348 @@
+---
+type: "plan-review"
+id: "2026-12-26-PP-1022-redesign-release-guard-review-1"
+title: "Plan Review: Redesign Release-Guard as a Test-Loopback Canary Implementation Plan"
+date: "2026-12-26T19:39:14+00:00"
+author: "Toby Clemson"
+producer: "review-plan"
+status: "complete"
+target: "plan:2026-12-26-PP-1022-redesign-release-guard"
+reviewer: "Toby Clemson"
+verdict: "COMMENT"
+lenses: ["architecture", "code-quality", "test-coverage", "correctness", "safety", "standards", "portability"]
+review_number: 1
+review_pass: 2
+tags: ["build-system", "ci", "release-guard", "gate-change"]
+last_updated: "2026-12-26T19:53:37+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+## Plan Review: Redesign Release-Guard as a Test-Loopback Canary Implementation Plan
+
+**Verdict:** REVISE
+
+The plan is well structured. It keeps the real prerelease scan and the
+five-crate compile guard as they are. It extracts the copied seam into one
+crate with a behaviour-preserving sibling first. It keeps the lane's
+identity, so the harness, calibration and ruleset are untouched, and it
+presents the design decisions clearly for the user's approval point. Its
+weak spots are concentrated in the new checks that stand in for real
+release builds. The fidelity resolver reads a narrower configuration
+surface than the release builds use, and fails open. Its rustc-flag
+cross-check cannot see a warm build and omits LTO and default-valued flags.
+The marker-mechanism cases have no stated reference. Nothing pins each
+shipped binary's `main` to reading the marker. The build-stamp check is
+tested only against fake launchers. Several commands and file paths in the
+success criteria are also wrong.
+
+### Cross-Cutting Themes
+
+- **Fidelity resolver fails open on configuration it does not model**
+  (flagged by: architecture, code-quality, safety, portability). It reads
+  only the `prerelease` job's env, not the `release` job's, and it ignores
+  `.cargo/config.toml` profiles and `--config`. A missing job or step
+  silently reads as "no overrides".
+- **rustc-flag cross-check is fragile and partial** (flagged by:
+  code-quality, correctness, test-coverage, architecture). A warm target
+  dir prints `Fresh` and no flags. Cargo omits flags for default values.
+  LTO is not compared. The precedence logic is never run through cargo.
+- **Marker-mechanism cases have no reference** (flagged by: code-quality,
+  correctness). With a shared seam, renaming the marker, feature or
+  condition changes the canary and the binaries alike, so a canary-versus-
+  binary comparison cannot fail.
+- **Shipped binaries' marker read is unpinned** (flagged by: safety,
+  correctness). A seamed `main` that invokes the macro but never calls the
+  keep-alive could drop its marker silently, because external-macro spans
+  suppress `dead_code`.
+- **Build-stamp check under-tested and host-only** (flagged by:
+  test-coverage, safety, code-quality, architecture, portability). It is
+  tested only against fakes, with no timeout, no missing-field case, and
+  coverage of darwin-arm64 only, which the plan does not state.
+- **macOS canary coverage overstated** (flagged by: portability,
+  correctness). The lane links natively; shipped artefacts link through
+  `cargo zigbuild`.
+
+### Tradeoff Analysis
+
+- **Fidelity strictness vs maintenance**: failing closed on unmodelled
+  profile sources makes the resolver refuse new configuration until it is
+  extended, test-first. Recommended, because silent drift is the failure
+  the check exists to catch.
+- **Coverage vs scope on the zig cross-link path**: scanning the
+  cross-compiled canary in `cli_cross_compile` would close a gap that
+  exists today, but it adds a new release-path check. It is left to the
+  user.
+
+### Findings
+
+#### Major
+
+- 🟡 **Architecture / Safety / Portability**: Fidelity check reads a narrower config surface than the release builds and fails open
+  **Location**: Phase 5, 5.3 The fidelity check
+  Only the `prerelease` job's env is read; the `release` job, `.cargo/config.toml` profiles and `--config` are not, and a missing job or step reads as no overrides.
+- 🟡 **Code Quality**: Hand-built cargo profile resolver has no rule for unmodelled inputs
+  **Location**: Phase 5, 5.3 (effective_release_profile)
+  `[profile.release.package."*"]`, `build-override`, `inherits` and similar sources would be silently skipped.
+- 🟡 **Code Quality / Correctness**: rustc-flag drift guard depends on cargo recompiling the canary
+  **Location**: Phase 5, 5.4 (canary_builds, flag test)
+  A warm `cli/target/release-guard` prints `Fresh` with no `Running rustc` line, so the test is flaky or vacuous locally.
+- 🟡 **Correctness / Test Coverage**: Cargo omits flags for default values and LTO is not compared
+  **Location**: Phase 5, 5.4 (flag test)
+  `-C codegen-units` and `-C debug-assertions` appear only when they are not the default, so a one-to-one match is underspecified.
+- 🟡 **Test Coverage**: Precedence logic only tested against the model's own idea of cargo
+  **Location**: Phase 5, 5.3 and 5.4
+  The real manifest has no package or env overrides, so those branches never meet cargo.
+- 🟡 **Code Quality**: MarkerMechanism does not say what it is compared against
+  **Location**: Phase 5, 5.3
+  The canary and the binaries share the seam, so the renamed-marker/feature/condition cases need a named reference.
+- 🟡 **Safety / Correctness**: Nothing pins each shipped binary's main to reading the marker
+  **Location**: Phase 4, TDD step 1; seam macro
+  The structural test checks only the invocation and the absence of a const.
+- 🟡 **Test Coverage / Standards**: Ordering tests point at a non-existent file and miss the needed mocks
+  **Location**: Phase 5, 5.1 TDD step 5
+  The prepare tests live in `tests/integration/tasks/test_release.py`; their `_setup` helpers must patch the new check.
+- 🟡 **Test Coverage**: Build-stamp parser tested only against fake launchers
+  **Location**: Phase 5, 5.1
+  Nothing runs the real `version` output through the parser before a prerelease does.
+- 🟡 **Standards**: Lane's mise.toml description goes stale while the plan requires the task definition unchanged
+  **Location**: Phase 5 Success Criteria; Desired End State
+- 🟡 **Standards**: Canary crate skips registration points existing test-support crates carry
+  **Location**: Phase 5, 5.2
+- 🟡 **Portability**: Canary covers only native host targets, not the zig cross-link path, and the plan overstates its coverage
+  **Location**: Phase 2 decisions; Implementation Approach table
+
+#### Minor
+
+- 🔵 **Safety**: No ordering constraint stops the old property-4 test being removed before the release-path stamp check exists
+  **Location**: Phase 5 overview
+- 🔵 **Safety**: New release-path check first runs against a real launcher in the unattended prerelease
+  **Location**: Phase 5, 5.1
+- 🔵 **Safety / Architecture**: Launcher subprocess has no timeout inside the serialised release window
+  **Location**: Phase 5, 5.1
+- 🔵 **Portability / Architecture**: Build-stamp check runs only the darwin-arm64 launcher; the others are inferred, unstated
+  **Location**: Phase 5, 5.1
+- 🔵 **Code Quality**: LauncherVersionReport under-specified for missing fields and has no home
+  **Location**: Phase 5, 5.1
+- 🔵 **Test Coverage**: Build-stamp fixtures do not isolate "missing only its build stamp"; edge cases missing
+  **Location**: Phase 5, 5.1 TDD
+- 🔵 **Code Quality**: canary_fidelity_mismatches mixes concerns; GuardReference is a one-value type
+  **Location**: Phase 5, 5.3
+- 🔵 **Code Quality**: Macro adds names to the caller's scope with no visible source
+  **Location**: Phase 4, seam crate
+- 🔵 **Architecture**: Fidelity check does not name where its seamed packages come from
+  **Location**: Phase 5, 5.3
+- 🔵 **Test Coverage**: Violating-copy tests should run the same named check as the property tests
+  **Location**: Phase 5, 5.4
+- 🔵 **Test Coverage**: Live fidelity test should take the canary's actual build environment
+  **Location**: Phase 5, 5.3/5.4
+- 🔵 **Standards**: README seamed-binary guidance not updated for the shared seam
+  **Location**: Phase 4; 5.5
+- 🔵 **Standards**: `--filter` expressions may match no test; one criterion is conditional
+  **Location**: Phases 1, 4, 5 Success Criteria
+- 🔵 **Standards**: `measure:check-coverage` and `measure:compare-ci` invocations don't match their interfaces
+  **Location**: Phase 5 Success Criteria; Phase 6 step 3
+- 🔵 **Standards**: Fidelity domain model sits in tests/support with pure cases in the heavy lane
+  **Location**: Phase 5, 5.3
+- 🔵 **Correctness**: Residual model assumes additive lane time and may measure a warm local target
+  **Location**: Phase 1 prediction; Phase 3 step 3
+
+#### Suggestions
+
+- 🔵 **Test Coverage**: Test workflow env precedence across workflow, job and step levels
+  **Location**: Phase 5, 5.3
+- 🔵 **Test Coverage**: Automate the canary's compile-guard check, or drop it
+  **Location**: Testing Strategy, Manual step 2
+- 🔵 **Portability**: Experiment uses floating runner labels without recording image versions
+  **Location**: Phase 3 step 1; Phase 6
+- 🔵 **Architecture**: Seam macro's interface is the names it silently defines
+  **Location**: Phase 4, seam crate
+
+### Strengths
+
+- ✅ The prerelease `_assert_no_test_loopback` scan over every shipped artefact on all four triples is left unchanged; the canary only proves the scan works.
+- ✅ The five-crate `cargo check` (property 3) stays byte for byte, so it is legitimately exempt from new violating fixtures.
+- ✅ A `macro_rules!` seam keeps `compile_error!` and the feature gates evaluated per calling crate; hygiene leaves the generated items visible to the launcher's `tracing::warn!`.
+- ✅ The seam sibling merges first, behaviour-preserving, guarded by the unchanged 16-test lane; the revert path is one PR.
+- ✅ Keeping the lane's name, job, target dir and cache entry avoids any harness, calibration, ruleset or `default` change.
+- ✅ The fidelity model is pure computation tested on `tmp_path` fixtures without cargo.
+- ✅ The build-stamp regex matches vergen's RFC 3339 `Z` output and rejects both `unknown` and the idempotent placeholder.
+- ✅ Every fidelity case the work item names has its own red test; properties 1 and 2 get violating fixtures on real canary bytes.
+- ✅ Every mise task named exists with the flags used; the ledger templates are followed.
+
+### Recommended Changes
+
+1. **Make the fidelity resolver fail closed and read every release job** (addresses: narrow config surface; unmodelled inputs; release job env; seamed-package source)
+   Read `CARGO_PROFILE_RELEASE_*` from every job running `prerelease:prepare` or `release:prepare` and refuse on disagreement. Refuse a missing job or step, a `[profile]` in any `.cargo/config.toml`, `--config` on the cross-compile command, a `$GITHUB_ENV` write of `CARGO_PROFILE_`, and any profile key or table the model does not cover. Take the seamed packages from `dev_builds`.
+2. **Harden the rustc-flag cross-check** (addresses: warm build; default flags; LTO; precedence never run through cargo)
+   Clean the canary before each build, fail when no rustc line is found, read an absent flag as cargo's default, compare LTO, and add a cargo-backed precedence test over a tiny temporary workspace.
+3. **Name the marker-mechanism references** (addresses: MarkerMechanism; split mismatches; GuardReference)
+4. **Pin each seamed `main`'s marker read** (addresses: marker read unpinned; macro names implicit)
+5. **Strengthen the build-stamp check and its tests** (addresses: fakes only; ordering file; timeout; missing field; host-only scope; first real run in prerelease; 5.1-before-5.4)
+6. **Fix standards gaps** (addresses: mise description; canary registration; README; filters; command interfaces; model location)
+7. **State the canary's native-link scope and the residual's assumptions** (addresses: zig cross-link; macOS rationale; residual model; runner images)
+
+## Per-Lens Results
+
+### Architecture
+
+**Summary**: Structurally sound. One technical-library seam crate removes five copies; the lane's identity is kept. The main weakness is the fidelity check, a hand-written copy of cargo's profile precedence that reads only part of the configuration and fails open. The build-stamp check departs from its sibling's pattern without saying why.
+
+**Strengths**: per-crate macro evaluation; small blast radius from the kept identity; behaviour-preserving sibling first; pure fidelity model; explicit gate-change table; the Rust/Python marker boundary tied together by property 1's test.
+
+**Findings**:
+- major / medium, Phase 5 5.3: Fidelity check reads a narrower config surface than the release builds use, and fails open. The `release` job, `.cargo/config.toml` `[profile]` tables and `--config` are not read. Read every job building release artefacts, refuse disagreement, and fail closed with a fixture per refusal.
+- minor / medium, 5.4: Cross-check against cargo omits LTO and the per-package override path. Add LTO flags, or record that package-override precedence is checked only by fixtures.
+- minor / medium, 5.1: Build-stamp check departs from its sibling check's pattern and covers only the host launcher; no timeout. State the inference, or check all staged launchers; add a timeout.
+- minor / medium, 5.3: Fidelity check does not name where its seamed packages come from. Take them from `dev_builds`, passed in.
+- suggestion / low, Phase 4: The seam macro's interface is the names it silently defines.
+
+### Code Quality
+
+**Summary**: Mostly well shaped: DRY seam, sibling check pattern followed, comment policy kept, domain names. Risks lie in the fidelity model: an unstated MarkerMechanism reference, no rule for unmodelled cargo inputs, and a flag guard that depends on warm-cache state.
+
+**Strengths**: per-crate guard kept; why-comment moved once; patchable `cli_binary_path`; isolated domain types; byte-for-byte kept check.
+
+**Findings**:
+- major / medium, 5.3: MarkerMechanism does not say what it is compared against. Name each reference; expose the scanner's marker as a named constant.
+- major / medium, 5.3: Hand-built resolver has no rule for unmodelled inputs. Scope it to today's sources and raise a named error otherwise, with a red test per refused source.
+- major / medium, 5.4: rustc-flag guard depends on cargo recompiling the canary. `cargo clean -p test-loopback-canary` first; fail loudly with no rustc line; include LTO.
+- minor / high, Phase 4: Macro adds names to the caller with no visible source. Make the call site name the seam crate.
+- minor / medium, 5.1: LauncherVersionReport under-specified (home, non-zero exit, missing `built`). Place it in `tasks/build.py`; raise RuntimeError with the output; add a missing-field test.
+- minor / medium, 5.3: `canary_fidelity_mismatches` mixes concerns; GuardReference is a one-value type. Split into profile and seam mismatches; make the guard reference a constant `ReleaseProfile`.
+
+### Test Coverage
+
+**Summary**: The fixture and fidelity criteria map to red-first tests. Gaps: the rustc cross-check omits LTO and default-flag semantics and never meets cargo's precedence; the build-stamp check is tested only on fakes; the ordering tests point at a non-existent file.
+
+**Strengths**: every named fidelity case has a red test; property 3 kept exactly; violating copies on real bytes; awareness of resolver drift; structural test keyed to `dev_builds`; the commit half's existing test cited.
+
+**Findings**:
+- major / high, 5.4: Cross-check omits LTO and does not define absent flags. Compare LTO; read an absent flag as cargo's default, strictly.
+- major / medium, 5.3/5.4: Precedence tested only against the model. Add a cargo-backed test over a tiny temporary workspace with package and env overrides.
+- major / high, 5.1 step 5: Ordering tests point at a non-existent file and miss mocks. Use `tests/integration/tasks/test_release.py`; patch the new check in both `_setup` helpers and the inline patch list.
+- major / medium, 5.1: Parser tested only against fakes. Anchor to real output: a dev-built launcher's `version` in a lane depending on `build:cli:dev`; take the fixture format from the launcher's real render.
+- minor / high, 5.1: Fixtures do not isolate the build stamp; add a no-`built:`-line case and whole-second and nanosecond cases.
+- minor / medium, 5.4: Violating-copy tests should share named helpers with the property tests; locate marker bytes from MarkerMechanism.
+- minor / medium, 5.3/5.4: The live fidelity test should receive the env `canary_builds` actually used.
+- suggestion / medium, 5.3: Parametrise `PrereleaseEnvironment.read` precedence cases.
+- suggestion / low, Manual step 2: Automate the canary compile-guard check, or drop it.
+
+### Correctness
+
+**Summary**: The core technical claims hold (macro hygiene and cfg, the regex, cargo precedence). The risks are flag capture on a fresh build, cargo omitting default flags, unreferenced seam-mechanism cases, a binary silently dropping its marker read, and an additive residual model.
+
+**Strengths**: macro hygiene and per-crate cfg; regex fits vergen; the host launcher is native on the macOS runners; precedence described correctly; guard message identical via the macro.
+
+**Findings**:
+- major / high, 5.4: rustc flags cannot be captured from a fresh build. Clean the canary first; fail with no rustc invocation.
+- major / high, 5.4: Cargo omits default-valued flags, so the flag match is underspecified. Encode the emission rules; add the LTO mapping or state that LTO is resolver-only.
+- major / medium, Phase 4: A seamed binary may skip `keep_test_loopback_marker()` silently (external-macro spans suppress `dead_code`). Assert the call, or have the macro emit the read.
+- minor / medium, 5.3: Seam-mechanism cases have no stated reference.
+- minor / medium, Phase 1/3: The residual model assumes additive lane time and may time a warm local target. State the bound as conservative; time with the canary cleaned.
+- minor / medium, Phase 2: The macOS canary does not exercise the shipped zigbuild Mach-O link path. Reword the rationale.
+
+### Safety
+
+**Summary**: Release safety is kept well. The scan and the compile guard are unchanged, and a failing prepare step stops the publish before signing. Narrow gaps: an unpinned marker read per binary, the new check possibly blocking the release queue, and no ordering of 5.1 before 5.4.
+
+**Strengths**: the real scan untouched; property 3 byte for byte; property 4 sees the real timestamp before publishing; the canary never staged; simple revert; before/after prerelease asset comparison.
+
+**Findings**:
+- major / medium, Phase 4/5.4: Nothing pins each shipped binary's `main` to reading the marker. Extend the structural test with a violating fixture.
+- minor / medium, Phase 5: 5.1 must land before or with 5.4.
+- minor / medium, 5.1: The check first meets a real launcher in the prerelease. Add a pre-merge local release-build verification and use real output as the fixture.
+- minor / medium, 5.1: No subprocess timeout inside the `accelerator-release` concurrency group. Add a 30 s timeout with a red test.
+- minor / low, 5.3: The fidelity reference reads only the prerelease job. Read every `*:prepare` job; refuse `$GITHUB_ENV` writes of `CARGO_PROFILE_`.
+
+### Standards
+
+**Summary**: Close to conventions overall: mise routing, ledger templates, the library-crate checklist for the seam, and the comment policy. Gaps: a stale mise description, the canary's registration, README guidance, a wrong test path, filter names, and command interfaces.
+
+**Strengths**: every task and flag exists; the seam registration is complete; ledger templates followed; comment policy kept; no churn in the harness or ruleset.
+
+**Findings**:
+- major / high, Phase 5 criteria: The mise.toml description goes stale, but the criteria freeze the task definition. Reword the description; narrow the check to name, run, depends and target dir.
+- major / high, 5.1 step 5: The ordering test lives in `tests/integration/tasks`; add a `test:integration:tasks` criterion.
+- major / medium, 5.2: The canary skips registration points (pup rule, alternation, membership, lockfile, inherited fields, `[lints]`). Apply the checklist and state the departures.
+- minor / high, Phase 4/5.5: README "Five packages" paragraph and checklist point 1 are not updated.
+- minor / medium, criteria: Filter names may match nothing; Phase 1's criterion is hedged.
+- minor / high, Phase 5/6: `check-coverage` takes `--run`, and `--mapping` is a boolean; `compare-ci --os macos` requires `--cpus`.
+- minor / medium, 5.3: The fidelity model in `tests/support` escapes the strict `tasks/` lint; its pure cases run in the unfilterable heavy lane.
+
+### Portability
+
+**Summary**: The lane stays on both OSes, the four-triple scan is untouched, and no new vendor dependency is added. The canary builds natively, so its coverage of the zigbuild link path is overstated. The build-stamp check runs only darwin-arm64. The fidelity reference is tied to one job.
+
+**Strengths**: both linker families kept; the cross-compiled scan intact; flags checked against the real toolchain; the zigbuild canary cost budgeted; `host_platform()` used rather than a hard-coded alias.
+
+**Findings**:
+- major / high, Phase 2/table: The canary covers only native host targets, not the zig cross-link path; the claim is overstated. State the native-only scope; reword; optionally scan the cross-compiled canary in `cli_cross_compile`.
+- minor / high, 5.1: The build-stamp check runs only darwin-arm64. Grep all four, or state the inference.
+- minor / medium, 5.3: Reads only the `prerelease` job; fail loudly when no job or step is found.
+- suggestion / low, Phases 3/6: Record runner image versions per run.
+
+---
+*Review generated by /accelerator:review-plan*
+
+## Re-Review (Pass 2) — 2026-12-26
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Architecture / Safety / Portability**: Fidelity check reads a narrower config surface and fails open — Resolved
+- 🟡 **Code Quality**: Resolver has no rule for unmodelled inputs — Resolved
+- 🟡 **Code Quality / Correctness**: rustc-flag guard depends on recompiling the canary — Resolved
+- 🟡 **Correctness / Test Coverage**: Default-valued flags and LTO not compared — Resolved
+- 🟡 **Test Coverage**: Precedence logic never run through cargo — Resolved
+- 🟡 **Code Quality**: MarkerMechanism has no reference — Resolved
+- 🟡 **Safety / Correctness**: Shipped binaries' marker read unpinned — Resolved
+- 🟡 **Test Coverage / Standards**: Ordering tests in a non-existent file, missing mocks — Resolved
+- 🟡 **Test Coverage**: Build-stamp parser tested only against fakes — Resolved
+- 🟡 **Standards**: mise.toml description goes stale — Resolved
+- 🟡 **Standards**: Canary skips registration points — Resolved
+- 🟡 **Portability**: Canary's native-only coverage overstated — Resolved
+- 🔵 **Safety**: 5.1 not ordered before 5.4 — Resolved
+- 🔵 **Safety**: First real-launcher run in the prerelease — Resolved
+- 🔵 **Safety / Architecture**: No subprocess timeout — Resolved
+- 🔵 **Portability / Architecture**: Host-only build-stamp check unstated — Resolved (justification reworded after pass 2)
+- 🔵 **Code Quality**: LauncherVersionReport under-specified — Resolved
+- 🔵 **Test Coverage**: Build-stamp fixtures not isolated — Resolved
+- 🔵 **Code Quality**: Mixed mismatch function; one-value GuardReference — Partially resolved in pass 2, resolved after it
+- 🔵 **Code Quality / Architecture**: Macro names implicit at the call site — Partially resolved (call sites name the crate; `TEST_LOOPBACK_MARKER` stays implicit, accepted)
+- 🔵 **Architecture**: Seamed-package source unnamed — Resolved
+- 🔵 **Test Coverage**: Violating copies not sharing named checks — Resolved
+- 🔵 **Test Coverage**: Live fidelity test's environment — Partially resolved in pass 2, resolved after it
+- 🔵 **Standards**: README seamed-binary guidance — Partially resolved in pass 2, resolved after it
+- 🔵 **Standards**: Filters may match nothing — Resolved
+- 🔵 **Standards**: Command interfaces — Resolved
+- 🔵 **Standards**: Fidelity model location — Resolved
+- 🔵 **Correctness**: Residual model assumptions — Resolved
+- 🔵 **Test Coverage**: Workflow env precedence cases — Resolved
+- 🔵 **Test Coverage**: Canary compile-guard check — Resolved
+- 🔵 **Portability**: Runner image versions — Partially resolved in pass 2, resolved after it
+
+### New Issues Introduced
+
+- 🟡 **Code Quality**: `profile_mismatches` conflated the canary's build environment with the release jobs', and the guard reference was a partly filled `ReleaseProfile`. Fixed after the pass: two explicit environments, with debug assertions compared alone against `DEBUG_ASSERTIONS_UNDER_GUARD`.
+- 🔵 **Code Quality / Test Coverage**: the build-stamp check hard-wired the staged path; the entrypoint anchor must claim the launcher. Fixed: path-taking `assert_launcher_carries_build_stamp` plus a host wrapper, and `claim_task_built("accelerator")`.
+- 🔵 **Correctness**: the inferred stamp was justified by "the same build invocation", which is false (one `zigbuild` per triple). Fixed: justified by the build script emitting commit and timestamp together, with the commit checked on all four.
+- 🔵 **Correctness**: the optional timestamp grep needs `black_box` on the build timestamp. Fixed: stated in the option.
+- 🔵 **Correctness**: the canary's `Cargo.lock` change gives candidate arms a prefix-match restore. Fixed: the Migration Note was corrected; Phase 6 records the restore difference and checks third-party units stay warm.
+- 🔵 **Safety / Portability**: rustflags, `$CARGO_HOME` config and action-exported env were unmodelled. Fixed: rustflags variables and keys and `$CARGO_HOME` config are refused; action env and the release runner's machine config are recorded as out of model.
+- 🔵 **Safety**: the pre-merge check used a native build. Fixed: it runs against `build:cli:cross-compile` output on Apple silicon.
+- 🔵 **Standards**: the main.yml cache comment and the README "Five packages" sentence went stale. Fixed in 5.5.
+- 🔵 **Standards**: the calibration criterion was closed by argument. Fixed: a dated calibration decision was added to Phase 2.
+- 🔵 **Architecture**: `ReleaseBuildEnvironment` re-parsed main.yml and hid an input. Fixed: built on the existing workflow model, with the cross-compile command passed in.
+- 🔵 **Test Coverage**: a reverse assertion now catches a seam dependant missing from the seamed set.
+- 🔵 **Portability**: experiment arms now record runner images.
+
+### Assessment
+
+The only pass-2 major was a signature-level ambiguity in the fidelity
+model, and it is fixed. Every other pass-1 and pass-2 finding is resolved
+or accepted (the implicit `TEST_LOOPBACK_MARKER` name). The plan is ready
+for the user's approval point. Points that need the user's decision are
+listed in the plan's Phase 2: the two optional additions and the
+calibration acceptance, alongside the design decisions themselves.

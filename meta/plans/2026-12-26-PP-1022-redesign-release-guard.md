@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T19:30:21+00:00"
+last_updated: "2026-12-26T20:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -166,8 +166,12 @@ rewritten lane passing.
 - No new CI job, so no harness change, no extra concurrent macOS job, and
   no `RUST_CACHE_JOBS` change; candidate (d) and (b) plus (d) are
   rejected in the design note.
-- No change to `_assert_no_test_loopback`, the set it scans, or
-  `cli_cross_compile`.
+- No change to what `_assert_no_test_loopback` scans for or over, or to
+  `cli_cross_compile`; its marker literal only moves to the module
+  constant `TEST_LOOPBACK_MARKER` so the fidelity check can name it.
+- No check of the cross-compiled canary inside `cli_cross_compile`: the
+  `zigbuild` link path stays covered only by the prerelease scan, as
+  today (the design note offers it as an option for the user).
 - No change to `runtime-pin-guard.yml`, and no release job is dispatched,
   approved or run by this work.
 - No calibration change: the lane keeps its name, so
@@ -188,13 +192,22 @@ together**:
 | 2. Clean build passes the scan | canary built without `test-loopback` passes the scan; the prerelease scan over every shipped artefact stays | the same lane; `prerelease`/`release` jobs |
 | 3. The seam cannot ship | the existing `cargo check --release --keep-going` over the five seamed binaries, exactly as before | the same lane |
 | 4. Release stamping, commit half | `assert_staged_launchers_built_from` | `prerelease:prepare`, `release:prepare` |
-| 4. Release stamping, build-stamp half | new `assert_host_launcher_carries_build_stamp` | `prerelease:prepare`, `release:prepare` |
+| 4. Release stamping, build-stamp half | new `assert_host_launcher_carries_build_stamp`, run on the host launcher (`darwin-arm64` on today's macOS release runners); for the other three the stamp is inferred, not observed: the build script emits the commit and the build timestamp together, only for a release build without `VERGEN_IDEMPOTENT`, and the commit half already shows that branch ran in all four | `prerelease:prepare`, `release:prepare` |
 
 The canary is faithful by construction (it takes the seam from the shared
 crate and inherits the workspace release profile) and by check (a
 fidelity check resolves the canary's effective release profile and the
-seamed binaries' as the prerelease builds them, from the same sources,
-and refuses any difference).
+seamed binaries' as the prerelease and release jobs build them, from the
+same sources, refuses any difference, and refuses any profile source it
+does not model).
+
+Properties 1 and 2 are proven on native host builds only
+(`x86_64-unknown-linux-gnu` with the system linker on ubuntu,
+`aarch64-apple-darwin` with Apple's linker on macOS). The shipped
+artefacts are linked by `cargo zigbuild` for two musl and two darwin
+triples, a path no pull-request check covers today either; there the
+prerelease scan over every shipped artefact is the only check. The design
+note states this gap.
 
 Property 4 leaves pull requests: today's pull-request check only sees the
 idempotent placeholder, while the new release-path check sees the real
@@ -254,15 +267,27 @@ Fields not yet known read `pending`. The design note's items:
   integration job) with E1's slugs and run IDs; macOS answers marked
   `provisional (3 baseline, 2 candidate runs)`;
 - the guarded-property table above, with property 4's build-stamp half
-  under (b) and (f) stated explicitly;
+  under (b) and (f) stated explicitly, its host-launcher-only scope with
+  the reason the other three launchers' stamp is inferred, and
+  properties 1 and 2 proven on native host builds only, the `zigbuild`
+  cross-link path left to the prerelease scan as today;
+- the fidelity check's reach: it reads the `prerelease` and `release`
+  jobs of `main.yml` and refuses any profile or rustflags source it does
+  not model, so its coupling to that workflow's layout is a conscious
+  choice; it models committed sources and the lane runner's cargo
+  config, not env exported by a `uses:` action nor the release runner's
+  machine-level cargo config;
 - the predicted saving per OS: derivation method and provisional range
   (Phase 3 finalises it), defined as
   `saving = (baseline job median − without-lane job median) − canary lane
   residual`, the residual bounded from above by the lane's non-build share
   in E1's diagnostics (which contains the release check and pytest
   start-up) plus the canary's two builds and the fidelity check, measured
-  locally in Phase 5 and doubled; provisional ubuntu range from E1's arms,
-  about 70–125 s per run;
+  locally in Phase 5 with the canary and seam cleaned from the target dir
+  (as CI compiles them cold), and doubled; provisional ubuntu range from
+  E1's arms, about 70–125 s per run; the subtraction treats the residual
+  as adding to the job, a conservative bound since the lanes run
+  concurrently;
 - the merge-to-prerelease change: 0–15 s, from compiling the canary and
   seam crate in each of the four cross-compiles and running the host
   launcher's `version` once, read with PP-1046's figures;
@@ -294,8 +319,8 @@ Fields not yet known read `pending`. The design note's items:
 #### Automated Verification
 
 - [ ] `mise run check` exits 0 (ledger Markdown only).
-- [ ] `mise run test:unit:tasks --filter ledger` passes, if the ledger
-      parser's tests read the Iterations section.
+- [ ] `mise run test:unit:tasks` passes, so the ledger parser still reads
+      the edited ledger.
 
 #### Manual Verification
 
@@ -318,11 +343,26 @@ recorded.
 - The design per OS ((b) on both, or the user's alternative).
 - Whether macOS needs its own pull-request release-profile check:
   recommended **yes**, the canary on macOS too, since it costs seconds and
-  covers the Mach-O linker and strip path the marker must survive.
+  covers a native Mach-O link and `-C strip` on the host toolchain; the
+  shipped darwin artefacts' `zigbuild` link stays covered only by the
+  prerelease scan, as today.
 - A job of its own: not applicable under (b); recorded as such.
 - Property 4's build-stamp half: recommended the release-path host
   launcher check, not a kept release launcher build (which would bring
   back most of the workspace compile (b) removes).
+- Two optional additions, neither in this plan unless the user chooses
+  it: scanning the cross-compiled canary for the marker inside
+  `cli_cross_compile`, which would cover the `zigbuild` link path no
+  check covers today; and grepping all four staged launchers' bytes for
+  a build timestamp, as a regex since the value is not known in advance,
+  instead of inferring the three non-host launchers' stamp. That option
+  also needs `std::hint::black_box` around the launcher's build
+  timestamp, test first, as the commit already has, or the optimiser may
+  leave no contiguous timestamp in a stripped binary.
+- Calibration: the user's dated acceptance that the committed ubuntu
+  classes stay in force, since placement reads only the probe, and that
+  the grouping figure, which no longer measures a compile, moves to the
+  sibling item; the design note's calibration item cites it.
 - Delivery order: both OSes in one pull request, so no ubuntu-first
   sibling.
 - The harness: no change needed, so neither PP-1064 nor a new item.
@@ -370,8 +410,10 @@ step 5 must be complete before Phase 6.
    runs per OS on bases after #335 (merged 2026-12-24 as `1bc0f728`).
    Read each with `mise run measure:ci-run -- <run-id>` and record its
    speed class (ubuntu by the committed calibration; macOS as one class),
-   release-guard's lane figure, `test-integration`'s duration and the
-   critical path with its job. If the ubuntu calibration fails to place
+   release-guard's lane figure, `test-integration`'s duration, the
+   critical path with its job, and the runner image name and version
+   from the job's set-up log, so an image change between the baseline and
+   the experiment arms is seen as a confound. If the ubuntu calibration fails to place
    them, follow the work item's conditional blocker (PP-1063 or a new
    item) and hold ubuntu as one class until re-classified.
 2. **Saving figure and expected longest job.** Record in each iteration
@@ -438,7 +480,7 @@ command-runner alternation entry, a probe pair in
 
 ```rust
 #[macro_export]
-macro_rules! test_loopback_seam {
+macro_rules! declare {
     ($binary:literal) => {
         #[cfg(all(feature = "test-loopback", not(debug_assertions)))]
         compile_error!("test-loopback must never be enabled in a release build");
@@ -446,41 +488,62 @@ macro_rules! test_loopback_seam {
         #[cfg(feature = "test-loopback")]
         const TEST_LOOPBACK_MARKER: &str =
             concat!("ACCELERATOR_", $binary, "_TEST_LOOPBACK_MARKER");
+    };
+}
 
+#[macro_export]
+macro_rules! keep_marker {
+    () => {
         #[cfg(feature = "test-loopback")]
-        fn keep_test_loopback_marker() {
-            std::hint::black_box(TEST_LOOPBACK_MARKER);
-        }
-
-        #[cfg(not(feature = "test-loopback"))]
-        const fn keep_test_loopback_marker() {}
+        std::hint::black_box(TEST_LOOPBACK_MARKER);
     };
 }
 ```
 
+Both macros expand in the calling crate, so the `cfg` gates and
+`compile_error!` are evaluated per crate, and the call sites
+`test_loopback_seam::declare!("<NAME>")` and
+`test_loopback_seam::keep_marker!()` name the crate the marker comes from.
 The explanatory comment each `main.rs` carries today about why the marker
-is read moves once onto the macro, since it records a non-obvious
+is read moves once onto `keep_marker!`, since it records a non-obvious
 constraint (stripping and LTO drop an unread constant).
 
 #### 2. The five seamed binaries
 
 **Files**: `cli/{launcher,jira-cli,linear-cli,research-cli,shortcut-cli}/src/main.rs` and `Cargo.toml`
 **Changes**: depend on `test-loopback-seam`; replace the copied block with
-`test_loopback_seam::test_loopback_seam!("<NAME>");` and the `black_box`
-in `main` with `keep_test_loopback_marker();`. Each keeps its own
-`test-loopback = []` feature.
+`test_loopback_seam::declare!("<NAME>");` and the `black_box` in `main`
+with `test_loopback_seam::keep_marker!();` as `main`'s first statement.
+Each keeps its own `test-loopback = []` feature; the launcher's
+`tracing::warn!` keeps reading `TEST_LOOPBACK_MARKER`.
+
+#### 3. README
+
+**File**: `tasks/README.md`
+**Changes**: point 1 of the dispatched sub-binary checklist adds that a
+seamed package depends on `test-loopback-seam`, invokes
+`test_loopback_seam::declare!` and starts `main` with
+`test_loopback_seam::keep_marker!()`.
 
 ### TDD sequence
 
-1. **Red**: a unit test in `tests/unit/tasks/` reads the five seamed
-   crates (from `tasks/shared/dev_builds.py`'s seamed set) and asserts
-   each `main.rs` invokes `test_loopback_seam!` with its marker name and
-   defines no `TEST_LOOPBACK_MARKER` const; it fails on today's sources.
+1. **Red**: `tests/unit/tasks/test_test_loopback_seam.py` reads the five
+   seamed crates (from `tasks/shared/dev_builds.py`'s seamed set) and
+   asserts each `main.rs` invokes `test_loopback_seam::declare!` with its
+   marker name, starts `main` with `test_loopback_seam::keep_marker!()`,
+   and defines no `TEST_LOOPBACK_MARKER` const. Fixture sources in
+   `tmp_path` show it failing on a `main.rs` with its own const and on
+   one whose `main` lacks the `keep_marker!` call, since external-macro
+   spans suppress `dead_code` and the compiler would not catch the
+   missing read. It also asserts the reverse: every workspace member
+   whose `Cargo.toml` depends on `test-loopback-seam`, other than the
+   canary, is in the seamed set, so a new seamed binary cannot escape the
+   five-crate release check. It fails on today's sources.
 2. **Green**: the crate and the five moves above.
 3. The existing release-guard lane (unchanged in this phase) is the
    behavioural safety net: its 16 tests must still pass, proving the
-   marker survives, the clean build is clean, the guard fires per crate
-   and the launcher still stamps.
+   marker survives in each of the five, the clean build is clean, the
+   guard fires per crate and the launcher still stamps.
 4. **Refactor**: remove the now-unused imports and comments.
 
 ### Success Criteria
@@ -488,7 +551,7 @@ in `main` with `keep_test_loopback_marker();`. Each keeps its own
 #### Automated Verification
 
 - [ ] `mise run test:integration:release-guard` passes unchanged.
-- [ ] `mise run test:unit:tasks --filter seam` passes.
+- [ ] `mise run test:unit:tasks --filter test_test_loopback_seam` passes.
 - [ ] `mise run cli:check`, `mise run deny:check`, `mise run lint:crate-dependencies:check`
       and `mise run public-api:check` exit 0.
 - [ ] `mise run` exits 0.
@@ -503,9 +566,11 @@ in `main` with `keep_test_loopback_marker();`. Each keeps its own
 
 ### Overview
 
-Four independently mergeable steps, each red, green, refactor. 5.1 is not
-a gate change and may merge first; 5.2–5.4 change the lane and form the
-gate change.
+Five steps, each red, green, refactor. 5.1 is not a gate change and may
+merge first; it must be on `main`, or in the same pull request, before
+5.4 removes `test_a_release_launcher_reports_its_commit_and_build_time`,
+so the build-stamp half is never without a check on a path to a release.
+5.2–5.5 change the lane and form the gate change.
 
 ### 5.1 The build-stamp check on the release path
 
@@ -521,87 +586,170 @@ _BUILD_TIMESTAMP = re.compile(
 )
 
 
-def assert_host_launcher_carries_build_stamp() -> None:
-    launcher = cli_binary_path("accelerator", host_platform())
+def assert_launcher_carries_build_stamp(launcher: Path) -> None:
     report = LauncherVersionReport.read(launcher)
     if not _BUILD_TIMESTAMP.fullmatch(report.built):
         raise RuntimeError(
-            f"staged launcher {launcher.name} reports no build time "
+            f"launcher {launcher} reports no build time "
             f"({report.built!r}); only a release-profile build without "
             "VERGEN_IDEMPOTENT is stamped"
         )
+
+
+def assert_host_launcher_carries_build_stamp() -> None:
+    assert_launcher_carries_build_stamp(
+        cli_binary_path("accelerator", host_platform())
+    )
 ```
 
-`LauncherVersionReport.read` runs `<launcher> version`, fails on a
-non-zero exit, and parses its `name: value` lines.
+`LauncherVersionReport` lives beside the check in `tasks/build.py`. Its
+`read` runs `<launcher> version` with a 30 s timeout and parses the
+`name: value` lines after the first (`accelerator <version>`) line. A
+non-zero exit, an expired timeout or a missing `built` line each raise a
+`RuntimeError` naming the launcher and carrying its stdout and stderr.
+The release jobs hold the `accelerator-release` concurrency group with
+no job timeout, so a hung launcher must not hold it.
 
-TDD (`tests/unit/tasks/test_build.py`, a fake launcher script staged at the
-host platform's path):
+TDD (`tests/unit/tasks/test_build.py`, class
+`TestAssertLauncherCarriesBuildStamp`, a fake launcher script in
+`tmp_path` passed to `assert_launcher_carries_build_stamp`, that prints the launcher's real `render`
+format, `accelerator <v>`, `commit: <sha>`, `built:  <value>`,
+`target: <triple>`, with a valid version and commit in every case, so
+only `built` varies):
 
-1. Red: passes on a launcher reporting a timestamp.
-2. Red: fails on `built: unknown`.
-3. Red: fails on `built: VERGEN_IDEMPOTENT_OUTPUT`.
-4. Red: fails when the launcher exits non-zero.
-5. Red: `prerelease_prepare` and `release_prepare` call it after
-   `assert_staged_launchers_built_from` (extend the existing ordering test
-   in `tests/unit/tasks/test_release.py`, or add one in its style).
+1. Red: passes on a whole-second timestamp and on a nanosecond-fraction
+   timestamp.
+2. Red: fails on `built:  unknown`.
+3. Red: fails on `built:  VERGEN_IDEMPOTENT_OUTPUT`.
+4. Red: fails, with `LauncherVersionReport.read`'s missing-field
+   message, on output with no `built:` line.
+5. Red: fails when the launcher exits non-zero.
+6. Red: fails when the launcher sleeps past the timeout (the timeout
+   patched short).
+7. Red: `assert_host_launcher_carries_build_stamp` checks the launcher at
+   `cli_binary_path("accelerator", host_platform())` (path patched to a
+   fake).
+8. Red (`tests/integration/tasks/test_release.py`): `prerelease_prepare`
+   and `release_prepare` each call it once, after `cli_cross_compile` and
+   `assert_staged_launchers_built_from`, in the call-log style of
+   `test_cross_compile_happens_after_version_bump`. The new check joins
+   both `_setup` helpers' patches and that test's inline patch list, so
+   no existing prepare test runs it against a real `cli/target`.
+9. Red (`tests/integration/entrypoint/`, a lane that already depends on
+   `build:cli:dev`): the launcher claimed with
+   `claim_task_built("accelerator")` parses through
+   `LauncherVersionReport.read`, and `assert_launcher_carries_build_stamp`
+   refuses it for its `built:  unknown`, which anchors the parser to the
+   real output.
+
+Before the gate change merges, a manual run on Apple silicon runs
+`mise run build:cli:cross-compile` with `VERGEN_IDEMPOTENT` unset, so the
+`zigbuild`-linked darwin-arm64 launcher the prerelease will execute is
+staged, then runs `assert_host_launcher_carries_build_stamp` against it,
+recording the output.
 
 ### 5.2 The canary crate
 
 **File**: `cli/test-loopback-canary/Cargo.toml`, `cli/test-loopback-canary/src/main.rs`
 **Changes**: a workspace binary, never staged (it is absent from
-`_CLI_RELEASE_BINARIES`), role `test-support`, exempt in
-`tasks/public_api.py`, with `test-loopback = []` and a dependency on
-`test-loopback-seam`. If `lint:crate-dependencies:check` refuses that role
-for a binary, use the role it admits for a non-shipped binary and record
-it in the design note.
+`_CLI_RELEASE_BINARIES`), with `test-loopback = []` and a dependency on
+`test-loopback-seam`. It is registered by the "Registering a library
+crate" checklist as the test-support crates are: workspace membership and
+lockfile sync, inherited fields and `[lints]`, role `test-support` with
+its `_EXPECTED_DECLARATIONS` row, a `cli/pup.ron` rule and the
+command-runner alternation entry, a probe pair, and an exempt entry in
+`tasks/public_api.py`. Its departures from that checklist, being a binary
+not a library, are listed in the pull request. If
+`lint:crate-dependencies:check` refuses `test-support` for a binary, use
+the role it admits for a non-shipped binary and record it in the design
+note.
 
 ```rust
-test_loopback_seam::test_loopback_seam!("CANARY");
+test_loopback_seam::declare!("CANARY");
 
 fn main() {
-    keep_test_loopback_marker();
+    test_loopback_seam::keep_marker!();
 }
 ```
 
 ### 5.3 The fidelity check
 
-**File**: `tests/support/release_fidelity.py`
-**Changes**: the domain model the lane uses, kept in test support since
-it reads, never sets, `CARGO_PROFILE_*`:
+**File**: `tasks/shared/release_fidelity.py`
+**Changes**: the domain model the lane uses. It lives under `tasks/` so
+it is held to the build system's lint and type standards;
+`tests/unit/tasks/rust_cache_rules.py` forbids only setting
+`CARGO_PROFILE_*`, and this model only reads them.
 
-- `ReleaseProfile`: opt-level, LTO, strip, codegen units, debug assertions.
+- `ReleaseProfile`: opt-level, LTO, strip, codegen units, debug
+  assertions.
+- `DEBUG_ASSERTIONS_UNDER_GUARD = True`: the guard reference's debug
+  assertion setting, the one value held by hand.
 - `effective_release_profile(package, manifest, environment)`: cargo's
   documented precedence, package override over the general profile, and
   config (`CARGO_PROFILE_RELEASE_*`, including
-  `CARGO_PROFILE_RELEASE_PACKAGE_<NAME>_*`) over the manifest at each
-  level, over cargo's defaults.
-- `PrereleaseEnvironment.read(workflow)`: the `CARGO_PROFILE_RELEASE_*`
-  the `prerelease` job's workflow, job and `prerelease:prepare` step `env`
-  set.
-- `GuardReference`: debug assertions on, the one value held.
+  `CARGO_PROFILE_RELEASE_PACKAGE_<NAME>_*` with cargo's
+  hyphen-to-underscore spelling) over the manifest at each level, over
+  cargo's defaults. It raises `UnmodelledProfileSource`, naming the file
+  or key, on any profile source it does not model:
+  `[profile.release.package."*"]`, `build-override`, `inherits`, a
+  profile key outside the five attributes, a `[profile]` table in any
+  `.cargo/config.toml` from `cli/` upwards or in `$CARGO_HOME`, and any
+  rustflags key (`[build]` or `[target.*]` `rustflags`) in those files.
+- `ReleaseBuildEnvironment.read(workflow, cross_compile)`: built on the
+  existing `Workflow`, `WorkflowJob` and `WorkflowStep` model in
+  `tasks/shared/ci_timing/workflow.py` (extended with step and job `env`
+  if it lacks them), the `CARGO_PROFILE_RELEASE_*` that each job running
+  `prerelease:prepare` or `release:prepare` sets at workflow, job and
+  step level, step over job over workflow. `cross_compile` is the
+  `CargoCommand` `_cross_compile` returns, passed in. It raises when no
+  such job or step is found, when the jobs disagree, when those jobs set
+  any rustflags variable (`RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`,
+  `CARGO_BUILD_RUSTFLAGS`, `CARGO_TARGET_<TRIPLE>_RUSTFLAGS`), when a
+  `run:` step in those jobs writes `CARGO_PROFILE_` or a rustflags
+  variable to `$GITHUB_ENV`, or when `cross_compile` carries `--config`.
 - `MarkerMechanism.read(seam_source)`: the marker suffix, feature name and
   `compile_error!` condition, read from `cli/test-loopback-seam/src/lib.rs`.
-- `canary_fidelity_mismatches(...)`: each attribute in which the canary,
-  built with the guard reference and the prerelease environment, differs
-  from each seamed package as the prerelease builds it, and any canary
-  that defines its own marker or does not invoke the shared seam.
+- `profile_mismatches(canary, seamed_packages, manifest,
+  canary_environment, release_environment)`: each of opt-level, LTO,
+  strip and codegen units in which the canary, as `canary_environment`
+  builds it, differs from each seamed package as `release_environment`
+  builds it; and the canary's debug assertions when they differ from
+  `DEBUG_ASSERTIONS_UNDER_GUARD`. The canary's environment is the one
+  its build actually used, so a release override it does not pick up is
+  a mismatch. The seamed packages come from
+  `tasks/shared/dev_builds.py`'s seamed set, passed in.
+- `seam_mismatches(mechanism, canary_source, seamed_manifests)`: each part
+  of the marker mechanism that differs from its reference, the marker
+  suffix from `_assert_no_test_loopback`'s marker (exposed in
+  `tasks/build.py` as the named constant `TEST_LOOPBACK_MARKER`), the
+  feature name from the `test-loopback` feature each seamed crate and the
+  canary declare, the `compile_error!` condition from
+  `all(feature = "<feature>", not(debug_assertions))`; and a canary that
+  defines its own marker or does not invoke the shared seam.
 
-TDD (`tests/integration/release_guard/test_canary_fidelity.py`, fixture
-manifests, workflows and seam sources in `tmp_path`, no cargo): one red
-test per acceptance-criterion case, each failing first against a stub:
+TDD (`tests/unit/tasks/test_release_fidelity.py`, fixture manifests,
+workflows, config files and seam sources in `tmp_path`, no cargo): one
+red test per acceptance-criterion case, each failing first against a stub:
 
 - a canary differing only in opt-level, in LTO, in strip, or in codegen
   units from the prerelease reference;
 - a canary with debug assertions off;
 - a renamed marker, a renamed feature, a changed `compile_error!`
-  condition;
+  condition, each against its named reference;
 - a canary carrying the marker by its own `const`, not the seam;
 - a prerelease `CARGO_PROFILE_RELEASE_*` change the canary's build
   environment does not pick up;
-- a seamed-crate-only `[profile.release.package.<name>]` change;
+- a seamed-crate-only `[profile.release.package.<name>]` change, including
+  one on an extra seamed package added to the fixture seamed set;
 - passes on a matching canary, on a shared `[profile.release]` change, and
-  on a prerelease override change applied to both.
+  on a release-job override change applied to both;
+- `ReleaseBuildEnvironment.read`, parametrised: workflow-only, job-only
+  and step-only values; step over job over workflow; a same-named
+  variable on an unrelated job or step, ignored; the `prerelease` and
+  `release` jobs disagreeing; no matching job or step; a `$GITHUB_ENV`
+  write; `--config` on the cross-compile command;
+- `UnmodelledProfileSource` for each refused source listed above,
+  including a rustflags key in a config file and one in `$CARGO_HOME`.
 
 ### 5.4 The rewritten lane
 
@@ -610,33 +758,72 @@ test per acceptance-criterion case, each failing first against a stub:
 2 and 4 tests; keep `guarded_release_check` and
 `test_a_release_build_with_test_loopback_does_not_compile` byte for byte.
 
-- `canary_builds` fixture: `cargo build --release -v -p
+- `canary_builds` fixture: first `cargo clean --release -p
+  test-loopback-canary -p test-loopback-seam` in
+  `cli/target/release-guard`, then `cargo build --release -v -p
   test-loopback-canary`, with and without its `test-loopback` feature,
-  with `CARGO_TARGET_DIR=cli/target/release-guard`, the guard reference
-  and the prerelease environment's overrides, capturing the rustc flags.
+  with `CARGO_TARGET_DIR=cli/target/release-guard`,
+  `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true` and the release build
+  environment's overrides. It exposes each build's
+  binary, the exact environment mapping it passed to cargo, and the rustc
+  invocation for the canary, failing when no `Running rustc` line for the
+  canary is found.
+- `release_scan_sees_the_marker(binary)` and
+  `release_scan_passes(binary)`: the property 1 and 2 checks, named once
+  and called by both the real-canary tests and their violating copies.
 - `test_a_release_canary_built_with_test_loopback_is_rejected` (property 1).
 - `test_a_default_release_canary_passes_the_loopback_guard` (property 2).
-- `test_the_canary_is_built_as_the_prerelease_builds_the_seamed_binaries`
-  (the fidelity check, live, on the real manifest, workflow and seam).
+- `test_a_test_loopback_canary_with_the_marker_removed_is_not_rejected`
+  and `test_a_default_canary_with_the_marker_written_in_is_rejected`: the
+  violating copies, byte-patched copies of the two canaries, locating the
+  marker bytes from `MarkerMechanism`.
+- `test_the_canary_is_built_as_the_release_jobs_build_the_seamed_binaries`:
+  `profile_mismatches` and `seam_mismatches` on the real manifest,
+  workflow and seam, with the environment mapping `canary_builds`
+  actually used as `canary_environment` and `ReleaseBuildEnvironment`'s
+  as `release_environment`.
 - `test_the_canary_build_used_the_profile_the_fidelity_check_resolved`:
-  the `-C opt-level`, `-C codegen-units`, `-C strip` and
-  `-C debug-assertions` flags cargo passed for the canary match
-  `effective_release_profile`, so the resolver cannot drift from cargo.
+  the `-C opt-level`, `-C codegen-units`, `-C strip`, `-C
+  debug-assertions` and LTO flags (`-C lto…`, `-C embed-bitcode`, `-C
+  linker-plugin-lto`) cargo passed for the canary match
+  `effective_release_profile`, an absent flag read as cargo's documented
+  default and compared strictly, so the resolver cannot drift from cargo.
+- `test_cargo_applies_the_profile_precedence_the_resolver_models`: a tiny
+  temporary workspace of two trivial crates, one with a
+  `[profile.release.package.<name>]` override, built with `cargo build
+  --release -v` under a general and a package-specific
+  `CARGO_PROFILE_RELEASE_*` variable; each crate's rustc flags match
+  `effective_release_profile`.
+- `test_a_release_canary_with_test_loopback_does_not_compile`: `cargo
+  check --release -p test-loopback-canary --features test-loopback` with
+  `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false` fails with the guard
+  message.
 
 The module docstring keeps only what the code cannot say: why the target
 dir is separate and why debug assertions are forced on.
 
-TDD: write the four new tests red against the old fixture, then swap the
-fixture; prove property 1's test fails on a byte-patched copy of the
-`test-loopback` canary with the marker removed, and property 2's on a copy
-of the clean canary with the marker written in (two further tests using
-copies, so the fixture cases stay in the lane).
+TDD: write the new tests red against the old fixture, then swap the
+fixture. Each violating-copy test asserts that the named property check
+rejects its copy.
 
-### 5.5 Documentation and the ledger's Gate change entry
+### 5.5 Documentation, the task description and the ledger's Gate change entry
 
 - `tasks/README.md` "The test-loopback release guard": describe the
   canary, the shared seam and the fidelity check; drop the "relinks only
-  the binaries" sentence.
+  the binaries" sentence. The "Debug builds for the test lanes"
+  paragraph's "Five packages declare `test-loopback`" names the canary
+  as a sixth, never shipped, and "Release-guard builds every seamed
+  binary" becomes that release-guard builds the canary and checks the
+  five.
+- `.github/workflows/main.yml`: the `test-integration` rust-cache step's
+  comment that "only its loopback-seamed binaries relink on a warm run"
+  becomes that the canary and seam crate compile there; a comment-only
+  workflow change, noted in the pull request.
+- `mise.toml`: `test:integration:release-guard`'s `description` becomes
+  "Build the test-loopback canary as a release binary, with and without
+  test-loopback, check its fidelity to the release builds, and check that
+  test-loopback cannot compile into a release of the five seamed CLIs";
+  its name, `run`, `depends` and target dir stay.
 - Ledger `## Gate changes`: one entry from its template; **Replaced by**
   lists each guarded property's check, its pipelines and jobs, the paths
   to a release (`main.yml`'s `prerelease` and `release`) and the slug
@@ -650,18 +837,21 @@ copies, so the fixture cases stay in the lane).
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter build_stamp` passes.
-- [ ] `mise run test:integration:release-guard` passes, with the five
-      `does_not_compile` cases unchanged.
-- [ ] `mise run measure:check-coverage -- --mapping ...` over a local
-      reading reports every removed reference as replaced.
+- [ ] `mise run test:unit:tasks --filter "TestAssertLauncherCarriesBuildStamp or test_release_fidelity"`
+      passes.
+- [ ] `mise run test:integration:tasks --filter test_release` passes.
+- [ ] `mise run test:integration:entrypoint` passes.
+- [ ] `mise run test:integration:release-guard` passes twice in a row
+      locally, with the five `does_not_compile` cases unchanged.
 - [ ] `mise run check` and then bare `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] The lane's local wall time is recorded for Phase 3's residual bound.
+- [ ] The lane's local wall time, with the canary and seam cleaned from
+      the target dir, is recorded for Phase 3's residual bound.
+- [ ] The manual release-launcher run of 5.1 is recorded.
 - [ ] The pull request diff leaves `guarded_release_check`, its test, the
-      task definition and the lane's target dir unchanged.
+      task's name, `run`, `depends` and the lane's target dir unchanged.
 
 ---
 
@@ -691,11 +881,21 @@ first run.
    Exit 75 means a budget limit or runner shortage that clears by
    waiting: wait, then re-run the same push, which resumes.
 3. Judge each with `mise run measure:compare-ci -- --baseline ...
-   --candidate ... --os <os> [--cpus 3] --figure job:test-integration`,
-   and record the critical path per class.
-4. Record in each iteration: run IDs per arm, decision, speed classes,
-   measured saving against the falsifier, and the restore state of every
-   repetition. A shortfall or a regression waits on the user's dated
+   --candidate ... --os ubuntu --figure job:test-integration`, and on
+   macOS with `--os macos --cpus 3`, and record the critical path per
+   class.
+4. Run `mise run measure:check-coverage -- --run <candidate-run-id> ...
+   --mapping` over the candidate arms' runs on both OSes, with the Gate
+   change entry in the ledger, and record that every removed reference is
+   accounted for.
+5. Record in each iteration: run IDs per arm, decision, speed classes,
+   measured saving against the falsifier, the restore state of every
+   repetition, and each repetition's runner image name and version. The
+   canary adds a workspace member, so the candidate's `Cargo.lock` hash
+   differs from the base's and its rust-cache restore falls back to a
+   prefix match while the baseline's matches exactly; `measure:ci-run`
+   must show third-party units still restoring warm in the candidate,
+   and the iteration records the difference in restore. A shortfall or a regression waits on the user's dated
    decision. If a macOS arm lacks 5 runs per class after five working
    days of the experiment clock, the counts and run IDs go to the user for
    the macOS judging figure.
@@ -707,6 +907,8 @@ first run.
 - [ ] Accepted in every judged class on both OSes: candidate median below
       the baseline minimum, no regression, no failing task, no lane test
       count falling once the gate change mappings are applied.
+- [ ] `measure:check-coverage` over the candidate runs reports nothing
+      unaccounted for.
 - [ ] The measured saving is at or above the prediction's lower bound.
 
 ---
@@ -715,11 +917,13 @@ first run.
 
 ### Steps
 
-1. Rebase on `main` (with the seam sibling merged) and run `mise run fix
-   && mise run check`, then bare `mise run` to 0.
+1. Rebase on `main` (with the seam sibling merged, and 5.1 merged or in
+   this pull request) and run `mise run fix && mise run check`, then bare
+   `mise run` to 0.
 2. The pull request description shows the design, the guarded-property
    table, the gate change entry and the experiment verdicts; it lists no
-   new task, since none is added.
+   new task, since none is added, and notes the lane's reworded
+   description.
 3. Record in the ledger: the required-checks list from the ruleset (still
    `CI passed`, unchanged), dated; the `needs` chain from `test-integration`
    to `prerelease` and `release` with no `always()`.
@@ -742,6 +946,8 @@ first run.
 #### Manual Verification
 
 - [ ] The user's approval is recorded before the merge commit.
+- [ ] `assert_host_launcher_carries_build_stamp` is on `main` or in this
+      pull request.
 
 ---
 
@@ -750,24 +956,30 @@ first run.
 ### Unit Tests
 
 - The seam's structural test (Phase 4).
-- `assert_host_launcher_carries_build_stamp`: timestamp passes;
-  `unknown`, the idempotent placeholder and a failing launcher fail; its
-  call order in both prepare tasks.
+- `assert_launcher_carries_build_stamp` and its host wrapper: whole-second and
+  fractional timestamps pass; `unknown`, the idempotent placeholder, a
+  missing `built:` line, a failing launcher and a hung launcher fail.
+- The fidelity model's cases listed in 5.3 (`tests/unit/tasks/`).
 - The existing `test_raises_when_a_launcher_lacks_the_head_commit` is the
   commit half's failing-fixture test.
 
-### Integration Tests (release-guard lane)
+### Integration Tests
 
-- Properties 1 and 2 on the real canary, plus their violating copies.
-- The fidelity cases listed in 5.3, and the live fidelity and rustc-flag
-  checks.
-- Property 3's five cases, unchanged.
+- `test:integration:tasks`: the build-stamp check's call order in both
+  prepare tasks.
+- `test:integration:entrypoint`: the dev-built launcher's real `version`
+  output through `LauncherVersionReport.read`.
+- Release-guard lane: properties 1 and 2 on the real canary, plus their
+  violating copies; the live fidelity check, the rustc-flag check and the
+  cargo-backed precedence check; the canary's compile guard; property
+  3's five cases, unchanged.
 
 ### Manual Testing Steps
 
-1. `mise run test:integration:release-guard` locally, timed.
-2. `cargo build --release -p test-loopback-canary --features
-   test-loopback` with debug assertions off fails with the guard message.
+1. `mise run test:integration:release-guard` locally, timed, with the
+   canary and seam cleaned from the target dir.
+2. The release launcher built without `VERGEN_IDEMPOTENT`, staged and
+   checked, before merge (5.1).
 3. Read a post-merge prerelease log for the build-stamp check passing.
 
 ## Performance Considerations
@@ -780,8 +992,10 @@ duration are the same figure.
 
 ## Migration Notes
 
-- The lane's cache entry and key are unchanged; its directory shrinks
-  after the first post-merge `main` save.
+- The lane's cache entry and its `cache-pins` key input are unchanged;
+  rust-cache's full key changes once, since the canary changes
+  `Cargo.lock`, and the first post-merge `main` save replaces it. The
+  lane's directory shrinks after that save.
 - Revert path: revert the gate change pull request; the seam sibling is
   behaviour-preserving and stays.
 
@@ -795,3 +1009,4 @@ duration are the same figure.
 - Current lane: `tests/integration/release_guard/test_release_guard.py`
 - Release path: `tasks/build.py` (`_assert_no_test_loopback`,
   `assert_staged_launchers_built_from`), `tasks/release.py`
+- Prepare tests: `tests/integration/tasks/test_release.py`
