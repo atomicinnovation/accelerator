@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-26-draft-0j2f3y-macos-build-script-exi
 tags: ["build-system", "ci", "flakes", "macos"]
 revision: "0c8f5bbbef17fcd07d267fc1c79a465a85cbe83a"
 repository: "accelerator"
-last_updated: "2026-12-26T14:45:00+00:00"
+last_updated: "2026-12-26T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,22 +30,21 @@ What remains fits a runner defect: the file's first page read back as
 something other than a Mach-O image, as in two upstream reports of zeroed
 pages on virtualised macOS.
 
-This plan does three narrow things for the two dev builds,
-`build:server:dev` and `build:cli:dev`, wherever they run:
+The user trimmed the plan on 2026-12-26 (D12). It now does three narrow
+things for the two dev builds, `build:server:dev` and `build:cli:dev`,
+wherever they run:
 
-1. When a build script fails with exactly that signature, it takes a
-   snapshot of the file's bytes, flushes the page cache on a CI runner, takes
-   a second snapshot, writes them to an evidence report, and prints and
-   annotates what it did. Every CI job that runs a dev build uploads the
-   reports.
-2. It then retries that one cargo invocation once. A second result of any
-   kind is final.
-3. A deterministic test injects a zero-filled build script into a real
-   cargo build on macOS and proves the retry fires on the signature and
-   nowhere else.
+1. Recognise exactly that signature in cargo's stderr, pinned against real
+   cargo on macOS over a probe crate whose build script is zero-filled.
+2. On the signature, print the evidence about the build script to the
+   step's log, print one line and raise a warning annotation naming the
+   script, then run the same cargo command once more. A second result of
+   any kind is final.
+3. Record the attribution and the post-merge observation in the work item.
 
 Every other failure still fails, at once. Release builds keep calling
-`run_cargo` as they do now.
+`run_cargo` as they do now. Nothing is uploaded, nothing flushes the page
+cache, and the experiment harness is not touched.
 
 ## Current State Analysis
 
@@ -56,20 +55,15 @@ Every other failure still fails, at once. Release builds keep calling
   cargo's rendered error text is in `result.stderr`. `guard=None` falls
   through to `default_guard()`, which is active on a runner that handed it
   the cache state.
-- `build:server:dev` (`tasks/build.py:295-309`) and `build:cli:dev`
-  (`tasks/build.py:312-319`) build into `cli/target/debug` through
-  `run_cargo`. Both compile and run workspace build scripts in every job,
-  because rust-cache does not keep workspace crates. Release builds
-  (`server_release` at `tasks/build.py:323-333`, cross-compiles at `:388`,
-  fixture-size at `:404`, `:446`) also go through `run_cargo`.
-- The dev builds run in three CI jobs: `test-integration`
-  (`mise run test:integration`, `main.yml:210`), `test-e2e`
-  (`mise run test:e2e`, `:288`) and `test-visual-regression`
-  (`mise run test:e2e:visualiser:docker`, `:360`), through the
-  dependencies at `mise.toml:186-204, 375-604, 647-663`. All three end
-  with "Raise the job's annotations". None uploads an artefact. Locally,
-  the bare `mise run` runs them too (`mise.toml:943`).
-- The failure text (`meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md:63-67`):
+- `build:server:dev` and `build:cli:dev` (`tasks/build.py:295-319`) build
+  into `cli/target/debug` through `run_cargo`. Both compile and run
+  workspace build scripts in every job, because rust-cache does not keep
+  workspace crates. Release builds (`server_release` and the
+  cross-compiles and fixture-size builds) also go through `run_cargo`.
+- The dev builds run in `test-integration`, `test-e2e` and
+  `test-visual-regression`, and locally in the bare `mise run`.
+- The failure text
+  (`meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md:63-67`):
 
   ```
   error: failed to run custom build command for `accelerator-visualiser v1.24.0-pre.141 (…/cli/visualiser/server)`
@@ -79,31 +73,19 @@ Every other failure still fails, at once. Release builds keep calling
     …/build-script-build: …/build-script-build: cannot execute binary file
   ```
 
-- Tasks raise job annotations through `tasks/shared/workflow_annotations.py`:
-  on a runner they append to `$RUNNER_TEMP/workflow-annotations`, which the
-  job's last step prints; locally they print to stderr. On a runner,
-  nothing reaches the step's own log.
-- The CI experiment harness refuses to repeat any job with a step whose
-  action contains `artifact` (`tasks/ci_experiment/generator.py:260-267`).
-  `test_generator.py:80-92` pins `test-integration`, `test-e2e` and
-  `test-visual-regression` as repeatable, and `:102-106` pins
-  `assemble-runtime` as refused for its artefacts. Adding an upload step
-  as things stand would stop E1 and PP-1022 repeating those jobs.
-  Repetitions run as one job over an `os × repetition` matrix
-  (`tasks/ci_experiment/repetition_job.py`), so a fixed artefact name would
-  also collide between repetitions. Expressions in the harness are
-  compared after `normalised` (`tasks/ci_experiment/job_token.py:33`).
+- Tasks raise job annotations through
+  `tasks/shared/workflow_annotations.py`: on a runner they append to
+  `$RUNNER_TEMP/workflow-annotations`, which the job's last step prints;
+  locally they print to stderr. On a runner nothing reaches the step's own
+  log, so the retry prints its own line and the evidence to stderr too.
 - `tests/unit/tasks/test_rust_cache_workflow.py` fails on any compiling
   cargo command written as a literal under `tasks/` outside `run_cargo`. It
-  follows imported names to `run_cargo`, so a new helper that calls it is
+  follows imported names to `run_cargo`, so a helper that calls it is
   followed.
-- Test helpers already exist for what the tests need:
-  `tests/unit/tasks/recording_context.py`, `successive(...)` in
-  `tests/unit/tasks/shared/doubles.py:361-373`, `RecordingGuard` in
-  `tests/unit/tasks/shared/test_cargo.py:47-56`, the autouse
+- Test helpers: `tests/unit/tasks/recording_context.py`, `RecordingGuard`
+  in `tests/unit/tasks/shared/test_cargo.py:47-56`, and the autouse
   `outside_a_ci_cache_job` fixture in `tests/unit/tasks/conftest.py:36-49`,
-  and `tests/unit/tasks/workflow_model.py` and `mise_task_graph.py` for
-  locating steps and the tasks a step runs.
+  which points `RUNNER_TEMP` at a temporary directory for every unit test.
 
 ## Desired End State
 
@@ -112,23 +94,16 @@ Three modules, depending one way:
 - `tasks/shared/unexecutable_build_script.py`: the pure value object
   `UnexecutableBuildScript`, which recognises the signature in cargo's
   stderr and nothing else.
-- `tasks/shared/build_script_evidence.py`: observation only. Snapshots as
-  values (`Snapshot`, `FileEvidence`, `ToolOutput`), a pure
-  `render_report` and a `write_report` that never raises.
-- `tasks/shared/page_cache.py`: the remedy, `PageCacheFlush`,
-  `PurgePageCache`, `Flush` and `FlushOutcome`.
+- `tasks/shared/build_script_evidence.py`: observation only.
+  `examine(script) -> BuildScriptEvidence`, which never raises, and the
+  pure `BuildScriptEvidence.rendered()`.
 - `tasks/shared/build_script_retry.py`: the effectful sequence,
-  `run_cargo_retrying_an_unexecutable_build_script`, with a `Recovery`
-  protocol and its `BuildScriptRecovery`, which holds the flush, the
-  evidence directory and the annotations destination.
+  `run_cargo_retrying_an_unexecutable_build_script`.
 
 `build:server:dev` and `build:cli:dev` build through the retrying call; a
-source-scan test holds every other task to `run_cargo`. `test-integration`,
-`test-e2e` and `test-visual-regression` upload the evidence directory,
-named per matrix leg and attempt, ignored when empty, never failing the
-job. The experiment harness still repeats all three. A macOS integration
-test drives real cargo over an injected zero-filled build script. The work
-item's acceptance criteria describe this narrow form.
+source-scan test holds every other task to `run_cargo`. A macOS
+integration test drives real cargo over a zero-filled build script. The
+work item's requirements and acceptance criteria describe this form.
 
 Verify with `mise run test:unit:tasks`, `mise run test:integration:tasks`
 on macOS, `mise run build-system:check` and, finally, `mise run`.
@@ -145,9 +120,6 @@ on macOS, `mise run build-system:check` and, finally, `mise run`.
   `rerun-if-env-changed` variable changed, so a test can make cargo execute
   a file it has zero-filled in place. Phase 1 proves this before anything
   relies on it.
-- `annotate(Annotation(Severity.WARNING, …), destination)` writes only to
-  the annotations file on a runner, so the retry also prints its own line
-  to stderr.
 
 ## What We're NOT Doing
 
@@ -158,12 +130,12 @@ on macOS, `mise run build-system:check` and, finally, `mise run`.
   by itself, a compile error, a link error, a signal, or "Exec format
   error" from a non-shell spawn.
 - No second retry. No `cargo clean` and no change to any file cargo wrote
-  under `cli/target/` between attempts: writing to cargo's outputs outside
-  its lock would be the very race the research ruled out.
+  under `cli/target/` between attempts.
+- No page-cache flush (`sudo purge` or otherwise), anywhere (D12).
+- No artefact upload in any job, and no change to the experiment harness's
+  artefact rule (D12). The evidence is read from the step's log.
 - No serialisation of dev builds, no separate target directory, no Rust pin
-  bump.
-- No forced reproduction on a GitHub runner, and no stress loop.
-- No page-cache flush off CI.
+  bump, no forced reproduction on a runner, no stress loop.
 
 ## Implementation Approach
 
@@ -171,13 +143,9 @@ Build from the domain outwards, each phase red first and mergeable alone:
 
 1. The signature as a pure value object, pinned against real cargo on
    macOS.
-2. A harness rule that lets a repeated job upload per-leg diagnostics, so
-   step 3 cannot break the experiments.
-3. Evidence on the signature, wired into the two dev builds and uploaded by
-   the three jobs, still failing the task as today.
-4. The single retry after the evidence, with the deterministic end-to-end
-   tests.
-5. The records: the work item's Technical Notes and the post-merge
+2. The evidence and the single retry, wired into the two dev builds, with
+   the deterministic end-to-end tests.
+3. The records: the work item's Technical Notes and the post-merge
    observation.
 
 ---
@@ -268,9 +236,8 @@ empty `src/lib.rs`. Builds pass `CARGO_TARGET_DIR=tmp_path/target` through
 `run_cargo`'s `environment`, so they never take the lock on `cli/target`.
 They pass an explicit no-op guard (moved from `test_cargo.py`'s
 `RecordingGuard` into `tests/support/`, so both suites share it), never
-`None`. An autouse fixture in the module removes `GITHUB_ACTIONS` and
-points `RUNNER_TEMP` at `tmp_path`, so nothing reaches the job's real
-annotations file or evidence directory.
+`None`. An autouse fixture in the module points `RUNNER_TEMP` at
+`tmp_path`, so nothing reaches the job's real annotations file.
 
 Shared helpers in the module:
 
@@ -315,91 +282,14 @@ phase relies on it; stop and revise the plan.
 
 ---
 
-## Phase 2: Let a Repeated Job Upload Its Own Diagnostics
+## Phase 2: Retry the Dev Build Once on the Signature, Printing the Evidence
 
 ### Overview
 
-Keep the harness's rule that a job handing off artefacts cannot repeat, and
-carve out one form: an `actions/upload-artifact` step whose name is unique
-to each matrix leg and attempt. Such a step hands nothing to another job
-and cannot collide across repetitions.
-
-### Changes Required:
-
-#### 1. The rule
-
-**File**: `tasks/ci_experiment/artifacts.py` (new, beside `job_token.py`
-and `cache_actions.py`)
-
-```python
-UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact"
-NAMES_UNIQUE_TO_A_LEG_AND_ATTEMPT = (
-    "${{ strategy.job-index }}",
-    "${{ github.run_attempt }}",
-)
-
-
-def uploads_under_a_name_unique_to_its_leg_and_attempt(step: Step) -> bool: ...
-
-
-def hands_off_an_artifact(step: Step) -> bool:
-    return ARTIFACT in (step.action or "") and not (
-        uploads_under_a_name_unique_to_its_leg_and_attempt(step)
-    )
-```
-
-The name check asks whether `normalised(step.inputs.get("name"))`
-contains both normalised expressions, so extra runs of whitespace inside
-`${{ }}` do not matter. `normalised` keeps its meaning.
-`normalised` moves from `job_token.py` to a shared spot in the package
-that both modules import. `_why_it_cannot_repeat_alone` in `generator.py`
-calls `hands_off_an_artifact`. Any other artefact action, such as
-`actions/upload-pages-artifact`, stays refused.
-
-#### 2. Tests (red first)
-
-**File**: `tests/unit/tasks/ci_experiment/test_generator.py`
-
-- `test_a_job_uploading_an_artifact_named_per_leg_and_attempt_can_repeat`:
-  a copy of `main` with such a step added to `test-integration` keeps the
-  job in `supported_job_ids`, and the generated workflow keeps the step
-  unchanged.
-- `test_the_per_leg_name_check_ignores_extra_whitespace_inside_expressions`
-  (doubled spaces and a tab, never removed spaces).
-- `test_an_upload_not_named_per_leg_and_attempt_cannot_repeat`,
-  parametrised over: a fixed name, job index only, attempt only, and no
-  name.
-- `test_a_job_downloading_an_artifact_cannot_repeat`.
-- `test_a_job_using_another_artifact_action_cannot_repeat`
-  (`actions/upload-pages-artifact`).
-- The existing `STRUCTURAL_REASON` keeps `assemble-runtime` refused, and
-  `test_the_supported_jobs_are_those_with_no_upstream_or_hand_off` still
-  passes.
-
-### Success Criteria:
-
-#### Automated Verification:
-
-- [ ] The new tests fail first, then pass:
-      `mise run test:unit:tasks --filter test_generator`
-- [ ] Every experiment-harness test passes:
-      `mise run test:unit:tasks --filter ci_experiment`
-- [ ] `mise run build-system:check` exits 0
-
-#### Manual Verification:
-
-- [ ] None.
-
----
-
-## Phase 3: Capture the Evidence When a Dev Build's Build Script Cannot Execute
-
-### Overview
-
-On the signature, take the evidence, write the report, print and annotate
-it, and fail exactly as today. Every job that runs a dev build uploads the
-reports. This phase changes no outcome; it makes the next occurrence
-informative.
+On the signature, print the evidence about the build script and a line
+naming it to the step's log, raise a warning annotation, then run the same
+cargo command once more. A second result of any kind is final. The
+evidence never fails the build and never decides the retry.
 
 ### Changes Required:
 
@@ -408,9 +298,6 @@ informative.
 **File**: `tasks/shared/build_script_evidence.py` (new)
 
 ```python
-EVIDENCE_DIRECTORY_NAME = "unexecutable-build-scripts"
-
-
 class ToolOutcome(StrEnum):
     RAN = "ran"
     FAILED = "failed"
@@ -429,320 +316,55 @@ class ToolOutput:
 class FileEvidence:
     path: Path
     status: os.stat_result | None
+    unreadable_because: str | None
     tools: tuple[ToolOutput, ...]
 
 
 @dataclasses.dataclass(frozen=True)
-class Snapshot:
+class BuildScriptEvidence:
+    script: UnexecutableBuildScript
     files: tuple[FileEvidence, ...]
 
-
-def take_snapshot(script: Path, *, timeout_seconds: float = 10) -> Snapshot: ...
-
-
-def render_report(
-    script: UnexecutableBuildScript,
-    first: Snapshot,
-    flush: Flush,
-    second: Snapshot | None,
-) -> str: ...
+    def rendered(self) -> str: ...
 
 
-def write_report(directory: Path, script: UnexecutableBuildScript, report: str) -> Path | None: ...
-
-
-def evidence_directory(environ: Mapping[str, str]) -> Path: ...
+def examine(
+    script: UnexecutableBuildScript, *, timeout_seconds: float = 10
+) -> BuildScriptEvidence: ...
 ```
 
-- `take_snapshot` covers `build-script-build` and every file in the same
+- `examine` covers `build-script-build` and every file in the same
   directory that shares its inode: the original cargo hard-links it from,
   never the `.d` dep-info file beside them. For each it keeps the
   `os.stat_result` (size, inode, link count, mode, mtime, ctime and, where
   the platform has it, birth time) and runs `xxd -l 64`, `file`,
   `otool -h` and `shasum -a 256`, each with the timeout, decoding output
-  with `errors="replace"`. A failed stat (any `OSError`) gives status
-  `None` with the error's name. `subprocess.TimeoutExpired` gives
-  `TIMED_OUT`; a missing executable gives `UNAVAILABLE`; any other
-  `OSError` when launching (a tool that is not executable, or one that
-  itself reads back as zeros and fails with `ENOEXEC`) and any non-zero
-  exit give `FAILED`, with the error or stderr. These are the only errors
-  it catches, and together they cover everything the operating system can
-  raise here.
-- `render_report` is pure: the package and path, the first snapshot, the
-  flush's outcome and duration, and the second snapshot if there is one.
-- `write_report` creates the directory, writes
-  `<package>-<UTC timestamp to the microsecond>-<pid>.txt` with exclusive
-  create, adding a counter on a clash, and returns its path. On `OSError`
-  it prints the report to stderr and returns `None`.
-- `evidence_directory` is `$RUNNER_TEMP/unexecutable-build-scripts` on a
-  runner and `CLI_TARGET_DIR / EVIDENCE_DIRECTORY_NAME` otherwise. That
-  directory is the repository's, not cargo's: cargo neither reads nor
-  writes it.
+  with `errors="replace"`.
+- A failed stat (any `OSError`) gives status `None` and the error's name.
+  `subprocess.TimeoutExpired` gives `TIMED_OUT`; a missing executable gives
+  `UNAVAILABLE`; any other `OSError` when launching and any non-zero exit
+  give `FAILED`, with the error or stderr. These are the only errors it
+  catches, and together they cover everything the operating system can
+  raise here, so `examine` never raises.
+- `rendered` is pure: a heading naming the package and path, then per file
+  its path, size, inode, link count, mode, timestamps, and each tool's
+  outcome and output.
 
-#### 1a. The page cache
-
-**File**: `tasks/shared/page_cache.py` (new)
-
-```python
-class FlushOutcome(StrEnum):
-    FLUSHED = "flushed"
-    NOT_ON_CI = "not on CI"
-    UNAVAILABLE = "unavailable"
-    REFUSED = "refused"
-
-
-@dataclasses.dataclass(frozen=True)
-class Flush:
-    outcome: FlushOutcome
-    seconds: float
-
-
-class PageCacheFlush(Protocol):
-    def flush(self) -> Flush: ...
-
-
-@dataclasses.dataclass(frozen=True)
-class PurgePageCache:
-    on_ci: bool
-    purge: Path = Path("/usr/sbin/purge")
-    timeout_seconds: float = 120
-
-    def flush(self) -> Flush: ...
-```
-
-`PurgePageCache.flush` returns `NOT_ON_CI` unless `on_ci`;
-`UNAVAILABLE` when `purge` does not exist; otherwise it runs
-`sudo -n <purge>` with the timeout: `FLUSHED` on exit 0, `REFUSED` on any
-other exit, a timeout or any `OSError` launching `sudo`. It records how
-long the purge took.
-
-#### 2. The sequence on the signature
+#### 2. The retry
 
 **File**: `tasks/shared/build_script_retry.py` (new)
 
 ```python
-@dataclasses.dataclass(frozen=True)
-class Evidence:
-    report: Path | None
-    flush: Flush
+RETRY_ANNOTATION_TITLE = "Retried a build whose build script could not execute"
 
-
-class Recovery(Protocol):
-    annotations: Path | None
-
-    def gather_evidence(self, script: UnexecutableBuildScript) -> Evidence: ...
-
-
-@dataclasses.dataclass(frozen=True)
-class BuildScriptRecovery:
-    page_cache: PageCacheFlush
-    evidence: Path
-    annotations: Path | None
-
-    @classmethod
-    def for_environment(cls, environ: Mapping[str, str]) -> Recovery: ...
-
-    def gather_evidence(self, script: UnexecutableBuildScript) -> Evidence: ...
+Examination = Callable[[UnexecutableBuildScript], BuildScriptEvidence]
 
 
 def run_cargo_retrying_an_unexecutable_build_script(
     context: Context,
     command: CargoCommand,
     *,
-    recovery: Recovery | None = None,
-    environment: Mapping[str, str] | None = None,
-    cwd: Path | None = None,
-    pty: bool = False,
-    hide: bool | str | None = None,
-    guard: CacheGuard | None = None,
-) -> Result:
-    result = run_cargo(
-        context,
-        command,
-        environment=environment,
-        cwd=cwd,
-        pty=pty,
-        hide=hide,
-        guard=guard,
-        warn=True,
-    )
-    if result.ok:
-        return result
-    script = UnexecutableBuildScript.reported_in(result.stderr)
-    if script is not None:
-        recovery = recovery or BuildScriptRecovery.for_environment(os.environ)
-        _report_the_failure(recovery, script, recovery.gather_evidence(script))
-    raise UnexpectedExit(result)
-```
-
-- `for_environment` builds a `PurgePageCache` whose `on_ci` is
-  `environ.get("GITHUB_ACTIONS") == "true"`, `evidence_directory(environ)` and `annotations_file(environ)`, so a
-  developer's machine is never purged, even with cached sudo credentials.
-- `gather_evidence` runs the sequence in order: snapshot, flush, a second
-  snapshot only when `FLUSHED`, render, write. Each step is total, and the
-  sequence also catches `OSError` at its edge as a last line, recording
-  the stage that failed, so it never raises.
-- `_report_the_failure` prints one line to stderr ("build script of
-  <package> could not execute; evidence: <report or 'printed above'>;
-  page cache: <outcome>") and raises a warning annotation titled "Build
-  script could not execute" with the same facts. The annotation catches
-  `OSError` and falls back to the printed line alone.
-- The keyword options mirror `run_cargo`'s, typed the same, and pass
-  straight through. `warn` is deliberately absent; the call decides it.
-
-**File**: `tasks/build.py`
-**Changes**: `server_dev` and `cli_dev` call
-`run_cargo_retrying_an_unexecutable_build_script` in place of `run_cargo`.
-No other task changes.
-
-#### 3. The uploads
-
-**File**: `.github/workflows/main.yml`
-**Changes**: in `test-integration`, `test-e2e` and
-`test-visual-regression`, between the step that runs the tests and "Raise
-the job's annotations":
-
-```yaml
-      - name: Upload the evidence of any unexecutable build script
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: unexecutable-build-scripts-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/unexecutable-build-scripts
-          if-no-files-found: ignore
-          retention-days: 90
-```
-
-#### 4. Tests (red first)
-
-**File**: `tests/unit/tasks/conftest.py`
-**Changes**: the autouse `outside_a_ci_cache_job` fixture also removes
-`GITHUB_ACTIONS`. A new autouse fixture, `no_real_build_script_recovery`,
-replaces `BuildScriptRecovery.for_environment` with a factory returning a
-`RecordingRecovery` double that satisfies `Recovery` (records the scripts
-it was asked about and returns a fixed `Evidence`), and yields it, so
-task-level tests never run real tools or a purge. A marker lets a test opt
-out.
-
-**File**: `tests/unit/tasks/recording_context.py`
-**Changes**: add `RecordingContext.replaying(*results)`, built on the
-`successive` idiom, which fails loudly when called more often than it has
-results. The existing constructor is unchanged.
-
-**File**: `tests/unit/tasks/shared/test_build_script_evidence.py` (new)
-
-Tool stubs first on `PATH` print known output and record their argv, so
-the tests pin structure and arguments on both operating systems.
-
-- `test_a_snapshot_covers_the_script_and_its_linked_original`: same inode,
-  link count 2, and each tool given its expected arguments (`-l 64`,
-  `-h`, `-a 256`).
-- `test_a_missing_tool_is_unavailable`, `test_a_failing_tool_is_failed_with_its_stderr`,
-  `test_a_tool_that_overruns_is_timed_out` (a stub that blocks reading a
-  fifo nobody writes, with a timeout of a fraction of a second, so no
-  sleep).
-- `test_a_vanished_script_is_recorded_as_missing`.
-- `test_a_tool_that_cannot_be_launched_is_failed` (a stub without the
-  executable bit, and a stub of zero bytes).
-- `test_undecodable_tool_output_is_kept_with_replacements`.
-- `test_the_dep_info_file_beside_the_script_is_left_out`.
-- `test_the_report_names_the_flush_outcome_and_holds_a_second_snapshot_only_when_flushed`
-  (render over values, parametrised over the outcomes).
-- `test_a_report_is_written_into_a_directory_it_creates`.
-- `test_two_reports_in_one_process_never_overwrite_each_other`.
-- `test_a_report_that_cannot_be_written_is_printed_instead`.
-**File**: `tests/unit/tasks/shared/test_page_cache.py` (new)
-
-- `test_the_flush_is_not_attempted_off_ci`, `…_unavailable_without_purge`,
-  `…_refused_when_sudo_fails`, `…_refused_when_sudo_cannot_be_launched`,
-  `…_refused_when_purge_overruns`, `…_flushed_when_purge_succeeds`: over a
-  stub `purge` and a stub `sudo` whose argv must start `-n`.
-- `test_the_evidence_goes_under_the_runners_temp_on_a_runner_and_cli_target_locally`.
-
-**File**: `tests/unit/tasks/shared/test_build_script_retry.py` (new)
-
-- `test_gathering_evidence_snapshots_flushes_and_snapshots_again_in_order`:
-  a recording flush and snapshot order.
-- `test_a_build_that_succeeds_gathers_nothing`.
-- `test_a_build_failing_on_the_signature_gathers_evidence_reports_it_and_fails`:
-  one cargo call, one recorded script, one stderr line and one annotation
-  naming the report and the flush outcome, then `UnexpectedExit` with
-  cargo's result.
-- `test_a_build_failing_otherwise_gathers_nothing_and_fails`
-  (parametrised over Phase 1's near misses).
-- `test_an_annotation_that_cannot_be_written_still_fails_with_cargos_result`.
-- `test_the_options_reach_run_cargo` (environment, cwd, guard, hide).
-- `test_evidence_that_raises_still_fails_with_cargos_result`: a recovery
-  whose snapshot step raises `OSError` is caught at the edge of
-  `gather_evidence`, which then reports it as unavailable.
-- `test_the_recovery_for_the_environment_purges_only_on_ci`: calls the
-  real `for_environment` (the test opts out of the autouse double) with no
-  `GITHUB_ACTIONS`, with `"false"` and with `"true"`, asserting `on_ci` and
-  that the evidence and annotations paths match `evidence_directory` and
-  `annotations_file`.
-
-**File**: `tests/unit/tasks/test_build.py`
-
-- `test_the_dev_builds_gather_evidence_of_an_unexecutable_build_script`:
-  `server_dev` and `cli_dev` over a replaying context; the
-  `RecordingRecovery` saw the script.
-- `test_release_builds_gather_no_evidence_of_an_unexecutable_build_script`:
-  `server_release` over the same context makes one call and raises, and
-  the recovery saw nothing.
-- `test_only_the_dev_builds_retry_an_unexecutable_build_script`: a source
-  scan of `tasks/` finds the retrying call referred to by exactly
-  `server_dev` and `cli_dev`.
-
-**File**: `tests/unit/tasks/test_build_script_evidence_workflow.py` (new)
-
-- `test_every_job_running_a_dev_build_uploads_the_evidence`: for each job
-  whose `mise run` steps reach `build:server:dev` or `build:cli:dev`
-  (found through `mise_task_graph.tasks_run_by_step`), an upload step
-  follows the test step, runs `if: always()` with
-  `continue-on-error: true`, uploads `${{ runner.temp }}/` plus
-  `EVIDENCE_DIRECTORY_NAME`, ignores an empty directory, is named per leg
-  and attempt, and precedes "Raise the job's annotations". The set found is
-  exactly `test-integration`, `test-e2e` and `test-visual-regression`.
-- `test_the_jobs_running_a_dev_build_can_still_be_repeated`.
-
-### Success Criteria:
-
-#### Automated Verification:
-
-- [ ] Each new test fails first, then passes:
-      `mise run test:unit:tasks --filter "evidence or page_cache or retry or test_build"`
-- [ ] `tests/unit/tasks/test_rust_cache_workflow.py` still finds the guard
-      behind `build:server:dev` and `build:cli:dev`:
-      `mise run test:unit:tasks --filter test_rust_cache_workflow`
-- [ ] `mise run check` exits 0
-
-#### Manual Verification:
-
-- [ ] On a pull-request run, the three jobs succeed with no evidence
-      artefact and no new log lines or annotations.
-
----
-
-## Phase 4: Retry the Dev Build Once on the Signature
-
-### Overview
-
-After the evidence, run the same cargo command once more. A second result
-of any kind is final.
-
-### Changes Required:
-
-#### 1. The retry
-
-**File**: `tasks/shared/build_script_retry.py`
-
-```python
-def run_cargo_retrying_an_unexecutable_build_script(
-    context: Context,
-    command: CargoCommand,
-    *,
-    recovery: Recovery | None = None,
+    examination: Examination | None = None,
     environment: Mapping[str, str] | None = None,
     cwd: Path | None = None,
     pty: bool = False,
@@ -767,75 +389,120 @@ def run_cargo_retrying_an_unexecutable_build_script(
     script = UnexecutableBuildScript.reported_in(result.stderr)
     if script is None:
         raise UnexpectedExit(result)
-    recovery = recovery or BuildScriptRecovery.for_environment(os.environ)
-    _announce_the_retry(recovery, script, recovery.gather_evidence(script))
+    _announce_the_retry(script, (examination or examine)(script))
     return attempt(warn=False)
 ```
 
-The stderr line and the annotation now say "Retried a build whose build
-script could not execute", with the package, the path, the report and the
-flush outcome. The retry reruns the same file, which cargo still holds
-fresh, so it can succeed only if the bytes now read back as an executable;
-the flush between the attempts is what makes that likely for the defect
-the research found. If the damage is on disk, the second attempt fails
-with the same signature and the task fails, with the evidence.
+- `_announce_the_retry` prints the rendered evidence to stderr, then one
+  line ("Retrying: the build script of <package> could not execute:
+  <path>"), then raises a warning annotation titled
+  `RETRY_ANNOTATION_TITLE` naming the package and path, to
+  `annotations_file(os.environ)`. Writing the annotation catches `OSError`
+  and leaves the printed line alone.
+- `examination` defaults to `examine`, looked up at call time. The other
+  keyword options mirror `run_cargo`'s, typed the same, and pass straight
+  through. `warn` is deliberately absent; the call decides it.
+- The retry reruns the same file, which cargo still holds fresh, so it
+  succeeds only if the bytes now read back as an executable. If the
+  damage persists, the second attempt fails with the same signature and
+  the task fails, with the evidence in the log.
 
-#### 2. Unit tests (red first)
+**File**: `tasks/build.py`
+**Changes**: `server_dev` and `cli_dev` call
+`run_cargo_retrying_an_unexecutable_build_script` in place of `run_cargo`.
+No other task changes.
 
-**File**: `tests/unit/tasks/shared/test_build_script_retry.py`
+#### 3. Unit tests (red first)
 
+**File**: `tests/unit/tasks/recording_context.py`
+**Changes**: add `RecordingContext.replaying(*results)`, which returns the
+results in turn and fails loudly when called more often than it has
+results. The existing constructor is unchanged.
+
+**File**: `tests/unit/tasks/shared/test_build_script_evidence.py` (new)
+
+Tool stubs first on `PATH` print known output and record their argv, so
+the tests pin structure and arguments on both operating systems.
+
+- `test_the_evidence_covers_the_script_and_its_linked_original`: same
+  inode, link count 2, and each tool given its expected arguments
+  (`-l 64`, `-h`, `-a 256`).
+- `test_the_dep_info_file_beside_the_script_is_left_out`.
+- `test_a_missing_tool_is_unavailable`,
+  `test_a_failing_tool_is_failed_with_its_stderr`,
+  `test_a_tool_that_overruns_is_timed_out` (a stub that blocks reading a
+  fifo nobody writes, with a timeout of a fraction of a second, so no
+  sleep).
+- `test_a_tool_that_cannot_be_launched_is_failed` (a stub without the
+  executable bit, and a stub of zero bytes).
+- `test_a_vanished_script_is_recorded_as_unreadable`.
+- `test_undecodable_tool_output_is_kept_with_replacements`.
+- `test_the_rendered_evidence_names_the_script_and_each_files_facts`
+  (render over values).
+
+**File**: `tests/unit/tasks/shared/test_build_script_retry.py` (new)
+
+A recording examination returns fixed evidence and records the scripts it
+was asked about.
+
+- `test_a_build_that_succeeds_is_run_once_and_examines_nothing`.
 - `test_a_build_failing_on_the_signature_is_retried_once_and_succeeds`:
-  two identical cargo argvs, one recorded script, one stderr line and one
-  annotation titled "Retried a build whose build script could not execute"
-  naming the package, path, report and flush outcome.
+  two identical cargo argvs, one examined script, the rendered evidence
+  and one retry line on stderr, and one annotation titled
+  `RETRY_ANNOTATION_TITLE` naming the package and path.
 - `test_a_retry_that_fails_again_on_the_signature_fails`: exactly two
-  calls, one recorded script, one annotation, `UnexpectedExit` carrying the
+  calls, one examination, one annotation, `UnexpectedExit` carrying the
   second result.
 - `test_a_retry_that_fails_otherwise_fails`: the same with a compile error
   the second time.
-- `test_a_build_failing_otherwise_is_never_retried` (parametrised): one
-  call.
+- `test_a_build_failing_otherwise_is_never_retried` (parametrised over
+  Phase 1's near misses): one call, no examination, `UnexpectedExit`
+  carrying cargo's result.
 - `test_the_cache_guard_inspects_both_attempts`.
-- `test_evidence_that_cannot_be_written_still_gives_exactly_one_retry`.
-- `test_evidence_that_raises_still_gives_exactly_one_retry`.
-- Phase 3's "gathers evidence … and fails" test becomes the retry form.
+- `test_the_options_reach_run_cargo` (environment, cwd, guard, hide).
+- `test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry`.
+- `test_the_examination_defaults_to_examining_the_build_script`: with no
+  examination given, the printed evidence names the script.
 
 **File**: `tests/unit/tasks/test_build.py`
 
-- `test_the_dev_builds_retry_an_unexecutable_build_script_once`.
+- `test_the_dev_builds_retry_an_unexecutable_build_script_once`:
+  `server_dev` and `cli_dev` over a replaying context (signature, then
+  success) make two calls.
 - `test_release_builds_never_retry`: `server_release` over a context that
   replays the signature makes one call and raises.
+- `test_only_the_dev_builds_retry_an_unexecutable_build_script`: a source
+  scan of `tasks/` finds the retrying call referred to by exactly
+  `server_dev` and `cli_dev`.
 
-#### 3. The deterministic test against real cargo (red first)
+#### 4. The deterministic test against real cargo (red first)
 
 **File**: `tests/integration/tasks/test_unexecutable_build_script.py`
 
 Phase 1's probe crate, injection and restore, with a counting `Context`
-subclass and a `BuildScriptRecovery` whose evidence directory and
-annotations file are in `tmp_path` and whose page cache is a double. No
-sleeps and no wall-clock waits: each step follows the last.
+subclass. No sleeps and no wall-clock waits: each step follows the last.
 
-- `test_a_build_script_that_reads_back_valid_after_the_flush_is_retried_and_runs`:
-  the double's `flush` calls `restore_build_script` and returns
-  `FLUSHED`, modelling zeros that a purge clears. The call returns a
-  successful result after exactly two cargo runs; its stdout has the
+- `test_a_build_script_that_reads_back_valid_on_the_retry_runs`: the
+  examination examines for real, then calls `restore_build_script`,
+  modelling bytes that read back valid on the next exec. The call returns
+  a successful result after exactly two cargo runs; its stdout has the
   probe's `build-script-executed` message and its stderr the probe's
-  warning; the one report shows zeros in the first snapshot and a Mach-O
-  header in the second; the annotations file holds the retry warning.
-- `test_a_build_script_still_invalid_after_the_flush_fails_after_one_retry`:
-  the double returns `FLUSHED` and changes nothing. `UnexpectedExit` after
-  exactly two runs, with the signature in its stderr.
+  warning; the printed evidence shows zeros from `xxd`; the annotations
+  file holds the retry warning.
+- `test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry`:
+  the real examination changes nothing. `UnexpectedExit` after exactly two
+  runs, with the signature in its stderr.
 - `test_a_build_script_that_exits_126_itself_is_never_retried`: the
-  probe's `build.rs` calls `std::process::exit(126)`. One run, no report,
+  probe's `build.rs` calls `std::process::exit(126)`. One run, no evidence,
   no annotation.
 - `test_a_build_script_that_fails_to_compile_is_never_retried`. One run,
-  no report, no annotation.
+  no evidence, no annotation.
 
-On the baseline (before this phase), the first test fails on its
+On the baseline (before the retry exists), the first test fails on its
 behavioural assertion: the call raises after one run. Record that output
 in the work item's Technical Notes.
 
-#### 4. Documentation
+#### 5. Documentation
 
 **File**: `tasks/README.md`
 **Changes**:
@@ -846,9 +513,9 @@ in the work item's Technical Notes.
 - Under "Debug builds for the test lanes", one paragraph: the retry runs
   once, only when a build script fails with exit status 126 and the shell's
   "cannot execute binary file" message for that file; before it, the task
-  writes an evidence report that the three jobs upload, and on CI flushes
-  the page cache; release builds never retry. How to find occurrences: the
-  artefacts named `unexecutable-build-scripts-*` and the annotation title.
+  prints the evidence about the script to the step's log; release builds
+  never retry. Occurrences are found by the annotation title and the
+  "Retrying:" line.
 
 **File**: `tasks/CLAUDE.md`
 **Changes**: extend the `run_cargo` bullet with the same one-sentence
@@ -859,10 +526,13 @@ exception for the dev builds.
 #### Automated Verification:
 
 - [ ] The new unit tests fail first, then pass:
-      `mise run test:unit:tasks --filter "retry or test_build"`
+      `mise run test:unit:tasks --filter "evidence or retry or test_build"`
 - [ ] The deterministic tests fail first (one run, then raise), then pass,
       on macOS: `mise run test:integration:tasks --filter unexecutable`
-- [ ] `mise run check` exits 0
+- [ ] `tests/unit/tasks/test_rust_cache_workflow.py` still finds the guard
+      behind `build:server:dev` and `build:cli:dev`:
+      `mise run test:unit:tasks --filter test_rust_cache_workflow`
+- [ ] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -870,11 +540,10 @@ exception for the dev builds.
 - [ ] On the pull request's macOS `test-integration` leg, the test report
       lists the deterministic tests as passed, not skipped, and the job
       shows no retry annotation; record the run ID.
-- [ ] The `tasks` lane on macOS takes no measurably longer than on `main`.
 
 ---
 
-## Phase 5: Record the Attribution and the Observation
+## Phase 3: Record the Attribution and the Observation
 
 ### Overview
 
@@ -893,8 +562,7 @@ Fill in the work item's records. No code.
 - The deterministic tests' names, the lane, the baseline failure output
   and the macOS CI run ID showing them passed.
 - After merge: the qualifying macOS run IDs as they accumulate, and any
-  occurrence's run ID with its evidence artefact and what the bytes showed
-  before and after the flush.
+  occurrence's run ID with what the evidence in its log showed.
 - Whether any exit condition in D9 was met.
 
 ### Success Criteria:
@@ -915,39 +583,33 @@ Fill in the work item's records. No code.
 
 - The signature: the real failure text, and every near miss, including a
   second failure block.
-- Evidence: snapshot values, tool outcomes (ran, failed, unavailable,
-  timed out), a vanished file, rendering per flush outcome, writing,
-  collision, unwritable directory, and the flush's gate, argv and outcomes.
+- Evidence: values per file, tool outcomes (ran, failed, unavailable,
+  timed out), a vanished file, the dep-info file left out, rendering.
 - The retrying call: success, signature then success, signature twice,
   signature then another failure, another failure alone, the guard on both
-  attempts, failures to write evidence or annotations, option pass-through.
+  attempts, an unwritable annotation, option pass-through.
 - Tasks: dev builds use the retry; release builds and every other task do
   not.
-- The workflow: the upload step's shape and position in every job that
-  runs a dev build, and those jobs still repeatable.
 
 ### Integration Tests:
 
 - macOS, real cargo, probe crate: signature fidelity; a restored script
-  runs; retry succeeds when the flush clears the injected zeros; fails
-  after one retry when it does not; never retries a script that exits 126
-  itself or fails to compile.
+  reruns; the retry succeeds when the bytes read back valid; fails after
+  one retry when they do not; never retries a script that exits 126 itself
+  or fails to compile.
 
 ### Manual Testing Steps:
 
 1. On a Mac, run `mise run test:integration:tasks --filter unexecutable`
-   and read one evidence report the tests leave in `tmp_path`.
-2. Confirm a pull-request run of the three jobs uploads nothing and
+   and read the evidence the retry test prints.
+2. Confirm a pull-request run of the three jobs prints nothing new and
    annotates nothing new.
 
 ## Performance Considerations
 
 The normal path adds one stderr scan per failed dev build and nothing per
-successful one. Each upload step finds no files and finishes in about a
-second. The probe crate's builds take a few seconds in the macOS `tasks`
-lane. On an occurrence, the purge flushes the whole runner's page cache
-and may slow concurrent lanes for some seconds; the report records how long
-it took.
+successful one. The probe crate's builds take a few seconds in the macOS
+`tasks` lane.
 
 ## Migration Notes
 
@@ -960,8 +622,6 @@ None. Removing the retry later is a two-line change in `tasks/build.py`.
 - Research: `meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`
 - Evidence: `meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md`
 - `tasks/shared/cargo.py:85-148`, `tasks/build.py:295-333`,
-  `tasks/ci_experiment/generator.py:260-267`,
-  `tasks/ci_experiment/job_token.py:33`,
   `tasks/shared/workflow_annotations.py`
 
 ## Decision Log
@@ -1012,7 +672,7 @@ a changed decision is a new entry that supersedes the old.
 ### D3: Only the two dev builds retry, in every job that runs them
 
 - **Decided in**: coordinator guidance (do not change the release path)
-- **Status**: active
+- **Status**: active, amended by D12 (no uploads)
 - **Alternatives**:
   - put the retry inside `run_cargo` for every build;
   - retry `build:server:dev` alone;
@@ -1020,20 +680,20 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: the dev builds are where workspace build scripts are linked and
   run in every job that tests. `build:cli:dev` has the same exposure and
   takes the protection with one changed call. Making the retry depend on
-  the job would add a job-awareness the tasks do not have; instead every
-  job that runs a dev build uploads the evidence. Release builds keep
-  failing hard.
+  the job would add a job-awareness the tasks do not have; the evidence is
+  printed to the log of whichever job retried. Release builds keep failing
+  hard.
 - **Cost**: pytest-side builds (`build_shim()`, `build_launcher()`) and the
   visualiser lane's `cargo test` stay unprotected.
 - **Enforced at**: `tasks/build.py` — `server_dev`, `cli_dev`
 - **Pinned by**: `test_only_the_dev_builds_retry_an_unexecutable_build_script`,
-  `test_release_builds_never_retry`,
-  `test_every_job_running_a_dev_build_uploads_the_evidence`
+  `test_release_builds_never_retry`
 
 ### D4: Flush the page cache between attempts on CI; never alter cargo's outputs
 
 - **Decided in**: planning
-- **Status**: active
+- **Status**: superseded by D12 (no flush); "never alter cargo's outputs"
+  stays
 - **Alternatives**:
   - delete the build script or `cargo clean -p` the package so cargo
     relinks;
@@ -1042,21 +702,10 @@ a changed decision is a new entry that supersedes the old.
 - **Why**: changing cargo's outputs outside its lock would create the very
   race the research ruled out, and `cargo clean` would discard work a
   concurrent build may be using. The upstream reports clear the zeros with
-  `purge`. The flush is part of the retry's sequence, explicit in
-  `gather_evidence`, so it cannot silently disappear with the evidence.
-  It runs only where `GITHUB_ACTIONS` is `true`, so a developer's machine
-  is never purged with cached sudo credentials.
-- **Cost**: damage that is on disk, not in the page cache, still fails
-  after the retry. A purge flushes the whole runner's cache and can slow
-  concurrent lanes for some seconds. Locally the retry runs without a
-  flush.
-- **Enforced at**: `tasks/shared/page_cache.py` — `PurgePageCache`;
-  `tasks/shared/build_script_retry.py` —
-  `BuildScriptRecovery.for_environment`, `BuildScriptRecovery.gather_evidence`
-- **Pinned by**: `test_page_cache.py::test_the_flush_*`,
-  `test_the_recovery_for_the_environment_purges_only_on_ci`,
-  `test_gathering_evidence_snapshots_flushes_and_snapshots_again_in_order`,
-  `test_a_build_script_still_invalid_after_the_flush_fails_after_one_retry`
+  `purge`.
+- **Cost**: superseded.
+- **Enforced at**: none
+- **Pinned by**: none
 
 ### D5: Gate on the signature, not the operating system
 
@@ -1075,20 +724,15 @@ a changed decision is a new entry that supersedes the old.
 
 - **Decided in**: planning, on finding that any artefact step makes a job
   unrepeatable
-- **Status**: active
+- **Status**: superseded by D12 (no uploads, harness unchanged)
 - **Alternatives**:
   - print the evidence to the log only;
   - have the generator strip the upload steps from experiments.
 - **Why**: most macOS jobs run as experiment repetitions, so that is where
-  evidence is likeliest to appear. An `actions/upload-artifact` step named
-  per matrix leg and attempt hands nothing to another job and cannot
-  collide. Every other artefact action stays refused.
-- **Cost**: a small change to the experiment harness.
-- **Enforced at**: `tasks/ci_experiment/artifacts.py` —
-  `hands_off_an_artifact`
-- **Pinned by**: `test_generator.py::test_a_job_uploading_an_artifact_named_per_leg_and_attempt_can_repeat`,
-  `::test_an_upload_not_named_per_leg_and_attempt_cannot_repeat`,
-  `::test_a_job_using_another_artifact_action_cannot_repeat`
+  evidence is likeliest to appear.
+- **Cost**: superseded.
+- **Enforced at**: none
+- **Pinned by**: none
 
 ### D7: Real cargo over an injected zero-filled build script, macOS only
 
@@ -1107,38 +751,32 @@ a changed decision is a new entry that supersedes the old.
 ### D8: Evidence and retry never fail anything themselves
 
 - **Decided in**: planning
-- **Status**: active
+- **Status**: active, amended by D12 (no report file, no upload)
 - **Alternatives**: let a failure to capture evidence fail the build.
 - **Why**: the evidence exists to explain a failure, so it must never
-  replace cargo's result or decide whether the retry happens. Snapshots,
-  the flush, the report, the annotation and the upload step each fall back
-  to something weaker (a recorded outcome, the printed report, the printed
-  line, `continue-on-error`).
-- **Cost**: an occurrence whose evidence could not be written leaves only
-  the job log.
-- **Enforced at**: `build_script_evidence.py`, `build_script_retry.py`,
-  the upload steps
-- **Pinned by**: `test_a_report_that_cannot_be_written_is_printed_instead`,
-  `test_a_tool_that_cannot_be_launched_is_failed`,
-  `test_evidence_that_raises_still_gives_exactly_one_retry`,
-  `test_an_annotation_that_cannot_be_written_still_fails_with_cargos_result`,
-  `test_evidence_that_cannot_be_written_still_gives_exactly_one_retry`,
-  `test_every_job_running_a_dev_build_uploads_the_evidence`
+  replace cargo's result or decide whether the retry happens. Each tool
+  falls back to a recorded outcome, a failed stat to a recorded reason, and
+  the annotation to the printed line.
+- **Cost**: an occurrence whose annotation could not be written leaves only
+  the step's log.
+- **Enforced at**: `build_script_evidence.py` — `examine`;
+  `build_script_retry.py` — `_announce_the_retry`
+- **Pinned by**: `test_a_tool_that_cannot_be_launched_is_failed`,
+  `test_a_vanished_script_is_recorded_as_unreadable`,
+  `test_an_annotation_that_cannot_be_written_still_gives_exactly_one_retry`
 
 ### D9: When to revisit the retry
 
 - **Decided in**: planning
-- **Status**: active
+- **Status**: active, amended by D12 (occurrences found in logs)
 - **Alternatives**: keep the retry indefinitely.
 - **Why**: a recovered occurrence is a green job with a warning, so the
   retry could hide a wrong attribution. Any of these sends the item back
   to the parent's owner to remove or rethink the retry: an occurrence on
-  Linux; an occurrence whose evidence shows the damage persisting after
-  the flush; the signature on both attempts in one job; or more than three
+  Linux; the signature on both attempts in one job; or more than three
   recovered occurrences in any 30 days. Occurrences are found by the
-  artefact name prefix `unexecutable-build-scripts-` and the annotation
-  title.
-- **Cost**: someone has to look; Phase 5 makes that part of closing the
+  annotation title and the "Retrying:" line in the step's log.
+- **Cost**: someone has to look; Phase 3 makes that part of closing the
   item.
 - **Enforced at**: the work item's Technical Notes
 - **Pinned by**: none
@@ -1148,11 +786,10 @@ a changed decision is a new entry that supersedes the old.
 - **Decided in**: planning, per the work item's Dependencies
 - **Status**: active
 - **Alternatives**: route the change through the experiment harness.
-- **Why**: a job that never hits the signature runs the same builds; each
-  upload step adds about a second and the probe tests a few seconds.
-- **Cost**: none, unless the lane's duration grows measurably, which
-  Phase 4 checks.
-- **Enforced at**: Phase 4's manual check
+- **Why**: a job that never hits the signature runs the same builds; the
+  probe tests add a few seconds to the macOS `tasks` lane.
+- **Cost**: none, unless the lane's duration grows measurably.
+- **Enforced at**: none
 - **Pinned by**: none
 
 ### D11: A recovered run may save a cache written on a faulty runner
@@ -1165,8 +802,30 @@ a changed decision is a new entry that supersedes the old.
   never cached, a damaged third-party build script would fail later jobs
   with the same signature (retried, then failing on a second hit per D9),
   and the cache guard and cache keys already let a bad entry be replaced.
-  Blocking the save would add workflow logic for a case not yet seen.
 - **Cost**: a damaged entry could cost some failed jobs before it is
   replaced.
 - **Enforced at**: none
 - **Pinned by**: none
+
+### D12: Trim to the matcher, the retry and evidence printed to the log
+
+- **Decided in**: user decision, 2026-12-26
+- **Status**: active
+- **Alternatives**: the reviewed plan, with a page-cache flush between
+  attempts, evidence reports uploaded as artefacts by three jobs, and an
+  exception in the experiment harness's artefact rule to keep those jobs
+  repeatable.
+- **Why**: the user chose the smaller change. The evidence printed to the
+  step's log (first bytes, `file`, `otool -h`, hash, size, inode, link
+  count, timestamps) is enough to tell zeroed bytes from a valid image,
+  and logs are where occurrences are read. Dropping the flush removes the
+  `sudo purge` on runners; dropping the uploads leaves the harness and the
+  workflow untouched.
+- **Cost**: without a flush the retry succeeds only if the bytes read back
+  valid on their own; damage that persists fails the task after one retry,
+  with the evidence in the log. The log is kept for 90 days, as long as an
+  artefact would have been.
+- **Enforced at**: `tasks/shared/build_script_retry.py`,
+  `tasks/shared/build_script_evidence.py`
+- **Pinned by**: `test_build_script_retry.py`,
+  `test_build_script_evidence.py`

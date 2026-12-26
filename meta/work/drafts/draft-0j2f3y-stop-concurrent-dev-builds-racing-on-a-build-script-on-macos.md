@@ -11,7 +11,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-1047", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1029", "work-item:PP-1041", "work-item:PP-1016", "work-item:PP-1021"]
 tags: ["build-system", "ci", "flakes", "macos"]
-last_updated: "2026-12-26T17:00:00+00:00"
+last_updated: "2026-12-26T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -145,7 +145,10 @@ any writer in this repository, and the failure fits a macOS runner defect
 zero-filled first page, matching upstream reports). On the coordinator's
 guidance, the item takes the narrow form for a runner defect: evidence
 capture on the signature, a single retry gated on exactly the signature,
-and a deterministic test. The Acceptance Criteria below are the closing
+and a deterministic test. On 2026-12-26 the user trimmed that form further:
+the evidence is printed to the step's log, not written to a report or
+uploaded as an artefact; there is no page-cache flush between attempts; and
+the CI experiment harness is not changed. The Acceptance Criteria below are the closing
 criteria. Where the paragraphs on stages, the forced reproduction and the
 stress loop that follow disagree with them, the criteria win; those
 paragraphs record the investigation as it was framed. The fix leaves the
@@ -202,7 +205,8 @@ in the spirit of PP-1029's archiving of the reference runs' logs. GitHub
 keeps the full log for only 90 days, until around 2027-03-26. The Rust cache entry it restored is recorded under Technical
 Notes. The cache store can still evict the entry itself.
 
-**Capture the next occurrence.** Early in Stage 1, instrument the macOS
+**Capture the next occurrence.** (Superseded by the trimmed form: the
+evidence is printed to the step's log; see the Acceptance Criteria.) Early in Stage 1, instrument the macOS
 CI integration job (and the local forced-reproduction runs) so that,
 whenever a build script exits 126, the job records evidence and uploads it
 as an artefact. The evidence is the file's size, hash, `file` and `otool
@@ -300,39 +304,33 @@ observation.
 - [ ] Whenever `build:server:dev` or `build:cli:dev` fails with the
       failure signature for any build script (the build script's
       `(exit status: 126)` and the shell's "cannot execute binary file"
-      message naming the same file), the task writes an evidence report
-      for that file and its linked original: size, inode, link count,
-      mode, mtime, ctime and birth time where available, and the output
-      of `xxd -l 64`, `file`, `otool -h` and `shasum -a 256`. It takes them
-      once at once and, on a CI runner, once more after flushing the page
-      cache with `sudo -n /usr/sbin/purge` when that succeeds, and records
-      the flush's outcome and duration. Every CI job that runs a dev build
-      (`test-integration`, `test-e2e` and `test-visual-regression`)
-      uploads the reports as an artefact, and an upload failure never fails
-      the job. A job without the signature writes no report, uploads
-      nothing and prints nothing new, and the CI experiment harness can
-      still repeat the job. Capturing evidence never fails the build or
-      changes whether the retry happens.
+      message naming the same file), the task prints evidence for that
+      file and its linked original to the step's log: size, inode, link
+      count, mode, mtime, ctime and birth time where available, and the
+      output of `xxd -l 64`, `file`, `otool -h` and `shasum -a 256`.
+      Nothing is uploaded and nothing flushes the page cache. A job
+      without the signature prints nothing new. Capturing evidence never
+      fails the build or changes whether the retry happens.
 - [ ] On the failure signature, and only on it, the task runs the same
-      cargo command exactly once more, after writing the evidence, and
+      cargo command exactly once more, after printing the evidence, and
       prints a line to the step's log and raises a warning annotation
-      saying it retried, naming the build script, the report and the
-      flush's outcome. Any other failure,
+      saying it retried, naming the build script. Any other failure,
       including a build script that exits 126 by itself, fails without a
       retry. A second failure of any kind fails the task. Release builds
       and every other cargo call never retry.
 - [ ] A deterministic test in `mise run test` injects a zero-filled build
       script into a real cargo build on macOS, with no sleep or wall-clock
-      wait, and shows that: the retry runs and the build script runs and
-      succeeds when the injected bytes read back valid after the purge; the
-      task fails after exactly one retry when they do not; and a build
-      script that exits 126 itself, or fails to compile, is never retried.
-      Unit tests pin the signature against every near miss on both
-      operating systems. On the baseline, the first of those tests fails
-      on its behavioural assertion (one cargo run, then failure), and
-      Technical Notes records that output. The tests run, and are not
-      skipped, in the macOS `test:integration:tasks` lane; Technical Notes
-      records the CI run ID showing them passed.
+      wait, and shows that: real cargo reports it with exactly the failure
+      signature; the retry runs and the build script runs and succeeds
+      when the bytes read back valid on the retry; the task fails after
+      exactly one retry when they do not; and a build script that exits
+      126 itself, or fails to compile, is never retried. Unit tests pin
+      the signature against every near miss on both operating systems. On
+      the baseline, the retry-success test fails on its behavioural
+      assertion (one cargo run, then failure), and Technical Notes records
+      that output. The tests run, and are not skipped, in the macOS
+      `test:integration:tasks` lane; Technical Notes records the CI run ID
+      showing them passed.
 - [ ] After the fix merges, at least 20 qualifying macOS jobs that run
       `mise run test:integration` on a commit containing the fix are
       recorded by run ID, and none fails with the failure signature. A job
@@ -340,12 +338,12 @@ observation.
       `build:server:dev` logged "Compiling accelerator-visualiser", and it
       completed `build:server:dev`, `build:cli:dev` and
       `build:cli:fixture-size`. A job that logged the signature and
-      recovered on the retry qualifies, and its run ID and evidence
-      artefact are recorded with what the bytes showed before and after the
-      purge. If fewer than 20 have accumulated 14 days after the merge,
+      recovered on the retry qualifies, and its run ID is recorded with
+      what the evidence in its log showed. Evidence is read from the job
+      logs. If fewer than 20 have accumulated 14 days after the merge,
       Technical Notes records the count reached and the parent's owner
       decides whether it is enough. At the rough rate in Context, this is
-      a smoke check, not proof.
+      a smoke check, not proof, and it does not block merging.
 - [ ] `mise run` exits 0.
 
 ## Open Questions
@@ -476,8 +474,9 @@ Records the acceptance criteria ask for, filled in during the work:
   decision point outcome). To be written out per hypothesis when the
   plan's last phase runs.
 - Fix shape and tooling-gate status: a single retry of `build:server:dev`
-  and `build:cli:dev` on exactly the failure signature, after an evidence
-  report; no tooling gate. Plan:
+  and `build:cli:dev` on exactly the failure signature, after printing the
+  evidence to the step's log; no page-cache flush, no artefact upload; no
+  tooling gate. Plan:
   `meta/plans/2026-12-26-draft-0j2f3y-retry-a-dev-build-whose-build-script-cannot-execute.md`.
 - Deterministic test: its name, the CI lane that runs it, and its
   baseline failure output.
