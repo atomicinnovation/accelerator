@@ -13,9 +13,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 14
+review_pass: 17
 tags: []
-last_updated: "2026-12-26T13:45:57+00:00"
+last_updated: "2026-12-26T13:56:20+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -575,3 +575,78 @@ premature stop fails the campaign whatever the load check says. 40 lane
 runs are requested per dispatch. The probe ordering is checked. The
 parallel cases are evened out, the terms tightened, and the block wording
 aligned. The glossary dispersion was not changed.
+
+## Re-Review (Pass 15, clarity and testability) — 2026-12-26T13:49:48+00:00
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+- 🟡 Pass-14 majors (return vs raise rule, timing-test flake threshold, clock points, load-failed premature stops) — Resolved
+
+### New Issues Introduced
+- 🟡 **Clarity**: "Passes" is defined more narrowly in Dependencies than in the Acceptance Criteria
+- 🟡 **Testability**: The premature-stop check relies on an unstated order between recording last activity and arming the timer
+- 🔵 Minors: Failed defined twice, raised-load selection, the Summary's breadth and certainty, loose referents, the merge commit vs PR head, the probe not covering an exiting daemon, the helper's 5000 ms timeout branch, the precondition when the timed command is never sent, "any import form", the unit of baseline category counts, the negative-case check
+
+### Assessment
+Fixed: "passes" is defined once, under the post-fix criterion, and
+Dependencies refers to it. The daemon takes its last-activity timestamp
+before arming the timer, and a test checks this. Failed is now defined
+only once. A `load_level` dispatch input is added. The Summary is widened
+and hedged. The referents are fixed. Campaigns use the commit each merge
+produces on the default branch. The probe daemon exits before the test
+fails. The timeout branch has defined text. The precondition rule covers
+a timed command that was never sent. The import forms are bounded. The
+category counts are per lane run over the sample. The negative case
+asserts a returned envelope, which fixes a contradiction with the
+helper's rule.
+
+## Re-Review (Pass 16, clarity and testability) — 2026-12-26T13:52:52+00:00
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+- 🟡 Pass-15 majors (the definition of "passes", last activity before arming) — Resolved, then refined
+
+### New Issues Introduced
+- 🟡 **Clarity**: "Never hold this item open" conflicts with the post-fix exclusion limit
+- 🟡 **Testability**: Recording last activity before arming the timer had no observable check
+- 🔵 Minors: precondition vs sibling precedence, "both" referents, whether a dispatch runs all 40, the stub definition vs the stays-alive case, phrase ambiguities, the recorded wall-clock reason, the "about 5000 ms" bound, the source of expected counts, the probe evidence, the evaluate-exemption forms
+
+### Assessment
+Fixed: sibling stops "never fail" the item but count toward the exclusion
+limit, and a `precondition` failure follows the new-test rule. The
+arming order is checked by its outcome (timing-test stops are never
+`early`). Each dispatch makes all 40 lane runs. Stub behaviour is set per
+case. There is a new test that the wall-clock reason is recorded, and
+SIGINT is explicitly not verified. The timeout window is 5000–6000 ms.
+Expected counts come from an uncontended run. The probe run ID and
+markers are recorded. The evaluate exemption is bounded to string and
+template `expression` literals, each seeded.
+
+## Re-Review (Pass 17, clarity and testability) — 2026-12-26T13:56:20+00:00
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+- 🟡 Pass-16 majors (the conflict between "never hold open" and the exclusion limit, the unobservable arming order) — Partially resolved, then refined
+
+### New Issues Introduced
+- 🟡 **Clarity**: Sibling stops both "never fail" the item and can keep it open
+- 🟡 **Clarity**: The expected passed count could subtract the probe twice
+- 🟡 **Testability**: The helper returns an in-flight command's shutdown error envelope instead of raising
+- 🔵 Minors: which merge lands each test, checker list order, the probe subject and the meaning of "fallback", job-duration arithmetic, sibling exclusions only for load-verified runs, the Summary's referents, "being served", an unfalsifiable ordering check, incomplete in-flight stub variants, the classifier never seeing a real daemon file, the log missing assertion messages, the launcher fixture reason, the single-flight scope of Expected
+
+### Assessment
+Fixed: sibling-rule exclusions no longer count toward the limit of 10, and
+the Drafting Notes say that only the job limit can make them matter. The
+expected count is the total including the probe, minus 1. The helper
+raises on any error envelope that coincides with a recorded stop or
+daemon exit within 500 ms, with a stub case for it. Merge A's contents
+are listed. The checker list is ordered. The probe sentence is fixed,
+and the fallback stated as a condition. The job duration is based on 40
+runs. "In flight" is used consistently. The unfalsifiable ordering check
+is dropped (the rule stays as a design rule). There are in-flight stub
+variants with and without `early`. Timing tests classify the real file
+through the helper. Full failure messages are logged. The launcher
+fixtures name their reasons. Expected is scoped to single-flight use.
