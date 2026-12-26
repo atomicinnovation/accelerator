@@ -596,7 +596,7 @@ exception for the dev builds.
       behind `build:server:dev` and `build:cli:dev`:
       `mise run test:unit:tasks --filter test_rust_cache_workflow`
 - [x] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
@@ -632,7 +632,7 @@ Fill in the work item's records. No code.
 
 #### Automated Verification:
 
-- [ ] `accelerator corpus frontmatter validate --file <work item>` exits 0
+- [x] `accelerator corpus frontmatter validate --file <work item>` exits 0
 
 #### Manual Verification:
 

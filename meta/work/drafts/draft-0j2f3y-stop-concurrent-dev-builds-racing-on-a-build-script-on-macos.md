@@ -468,20 +468,86 @@ Records the acceptance criteria ask for, filled in during the work:
   on `refs/heads/main`. It was created at 2026-12-24T18:10:36Z, holds
   1,056,627,035 bytes, and was last accessed at 2026-12-26T12:24:04Z when
   checked.
-- Baseline: the Stage 1 SHA and, if `main` moved, the Stage 2 SHA. The
-  comparisons use the latest.
-- Root cause and hypothesis verdicts: attributed to the runner (see the
-  decision point outcome). To be written out per hypothesis when the
-  plan's last phase runs.
+- Baseline: `728947bf2364` (`main`, PR #343), the commit the fix is built
+  on.
+- Root cause: attributed to the macOS runner (hypothesis 4), not confirmed
+  by a captured occurrence. The freshly linked build script read back at
+  exec time as something other than a Mach-O image, so the kernel returned
+  `ENOEXEC`; Apple's `posix_spawnp`, which Rust's `Command` uses, fell back
+  to `/bin/sh`, which printed "cannot execute binary file" with the path
+  twice and exited 126. An invalid code signature would have given
+  SIGKILL, a wrong architecture "Bad CPU type", and a permissions problem
+  "Permission denied". Upstream reports of the same failure on virtualised
+  macOS: calimero-network/core#5473 (hosted `macos-15` runner, put down to
+  a bad runner) and vitalyiegorov/tart-runner-fleet#363 (zero-filled pages
+  in Tart guests under host memory pressure). Research:
+  `meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`.
+- Hypothesis 1 (a writer outside cargo's lock): ruled out for this
+  repository. No task, test, script, hook or workflow step writes, copies,
+  deletes, chmods, codesigns or strips anything under
+  `cli/target/debug/build/`; rust-cache's restore had finished three
+  minutes earlier. A macOS system process is not excluded by the code, but
+  none is known to write executables.
+- Hypothesis 2 (a corrupt cache entry): ruled out by configuration.
+  rust-cache runs with `cache-workspace-crates: false` and deletes every
+  workspace member's `build/` entries before saving, so the restored entry
+  cannot have held the visualiser's build script; cargo linked it in the
+  job and ran it about 0.36 s later. Two other runs restoring the same
+  entry built it without error.
+- Hypothesis 3 (a second cargo on the build directory without the lock):
+  ruled out. No `.cargo/config`, `build-dir`, `CARGO_BUILD_TARGET_DIR` or
+  `RUSTC_WRAPPER` exists; only release-guard and coverage set
+  `CARGO_TARGET_DIR`, to other directories; `build:server:dev` was the only
+  cargo building in `cli/target/debug` from 00:35:11.66 to 00:35:15.41.
+- Linux: out of scope. The defect is attributed to the virtualised macOS
+  runner, no Linux occurrence is known, and the upstream reports are all
+  virtualised macOS. The matcher does not gate on the operating system,
+  so the retry covers a Linux occurrence only if it prints the same
+  signature; any Linux occurrence is a reason to revisit (plan D9).
+- Injection finding: cargo 1.90 on macOS copies the hashed original
+  `build_script_build-<hash>` over `build-script-build` (a new inode, link
+  count 1) before each run of a dirty build script. Zero-filling
+  `build-script-build` itself is undone by that copy; zero-filling the
+  original reproduces the exact signature. The evidence therefore covers
+  the script and its original by name. In the failed run, only the copy
+  cargo had just made could have been invalid.
 - Fix shape and tooling-gate status: a single retry of `build:server:dev`
   and `build:cli:dev` on exactly the failure signature, after printing the
   evidence to the step's log; no page-cache flush, no artefact upload; no
   tooling gate. Plan:
   `meta/plans/2026-12-26-draft-0j2f3y-retry-a-dev-build-whose-build-script-cannot-execute.md`.
-- Deterministic test: its name, the CI lane that runs it, and its
-  baseline failure output.
+- Deterministic tests: in `tests/integration/tasks/test_unexecutable_build_script.py`,
+  run by the `test:integration:tasks` lane (macOS only, skipped elsewhere):
+  `test_real_cargo_reports_an_injected_build_script_as_unexecutable`,
+  `test_real_cargo_reruns_a_restored_build_script_with_nothing_changed`,
+  `test_a_build_script_that_reads_back_valid_on_the_retry_runs`,
+  `test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry`
+  and `test_a_build_script_failing_for_itself_is_never_retried` (exits 126
+  itself; fails to compile). Unit tests on both operating systems:
+  `tests/unit/tasks/shared/test_unexecutable_build_script.py`,
+  `test_build_script_evidence.py`, `test_build_script_retry.py` and
+  `TestRetryingAnUnexecutableBuildScript` in `tests/unit/tasks/test_build.py`.
+  Baseline output (against a retrying call that only called `run_cargo`),
+  `test_a_build_script_that_reads_back_valid_on_the_retry_runs` raised
+  after one cargo run:
+
+  ```
+  >           raise UnexpectedExit(result)
+  E           invoke.exceptions.UnexpectedExit: Encountered a bad command exit code!
+  E           Command: 'cargo build --manifest-path …/probe/Cargo.toml --message-format=json-render-diagnostics'
+  E           Exit code: 101
+  ```
+
+  and `test_a_build_script_still_invalid_on_the_retry_fails_after_one_retry`
+  failed `assert 1 == 2` (one cargo run). The macOS CI run showing them
+  passed: recorded below once the pull request's run completes.
 - Stress loop (if run): setup, iterations and failures.
-- Post-fix runs: the qualifying run IDs.
+- Post-fix runs: the qualifying run IDs, accumulating after merge.
+  Occurrences are found by the annotation titles "Retried a build whose
+  build script could not execute" and "A build script still could not
+  execute after the retry", and the "Retrying:" line; the evidence is in
+  the same step's log.
+- Revisit conditions (plan D9): none met so far.
 
 ## Drafting Notes
 
