@@ -53,6 +53,13 @@ REAL_CARGOS_STDERR_FOR_AN_INJECTED_BUILD_SCRIPT = (
     )
 )
 
+UNEXECUTABLE_PROBE_BUILD_SCRIPT = failed_build_script(
+    PROBE,
+    PROBE_BUILD_SCRIPT,
+    "exit status: 126",
+    the_shell_could_not_execute(PROBE_BUILD_SCRIPT),
+)
+
 A_BUILD_SCRIPT_EXITING_126_ITSELF = failed_build_script(
     PROBE, PROBE_BUILD_SCRIPT, "exit status: 126", "refusing to configure"
 )

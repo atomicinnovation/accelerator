@@ -66,8 +66,9 @@ def run_cargo_retrying_an_unexecutable_build_script(
     second = attempt()
     if second.ok:
         return second
-    if UnexecutableBuildScript.reported_in(second.stderr) is not None:
-        _annotate(Severity.ERROR, PERSISTED_ANNOTATION_TITLE, script)
+    persisted = UnexecutableBuildScript.reported_in(second.stderr)
+    if persisted is not None:
+        _annotate(Severity.ERROR, PERSISTED_ANNOTATION_TITLE, persisted)
     raise UnexpectedExit(second)
 
 

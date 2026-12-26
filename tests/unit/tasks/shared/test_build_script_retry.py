@@ -22,6 +22,8 @@ from tests.support.cache_guards import RecordingGuard
 from tests.support.cargo_build_script_failures import (
     A_COMPILE_ERROR,
     NEAR_MISSES,
+    PROBE_BUILD_SCRIPT,
+    UNEXECUTABLE_PROBE_BUILD_SCRIPT,
     UNEXECUTABLE_VISUALISER_BUILD_SCRIPT,
     VISUALISER_BUILD_SCRIPT,
 )
@@ -123,6 +125,26 @@ def test_a_retry_that_fails_again_on_the_signature_fails(examination):
     raised = annotations()
     assert raised.count(RETRY_ANNOTATION_TITLE) == 1
     assert raised.count(f"::error title={PERSISTED_ANNOTATION_TITLE}") == 1
+
+
+def test_a_signature_persisting_on_another_build_script_names_that_one(
+    examination,
+):
+    context = RecordingContext.replaying(
+        UNEXECUTABLE,
+        Result(stdout="", stderr=UNEXECUTABLE_PROBE_BUILD_SCRIPT, exited=101),
+    )
+
+    with pytest.raises(UnexpectedExit):
+        retrying(context, examination)
+
+    [persisted] = (
+        line
+        for line in annotations().splitlines()
+        if PERSISTED_ANNOTATION_TITLE in line
+    )
+    assert PROBE_BUILD_SCRIPT in persisted
+    assert VISUALISER_BUILD_SCRIPT not in persisted
 
 
 def test_a_retry_that_fails_otherwise_fails(examination):
