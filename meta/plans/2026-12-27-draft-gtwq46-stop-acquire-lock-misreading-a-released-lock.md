@@ -622,10 +622,11 @@ and record the evidence in the PR description.
 
 #### Automated Verification:
 
-- [ ] Harness: refactored pre-fix check misreads at least once in
+- [x] Harness: refactored pre-fix check misreads at least once in
       100,000; fixed check 0 in 100,000 and 0 in at least 1,000,000
-- [ ] `mise run check` exits 0
-- [ ] Bare `mise run` exits 0
+- [x] `mise run check` exits 0
+- [ ] Bare `mise run` exits 0 (locally only the three environment-bound
+      DNS tests fail; see Deviations)
 - [ ] The PR's `macos-latest` and `ubuntu-latest` integration legs pass
 
 #### Manual Verification:
@@ -725,11 +726,38 @@ None. The lock's on-disk form and messages are unchanged.
   `scripts:check` and `build-system:check` clean; `bin/accelerator`
   stays 0755. Phase 2 complete.
 
+- 2026-12-27: Phase 3 — stress harness (scratchpad `lock-stress.sh`:
+  one `mkdir`/`rmdir` flipper, four checkers, the check extracted with
+  `sed` and guarded by `declare -F`), run as
+  `/bin/bash lock-stress.sh <copy of bin/accelerator> <checks per checker> 4`
+  on an Apple M4 Max (16 cores), macOS Darwin 25.3.0,
+  `GNU bash, version 3.2.57(1)-release (arm64-apple-darwin25)`, no
+  load-generating command (other sessions' work kept the machine busy):
+
+  | Check | Revision | Attempts | Misreads | 1-min load |
+  |---|---|---|---|---|
+  | pre-fix (refactored) | `0b39eb38` | 100,000 | 73 | 19.50 |
+  | fixed | `087fd587` | 100,000 | 0 | 19.50 |
+  | fixed | `087fd587` | 1,000,000 | 0 | 18.02 |
+  | pre-fix (refactored) | `0b39eb38` | 100,000 | 271 | 31.57 |
+
+  `mise run test:integration:entrypoint --filter slow_downloader` passed
+  five runs out of five (2.8 s to 3.6 s). `mise run fix` changed nothing
+  and `mise run check` exits 0. Bare `mise run` exits 1 only in
+  `test:unit:cli`, on the same hickory-resolver `localhost` test as in
+  Phase 1 (nextest stops at the first failure). `mise run
+  --continue-on-error` failed in no other lane, and `test:unit:cli`
+  without the three DNS tests ran 9187 tests, all passing. The macOS CI
+  leg and its timings remain for the PR.
+
 ## Deviations
 
 - Phase 1: bare `mise run` could not exit 0 locally because of three
   pre-existing, environment-dependent DNS-resolver tests in `cli/` (see
   Progress); everything else in the default run passed.
+- Phase 3: the same three DNS-resolver tests kept bare `mise run` from
+  exiting 0 locally; every other lane passed (see Progress). CI runs
+  them.
 
 ## Decision Log
 
