@@ -836,23 +836,36 @@ Notes:
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
 - **Status**: open; the user's decisions of 2026-12-26 are recorded in the
-  design note below, and its final approval waits on Phase 3
+  design note below, and its final approval waits on the user (Phase 3,
+  step 5, of the PP-1022 plan)
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 
 - Standing of this note: drafted as the agent's recommendations; the
   user's decisions of 2026-12-26 are recorded in the "Decisions" item
   below, and the items they change are amended in place to match. The ubuntu figures come from E1's complete re-run
-  after PR #335. Every macOS figure is provisional (3 baseline, 2
-  candidate runs, below the 5 per arm the rule needs) and is marked so.
+  after PR #335. The macOS figures come from E1's confirmation re-run
+  `e1-release-guard-macos-6` (8 landed repetitions per arm), which
+  replaced, in place, the provisional figures of
+  `e1-release-guard-macos-3` to `-5` (3 baseline, 2 candidate runs).
   E1's iterations are recorded on PP-1043's change, not yet on `main`;
   they are cited here by slug and run ID.
-- Where the macOS figures will be added: when the macOS confirmation
-  re-run (a new slug, for example `e1-release-guard-macos-6`) has 5
-  landed repetitions in each arm, its figures and run IDs replace, in
-  place, each item below marked "provisional", and the replaced item
-  names the re-run's slug; the revisit rule at the end of this note then
-  decides whether the macOS design returns to the user.
+- The macOS confirmation re-run, `e1-release-guard-macos-6`: base
+  `5f328b7c` (the merge of PR #345), candidate `45edb72c` (E1's
+  diagnostics commit duplicated onto the base unchanged), 3 CPUs and a
+  full cache match in every landed repetition. Baseline runs
+  52029466788, 52032947494, 52034956496, 52036464617, 52038980003,
+  52041477598, 52045077862 and 52047322399; candidate runs 52029466891,
+  52031118281, 52032946807, 52034956585, 52036466584, 52038980149,
+  52045077787 and 52047322089. Baseline repetition 11 (52048879165)
+  failed on the design-automation daemon flake (see "Risks for the
+  experiment" below), which closed the slug after the 8 landed per arm.
+  `measure:compare-ci` judged it rejected on runner speed: ten other
+  tasks ran 5–29% slower in the candidate arm and its single-core probe
+  was 20% slower, while release-guard (+1.6%) and the job (+2.0%) were
+  not named. Its candidate is a diagnostics candidate, not a
+  without-lane arm: no macOS without-lane arm has ever run, so the macOS
+  job saving without the lane is derived below, not measured.
 - Chosen design, ubuntu (decided by the user on 2026-12-26, decision 1
   below): (b). The release-guard lane keeps its name, task, job,
   target dir and cache entry, builds a test-loopback canary twice
@@ -867,8 +880,9 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `test-integration` needs no harness, job, cache key, ruleset or
   `default` change.
 - Chosen design, macOS (decided by the user on 2026-12-26, decisions 1
-  and 2 below; figures provisional): (b), the same canary lane. Reason: on macOS
-  the builds are an even larger share of the lane (97–98%), and the
+  and 2 below; figures from `e1-release-guard-macos-6`): (b), the same
+  canary lane. Reason: on macOS
+  the builds are an even larger share of the lane (97%, 96–98%), and the
   canary costs seconds while covering a native Mach-O link and `-C
   strip` on the host toolchain.
 - Delivery (decided by the user on 2026-12-26, decision 9 below): both
@@ -901,29 +915,29 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   ends a median 13.5 s after it. The job, 303–444 s, sits far below the
   pull request's critical path (macOS unit tests, about 1303–1342 s),
   so an ubuntu saving frees runner time but shortens no pull request.
-- macOS, where the time goes (provisional (3 baseline, 2 candidate
-  runs); `e1-release-guard-macos-3`, `-4` and `-5`, base `728947bf`,
-  candidate `374235c1`, diagnostics from candidate runs 51865709809 and
-  51947104080): the lane takes 709.6 and 514.6 s; `build-default` 665.2
-  and 477.5 s, `build-test-loopback` 28.5 and 23.1 s, the release
-  `cargo check` 7.7 and 8.4 s, pytest's start-up about 8–9 s, the scan
-  and stamp checks 0.6–0.7 s. The builds are 97–98% of the lane. No
-  third-party crate compiled. The binaries' phase is 14.0 and 11.8 s
-  (2–3%); the workspace crates take 651.2 and 465.7 s.
-- macOS, runner cost (provisional (3 baseline, 2 candidate runs);
-  baseline runs 51865709125, 51867993845 and 51871102766): the lane
-  takes 574.5–638.6 s (median 616.9 s) of a 665–744 s job (median
-  706 s, 12–13 billed minutes), about 87%. E1 ran no macOS without-lane
-  arm, so the share of the lane the job would not otherwise spend is
-  not measured on macOS; the prediction below derives it, marked
-  derived, until the confirmation re-run measures it.
-- macOS, effect on the integration job (provisional (3 baseline, 2
-  candidate runs)): the lane still ends the job; the last other task,
-  `test:integration:conformance`, ends 68 and 53 s before it in the two
-  landed candidate repetitions (51–82 s in PP-1022's three post-#335
-  pull-request runs). The job, 597–828 s, sits below the critical path
-  of about 1303–1342 s, so the saving frees macOS runner time without
-  shortening a pull request.
+- macOS, where the time goes (`e1-release-guard-macos-6`, diagnostics
+  from its 8 candidate repetitions): `build-default` median 561.6 s
+  (489.0–697.2 s), `build-test-loopback` 28.5 s (22.0–34.7 s), the
+  release `cargo check` 8.7 s (6.8–11.0 s), pytest's start-up about
+  7–14 s, the checks after the last build 0.3–4.3 s. The builds are 97%
+  of the lane (96–98%). No third-party crate compiled in any invocation.
+  The binaries' phase is a median 13.1 s of `build-default` (11.4–26.1
+  s, 2–4%); the rest compiles workspace crates, with `research-adapters`
+  and `work-adapters` ending the longest chains.
+- macOS, runner cost (`e1-release-guard-macos-6`, its 8 baseline
+  repetitions): the lane takes a median 594.9 s (397.2–671.5 s) of a
+  690.5 s job (472–788 s), 85.1% per run at the median (86.2% as a ratio
+  of the medians). The fresh baseline below agrees: 648.5 s of a 781 s
+  job, 83%. No macOS without-lane arm has run, so the share of the lane
+  the job would not otherwise spend is not measured on macOS; the
+  prediction below derives it, marked derived.
+- macOS, effect on the integration job (`e1-release-guard-macos-6`): the
+  lane ends the job; it finishes a median 69 s (54–84 s) after the last
+  other integration task (`test:integration:tasks`, `conformance` or
+  `research`), and the job runs a median 92 s past the lane's own time.
+  The job, 472–788 s, sits below the critical path of about 1303–1342 s,
+  so the saving frees macOS runner time without shortening a pull
+  request.
 - Property 1, scan sees the marker, under (b): the canary built with
   `test-loopback`, release profile, debug assertions on, fails
   `_assert_no_test_loopback`, with a byte-patched copy lacking the
@@ -999,13 +1013,24 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   about 70–125 s per run. Lower: the fast class's −103 s less twice the
   non-build share's 16.1 s; upper: the slow class's −130 s less the
   smallest release check observed, 5.4 s.
-- Predicted saving, macOS (provisional (3 baseline, 2 candidate runs);
-  derived): about 15–225 s per run. Lower: the smallest lead the lane
-  has over the last other task, 53 s, taken as the whole job saving
-  with no relief of contention, less twice the non-build share's 18.1 s
-  (8.4 + 9 + 0.7 s); upper: ubuntu's measured ratio of job saving to
-  lane time (0.374–0.381) applied to the macOS lane median of 616.9 s,
-  about 231–235 s, less the smallest release check observed, 7.7 s.
+- Predicted saving, macOS, the job saving without the lane, J (derived
+  from `e1-release-guard-macos-6`, not measured, since no macOS
+  without-lane arm has run): about 54 s to about 269 s per run. Lower:
+  without the lane the job would end when the last other integration
+  task ends, so J is at least the lane's lead over that task, 69 s at
+  the median and 54 s at the smallest; this part is measured, and holds
+  even if no other task runs faster without the lane. Upper: for the
+  526 s (594.9 − 69 s) the lane overlaps the other tasks its builds
+  compete with them for the 3 CPUs; ubuntu's measured relief, job saving
+  per second of a lane that ends no job (0.374–0.381), applied to those
+  526 s gives 197–200 s, so J is at most about 266–269 s. The upper part
+  is extrapolated from 4-CPU ubuntu to 3-CPU macOS: fewer CPUs could make
+  the relief larger, other tasks waiting less on CPU could make it
+  smaller, and nothing on macOS measures it, so its uncertainty is of
+  the order of the relief itself. The provisional upper, 231–235 s,
+  scaled the whole lane by ubuntu's ratio, counting the lead as
+  overlapped; the same method on the re-run's 594.9 s gives
+  222.5–226.7 s.
 - Merge-to-prerelease change: about 8–40 s added to
   `prerelease:prepare` (and `release:prepare`), derived, measured locally
   in Phase 5: 0–15 s from compiling the seam crate and canary in each of
@@ -1066,8 +1091,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - Rejected, (f) removal: property 1 would have no check on a real
   release binary; the unit test scans synthetic bytes only.
 - Rejected, no change, on both OSes: the without-lane arm bounds
-  ubuntu's saving well above 0 s, and on macOS the lane is about 87% of
-  the job (provisional (3 baseline, 2 candidate runs)).
+  ubuntu's saving well above 0 s, and on macOS the lane is 85.1% of the
+  job per run at the median (`e1-release-guard-macos-6`).
 - Restore-state re-check (run 51986491892, the pull-request run of PR
   #345's branch, its integration jobs from attempt 1, read with
   `mise run measure:ci-run -- 51986491892` on 2026-12-26 (UTC)): both
@@ -1077,7 +1102,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   and saved nothing. Release-guard took 333.6 s of a 417 s job on
   ubuntu (slow class, single-core 0.0923 s), in line with E1's
   slow-class baseline median of 341.9 s, and 722.8 s of an 844 s job on
-  macOS, above E1's provisional 574.5–638.6 s. Third-party units
+  macOS, above `e1-release-guard-macos-6`'s baseline range of
+  397.2–671.5 s. Third-party units
   compiled in the lane are not observable in an unmodified run, since
   pytest captures the lane's cargo output: every `Compiling` line in either job's log
   belongs to `build:cli:dev`, `build:server:dev` or
@@ -1087,12 +1113,19 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - Probe precision: until the probe-precision follow-up of
   `draft-g3rqsw` lands, the speed classes cannot reliably judge
   differences under about 10%; PP-1022 does not wait for it, on the
-  user's decision. The provisional ubuntu range's lower bound, about
-  70 s, lies above 10% of either class's job median (34 and 43 s). The
-  macOS lower bound, about 15 s, lies below 10% of the 706 s job
-  (71 s), both provisional (3 baseline, 2 candidate runs); the confirmation re-run and Phase 5's measured
-  canary residual are expected to raise it, and Phase 3 records whether
-  they do.
+  user's decision. The ubuntu lower bounds, 61.6 s fast and 85.6 s
+  slow, lie above 10% of each class's fresh job median (34 and 42.2 s).
+  The macOS lower bound, 10.6 s, lies far below 10% of the job, about
+  69 s of `e1-release-guard-macos-6`'s 690.5 s (78 s of the fresh
+  baseline's 781 s). The confirmation re-run and Phase 5's measured
+  canary residual were expected to raise it; they did not, since the
+  re-run ran no without-lane arm and its smallest lead, 54 s, matches
+  the provisional 53 s. Only the extrapolated contention relief puts the
+  macOS range above the line: with no relief the saving is the lead
+  less the canary lane's residual, at most about 69 s at the median, so
+  the experiment can show a macOS saving only if the relief is real, and
+  cannot falsify the 10.6 s lower bound, a difference the one macOS
+  class cannot judge.
 - Revisit rule (Phase 3, step 4, of the PP-1022 plan): the confirmation
   re-run disagrees if its without-lane saving's median differs from the
   provisional by more than 10% (on macOS, from the derived and
@@ -1101,6 +1134,30 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   design changes as a result; on disagreement the macOS design returns
   to the user. If the re-run stalls, the work item's stall or pause
   clock of five working days applies and is recorded with its evidence.
+- Revisit rule applied to `e1-release-guard-macos-6` (2026-12-27): it
+  does not disagree, so the macOS design does not return to Phase 2.
+  The builds are 97% of the lane (96–98%), above 80%. The recommended
+  macOS design stays (b): the canary lane costs seconds and keeps the
+  native Mach-O check, so it beats no change at any positive J. The
+  first test cannot be applied as written, since the re-run measured no
+  without-lane saving; the provisional's own derivation, rerun on the
+  re-run's lane median, gives 222.5–226.7 s, 3.5–5.3% below 231–235 s,
+  inside 10%. The derivation above, which counts the lead as a saving
+  of its own, raises the upper end to 266–269 s, 13–16% above, a change
+  of method rather than of measurement, and one that moves only the
+  upper end, upward; the lower end, 54 s, is unchanged from the
+  provisional 53 s. The final approval is asked with both facts in
+  view: J on macOS is derived, and its lower bound cannot be judged.
+- Risks for the experiment: one failed repetition rules out a slug, and
+  the design-automation daemon tests still fail on macOS after PP-1074
+  (#345). In `e1-release-guard-macos-6`'s baseline repetition 11
+  (52048879165) "links names the current page and resolves same-origin
+  paths" (`daemon-runtime.test.js:149`) and "navigate then snapshot
+  returns the page as an ARIA snapshot" (`test-run.js:158`) each timed
+  out at 30 s, the base's own code, the flake that surfaced as `socket
+  hang up` in `e1-release-guard-macos-3` and `-5`. It failed 1 of the
+  17 repetitions that ran to an end, so `release-guard-canary-macos` may
+  well lose a slug to it before landing 5 per arm.
 - Decisions, the user's, given on 2026-12-26 (UTC), each with its reason:
   - Decision 1, the design per OS (2026-12-26): (b), the canary, on both
     OSes, as recommended; the time goes to a workspace compile the canary
@@ -1216,7 +1273,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   experiment arm runs under; with it the medians are 787 s and
   649.485 s. Every other integration job restored a full match. The
   ubuntu medians agree with E1's baseline arm (342 and 427 s); macOS's
-  lie above the provisional 706 and 616.9 s.
+  lie above `e1-release-guard-macos-6`'s baseline medians of 690.5 and
+  594.9 s, within its ranges (472–788 s, 397.2–671.5 s).
 - Critical path in the fresh baseline: in every first attempt it is the
   macOS unit tests, 991–1496 s. The paths ending in the macOS
   integration or E2E job belong to re-run attempts, whose path covers
@@ -1263,18 +1321,25 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - Falsifier, ubuntu: the measured saving, in `release-guard-canary-ubuntu`
   or in the pull-request comparison, below the lower bound in any
   judged class.
-- Predicted saving and falsifier, macOS: waiting for
-  `e1-release-guard-macos-6`. With its measured without-lane saving J
-  (the smaller of its arms' difference and the fresh baseline's 781 s
-  less its without-lane arm's median), the lower bound is J less
-  2 × (18.1 s + C) and the upper bound J less 7.7 s, and the falsifier
-  is the measured saving, in `release-guard-canary-macos` or in the
-  pull-request comparison, below the lower bound in the one class. Until
-  then the derived, provisional range stands, its upper bound raised by
-  the fresh lane median: ubuntu's ratio of job saving to lane time
-  (0.374–0.381) applied to 648.5 s is about 243–247 s, less 7.7 s, about
-  235–239 s; its lower bound stays the derived 53 s less 2 × (18.1 s +
-  C).
+- Predicted saving and falsifier, macOS (Phase 3, J derived above from
+  `e1-release-guard-macos-6`, C = 3.6 s from Phase 5): the lower bound
+  is J's lower end less 2 × (18.1 s + C), 54 − 43.4 = 10.6 s (25.6 s
+  from the median lead of 69 s); the upper bound J's upper end less the
+  smallest release check of `-3` to `-5`, 7.7 s, about 258–262 s. So
+  about 11–262 s per run, derived. The fresh baseline cannot stand in
+  for the missing arm's other side: 781 s less an unmeasured without-lane
+  median is still J. The 18.1 s non-build share (8.4 + 9 + 0.7 s) is
+  kept: the re-run's release check (8.7 s median), start-up (7–14 s)
+  and checks after the last build (0.3–4.3 s) sit around it at the
+  median, and at their largest (29.3 s) would take the lower bound below
+  0 s. Against what the user approved on 2026-12-26 (about 15–225 s,
+  its upper end raised to about 235–239 s by the fresh lane median, its
+  lower end 9.6 s once C = 3.6 s), the lower bound is unchanged in
+  substance and the upper end rises by counting the lead separately.
+  The falsifier is the measured saving, in `release-guard-canary-macos`
+  or in the pull-request comparison, below 10.6 s in the one class; a
+  saving below about 69 s leaves that class unjudged, so the falsifier
+  can fire only on a judged result.
 - Merge-to-prerelease prediction and falsifier, both OSes: as derived
   in the "Merge-to-prerelease change" item above, about 8–40 s added to
   `prerelease:prepare`, replaced by 5.6's local measurement when it
@@ -1288,14 +1353,17 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
   of `test-integration` ([3], PP-1022)
 - **Hypothesis**: as `release-guard-canary-ubuntu`, on 3-CPU
-  `macos-latest`, where the two release builds are 97–98% of the lane
-  (provisional)
-- **Predicted saving**: waiting for `e1-release-guard-macos-6`; the
-  rule and the provisional, derived range are in
-  `release-guard-canary-ubuntu`'s design note
+  `macos-latest`, where the two release builds are 97% of the lane
+  (96–98%, `e1-release-guard-macos-6`)
+- **Predicted saving**: `job:release-guard-canary-macos /
+  macos-latest`, macOS, per run, derived: 10.6 s to about 258–262 s,
+  with J, the job saving without the lane, derived from
+  `e1-release-guard-macos-6` (no macOS without-lane arm has run) and C
+  taken as 3.6 s. The lower bound lies below the about 69 s the one
+  class can judge. Derivation in `release-guard-canary-ubuntu`'s design
+  note
 - **Falsifier**: the measured saving, in this experiment or in the
-  pull-request comparison, below the lower bound in the one macOS class,
-  its bound waiting for `e1-release-guard-macos-6`
+  pull-request comparison, below 10.6 s in the one macOS class
 - **Experiment slug**: `release-guard-canary-macos`
 - **Base commit**: pending (Phase 6 of the PP-1022 plan)
 - **Run IDs per arm**:
@@ -1312,8 +1380,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 Notes:
 
 - The design note for both OSes is in the Notes of
-  `release-guard-canary-ubuntu`; its macOS items are provisional until
-  the confirmation re-run's figures replace them there.
+  `release-guard-canary-ubuntu`; its macOS items carry the
+  confirmation re-run `e1-release-guard-macos-6`'s figures.
 
 ## Gate changes
 

@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-27T00:27:57+00:00"
+last_updated: "2026-12-27T03:34:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -660,17 +660,23 @@ step 5 must be complete before Phase 6.
       11 in the medians and one left out for a cold cache (D11).
 - [x] Step 2: the saving figure and the job under test recorded in the
       design note and the iterations' fields.
-- [ ] Step 3: the ubuntu prediction and falsifier recorded, per class
+- [x] Step 3: the ubuntu prediction and falsifier recorded, per class
       (D12), with C taken as 3.6 s from Phase 5's local measurement
       (D24): fast 61.6 s to 95.6 s, slow 85.6 s to 119.6 s, in the design
       note and the iteration's Predicted saving field. The macOS
-      prediction is **waiting for `e1-release-guard-macos-6`**, its rule
-      recorded with C still a term. The merge-to-prerelease prediction
-      and falsifier recorded. Unticked only for the macOS prediction.
-- [ ] Step 4: **waiting for `e1-release-guard-macos-6`** (5 landed per
-      arm), then the provisional macOS figures are replaced and the
-      revisit rule applied.
-- [ ] Step 5: waiting for steps 3 and 4, then the user's dated approval.
+      prediction, derived from `e1-release-guard-macos-6` with C = 3.6 s:
+      10.6 s to about 258–262 s, falsified below 10.6 s, its lower bound
+      below the about 69 s the one class can judge. The
+      merge-to-prerelease prediction and falsifier recorded.
+- [x] Step 4: `e1-release-guard-macos-6` landed 8 repetitions per arm;
+      its figures and run IDs replace every provisional macOS figure in
+      the design note, and the fresh baseline's macOS lane (648.5 s of
+      781 s, 83%) sits beside them. The revisit rule finds no
+      disagreement: builds 97% of the lane, design unchanged, and the
+      without-lane test not applicable as written (none measured), its
+      like-for-like recomputation 222.5–226.7 s, inside 10% of 231–235 s.
+      The daemon flake that closed the slug is in the note's risks.
+- [ ] Step 5: the final note is ready for the user's dated approval.
 
 ### Deviations
 
@@ -690,6 +696,23 @@ step 5 must be complete before Phase 6.
   falsifier is judged per class.
 - The runner image is not in the record; it was read from each
   integration job's log in the saved copy.
+- `e1-release-guard-macos-6` ran a diagnostics candidate, not a
+  without-lane arm, and no macOS without-lane arm has ever run, so J in
+  the macOS rule is derived, not measured: at least the lane's lead
+  over the last other task, 54 s (69 s at the median), and at most about
+  266–269 s, that lead plus ubuntu's contention relief per lane-second
+  (0.374–0.381) applied to the 526 s the lane overlaps the other tasks.
+  The upper end counts the lead apart from the overlap, where the
+  provisional scaled the whole lane, so it lies above the provisional
+  231–235 s; the like-for-like recomputation, 222.5–226.7 s, is what the
+  revisit rule compares.
+- The confirmation re-run did not raise the macOS lower bound, against
+  Phase 1's expectation: 10.6 s, below the about 69 s the one class can
+  judge, so the experiment cannot falsify it and can show a macOS saving
+  only if the contention relief is real.
+- The slug closed on baseline repetition 11's design-automation daemon
+  timeouts after 8 landed per arm, more than the 5 needed, so no stall
+  clock applied.
 
 ### Success Criteria
 
@@ -701,13 +724,13 @@ step 5 must be complete before Phase 6.
 
 - [x] At least 8 baseline runs per OS, each with run ID, class, lane
       figure, job duration and critical-path job and duration.
-- [ ] Saving figure, prediction and falsifier recorded per OS: the
+- [x] Saving figure, prediction and falsifier recorded per OS: the
       saving figure for both, ubuntu's prediction and falsifier with
-      C = 3.6 s (fast 61.6–95.6 s, slow 85.6–119.6 s); macOS's **waiting
-      for `e1-release-guard-macos-6`**.
+      C = 3.6 s (fast 61.6–95.6 s, slow 85.6–119.6 s); macOS's derived,
+      10.6 s to about 258–262 s, falsified below 10.6 s.
 - [ ] No provisional macOS figure is left; the user's dated approval of
-      the final note is recorded. **Waiting for
-      `e1-release-guard-macos-6`.**
+      the final note is recorded. The first half is met; the approval
+      is awaited.
 
 ---
 
