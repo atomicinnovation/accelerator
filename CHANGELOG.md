@@ -629,6 +629,15 @@
   Jira `pull` blocks still refuse `project`. Adopt it only once everyone
   sharing the config has upgraded: an older binary refuses the key.
 
+- **The Playwright daemon records the phases of its latest request.** Each
+  slot now holds a diagnostic `request-phases.json`: when the most recently
+  accepted request arrived, when its Chromium launch began and ended, when its
+  page was ready, and when its answer was sent, in epoch milliseconds, so a
+  request that hangs shows the phase it is in. A client may send an optional
+  `X-Accelerator-Request-Id` header, 1 to 64 characters of `[A-Za-z0-9._-]`,
+  to tie the record to its request. The executor never reads the file, and a
+  new daemon removes its predecessor's.
+
 - **The browser auth-header path is live: authenticated design crawls now
   produce a login-gated inventory.** In `header` mode the daemon injects
   `ACCELERATOR_BROWSER_AUTH_HEADER` on requests whose origin matches the crawl's
