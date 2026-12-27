@@ -24,6 +24,7 @@ path = "src/main.rs"
 test-loopback = []
 
 [dependencies]
+test-loopback-seam = { path = "../test-loopback-seam" }
 linear-client = { path = "../linear-client" }
 tracker = { path = "../tracker" }
 tracker-support = { path = "../tracker-support" }

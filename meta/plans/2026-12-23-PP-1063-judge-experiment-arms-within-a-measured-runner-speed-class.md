@@ -5,7 +5,7 @@ title: "Judge Experiment Arms Within a Measured Runner Speed Class Implementatio
 date: "2026-12-23T02:27:33+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1063"
 parent: "work-item:PP-1063"
 derived_from: ["codebase-research:2026-12-23-PP-1063-judging-experiment-arms-within-a-runner-speed-class"]
@@ -1103,20 +1103,19 @@ build-docs), add the one form of decision 29:
       of `main.yml` expand to 23 jobs through the matrices; in 51522550007
       each of the 23 logs exactly one probe line, every one with checksum
       `cd057ad050d3ab64`, and none says `not measured`.)
-- [ ] Every ubuntu probe step takes at most 20 s (D44), and every macOS one at
-      most 15 s, read from `measure:ci-run`'s per-step times.
-      (Holds on ubuntu and on `macos-latest`: in both runs the ubuntu
-      steps, `ubuntu-24.04` and `ubuntu-24.04-arm` included, take 8 to
-      16 s and the `macos-latest` steps 9 to 13 s. It does not hold on
-      `macos-15-intel`: the one job there, `Smoke vendored runtime
-      (darwin-x64, macos-15-intel)`, took 55 s and 64 s, within the
-      2-minute step timeout and still measured, but over the 15 s budget
-      and near the probe's 60 s deadline. Left open for a decision on the
-      Intel macOS stratum's workload or budget.)
-      (The user accepted the Intel macOS budget miss for now: nothing
-      depends on Intel readings today. PP-1068 owns sizing the probe's
-      workload for Intel macOS runners, leaving the ubuntu calibration's
-      workload and checksum unchanged.)
+- [x] Every ubuntu probe step takes at most 20 s (D44), and every
+      `macos-latest` one at most 20 s (D83), read from `measure:ci-run`'s
+      per-step times; the `macos-15-intel` miss is accepted and owned by
+      PP-1068.
+      (In both runs the ubuntu steps, `ubuntu-24.04` and
+      `ubuntu-24.04-arm` included, take 8 to 16 s and the `macos-latest`
+      steps 9 to 13 s. The one `macos-15-intel` job, `Smoke vendored
+      runtime (darwin-x64, macos-15-intel)`, took 55 s and 64 s: within
+      the 2-minute step timeout and still measured, but over the macOS
+      budget and near the probe's 60 s deadline. The user accepted that
+      miss on 2026-12-24, as nothing depends on Intel readings today;
+      PP-1068 owns sizing the probe's workload for Intel macOS runners,
+      leaving the ubuntu calibration's workload and checksum unchanged.)
 - [x] `measure:ci-run` on that run records each job's runner speed as
       reported, and the probe step is absent from its execution time.
       (All 23 jobs of each run read as reported. Each job's execution time
@@ -1124,20 +1123,28 @@ build-docs), add the one form of decision 29:
       architecture` 124 s against 133 s of steps with a 12 s probe.)
 - [x] The run qualifies under PP-1050 (`Qualification.qualifying`).
       (Both records: `qualifying: true`, no reasons.)
-- [ ] `mise run ci-experiment:push -- --dry-run ...` for one supported job
-      shows the probe step in the generated repetition job.
-      (Not run: no `ci-experiment:push` was allowed in this session. After
-      merge, `ci-experiment:generate -- --slug probe --arm baseline
-      --attempt 1 --job check-cli --os ubuntu-latest` from a workspace on
-      `main@origin` puts `mise run host:runner-speed` with
-      `timeout-minutes: 2` straight after `mise run host:cpu-counts`.)
-      (Before merge, offline: `ci-experiment:generate` for `check-cli` and
-      `test-integration` on ubuntu and `test-unit` on macOS puts the probe,
-      with `timeout-minutes: 2`, straight after the repetition job's
-      CPU-count step, and the gate job keeps its shell-form report with no
-      probe. Comparing `main.yml` before and after, job by job, shows that
-      the 18 jobs gained only the probe step after `host:cpu-counts`, and
-      that `ci-passed`, `approve-release` and `deploy-docs` are untouched.)
+- [x] The repetition job `ci-experiment:push` generates for one supported
+      job, by a `--dry-run` push or a live one, shows the probe step.
+      (Checked live in place of a dry run: in run 51706407896, the job
+      `top-up-check-ubuntu-1 / candidate / ubuntu-latest / rep 6` that
+      `ci-experiment:push` generated runs step 6 "Probe the runner's
+      speed", 16 s, straight after step 5 "Report the runner's CPU
+      counts". Earlier, `ci-experiment:generate` showed the same
+      placement: before merge for `check-cli` and `test-integration` on
+      ubuntu and `test-unit` on macOS, with `timeout-minutes: 2` and the
+      gate job keeping its shell-form report with no probe, and after
+      merge for `check-cli` on `ubuntu-latest` from `main@origin`.
+      Comparing `main.yml` before and after, job by job, shows that the
+      18 jobs gained only the probe step after `host:cpu-counts`, and
+      that `ci-passed`, `approve-release` and `deploy-docs` are untouched.
+      The generator's placement is pinned by
+      `test_generator.py::test_the_generator_runs_the_probe_the_contract_names`
+      and
+      `test_generator.py::test_every_generated_workflow_probes_its_runner_after_its_cpu_counts`,
+      and push's refusal of arms that do not probe by
+      `test_push.py::test_a_first_push_of_arms_that_do_not_probe_is_refused`
+      and
+      `test_push.py::test_topping_up_a_slug_begun_before_the_probe_says_how_to_finish_it`.)
 
 ---
 
@@ -1517,7 +1524,7 @@ Preconditions:
    `mise run ci-experiment:push -- --slug speed-probe-macos --arm baseline --base <same commit> --candidate <same commit> --job test-unit --os macos-latest --repetitions 3`
 
    The check passes when at least 3 repetitions land on 3-CPU runners, each
-   with the pinned checksum and a probe step of at most 15 s. `mise run
+   with the pinned checksum and a probe step of at most 20 s (D83). `mise run
    measure:calibrate-speed -- --experiment speed-probe-macos --os macos
    --cpus 3`, without `--write`, reports each repetition's probe figures
    and probe step time. `test-unit` runs no release-guard task, so every
@@ -1555,13 +1562,20 @@ Preconditions:
       band, experiment and run IDs agree with the ledger entry.
 - [x] On "holds", every adjacent gap of classifying figures exceeds twice
       the guard band. On "one group observed", the file has one class.
-- [ ] The macOS check is recorded as passed, or as pending with its
+- [x] The macOS check is recorded as passed, or as pending with its
       follow-up item.
-      (Deferred, and recorded so in the ledger's `speed-calibration-ubuntu-2`
-      entry: hosted macOS runners are scarce, and E1's
-      `e1-release-guard-macos-2` is already landing probe-bearing macOS
-      repetitions whose probe lines can stand in for the check. No
-      follow-up item exists yet.)
+      (Passed. The ledger's `speed-calibration-ubuntu-2` entry first
+      deferred the check, as hosted macOS runners are scarce and E1's
+      `e1-release-guard-macos-2` was landing probe-bearing macOS
+      repetitions that could stand in for it. Read on 2026-12-25 (UTC)
+      with `measure:ci-run` from
+      E1's `e1-release-guard-macos-2` landed repetitions, as
+      `measure:calibrate-speed` refuses an experiment that is not A/A:
+      runs 51706940578, 51713722233, 51762957631, 51701341666 and
+      51718254100 each ran on a 3-CPU `macos-latest` runner, each probe
+      line carried checksum `cd057ad050d3ab64`, and the probe steps took
+      11 to 16 s, within the 20 s macOS budget (D83). Recorded as passed in the
+      ledger's `e1-release-guard-macos-2` probe check entry.)
 
 #### Implementation notes:
 
@@ -2411,14 +2425,20 @@ fake `RepetitionSpeeds`:
 - [x] After merge, `ci-experiment:push --dry-run` on the calibration slug
       prints the A/A line and would push nothing, since its target is
       met.
-- [ ] A live push for a new experiment's thin class pushes the expected arm
+- [x] A live push for a new experiment's thin class pushes the expected arm
       and count, and a re-run once those land reports "nothing to push" or
       the next top-up.
-- [ ] The request counts printed stay within the hourly limit for a two-run
+      (Run on 2026-12-25 (UTC) as `top-up-check-ubuntu-1`, described in
+      the implementation notes below: after the first 3 repetitions per
+      arm the slow class was topped up by 1 baseline and 1 candidate
+      repetition, then by 1 candidate repetition twice, and the last
+      re-run reported the target met.)
+- [x] The request counts printed stay within the hourly limit for a two-run
       top-up.
-      (This and the live push above wait for the first experiment after
-      this stack merges: the generator and push must be on `main` before a
-      live experiment uses them.)
+      (The two-run top-up's pushes made about 16 and 18 requests, and
+      each dry run about 17 to 30; the hourly totals the dry runs printed
+      rose from 58 to at most 298, E1's polling included, against the
+      limit of 1,000.)
 
 #### Implementation notes:
 
@@ -2463,9 +2483,65 @@ fake `RepetitionSpeeds`:
     base, or start a new slug), as `RunnerSpeedNotProbedError` does on a
     real push, and keeps "fix the probe" for `PROBE_DID_NOT_MEASURE`. The
     copies were removed afterwards.
-  - The live top-up and its request counts were not run: no push was
-    allowed in this session. They wait for the first experiment after
-    merge.
+  - The live top-up and its request counts waited for the first
+    experiment after merge, as no push was allowed in this session; they
+    ran as `top-up-check-ubuntu-1`, below.
+- The live top-up ran after PR #336 merged, on 2026-12-25 (UTC), as
+  `top-up-check-ubuntu-1`: `check-build-system` on `ubuntu-latest`,
+  `--repetitions 3` (cap 9 per arm), base `e24de304` (the merge of PR
+  #336) and candidate `6238d33f`, an empty child of the base. The
+  candidate is a distinct commit, so the experiment is not A/A and the
+  push counts speed classes; its tree equals the base's, so the arms
+  differ only in their runners. `check-build-system` probes its runner
+  and withdraws mise's job token, and its repetitions take about 40 s. A
+  target of 3 is the smallest that makes a top-up likely; the target line
+  printed compare-ci's too-thin warning, as expected below 5, since no
+  comparison is judged from this slug.
+  - The push was held from 22:37 to 01:30 UTC by the budget's
+    real-macOS-job rule: `main`'s run 51679214501 was re-run six times
+    while its `Create prerelease` job waited for a macOS runner. When
+    the gate admitted pushes, `e1-release-guard-macos-2` already had a
+    run in flight, so each arm was pushed with `--arm` into the second
+    run slot instead of as a pair.
+  - Every push opened with the target line `target: 3 landed
+    repetitions per arm in one speed class of each stratum, at most 9
+    per arm`, and printed the ubuntu class counts with the calibration's
+    sha256 `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`.
+  - Pushes, with the class counts (fast, slow) each read first:
+
+    | push | class counts read | pushed | run |
+    | --- | --- | --- | --- |
+    | 1, `--arm baseline` | baseline 0, 0; candidate 0, 0 | baseline reps 1–3 | 51702322717 |
+    | 2, `--arm candidate` | baseline 1, 2; candidate 0, 0 | candidate reps 1–3 | 51703059117 |
+    | 3, `--arm baseline` | baseline 1, 2; candidate 1, 2 | baseline rep 4 | 51703731114 |
+    | 4, `--arm candidate` | baseline 1, 3; candidate 1, 2 | candidate rep 4 | 51704593356 |
+    | 5 | baseline 1, 3; candidate 2, 2 | candidate rep 5 | 51705413437 |
+    | 6 | baseline 1, 3; candidate 3, 2 | candidate rep 6 | 51706407896 |
+    | 7 | baseline 1, 3; candidate 3, 3 | nothing: target met | none |
+
+  - Top-up arithmetic: after the first 3 per arm the shortfalls were fast
+    2 + 2 = 4 and slow 1 + 1 = 2, so the slow class was topped up by 1
+    per arm; the dry run's plan, `baseline/2 reps 4-4` and
+    `candidate/2 reps 4-4`, was pushed arm by arm. Candidate reps 4 and
+    5 landed fast, leaving the slow class short by 1 candidate run and
+    the fast class by 2 baseline runs and fewer candidate runs, so each
+    re-run pushed exactly 1 candidate repetition and no baseline one.
+    Candidate rep 6 landed slow, and the last re-run printed "the target
+    of 3 landed repetitions per arm is met in a speed class of every
+    stratum" with "to add more, raise --repetitions", and exited 0.
+  - Landed repetitions per class: fast baseline 1 (rep 2), candidate 3
+    (reps 2, 4, 5); slow baseline 3 (reps 1, 3, 4), candidate 3 (reps 1,
+    3, 6). Every repetition succeeded on a 4-CPU runner. Single-core
+    figures were 0.0513 to 0.076 s fast and 0.091 to 0.1049 s slow, all
+    within the class spans, so none was left out. Probe steps took 7 to
+    16 s, within the 20 s ubuntu budget.
+  - Requests, from the shared request record less E1's polls every
+    30 s: about 12 and 13 for the first two pushes, 16 and 18 for the
+    two-run top-up, 25 and 21 for the single-candidate top-ups (each
+    including the speed reads of a newly landed run) and 11 for the
+    final re-run; each dry run cost about 17 to 30. The hourly totals
+    the dry runs printed were 58, 101, 146, 199 and 298, the last with
+    E1's own push and polling included, against the limit of 1,000.
 - The first bare `mise run` failed only on `test:unit:cli`'s coverage
   floor (every test passed) after Rust coverage data went stale; after
   `cargo llvm-cov clean --workspace` the next bare `mise run`, with the
@@ -2518,7 +2594,7 @@ fake `RepetitionSpeeds`:
 
 1. `mise run host:runner-speed` locally, twice, offline.
 2. After Phase 3 merges, read a `main` run with `measure:ci-run`, and check
-   probe lines, step times (at most 20 s on ubuntu, 15 s on macOS) and
+   probe lines, step times (at most 20 s on ubuntu and on macOS) and
    qualification.
 3. Phase 5's calibration and macOS check, as written there.
 4. After Phase 6, compare the calibration arms and E1's arms.
@@ -2526,7 +2602,7 @@ fake `RepetitionSpeeds`:
 
 ## Performance Considerations
 
-- The probe's budget is at most 20 s per ubuntu job (D44) and 15 s per macOS job,
+- The probe's budget is at most 20 s per ubuntu job (D44) and per macOS job (D83),
   checked live in Phases 3 and 5. The all-core pool startup is outside the
   timed repeats, but inside the step's time. Its deadline (60 s) and step
   timeout (2 minutes) bound a hang.
@@ -4031,3 +4107,48 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_push.py::test_a_per_class_target_below_what_compare_ci_judges_warns`
   - `tests/unit/tasks/ci_experiment/test_push.py::test_a_thin_per_class_target_met_says_compare_ci_will_call_it_too_thin`
+
+### D82: A job on another runner label is left out as not calibrated for it, asking for no recalibration
+
+- **Decided in**: decided by the user, 25 December 2026, after validation
+  found the work item asking for a recalibration on a label change
+- **Status**: active
+- **Alternatives**: leave such a job out as uncalibrated and report its
+  stratum as needing recalibration, as the work item first said
+- **Why**: a job on another label says nothing about the calibrated
+  runners, so recalibrating the stratum from it would not help; the
+  remedy is to run the experiment on the calibrated label, through a new
+  slug with `--os <the calibrated label>`. A figure beyond the outermost
+  class span, or a calibration on another probe, still asks for
+  recalibration. The work item's criterion and Requirement 3 were
+  amended to the built behaviour.
+- **Cost**: a stratum whose runners move to a new label shows only
+  left-out jobs, not a recalibration request, until the contributor
+  recalibrates on the new label.
+- **Enforced at**: `tasks/shared/ci_timing/speed_classes.py` — `def sets_recalibration_needed(self) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_a_job_on_another_runner_label_is_not_calibrated_for`
+  - `tests/unit/tasks/shared/ci_timing/test_speed_classes.py::test_only_another_probe_or_a_figure_beyond_needs_a_recalibration`
+  - `tests/unit/tasks/shared/ci_timing/test_comparison.py::test_a_job_on_another_label_asks_for_no_recalibration`
+
+### D83: The probe step's macOS budget is 20 s, the same as ubuntu's
+
+- **Decided in**: the user, 25 December 2026, after the macOS probe check
+  read from `e1-release-guard-macos-2` found one step over 15 s
+- **Status**: active
+- **Alternatives**:
+  - keep 15 s and record the macOS check as failed, with a follow-up item
+    to shrink the workload on macOS
+  - raise `timeout-minutes` with it
+- **Why**: the 15 s figure was set for the one-part probe, before the
+  single-core and memory parts were added; the three-part probe's five
+  3-CPU `macos-latest` steps in E1 took 11, 15, 13, 16 and 11 s. 20 s is
+  the ubuntu budget (D44), and the 2-minute timeout stays the backstop for
+  a hang, tied to the 60 s deadline.
+- **Cost**: each measured macOS job may spend up to 20 s on the probe, a
+  larger share of the epic's macOS job time than 15 s.
+- **Enforced at**:
+  - `tasks/README.md` — `slow runners included, and at most 20 s on a 3-CPU macOS runner. It prints`
+  - `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md` — `runner, slow runners included, and at most 20 s on every macOS runner`
+  - `meta/work/PP-1068-size-the-runner-speed-probe-s-workload-for-intel-macos.md` — `(20 s, PP-1063 D83) on a typical runner, well inside the 60 s deadline`
+- **Pinned by**: `tests/unit/tasks/test_measure.py::TestMeasureNamespaceDocs::test_runner_speed_probe_is_documented`

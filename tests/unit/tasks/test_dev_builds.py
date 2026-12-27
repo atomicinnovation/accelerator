@@ -55,9 +55,21 @@ def test_a_binary_carries_the_loopback_seam_exactly_when_its_package_has_it(
 
 def test_a_seamed_binary_builds_with_its_packages_loopback_feature():
     seamed = DevBinary(
-        "accelerator-jira", package="jira-cli", loopback_seam=True
+        "accelerator-jira", package="jira-cli", loopback_marker_infix="JIRA"
     )
     assert seamed.features == ("jira-cli/test-loopback",)
+
+
+def test_a_binary_with_a_loopback_marker_infix_carries_the_seam():
+    assert DevBinary(
+        "accelerator-jira", package="jira-cli", loopback_marker_infix="JIRA"
+    ).loopback_seam
+
+
+def test_a_binary_without_a_loopback_marker_infix_carries_no_seam():
+    assert not DevBinary(
+        "accelerator-vcs", package="accelerator-vcs"
+    ).loopback_seam
 
 
 def test_an_unseamed_binary_builds_with_no_features():
@@ -71,12 +83,14 @@ def test_one_cargo_build_covers_every_binary_and_feature():
         (
             DevBinary("accelerator", package="accelerator"),
             DevBinary(
-                "accelerator-jira", package="jira-cli", loopback_seam=True
+                "accelerator-jira",
+                package="jira-cli",
+                loopback_marker_infix="JIRA",
             ),
             DevBinary(
                 "accelerator-research",
                 package="accelerator-research",
-                loopback_seam=True,
+                loopback_marker_infix="RESEARCH",
             ),
         )
     ).argv()

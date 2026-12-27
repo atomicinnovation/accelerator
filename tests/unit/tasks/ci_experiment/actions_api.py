@@ -78,8 +78,6 @@ def job_record(
     labels: Sequence[str],
     created_at: datetime,
     *,
-    started_at: datetime | None = None,
-    completed_at: datetime | None = None,
     name: str = "a job",
     job_id: int = 1,
     conclusion: str | None = None,
@@ -91,8 +89,6 @@ def job_record(
         "conclusion": conclusion,
         "labels": list(labels),
         "created_at": stamp(created_at),
-        "started_at": started_at and stamp(started_at),
-        "completed_at": completed_at and stamp(completed_at),
     }
 
 

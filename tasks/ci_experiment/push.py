@@ -93,7 +93,7 @@ from .workflow import UnreadableWorkflowError, Workflow
 DEFAULT_REPETITIONS = 5
 CANCELLED_WAITS_BEFORE_STOPPING = 2
 MAXIMUM_ATTEMPTS_WITHOUT_LANDING = 3
-ATTEMPTS_LOST_BEFORE_STOPPING = len(Arm) + CANCELLED_WAITS_BEFORE_STOPPING - 1
+ATTEMPTS_LOST_BEFORE_STOPPING = len(Arm) * CANCELLED_WAITS_BEFORE_STOPPING
 PIPELINE_PATH = ".github/workflows/main.yml"
 
 
@@ -192,8 +192,8 @@ class PushedPaired:
 
 
 @dataclasses.dataclass(frozen=True)
-class PushedAlternating:
-    attempt: AttemptCommit
+class PushedSingleRepetitions:
+    attempts: tuple[AttemptCommit, ...]
     awaited: tuple[AwaitedAttempt, ...]
     landed_besides_awaited: Mapping[Arm, int]
     attempts_remain: bool
@@ -232,14 +232,15 @@ class NoRoomToSaveError(TransientRefusalError):
         )
 
 
-class AlternationPausedError(TransientRefusalError):
+class SingleRepetitionsPausedError(TransientRefusalError):
     def __init__(
-        self, outcome: PushedAlternating, request: ExperimentRequest
+        self, outcome: PushedSingleRepetitions, request: ExperimentRequest
     ) -> None:
+        pushed = ", ".join(attempt.branch.name for attempt in outcome.attempts)
         super().__init__(
-            f"{outcome.pending_because}; {outcome.attempt.branch.name} was "
-            "pushed and its run counts as pending until it is listed; "
-            f"re-running continues the experiment: {request.short_form}"
+            f"{outcome.pending_because}; {pushed} pushed, each run counting "
+            "as pending until it is listed; re-running continues the "
+            f"experiment: {request.short_form}"
         )
 
 
@@ -314,7 +315,9 @@ class LandingStreak:
                 raise RepetitionsNotLandingError(arm, request)
 
 
-type PushOutcome = PushedPaired | PushedAlternating | FinalState | WouldPush
+type PushOutcome = (
+    PushedPaired | PushedSingleRepetitions | FinalState | WouldPush
+)
 type PushStep = PushOutcome | AwaitingRuns
 
 
@@ -328,11 +331,11 @@ def push_experiment(
     while True:
         step = _locked_push_step(request, ports, opening=opening)
         opening = False
-        if isinstance(step, PushedAlternating) and step.pending_because:
+        if isinstance(step, PushedSingleRepetitions) and step.pending_because:
             if step.attempts_remain:
-                raise AlternationPausedError(step, request)
+                raise SingleRepetitionsPausedError(step, request)
             return step
-        if not isinstance(step, PushedAlternating | AwaitingRuns):
+        if not isinstance(step, PushedSingleRepetitions | AwaitingRuns):
             return step
         judged = _await_and_judge(step, waiter, request, ports)
         streak = streak.after(judged)
@@ -390,8 +393,8 @@ def _push_step(
     attempts = (
         paired
         if schedule is Schedule.PAIRED
-        else _single_attempt(
-            request, paired, histories, settings, target, ports
+        else _single_repetition_attempts(
+            schedule, request, paired, histories, settings, target, ports
         )
     )
     readings = budget_readings(state, attempts, pending, moment)
@@ -416,8 +419,8 @@ def _push_step(
             ports.progress.report(line)
     if schedule is Schedule.PAIRED:
         return _pushed_paired(request, attempts, ports)
-    return _pushed_alternating(
-        request, attempts[0], histories, start_again, target, ports
+    return _pushed_single_repetitions(
+        request, attempts, histories, start_again, target, ports
     )
 
 
@@ -560,7 +563,8 @@ def _trimmed_for(
     return trim_to_quota(ports.experiment_caches, dry_run=dry_run)
 
 
-def _single_attempt(
+def _single_repetition_attempts(
+    schedule: Schedule,
     request: ExperimentRequest,
     paired: tuple[AttemptCommit, ...],
     histories: Mapping[Arm, ArmHistory],
@@ -568,18 +572,24 @@ def _single_attempt(
     target: TopUpTarget,
     ports: ExperimentPorts,
 ) -> tuple[AttemptCommit, ...]:
-    arm = alternating_arm(
-        {
-            attempt.branch.arm: target.actual_push(attempt.branch.arm)
-            for attempt in paired
-        }
+    pushing = [attempt.branch.arm for attempt in paired]
+    arms = (
+        [alternating_arm({arm: target.actual_push(arm) for arm in pushing})]
+        if schedule is Schedule.ALTERNATING
+        else pushing
     )
-    history = histories[arm]
-    single = (
-        _attempt_of(request, history, history.next_repetition, settings, ports),
+    singles = tuple(
+        _attempt_of(
+            request,
+            histories[arm],
+            histories[arm].next_repetition,
+            settings,
+            ports,
+        )
+        for arm in arms
     )
-    require_admissible(single, settings, ports.revisions)
-    return single
+    require_admissible(singles, settings, ports.revisions)
+    return singles
 
 
 def _awaited_before_pushing(
@@ -601,39 +611,38 @@ def _pushed_paired(
     return PushedPaired(attempts, runs, pending_because)
 
 
-def _pushed_alternating(
+def _pushed_single_repetitions(
     request: ExperimentRequest,
-    attempt: AttemptCommit,
+    attempts: tuple[AttemptCommit, ...],
     histories: Mapping[Arm, ArmHistory],
     start_again: StartAgain,
     target: TopUpTarget,
     ports: ExperimentPorts,
-) -> PushedAlternating:
-    pushed_at, runs, pending_because = _push_and_list(
-        request, (attempt,), ports
-    )
-    run = runs.get(attempt.branch)
-    awaited = (
+) -> PushedSingleRepetitions:
+    pushed_at, runs, pending_because = _push_and_list(request, attempts, ports)
+    awaited = tuple(
         AwaitedAttempt(
             attempt.branch,
             pushed_at,
             plan_of(attempt),
-            run.id if run else None,
-        ),
+            run.id if (run := runs.get(attempt.branch)) else None,
+        )
+        for attempt in attempts
     )
     landed = _landed_besides(histories, awaited)
+    for attempt in attempts:
+        repetitions = plan_of(attempt).repetitions
+        ports.progress.report(
+            f"pushed {attempt.branch.name} reps "
+            f"{repetitions.first}-{repetitions.last}; landed repetitions: "
+            f"{landed_counts(landed)}"
+        )
     lacking = sum(target.actual_push(arm) for arm in request.named_arms)
-    repetitions = plan_of(attempt).repetitions
-    ports.progress.report(
-        f"pushed {attempt.branch.name} reps "
-        f"{repetitions.first}-{repetitions.last}; landed repetitions: "
-        f"{landed_counts(landed)}"
-    )
-    return PushedAlternating(
-        attempt=attempt,
+    return PushedSingleRepetitions(
+        attempts=attempts,
         awaited=awaited,
         landed_besides_awaited=landed,
-        attempts_remain=lacking > len(repetitions.repetitions),
+        attempts_remain=lacking > len(attempts),
         start_again=start_again,
         pending_because=pending_because,
     )
@@ -662,7 +671,7 @@ def _push_and_list(
 
 
 def _await_and_judge(
-    step: PushedAlternating | AwaitingRuns,
+    step: PushedSingleRepetitions | AwaitingRuns,
     waiter: RunWaiter,
     request: ExperimentRequest,
     ports: ExperimentPorts,
@@ -706,7 +715,7 @@ def _landed_besides(
 
 
 def _landed_after(
-    step: PushedAlternating | AwaitingRuns,
+    step: PushedSingleRepetitions | AwaitingRuns,
     judged: Sequence[AttemptRepetitions],
 ) -> dict[Arm, int]:
     landed = dict(step.landed_besides_awaited)

@@ -5,9 +5,10 @@ hypothesis, predicted saving and falsifier, the experiment's run IDs per
 arm, the decision with its measured saving and, for a merged change, the
 post-merge comparison. The ledger also records each gate change, each stage
 or loop closed below target, each child abandoned by the user's decision,
-each runner speed calibration and each runner speed probe check. The
-comparisons, measured savings and calibrations come from PP-1020's CI
-timing tool; this ledger only records them.
+each runner speed calibration, each classifying measure search and each
+runner speed probe check. The comparisons, measured savings and
+calibrations come from PP-1020's CI timing tool; this ledger only records
+them.
 
 Append entries to the section for their kind, copying the kind's template
 below and filling in every field. In a Gate change entry, replace each
@@ -125,6 +126,31 @@ Notes: <optional; the evidence the fields rest on, as a list>
   only, for a result that writes none>
 ```
 
+### Classifying measure search
+
+```markdown
+#### <stratum> against <calibration experiment slug>: <qualified or no candidate qualifies>
+
+- **Work item**: <the work item that ran the search>
+- **Calibration in force**: <the calibration file's full sha256, its
+  stratum, classifying part and guard band>
+- **Source experiments and runs**: <the calibration experiment and its
+  run IDs, and each judged experiment with its run IDs per arm>
+- **Selection criteria**: <each criterion stated in full, and how a
+  criterion that could not be judged for a candidate is recorded, with
+  the reason>
+- **Candidates**: <a table with a row per candidate: its grouping,
+  placing figures and guard band rule, its guard bands, its measured
+  value on each selection criterion, and each criterion it failed, or
+  none, in a `fails` column>
+- **Outcome**: <the chosen measure and why, or that none qualified and
+  the criteria that ruled the candidates out>
+- **Reproduction**: <the script's and expected output's location and
+  revision, the command, how to refill the copies, and the date until
+  which GitHub keeps the logs>
+- **Follow-up**: <the work item that takes the search over, or none>
+```
+
 ### Runner speed probe check
 
 ```markdown
@@ -138,7 +164,7 @@ Notes: <optional; the evidence the fields rest on, as a list>
   probe line carried and its probe step time>
 - **Pass criterion**: <at least 3 repetitions landed on runners of the OS
   label (on macOS, 3-CPU runners), each carrying the pinned checksum with a
-  probe step of at most 15 s; met or not, and which repetitions fell
+  probe step of at most 20 s; met or not, and which repetitions fell
   short>
 - **Status**: <passed, or pending with its follow-up work item>
 ```
@@ -873,4 +899,136 @@ Notes:
   with it for the same runners. Its probe lines are read for the check once
   it has landed enough.
 
+## Classifying measure searches
+
+#### ubuntu against speed-calibration-ubuntu-2: no candidate qualifies
+
+- **Work item**: draft-g3rqsw, Classify runner speed on what job time
+  actually depends on
+- **Calibration in force**: `runner_speed_calibration.toml` with sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`;
+  stratum ubuntu, classifying part single-core, guard band 0.0045 s
+- **Source experiments and runs**:
+  - calibration: `speed-calibration-ubuntu-2`, runs 51554964779
+    (baseline) and 51554964640 (candidate), its inputs read from that
+    experiment's table under "Runner speed calibrations", which holds
+    every figure, lowest and highest calibration reads; 20 warm
+    repetitions in groups of 15 (fast) and 5 (slow)
+  - judged: `e1-release-guard-ubuntu-2`, 27 baseline and 23 candidate
+    landed repetitions, on the figure `job:e1-release-guard-ubuntu-2 /
+    ubuntu-latest` (the release-guard task figure gives the same class
+    verdicts); baseline runs 51798493221, 51849294360, 51869748986,
+    51872390660, 51951449280, 51952797404, 51958793032 and 51963239081;
+    candidate runs 51798492921, 51849294380, 51869748630, 51958792800 and
+    51963238524
+  - held out: `e1-release-guard-ubuntu-without-lane`, not judged, as no
+    new calibration exists
+- **Selection criteria**:
+  - S1: `measure:calibrate-speed` holds; every adjacent gap on every
+    placing figure exceeds twice that figure's guard band; and each guard
+    band is at least the largest figure-less-lowest difference of any
+    warm repetition on that figure
+  - S2: at least 80% of each arm's landed `e1-release-guard-ubuntu-2`
+    runs lie in judged classes, and no judged class names a pre-lane task
+    (`build:server:dev`, `build:cli:dev`, `build:cli:fixture-size`) as a
+    regression, while the calibration in force names at least one
+  - S3: `speed-calibration-ubuntu-2`'s baseline and candidate arms are
+    judged in at least one class, and the verdict is not rejected
+  - S4: with each candidate run's `build:server:dev` figure raised by
+    10%, every judged class rejects, naming `build:server:dev`
+  - a criterion that could not be judged is recorded with its reason: S3
+    is "not evaluated" for every candidate, as no copy of the A/A runs is
+    saved and re-fetching them would decide nothing, since each candidate
+    already fails S1 or S2; S2 and S4 are "not judged" for a candidate
+    whose calibration does not hold; a candidate that holds but fails S1
+    only on the guard band floor is still judged on S2 and S4
+- **Candidates**: K0 to K7 keep PP-1063's grouping (release-guard time,
+  a gap above 10% starting a group); G1 to G3 regroup. A figure-less-lowest
+  floor of 0.0263 s (all-core) and 0.0013 s (single-core) applies; the
+  multiple is the narrowest adjacent gap over twice the guard band. S4
+  and the smallest rise say nothing about a class that already names
+  `build:server:dev` before any rise, as every candidate's fast class
+  (G1's class 2) does. For K0 to K4 the slow class alone sets the 9–10%.
+  For K5, K6 and G1, whose only judged class is that one, S4's yes and
+  the 1% are vacuous: they show the false rejection already there, not
+  that a 1% regression would be caught:
+
+  | candidate | bands (s) | S1 holds; band ≥ floor; narrowest gap ÷ 2·band | S2 judged runs (b, c); pre-lane named | S3 | S4 | smallest rise named everywhere | tie-break: judged E1 runs; narrowest multiple | fails |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | K0 single-core, widest spread (control, in force) | 0.0045 | yes; yes; 1.567 | 26/27 (96%), 23/23 (100%); yes: `build:cli:fixture-size`, `build:server:dev` (fast) | not evaluated | yes | 10% | 49; 1.567 | S2 |
+  | K1 all-core, largest figure-less-lowest | 0.0263 | yes; yes; 1.036 | 26/27, 23/23; yes (same two, fast) | not evaluated | yes | 9% | 49; 1.036 | S2 |
+  | K2 all-core, median spread | 0.0247 | yes; **no** (0.0247 < 0.0263); 1.103 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.103 | S1, S2 |
+  | K3 all-core, trimmed widest spread | 0.2996 | **no**; yes; 0.091 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+  | K4 all-core, median spread floored | 0.0263 | yes; yes; 1.036 | 26/27, 23/23; yes (fast) | not evaluated | yes | 9% | 49; 1.036 | S2 |
+  | K5 all-core + single-core, largest figure-less-lowest | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | 15/27 (56%), 15/23 (65%); slow class under the run threshold (9 b, 4 c); no job placed differently by the two placing figures; yes (fast) | not evaluated | yes, vacuously | 1%, vacuously | 30; 1.036 | S2 (coverage and pre-lane) |
+  | K6 all-core + single-core, median floored | 0.0263; 0.0013 | yes; yes; 1.036 and 5.423 | as K5 | not evaluated | yes, vacuously | 1%, vacuously | 30; 1.036 | S2 (coverage and pre-lane) |
+  | K7 all-core + single-core, widest spread | 0.3116; 0.0045 | **no** (all-core 0.087); yes; 0.087 and 1.567 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+  | G1 grouped on all-core; all-core, largest figure-less-lowest | 0.0263 | yes (5 groups: 3, 11, 1, 4, 1); yes; 1.036 | 9/27 (33%), 11/23 (48%); yes: `build:cli:dev`, `build:cli:fixture-size`, `build:server:dev` (class 2) | not evaluated | yes, vacuously | 1%, vacuously | 20; 1.036 | S2 (coverage and pre-lane) |
+  | G2 release-guard 5%; all-core, largest figure-less-lowest | 0.0263 | **no** (groups 1, 1, 13, 5; 0.464); yes; 0.464 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+  | G3 release-guard 5%; single-core, widest spread | 0.0045 | **no** (0.111); yes; 0.111 | not judged | not evaluated | not judged | not judged | not judged | S1 |
+
+- **Outcome**: no candidate qualifies. S2 rules out every candidate whose
+  calibration holds, because a judged class still names pre-lane tasks;
+  S1 rules out the rest. There is no gap outside the probe's noise where
+  the E1 arms differ: the calibration's all-core figures from 0.6901 to
+  0.8234 s have no adjacent gap above 0.0526 s, twice the smallest guard
+  band the floor admits, and the arms' fast-class all-core medians,
+  0.7328 and 0.7847 s, both lie among them. The grouping was explored
+  only as far as G1 to G3
+- **Reproduction**: the script and its expected output are the
+  "Appendix: the evaluation script" and "Appendix: the expected output"
+  of `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`,
+  run against the code of commit `94d7a120` on `main` (the merge of PR
+  #344); the script uses internal APIs, so it is valid only at that
+  revision. The search ran on a change that added only documents under
+  `meta/` to that commit, so its code was the same. From the repository
+  root, with the script extracted to `<script.py>`: `mise exec -- uv run python -I -c "import sys;
+  sys.path.insert(0, '.'); sys.argv = ['x',
+  'meta/measurements/PP-1014-experiment-ledger.md', '<copies root>'];
+  exec(open('<script.py>').read())"`, then `diff` its output against the
+  expected output, the K0 block first. It makes no request. Refill a
+  copies root with `mise run measure:ci-run -- <run-id>` for each judged
+  run; reproducible until about 2027-03-24, when GitHub stops keeping the
+  logs. Reproduced exactly on 2026-12-26
+- **Follow-up**: draft-awnxed, Make the runner-speed probe separate
+  multi-core speed differences of a few percent
+
 ## Runner speed probe checks
+
+#### e1-release-guard-macos-2: macos-latest
+
+- **OS label**: `macos-latest`
+- **Runner CPU count**: 3 on every repetition read
+- **Experiment slug**: `e1-release-guard-macos-2`, E1's experiment of the
+  release guard on `macos-latest`, on base `6b5ce800`, which carries the
+  three-part probe. The base comes from the experiment's design; each of
+  the five runs' attempt commits, read with `gh api`, has `6b5ce800` as
+  its parent. The check reads E1's landed repetitions rather than a
+  probe check of its own; `measure:calibrate-speed` refuses an experiment
+  that is not A/A, so each run was read with `mise run measure:ci-run`
+  on 2026-12-25 (UTC), 20 GitHub API requests in all
+- **Run IDs**: 51706940578, 51713722233 and 51762957631 (baseline reps
+  2, 3 and 5), 51701341666 and 51718254100 (candidate reps 7 and 9), each
+  attempt 1 and each a success
+- **Repetitions**: figures in seconds, each probe figure with its lowest
+  and highest repeat, the checksum its probe line carried and its probe
+  step time as `measure:ci-run` records it:
+
+  | run ID | rep | arm | CPUs | all-core (lowest, highest) | single-core (lowest, highest) | memory (lowest, highest) | checksum | probe step |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 51706940578 | 2 | baseline | 3 | 0.7718 (0.6794, 0.8918) | 0.1147 (0.1096, 0.1563) | 0.0783 (0.0717, 0.0860) | `cd057ad050d3ab64` | 11 |
+  | 51713722233 | 3 | baseline | 3 | 1.0429 (1.0139, 1.1628) | 0.1618 (0.1506, 0.1749) | 0.1218 (0.1018, 0.2181) | `cd057ad050d3ab64` | 15 |
+  | 51762957631 | 5 | baseline | 3 | 0.8849 (0.8487, 1.0582) | 0.1215 (0.1072, 0.1261) | 0.0771 (0.0745, 0.0793) | `cd057ad050d3ab64` | 13 |
+  | 51701341666 | 7 | candidate | 3 | 1.1765 (0.9224, 1.3206) | 0.1577 (0.1464, 0.1962) | 0.0968 (0.0863, 0.1122) | `cd057ad050d3ab64` | 16 |
+  | 51718254100 | 9 | candidate | 3 | 0.8275 (0.7825, 0.9257) | 0.1084 (0.0972, 0.1215) | 0.0646 (0.0634, 0.0747) | `cd057ad050d3ab64` | 11 |
+
+  Every probe step ran straight after "Report the runner's CPU counts"
+  and succeeded. Candidate rep 7's step took 16.08 s by its log, from
+  01:35:54.06 to the next step's start at 01:36:10.13 (UTC)
+- **Pass criterion**: met. Five repetitions, at least the 3 required,
+  landed on 3-CPU `macos-latest` runners, each carrying the pinned
+  checksum, and every probe step took at most the 20 s macOS budget,
+  11 to 16 s. Candidate rep 7 (run 51701341666), at 16 s, was over the
+  15 s budget the check was first read against; the user raised the
+  macOS budget to 20 s, the same as ubuntu's, on 2026-12-25
+- **Status**: passed

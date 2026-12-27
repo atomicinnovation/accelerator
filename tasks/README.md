@@ -588,7 +588,10 @@ the drop is understood.
 ### The test-loopback release guard
 
 `build:cli:cross-compile` refuses to stage a binary carrying a
-`*_TEST_LOOPBACK_MARKER`. `test:integration:release-guard` proves the scan
+`*_TEST_LOOPBACK_MARKER`. Each seamed binary takes that marker, and the
+`compile_error!` that refuses `test-loopback` in a release build, from
+`declare!` in `cli/test-loopback-seam`, not from its own `main.rs`.
+`test:integration:release-guard` proves the scan
 still sees the marker after `strip`: it builds the
 loopback-seamed binaries as release binaries, with and without the feature,
 and runs the guard over both. Each build turns debug assertions back on,
@@ -646,6 +649,25 @@ selection would relink the launcher.
 dev build's only while no member enables a feature on `minisign-verify`, which
 `test_dev_builds.py` pins.
 
+`build:server:dev` and `build:cli:dev` retry their cargo call once, and
+only when a build script fails with exit status 126 and the shell's
+"cannot execute binary file" message for that same file: on macOS the
+kernel refused the file as not an executable, which a runner defect has
+caused. Before the retry the task prints the build script's evidence to the
+step's log (size, inode, link count, mode, timestamps, and `xxd -l 64`,
+`file`, `otool -h` and `shasum -a 256` for the script and its original
+`build_script_build-<hash>`), a "Retrying:" line, and a warning annotation
+titled "Retried a build whose build script could not execute". The second
+result is final; the signature on both attempts also raises an error
+annotation, "A build script still could not execute after the retry", naming
+the build script the second attempt reported. An annotation that cannot be
+written is reported on stderr and never stops the retry. Release builds never
+retry. On glibc Linux the kernel's refusal surfaces as "Exec format error (os
+error 8)" rather than the shell's message, so there the build fails without a
+retry or evidence. Because the dev builds raise annotations, any job that runs
+them must end with the step that prints the annotations file, which
+`test_rust_cache_workflow.py` enforces.
+
 The entrypoint and skill-invocation lanes carry the edge, so their
 `build_shim()` and `build_launcher()` calls are freshness checks. The calls
 stay so the suites run standalone, and so entrypoint can test `build_shim()`
@@ -675,6 +697,11 @@ hands them to the cache guard, which catches a rust-cache exact hit that
 still recompiles third-party crates. It runs cargo without the job token
 (`GH_TOKEN`, `GITHUB_TOKEN`, `MISE_GITHUB_TOKEN`). The guard is idle unless
 a workflow step hands it the cache state, so it never acts locally.
+
+The dev builds wrap `run_cargo` in
+`run_cargo_retrying_an_unexecutable_build_script` (see
+[Debug builds for the test lanes](#debug-builds-for-the-test-lanes)), and
+`test_build.py` holds every other task to `run_cargo`.
 
 A subcommand the helper does not know is refused. To add one, give it a
 message format in `MESSAGE_FORMATS`, or, when its stdout cannot carry
@@ -1114,7 +1141,7 @@ the two buffers once, in the warm-up repeat, so a timed repeat only moves
 memory. For each part one
 warm-up repeat is discarded, and the figure is the median of the next
 five. The parts are sized to take at most 20 s on every ubuntu runner,
-slow runners included, and at most 15 s on a 3-CPU macOS runner. It prints
+slow runners included, and at most 20 s on a 3-CPU macOS runner. It prints
 one line, the parts in that order:
 
 ```text
@@ -1432,6 +1459,11 @@ narrowest gap, ties going to the earlier part (all-core first). Classes are
 named fastest first: `one group`, or `fast` and `slow`, with `middle 1`,
 `middle 2` … between. A class's span is its observed span of classifying
 figures widened by the guard band on both sides. All arithmetic is exact.
+Why ubuntu is still classified on single-core, and the other measures
+judged on the probe's recorded figures, are recorded in
+`meta/measurements/PP-1014-experiment-ledger.md` under "Classifying
+measure searches", in its `ubuntu against speed-calibration-ubuntu-2`
+entry.
 
 The result is one of five:
 
@@ -2249,25 +2281,34 @@ falls back to `${{ github.token }}`. A slug begun from arms whose mise step
 leaves the input out is refused on its next push: start a new slug.
 
 **The budget.** At most 1 macOS experiment job at a time (2 off-peak), 5
-concurrent experiment jobs, 24 experiment runs and 4 macOS job-hours a UTC
-day, and 2 experiment runs in flight. Experiments pause while a real run has
-a job queued for over 3 minutes or a macOS job queued or running, and while
-3 or more real runs are in progress.
+concurrent experiment jobs, 24 experiment runs a UTC day, and 2 experiment
+runs in flight. macOS job-hours are not limited: the repository is public,
+so its runner minutes are free. Experiments pause while a real run has a
+job queued for over 3 minutes or a macOS job queued or running, and while 3
+or more real runs are in progress. These rules admit an attempt; nothing
+stops one already running. So macOS experiments always yield, as below.
+A slug begun from a base that still limits macOS job-hours keeps that
+base's limit of 4 a UTC day, since it is pushed from a harness matching its
+base. Its old gate counts the macOS hours of every experiment run that day,
+newer slugs' included, so once they pass 4 hours its macOS attempts are
+refused until 00:00 UTC; start a new slug to drop the limit. A newer
+harness names such a rejection's `DAILY_MACOS_JOB_HOURS` as transient.
 
-**macOS alternation.** A job under test on macOS pushes both arms together
-only when the pair fits: off-peak, within the macOS concurrency limit and
-the day's remaining macOS job-hours. Otherwise the command alternates
-single-repetition attempts, the arm with the larger push first (baseline
-on a tie), each pushed only after the previous attempt's run has
-finished; an arm at its cap, or with no shortfall in its class, is not
-picked while the other can push. It polls each run every 30 seconds
-without holding the push lock, and gives up on a run not listed within 5
-minutes of its push or not complete within its plan's duration plus 30
-minutes. Every push, on any OS, that finds one of the slug's attempts
-still in flight waits for that run first. An alternating command, or any
-push behind a run in flight, can take hours, so run it in the background
-with its output in a file; each line is stamped with UTC time and each
-arm's landed repetitions:
+**macOS single repetitions.** A job under test on macOS is always pushed as
+single-repetition attempts, at any time of day, so each holds its macOS
+runner for one repetition and the gate is checked again before the next.
+Off-peak and within the macOS concurrency limit, both arms run side by
+side, an attempt each. Otherwise the command alternates, the arm with the
+larger push first (baseline on a tie). Each attempt is pushed only after
+the previous ones' runs have finished; an arm at its cap, or with no
+shortfall in its class, is not picked while the other can push. It polls
+each run every 30 seconds without holding the push lock, and gives up on a
+run not listed within 5 minutes of its push or not complete within its
+plan's duration plus 30 minutes. Every push, on any OS, that finds one of the
+slug's attempts still in flight waits for that run first. A macOS
+command, or any push behind a run in flight, can take hours, so run it in
+the background with its output in a file; each line is stamped with UTC time
+and each arm's landed repetitions:
 
 ```bash
 nohup mise run ci-experiment:push -- --slug aa-test-unit \
@@ -2283,8 +2324,8 @@ row in which every run waited on completed with no repetition landed and
 one or more cancelled, the push stops with exit 75, naming the likely
 runner shortage and each cancelled job, rather than spend the hour's API
 requests, which every `ci-experiment` command and every other reader of
-the token shares. The count is of waits, not attempts: a push that finds
-an attempt of each arm in flight waits on both at once, so up to 3
+the token shares. The count is of waits, not attempts: a wait can hold an
+attempt of each arm, side by side or found in flight, so up to 4
 attempts, each spending one of the day's experiment runs, can be lost
 before it stops. Re-run it once the repository's queued jobs have cleared
 (`gh run list --status queued`); a re-run starts the count afresh, so it
@@ -2391,7 +2432,7 @@ naming any reason reached `NO_VERDICT` and also exits 75, but its cause can
 be deterministic: a harness defect, or a base that predates a gate fix,
 fails every attempt the same way. Read the gate job's log before
 re-running, and do not leave a retry loop pushing through it. A
-runner-shortage stop also exits 75, but each re-run pushes up to 2 more
+runner-shortage stop also exits 75, but each re-run pushes up to 4 more
 attempts while the shortage lasts; do not retry it in a loop. "Cap
 reached" exits 0, like "nothing to push", since it is a final state and
 not a refusal to retry. A dry run exits 0 even when it
@@ -2404,7 +2445,7 @@ them as immutable.
 **Emergency stop.** First stop whatever agent or loop drives pushes: a
 cancelled attempt has not landed, so the next push re-pushes it. Then stop
 any running `ci-experiment:push`, background ones included, and cancel the
-experiment runs; a cancelled run also stops an alternating push:
+experiment runs; a cancelled run also stops a macOS push:
 
 ```bash
 for state in requested waiting pending queued in_progress; do
@@ -2748,12 +2789,17 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    touching. Then, if a test lane or eval runs its debug binary, **add** the
    token to `_DEV_BUILT` in `tasks/shared/dev_builds.py` (see
    [Debug builds for the test lanes](#debug-builds-for-the-test-lanes)). In
-   the same module, list the token in `_LOOPBACK_SEAMED` when its package
-   declares `test-loopback`, or in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY`
-   when its package is not `accelerator-<token>`. `test_dev_builds.py` names
-   a wrong package or seam, and `test_eval_toolchain.py` an eval binary
-   missing from `_DEV_BUILT`. A claim of a binary missing from `_DEV_BUILT`
-   fails, naming the binary. **[PR]**
+   the same module, map the token to its marker infix `<NAME>` in
+   `_LOOPBACK_MARKER_INFIXES` when its package declares `test-loopback`, or
+   list it in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY` when its package is not
+   `accelerator-<token>`. A seamed package depends on `test-loopback-seam`,
+   invokes `test_loopback_seam::declare!("<NAME>")` in its `main.rs`, and
+   starts `main` with `test_loopback_seam::keep_marker!()`.
+   `test_dev_builds.py` names a wrong package or seam,
+   `test_test_loopback_seam.py` a seamed package that copies the seam or a
+   package on the seam outside the seamed set, and `test_eval_toolchain.py`
+   an eval binary missing from `_DEV_BUILT`. A claim of a binary missing
+   from `_DEV_BUILT` fails, naming the binary. **[PR]**
 2. **Add** an entry to `_SUBBINARY_MANIFESTS` (`tasks/manifest.py`) when the
    crate is not at `cli/<token>/`. Every dispatched token has an entry today,
    because each has a domain crate at `cli/<token>/` and a binary crate

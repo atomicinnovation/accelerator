@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum, unique
 
-from .actions_state import ActionsState, ExperimentRun, JobPhase, ListedJob
+from .actions_state import ActionsState, JobPhase, ListedJob
 from .refusals import TransientRefusalError
 from .run_plan import ExperimentRunPlan
 from .wall_clock import UtcDay
@@ -15,7 +15,6 @@ class BudgetLimit(StrEnum):
     EXPERIMENT_CONCURRENCY = "at most 5 concurrent experiment jobs"
     DAILY_RUNS = "at most 24 experiment runs a day"
     RUNS_IN_FLIGHT = "at most 2 experiment runs in flight"
-    DAILY_MACOS_JOB_HOURS = "at most 4 macOS job-hours a day"
     REAL_JOB_QUEUED = "a real run has a job queued for over 3 minutes"
     REAL_MACOS_JOB = "a real run has a macOS job queued or running"
     BUSY_PIPELINE = "3 or more real runs are in progress"
@@ -52,7 +51,6 @@ class Budget:
     experiment_jobs: int = 5
     runs_a_day: int = 24
     runs_in_flight: int = 2
-    macos_job_hours_a_day: timedelta = timedelta(hours=4)
     real_job_queue_patience: timedelta = timedelta(minutes=3)
     real_runs_in_progress: int = 2
 
@@ -91,7 +89,6 @@ class BudgetGate:
             self._experiment_concurrency,
             self._daily_runs,
             self._runs_in_flight,
-            self._daily_macos_job_hours,
             self._real_job_queued,
             self._real_macos_job,
             self._busy_pipeline,
@@ -176,29 +173,6 @@ class BudgetGate:
             "experiment runs in flight",
         )
 
-    def _daily_macos_job_hours(
-        self,
-        state: ActionsState,
-        planned: Sequence[ExperimentRunPlan],
-        now: datetime,
-    ) -> BudgetReading:
-        planned_hours = sum(
-            (plan.macos_job_hours for plan in planned), timedelta()
-        )
-        today = UtcDay.of(now)
-        hours = planned_hours + sum(
-            (_macos_job_hours_on(today, run) for run in state.experiment_runs),
-            timedelta(),
-        )
-        limit = self._budget.macos_job_hours_a_day
-        return BudgetReading(
-            BudgetLimit.DAILY_MACOS_JOB_HOURS,
-            f"{hours_and_minutes(hours)} against a limit of "
-            f"{hours_and_minutes(limit)} macOS job-hours on {today.date}; "
-            f"{today.clears}",
-            breached=bool(planned_hours) and hours > limit,
-        )
-
     def _real_job_queued(
         self,
         state: ActionsState,
@@ -260,36 +234,6 @@ class BudgetGate:
 def _real_jobs_queued(state: ActionsState) -> Iterator[ListedJob]:
     for run in state.real_runs:
         yield from (job for job in run.jobs if job.phase is JobPhase.QUEUED)
-
-
-def _macos_job_hours_on(day: UtcDay, run: ExperimentRun) -> timedelta:
-    plan = run.plan_or_worst_case
-    listed = [job for job in run.jobs if job.on_macos]
-    hours = sum(
-        (
-            _job_hours(job, plan)
-            for job in listed
-            if day.holds(job.started_at or day.start)
-        ),
-        timedelta(),
-    )
-    if run.in_flight:
-        unlisted = max(0, plan.macos_count - len(listed))
-        hours += plan.timeout * unlisted
-    return hours
-
-
-def _job_hours(job: ListedJob, plan: ExperimentRunPlan) -> timedelta:
-    if job.is_unfinished:
-        return plan.timeout
-    if job.started_at is None or job.completed_at is None:
-        return timedelta()
-    return job.completed_at - job.started_at
-
-
-def hours_and_minutes(duration: timedelta) -> str:
-    minutes = int(duration.total_seconds()) // 60
-    return f"{minutes // 60}h{minutes % 60:02d}m"
 
 
 def _minutes_and_seconds(duration: timedelta) -> str:

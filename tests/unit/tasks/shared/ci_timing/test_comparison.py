@@ -44,7 +44,6 @@ from tasks.shared.ci_timing.errors import (
     RepeatedRunError,
     UnknownFigureError,
 )
-from tasks.shared.ci_timing.exact_arithmetic import exactly
 from tasks.shared.ci_timing.figures import (
     CriticalPathFigure,
     FigureUnderTest,
@@ -2644,6 +2643,49 @@ def _by_speed(
     )
 
 
+def _pooled_release_guard_regressions(
+    baseline: Sequence[tuple[float, float]],
+    candidate: Sequence[tuple[float, float]],
+) -> list[RegressionKind]:
+    pooled = _compare_pooled(
+        [_speed_run(100, Arm.BASELINE, baseline)],
+        [_speed_run(200, Arm.CANDIDATE, candidate)],
+        RELEASE_GUARD_FIGURE,
+        stratum=UBUNTU,
+    )
+    assert pooled.verdict is Verdict.REJECTED
+    return [
+        regression.kind
+        for regression in pooled.regressions
+        if regression.figure == RELEASE_GUARD_FIGURE
+    ]
+
+
+def _release_guard_spreads(
+    comparison: ArmComparison, name: str
+) -> tuple[Spread | None, Spread | None]:
+    [spreads] = [
+        each
+        for each in _class(comparison, name).spreads
+        if each.figure == RELEASE_GUARD_FIGURE
+    ]
+    return spreads.baseline, spreads.candidate
+
+
+def _medians(comparison: ArmComparison, name: str) -> tuple[float, float]:
+    baseline, candidate = _release_guard_spreads(comparison, name)
+    assert baseline is not None and candidate is not None
+    return baseline.median, candidate.median
+
+
+def _ranges(comparison: ArmComparison, name: str) -> list[tuple[float, float]]:
+    return [
+        (spread.minimum, spread.maximum)
+        for spread in _release_guard_spreads(comparison, name)
+        if spread is not None
+    ]
+
+
 def _class(comparison: ArmComparison, name: str) -> SpeedClassComparison:
     [found] = [
         each
@@ -2660,8 +2702,14 @@ SLOW_GUARDS = (1087.0, 1097.0, 1107.0, 1117.0, 1127.0)
 class TestJudgingWithinSpeedClasses:
     def test_e1s_draw_is_too_few_runs_naming_what_each_class_lacks(self):
         comparison = _by_speed(
-            [*_fast(*FAST_GUARDS[:6]), *_slow(*SLOW_GUARDS[:4])],
-            [*_fast(*FAST_GUARDS[:3]), *_slow(*SLOW_GUARDS, 1100.0, 1110.0)],
+            [
+                *_fast(766.0, 800.0, 830.0, 841.0, 880.0, 915.0),
+                *_slow(1078.0, 1090.0, 1102.4, 1149.0),
+            ],
+            [
+                *_fast(790.0, 832.2, 905.0),
+                *_slow(1078.0, 1085.0, 1100.0, 1106.9, 1120.0, 1135.0, 1149.0),
+            ],
         )
 
         assert comparison.verdict is Verdict.TOO_FEW_RUNS
@@ -2677,41 +2725,85 @@ class TestJudgingWithinSpeedClasses:
         )
         assert (slow.baseline_needs, slow.candidate_needs) == (1, 0)
         assert Judged(comparison).regressions == ()
+        assert _medians(comparison, "fast") == (835.5, 832.2)
+        assert _medians(comparison, "slow") == (1096.2, 1106.9)
 
     def test_equal_arms_on_an_uneven_draw_are_within_noise(self):
-        baseline = [*_fast(*FAST_GUARDS), *_slow(*SLOW_GUARDS)]
+        baseline = [
+            *_fast(766.0, 800.0, 820.0, 835.5, 860.0, 890.0, 915.0),
+            *_slow(1078.0, 1085.0, 1096.2, 1120.0, 1149.0),
+        ]
         candidate = [
-            *_fast(720.0, 830.0, 850.0, 870.0, 970.0),
-            *_slow(1087.0, 1092.0, 1097.0, 1107.0, 1117.0, 1122.0, 1127.0),
+            *_fast(766.0, 800.0, 832.2, 870.0, 915.0),
+            *_slow(1078.0, 1090.0, 1100.0, 1106.9, 1120.0, 1135.0, 1149.0),
         ]
 
         comparison = _by_speed(baseline, candidate)
 
         assert comparison.verdict is Verdict.WITHIN_NOISE
         assert Judged(comparison).regressions == ()
-        pooled_baseline = exact_spread([exactly(g) for _, g in baseline])
-        pooled_candidate = exact_spread([exactly(g) for _, g in candidate])
-        assert pooled_candidate.median > pooled_baseline.median * Fraction(
-            105, 100
-        )
+        assert _ranges(comparison, "fast") == [(766.0, 915.0)] * 2
+        assert _ranges(comparison, "slow") == [(1078.0, 1149.0)] * 2
+        assert _medians(comparison, "fast") == (835.5, 832.2)
+        assert _medians(comparison, "slow") == (1096.2, 1106.9)
+        assert _pooled_release_guard_regressions(baseline, candidate) == [
+            RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT
+        ]
 
     def test_one_judged_class_decides_while_the_other_is_too_thin(self):
+        baseline = [
+            *_fast(800.0, 810.0, 820.0, 830.0, 840.0, 850.0),
+            *_slow(1100.0, 1110.0),
+        ]
+        candidate = [
+            *_fast(700.0, 710.0, 720.0, 730.0, 900.0, 910.0),
+            *_slow(1100.0, 1110.0, 1120.0),
+        ]
+
+        comparison = _by_speed(baseline, candidate)
+
+        assert comparison.verdict is Verdict.ACCEPTED
+        fast = _class(comparison, "fast")
+        assert fast.verdict is ClassVerdict.ACCEPTED
+        assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
+        assert _pooled_release_guard_regressions(baseline, candidate) == [
+            RegressionKind.MEDIAN_ROSE_MORE_THAN_5_PERCENT
+        ]
+        slow = _class(comparison, "slow")
+        assert slow.verdict is ClassVerdict.TOO_THIN
+        assert (slow.baseline_needs, slow.candidate_needs) == (3, 2)
+
+    def test_every_judged_class_below_its_baseline_minimum_is_accepted(self):
         comparison = _by_speed(
             [
-                *_fast(800.0, 810.0, 820.0, 830.0, 840.0, 850.0),
-                *_slow(1100.0, 1110.0),
+                *_fast(800.0, 810.0, 820.0, 830.0, 840.0),
+                *_slow(1100.0, 1110.0, 1120.0, 1130.0, 1140.0),
             ],
             [
-                *_fast(700.0, 710.0, 720.0, 730.0, 740.0, 750.0),
-                *_slow(1100.0, 1110.0, 1120.0),
+                *_fast(700.0, 710.0, 720.0, 730.0, 740.0),
+                *_slow(1000.0, 1010.0, 1020.0, 1030.0, 1040.0),
             ],
         )
 
         assert comparison.verdict is Verdict.ACCEPTED
         assert _class(comparison, "fast").verdict is ClassVerdict.ACCEPTED
-        slow = _class(comparison, "slow")
-        assert slow.verdict is ClassVerdict.TOO_THIN
-        assert (slow.baseline_needs, slow.candidate_needs) == (3, 2)
+        assert _class(comparison, "slow").verdict is ClassVerdict.ACCEPTED
+
+    def test_one_class_below_its_baseline_minimum_and_one_within_noise(self):
+        comparison = _by_speed(
+            [
+                *_fast(800.0, 810.0, 820.0, 830.0, 840.0),
+                *_slow(1100.0, 1110.0, 1120.0, 1130.0, 1140.0),
+            ],
+            [
+                *_fast(700.0, 710.0, 720.0, 730.0, 740.0),
+                *_slow(1100.0, 1110.0, 1120.0, 1130.0, 1140.0),
+            ],
+        )
+
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+        assert _class(comparison, "fast").verdict is ClassVerdict.ACCEPTED
+        assert _class(comparison, "slow").verdict is ClassVerdict.WITHIN_NOISE
 
     def test_a_class_only_the_candidate_drew_is_too_thin(self):
         comparison = _by_speed(
@@ -3233,7 +3325,10 @@ class TestPostMergeComparisons:
         assert comparison.verdict is Verdict.WITHIN_NOISE
 
     def test_records_from_before_the_probe_are_left_out_never_pooled(self):
-        before = [_main_run(100 + n, NOT_REPORTED_SPEED) for n in range(6)]
+        before = [
+            *(_main_run(100 + n, NOT_REPORTED_SPEED) for n in range(3)),
+            *(_main_run(110 + n, runner_speed(FAST_SPEED)) for n in range(6)),
+        ]
         after = [_main_run(200 + n, runner_speed(FAST_SPEED)) for n in range(6)]
 
         comparison = _compare_per_class(
@@ -3244,9 +3339,19 @@ class TestPostMergeComparisons:
             classification=fast_and_slow(),
         )
 
-        assert comparison.verdict is Verdict.TOO_FEW_RUNS
         [fast] = comparison.judgement.speed_classes
-        assert (fast.baseline_runs, fast.candidate_runs) == (0, 6)
+        assert (fast.baseline_runs, fast.candidate_runs) == (6, 6)
+        assert comparison.verdict is Verdict.WITHIN_NOISE
+        assert [
+            (entry.arm, entry.run, entry.reason)
+            for entry in comparison.left_out
+        ] == [
+            (Arm.BASELINE, f"{run_id}/1", LeftOutReason.LEFT_OUT_FOR_SPEED)
+            for run_id in (100, 101, 102)
+        ]
+        assert [
+            entry.speed.reason for entry in comparison.left_out if entry.speed
+        ] == [SpeedLeftOutReason.SPEED_NOT_REPORTED] * 3
 
     def test_a_shell_form_job_without_the_probe_gives_too_few_runs(self):
         def arm(first: int) -> list:

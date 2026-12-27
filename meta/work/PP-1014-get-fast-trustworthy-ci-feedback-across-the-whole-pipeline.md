@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-23T02:11:02+00:00"
+last_updated: "2026-12-26T19:04:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -367,7 +367,9 @@ estimate is recorded but does not hold the loop open.
   in progress for the last 30 minutes.
 - at most 5 concurrent experiment jobs in all
 - at most 24 experiment runs a day, and at most 2 in flight
-- at most 4 macOS job-hours a day
+- no limit on macOS job-hours: the repository is public, so its runner
+  minutes are free, and the rules above and the pause rule already keep
+  macOS runners for pull requests and real `main` runs
 - experiment caches restore only from `main`; experiments that save use
   their own key prefix, within a 20 GB quota
 - at most 1,000 GitHub API requests an hour
@@ -451,6 +453,16 @@ tool, inventory and harness. The harness in turn needs a writable cache.
   top-up. Before PP-1022's option comparisons, the improvement loops and
   every improvement but PP-1017 are decided by the rule; PP-1017 is not
   blocked, as PP-1063's calibration may need it to restore warm caches.
+- draft-g3rqsw: Classify runner speed on what job time actually depends
+  on, so that arms judged within one class ran on runners of matching
+  multi-core speed. Its offline search over measures the record already
+  holds found none that qualifies, so the ubuntu calibration stays as
+  PP-1063 committed it.
+- draft-awnxed: Make the runner-speed probe separate multi-core speed
+  differences of a few percent, taking draft-g3rqsw's search over, free
+  to change the probe, the record or the grouping. Until it lands, ubuntu
+  speed classes cannot reliably judge differences under about 10%. It does
+  not block PP-1022, whose expected saving is far larger.
 
 **Stage 1: tuning what exists.** Closes when stage 1's target holds or the
 user closes it below target.

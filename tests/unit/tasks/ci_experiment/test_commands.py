@@ -258,9 +258,9 @@ def _refusals() -> dict[type, object]:
         ),
         runs.RunCancelledError(run, branch, "resume"),
         runs.RunFailedToStartError(run, branch),
-        push.AlternationPausedError(
-            push.PushedAlternating(
-                attempt=attempt,
+        push.SingleRepetitionsPausedError(
+            push.PushedSingleRepetitions(
+                attempts=(attempt,),
                 awaited=(),
                 landed_besides_awaited={},
                 attempts_remain=True,

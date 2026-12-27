@@ -14,11 +14,12 @@ from tasks.shared.cargo import (
     UnknownCargoCallError,
     run_cargo,
 )
-from tasks.shared.cargo_cache_guard import GuardedBuild, StaleCacheEntryError
+from tasks.shared.cargo_cache_guard import StaleCacheEntryError
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
 from tasks.shared.paths import CLI_DIR, CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
+from tests.support.cache_guards import RecordingGuard
 from tests.unit.tasks import recording_context
 from tests.unit.tasks.stub_gh import StubGh
 
@@ -42,17 +43,6 @@ def _artefact(package_id: str, *, fresh: bool) -> str:
 
 RECOMPILES_SERDE = _artefact(SERDE, fresh=False) + "\n"
 CLEAN = _artefact(SERDE, fresh=True) + "\n"
-
-
-class RecordingGuard:
-    def __init__(self, fault: Exception | None = None):
-        self.builds: list[GuardedBuild] = []
-        self.fault = fault
-
-    def inspect(self, build: GuardedBuild) -> None:
-        self.builds.append(build)
-        if self.fault:
-            raise self.fault
 
 
 class RecordingContext(recording_context.RecordingContext):

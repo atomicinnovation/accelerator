@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "improvement-loop", "prerelease", "release"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-25T13:04:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -44,10 +44,10 @@ guardrails this item is judged by.
 - Record the release estimate, and a release's measured time if one runs.
 - Follow the agent budget the user confirmed on the epic: at most 1
   macOS experiment job at a time, or 2 off-peak; at most 5 concurrent
-  experiment jobs; at most 24 experiment runs a day and 2 in flight; at
-  most 4 macOS job-hours a day; and the epic's pause rule. Off-peak is
-  judged by the live queue, not the clock: no real run has been queued or
-  in progress for the last 30 minutes.
+  experiment jobs; at most 24 experiment runs a day and 2 in flight; and
+  the epic's pause rule. Off-peak is judged by the live queue, not the
+  clock: no real run has been queued or in progress for the last 30
+  minutes.
 
 ## Acceptance Criteria
 

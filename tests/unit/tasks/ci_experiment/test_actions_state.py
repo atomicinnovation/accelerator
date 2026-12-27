@@ -242,6 +242,45 @@ def test_a_full_day_takes_at_most_40_requests_and_skips_yesterdays_runs():
     assert not any("/runs/1/jobs" in call[-1] for call in api.calls)
 
 
+def test_a_finished_experiment_runs_jobs_are_not_fetched():
+    finished_today = experiment_run_record(
+        5, "completed", NOW - timedelta(hours=3), updated_at=NOW
+    )
+    api = FakeActionsApi([finished_today])
+
+    records = GhActions(REPOSITORY, api.answer).records(NOW)
+
+    assert [run.id for run in records.runs] == [5]
+    assert not any("/jobs" in call[-1] for call in api.calls)
+
+
+def test_a_waiting_run_created_yesterday_is_still_listed_with_its_jobs():
+    waiting = run_record(6, "waiting", TODAY - timedelta(hours=2))
+    gh = ExactGh(
+        EMPTY_LISTINGS
+        | {
+            _runs_created_since("2026-12-19"): _runs_page(waiting),
+            _jobs_of(6): _jobs_page(
+                job_record("waiting", ["ubuntu-latest"], NOW)
+            ),
+        }
+    )
+
+    records = GhActions(REPOSITORY, gh).records(NOW)
+
+    assert [run.id for run in records.runs] == [6]
+    assert len(records.jobs[6]) == 1
+
+
+@pytest.mark.parametrize("moment", ["started_at", "completed_at"])
+def test_a_jobs_start_and_completion_are_not_read(moment):
+    job = job_record("completed", ["macos-latest"], NOW) | {
+        moment: "not a time"
+    }
+
+    assert JobRecord.from_api(job).listed().phase is JobPhase.FINISHED
+
+
 def test_the_gates_own_run_is_not_read():
     own = experiment_run_record(OWN_RUN, "in_progress", NOW)
     api = FakeActionsApi([own])
@@ -479,28 +518,12 @@ def test_an_unreadable_sibling_plan_falls_back_to_the_worst_case(workflow):
     assert run.plan_or_worst_case == ExperimentRunPlan.worst_case(1)
 
 
-def test_a_finished_experiment_run_keeps_its_jobs_and_needs_no_plan():
-    started = NOW - timedelta(hours=1)
-    records = _records(
-        experiment_run_record(5, "completed", started),
-        jobs={
-            5: [
-                job_record(
-                    "completed",
-                    ["macos-latest"],
-                    started,
-                    started_at=started,
-                    completed_at=NOW,
-                )
-            ]
-        },
-    )
+def test_a_finished_experiment_run_needs_no_plan():
+    created = NOW - timedelta(hours=1)
+    records = _records(experiment_run_record(5, "completed", created))
 
     (run,) = actions_state_of(records, NOW).experiment_runs
 
     assert run.plan is None
     assert not run.in_flight
-    assert run.created_at == started
-    assert [(job.started_at, job.completed_at) for job in run.jobs] == [
-        (started, NOW)
-    ]
+    assert run.created_at == created

@@ -50,25 +50,12 @@ def _job(
     *,
     on_macos: bool = False,
     created_at: datetime = NOW,
-    started_at: datetime | None = None,
-    completed_at: datetime | None = None,
 ) -> ListedJob:
-    return ListedJob(
-        phase=phase,
-        on_macos=on_macos,
-        created_at=created_at,
-        started_at=started_at,
-        completed_at=completed_at,
-    )
+    return ListedJob(phase=phase, on_macos=on_macos, created_at=created_at)
 
 
-def _finished_macos_job(started_at: datetime, minutes: int) -> ListedJob:
-    return _job(
-        JobPhase.FINISHED,
-        on_macos=True,
-        started_at=started_at,
-        completed_at=started_at + timedelta(minutes=minutes),
-    )
+def _finished_macos_job(created_at: datetime) -> ListedJob:
+    return _job(JobPhase.FINISHED, on_macos=True, created_at=created_at)
 
 
 def _sibling(
@@ -243,101 +230,40 @@ def test_at_most_two_experiment_runs_in_flight_queued_included(
         assert "3 against a limit of 2" in breach.detail
 
 
-def _used_macos_minutes(minutes: int) -> ExperimentRun:
-    return _finished_run(_finished_macos_job(MIDNIGHT, minutes))
-
-
-@pytest.mark.parametrize(("used", "admitted"), [(210, True), (211, False)])
-def test_at_most_four_macos_job_hours_a_day(used, admitted):
-    state = _state(experiments=(_used_macos_minutes(used),))
-
-    breaches = _breaches(state, _plan(macos=1, timeout=30))
-
-    if admitted:
-        assert breaches == []
-    else:
-        breach = _only(breaches, BudgetLimit.DAILY_MACOS_JOB_HOURS)
-        assert "4h01m against a limit of 4h00m" in breach.detail
-
-
-def test_macos_job_hours_do_not_hold_back_an_ubuntu_run():
-    state = _state(experiments=(_used_macos_minutes(240),))
-
-    assert _breaches(state, UBUNTU_RUN) == []
-
-
-def test_a_job_counts_to_the_utc_day_it_started():
-    started_last_night = _finished_macos_job(
-        MIDNIGHT - timedelta(seconds=1), 120
-    )
-    started_this_morning = _finished_macos_job(MIDNIGHT, 210)
-    state = _state(
-        experiments=(_finished_run(started_last_night, started_this_morning),)
-    )
-
-    assert _breaches(state, _plan(macos=1, timeout=30)) == []
-
-
-def test_a_job_started_at_midnight_counts_to_the_new_day():
-    state = _state(
-        experiments=(
-            _finished_run(
-                _finished_macos_job(MIDNIGHT, 120),
-                _finished_macos_job(MIDNIGHT + timedelta(minutes=120), 91),
-            ),
+def _a_long_macos_day() -> ActionsState:
+    hourly = [MIDNIGHT + timedelta(hours=hour) for hour in range(12)]
+    return _state(
+        experiments=tuple(
+            _finished_run(_finished_macos_job(moment), created_at=moment)
+            for moment in hourly
         )
     )
 
-    assert _limits(_breaches(state, _plan(macos=1, timeout=30))) == {
-        BudgetLimit.DAILY_MACOS_JOB_HOURS
-    }
+
+def test_a_long_macos_day_does_not_hold_back_a_macos_run():
+    assert _breaches(_a_long_macos_day(), MACOS_RUN) == []
 
 
-def test_an_unfinished_sibling_macos_job_counts_at_its_timeout():
-    running = _job(JobPhase.RUNNING, on_macos=True, started_at=NOW)
+def test_a_long_macos_day_still_keeps_to_one_macos_job_at_peak():
     state = _state(
-        experiments=(_sibling(_plan(macos=1, timeout=211), running),),
-    )
-
-    assert _limits(_breaches(state, _plan(macos=1, timeout=30))) == {
-        BudgetLimit.DAILY_MACOS_JOB_HOURS
-    }
-
-
-@pytest.mark.parametrize(("timeout", "admitted"), [(105, True), (106, False)])
-def test_queued_siblings_with_unexpanded_matrices_count_at_their_timeouts(
-    timeout, admitted
-):
-    state = _state(
+        real=(_real(last_active=NOW - timedelta(minutes=5)),),
         experiments=(
-            _sibling(_plan(macos=1, timeout=timeout)),
-            _sibling(_plan(macos=1, timeout=timeout)),
-        )
-    )
-    planned = _plan(macos=1, timeout=30)
-
-    limits = _limits(BudgetGate().breaches(state, (planned,), NOW))
-
-    assert (BudgetLimit.DAILY_MACOS_JOB_HOURS not in limits) is admitted
-
-
-@pytest.mark.parametrize(("finished", "admitted"), [(75, True), (76, False)])
-def test_a_sibling_counts_finished_durations_and_the_rest_at_their_timeouts(
-    finished, admitted
-):
-    sibling = _sibling(
-        _plan(macos=5, timeout=30),
-        _finished_macos_job(MIDNIGHT, finished),
-        _finished_macos_job(MIDNIGHT, 30),
-        _job(JobPhase.RUNNING, on_macos=True, started_at=NOW),
-    )
-    state = _state(experiments=(sibling,))
-
-    limits = _limits(
-        BudgetGate().breaches(state, (_plan(macos=1, timeout=45),), NOW)
+            *_a_long_macos_day().experiment_runs,
+            _sibling(MACOS_RUN),
+        ),
     )
 
-    assert (BudgetLimit.DAILY_MACOS_JOB_HOURS not in limits) is admitted
+    breach = _only(_breaches(state, MACOS_RUN), BudgetLimit.MACOS_CONCURRENCY)
+    assert "2 against a limit of 1" in breach.detail
+
+
+def test_a_long_macos_day_still_yields_to_a_real_macos_job():
+    real = _real(_job(JobPhase.RUNNING, on_macos=True))
+    state = _state(
+        real=(real,), experiments=_a_long_macos_day().experiment_runs
+    )
+
+    _only(_breaches(state, MACOS_RUN), BudgetLimit.REAL_MACOS_JOB)
 
 
 @pytest.mark.parametrize(
@@ -370,7 +296,7 @@ def test_a_real_macos_job_queued_or_running_pauses_experiments(phase):
 
 
 def test_a_finished_real_macos_job_does_not_pause_experiments():
-    finished = _finished_macos_job(NOW - timedelta(hours=2), 10)
+    finished = _finished_macos_job(NOW - timedelta(hours=2))
     state = _state(real=(_real(finished),))
 
     assert _breaches(state) == []
@@ -406,27 +332,13 @@ def test_an_unreadable_sibling_plan_counts_at_the_worst_case():
     assert _limits(_breaches(state, MACOS_RUN)) == {
         BudgetLimit.MACOS_CONCURRENCY,
         BudgetLimit.EXPERIMENT_CONCURRENCY,
-        BudgetLimit.DAILY_MACOS_JOB_HOURS,
     }
 
 
-@pytest.mark.parametrize(
-    ("state", "planned"),
-    [
-        pytest.param(
-            _state(experiments=_finished_runs_created(*[NOW] * 24)),
-            UBUNTU_RUN,
-            id="runs",
-        ),
-        pytest.param(
-            _state(experiments=(_used_macos_minutes(240),)),
-            MACOS_RUN,
-            id="macos job-hours",
-        ),
-    ],
-)
-def test_the_daily_limits_clear_at_utc_midnight(state, planned):
-    (breach,) = _breaches(state, planned)
+def test_the_daily_run_limit_clears_at_utc_midnight():
+    state = _state(experiments=_finished_runs_created(*[NOW] * 24))
+
+    (breach,) = _breaches(state, UBUNTU_RUN)
 
     assert "clears at UTC midnight, 2026-12-21T00:00Z" in breach.detail
 

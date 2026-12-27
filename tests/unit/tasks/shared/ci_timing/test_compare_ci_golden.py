@@ -22,6 +22,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    RunEvent,
 )
 from tasks.shared.ci_timing.speed_classes import (
     RunnerSpeedClassification,
@@ -31,10 +32,13 @@ from tasks.shared.ci_timing.speed_classes import (
 from tasks.shared.ci_timing.stratum import Stratum
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    NO_RUNNER_SPEED_LINE,
     job_record,
     lane_record,
+    main_path,
     pull_request_path,
     run_record,
+    runner_speed,
     saved_fixture_copy,
     task_record,
 )
@@ -378,3 +382,91 @@ class TestTaskLevelGolden:
 
         out = capsys.readouterr().out
         assert out == (GOLDEN / "pooled-copies-ubuntu.json").read_text()
+
+
+FAST_ALL_CORE = 1.0
+SLOW_ALL_CORE = 1.35
+
+
+def _main_run(run_id: int, speed, seconds: float) -> CiRunRecord:
+    return run_record(
+        run_id,
+        job_record(
+            UNIT_UBUNTU,
+            seconds=seconds,
+            os=OperatingSystem.UBUNTU,
+            labels=(UBUNTU_LABEL,),
+            speed=speed,
+        ),
+        event=RunEvent.PUSH,
+        critical_path=main_path(),
+    )
+
+
+def _before_merge() -> list[CiRunRecord]:
+    return [
+        *(_main_run(300 + n, NO_RUNNER_SPEED_LINE, 400.0) for n in range(3)),
+        *(
+            _main_run(310 + n, runner_speed(FAST_ALL_CORE), 180.0 + n)
+            for n in range(6)
+        ),
+        *(
+            _main_run(320 + n, runner_speed(SLOW_ALL_CORE), 260.0 + n)
+            for n in range(3)
+        ),
+    ]
+
+
+def _after_merge() -> list[CiRunRecord]:
+    return [
+        *(
+            _main_run(410 + n, runner_speed(FAST_ALL_CORE), 180.0 + n)
+            for n in range(6)
+        ),
+        *(
+            _main_run(420 + n, runner_speed(SLOW_ALL_CORE), 260.0 + n)
+            for n in range(6)
+        ),
+    ]
+
+
+class TestPostMergeTaskLevelGolden:
+    @pytest.fixture(autouse=True)
+    def saved_main_runs(self, monkeypatch):
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", FIXTURE_CALIBRATION
+        )
+        records = {
+            f"{record.run_id}/{record.attempt}": record
+            for record in (*_before_merge(), *_after_merge())
+        }
+
+        def saved_record(repository, reference, *arguments, **keywords):
+            del repository, arguments, keywords
+            return records[str(reference)]
+
+        monkeypatch.setattr(measure_module, "record_for", saved_record)
+
+    def _compare(self, tmp_path, **arguments) -> None:
+        compare_ci_task(
+            Context(),
+            baseline=[f"{r.run_id}/{r.attempt}" for r in _before_merge()],
+            candidate=[f"{r.run_id}/{r.attempt}" for r in _after_merge()],
+            os="ubuntu",
+            figure=f"job:{UNIT_UBUNTU}",
+            copies=str(tmp_path),
+            offline=True,
+            **arguments,
+        )
+
+    def test_the_two_class_report_is_unchanged(self, tmp_path, capsys):
+        self._compare(tmp_path)
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "post-merge-two-classes.txt").read_text()
+
+    def test_the_two_class_document_is_unchanged(self, tmp_path, capsys):
+        self._compare(tmp_path, json=True)
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "post-merge-two-classes.json").read_text()

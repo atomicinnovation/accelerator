@@ -52,12 +52,6 @@ class ListedJob:
     phase: JobPhase
     on_macos: bool
     created_at: datetime
-    started_at: datetime | None
-    completed_at: datetime | None
-
-    @property
-    def is_unfinished(self) -> bool:
-        return self.phase is not JobPhase.FINISHED
 
 
 @dataclasses.dataclass(frozen=True)
@@ -96,8 +90,6 @@ class JobRecord:
     status: str
     labels: tuple[str, ...]
     created_at: datetime
-    started_at: datetime | None
-    completed_at: datetime | None
 
     @classmethod
     def from_api(cls, raw: object) -> Self:
@@ -109,8 +101,6 @@ class JobRecord:
             status=_text(record, "status"),
             labels=tuple(map(str, labels)),
             created_at=_moment(record, "created_at"),
-            started_at=_optional_moment(record, "started_at"),
-            completed_at=_optional_moment(record, "completed_at"),
         )
 
     @property
@@ -124,8 +114,6 @@ class JobRecord:
             phase=JobPhase.of(self.status),
             on_macos=self.runs_on_macos,
             created_at=self.created_at,
-            started_at=self.started_at,
-            completed_at=self.completed_at,
         )
 
 
@@ -187,11 +175,6 @@ class RunRecord:
             and _is_attempt_branch(self.head_branch)
         )
 
-    def may_hold_jobs_counted_on(self, day: UtcDay, repository: str) -> bool:
-        if not self.is_experiment_run(repository):
-            return self.is_in_flight
-        return self.is_in_flight or self.updated_at >= day.start
-
 
 @dataclasses.dataclass(frozen=True)
 class ActionsRecords:
@@ -210,22 +193,19 @@ class GhActions:
     def records(
         self, now: datetime, own_run_id: int | None = None
     ) -> ActionsRecords:
-        today = UtcDay.of(now)
-        runs = self._runs_since(today.previous)
-        siblings = [run for run in runs if run.id != own_run_id]
+        runs = self._runs_since(UtcDay.of(now).previous)
+        in_flight = [
+            run for run in runs if run.id != own_run_id and run.is_in_flight
+        ]
         return ActionsRecords(
             repository=self._repository,
             own_run_id=own_run_id,
             runs=runs,
-            jobs={
-                run.id: self._jobs_of(run)
-                for run in siblings
-                if run.may_hold_jobs_counted_on(today, self._repository)
-            },
+            jobs={run.id: self._jobs_of(run) for run in in_flight},
             workflows={
                 run.id: self._workflow_at(run.head_sha)
-                for run in siblings
-                if run.is_experiment_run(self._repository) and run.is_in_flight
+                for run in in_flight
+                if run.is_experiment_run(self._repository)
             },
         )
 
@@ -367,16 +347,9 @@ def _text(record: Mapping[str, Any], key: str) -> str:
 
 
 def _moment(record: Mapping[str, Any], key: str) -> datetime:
-    moment = _optional_moment(record, key)
-    if moment is None:
-        raise MalformedRecordError(f"a record has no {key}")
-    return moment
-
-
-def _optional_moment(record: Mapping[str, Any], key: str) -> datetime | None:
     value = record.get(key)
     if value is None:
-        return None
+        raise MalformedRecordError(f"a record has no {key}")
     if not isinstance(value, str):
         raise MalformedRecordError(f"a record's {key} is not a time")
     try:

@@ -16,14 +16,23 @@ _SERVER = "visualiser"
 
 _PACKAGES_NAMED_AFTER_THEIR_DIRECTORY = ("jira", "linear", "shortcut")
 
-_LOOPBACK_SEAMED = ("jira", "linear", "research", "shortcut")
+_LOOPBACK_MARKER_INFIXES = {
+    "jira": "JIRA",
+    "linear": "LINEAR",
+    "research": "RESEARCH",
+    "shortcut": "SHORTCUT",
+}
 
 
 @dataclass(frozen=True)
 class DevBinary:
     name: str
     package: str
-    loopback_seam: bool = False
+    loopback_marker_infix: str | None = None
+
+    @property
+    def loopback_seam(self) -> bool:
+        return self.loopback_marker_infix is not None
 
     @property
     def features(self) -> tuple[str, ...]:
@@ -41,11 +50,13 @@ def _subbinary(token: str) -> DevBinary:
     return DevBinary(
         f"accelerator-{token}",
         package=package,
-        loopback_seam=token in _LOOPBACK_SEAMED,
+        loopback_marker_infix=_LOOPBACK_MARKER_INFIXES.get(token),
     )
 
 
-LAUNCHER = DevBinary("accelerator", package="accelerator", loopback_seam=True)
+LAUNCHER = DevBinary(
+    "accelerator", package="accelerator", loopback_marker_infix="LAUNCHER"
+)
 
 _SUBBINARY_TOKENS = tuple(
     token for token in DISPATCHED_SUBBINARIES if token != _SERVER

@@ -10,6 +10,9 @@ from pathlib import Path
 from invoke import Context, task
 
 from tasks.shared import frontend_dist
+from tasks.shared.build_script_retry import (
+    run_cargo_retrying_an_unexecutable_build_script,
+)
 from tasks.shared.cargo import run_cargo
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.dev_builds import DEV_BUILD, dev_build_command
@@ -299,7 +302,7 @@ def server_dev(context: Context) -> None:
     Serves the frontend from the filesystem at runtime; used for local
     development and E2E tests. Not for release.
     """
-    run_cargo(
+    run_cargo_retrying_an_unexecutable_build_script(
         context,
         CargoCommand(
             ("build",),
@@ -316,7 +319,9 @@ def cli_dev(context: Context) -> None:
     One cargo invocation, so they compile in a single parallel pass rather
     than queueing on the target lock.
     """
-    run_cargo(context, dev_build_command(DEV_BUILD))
+    run_cargo_retrying_an_unexecutable_build_script(
+        context, dev_build_command(DEV_BUILD)
+    )
 
 
 @task
