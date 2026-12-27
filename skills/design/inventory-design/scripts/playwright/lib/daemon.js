@@ -39,6 +39,11 @@ const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 const BROWSER_ACQUISITION_DEFAULT_MS = 180000;
 
+// Past the acquisition budget, so that the budget, which answers with a typed
+// error and closes the late browser, is what ends a stalled launch rather than
+// Playwright's own timeout.
+const LAUNCH_TIMEOUT_MARGIN_MS = 1000;
+
 const RECORDABLE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
 function requestIdOf(req) {
@@ -366,6 +371,7 @@ export async function startDaemon({ stateDir }) {
           headless: true,
           executablePath,
           args: ['--disable-site-isolation-trials'],
+          timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS,
         })
       );
       request.browserLaunched();

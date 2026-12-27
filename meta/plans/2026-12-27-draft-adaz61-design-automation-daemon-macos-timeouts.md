@@ -1415,7 +1415,7 @@ late browser; the tests rely on the supervisor's deadline, not on it.
 - **Cost**: a stalled cold start still takes three minutes to answer by
   default.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `const BROWSER_ACQUISITION_DEFAULT_MS = 180000;`
-- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout sits one second past the acquisition budget`
 
 ### D9: Evidence from runs that happen anyway, then one bounded experiment
 
@@ -1671,3 +1671,17 @@ depend on configuration, one recoverable and one fatal.
 - **Cost**: a mistyped empty value passes without a warning.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `  if (raw === undefined || raw === '') return defaultMs;`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::an unset or empty budget is the default, without a warning`
+
+### D28: Playwright's launch timeout sits one second past the budget
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave Playwright's launch timeout at its default, or
+  set it to the budget itself
+- **Why**: at the budget itself, Playwright's timeout and the race timer
+  would contend, and Playwright's would answer `internal-error`; past it,
+  the race timer always answers first, with the typed error.
+- **Cost**: a launch that Playwright would have abandoned at the budget runs
+  one second longer in the background.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS,`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout sits one second past the acquisition budget`

@@ -494,6 +494,40 @@ test('a browser whose request interception fails to start is closed and launched
   });
 });
 
+async function recordedLaunchOptions(extraEnv) {
+  return withTmpDir(async dir => {
+    const log = resolve(dir, 'playwright.log');
+    const child = forkDaemon(dir, {
+      ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000',
+      ACCELERATOR_PLAYWRIGHT_NS_ROOT: pathResolve(
+        import.meta.dirname,
+        '__fixtures__/playwright-that-records-its-launch'
+      ),
+      FAKE_PLAYWRIGHT_LOG: log,
+      ...extraEnv,
+    });
+    try {
+      const info = await waitForInfo(dir, 5000);
+      await send(info.url, { protocol: 1, command: 'navigate', url: 'https://app.example.com/' });
+      return readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+        .find(({ event }) => event === 'launch').options;
+    } finally {
+      child.kill('SIGTERM');
+    }
+  });
+}
+
+test("Playwright's launch timeout sits one second past the acquisition budget", { timeout: 8000 }, async () => {
+  assert.equal((await recordedLaunchOptions({})).timeout, 181000);
+  assert.equal(
+    (await recordedLaunchOptions({ ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: '2500' })).timeout,
+    3500
+  );
+});
+
 test('the browser keeps cross-site frames on the intercepted page and blocks service workers', { timeout: 8000 }, async () => {
   await withTmpDir(async dir => {
     const log = resolve(dir, 'playwright.log');
