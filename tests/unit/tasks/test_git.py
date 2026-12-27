@@ -1,5 +1,6 @@
 import shlex
 import subprocess
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -34,6 +35,34 @@ def test_head_commit_is_the_stripped_output_of_rev_parse_head(ctx):
 
     assert tg.head_commit(ctx) == "c33c2e1654faac2007faa0d2c430124c2de24c90"
     assert _commands(ctx) == ["git rev-parse HEAD"]
+
+
+class TestHeadCommitTime:
+    def test_reads_the_committer_time_of_head_in_utc(self, ctx):
+        ctx.run.return_value = MagicMock(
+            return_code=0, stdout="2026-12-26T21:30:21+02:00\n"
+        )
+
+        assert tg.head_commit_time(ctx) == datetime(
+            2026, 12, 26, 19, 30, 21, tzinfo=UTC
+        )
+        assert _commands(ctx) == [
+            "git log -1 --no-show-signature --format=%cI HEAD"
+        ]
+
+    def test_reads_the_last_line_after_a_signature_block(self, ctx):
+        ctx.run.return_value = MagicMock(
+            return_code=0,
+            stdout=(
+                "gpg: Signature made Sat 26 Dec 2026\n"
+                "gpg: Good signature\n"
+                "2026-12-26T19:30:21Z\n"
+            ),
+        )
+
+        assert tg.head_commit_time(ctx) == datetime(
+            2026, 12, 26, 19, 30, 21, tzinfo=UTC
+        )
 
 
 BUILT = "b" * 40
