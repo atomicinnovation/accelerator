@@ -700,10 +700,21 @@ None. The lock's on-disk form and messages are unchanged.
   empty cases passed. Green: 22 lock tests pass, `created_mid_check
   [before-observation-3]` skipped as unreached. The three mutation
   checks failed as planned. Phase 1 complete.
+- 2026-12-27: Phase 1 checks — `mise run fix` changed nothing,
+  `mise run check` exits 0, the entrypoint lane passes (92 passed, 1
+  skipped), `scripts:check` and `build-system:check` are clean. Bare
+  `mise run` exits 1 on this machine only in `test:unit:cli`: three
+  hickory-resolver tests (`fetch_web::localhost_is_rejected_on_the_address_the_real_resolver_answers`
+  and two in `research-adapters::host_resolver`) report `localhost`
+  unresolved. They fail identically at `main@origin`, and this stack
+  touches nothing under `cli/`. With `--continue-on-error` every other
+  lane passed, and `test:unit:cli` without those three passed 9183.
 
 ## Deviations
 
-None yet.
+- Phase 1: bare `mise run` could not exit 0 locally because of three
+  pre-existing, environment-dependent DNS-resolver tests in `cli/` (see
+  Progress); everything else in the default run passed.
 
 ## Decision Log
 
