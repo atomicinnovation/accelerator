@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-0j2f3y"
+id: "PP-1073"
+external_id: "PP-1073"
+aliases: ["draft-0j2f3y"]
 title: "Stop macOS dev builds failing on an unexecutable visualiser build script"
 date: "2026-12-26T13:02:09+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-26T15:33:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-0j2f3y: Stop macOS dev builds failing on an unexecutable visualiser build script
+# PP-1073: Stop macOS dev builds failing on an unexecutable visualiser build script
 
 **Kind**: Bug
 **Status**: In Progress

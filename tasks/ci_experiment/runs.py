@@ -257,9 +257,7 @@ class RunTracker:
             reason = GateReason.from_title(str(annotation.get("title", "")))
             if reason is None:
                 continue
-            detail = str(annotation.get("message", "")).removeprefix(
-                f"{reason.text}: "
-            )
+            detail = reason.detail_in(str(annotation.get("message", "")))
             if reason.member is GateFault.MORE_REASONS:
                 counted = _OMITTED.search(detail)
                 omitted = int(counted["count"]) if counted else 0

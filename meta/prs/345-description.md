@@ -6,8 +6,8 @@ date: "2026-12-26T15:53:28+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-p8yba0"
-parent: "work-item:draft-p8yba0"
+work_item_id: "PP-1074"
+parent: "work-item:PP-1074"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/345"
 pr_number: 345
 tags: ["design-automation", "playwright-daemon", "flakes", "macos"]
@@ -85,7 +85,7 @@ its 600 s budget, so the daemon is fixed rather than the tests' budgets raised.
 
 ## Context
 
-- Work item: `meta/work/drafts/draft-p8yba0-stop-the-design-automation-daemon-runtime-tests-dropping.md`
+- Work item: `meta/work/PP-1074-stop-the-design-automation-daemon-runtime-tests-dropping.md`
   (trimmed on 2026-12-26 to the fix: the repeat workflow, CI load campaigns,
   outbound-request checker and two-merge split were dropped).
 - Research: `meta/research/codebase/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`

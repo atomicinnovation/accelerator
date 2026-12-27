@@ -6,8 +6,8 @@ date: "2026-12-26T15:37:01+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-0j2f3y"
-parent: "work-item:draft-0j2f3y"
+work_item_id: "PP-1073"
+parent: "work-item:PP-1073"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/344"
 pr_number: 344
 tags: ["build-system", "ci", "flakes", "macos"]
@@ -80,8 +80,9 @@ other failure, and every release build, fails as before.
 
 ## Context
 
-- Work item: `meta/work/drafts/draft-0j2f3y-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos.md`
-  (Linear sync timed out; the item stays a draft)
+- Work item: `meta/work/PP-1073-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos.md`
+  (a draft when this PR merged, as the Linear sync timed out; promoted
+  to PP-1073 on 2026-12-27)
 - Plan: `meta/plans/2026-12-26-draft-0j2f3y-retry-a-dev-build-whose-build-script-cannot-execute.md`
 - Research: `meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`
 - Evidence: `meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md`

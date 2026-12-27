@@ -6,8 +6,8 @@ date: "2026-12-26T18:34:08+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "done"
-work_item_id: "work-item:draft-g3rqsw"
-parent: "work-item:draft-g3rqsw"
+work_item_id: "work-item:PP-1075"
+parent: "work-item:PP-1075"
 derived_from: ["codebase-research:2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on"]
 relates_to: ["plan:2026-12-23-PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class"]
 tags: ["build-system", "ci", "measurement", "experiments", "speed-classes"]
@@ -22,7 +22,7 @@ schema_version: 1
 
 ## Overview
 
-The work item (`meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`)
+The work item (`meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`)
 asks for a classifying measure, built from figures the record already
 holds, that stops the false rejection E1 met inside PP-1063's fast class
 while still catching a real regression. Its Requirement 1 makes the
@@ -290,7 +290,8 @@ output. This decides the path.
      `accelerator work sync --push-only --target draft-g3rqsw`. If it
      fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s. (Both
      tries timed out; promotion is pending, and `<item-id>` is
-     `draft-g3rqsw` until it lands: D1.)
+     `draft-g3rqsw` until it lands: D1. A sync on 2026-12-27 promoted it
+     to PP-1075.)
    - Rewrite every `draft-g3rqsw` reference to `<item-id>`.
    - Make the promotion edits the item lists:
      - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
@@ -787,7 +788,7 @@ recalibrates ubuntu (P11).
 
 ## References
 
-- Original work item: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+- Original work item: `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Work item review: `meta/reviews/work/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on-review-1.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
   (appendices: the evaluation script and its expected output)
@@ -816,7 +817,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   `draft-g3rqsw` until a sync promotes the item, and no Linear relation
   exists until then.
 - **Enforced at**:
-  `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+  `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
   — `id: "draft-g3rqsw"`
 - **Pinned by**: none; the next `accelerator work sync` promotes the item
 
@@ -868,6 +869,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the pointer follows the class-span definition rather than the
   sentence naming the classifying part.
 - **Enforced at**: `tasks/README.md` — `` `draft-g3rqsw classifying measure search` entry.``
+  PR #346's review renamed the entry `ubuntu against
+  speed-calibration-ubuntu-2`.
 - **Pinned by**: `jj diff --from <baseline> --git tasks/README.md`, which
   adds four lines and removes none
 
@@ -884,11 +887,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: PP-1022's comparisons run with the known exposure; its design
   note must state it, which this workspace records but cannot write.
 - **Enforced at**:
-  - `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+  - `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
     — `- Blocks: none. This item blocked PP-1022, whose option comparisons on`
-  - `meta/work/drafts/draft-awnxed-make-the-runner-speed-probe-separate-multi-core-speed.md`
+  - `meta/work/PP-1076-make-the-runner-speed-probe-separate-multi-core-speed.md`
     — `- Blocks: none. PP-1022 proceeds without waiting for this item, by the`
   - `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
-    — `draft-awnxed: Make the runner-speed probe separate multi-core speed`
+    — `PP-1076: Make the runner-speed probe separate multi-core speed`
 - **Pinned by**: none; the next sync pushes PP-1022's relations as the
   items state them

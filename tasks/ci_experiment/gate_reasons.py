@@ -24,6 +24,10 @@ class RetiredBudgetLimit(StrEnum):
 
 type ReasonMember = GuardRule | BudgetLimit | RetiredBudgetLimit | GateFault
 
+_EARLIER_TEXTS: dict[ReasonMember, tuple[str, ...]] = {
+    BudgetLimit.DAILY_RUNS: ("at most 24 experiment runs a day",),
+}
+
 
 @dataclasses.dataclass(frozen=True)
 class GateReason:
@@ -52,6 +56,12 @@ class GateReason:
     @property
     def is_transient(self) -> bool:
         return not isinstance(self.member, GuardRule)
+
+    def detail_in(self, message: str) -> str:
+        for text in (self.text, *_EARLIER_TEXTS.get(self.member, ())):
+            if message.startswith(f"{text}: "):
+                return message.removeprefix(f"{text}: ")
+        return message
 
     def described(self, detail: str) -> str:
         return f"{self.title}: {detail}"

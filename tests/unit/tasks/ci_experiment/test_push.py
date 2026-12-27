@@ -10,7 +10,7 @@ from invoke import Exit
 from tasks.ci_experiment.admission import plan_of
 from tasks.ci_experiment.api_requests import API_REQUEST_LIMIT
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
-from tasks.ci_experiment.budget import BudgetLimit
+from tasks.ci_experiment.budget import EXPERIMENT_RUNS_A_DAY, BudgetLimit
 from tasks.ci_experiment.commands import push_with
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
@@ -315,7 +315,7 @@ def _unreadable_sibling(world: World) -> ExperimentRequest:
 
 
 def _a_day_of_runs(world: World) -> ExperimentRequest:
-    for run_id in range(1, 24):
+    for run_id in range(1, EXPERIMENT_RUNS_A_DAY):
         world.github.runs.append(
             experiment_run_record(
                 run_id,

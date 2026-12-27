@@ -10,10 +10,13 @@ from tasks.ci_experiment.actions_state import (
     RealRun,
 )
 from tasks.ci_experiment.budget import (
+    EXPERIMENT_RUNS_A_DAY,
+    Budget,
     BudgetBreach,
     BudgetBreachedError,
     BudgetGate,
     BudgetLimit,
+    BudgetReading,
 )
 from tasks.ci_experiment.refusals import TransientRefusalError
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
@@ -99,6 +102,13 @@ def _limits(breaches: list[BudgetBreach]) -> set[BudgetLimit]:
 def _only(breaches: list[BudgetBreach], limit: BudgetLimit) -> BudgetBreach:
     assert _limits(breaches) == {limit}
     return breaches[0]
+
+
+def _reading(
+    readings: list[BudgetReading], limit: BudgetLimit
+) -> BudgetReading:
+    (reading,) = (reading for reading in readings if reading.limit is limit)
+    return reading
 
 
 def test_a_state_within_every_limit_admits():
@@ -192,8 +202,8 @@ def _finished_runs_created(*moments: datetime) -> tuple[ExperimentRun, ...]:
     return tuple(_finished_run(created_at=moment) for moment in moments)
 
 
-@pytest.mark.parametrize(("earlier", "admitted"), [(23, True), (24, False)])
-def test_at_most_24_experiment_runs_a_day_counting_the_planned_run(
+@pytest.mark.parametrize(("earlier", "admitted"), [(59, True), (60, False)])
+def test_at_most_60_experiment_runs_a_day_counting_the_planned_run(
     earlier, admitted
 ):
     today = _finished_runs_created(*[MIDNIGHT] * earlier)
@@ -206,13 +216,41 @@ def test_at_most_24_experiment_runs_a_day_counting_the_planned_run(
         assert breaches == []
     else:
         breach = _only(breaches, BudgetLimit.DAILY_RUNS)
-        assert "25 against a limit of 24" in breach.detail
+        assert "61 against a limit of 60" in breach.detail
 
 
 def test_the_daily_run_count_restarts_at_utc_midnight():
-    state = _state(experiments=_finished_runs_created(*[NOW] * 24))
+    state = _state(
+        experiments=_finished_runs_created(*[NOW] * EXPERIMENT_RUNS_A_DAY)
+    )
 
     assert _breaches(state, now=MIDNIGHT + timedelta(days=1)) == []
+
+
+@pytest.mark.parametrize(("planned", "admitted"), [(2, True), (3, False)])
+def test_every_planned_run_counts_towards_the_days_runs(planned, admitted):
+    state = _state(experiments=_finished_runs_created(*[MIDNIGHT] * 58))
+
+    readings = BudgetGate().readings(state, [UBUNTU_RUN] * planned, NOW)
+
+    daily_runs = _reading(readings, BudgetLimit.DAILY_RUNS)
+    assert daily_runs.breached is not admitted
+    assert daily_runs.detail.startswith(f"{58 + planned} against a limit of 60")
+
+
+def test_the_daily_run_limit_is_the_budgets_own():
+    state = _state(experiments=_finished_runs_created(*[MIDNIGHT] * 30))
+
+    breaches = BudgetGate(Budget(runs_a_day=30)).breaches(
+        state, [UBUNTU_RUN], NOW
+    )
+
+    breach = _only(breaches, BudgetLimit.DAILY_RUNS)
+    assert "31 against a limit of 30" in breach.detail
+
+
+def test_the_daily_run_limit_states_the_default_budgets_value():
+    assert BudgetLimit.DAILY_RUNS == "at most 60 experiment runs a day"
 
 
 @pytest.mark.parametrize(("in_flight", "admitted"), [(1, True), (2, False)])
@@ -336,7 +374,9 @@ def test_an_unreadable_sibling_plan_counts_at_the_worst_case():
 
 
 def test_the_daily_run_limit_clears_at_utc_midnight():
-    state = _state(experiments=_finished_runs_created(*[NOW] * 24))
+    state = _state(
+        experiments=_finished_runs_created(*[NOW] * EXPERIMENT_RUNS_A_DAY)
+    )
 
     (breach,) = _breaches(state, UBUNTU_RUN)
 
@@ -345,7 +385,7 @@ def test_the_daily_run_limit_clears_at_utc_midnight():
 
 def test_a_breached_budget_is_a_transient_refusal_naming_each_breach():
     breaches = [
-        BudgetBreach(BudgetLimit.DAILY_RUNS, "25 against a limit of 24"),
+        BudgetBreach(BudgetLimit.DAILY_RUNS, "61 against a limit of 60"),
         BudgetBreach(BudgetLimit.BUSY_PIPELINE, "3 against a limit of 2"),
     ]
 
@@ -353,11 +393,11 @@ def test_a_breached_budget_is_a_transient_refusal_naming_each_breach():
 
     assert isinstance(refusal, TransientRefusalError)
     assert refusal.reasons == [
-        (BudgetLimit.DAILY_RUNS, "25 against a limit of 24"),
+        (BudgetLimit.DAILY_RUNS, "61 against a limit of 60"),
         (BudgetLimit.BUSY_PIPELINE, "3 against a limit of 2"),
     ]
     assert str(refusal).splitlines() == [
-        f"{BudgetLimit.DAILY_RUNS}: 25 against a limit of 24",
+        f"{BudgetLimit.DAILY_RUNS}: 61 against a limit of 60",
         f"{BudgetLimit.BUSY_PIPELINE}: 3 against a limit of 2",
     ]
 

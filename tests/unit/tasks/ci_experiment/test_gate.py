@@ -130,7 +130,7 @@ def _runs_earlier_today(count: int) -> list[dict[str, object]]:
     ]
 
 
-@pytest.mark.parametrize(("earlier", "admitted"), [(23, True), (24, False)])
+@pytest.mark.parametrize(("earlier", "admitted"), [(59, True), (60, False)])
 def test_the_gate_counts_itself_once_among_the_days_runs(
     tmp_path, capsys, earlier, admitted
 ):

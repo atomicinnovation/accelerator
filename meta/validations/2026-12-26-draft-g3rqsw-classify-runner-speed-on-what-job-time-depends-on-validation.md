@@ -50,7 +50,8 @@ schema_version: 1
 ✓ Frontmatter validates for the plan, this item, the follow-up, its
   review, PP-1014, PP-1065 and PP-1068
 ✗ Phase 1's draft-ID grep: every reference still names `draft-g3rqsw`,
-  as promotion is pending (accepted deviation, D1)
+  as promotion is pending (accepted deviation, D1). A sync on 2026-12-27
+  promoted draft-g3rqsw to PP-1075 and draft-awnxed to PP-1076.
 
 ### Code Review Findings
 
@@ -65,7 +66,7 @@ schema_version: 1
   2027-03-24, and the follow-up
 - The structure tests pin the new kind, section, opening paragraph and a
   "fails" cell in every candidate row
-- Follow-up draft-awnxed is a story under PP-1014, cites the ledger
+- Follow-up PP-1076 is a story under PP-1014, cites the ledger
   entry, names the re-fetch deadline, may change the probe, record or
   grouping, and relates to PP-1063 and PP-1022; reviewed to COMMENT over
   three passes

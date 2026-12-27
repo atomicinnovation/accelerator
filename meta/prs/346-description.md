@@ -6,9 +6,9 @@ date: "2026-12-26T19:36:36+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-g3rqsw"
-parent: "work-item:draft-g3rqsw"
-relates_to: ["work-item:draft-awnxed", "work-item:draft-t7whcn", "work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1014"]
+work_item_id: "PP-1075"
+parent: "work-item:PP-1075"
+relates_to: ["work-item:PP-1076", "work-item:PP-1077", "work-item:PP-1063", "work-item:PP-1022", "work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/346"
 pr_number: 346
 tags: ["build-system", "ci", "measurement", "speed-classes"]
@@ -59,13 +59,13 @@ calibration change.
   paragraph, that point at the ledger entry by its heading,
   `ubuntu against speed-calibration-ubuntu-2`, which names no work item. No other file under `tasks/`
   changes, and the calibration file's sha256 is unchanged.
-- **Follow-up draft-awnxed**: a story under PP-1014. It owns making ubuntu
+- **Follow-up PP-1076**: a story under PP-1014. It owns making ubuntu
   speed classes separate multi-core differences of a few percent. It may
   change the probe, its record or the grouping, within a stated time-box
   and run budget, before the saved copies expire. It was reviewed over
   three passes, from REVISE to COMMENT.
 - **Work items**:
-  - draft-g3rqsw is done and no longer blocks PP-1022;
+  - PP-1075 is done and no longer blocks PP-1022;
   - PP-1014's "Tooling and preconditions" list carries both items;
   - PP-1065 and PP-1068 name the follow-up as the item that may change the
     ubuntu calibration.
@@ -75,11 +75,11 @@ calibration change.
 
 ## Context
 
-- Work item: `meta/work/drafts/draft-g3rqsw-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+- Work item: `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Plan: `meta/plans/2026-12-26-draft-g3rqsw-classify-runner-speed-on-what-job-time-depends-on.md`
   (Path A, Decision Log D1–D5)
 - Research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
-- Follow-up: `meta/work/drafts/draft-awnxed-make-the-runner-speed-probe-separate-multi-core-speed.md`
+- Follow-up: `meta/work/PP-1076-make-the-runner-speed-probe-separate-multi-core-speed.md`
 
 **Why no candidate qualifies.** Every candidate whose calibration holds
 still names pre-lane tasks (`build:server:dev`, `build:cli:fixture-size`)
@@ -115,7 +115,8 @@ the without-lane experiment, accepted in both classes, which is far larger.
 - [x] The calibration file's sha256 is unchanged, and the only change under
       `tasks/` is the README pointer, which adds lines and removes none.
 - [ ] Linear promotion: `linear.token_cmd` timed out on every try, so
-      draft-g3rqsw, draft-awnxed and draft-t7whcn are still drafts. Run
+      draft-g3rqsw, draft-awnxed and draft-t7whcn are still drafts
+      (promoted on 2026-12-27 to PP-1075, PP-1076 and PP-1077). Run
       `accelerator work sync --push-only --target <id>` (preview first)
       for each, then for PP-1014, PP-1065 and PP-1068.
 
