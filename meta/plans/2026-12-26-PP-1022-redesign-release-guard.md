@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-27T06:53:26+00:00"
+last_updated: "2026-12-27T13:19:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2186,16 +2186,94 @@ first run.
    days of the experiment clock, the counts and run IDs go to the user for
    the macOS judging figure.
 
+### Progress
+
+- [x] Rebased onto `main@origin` at `35e6e833` (the merge of PR #349,
+      after #348) after `jj git fetch`; the work item's References, the
+      ledger's E1 iterations and `last-sync.json` (merged with the
+      coordinator's three-way merge, every item entry of both sides
+      kept) resolved keeping both sides; the probe-precision references
+      moved to PP-1075 and PP-1076; the canary's lock entry brought up
+      to `1.24.0-pre.143`. `mise run fix`, `mise run check` and bare
+      `mise run` exit 0 at `3718555e`.
+- [x] Step 1: the prediction and falsifier reached GitHub in the
+      experiment's candidate commit, which carries the ledger and was
+      pushed before the first run; no bookmark was pushed (see
+      Deviations).
+- [x] Step 2, ubuntu: `release-guard-canary-ubuntu`, base `35e6e833`,
+      candidate `8f439ddf`; 10 baseline and 6 candidate repetitions, all
+      passing; the target met in the fast class.
+- [x] Step 3, ubuntu: accepted in the fast class, 324.0 → 245.0 s, a
+      79 s saving inside the predicted 61.6–95.6 s; the slow class too
+      thin (no candidate run in it).
+- [x] Step 5, ubuntu: run IDs, decision, speed classes, measured saving
+      against the falsifier, every repetition's restore state (baseline
+      full match, candidate prefix match, no third-party crate compiled)
+      and runner image (`ubuntu-26.04` `20261214.36.1`) recorded in the
+      iteration.
+- [ ] Step 2, macOS: `release-guard-canary-macos` was ruled out by
+      baseline rep 7's failure (run 52111435318) in the base's
+      `test:integration:entrypoint`, not the daemon flake, after 4
+      baseline and 2 candidate repetitions had landed. A new slug waits
+      on the user's decision.
+- [ ] Step 3, macOS: not judged (too thin); indicative job medians
+      781 s against 570.5 s, recorded as such.
+- [x] Step 5, macOS: the stopped slug's run IDs, restore states, runner
+      image (`macos-26-arm64` `20261215.0569.1`) and the failure
+      recorded in the iteration.
+- [ ] Step 4: `measure:check-coverage` lists experiment runs apart and
+      judges nothing from them; the lane's mapping was checked by hand
+      on every candidate repetition of both OSes (see Deviations).
+
+### Deviations
+
+- The candidate is `8f439ddf`, not the gate change revision `3718555e`:
+  `ci-experiment:push` refused `3718555e` because four
+  `tasks/ci_experiment/` modules differ from the base's (their
+  `utc_now` import, D18), and the gate runs from the attempt's own
+  tree. `8f439ddf` restores that directory to the base's on top of
+  `3718555e`; it sits beside the stack, not in it (D27).
+- Step 1 asked to push the ledger commit with the user's permission;
+  no bookmark was pushed, on the instruction for this session. The
+  prediction reached GitHub in the candidate commit, which holds the
+  approved ledger, at the first experiment push (07:37 UTC on
+  2026-12-27), before any run.
+- `measure:check-coverage` counts only `main.yml` runs for
+  `pull_request` or `push` (and scheduled runs of other workflows), so
+  step 4 could not be run over the candidate arms. Instead every
+  candidate repetition's release-guard lane was read from its
+  `measure:ci-run` record: 13 tests, every replacement the Gate change
+  entry names for its OS among them and none of the references it
+  replaces. The tool's check waits for Phase 7's named post-change
+  runs.
+- The ubuntu slow class has no candidate run: the harness's target, 5
+  landed per arm in one class, was met in the fast class, and a top-up
+  cannot choose a class.
+- The macOS slug was lost to a flake other than the one the user's
+  decision 16 anticipated: `test_concurrent_cold_cache_slow_downloader_all_succeed`
+  in `test:integration:entrypoint`, `cannot create the launcher cache
+  lock`, on the base's own code. It has no work item; a likely cause, a
+  race between `acquire_lock`'s two lock-path tests and another waiter's
+  reclaim, is in the macOS iteration's notes.
+- Port 22 to GitHub timed out for most of the session, so every
+  experiment push ran with the port-443 SSH command.
+
 ### Success Criteria
 
 #### Manual Verification
 
 - [ ] Accepted in every judged class on both OSes: candidate median below
       the baseline minimum, no regression, no failing task, no lane test
-      count falling once the gate change mappings are applied.
+      count falling once the gate change mappings are applied. Met on
+      ubuntu (fast class, the one judged; the lane's 16 → 13 accounted
+      for by the Gate change mappings); macOS not judged, its slug ruled
+      out by a failed baseline repetition.
 - [ ] `measure:check-coverage` over the candidate runs reports nothing
-      unaccounted for.
+      unaccounted for. The tool does not count experiment runs; the
+      mapping was checked by hand (Deviations).
 - [ ] The measured saving is at or above the prediction's lower bound.
+      ubuntu fast 79 s against 61.6 s, met; ubuntu slow and macOS not
+      measured.
 
 ---
 
@@ -2659,3 +2737,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a macOS repetition may fail on the flake, which rules out the slug before it lands enough repetitions.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 16, the design-automation daemon flake before the macOS`
 - **Pinned by**: none: a ledger record
+
+### D27: Run the experiment's candidate with `main`'s `tasks/ci_experiment/`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - revert the gate change's `utc_now` import move in the four harness modules, so the gate change revision itself is the candidate
+  - land the import move on `main` first, as the harness's refusal suggests
+- **Why**: the import move swaps one of two identical `utc_now` functions for the other in modules `test-integration` never runs, so a candidate differing from the gate change only there measures the same lane; reverting it would change the pull request to suit the harness, and landing it first would hold the experiment on another pull request.
+- **Cost**: the measured candidate is `8f439ddf`, not the revision the pull request merges; the two differ in four import lines.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `restored to the base's, since the harness refuses an attempt whose`
+- **Pinned by**: none: an experiment input

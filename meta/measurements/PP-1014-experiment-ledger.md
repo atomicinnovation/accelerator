@@ -826,18 +826,42 @@ Notes:
   launcher checks taking more than 22 s in any of the first three
   post-merge prereleases (see the design note)
 - **Experiment slug**: `release-guard-canary-ubuntu`
-- **Base commit**: pending (Phase 6 of the PP-1022 plan)
-- **Run IDs per arm**:
-  - baseline: pending (Phase 6 of the PP-1022 plan)
-  - candidate: pending (Phase 6 of the PP-1022 plan)
-- **Decision**: pending (Phase 6 of the PP-1022 plan)
-- **Speed classes**: pending (Phase 6 of the PP-1022 plan)
-- **Measured saving**: pending (Phase 6 of the PP-1022 plan)
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, the gate change `3718555e` with `tasks/ci_experiment/`
+  restored to the base's, since the harness refuses an attempt whose
+  harness files differ from the base's (see the notes)
+- **Run IDs per arm** (all 4 CPUs, runner image `ubuntu-26.04` version
+  `20261214.36.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-a5b9007e`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-b1c81373-37727a99`; neither saved):
+  - baseline: 52076122717 (attempt 1, reps 1–5), 52095500111
+    (attempt 2, reps 6–7), 52096493048 (attempt 3, reps 8–9),
+    52097539613 (attempt 4, rep 10)
+  - candidate: 52076122043 (attempt 1, reps 1–5), 52095500948
+    (attempt 2, rep 6)
+- **Decision**: accepted in the fast class, the one class judged: on
+  `job:release-guard-canary-ubuntu / ubuntu-latest` every candidate
+  run (236–257 s) lies below the baseline's minimum (299 s), with no
+  regression and no failing task. `measure:compare-ci`'s overall
+  verdict prints "rejected" only through the test-count guard,
+  release-guard's 16 tests against 13, which the Gate change entry
+  `test:integration:release-guard` accounts for (see the notes)
+- **Speed classes**: fast, baseline 5 and candidate 5 runs, judged
+  (accepted); slow, baseline 5 and candidate 0 runs, too thin; one
+  candidate repetition (single-core 0.0858 s) unclassified, between the
+  classes; calibration sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: 79 s per run in the fast class, the job's median
+  falling from 324.0 s to 245.0 s (−24%), inside the predicted 61.6 s to
+  95.6 s and above its lower bound, so the falsifier does not fire; the
+  slow class is not judged, so its 85.6 s to 119.6 s is untested
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
 - **Status**: open; the user's decisions of 2026-12-26 and the user's
   final approval of 2026-12-27 are recorded in the design note below; the
-  experiment is Phase 6 of the PP-1022 plan
+  experiment's verdict is recorded; the pull request is Phase 7 of the
+  PP-1022 plan
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 
@@ -1368,6 +1392,52 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   the launcher checks exceed 22 s in any of the first three post-merge
   prereleases, with the 8-run merge-to-prerelease comparison kept as a
   coarse check.
+- The experiment (Phase 6, pushed 2026-12-27 from 07:37 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-ubuntu
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  ubuntu-latest`, no `--save-caches`): the harness's target of 5 landed
+  repetitions per arm in one speed class was met in the fast class
+  after 10 baseline and 6 candidate repetitions, all of which passed.
+- Release-guard's lane in the fast class: median 240.88 s
+  (225.96–291.81 s) in the baseline, 30.46 s (29.25–33.89 s) in the
+  candidate. The candidate's lane, about 30 s, sits inside the residual
+  bound the prediction used, 2 × (16.1 s + 3.6 s) = 39.4 s.
+- The other integration tasks ran faster in the candidate, the
+  contention relief the without-lane arm showed (fast-class medians:
+  `build:cli:dev` 88.55 → 59.6 s, `test:integration:tasks` 208.85 →
+  149.63 s, `test:integration:skill-invocation` 156.93 → 115.98 s,
+  `test:integration:conformance` 125.53 → 84.5 s).
+- The critical path of every experiment run is its gate job followed by
+  the one `test-integration` repetition under test, so the job under
+  test is the longest job of each run in both arms.
+- Third-party crates restore warm in the candidate: the canary adds a
+  workspace member, so the candidate's `Cargo.lock` gives a rust-cache
+  key (`…-37727a99`) that `main` never saved, and every candidate
+  repetition restored `main`'s `…-a5b9007e` entry by prefix match
+  where every baseline repetition matched it fully. `measure:ci-run`
+  counts no third-party crate compiled in any task of any repetition of
+  either arm, and the candidate's lane took about 30 s, where a cold
+  five-crate release check alone would compile the whole dependency
+  graph.
+- Coverage: `measure:check-coverage` counts only `main.yml` runs for
+  `pull_request` or `push` and scheduled runs of other workflows, so it
+  lists both candidate runs apart ("not a run of a pipeline or a
+  scheduled workflow") and judges nothing from them. The candidate's
+  release-guard lane was checked against the Gate change entry by hand
+  instead: in each of the 6 candidate repetitions it ran 13 tests, every
+  replacement the entry names for `test:integration:release-guard` on
+  ubuntu among them and none of the 11 references it replaces, beside
+  the 5 unchanged five-crate release checks. The check over named
+  post-change `main.yml` runs is Phase 7's.
+- The experiment candidate is not the gate change revision itself. The
+  gate change moves four `tasks/ci_experiment/` modules' `utc_now`
+  import from `.wall_clock` to `tasks.shared.clock` (two identical
+  functions), and `ci-experiment:push` refuses an attempt whose tree
+  differs from the base's under `tasks/ci_experiment/`, since the gate
+  runs from the attempt's own tree. `8f439ddf` is `3718555e` with that
+  directory restored to the base's, so the only difference from the
+  gate change is which of the two identical `utc_now` functions four
+  harness modules import, none of which `test-integration` runs.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 
@@ -1386,17 +1456,37 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - **Falsifier**: the measured saving, in this experiment or in the
   pull-request comparison, below 10.6 s in the one macOS class
 - **Experiment slug**: `release-guard-canary-macos`
-- **Base commit**: pending (Phase 6 of the PP-1022 plan)
-- **Run IDs per arm**:
-  - baseline: pending (Phase 6 of the PP-1022 plan)
-  - candidate: pending (Phase 6 of the PP-1022 plan)
-- **Decision**: pending (Phase 6 of the PP-1022 plan)
-- **Speed classes**: pending (Phase 6 of the PP-1022 plan)
-- **Measured saving**: pending (Phase 6 of the PP-1022 plan)
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, as in `release-guard-canary-ubuntu`
+- **Run IDs per arm** (3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Darwin-arm64-e4753c4d-a5b9007e`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-e4753c4d-37727a99`; neither saved):
+  - baseline: landed 52086355253 (rep 1), 52102754117 (rep 3),
+    52106573399 (rep 5), 52109165623 (rep 6); failed 52111435318 (rep
+    7); cancelled before a runner started them 52099153744 (rep 2) and
+    52104638598 (rep 4)
+  - candidate: landed 52104638545 (rep 4), 52106572898 (rep 5);
+    cancelled before a runner started them 52097350389 (rep 1),
+    52099154279 (rep 2), 52102754514 (rep 3), 52109166120 (rep 6) and
+    52111435767 (rep 7)
+- **Decision**: stopped, not judged: baseline repetition 7 failed on a
+  flake in the base's own `test:integration:entrypoint` (see the notes),
+  which rules the slug out after 4 baseline and 2 candidate repetitions
+  had landed, below the 5 per arm the one class needs.
+  `measure:compare-ci` reports the class too thin
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
+  4 landed runs and 1 failed, candidate 2 runs, too thin
+- **Measured saving**: none judged. Indicative only: the landed
+  baseline job times are 744–1080 s (median 781 s) and the candidate's
+  550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
+  against 92.52 and 107.4 s
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
-  Notes, approved by the user on 2026-12-27
+  Notes, approved by the user on 2026-12-27; the slug is ruled out by a
+  failed repetition and a new slug waits on the user's decision
 
 Notes:
 
@@ -1408,6 +1498,35 @@ Notes:
   15), this iteration's derived prediction and falsifier (decision 14),
   and the experiment run now with the daemon flake fixed in parallel as
   `draft-adaz61` (decision 16).
+- The experiment (Phase 6, pushed 2026-12-27 from 09:13 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-macos
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  macos-latest`, no `--save-caches`): the harness pushed single
+  repetitions, paired from rep 2. Real macOS jobs held it back for most
+  of two hours, and seven repetitions were cancelled after waiting for
+  a runner without one starting them, five of them candidate ones.
+- The failure that ruled out the slug, baseline rep 7 (run
+  52111435318, job 161135326512), is not the known design-automation
+  daemon flake (`draft-adaz61`): `test:integration:design-automation`
+  passed (`# fail 0`). `test:integration:entrypoint` failed one of 79
+  tests on the base's own code:
+  `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_cold_cache_slow_downloader_all_succeed`,
+  six concurrent cold-cache bootstraps, one of which exited 1 with
+  `accelerator: cannot create the launcher cache lock:
+  …/root1/bin/.accelerator-lock-darwin-arm64`. In `bin/accelerator`'s
+  `acquire_lock` that message follows a failed `mkdir` when the lock
+  path is a link or exists as a non-directory, read by two separate
+  tests (`[[ -e ]]`, then `[[ ! -d ]]`); a waiter that reclaims a dead
+  owner's lock with `rmdir` between them would make an existing
+  directory read as an unusable lock, which may explain it. It is
+  unconfirmed and has no work item.
+- Third-party crates restore warm in the candidate's two landed
+  repetitions: prefix-matched restore, no third-party crate compiled in
+  any task, lane about 100 s.
+- Coverage: as on ubuntu, `measure:check-coverage` lists the candidate
+  runs apart; checked by hand, both landed candidate repetitions ran the
+  13 release-guard tests, every macOS replacement the Gate change entry
+  names among them and none of the references it replaces.
 
 ## Gate changes
 
