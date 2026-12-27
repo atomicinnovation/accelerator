@@ -6,8 +6,8 @@ date: "2026-12-27T21:01:49+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "work-item:draft-gtwq46"
-parent: "work-item:draft-gtwq46"
+work_item_id: "work-item:PP-1082"
+parent: "work-item:PP-1082"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/353"
 pr_number: 353
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
@@ -180,7 +180,9 @@ no load-generating command; other work kept the machine busy.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-gtwq46-stop-acquire-lock-reading-a-just-released-lock-as-unusable.md`
+- Work item: `meta/work/PP-1082-stop-acquire-lock-reading-a-just-released-lock-as-unusable.md`
+  (draft `draft-gtwq46` when this PR was raised, promoted to PP-1082 on
+  2026-12-27)
 - Research: `meta/research/codebase/2026-12-27-draft-gtwq46-acquire-lock-classification-race.md`
 - Plan: `meta/plans/2026-12-27-draft-gtwq46-stop-acquire-lock-misreading-a-released-lock.md`
 - Validation: `meta/validations/2026-12-27-draft-gtwq46-stop-acquire-lock-misreading-a-released-lock-validation.md`

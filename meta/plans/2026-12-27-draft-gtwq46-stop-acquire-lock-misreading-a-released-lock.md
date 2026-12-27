@@ -6,8 +6,8 @@ date: "2026-12-27T16:22:03+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "done"
-work_item_id: "work-item:draft-gtwq46"
-parent: "work-item:draft-gtwq46"
+work_item_id: "work-item:PP-1082"
+parent: "work-item:PP-1082"
 derived_from: ["codebase-research:2026-12-27-draft-gtwq46-acquire-lock-classification-race"]
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 revision: "d1842c4d4a55463b59129fb7e7c0cb475a62b4f6"
@@ -681,7 +681,7 @@ None. The lock's on-disk form and messages are unchanged.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-gtwq46-stop-acquire-lock-reading-a-just-released-lock-as-unusable.md`
+- Work item: `meta/work/PP-1082-stop-acquire-lock-reading-a-just-released-lock-as-unusable.md`
 - Research: `meta/research/codebase/2026-12-27-draft-gtwq46-acquire-lock-classification-race.md`
 - Work item review: `meta/reviews/work/draft-gtwq46-stop-acquire-lock-reading-a-just-released-lock-as-unusable-review-1.md`
 - Plan review: `meta/reviews/plans/2026-12-27-draft-gtwq46-stop-acquire-lock-misreading-a-released-lock-review-1.md`

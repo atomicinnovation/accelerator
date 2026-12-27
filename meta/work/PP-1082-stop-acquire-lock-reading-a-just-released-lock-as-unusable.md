@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-gtwq46"
+id: "PP-1082"
+external_id: "PP-1082"
+aliases: ["draft-gtwq46"]
 title: "Stop acquire_lock reading a just-released lock as unusable"
 date: "2026-12-27T13:53:11+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-27T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-gtwq46: Stop acquire_lock reading a just-released lock as unusable
+# PP-1082: Stop acquire_lock reading a just-released lock as unusable
 
 **Kind**: Bug
 **Status**: Done

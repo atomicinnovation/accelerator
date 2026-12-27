@@ -7,7 +7,7 @@ author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
 result: "pass"
-parent: "work-item:draft-gtwq46"
+parent: "work-item:PP-1082"
 target: "plan:2026-12-27-draft-gtwq46-stop-acquire-lock-misreading-a-released-lock"
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 last_updated: "2026-12-27T21:01:49+00:00"
