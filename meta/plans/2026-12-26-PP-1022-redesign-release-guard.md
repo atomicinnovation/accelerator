@@ -123,7 +123,7 @@ it first.
   provisional for macOS, and updated with its figures and run IDs when it
   lands; the user approves the final note.
 - **Probe precision.** Until the probe-precision follow-up of
-  `draft-g3rqsw` lands, the speed classes cannot reliably judge
+  PP-1075, PP-1076, lands, the speed classes cannot reliably judge
   differences under about 10%. PP-1022 does not wait for it, on the
   user's decision; the design note says so.
 
@@ -228,7 +228,7 @@ rewritten lane passing.
 - No calibration change: the lane keeps its name, so
   `SPEED_GROUPING_TASK` still finds its figure; moving the grouping to a
   compile-heavy figure is a sibling item (Phase 2).
-- No probe-precision work (`draft-g3rqsw`'s follow-up).
+- No probe-precision work (PP-1075's follow-up, PP-1076).
 - Keeping any of E1's diagnostics.
 - `--save-caches` on any experiment push.
 - No change to what the cache rule's environment-assignment detection

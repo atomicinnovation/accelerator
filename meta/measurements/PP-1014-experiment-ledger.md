@@ -1111,7 +1111,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   the lane's third-party units restore warm stays E1's diagnostics,
   which saw none compiled; Phase 6 checks the candidate arms again.
 - Probe precision: until the probe-precision follow-up of
-  `draft-g3rqsw` lands, the speed classes cannot reliably judge
+  PP-1075, PP-1076, lands, the speed classes cannot reliably judge
   differences under about 10%; PP-1022 does not wait for it, on the
   user's decision. The ubuntu lower bounds, 61.6 s fast and 85.6 s
   slow, lie above 10% of each class's fresh job median (34 and 42.2 s).
