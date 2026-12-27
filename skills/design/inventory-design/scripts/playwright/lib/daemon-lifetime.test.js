@@ -743,6 +743,35 @@ describe('the record of the latest request', { concurrency: true }, () => {
 describe('a bounded browser acquisition', { concurrency: true }, () => {
   const budget = 1000;
 
+  test("an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record", { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+          FAKE_PLAYWRIGHT_LAUNCH_MS: '3000',
+          FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
+        },
+      },
+      async daemon => {
+        const timedOut = await daemon.send(WARM_UP);
+        const next = await daemon.sendWithRequestId(WARM_UP, 'next');
+        const recordOfTheNext = daemon.requestPhases();
+        await daemon.browserEventsSeen('close', 1);
+        const recordOnceTheLateBrowserClosed = daemon.requestPhases();
+        const warm = await daemon.send(WARM_UP);
+
+        assert.equal(timedOut.error, 'browser-acquisition-timeout', JSON.stringify(timedOut));
+        assert.equal(next.result, 0, JSON.stringify(next));
+        assert.equal(recordOfTheNext.request_id, 'next');
+        assert.ok('page_ready_at_ms' in recordOfTheNext, JSON.stringify(recordOfTheNext));
+        assert.deepEqual(recordOnceTheLateBrowserClosed, recordOfTheNext);
+        assert.equal(warm.result, 0, JSON.stringify(warm));
+        assert.equal(daemon.browserEvents('launch'), 2);
+      }
+    );
+  });
+
   test('a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh', { timeout: 30000 }, async () => {
     const wallClock = 1000;
     await withDaemon(
