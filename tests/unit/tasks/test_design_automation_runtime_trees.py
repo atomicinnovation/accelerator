@@ -8,6 +8,12 @@ from tasks.test import integration
 from tasks.test.helpers import accelerator_env
 
 _TAP = "# pass 38\n# fail 0\n# skipped 0\n"
+_WARMED_UP = Result(stdout="design-automation: Chromium warm-up: cold start\n")
+_WARM_UP_FAILED = Result(stdout="", exited=1)
+_COLD_SUITES_NOTICE = (
+    "design-automation: the Chromium warm-up did not complete (see above); "
+    "the suites run on a cold browser"
+)
 
 
 @pytest.fixture
@@ -64,7 +70,11 @@ def test_unexported_trees_are_ensured_together_by_the_dev_launcher(
     monkeypatch.delenv("ACCELERATOR_TREE_DRIVER", raising=False)
     monkeypatch.delenv("ACCELERATOR_TREE_BROWSER", raising=False)
     monkeypatch.setenv("ACCELERATOR_BIN", "/dev/launcher")
-    context.run.side_effect = [_ensured(driver, browser), Result(stdout=_TAP)]
+    context.run.side_effect = [
+        _ensured(driver, browser),
+        _WARMED_UP,
+        Result(stdout=_TAP),
+    ]
 
     integration.design_automation(context)
 
@@ -79,7 +89,11 @@ def test_the_trees_are_materialised_outside_the_shipped_bin(
     driver, browser = trees
     monkeypatch.delenv("ACCELERATOR_TREE_DRIVER", raising=False)
     monkeypatch.delenv("ACCELERATOR_TREE_BROWSER", raising=False)
-    context.run.side_effect = [_ensured(driver, browser), Result(stdout=_TAP)]
+    context.run.side_effect = [
+        _ensured(driver, browser),
+        _WARMED_UP,
+        Result(stdout=_TAP),
+    ]
 
     integration.design_automation(context)
 
@@ -129,3 +143,79 @@ def test_a_failed_ensure_step_points_back_at_the_lane(context, monkeypatch):
     message = str(exc_info.value)
     assert "mise run test:integration:design-automation" in message
     assert "accelerator cache ensure" not in message
+
+
+def _commands(context):
+    return [call.args[0] for call in context.run.call_args_list]
+
+
+def _warm_up_run(context):
+    [warm_up] = [
+        call
+        for call in context.run.call_args_list
+        if call.args[0].endswith("run-browser-warm-up.js")
+    ]
+    return warm_up
+
+
+def _exported(monkeypatch, trees):
+    driver, browser = trees
+    monkeypatch.setenv("ACCELERATOR_TREE_DRIVER", str(driver))
+    monkeypatch.setenv("ACCELERATOR_TREE_BROWSER", str(browser))
+
+
+@pytest.mark.parametrize("filter_", [None, "ping"])
+def test_the_browser_warms_up_before_the_suites_against_the_same_trees(
+    context, monkeypatch, trees, filter_
+):
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [
+        _WARMED_UP,
+        Result(stdout=f"ok 1 - ping\n{_TAP}"),
+    ]
+
+    integration.design_automation(context, filter_=filter_)
+
+    warm_up, suites = _commands(context)
+    assert warm_up.startswith("node ")
+    assert warm_up.endswith("/run-browser-warm-up.js")
+    assert suites.startswith("node --test")
+    assert _warm_up_run(context).kwargs["env"] == _suite_environment(context)
+    assert _warm_up_run(context).kwargs["warn"] is True
+
+
+_PASSING_SUITES = Result(stdout=_TAP)
+_FAILING_SUITES = Result(stdout="# pass 37\n# fail 1\n# skipped 0\n")
+
+
+@pytest.mark.parametrize(
+    ("warm_up", "notice_expected"),
+    [(_WARMED_UP, False), (_WARM_UP_FAILED, True)],
+    ids=["warmed-up", "warm-up-failed"],
+)
+@pytest.mark.parametrize(
+    ("suites", "lane_fails"),
+    [(_PASSING_SUITES, False), (_FAILING_SUITES, True)],
+    ids=["suites-pass", "suites-fail"],
+)
+def test_only_the_suites_decide_the_lane_whatever_the_warm_up_did(
+    context,
+    monkeypatch,
+    trees,
+    capsys,
+    warm_up,
+    notice_expected,
+    suites,
+    lane_fails,
+):
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [warm_up, suites]
+
+    if lane_fails:
+        with pytest.raises(Exit, match="1 design-automation runtime test"):
+            integration.design_automation(context)
+    else:
+        integration.design_automation(context)
+
+    printed = capsys.readouterr().out.splitlines()
+    assert (_COLD_SUITES_NOTICE in printed) is notice_expected

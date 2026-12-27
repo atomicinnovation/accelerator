@@ -403,6 +403,27 @@ def _runtime_tree_unavailable(
     )
 
 
+_BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"
+
+
+def _warm_up_the_browser(
+    context: Context, root: Path, runtime_trees: dict[str, str]
+) -> None:
+    warm_up = context.run(
+        command_line(
+            "node", str(root / PLAYWRIGHT_DIR / _BROWSER_WARM_UP_ENTRY_POINT)
+        ),
+        warn=True,
+        pty=False,
+        env=runtime_trees,
+    )
+    if not warm_up.ok:
+        print(
+            "design-automation: the Chromium warm-up did not complete "
+            "(see above); the suites run on a cold browser"
+        )
+
+
 @task(help={"filter_": NODE_TEST_RUNTIME_FILTER_HELP})
 def design_automation(context: Context, filter_: str | None = None) -> None:
     """Run the Playwright-executor suites against the vendored runtime.
@@ -427,6 +448,8 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
 
     for suite in suites:
         refuse_unguarded_suite(suite.name, suite.read_text())
+
+    _warm_up_the_browser(context, root, runtime_trees)
 
     discovered = " ".join(str(path) for path in suites)
     result = context.run(

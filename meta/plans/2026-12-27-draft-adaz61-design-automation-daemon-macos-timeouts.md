@@ -1576,6 +1576,23 @@ fail a lane whose tests might pass; the suites, now diagnosable, decide.
 Decided by the coordinator on 2026-12-27: the 120 s warm-up deadline is
 acceptable.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a `before` hook in each suite
+  - `--test-concurrency=1` for the runtime lane
+  - fail the lane when the warm-up fails
+- **Why**: as above.
+- **Cost**: the lane pays one more cold start, outside any test, and a
+  failed warm-up leaves the suites to pay the first one themselves.
+- **Enforced at**:
+  - `tasks/test/integration.py` — `    _warm_up_the_browser(context, root, runtime_trees)`
+  - `tasks/test/integration.py` — `    if not warm_up.ok:`
+  - `skills/design/inventory-design/scripts/playwright/run-browser-warm-up.js` — `const WARM_UP_DEADLINE_MS = 120000;`
+- **Pinned by**:
+  - `tests/unit/tasks/test_design_automation_runtime_trees.py::test_the_browser_warms_up_before_the_suites_against_the_same_trees`
+  - `tests/unit/tasks/test_design_automation_runtime_trees.py::test_only_the_suites_decide_the_lane_whatever_the_warm_up_did`
+
 ### D8: The acquisition bound keeps today's launch value
 
 180 s is Playwright's default launch timeout, the launch bound in force

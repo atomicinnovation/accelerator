@@ -2732,6 +2732,16 @@ ends, is aborted or passes its deadline. One that does not honour SIGTERM
 within 5 s is SIGKILLed together with the processes it started, so a wedged
 Chromium does not outlive it, and one whose test process dies stops itself.
 
+Before the suites start, filtered or not, the lane warms the browser up
+once: `run-browser-warm-up.js` starts one supervised daemon and opens a
+blank page, so the runner's first load of playwright-core and first
+Chromium launch are paid outside every test's budget, and not by both
+suites at once. It prints `design-automation: Chromium warm-up: cold start
+…` with the same breakdown, and gives up after 120 s. A warm-up that does
+not complete prints its failure, by phase, and then `the Chromium warm-up
+did not complete (see above); the suites run on a cold browser`; the lane
+still runs the suites, and only they decide it.
+
 ### Opt-in research lanes
 
 Two research lanes stay out of the `test:integration` roll-up and the bare
