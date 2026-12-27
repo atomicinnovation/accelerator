@@ -929,11 +929,11 @@ notice appears only after a failed warm-up; a filtered run warms up before
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation` passes, floors raised
-- [ ] `mise run test:unit:tasks` passes
-- [ ] `mise run test:integration:design-automation` passes and prints the
+- [x] `mise run test:unit:design-automation` passes, floors raised
+- [x] `mise run test:unit:tasks` passes
+- [x] `mise run test:integration:design-automation` passes and prints the
       warm-up line
-- [ ] `mise run check` passes
+- [x] `mise run check` passes
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -1256,6 +1256,33 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   `a click that navigates to an internal host is refused` and
   `an operation that hangs past the backstop returns a complete envelope`
   at 30007 and 30009 ms, with no record of the phase.
+- 2026-12-27: Phase 4 implemented. `browser-warm-up.js` warms the browser
+  through one supervised daemon's first page (`navigate` to `about:blank`),
+  so the warm-up loads playwright-core from the driver tree the tests'
+  daemons load it from, launches the same Chromium and sets up a page
+  (D34); `run-browser-warm-up.js` is the lane's entry point, with a
+  120000 ms deadline, and `test:integration:design-automation` runs it
+  before the suites, filtered or not, leaving the verdict to the suites
+  (D7). Against the fake browser, a first load of playwright-core or a
+  first launch slowed by 11000 ms, once across processes, fails a
+  following supervised test in `cold-start` at its 6000 ms deadline
+  without the warm-up, and is answered in time after it, the warm-up
+  reporting the 11 s. The unit lane reports 17 suites and 229 cases
+  (floors raised from 16 and 220). Three consecutive runtime-lane runs
+  passed their 39 cases in 13.2, 15.3 and 13.3 s by the runner's own count
+  (18, 17 and 16 s wall clock, warm-up included), the warm-up printing a
+  cold start of 469, 265 and 264 ms (playwright-core load 144 to 147 ms);
+  each file's first browser test then reported 255 to 344 ms, as the later
+  tests do on this Mac. `mise run fix && mise run check` exit 0. Bare
+  `mise run` (rerun with `--continue-on-error`, 715 s) passed every task
+  but `test:unit:cli`, where three tests that ask this Mac's real DNS
+  resolver for `localhost` failed
+  (`accelerator-research::fetch_web localhost_is_rejected_on_the_address_the_real_resolver_answers`,
+  `research-adapters::host_resolver localhost_resolves_to_a_loopback_address_carrying_the_port`
+  and `… a_resolved_address_can_then_be_fetched_from_in_the_same_process`),
+  with or without the sandbox; `/etc/resolv.conf` lists a link-local IPv6
+  nameserver first today. No Rust changed in this phase; the lane's other
+  9183 tests pass.
 
 ## Deviations
 
