@@ -4949,7 +4949,7 @@ checksum = "8f50febec83f5ee1df3015341d8bd429f2d1cc62bcba7ea2076759d315084683"
 
 [[package]]
 name = "test-loopback-canary"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "test-loopback-seam",
 ]
