@@ -750,6 +750,50 @@ describe('the record of the latest request', { concurrency: true }, () => {
 describe('a bounded browser acquisition', { concurrency: true }, () => {
   const budget = 1000;
 
+  test("a wedged page setup is answered as timed out in page setup, its browser closed, and the next command launches afresh", { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+          FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: '1',
+        },
+      },
+      async daemon => {
+        const timedOut = await daemon.send(WARM_UP);
+        await daemon.browserEventsSeen('close', 1);
+        const next = await daemon.send(WARM_UP);
+
+        assert.equal(timedOut.error, 'browser-acquisition-timeout', JSON.stringify(timedOut));
+        assert.equal(timedOut.details.stage, 'page-setup');
+        assert.equal(next.result, 0, JSON.stringify(next));
+        assert.equal(daemon.browserEvents('launch'), 2);
+      }
+    );
+  });
+
+  test('a fast cold start leaves no budget running to touch a later warm command', { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: { ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget) },
+      },
+      async daemon => {
+        const cold = await daemon.send(WARM_UP);
+        await sleep(budget + 500);
+        const warm = await daemon.sendWithRequestId(WARM_UP, 'warm');
+        const record = daemon.requestPhases();
+
+        assert.equal(cold.result, 0, JSON.stringify(cold));
+        assert.equal(warm.result, 0, JSON.stringify(warm));
+        assert.equal(record.request_id, 'warm');
+        assert.ok(!('browser_launch_began_at_ms' in record), JSON.stringify(record));
+        assert.ok(!('page_ready_at_ms' in record), JSON.stringify(record));
+        assert.equal(daemon.browserEvents('launch'), 1);
+      }
+    );
+  });
+
   test('a daemon stopped during a slow launch closes the browser when it arrives, and exits', { timeout: 30000 }, async () => {
     await withDaemon(
       { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '2000' } },
