@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-adaz61"
+id: "PP-1080"
+external_id: "PP-1080"
+aliases: ["draft-adaz61"]
 title: "Stop the design-automation daemon tests timing out on macOS"
 date: "2026-12-27T04:01:29+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-27T04:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-adaz61: Stop the design-automation daemon tests timing out on macOS
+# PP-1080: Stop the design-automation daemon tests timing out on macOS
 
 **Kind**: Bug
 **Status**: In Progress

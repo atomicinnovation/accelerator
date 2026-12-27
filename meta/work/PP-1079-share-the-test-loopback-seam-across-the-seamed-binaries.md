@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-r8d055"
+id: "PP-1079"
+external_id: "PP-1079"
+aliases: ["draft-r8d055"]
 title: "Share the test-loopback seam across the seamed binaries"
 date: "2026-12-26T21:00:26+00:00"
 author: "Toby Clemson"
@@ -17,7 +19,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# draft-r8d055: Share the test-loopback seam across the seamed binaries
+# PP-1079: Share the test-loopback seam across the seamed binaries
 
 **Kind**: Task
 **Status**: Done

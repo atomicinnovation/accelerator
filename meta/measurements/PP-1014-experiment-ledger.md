@@ -775,7 +775,8 @@ Notes:
   PP-1074's did not fully fix the design-automation daemon flake: on
   macOS its tests still fail, now as 30 s timeouts in
   `daemon-runtime.test.js:149` and `test-run.js:158` rather than
-  `socket hang up`; followed up in `draft-adaz61`.
+  `socket hang up`; followed up in `draft-adaz61` (promoted to PP-1080 on
+  2026-12-27).
 
 ## Gate changes
 

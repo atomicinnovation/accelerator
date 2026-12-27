@@ -6,8 +6,8 @@ date: "2026-12-27T08:44:26+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-adaz61"
-parent: "work-item:draft-adaz61"
+work_item_id: "PP-1080"
+parent: "work-item:PP-1080"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/351"
 pr_number: 351
 tags: ["design-automation", "playwright-daemon", "flakes", "macos"]
@@ -152,6 +152,7 @@ PR changes no passing run.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-adaz61-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+- Work item: `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+  (draft `draft-adaz61` when this PR merged, promoted on 2026-12-27)
 - Plan (this PR is Phase 3; see D10): `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - PR 1: #350
