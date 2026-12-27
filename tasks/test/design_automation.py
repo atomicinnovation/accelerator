@@ -24,8 +24,19 @@ def tap_counts(output: str) -> dict[str, int]:
     return counts
 
 
+_TEST_DECLARATIONS = ("test", "it", "daemonTest")
+
+_TEST_DECLARATION_CALL = re.compile(
+    rf"(?<![.\w])(?:{'|'.join(_TEST_DECLARATIONS)})\s*\("
+)
+
+
+def _named_in_prose(names: Sequence[str]) -> str:
+    return f"{', '.join(names[:-1])} or {names[-1]}"
+
+
 def _test_callback_ranges(source: str) -> list[tuple[int, int]]:
-    """Character ranges of every `test(`, `it(` and `daemonTest(` callback.
+    """Character ranges of every recognised test declaration's callback.
 
     Brace-matched from the callback's opening `{` to its match, so a helper
     defined at module level is outside every range — which is the whole point:
@@ -33,7 +44,7 @@ def _test_callback_ranges(source: str) -> list[tuple[int, int]]:
     body silently reporting success.
     """
     ranges = []
-    for opener in re.finditer(r"\b(?:test|it|daemonTest)\s*\(", source):
+    for opener in _TEST_DECLARATION_CALL.finditer(source):
         arrow = source.find("=> {", opener.end())
         if arrow == -1:
             continue
@@ -84,11 +95,12 @@ def refuse_filtered_run_that_ran_nothing(
     )
 
 
-def refuse_unguarded_runtime_suite(name: str, source: str) -> None:
+def refuse_unguarded_suite(name: str, source: str) -> None:
     if not _test_callback_ranges(source):
         raise Exit(
             f"{name} declares no test body the bare-return guard recognises "
-            "(test, it or daemonTest), so its bodies would go unscanned",
+            f"({_named_in_prose(_TEST_DECLARATIONS)}), so its bodies would go "
+            "unscanned",
             code=1,
         )
     offenders = bare_returns_in_tests(source)

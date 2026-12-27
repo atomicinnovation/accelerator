@@ -615,7 +615,15 @@ def test_a_design_automation_lane_runs_its_command_unchanged_unfiltered(
 ):
     _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
 
-    _run_design_automation(context, mise_task, _tap(["t"] * 200, passed=200))
+    every_floor_met = max(
+        unit._EXPECTED_DESIGN_AUTOMATION_CASES,
+        integration._EXPECTED_DESIGN_AUTOMATION_RUNTIME_CASES,
+    )
+    _run_design_automation(
+        context,
+        mise_task,
+        _tap(["t"] * every_floor_met, passed=every_floor_met),
+    )
 
     assert shlex.split(_commands_run(context)[0]) == [
         "node",

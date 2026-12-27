@@ -20,7 +20,8 @@ function recordOf(fields) {
   return { protocol: 1, request_id: AWAITED, command: 'navigate', received_at_ms: 1000, ...fields };
 }
 
-const LAUNCHING = { browser_launch_began_at_ms: 1010 };
+const LOADING = { playwright_load_began_at_ms: 1005 };
+const LAUNCHING = { ...LOADING, browser_launch_began_at_ms: 1010 };
 const LAUNCHED = { ...LAUNCHING, browser_launched_at_ms: 1310 };
 const PAGE_READY = { ...LAUNCHED, page_ready_at_ms: 1350 };
 const ANSWERED = { ...PAGE_READY, response_sent_at_ms: 1400 };
@@ -40,8 +41,8 @@ describe('the phase a waiting client is waiting on', () => {
     );
   });
 
-  test('a request whose browser launch began and whose page is not ready is awaited in its cold start', () => {
-    for (const fields of [LAUNCHING, LAUNCHED]) {
+  test('a request whose browser acquisition began and whose page is not ready is awaited in its cold start', () => {
+    for (const fields of [LOADING, LAUNCHING, LAUNCHED]) {
       assert.equal(
         phaseAwaited({ startedUp: true, record: recordOf(fields), requestId: AWAITED }),
         PHASES.COLD_START
@@ -58,19 +59,19 @@ describe('the phase a waiting client is waiting on', () => {
     }
   });
 
-  test('a request with no record is awaited in its command', () => {
+  test('a request with no record is awaited unrecorded', () => {
     assert.equal(
       phaseAwaited({ startedUp: true, record: null, requestId: AWAITED }),
-      PHASES.COMMAND
+      PHASES.UNRECORDED
     );
   });
 
-  test("another request's record, however far it got, says the awaited request is in its command", () => {
+  test("another request's record, however far it got, leaves the awaited request unrecorded", () => {
     for (const fields of [LAUNCHING, ANSWERED]) {
       const stale = { ...recordOf(fields), request_id: 'req-0' };
       assert.equal(
         phaseAwaited({ startedUp: true, record: stale, requestId: AWAITED }),
-        PHASES.COMMAND
+        PHASES.UNRECORDED
       );
     }
   });
@@ -86,13 +87,14 @@ describe('the phase a waiting client is waiting on', () => {
     const stateDir = mkdtempSync(resolve(tmpdir(), 'request-phase-diagnosis-'));
     try {
       const request = requestPhaseRecorder({ stateDir }).received('navigate', AWAITED);
-      request.browserLaunchBegan();
+      request.playwrightLoadBegan();
 
       assert.equal(
         phaseAwaited({ startedUp: true, record: readRequestPhases(stateDir), requestId: AWAITED }),
         PHASES.COLD_START
       );
 
+      request.browserLaunchBegan();
       request.browserLaunched();
       request.pageReady();
       request.responseSent();
@@ -107,16 +109,17 @@ describe('the phase a waiting client is waiting on', () => {
 });
 
 describe('the cold start a request paid', () => {
-  test('a request that acquired the browser reports its launch and page setup', () => {
+  test('a request that acquired the browser reports its playwright-core load, launch and page setup', () => {
     assert.deepEqual(coldStartOf(recordOf(ANSWERED), AWAITED), {
-      totalMs: 340,
+      totalMs: 345,
+      loadMs: 5,
       launchMs: 300,
       pageSetupMs: 40,
     });
   });
 
   test('a request that did not complete acquiring the browser reports none', () => {
-    for (const fields of [{}, LAUNCHING, LAUNCHED]) {
+    for (const fields of [{}, LOADING, LAUNCHING, LAUNCHED]) {
       assert.equal(coldStartOf(recordOf(fields), AWAITED), null);
     }
   });
@@ -129,10 +132,10 @@ describe('the cold start a request paid', () => {
     assert.equal(coldStartOf(null, AWAITED), null);
   });
 
-  test('a cold start is described with its launch and page setup', () => {
+  test('a cold start is described with its playwright-core load, launch and page setup', () => {
     assert.equal(
-      describeColdStart({ totalMs: 340, launchMs: 300, pageSetupMs: 40 }),
-      'cold start 340ms (launch 300ms, page setup 40ms)'
+      describeColdStart({ totalMs: 345, loadMs: 5, launchMs: 300, pageSetupMs: 40 }),
+      'cold start 345ms (playwright-core load 5ms, launch 300ms, page setup 40ms)'
     );
   });
 });
@@ -147,10 +150,24 @@ describe('what a waiting client is waiting for, in words', () => {
     );
   });
 
-  test('cold start names the request, its command and how long ago the launch began', () => {
+  test('a cold start still loading playwright-core names how long ago the load began', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.COLD_START, record: recordOf(LOADING), requestId: AWAITED, now }),
+      'request req-1 (navigate) began loading playwright-core 995ms ago and has not finished'
+    );
+  });
+
+  test('a cold start still launching names how long ago the launch began', () => {
     assert.equal(
       describeWait({ phase: PHASES.COLD_START, record: recordOf(LAUNCHING), requestId: AWAITED, now }),
       'request req-1 (navigate) began launching Chromium 990ms ago and has not finished'
+    );
+  });
+
+  test('a cold start setting up its page names how long ago Chromium launched', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.COLD_START, record: recordOf(LAUNCHED), requestId: AWAITED, now }),
+      'request req-1 (navigate) launched Chromium 690ms ago and its page is not yet set up'
     );
   });
 
@@ -161,9 +178,9 @@ describe('what a waiting client is waiting for, in words', () => {
     );
   });
 
-  test('a command the daemon has no record of says so', () => {
+  test('an unrecorded request says the daemon has no record of it', () => {
     assert.equal(
-      describeWait({ phase: PHASES.COMMAND, record: null, requestId: AWAITED, now }),
+      describeWait({ phase: PHASES.UNRECORDED, record: null, requestId: AWAITED, now }),
       'request req-1 has no record in request-phases.json'
     );
   });

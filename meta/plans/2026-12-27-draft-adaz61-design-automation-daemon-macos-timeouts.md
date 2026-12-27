@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
 tags: ["design-automation", "playwright-daemon", "macos", "ci", "flakes"]
 revision: "7e7aa5bc53e8d780e4528dce55a54af3decc322a"
 repository: "accelerator"
-last_updated: "2026-12-27T05:46:20+00:00"
+last_updated: "2026-12-27T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -711,11 +711,13 @@ acquisition until the page is ready, the wall clock after.
   in locals, stamping through the request's handle: launch with
   `timeout: budgetMs + 1000` (so its own race timer, not Playwright's, ends
   a stalled launch), then context, page and interception, racing one timer
-  started before the launch. `ready` resolves `{ browser, page }`, clearing
+  started before playwright-core is loaded, when
+  `playwright_load_began_at_ms` is stamped. `ready` resolves `{ browser, page }`, clearing
   its timer, or rejects: with `BrowserAcquisitionTimedOut` (carrying
   `stage`, `launch` or `page-setup`) on expiry, or with the step's own
   error. `abandon()` is the one cleanup path, called on expiry, on a step's
-  error, and from outside: it abandons the handle's stamps and closes,
+  error, and from outside: it abandons the handle's stamps (the request's
+  handle gains `abandon()` here, after which it stamps nothing) and closes,
   through the attempt's own local reference, whatever browser it has or
   later gets, so the steps stay linear.
 - `ensurePage` keeps every attempt in flight in a `pendingAcquisitions` set,
@@ -1140,6 +1142,28 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   of the `# cold start` lines waits for the pull request's own CI.
   `mise run fix && mise run check` and bare `mise run` exit 0.
 
+- 2026-12-27: PR #350's review (`pullrequestreview-6519838675`) addressed.
+  The record stamps `playwright_load_began_at_ms` before playwright-core is
+  imported, so a slow first import counts within the cold start (D21); the
+  diagnosis names the cold start's stage (loading playwright-core,
+  launching Chromium, setting up the page) and gains an `unrecorded` phase
+  (D22). A falsy rejection now fails the supervision; a daemon can no
+  longer be forked after the supervision closes; the SIGKILL escalation
+  also kills the daemon's descendants and their process groups (D23); a
+  daemon forked over IPC stops when its parent disconnects (D24);
+  `abandon()` moves to Phase 3 (D25). The bare-return guard ignores member
+  calls and both design-automation lanes share it. The unit lane reports
+  204 cases (floor raised from 195). Three consecutive runtime-lane runs
+  passed in 13.3, 13.1 and 13.2 s by the runner's own count (17, 14 and
+  15 s wall clock); their `# cold start` lines show playwright-core's first
+  load at about 140 ms of a 270 to 490 ms cold start on this Mac. On this
+  Mac, with the daemon and Chromium's main process both SIGSTOPped after a
+  real `navigate`, the supervisor left none of the four
+  `chrome-headless-shell` processes 5.7 s after the test ended; killing the
+  daemon alone left all four running. The lane test's synthetic TAP now
+  passes as many cases as the highest floor, so raising a floor no longer
+  breaks it. `mise run fix && mise run check` and bare `mise run` exit 0.
+
 ## Deviations
 
 - Phase 1: `removeRequestPhases` throws when the record cannot be removed,
@@ -1176,6 +1200,29 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 - Phase 2: the guard's refusal is `refuse_unguarded_runtime_suite(name,
   source)`, used by the runtime lane only; the unit lane keeps scanning
   `lib/*.test.js` for bare returns as before.
+
+- Phase 1: the request's handle has no `abandon()` yet; it arrives with
+  Phase 3's acquisition budget, its one caller (D25).
+- Phase 1: the record gains `playwright_load_began_at_ms`, stamped before
+  playwright-core is imported, so the cold start spans the import as well
+  as the launch and page setup (D21). `coldStartOf` returns `loadMs` too,
+  and `describeColdStart` renders
+  `cold start <n>ms (playwright-core load <n>ms, launch <n>ms, page setup <n>ms)`.
+- Phase 2: `PHASES` gains `UNRECORDED`: a started daemon with no record of
+  the awaited request (none, or another request's) is `unrecorded`, not
+  `command` (D22). `describeWait` names the stage of a cold start in
+  progress.
+- Phase 2: the guard's refusal is `refuse_unguarded_suite(name, source)`,
+  used by both design-automation lanes; its recognised declarations are one
+  tuple, and a member call such as `PATTERN.test(` no longer counts as one.
+- Phase 2: a forked daemon is a `ForkedDaemon` that owns its client and its
+  stopping; the supervision only asks it to connect, post and stop.
+- Phase 2: the overlapping-request lifetime test bounded the daemon's last
+  activity above by the client's receipt of the answer. The daemon stamps
+  it when it sees the request end, which follows its answer and can trail
+  the client's receipt under contention (seen in CI on ubuntu, and
+  reproduced on this Mac in 2 of 2000 requests under CPU load), so the
+  bound is the receipt plus the contention allowance.
 
 ## Accepted Residuals
 
@@ -1479,7 +1526,7 @@ depend on configuration, one recoverable and one fatal.
 - **Why**: a daemon wedged in its shutdown never exits on SIGTERM, and the
   test process must not leave it running after the file's last test.
 - **Cost**: a wedged daemon holds its test file open for up to 5 s.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    const sigkill = setTimeout(() => daemon.child.kill('SIGKILL'), SIGKILL_GRACE_MS);`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    const sigkill = setTimeout(() => this.#killWithItsBrowser(), SIGKILL_GRACE_MS);`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a daemon wedged in its shutdown neither delays the deadline nor survives it`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
@@ -1492,5 +1539,75 @@ depend on configuration, one recoverable and one fatal.
 - **Why**: a body unwinding after the deadline could otherwise start a
   daemon nothing would stop.
 - **Cost**: none observed.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    if (this.#closedWith) throw this.#closedWith;`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    if (this.#closure.failed) throw this.#closure.error;`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it`
+
+### D21: The cold start begins when playwright-core starts loading
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: stamp `browser_launch_began_at_ms` before the import;
+  document the import as part of `command`
+- **Why**: the import of playwright-core is part of the first command's
+  browser acquisition, the window this work item is about; a stall in it
+  was classified as `command`. A stamp of its own keeps the launch's own
+  span unchanged and shows the import's share (about 140 ms of a cold
+  start on this Mac).
+- **Cost**: one more atomic write per cold command; a field the cold-start
+  line and the record both carry.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    phases.playwrightLoadBegan();`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a slow load of playwright-core is recorded inside the cold start, before the launch began`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a load of playwright-core that never finishes is named in cold start, loading playwright-core`
+
+### D22: A request the daemon has no record of is `unrecorded`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: classify it as `command`, as before
+- **Why**: a request with no record has not had its body read by the
+  daemon, or was overtaken by another request; calling it `command` points
+  at an operation that never began.
+- **Cost**: a fifth phase name in the failure wording and the docs.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/request-phase-diagnosis.js` — `  if (!awaited) return PHASES.UNRECORDED;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/request-phase-diagnosis.test.js::a request with no record is awaited unrecorded`
+
+### D23: The SIGKILL escalation kills the daemon's descendants too
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: bound `browser.close()` in the daemon's shutdown;
+  record Chromium's pid in the slot
+- **Why**: Playwright launches Chromium in a process group of its own and
+  kills it from the daemon's exit handler, which never runs on SIGKILL; a
+  wedged Chromium then outlives the daemon. Reading the process table
+  before the SIGKILL finds Chromium as the daemon's child and kills its
+  group, without changing the daemon's shutdown, on which the backstop
+  test's wedged close relies (D15).
+- **Cost**: one `ps` call per escalation; a descendant's pid could in
+  principle be reused between the read and the kill.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `      killOutright(pgid === pid ? -pid : pid);`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a daemon wedged in its shutdown takes its browser's processes with it when it is killed`
+
+### D24: A daemon forked over IPC stops when its parent disconnects
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on the idle timer, which never runs mid-request
+- **Why**: a test process killed outright (a CI cancel, an outer timeout)
+  left its supervised daemons running.
+- **Cost**: a sixth stop reason, `parent-gone`; the launcher forks no IPC
+  channel, so production daemons are unaffected.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `  if (process.channel) process.on('disconnect', () => shutdown('parent-gone'));`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon forked over IPC stops when its parent dies`
+
+### D25: `abandon()` arrives with its caller
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep it from Phase 1, tested only on the recorder
+- **Why**: nothing in Phase 1 or 2 calls it; Phase 3's acquisition attempt
+  is its one caller, and its daemon-level tests are what demand it.
+- **Cost**: Phase 3 adds a method and its recorder test.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `      if (latest !== request) return;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a request superseded by a newer one stamps nothing further`

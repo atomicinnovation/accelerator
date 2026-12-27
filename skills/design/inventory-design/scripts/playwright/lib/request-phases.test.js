@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { requestPhaseRecorder } from './request-phases.js';
-import { readRequestPhases, writeRequestPhases, REQUEST_PHASES_FILE } from './state.js';
+import { readRequestPhases, writeRequestPhases } from './state.js';
+import { occupyRecordWithDirectory } from './__fixtures__/unwritable-record.js';
 
 function withSlot(exercise) {
   const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'request-phases-test-')));
@@ -15,11 +16,6 @@ function withSlot(exercise) {
 function clockFrom(...instants) {
   const remaining = [...instants];
   return () => remaining.shift();
-}
-
-function occupyRecordWithDirectory(stateDir) {
-  mkdirSync(resolve(stateDir, REQUEST_PHASES_FILE));
-  writeFileSync(resolve(stateDir, REQUEST_PHASES_FILE, 'occupant'), '');
 }
 
 function warnings() {
@@ -41,9 +37,10 @@ test('a received request is recorded with its id, command and arrival', () => {
 
 test("a cold request's stamps accumulate in order on its record", () => {
   withSlot(stateDir => {
-    const recorder = requestPhaseRecorder({ stateDir, now: clockFrom(100, 110, 150, 170, 190) });
+    const recorder = requestPhaseRecorder({ stateDir, now: clockFrom(100, 105, 110, 150, 170, 190) });
 
     const request = recorder.received('navigate', 'r-1');
+    request.playwrightLoadBegan();
     request.browserLaunchBegan();
     request.browserLaunched();
     request.pageReady();
@@ -54,6 +51,7 @@ test("a cold request's stamps accumulate in order on its record", () => {
       request_id: 'r-1',
       command: 'navigate',
       received_at_ms: 100,
+      playwright_load_began_at_ms: 105,
       browser_launch_began_at_ms: 110,
       browser_launched_at_ms: 150,
       page_ready_at_ms: 170,
@@ -98,25 +96,6 @@ test('a request superseded by a newer one stamps nothing further', () => {
   });
 });
 
-test('an abandoned request stamps nothing further', () => {
-  withSlot(stateDir => {
-    const recorder = requestPhaseRecorder({ stateDir, now: clockFrom(100, 110, 150) });
-    const request = recorder.received('navigate', 'r-1');
-    request.browserLaunchBegan();
-
-    request.abandon();
-    request.browserLaunched();
-
-    assert.deepEqual(readRequestPhases(stateDir), {
-      protocol: 1,
-      request_id: 'r-1',
-      command: 'navigate',
-      received_at_ms: 100,
-      browser_launch_began_at_ms: 110,
-    });
-  });
-});
-
 test('a record that cannot be written fails nothing and warns once', () => {
   withSlot(stateDir => {
     occupyRecordWithDirectory(stateDir);
@@ -124,6 +103,7 @@ test('a record that cannot be written fails nothing and warns once', () => {
     const recorder = requestPhaseRecorder({ stateDir, now: Date.now, warn });
 
     const first = recorder.received('navigate', 'r-1');
+    first.playwrightLoadBegan();
     first.browserLaunchBegan();
     first.browserLaunched();
     first.pageReady();

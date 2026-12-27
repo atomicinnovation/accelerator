@@ -18,19 +18,16 @@ export function requestPhaseRecorder({ stateDir, now = Date.now, warn = () => {}
 
   function received(command, requestId) {
     const record = { request_id: requestId, command, received_at_ms: now() };
-    let abandoned = false;
     const request = {
+      playwrightLoadBegan: () => stamp('playwright_load_began_at_ms'),
       browserLaunchBegan: () => stamp('browser_launch_began_at_ms'),
       browserLaunched: () => stamp('browser_launched_at_ms'),
       pageReady: () => stamp('page_ready_at_ms'),
       responseSent: () => stamp('response_sent_at_ms'),
-      abandon: () => {
-        abandoned = true;
-      },
     };
 
     function stamp(phase) {
-      if (abandoned || latest !== request) return;
+      if (latest !== request) return;
       record[phase] = now();
       swallowingFailure(() => writeRequestPhases(stateDir, record));
     }

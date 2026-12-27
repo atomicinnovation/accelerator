@@ -697,7 +697,7 @@ previous daemon's record before it spawns a new one, and never reads it.
 | Field                  | Meaning |
 |------------------------|---------|
 | `protocol`             | `1`. |
-| `reason`               | `idle`, `sigterm`, `sigint`, `daemon-stop` or `wall-clock`. |
+| `reason`               | `idle`, `sigterm`, `sigint`, `daemon-stop`, `wall-clock` or `parent-gone` (a daemon forked with an IPC channel whose parent disconnected; the launcher forks none). |
 | `stopped_at`           | When the record was written, as ISO 8601, for people reading it. |
 | `shutdown_began_at_ms` | When shutdown began, in epoch milliseconds. |
 | `last_activity_at_ms`  | The daemon's last activity, in epoch milliseconds: when its last accepted request ended (answered, or its client or connection gone), or when it started listening if no request has ended. |
@@ -715,20 +715,27 @@ removes a predecessor's record itself before it starts listening, and the
 executor never reads it. A record that cannot be written never fails a
 command; the daemon warns once on its stderr.
 
-| Field                        | Meaning |
-|------------------------------|---------|
-| `protocol`                   | `1`. |
-| `request_id`                 | The request's `X-Accelerator-Request-Id`, or `null` when it sent none or one outside 1 to 64 characters of `[A-Za-z0-9._-]`. |
-| `command`                    | The request's `command`, or `null` when its body was not JSON or named none. |
-| `received_at_ms`             | When the daemon had read the request's body, in epoch milliseconds. |
-| `browser_launch_began_at_ms` | When the daemon began launching Chromium for the request, in epoch milliseconds. |
-| `browser_launched_at_ms`     | When Chromium had launched, in epoch milliseconds. |
-| `page_ready_at_ms`           | When the page was ready to serve the request (its context, page and request interception set up), in epoch milliseconds. |
-| `response_sent_at_ms`        | When the daemon answered the request, in epoch milliseconds, stamped before the answer's bytes are written. Absent while the request has not been answered. |
+| Field                          | Meaning |
+|--------------------------------|---------|
+| `protocol`                     | `1`. |
+| `request_id`                   | The request's `X-Accelerator-Request-Id`, or `null` when it sent none or one outside 1 to 64 characters of `[A-Za-z0-9._-]`. |
+| `command`                      | The request's `command`, or `null` when its body was not JSON or named none. |
+| `received_at_ms`               | When the daemon had read the request's body, in epoch milliseconds. |
+| `playwright_load_began_at_ms`  | When the daemon began loading playwright-core to acquire the browser for the request, in epoch milliseconds. Loading is near instant once the daemon has loaded it before. |
+| `browser_launch_began_at_ms`   | When the daemon began launching Chromium for the request, in epoch milliseconds. |
+| `browser_launched_at_ms`       | When Chromium had launched, in epoch milliseconds. |
+| `page_ready_at_ms`             | When the page was ready to serve the request (its context, page and request interception set up), in epoch milliseconds. |
+| `response_sent_at_ms`          | When the daemon answered the request, in epoch milliseconds, stamped before the answer's bytes are written. Absent while the request has not been answered. |
 
-The three browser fields are present only on a request that launched
-Chromium: a request that found the browser ready, or that needs none, has
-none of them.
+The four browser fields are present only on a request that acquired the
+browser, and are stamped in order: a request that found the browser ready,
+or that needs none, has none of them. A request with
+`playwright_load_began_at_ms` and no `page_ready_at_ms` is still acquiring
+the browser: loading playwright-core while it has no
+`browser_launch_began_at_ms`, launching Chromium while it has no
+`browser_launched_at_ms`, and setting up its page after that. A request
+that has not been answered and has none of the browser fields, or has
+`page_ready_at_ms`, is running its command.
 
 ---
 

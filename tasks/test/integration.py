@@ -29,7 +29,7 @@ from tasks.test.filters import (
 from .design_automation import (
     PLAYWRIGHT_DIR,
     refuse_filtered_run_that_ran_nothing,
-    refuse_unguarded_runtime_suite,
+    refuse_unguarded_suite,
     tap_counts,
 )
 from .helpers import accelerator_env, repo_root
@@ -426,7 +426,7 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
         )
 
     for suite in suites:
-        refuse_unguarded_runtime_suite(suite.name, suite.read_text())
+        refuse_unguarded_suite(suite.name, suite.read_text())
 
     discovered = " ".join(str(path) for path in suites)
     result = context.run(

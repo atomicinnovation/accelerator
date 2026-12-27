@@ -1,4 +1,4 @@
-import { fork } from 'node:child_process';
+import { execFileSync, fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
@@ -28,7 +28,7 @@ function renderFailure(headline, evidence) {
   const lines = [
     `${headline}:`,
     evidence.wait,
-    `server-stopped.json: ${evidence.serverStopped ?? 'none'}`,
+    `${SERVER_STOPPED_FILE}: ${evidence.serverStopped ?? 'none'}`,
   ];
   const stderr = evidence.stderr.trimEnd();
   if (stderr) {
@@ -79,37 +79,103 @@ function freshTmpDir(prefix) {
   return realpathSync(mkdtempSync(resolve(tmpdir(), prefix)));
 }
 
-function forkSupervisedDaemon({ stateDir, env, handOffIdentity }) {
-  const child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
-    env: { ...env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(IDENTITY_FD) },
-    stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
-  });
-  let stderr = '';
-  child.stderr.on('data', chunk => {
-    stderr += chunk;
-  });
-  const identityPipe = child.stdio[IDENTITY_FD];
-  identityPipe.on('error', () => {});
-  const exited = new Promise(settle => {
-    child.once('exit', (code, signal) => settle({ code, signal }));
-  });
-  const stderrDrained = new Promise(settle => child.stderr.once('close', settle));
-  handOffIdentity(identityPipe, child.pid);
-  return {
-    child,
-    stateDir,
-    pid: child.pid,
-    identityPipe,
-    exited,
-    exitedWithItsStderr: exited.then(async exit => {
+function processTable() {
+  try {
+    return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .map(line => {
+        const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
+        return { pid, ppid, pgid };
+      });
+  } catch {
+    return [];
+  }
+}
+
+function descendantsOf(ancestor, table) {
+  const descendants = [];
+  let generation = [ancestor];
+  while (generation.length > 0) {
+    const children = table.filter(entry => generation.includes(entry.ppid));
+    descendants.push(...children);
+    generation = children.map(child => child.pid);
+  }
+  return descendants;
+}
+
+function killOutright(target) {
+  try {
+    process.kill(target, 'SIGKILL');
+  } catch {}
+}
+
+class ForkedDaemon {
+  #child;
+  #identityPipe;
+  #stderr = '';
+  #client = null;
+  #stopping = false;
+
+  constructor({ stateDir, env, handOffIdentity }) {
+    this.stateDir = stateDir;
+    this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
+      env: { ...env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(IDENTITY_FD) },
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
+    });
+    this.pid = this.#child.pid;
+    this.#child.stderr.on('data', chunk => {
+      this.#stderr += chunk;
+    });
+    this.#identityPipe = this.#child.stdio[IDENTITY_FD];
+    this.#identityPipe.on('error', () => {});
+    this.exited = new Promise(settle => {
+      this.#child.once('exit', (code, signal) => settle({ code, signal }));
+    });
+    const stderrDrained = new Promise(settle => this.#child.stderr.once('close', settle));
+    this.exitedWithItsStderr = this.exited.then(async exit => {
       await stderrDrained;
       return exit;
-    }),
-    stderr: () => stderr,
-    hasExited: () => child.exitCode !== null || child.signalCode !== null,
-    client: null,
-    stopping: false,
-  };
+    });
+    handOffIdentity(this.#identityPipe, this.pid);
+  }
+
+  stderr = () => this.#stderr;
+
+  connectTo(url, token) {
+    this.#client = daemonClient({ url, token });
+  }
+
+  post(command, requestId) {
+    return this.#client.post(command, requestId);
+  }
+
+  signal(signalName) {
+    this.#child.kill(signalName);
+  }
+
+  #hasExited() {
+    return this.#child.exitCode !== null || this.#child.signalCode !== null;
+  }
+
+  stop() {
+    if (this.#stopping) return;
+    this.#stopping = true;
+    this.#client?.destroyOpenRequests();
+    this.#identityPipe.destroy();
+    if (this.#hasExited()) return;
+    this.#child.kill('SIGTERM');
+    const sigkill = setTimeout(() => this.#killWithItsBrowser(), SIGKILL_GRACE_MS);
+    this.exited.then(() => clearTimeout(sigkill));
+  }
+
+  #killWithItsBrowser() {
+    const descendants = descendantsOf(this.pid, processTable());
+    this.#child.kill('SIGKILL');
+    for (const { pid, pgid } of descendants) {
+      killOutright(pgid === pid ? -pid : pid);
+    }
+  }
 }
 
 function daemonClient({ url, token }) {
@@ -166,7 +232,7 @@ function daemonClient({ url, token }) {
 class DaemonSupervision {
   #options;
   #settled = Promise.withResolvers();
-  #closedWith = null;
+  #closure = null;
   #timers = new Set();
   #daemons = new Set();
   #pendingWaits = new Set();
@@ -175,23 +241,27 @@ class DaemonSupervision {
 
   constructor({
     token,
+    deadlineMs,
+    signal = null,
+    onColdStart = () => {},
     startUpMs = 10000,
     tmpPrefix = 'supervised-daemon-',
     resolveRuntime = () => ({}),
     baseEnv = () => ({}),
     handOffIdentity = (pipe, pid) => pipe.end(`${pid}\n1700000000\np\n${token}\n`),
     routeTo = info => info.url,
-    ...rest
   }) {
     this.#options = {
       token,
+      deadlineMs,
+      signal,
+      onColdStart,
       startUpMs,
       tmpPrefix,
       resolveRuntime,
       baseEnv,
       handOffIdentity,
       routeTo,
-      ...rest,
     };
   }
 
@@ -206,8 +276,8 @@ class DaemonSupervision {
     Promise.resolve()
       .then(() => exercise(supervisor))
       .then(
-        value => this.#settle({ value }),
-        error => this.#settle({ error })
+        value => this.#settle({ failed: false, value }),
+        error => this.#settle({ failed: true, error })
       );
     return this.#settled.promise;
   }
@@ -233,19 +303,21 @@ class DaemonSupervision {
     this.#timers.delete(timer);
   }
 
-  #settle({ value, error }) {
-    if (this.#closedWith) return;
-    this.#closedWith = error ?? new DaemonSupervisionFailure('the daemon supervision has already ended');
+  #settle(outcome) {
+    if (this.#closure) return;
+    this.#closure = outcome;
     for (const timer of this.#timers) this.#clear(timer);
     this.#options.signal?.removeEventListener('abort', this.#stopOnAbort);
-    if (error) this.#settled.reject(error);
-    else this.#settled.resolve(value);
+    if (outcome.failed) this.#settled.reject(outcome.error);
+    else this.#settled.resolve(outcome.value);
     this.#stopDaemons();
     this.#removeTmpDirsOnceDaemonsHaveGone();
   }
 
   #refuseIfClosed() {
-    if (this.#closedWith) throw this.#closedWith;
+    if (!this.#closure) return;
+    if (this.#closure.failed) throw this.#closure.error;
+    throw new DaemonSupervisionFailure('the daemon supervision has already ended');
   }
 
   #deadlinePassed() {
@@ -254,17 +326,17 @@ class DaemonSupervision {
       this.#options.deadlineMs,
       latestWait ? this.#diagnose(latestWait) : null
     );
-    for (const wait of this.#pendingWaits) wait.reject(failure);
-    this.#settle({ error: failure });
+    for (const pendingWait of this.#pendingWaits) pendingWait.reject(failure);
+    this.#settle({ failed: true, error: failure });
   }
 
-  #withinDeadline(waiting, wait) {
+  #withinDeadline(outcome, awaited) {
     return new Promise((settle, fail) => {
-      const pending = { ...wait, reject: fail };
-      this.#pendingWaits.add(pending);
-      waiting
+      const pendingWait = { ...awaited, reject: fail };
+      this.#pendingWaits.add(pendingWait);
+      outcome
         .then(settle, fail)
-        .finally(() => this.#pendingWaits.delete(pending));
+        .finally(() => this.#pendingWaits.delete(pendingWait));
     });
   }
 
@@ -282,6 +354,10 @@ class DaemonSupervision {
   }
 
   async #tmpDir() {
+    return this.#claimTmpDir();
+  }
+
+  #claimTmpDir() {
     this.#refuseIfClosed();
     const dir = freshTmpDir(this.#options.tmpPrefix);
     this.#tmpDirs.push(dir);
@@ -289,33 +365,29 @@ class DaemonSupervision {
   }
 
   async #startDaemon(env = {}) {
-    this.#refuseIfClosed();
     const { resolveRuntime, baseEnv, handOffIdentity } = this.#options;
-    const stateDir = await this.#tmpDir();
-    const daemon = forkSupervisedDaemon({
+    const stateDir = this.#claimTmpDir();
+    const daemon = new ForkedDaemon({
       stateDir,
       env: { ...process.env, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
       handOffIdentity,
     });
     this.#daemons.add(daemon);
-    const info = await this.#withinDeadline(this.#startUp(daemon), {
-      daemon,
-      requestId: null,
-      startedUp: false,
-    });
-    daemon.client = daemonClient({ url: this.#options.routeTo(info), token: this.#options.token });
+    const startingUp = { daemon, requestId: null, startedUp: false };
+    const info = await this.#withinDeadline(this.#startUp(startingUp), startingUp);
+    daemon.connectTo(this.#options.routeTo(info), this.#options.token);
     return {
       info,
       stateDir,
       pid: daemon.pid,
       send: command => this.#send(daemon, command),
       stderr: daemon.stderr,
-      kill: signalName => daemon.child.kill(signalName),
+      kill: signalName => daemon.signal(signalName),
     };
   }
 
-  #startUp(daemon) {
-    const startingUp = { daemon, requestId: null, startedUp: false };
+  #startUp(startingUp) {
+    const { daemon } = startingUp;
     return new Promise((settle, fail) => {
       let finished = false;
       const finish = outcome => {
@@ -338,7 +410,7 @@ class DaemonSupervision {
               this.#diagnose(startingUp)
             )
           );
-          this.#stop(daemon);
+          daemon.stop();
         })
       );
       daemon.exitedWithItsStderr.then(exit =>
@@ -356,29 +428,18 @@ class DaemonSupervision {
     const requestId = randomUUID();
     const awaiting = { daemon, requestId, startedUp: true };
     const answer = await this.#withinDeadline(
-      daemon.client.post(command, requestId).catch(transportError => {
+      daemon.post(command, requestId).catch(transportError => {
         throw new DaemonConnectionLost(transportError, this.#diagnose(awaiting));
       }),
       awaiting
     );
     const coldStart = coldStartOf(readRequestPhases(daemon.stateDir), requestId);
-    if (coldStart) this.#options.onColdStart?.(coldStart);
+    if (coldStart) this.#options.onColdStart(coldStart);
     return answer;
   }
 
   #stopDaemons() {
-    for (const daemon of this.#daemons) this.#stop(daemon);
-  }
-
-  #stop(daemon) {
-    if (daemon.stopping) return;
-    daemon.stopping = true;
-    daemon.client?.destroyOpenRequests();
-    daemon.identityPipe.destroy();
-    if (daemon.hasExited()) return;
-    daemon.child.kill('SIGTERM');
-    const sigkill = setTimeout(() => daemon.child.kill('SIGKILL'), SIGKILL_GRACE_MS);
-    daemon.exited.then(() => clearTimeout(sigkill));
+    for (const daemon of this.#daemons) daemon.stop();
   }
 
   #removeTmpDirsOnceDaemonsHaveGone() {

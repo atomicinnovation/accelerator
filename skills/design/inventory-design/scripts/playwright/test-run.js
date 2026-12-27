@@ -116,8 +116,6 @@ daemonTest('screenshot writes a non-empty PNG to the output root', { timeout: 30
 });
 
 daemonTest('screenshot: unset output root → screenshot-output-root-unset', { timeout: 10000 }, async daemons => {
-  const childEnv = { ...process.env };
-  delete childEnv.ACCELERATOR_INVENTORY_OUTPUT_ROOT;
   const daemon = await daemons.startDaemon({ ACCELERATOR_INVENTORY_OUTPUT_ROOT: '' });
   await withFixtureServer(async fixtureUrl => {
     await daemon.send({ protocol: 1, command: 'navigate', url: fixtureUrl });

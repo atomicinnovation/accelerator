@@ -118,6 +118,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
       assert.equal(failure.phase, PHASES.START_UP);
       assert.match(failure.message, /waiting on start-up/);
       assertArrivedAtItsBound(afterMs, DEADLINE_MS);
+      await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
     } finally {
       killSurvivors(pids);
     }
@@ -137,6 +138,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
       assert.ok(failure instanceof DaemonStartUpFailed, failure.stack);
       assert.equal(failure.phase, PHASES.START_UP);
       assertArrivedAtItsBound(afterMs, 1000);
+      await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'the unstarted daemon was still running');
     } finally {
       killSurvivors(pids);
     }
@@ -155,6 +157,41 @@ describe('a supervised daemon wait that does not complete names its phase', { co
       assert.equal(failure.phase, PHASES.COLD_START);
       assert.match(failure.message, /request \S+ \(evaluate\) began launching Chromium \d+ms ago/);
       assertArrivedAtItsBound(afterMs, DEADLINE_MS);
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
+  test('a load of playwright-core that never finishes is named in cold start, loading playwright-core', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    try {
+      const { failure, afterMs } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_IMPORT_MS: '600000' });
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+      });
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      assert.equal(failure.phase, PHASES.COLD_START);
+      assert.match(failure.message, /request \S+ \(evaluate\) began loading playwright-core \d+ms ago/);
+      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
+  test('a page setup that never finishes is named in cold start, after Chromium launched', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    try {
+      const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES: '1' });
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+      });
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      assert.equal(failure.phase, PHASES.COLD_START);
+      assert.match(failure.message, /request \S+ \(evaluate\) launched Chromium \d+ms ago and its page is not yet set up/);
     } finally {
       killSurvivors(pids);
     }
@@ -346,6 +383,41 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
     }
   });
 
+  test('a body that rejects with a falsy value fails the supervision with that value', { timeout: CASE_TIMEOUT_MS }, async () => {
+    for (const falsy of [undefined, null, 0, '', false]) {
+      const { failure } = await supervisedRejection(againstTheFakeBrowser(), async () => {
+        throw falsy;
+      });
+
+      assert.equal(failure, falsy);
+    }
+  });
+
+  test('a daemon started in any microtask around a failing branch is stopped or refused', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    const thrown = new Error('a concurrent branch failed');
+    const afterHops = hops =>
+      Array.from({ length: hops }).reduce(hopped => hopped.then(() => {}), Promise.resolve());
+    try {
+      for (let hops = 0; hops <= 6; hops += 1) {
+        const { failure } = await supervisedRejection(
+          againstTheFakeBrowser({ handOffIdentity: (_pipe, pid) => pids.push(pid) }),
+          daemons => {
+            afterHops(hops).then(() => daemons.startDaemon()).catch(() => {});
+            return Promise.reject(thrown);
+          }
+        );
+
+        assert.equal(failure, thrown);
+      }
+      await sleep(100);
+
+      await eventually(() => !pids.some(isAlive), CONTENTION_ALLOWANCE_MS, 'a daemon forked after the supervision closed was still running');
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
   test("a body's result is the supervision's result, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS }, async () => {
     const pids = [];
     try {
@@ -359,6 +431,26 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
       await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the daemon was still running');
     } finally {
       killSurvivors(pids);
+    }
+  });
+
+  test("a supervision's directories are removed once it settles, whether it passes or its deadline does", { timeout: CASE_TIMEOUT_MS }, async () => {
+    const passingDirs = [];
+    await superviseDaemons(againstTheFakeBrowser(), async daemons => {
+      const daemon = await daemons.startDaemon();
+      passingDirs.push(daemon.stateDir, await daemons.tmpDir());
+      await daemon.send(STATUS);
+    });
+    const overrunDirs = [];
+    await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+      const daemon = await daemons.startDaemon();
+      overrunDirs.push(daemon.stateDir, await daemons.tmpDir());
+      await daemon.send(WARM_UP);
+      await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+    });
+
+    for (const dir of [...passingDirs, ...overrunDirs]) {
+      await eventually(() => !existsSync(dir), CONTENTION_ALLOWANCE_MS, `${dir} was still present`);
     }
   });
 
@@ -440,6 +532,40 @@ describe('a supervision settles on time and leaves no daemon behind', { concurre
       killSurvivors(pids);
     }
   });
+
+  test("a daemon wedged in its shutdown takes its browser's processes with it when it is killed", { timeout: DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS }, async () => {
+    const pids = [];
+    const log = fakeBrowserLog();
+    const browserPids = () =>
+      log.lines()
+        .map(line => line.match(/^browser(?:-helper)?-pid (\d+)$/))
+        .filter(Boolean)
+        .map(([, pid]) => Number(pid));
+    try {
+      const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon({
+          ...log.env,
+          FAKE_PLAYWRIGHT_BROWSER_PROCESS: '1',
+          FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1',
+        });
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+        await eventually(() => browserPids().length === 2, CONTENTION_ALLOWANCE_MS, "the browser's processes did not start");
+        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+      });
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
+      await eventually(
+        () => !browserPids().some(isAlive),
+        CONTENTION_ALLOWANCE_MS,
+        `the browser's processes ${browserPids().filter(isAlive).join(', ')} outlived the daemon`
+      );
+    } finally {
+      killSurvivors([...pids, ...browserPids()]);
+      log.remove();
+    }
+  });
 });
 
 describe('a supervised command reports the cold start it paid', { concurrency: true }, () => {
@@ -456,8 +582,8 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
     );
 
     assert.equal(coldStarts.length, 1, JSON.stringify(coldStarts));
-    const [{ totalMs, launchMs: launched, pageSetupMs }] = coldStarts;
+    const [{ totalMs, loadMs, launchMs: launched, pageSetupMs }] = coldStarts;
     assert.ok(launched >= launchMs - TIMER_GRANULARITY_MS, JSON.stringify(coldStarts));
-    assert.equal(totalMs, launched + pageSetupMs);
+    assert.equal(totalMs, loadMs + launched + pageSetupMs);
   });
 });
