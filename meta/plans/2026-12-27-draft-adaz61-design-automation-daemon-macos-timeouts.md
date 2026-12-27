@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
 tags: ["design-automation", "playwright-daemon", "macos", "ci", "flakes"]
 revision: "7e7aa5bc53e8d780e4528dce55a54af3decc322a"
 repository: "accelerator"
-last_updated: "2026-12-27T05:17:58+00:00"
+last_updated: "2026-12-27T05:46:20+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -32,12 +32,15 @@ that a timed-out test leaks its daemon and Chromium into the tests that follow.
 This plan:
 
 1. has the daemon record the phases of each request (received, browser launch
-   began, launched, page ready, response sent);
+   began, launched, page ready, response sent), keyed by a request id the
+   client sends;
 2. runs every daemon test under a supervisor that fails before the
-   `node --test` timeout naming the phase it waited on (start-up, cold start,
-   command or reply), prints `server-stopped.json` and the daemon's stderr,
-   and kills the daemon on that deadline or when the test is aborted;
-3. bounds browser acquisition explicitly in the daemon, with a typed error;
+   `node --test` timeout naming the phase it waited on (`start-up`,
+   `cold-start`, `command` or `reply`), prints `server-stopped.json` and the
+   daemon's stderr, and kills the daemon on that deadline, when the test is
+   aborted, and when the test ends;
+3. bounds browser acquisition explicitly in the daemon, with a typed error,
+   and gives each span of a cold command exactly one bound;
 4. warms Chromium once per lane, before either runtime suite starts, and logs
    how long it took, so the runner's first launch is no longer charged to a
    test's budget, and the two files no longer pay it together;
@@ -50,40 +53,55 @@ All paths below are relative to the repository root. `PLAYWRIGHT` stands for
 
 - `PLAYWRIGHT/lib/daemon.js:258-301` `ensurePage` runs `chromium.launch`
   (`:274-278`) with no `timeout`, so Playwright's 180 s default applies, then
-  `newContext`, `newPage` and `interceptRequests`. Nothing records when any of
-  this starts or ends.
+  `newContext`, `newPage` and `interceptRequests`, assigning the shared
+  `browser` and `page` as it goes. Nothing records when any of this starts or
+  ends.
 - `PLAYWRIGHT/lib/daemon.js:622-650` arms the wall-clock backstop only once
   Chromium has launched (`onBrowserLaunched`), so the launch is bounded by
-  nothing the daemon owns.
-- `PLAYWRIGHT/lib/daemon.js:221-226` `respond()` is the single place a
-  response is written, for both the operation and its backstop.
+  nothing the daemon owns, and page setup is bounded by the wall clock alone.
+- `PLAYWRIGHT/lib/daemon.js:221-226` `respond()` writes the operation's and the
+  backstop's responses, guarded so only one answers. Two paths bypass it: the
+  authentication refusal (`:600-605`, before the request is accepted) and the
+  invalid-JSON reply (`:612-620`, after it is accepted).
+- `PLAYWRIGHT/lib/daemon.js:129-158` `shutdown()` writes `server-stopped.json`,
+  removes `server-info.json`, awaits `browser.close()`, then exits when
+  `server.close` completes or 3 s later. An open request socket holds
+  `server.close`, and a `browser.close()` that never settles means the 3 s
+  fallback is never armed.
 - `PLAYWRIGHT/lib/state.js` owns the state-directory files
   (`server-info.json`, `server-stopped.json`) and their atomic writes.
 - `PLAYWRIGHT/daemon-runtime.test.js:27-112` and `PLAYWRIGHT/test-run.js:29-96`
   each carry their own copy of the test helpers: a temp directory, a forked
   daemon with an identity handoff, `send` (no deadline), and a start-up wait
-  (10 s in daemon-runtime, 6 s in test-run). Each test kills its daemon only in
-  a `finally` after its awaits, so a test `node --test` times out never reaches
-  it: the abort of `t.signal` does not stop the body.
+  (10 s in daemon-runtime, 6 s in test-run). test-run also sets
+  `ACCELERATOR_PLAYWRIGHT_STATE_DIR` to the daemon's state directory. Each
+  test kills its daemon only in a `finally` after its awaits, so a test
+  `node --test` times out never reaches it: the abort of `t.signal` does not
+  stop the body.
 - daemon-runtime buffers daemon stderr and never prints it; test-run forwards
   it to the lane's stderr with a `[daemon]` prefix.
 - `PLAYWRIGHT/lib/daemon-lifetime.test.js` already forks the real daemon
   against a fake browser (`lib/__fixtures__/playwright-that-evaluates-in-node`)
-  whose launch can be slowed (`FAKE_PLAYWRIGHT_LAUNCH_MS`), whose
-  `newContext` can be wedged, and whose `evaluate` runs an expression in Node,
-  so a command can be made to never settle. A daemon that never listens can be
-  had by withholding the identity handoff: `readIdentity`
-  (`lib/identity-handoff.js`) blocks until the pipe's write end closes.
+  whose launch can be slowed (`FAKE_PLAYWRIGHT_LAUNCH_MS`, every launch),
+  whose `newContext` can be wedged (every context), and whose `evaluate` runs
+  an expression in Node, so a command can be made to never settle. A daemon
+  that never listens can be had by withholding the identity handoff:
+  `readIdentity` (`lib/identity-handoff.js`) blocks until the pipe's write end
+  closes. Its timing constants (`TIMER_GRANULARITY_MS`,
+  `CONTENTION_ALLOWANCE_MS`) are local to the file.
 - `tasks/test/integration.py:425-473` runs the runtime lane as
   `node --test --test-reporter=tap test-run.js daemon-runtime.test.js`, with
   `node --test`'s defaults (concurrency 2 on 3 CPUs). Before it, the lane
   refuses any test body with a bare `return` (`tasks/test/design_automation.py:27-73`),
-  finding bodies by the `test(`/`it(` openers only.
+  finding bodies by the `test(`/`it(` openers only; `\btest\s*\(` does not
+  match `daemonTest(`, and a suite with no recognised body passes silently.
 - `tasks/test/unit.py:120-175` runs `lib/*.test.js` as the runtime-free unit
   lane, with floors of 12 suites and 133 cases.
-- `skills/design/inventory-design/PROTOCOL.md` "State Directory" and "Daemon
-  Lifetime" document the state files and every bound; it says the daemon
-  does not set Playwright's launch timeout.
+- `skills/design/inventory-design/PROTOCOL.md` "State Directory", "Daemon
+  Lifetime", "Cross-cutting Error Codes" and "Environment Variables" document
+  the state files, every bound and every variable; they say the daemon does
+  not set Playwright's launch timeout and that the wall clock charges page
+  setup.
 - The launcher (`cli/design-adapters/src/state.rs`) reads only
   `server-info.json` and clears `server-stopped.json` before a spawn; it never
   reads any other file in the slot.
@@ -91,25 +109,32 @@ All paths below are relative to the repository root. `PLAYWRIGHT` stands for
 ## Desired End State
 
 - The daemon writes `request-phases.json` into its slot: the phases of the
-  most recently accepted request, as epoch milliseconds, the response-sent
-  time written before the response's bytes. A daemon removes a predecessor's
-  record before it starts listening.
+  most recently accepted request, as epoch milliseconds, with the request id
+  the client sent (`x-accelerator-request-id`, or `null`), the response-sent
+  time written before the response's bytes. Every accepted request that is
+  answered carries a response-sent time. A daemon removes a predecessor's
+  record before it starts listening. A failed write never fails a command and
+  leaves one line on the daemon's stderr.
 - Every test in `daemon-runtime.test.js` and `test-run.js` is declared through
   `daemonTest`, and every daemon it starts is supervised. A test whose daemon
   interaction does not complete fails 1 s before its `node --test` timeout
-  with an error naming one of `start-up`, `cold start`, `command` or `reply`,
+  with an error naming one of `start-up`, `cold-start`, `command` or `reply`,
   carrying `server-stopped.json` if the daemon stopped, and the daemon's
   stderr. A daemon that exits during start-up, or whose connection drops,
-  fails the test at once with the same diagnosis. The daemon is killed on the
-  deadline, on the test's abort, and at the end of the test. The existing
-  assertions are unchanged.
+  fails the test at once with the same diagnosis. The test settles at the
+  deadline without waiting for its daemons to exit; the daemons are killed on
+  the deadline, on the test's abort, and at the end of the test, and a daemon
+  that ignores SIGTERM is SIGKILLed before the test process exits. The
+  existing assertions are unchanged.
 - Each test's first browser command reports its cold start as a TAP
-  diagnostic (`# cold start <n> ms (launch <n> ms, page setup <n> ms)`), so
+  diagnostic (`# cold start <n>ms (launch <n>ms, page setup <n>ms)`), so
   every macOS run records the phase's durations.
 - `ensurePage` is bounded by `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS`
   (default 180000 ms, today's effective launch bound). A launch or page setup
-  that outlasts it answers `browser-acquisition-timeout`, and a browser that
-  arrives late is closed.
+  that outlasts it answers `browser-acquisition-timeout`; the abandoned
+  attempt closes only the browser it launched and touches no shared state.
+  The wall clock is armed once the page is ready, so acquisition owns the
+  cold start and the wall clock owns the operation.
 - `test:integration:design-automation` warms Chromium once, before the
   runtime suites start, and prints the warm-up's cold start. A warm-up that
   fails is reported by phase and does not decide the lane.
@@ -132,6 +157,8 @@ Phase 5.
 - `PLAYWRIGHT/lib/daemon-lifetime.test.js:16-19` sets the timing vocabulary to
   follow: `TIMER_GRANULARITY_MS`, `CONTENTION_ALLOWANCE_MS = 5000`, lower
   bounds from daemon-recorded times, upper bounds with 5 s for contention.
+- `shutdown()` removes `server-info.json` for every stop reason, so its
+  absence cannot tell a daemon that never started from one that stopped.
 - `node --test` reports TAP diagnostics as `# ` lines inside a test's block;
   `tap_counts` reads only the `^# (pass|fail|skipped) N$` summary lines, so a
   diagnostic beginning `cold start` cannot be mistaken for one.
@@ -145,7 +172,8 @@ Phase 5.
 
 - No change to any `node --test` timeout, to the daemon's idle or wall-clock
   budgets, or to their defaults. The new acquisition bound's default equals
-  the launch bound in force today.
+  the launch bound in force today; page setup moves from the wall clock's
+  bound to the acquisition bound (see Migration Notes).
 - No `--test-concurrency=1` for the runtime lane. The warm-up takes the
   runner's first launch out of both files before they start; concurrency 1
   would cost 60 to 100 s of macOS lane time, and is revisited only if Phase
@@ -160,6 +188,9 @@ Phase 5.
   both stay follow-ups from PR #345.
 - No change to the launcher. It never reads `request-phases.json`, and the
   daemon clears a stale one itself.
+- No change to `daemon-lifetime.test.js`'s own harness: it needs raw
+  pipelined and abandoned requests the supervisor deliberately does not
+  offer.
 - No probe telling page-in pressure from a macOS first-execution scan. The
   fix does not depend on which it is.
 
@@ -168,11 +199,11 @@ Phase 5.
 Requirement 1 first, as the work item orders it, in two phases: the daemon's
 record (Phase 1), then the supervisor every daemon test runs under (Phase 2).
 Together they are the first pull request; they make any recurrence
-diagnosable whether or not the fix is right. Phases 3 and 4 are the second
-pull request: the explicit acquisition bound, and the lane warm-up that is the
-fix. Phase 5 gathers the macOS evidence and records the cause; Phase 4 merges
-only once that evidence attributes the slow first browser command to the
-cold start.
+diagnosable whether or not the fix is right. Phase 3, the explicit
+acquisition bound, is the second pull request and merges whatever the
+evidence shows. Phase 4, the lane warm-up that is the fix, is the third, and
+merges only once Phase 5's evidence attributes the slow first browser command
+to the cold start.
 
 Every phase follows red, green, refactor. The daemon's behaviour is proven
 against the fake browsers in `lib/__fixtures__`, so Chromium's speed never
@@ -180,8 +211,14 @@ enters a timing; the runtime suites prove the migration leaves their
 assertions passing.
 
 Each phase leaves `main` green on its own: Phase 1 adds a file nothing yet
-reads; Phase 2 reads it; Phase 3 changes only the daemon's bound; Phase 4
-adds a lane step.
+reads; Phase 2 reads it; Phase 3 changes only the daemon's bounds; Phase 4
+adds a lane step. Every phase that adds unit-lane suites or cases raises
+`tasks/test/unit.py`'s floors to the totals the lane then reports.
+
+The client-side harness lives at the `PLAYWRIGHT` root beside
+`runtime-preflight.js`, not in `lib/`, which stays the daemon's runtime
+modules; the harness's own tests live in `lib/` only because that is what the
+unit lane discovers (D11).
 
 ## Phase 1: Record the phases of each request
 
@@ -193,44 +230,30 @@ took.
 
 ### Changes Required:
 
-#### 1. The request-phase record
+#### 1. The request-phase recorder
 
 **File**: `PLAYWRIGHT/lib/request-phases.js` (new),
 `PLAYWRIGHT/lib/request-phases.test.js` (new)
 
-**Changes**: A small module owning the record's vocabulary on both sides.
+**Changes**: The daemon's side of the record.
 
-- `requestPhaseRecorder({ stateDir, now = Date.now })` returns a recorder for
-  one daemon, with `received(command)`, `browserLaunchBegan()`,
-  `browserLaunched()`, `pageReady()` and `responseSent()`. `received` numbers
-  the request (1-based, per daemon) and starts a fresh record; each method
-  stamps its field and rewrites the record atomically through
-  `state.js`'s `writeRequestPhases`.
-- `phaseAwaited({ serverInfo, record, request })` classifies what a waiting
-  client is waiting on, given the request number it expects:
-  - no `serverInfo` → `start-up`;
-  - a record for that request with `response_sent_at_ms` → `reply`;
-  - with `browser_launch_began_at_ms` and no `page_ready_at_ms` →
-    `cold start`;
-  - otherwise (including no record yet for that request) → `command`.
-- `coldStartOf(record)` returns `{ totalMs, launchMs, pageSetupMs }` for a
-  record whose request acquired the browser, or `null`.
+- `requestPhaseRecorder({ stateDir, now = Date.now, warn })` returns a
+  recorder for one daemon. `received(command, requestId)` starts a fresh
+  record and returns that request's handle, with `browserLaunchBegan()`,
+  `browserLaunched()`, `pageReady()`, `responseSent()` and `abandon()`. Each
+  stamp rewrites the record atomically through `state.js`'s
+  `writeRequestPhases`, and is a no-op once a newer request has been
+  received or the handle has been abandoned, so a late handler or an
+  abandoned acquisition cannot stamp another request's record. A failed
+  write is swallowed; the first one calls `warn` once (the daemon passes a
+  stderr writer).
 
-```js
-export const PHASES = Object.freeze({
-  START_UP: 'start-up',
-  COLD_START: 'cold start',
-  COMMAND: 'command',
-  REPLY: 'reply',
-});
-```
-
-Tests (red first), pure, no daemon: one per classification branch, the
-stale-record case (a record for request 2 while request 3 is awaited is
-`command`), `coldStartOf` for a warm request (`null`) and a cold one, and the
-recorder writing a fresh record per request, numbering requests, and never
-carrying a previous request's browser fields forward (checked through
-`readRequestPhases` on a temp directory, with an injected `now`).
+Tests (red first), on a temp directory with an injected `now`, read back
+through `readRequestPhases`: a fresh record per request carrying its id and
+command, never carrying a previous request's browser fields forward; a
+failing write (a directory named `request-phases.json`) throws nothing and
+warns exactly once across several writes; a handle stamps until abandoned
+or superseded by a newer request, and not after.
 
 #### 2. The state file
 
@@ -249,50 +272,83 @@ existing ones for `server-info.json`.
 **Changes**:
 
 - At start-up, after `ensureStateDir` and before listening, remove any
-  `request-phases.json` a predecessor left.
-- In the request handler, once the body parses (and with `command: null` when
-  it does not), call `received(parsed.command)`.
-- In `ensurePage`, stamp `browserLaunchBegan()` before `chromium.launch`,
-  `browserLaunched()` after it, and `pageReady()` once `page` is set. A warm
-  daemon stamps none of them.
-- In `respond()`, stamp `responseSent()` immediately before `res.end`, only
+  `request-phases.json` a predecessor left; a removal that fails is
+  swallowed with the recorder's one warning.
+- `REQUEST_ID_HEADER = 'x-accelerator-request-id'` sits beside `TOKEN_HEADER`
+  in `lib/errors.js`, shared by the daemon and the supervisor.
+- In the request handler, once the request is accepted and its body read,
+  take the request's handle from
+  `received(parsed?.command ?? null, requestIdOf(req))`, where
+  `requestIdOf` takes the `REQUEST_ID_HEADER` value when it is 1 to 64
+  characters of `[A-Za-z0-9._-]`, and `null` otherwise.
+- The invalid-JSON reply goes through `respond(res, 400, err)`, so every
+  accepted request is answered in one place.
+- `ensurePage` receives the handle and stamps `browserLaunchBegan()` before
+  `chromium.launch`, `browserLaunched()` after it, and `pageReady()` once
+  `page` is set. A warm daemon stamps none of them.
+- `respond()` receives the handle and stamps `responseSent()` immediately
+  before `res.end`, only
   when this call is the one that answers (the existing `writableEnded`/
   `headersSent` guard), so the backstop and the operation cannot both stamp.
-  Stamping before the bytes leave means a client that has its answer always
-  finds it recorded.
-- A failed write of the record is swallowed, as `writeServerStopped`'s is: a
-  diagnostic must never fail a command.
 
 Tests in `daemon-lifetime.test.js` (red first, against the fake browser),
 each reading the record through `readRequestPhases`:
 
 - a cold command's record holds received ≤ launch began ≤ launched ≤ page
   ready ≤ response sent, with launched − launch began ≥
-  `FAKE_PLAYWRIGHT_LAUNCH_MS` − `TIMER_GRANULARITY_MS`;
-- a warm command's record has no browser fields, and its request number is 2;
+  `FAKE_PLAYWRIGHT_LAUNCH_MS` − `TIMER_GRANULARITY_MS`; the record is read
+  once, synchronously, the moment the client has its answer, and already
+  holds `response_sent_at_ms`;
+- a request carrying `x-accelerator-request-id` records it, including a
+  64-character id; one without, or with an empty, a 65-character or a
+  `/`-bearing id, records `null`;
+- a warm command's record has no browser fields;
 - a command that never settles has received and no response sent, while its
   client waits;
-- a wall-clock-exceeded command records its response sent once (the
-  backstop's), at or after the backstop;
+- a wall-clock-exceeded command records its response sent at or after the
+  backstop; with `FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES` keeping the daemon
+  alive in its shutdown, and the operation settling shortly after the
+  backstop, the recorded time read when the client has the backstop's answer
+  is unchanged once the operation has settled (the test then SIGKILLs the
+  daemon);
+- an invalid-JSON body is answered 400 and its record has a response-sent
+  time;
+- with the record made unwritable after `server-info.json` appears (a
+  directory named `request-phases.json`), a cold and a warm command both
+  answer successfully, and the daemon's stderr carries one warning;
 - a daemon started over a slot holding a stale `request-phases.json` has
-  removed it by the time `server-info.json` appears.
+  removed it by the time `server-info.json` appears; one started over a slot
+  where `request-phases.json` is a directory still starts, answers a
+  command, and warns once.
 
-#### 4. Protocol documentation
+Raise the unit lane's floors to the totals it now reports.
 
-**File**: `skills/design/inventory-design/PROTOCOL.md`
+#### 4. Protocol documentation and changelog
+
+**File**: `skills/design/inventory-design/PROTOCOL.md`, `CHANGELOG.md`
 
 **Changes**: Under "State Directory", a `request-phases.json` subsection with
-a field table matching `server-stopped.json`'s: `protocol`, `request`,
-`command`, `received_at_ms`, `browser_launch_began_at_ms`,
-`browser_launched_at_ms`, `page_ready_at_ms`, `response_sent_at_ms`. It is
-diagnostic, describes the most recently accepted request only, and is never
-read by the executor.
+a field table in the style of `server-stopped.json`'s, each row with its
+meaning: `protocol`, `request_id` (the client's `x-accelerator-request-id`,
+or `null`), `command`, `received_at_ms`, `browser_launch_began_at_ms`,
+`browser_launched_at_ms`, `page_ready_at_ms` (the three browser fields
+absent on a request that found the browser ready), `response_sent_at_ms`
+(stamped before the response's bytes are written). It is diagnostic,
+describes the most recently accepted request only, is removed by the daemon
+itself before it listens, and is never read by the executor. Document the
+optional, diagnostic `X-Accelerator-Request-Id` header in a paragraph after
+the "Request Envelope" table: 1 to 64 characters of `[A-Za-z0-9._-]`,
+anything else recorded as `null`. `CHANGELOG.md` `[Unreleased]` "Added": the diagnostic file and the
+optional header.
+
+`FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES` is added to
+`playwright-that-evaluates-in-node` in this phase, for the test above.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Unit lane passes, with the new suite counted:
+- [ ] Unit lane passes, with the new suite counted and floors raised:
       `mise run test:unit:design-automation`
 - [ ] Runtime lane passes unchanged: `mise run test:integration:design-automation`
 - [ ] Read-only checks pass: `mise run check`
@@ -316,104 +372,231 @@ daemon running. This completes Requirement 1.
 
 ### Changes Required:
 
-#### 1. The supervisor
+#### 1. Diagnosing a wait
 
-**File**: `PLAYWRIGHT/supervised-daemon.js` (new, beside
-`runtime-preflight.js`; imports nothing from `node:test`, so the warm-up in
-Phase 4 can use it outside the runner)
+**File**: `PLAYWRIGHT/request-phase-diagnosis.js` (new),
+`PLAYWRIGHT/lib/request-phase-diagnosis.test.js` (new)
 
-**Changes**: `superviseDaemons({ deadlineMs, signal, report, runtime, token,
-idleMs, startUpMs, tmpPrefix }, exercise)` runs `exercise(supervisor)` and
-settles with its result, or rejects:
+**Changes**: The reader's side of the record, pure.
 
-- `supervisor.startDaemon(env, { withholdIdentity } = {})` makes a temp
-  state directory, forks `run.js daemon` with the identity handoff (left
-  open unwritten when `withholdIdentity` is set, which only the supervisor's
-  own tests use), buffers its stderr, and waits for `server-info.json` for up
-  to `startUpMs` (default 10000) within the deadline. It resolves to a
-  `SupervisedDaemon`: `{ info, stateDir, pid, send(command, { via }),
-  stderr(), signal(name) }`.
+```js
+export const PHASES = Object.freeze({
+  START_UP: 'start-up',
+  COLD_START: 'cold-start',
+  COMMAND: 'command',
+  REPLY: 'reply',
+});
+```
+
+- `phaseAwaited({ startedUp, record, requestId })` classifies what a waiting
+  client is waiting on:
+  - `startedUp` false → `start-up`;
+  - a record for `requestId` with `response_sent_at_ms` → `reply`;
+  - with `browser_launch_began_at_ms` and no `page_ready_at_ms` →
+    `cold-start`;
+  - otherwise (including no record, or a record for another request) →
+    `command`.
+- `coldStartOf(record, requestId)` returns `{ totalMs, launchMs,
+  pageSetupMs }` for a record of that request which completed acquiring the
+  browser (launch began, launched and page ready all present), or `null`.
+- `describeColdStart(coldStart)` renders
+  `cold start <n>ms (launch <n>ms, page setup <n>ms)`, the one wording used
+  by the TAP diagnostic and the warm-up line.
+
+Tests (red first): one per classification branch; a stale record (another
+request's id) is `command`; a started daemon whose record shows a launch
+began is `cold-start` whatever the slot's `server-info.json` says;
+`coldStartOf` for a warm record, a launch-began-only record, a
+launched-but-not-page-ready record and another request's cold record (each
+`null`) and a cold one; one case
+classifies a record written by the real `requestPhaseRecorder`, so the two
+modules cannot disagree on field names; `describeColdStart`'s wording.
+
+#### 2. The supervisor
+
+**File**: `PLAYWRIGHT/supervised-daemon.js` (new; imports nothing from
+`node:test`, so the warm-up in Phase 4 can use it outside the runner),
+`PLAYWRIGHT/lib/__fixtures__/test-timing.js` (new)
+
+**Changes**: `superviseDaemons(options, exercise)` runs
+`exercise(supervisor)` and settles with its result or its own error
+unchanged, or rejects with a supervision failure. Options:
+`deadlineMs`, `signal`, `onColdStart`, `resolveRuntime` (a function returning the
+runtime environment, called once per daemon), `token`, `startUpMs` (default
+10000), `tmpPrefix`, `baseEnv(stateDir)` (the suite's environment for a
+daemon in that state directory), and two seams defaulting to production
+behaviour: `handOffIdentity(pipe, pid)` and `routeTo(info)` (default
+`info => info.url`).
+
+It is composed of named collaborators in the same module, each small:
+
+- `forkSupervisedDaemon` makes the state directory, forks
+  `run.js daemon --state-dir <stateDir>` (the flag always names the
+  supervisor's own directory, whatever the environment says) with
+  `{ ...process.env, ...resolveRuntime(), ...baseEnv(stateDir), ...env }`
+  and the identity pipe, calls `handOffIdentity`, and buffers stderr;
+- `daemonClient` posts with the token and a fresh `REQUEST_ID_HEADER` value
+  per send to `routeTo(info)`, tracking its open requests so they can be
+  destroyed;
+- `withinDeadline` races a wait against the supervisor's single deadline
+  timer;
+- `diagnoseDaemon(daemon, requestId)` reads `request-phases.json` and
+  `server-stopped.json`, classifies with `phaseAwaited`, and renders the
+  evidence.
+
+The supervisor's surface:
+
+- `supervisor.startDaemon(env = {})` resolves to a `SupervisedDaemon`
+  `{ info, stateDir, pid, send(command), stderr(), kill(signalName) }` once
+  `server-info.json` appears, within `startUpMs` and the deadline.
 - `supervisor.tmpDir()` gives further temp directories (test-run's
   screenshot output roots), removed at the end as today (after 300 ms, never
   failing the test).
-- `send` posts with the daemon's token to `via ?? info.url` (`via` is for the
-  supervisor's own reply test), counting requests per daemon so it knows the
-  request number it awaits. When the answer's record shows a cold start, it
-  calls `report(`cold start ${totalMs} ms (launch ${launchMs} ms, page setup
-  ${pageSetupMs} ms)`)`.
-- Every wait races the deadline. On expiry the supervisor reads
-  `server-info.json`, `request-phases.json` and `server-stopped.json`,
-  classifies with `phaseAwaited`, rejects the pending wait with
-  `DaemonDeadlinePassed` (`phase`, `deadlineMs`), then kills its daemons.
-  Rejecting the wait is what lets the test body unwind, so its own `finally`
-  blocks (fixture servers) run.
-- A daemon that exits during start-up rejects at once with
-  `DaemonStartUpFailed` (exit code or signal); a `send` whose connection
-  fails rejects with `DaemonConnectionLost` carrying the transport error.
-  Both name the phase the same way.
-- All three errors share one message shape:
+- `send` resolves to the parsed answer. When
+  `coldStartOf(record, requestId)` for the id it sent is not `null`, it
+  calls `onColdStart` with that structured cold start; the declaration
+  renders it with `describeColdStart`.
+
+Failures, all subclasses of `DaemonSupervisionFailure`, which owns `phase`,
+the evidence and the rendering, each subclass supplying only its headline:
+
+- `DaemonDeadlinePassed` (`deadlineMs`): at the deadline the supervisor
+  rejects whatever wait is pending and itself rejects, whether or not a wait
+  is pending, so the test settles on time; the body's own `finally` blocks
+  run on as the rejected wait unwinds. It diagnoses the daemon behind the
+  pending wait; with no wait pending it names no phase and says so ("no
+  daemon wait was pending; the test body itself overran").
+- `DaemonStartUpFailed` (exit code or signal): a daemon that exits before
+  `server-info.json` appears, or does not start within `startUpMs`, rejects
+  at once.
+- `DaemonConnectionLost` (the transport error): a `send` whose connection
+  fails.
 
 ```text
-daemon test deadline of 29000 ms passed while waiting on cold start:
-request 2 (navigate) began launching Chromium 27412 ms ago and has not finished
+daemon deadline of 29000ms passed while waiting on cold-start:
+request 7f3a… (navigate) began launching Chromium 27412ms ago and has not finished
 server-stopped.json: {"protocol":1,"reason":"sigterm",...}
 daemon stderr:
   ...
 ```
 
-  `server-stopped.json: none` when the daemon has not stopped; the stderr
-  block is omitted when empty.
-- Killing a daemon sends SIGTERM, then SIGKILL after 3 s if it has not
-  exited (the timer unreferenced). It happens on the deadline, on `signal`'s
-  abort, and when `exercise` settles.
+`server-stopped.json: none` when the daemon has not stopped; the stderr block
+is omitted when empty.
 
-#### 2. The test declaration
+Stopping daemons happens on the deadline, on `signal`'s abort, and when
+`exercise` settles, and never delays the supervisor's settling: it destroys
+the daemon's open requests (so the daemon's `server.close` can complete),
+sends SIGTERM, and arms a referenced 5 s SIGKILL timer, cleared when the
+daemon exits. The referenced timer keeps the test process alive until every
+daemon has gone, so a daemon wedged in its shutdown is still killed after
+the file's last test. A daemon that already exited is not signalled.
 
-**File**: `PLAYWRIGHT/daemon-test.js` (new)
+Settling clears the deadline and start-up timers, leaving only the
+per-daemon SIGKILL timers referenced. Once settled, the supervisor is closed: `startDaemon`, `send` and `tmpDir`
+reject at once with the failure it settled with, never forking or
+connecting, so a body running on after the deadline cannot start a daemon
+nothing will stop. The supervisor attaches a handler to the exercise's
+promise and discards its late outcome, so it never surfaces as an unhandled
+rejection.
 
-**Changes**: `daemonTestsAgainst(config)` returns
-`daemonTest(name, { timeout, ...options }, exercise)`, which registers
-`test(name, { timeout, ...options }, t => superviseDaemons({ ...config,
-deadlineMs: timeout - DIAGNOSIS_ALLOWANCE_MS, signal: t.signal, report:
-message => t.diagnostic(message) }, exercise))`, with
-`DIAGNOSIS_ALLOWANCE_MS = 1000`.
+`lib/__fixtures__/test-timing.js` exports `TIMER_GRANULARITY_MS`,
+`CONTENTION_ALLOWANCE_MS` and the fake-browser fixture paths;
+`daemon-lifetime.test.js` imports them instead of declaring its own.
 
-#### 3. The supervisor's own tests
+#### 3. The test declaration
 
-**File**: `PLAYWRIGHT/lib/supervised-daemon.test.js` (new; in `lib/` so the
-runtime-free unit lane discovers it), and a `goto`/`url` pair plus a `close`
-log line added to
+**File**: `PLAYWRIGHT/daemon-test-declaration.js` (new)
+
+**Changes**: `daemonTestsAgainst(config, { test } = { test: nodeTest })`
+returns `daemonTest(name, { timeout, ...options }, exercise)`, which
+registers `test(name, { timeout, ...options }, t => superviseDaemons({
+...config, deadlineMs: timeout - DIAGNOSIS_ALLOWANCE_MS, signal: t.signal,
+onColdStart: coldStart => t.diagnostic(describeColdStart(coldStart)) },
+exercise))`, with `DIAGNOSIS_ALLOWANCE_MS = 1000`. It throws at registration,
+naming the test, unless `timeout` is a finite number greater than
+`DIAGNOSIS_ALLOWANCE_MS`.
+
+#### 4. The supervisor's own tests
+
+**File**: `PLAYWRIGHT/lib/supervised-daemon.test.js` (new),
+`PLAYWRIGHT/lib/daemon-test-declaration.test.js` (new),
+`PLAYWRIGHT/lib/__fixtures__/daemon-test-declaration/suite.js` (new), and in
 `PLAYWRIGHT/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs`
+a `goto`/`url` pair and a `close` log line
 
-**Changes**: Red first, each calling `superviseDaemons` directly against the
-fake browser with `deadlineMs = 6000`, each `node:test` case's timeout leaving
-at least `CONTENTION_ALLOWANCE_MS` beyond the deadline. Each asserts the
-rejection's `phase`, that it arrived no earlier than `deadlineMs −
-TIMER_GRANULARITY_MS` after the call, and no later than `deadlineMs +
-CONTENTION_ALLOWANCE_MS`:
+**Changes**: Red first. The supervisor tests call `superviseDaemons` directly
+against the fake browser with `deadlineMs = 6000`, each `node:test` case's
+timeout leaving at least `CONTENTION_ALLOWANCE_MS` beyond the deadline. A
+timed rejection arrives no earlier than its bound − `TIMER_GRANULARITY_MS`
+after the call, and no later than the bound + `CONTENTION_ALLOWANCE_MS`; a
+daemon is gone when `process.kill(pid, 0)` throws.
 
-- a daemon whose identity handoff is withheld → `start-up`;
+- a `handOffIdentity` that never writes → `start-up` at the deadline;
+- the same with `startUpMs: 1000` → `DaemonStartUpFailed` naming `start-up`
+  at about 1000 ms;
 - a launch that never returns (`FAKE_PLAYWRIGHT_LAUNCH_MS: '600000'`) →
-  `cold start`, its message naming the request and command;
+  `cold-start`, its message naming the request and command;
 - a command that never settles (`new Promise(() => {})` after a warm-up
   command) → `command`;
 - a response withheld by a relay (a TCP server in the test that forwards the
-  request to the daemon and discards the answer), sent with `via` → `reply`;
+  request to the daemon and discards the answer), reached through `routeTo`
+  → `reply`;
 - a daemon SIGTERMed while its reply is withheld → the deadline's message
-  contains its `server-stopped.json` with `"reason":"sigterm"`;
-- a daemon SIGTERMed during a launch that never returns → rejects with
-  `DaemonConnectionLost` before the deadline, naming `cold start` and
+  names `reply` and contains its `server-stopped.json` with
+  `"reason":"sigterm"`;
+- a daemon SIGTERMed during a launch that never returns →
+  `DaemonConnectionLost` before the deadline, naming `cold-start` and
   carrying `server-stopped.json`;
-- a daemon that exits during start-up (a malformed identity) →
-  `DaemonStartUpFailed`, naming `start-up`, with its stderr;
+- a daemon that exits during start-up (a `handOffIdentity` writing a
+  malformed identity) → `DaemonStartUpFailed`, naming `start-up`, with its
+  stderr;
+- an `exercise` that sleeps on a plain timer past the deadline, with no
+  supervised wait pending → `DaemonDeadlinePassed` at the deadline, its
+  message saying no daemon wait was pending; when the exercise wakes and
+  calls `startDaemon`, that call rejects and no new daemon process appears,
+  and the exercise rethrowing that rejection raises no `unhandledRejection`
+  before the case ends;
+- with a decoy `ACCELERATOR_PLAYWRIGHT_STATE_DIR` in `process.env`, a
+  supervised daemon starts in its own directory and the decoy is never
+  written to;
+- an `exercise` that throws an `AssertionError` after a command → the
+  supervisor rejects with that same error object, and the daemon is gone
+  within `CONTENTION_ALLOWANCE_MS`; one that resolves a value → the
+  supervisor resolves it and the daemon is gone;
+- a daemon that goes idle and exits on its own after a ping → the exercise
+  resolves and the supervisor settles without error;
 - aborting `signal` mid-command, and passing the deadline, each leave no
-  daemon process: `process.kill(pid, 0)` throws within
+  daemon process within `CONTENTION_ALLOWANCE_MS`, and the fake logs `close`;
+- with `FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES`, the deadline's rejection still
+  arrives within its bound, and the daemon is gone within 5000 ms +
   `CONTENTION_ALLOWANCE_MS`;
-- a cold command reports one `cold start` diagnostic whose launch is at least
+- a cold command reports one cold start whose launch is at least
   `FAKE_PLAYWRIGHT_LAUNCH_MS − TIMER_GRANULARITY_MS`, and a warm one reports
   none.
 
-#### 4. Migrate the runtime suites
+The declaration tests:
+
+- run `node --test --test-reporter=tap` in a subprocess on
+  `__fixtures__/daemon-test-declaration/suite.js` (outside the unit lane's
+  `lib/*.test.js` glob), which declares, against the fake browser, one
+  `daemonTest` with `timeout: 4000` whose command never settles, one whose
+  cold command passes, and last one that passes on a daemon whose fake
+  `close` never settles. They assert the TAP shows the first failing with
+  `command` named, not `node --test`'s timeout message, after at least
+  3000 ms − `TIMER_GRANULARITY_MS`; the second passing with a
+  `# cold start` diagnostic; and, once the subprocess has exited, no daemon
+  pid it printed surviving, including the last test's (which only the
+  referenced SIGKILL timer can stop);
+- through the `test` seam, capture a registered callback, call it with a
+  fake `t` whose signal is aborted mid-command, and assert the daemon is
+  gone within `CONTENTION_ALLOWANCE_MS` and the rejection is not
+  `DaemonDeadlinePassed`;
+- assert a `daemonTest` without a `timeout`, or with `timeout: 1000`, throws
+  at registration naming the test.
+
+Raise the unit lane's floors to the totals it now reports.
+
+#### 5. Migrate the runtime suites
 
 **File**: `PLAYWRIGHT/daemon-runtime.test.js`, `PLAYWRIGHT/test-run.js`
 
@@ -421,47 +604,59 @@ CONTENTION_ALLOWANCE_MS`:
 
 ```js
 const daemonTest = daemonTestsAgainst({
-  runtime: requireRuntime,
+  resolveRuntime: requireRuntime,
   token: TEST_TOKEN,
-  idleMs: 20000,
   startUpMs: 10000,
   tmpPrefix: 'daemon-runtime-',
+  baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
 });
 ```
 
-test-run keeps its own values (`idleMs: 10000`, `startUpMs: 6000`, its
-token and prefix, and `ACCELERATOR_PLAYWRIGHT_STATE_DIR` in each daemon's
-environment), so no start-up budget changes. Each test body becomes
+test-run keeps its own values: `startUpMs: 6000`, its token and prefix, and
+`baseEnv: stateDir => ({ ACCELERATOR_PLAYWRIGHT_STATE_DIR: stateDir,
+ACCELERATOR_PLAYWRIGHT_IDLE_MS: '10000' })`, so no start-up budget or
+environment value changes. Each test body becomes
 `async daemons => { const daemon = await daemons.startDaemon(env); … }`,
 with `send(info.url, …)` becoming `daemon.send(…)` and `ctx.stderr()`
 becoming `daemon.stderr()`. The local `withTmpDir`, `forkDaemon`/
 `spawnDaemon`, `send`, `waitForInfo`, `withDaemon` and every
 `finally { child.kill(…) }` go; `withServer`, `withFixtureServer` and the
-fixtures stay. Every assertion, timeout and environment value stays as it
-is. test-run's daemons no longer forward stderr live; it appears in the
-failure output instead.
+fixtures stay. Every assertion and timeout stays as it is. test-run's daemons
+no longer forward stderr live; it appears in the failure output instead.
 
-#### 5. The lane's guards recognise the declaration
+#### 6. The lane's guard recognises the declaration
 
 **File**: `tasks/test/design_automation.py`,
 `tests/unit/tasks/test_design_automation_bare_returns.py` (new; the guard has
-no unit test today), `tasks/test/unit.py`
+no unit test today), `tasks/test/integration.py`
 
 **Changes**: `_test_callback_ranges` matches `daemonTest(` as an opener
-beside `test(` and `it(`, so the bare-return guard still scans every runtime
-test body. Pytest cases, red first: a bare `return` inside a `daemonTest`
-body is reported, as one inside a `test` body is, and a helper's return
-outside any body is not. Raise the unit lane's floors to the new suite and case
-totals the lane reports.
+beside `test(` and `it(` (its docstring names all three), so the bare-return
+guard still scans every runtime test body. The lane refuses a runtime suite
+in which the guard recognises no test body, so renaming the declaration
+fails visibly. Pytest cases, red first: a bare `return` inside a
+`daemonTest` body is reported, as one inside a `test` body is; a helper's
+return outside any body is not; a source with no recognised body is refused.
+
+#### 7. Contributor documentation
+
+**File**: `tasks/README.md`
+
+**Changes**: A new `### The design-automation runtime lane` subsection,
+after "System prerequisites" (the network paragraph stays where it is): each
+daemon test fails 1 s before its timeout naming the phase it waited on, with
+the daemon's stop record and stderr in the failure; the `# cold start`
+diagnostics; daemon stderr appears only in a failure.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Supervisor tests pass: `mise run test:unit:design-automation`
+- [ ] Supervisor and declaration tests pass, floors raised:
+      `mise run test:unit:design-automation`
 - [ ] Runtime suites pass with assertions unchanged:
       `mise run test:integration:design-automation`
-- [ ] Guard test passes: `mise run test:unit:tasks`
+- [ ] Guard tests pass: `mise run test:unit:tasks`
 - [ ] Read-only checks pass: `mise run check`
 - [ ] `mise run` exits 0
 
@@ -472,6 +667,9 @@ totals the lane reports.
 - [ ] A runtime test locally edited to wait on a hung command (not
       committed) fails in about 29 s naming `command`, and leaves no
       `chrome-headless-shell` process behind.
+- [ ] A local supervised daemon SIGKILLed after its first real browser
+      command leaves no `chrome-headless-shell` process within a few
+      seconds (Playwright's pipe transport ends Chromium with its parent).
 
 ---
 
@@ -481,24 +679,59 @@ totals the lane reports.
 
 A cold start that stalls answers with a typed, named error from the daemon
 itself, rather than running on for Playwright's inherited 180 s and then
-the page setup's unbounded tail.
+the page setup's wall-clock tail. Each span of a cold command gets one bound:
+acquisition until the page is ready, the wall clock after.
 
 ### Changes Required:
 
 #### 1. The acquisition budget
 
 **File**: `PLAYWRIGHT/lib/daemon.js`, `PLAYWRIGHT/lib/daemon-lifetime.test.js`,
-`PLAYWRIGHT/lib/daemon.test.js`
+`PLAYWRIGHT/lib/daemon.test.js`, and in
+`PLAYWRIGHT/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs`
+`FAKE_PLAYWRIGHT_SLOW_LAUNCHES`, `FAKE_PLAYWRIGHT_WEDGED_CONTEXTS` and a
+`launch` log line
 
 **Changes**:
 
-- `BROWSER_ACQUISITION_MS` from `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS`,
-  default 180000, clamped to `WALL_CLOCK_CEILING` with a stderr warning as the
-  wall clock is.
-- `chromium.launch` receives `timeout: BROWSER_ACQUISITION_MS`, and the whole
-  of `ensurePage` (launch, context, page, interception) races a timer for the
-  same budget, started before the launch.
-- On expiry the command answers:
+- `budgetFrom(raw, { defaultMs, ceilingMs, name, warn })`, pure and
+  exported (as `originOf` is): a positive integer is used, clamped to
+  `ceilingMs` with a warning; unset gives `defaultMs`; anything else (zero,
+  negative, non-numeric, partly numeric) gives `defaultMs` with a warning.
+  Its warnings take the existing form
+  (`inventory-design: <VAR>=<raw> exceeds ceiling; clamped to <n>ms`, and
+  `inventory-design: <VAR>=<raw> is not a positive integer; using <n>ms`).
+  It is the policy for budgets from here on; moving the idle and wall-clock
+  budgets onto it changes their invalid-value behaviour, so it is left to a
+  follow-up. `BROWSER_ACQUISITION_MS` is
+  `budgetFrom(process.env.ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS,
+  { defaultMs: 180000, ceilingMs: WALL_CLOCK_CEILING, … })`.
+- `acquireBrowserWithin(budgetMs, request)` (extracted from `ensurePage`)
+  returns an attempt `{ ready, abandon() }`. It builds the browser and page
+  in locals, stamping through the request's handle: launch with
+  `timeout: budgetMs + 1000` (so its own race timer, not Playwright's, ends
+  a stalled launch), then context, page and interception, racing one timer
+  started before the launch. `ready` resolves `{ browser, page }`, clearing
+  its timer, or rejects: with `BrowserAcquisitionTimedOut` (carrying
+  `stage`, `launch` or `page-setup`) on expiry, or with the step's own
+  error. `abandon()` is the one cleanup path, called on expiry, on a step's
+  error, and from outside: it abandons the handle's stamps and closes,
+  through the attempt's own local reference, whatever browser it has or
+  later gets, so the steps stay linear.
+- `ensurePage` keeps every attempt in flight in a `pendingAcquisitions` set,
+  assigns the shared `browser` and `page` only from a resolved attempt, and
+  only then calls `onPageReady`. An abandoned attempt can neither replace
+  nor close a later command's browser, and `discardBrowser` is no longer
+  needed for page-setup failures. `shutdown()` abandons every pending
+  attempt before it closes `browser`, so a browser that arrives during
+  shutdown is closed and never assigned; the request waiting on it is not
+  answered, and its connection ends with the daemon, as it does today.
+- `onBrowserLaunched` becomes `onPageReady`: the wall clock is armed once the
+  page is ready (at once for a warm daemon). The comment justifying arming
+  after the launch goes.
+- The request handler's catch keeps a `BrowserAcquisitionTimedOut`'s
+  envelope rather than mapping it to `internal-error`. On expiry the command
+  answers:
 
 ```js
 makeError({
@@ -506,36 +739,95 @@ makeError({
   message: `Chromium was not ready within the ${BROWSER_ACQUISITION_MS}ms browser acquisition budget.`,
   category: 'browser',
   retryable: true,
-  details: { budget_ms: BROWSER_ACQUISITION_MS, stage },
+  details: { browser_acquisition_ms: BROWSER_ACQUISITION_MS, stage },
 })
 ```
 
-  with `stage` `launch` or `page-setup`. A browser whose launch resolves after
-  the expiry is closed on arrival; one launched before it is discarded as
-  `discardBrowser` does today. The next command launches afresh.
+The fake gains per-daemon counts: `FAKE_PLAYWRIGHT_SLOW_LAUNCHES=n` slows only
+the first `n` launches by `FAKE_PLAYWRIGHT_LAUNCH_MS` (unset slows every
+launch, as today), and `FAKE_PLAYWRIGHT_WEDGED_CONTEXTS` (`all` or `n`)
+replaces `FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES`, whose uses move to
+`all`, so one switch governs each behaviour and recovery after a timeout can
+be shown. It logs a `launch` line per launch. The switches are listed at the
+top of the fake.
 
-Tests (red first, fake browsers, budget 1000 ms): a launch slower than the
-budget answers `browser-acquisition-timeout` with `stage: 'launch'`, its
-record's response-sent − received ≥ the budget − `TIMER_GRANULARITY_MS` and
-the answer within budget + `CONTENTION_ALLOWANCE_MS`; a wedged `newContext`
-with a wall clock longer than the budget answers with `stage: 'page-setup'`;
-the late browser's `close` is logged; the following command succeeds; the
-launch options carry `timeout` (`playwright-that-records-its-launch`).
+Tests (red first, fake browsers, budget 1000 ms):
 
-#### 2. Protocol documentation
+- a first launch slower than the budget answers `browser-acquisition-timeout`
+  with `stage: 'launch'`, its record's response sent − received ≥ the
+  budget − `TIMER_GRANULARITY_MS`, and the answer within budget +
+  `CONTENTION_ALLOWANCE_MS`; the late browser's `close` is logged once it
+  arrives; a second command, sent after the late launch has resolved,
+  succeeds on a fresh browser (a second `launch` line), and the daemon is
+  still running past the wall
+  clock plus its grace;
+- the race the fence exists for: with `FAKE_PLAYWRIGHT_SLOW_LAUNCHES=1` and a
+  first launch of 3000 ms, a second command sent at once after the timeout
+  answer, while the first launch is still pending, succeeds on its own
+  launch; once the late browser's `close` is logged, the record still holds
+  the second request's id and unchanged browser stamps, and a third command
+  succeeds warm (two `launch` lines in all);
+- a page-setup step that throws (not a timeout) answers its error, closes the
+  attempt's browser, and the next command launches afresh;
+- SIGTERM during a slow launch: the late browser's `close` is logged and the
+  daemon exits;
+- an acquisition-timeout answer is a `browser-acquisition-timeout` envelope
+  (not `internal-error`), and a supervised `send` of it reports no cold
+  start;
+- a wedged first `newContext` answers with `stage: 'page-setup'`, the
+  launched browser's `close` is logged, and the next command succeeds;
+- with a wall clock of 500 ms (backstop at about 2500 ms) and a budget of
+  4000 ms, a wedged first `newContext` answers `browser-acquisition-timeout`,
+  not `wall-clock-exceeded`, and the daemon is still running after the
+  backstop's time (the wall clock no longer covers page setup);
+- a fast cold command followed, after more than the budget, by a warm one:
+  the warm command succeeds and its record has no browser fields (the timer
+  was cleared);
+- the recorded launch options carry `timeout: 181000` when the variable is
+  unset and the configured value + 1000 when set
+  (`playwright-that-records-its-launch`);
+- in `daemon.test.js`, `budgetFrom` directly: unset gives the default with no
+  warning; a value over the ceiling is clamped with a warning; `0`, `-5`,
+  `abc`, `100abc` and `1.5` each give the default with a warning.
 
-**File**: `skills/design/inventory-design/PROTOCOL.md`
+Raise the unit lane's floors to the totals it now reports.
 
-**Changes**: Replace "Launching Chromium is bounded by Playwright's launch
-timeout, which the daemon does not set" with the acquisition budget, its
-variable, default, coverage and envelope, and add `browser-acquisition-timeout`
-wherever the error codes are listed.
+#### 2. Protocol documentation and changelog
+
+**File**: `skills/design/inventory-design/PROTOCOL.md`, `CHANGELOG.md`
+
+**Changes**:
+
+- Replace "Launching Chromium is bounded by Playwright's launch timeout,
+  which the daemon does not set" with the acquisition budget: its variable,
+  default, what it covers (launch and page setup), its clamp and fallback,
+  and that it answers `browser-acquisition-timeout`.
+- Rewrite the "Wall clock" bullet and the `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`
+  row: the backstop starts once the page is ready, so it covers the operation
+  and not the cold start.
+- Add an Environment Variables row for
+  `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (default `180000`, set by
+  caller, clamped to the wall-clock ceiling, covers launch and page setup).
+- Add a `browser-acquisition-timeout` row (`browser`, retryable, "Chromium
+  launch or page setup exceeded the browser acquisition budget") to each
+  browser command's Error codes table, beside `wall-clock-exceeded`. The
+  Cross-cutting table is unchanged.
+- `CHANGELOG.md` `[Unreleased]`: under "Added", the new variable and default
+  and the new error code; under "Changed", that the wall clock starts once
+  the page is ready and page setup counts against the acquisition budget: a
+  page-setup stall that answered `wall-clock-exceeded` after 300 s + 2 s and
+  stopped the daemon now answers the retryable
+  `browser-acquisition-timeout` after 180 s by default, and the daemon keeps
+  running. Under the Stability Commitment this is additive: a new error code
+  is permitted, and `wall-clock-exceeded` keeps its documented condition
+  ("Op exceeded per-op wall-clock budget"); only what the op's budget starts
+  after has moved.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation` passes
+- [ ] `mise run test:unit:design-automation` passes, floors raised
 - [ ] `mise run test:integration:design-automation` passes
 - [ ] `mise run check` passes
 - [ ] `mise run` exits 0
@@ -558,58 +850,84 @@ The two files then start on a browser whose binary has already been run.
 
 #### 1. The warm-up
 
-**File**: `PLAYWRIGHT/browser-warm-up.js` (new), `PLAYWRIGHT/warm-up-browser.js`
-(new, the lane's entry point), `PLAYWRIGHT/lib/browser-warm-up.test.js` (new),
-`PLAYWRIGHT/lib/__fixtures__/playwright-whose-first-launch-is-slow/` (new)
+**File**: `PLAYWRIGHT/browser-warm-up.js` (new),
+`PLAYWRIGHT/run-browser-warm-up.js` (new, the lane's entry point),
+`PLAYWRIGHT/lib/browser-warm-up.test.js` (new), and
+`FAKE_PLAYWRIGHT_MARKER_DIR` in `playwright-that-evaluates-in-node`
 
 **Changes**:
 
-- `warmUpBrowser({ runtime, deadlineMs })` supervises one daemon, sends
-  `navigate` to `about:blank`, and resolves to the cold start from its
-  record; the daemon is stopped afterwards. A failure rejects with the
-  supervisor's named error.
-- `warm-up-browser.js` calls it with `requireRuntime()` and
-  `WARM_UP_DEADLINE_MS = 120000`, prints
-  `design-automation: Chromium warm-up: cold start <n> ms (launch <n> ms, page setup <n> ms)`
-  and exits 0, or prints the named error and exits 1.
-- The fixture's first launch for a given `FAKE_PLAYWRIGHT_MARKER_DIR` sleeps
-  `FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS` and leaves a marker; later launches are
-  immediate. It otherwise behaves as `playwright-that-evaluates-in-node`.
+- `warmUpBrowser({ resolveRuntime, deadlineMs })` supervises one daemon,
+  sends `navigate` to `about:blank`, and resolves to the structured cold
+  start the supervisor reports for it; the daemon is stopped afterwards. A
+  failure rejects with the supervisor's named failure.
+- `warmUpReport(outcome)` turns a resolved cold start or a failure into the
+  line to print and the exit code:
+  `design-automation: Chromium warm-up: ` followed by `describeColdStart`'s
+  wording, and 0; or the named failure and 1.
+- `run-browser-warm-up.js` calls `warmUpBrowser` with
+  `resolveRuntime: requireRuntime` and `WARM_UP_DEADLINE_MS = 120000`, prints
+  the report, and sets `process.exitCode` rather than calling
+  `process.exit`, so it ends only once its daemon has gone.
+- With `FAKE_PLAYWRIGHT_MARKER_DIR` set, the fake's first launch for that
+  directory, in any process, sleeps `FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS` and
+  leaves a marker; later launches are immediate. One fake, rather than a
+  copy, so the two cannot drift.
 
 Tests, red first. The module is first created exporting a `warmUpBrowser`
 that does nothing, so the red failure is the behaviour, not an import error:
 
 - with a slow first launch of 11000 ms, a supervised daemon test that follows
   `warmUpBrowser` answers its first browser command within a 6000 ms
-  deadline; against the no-op warm-up it fails naming `cold start` (the
+  deadline; against the no-op warm-up it fails naming `cold-start` (the
   failure that shows the fix);
 - the warm-up's reported launch is at least the slow first launch −
   `TIMER_GRANULARITY_MS`;
-- a warm-up whose launch never returns rejects naming `cold start` within its
-  deadline + `CONTENTION_ALLOWANCE_MS`, leaving no daemon running.
+- a warm-up whose launch never returns rejects naming `cold-start` within its
+  deadline + `CONTENTION_ALLOWANCE_MS`, leaving no daemon running;
+- `warmUpReport` gives the documented line and 0 for a cold start, and the
+  failure's message and 1 for a failure;
+- `run-browser-warm-up.js`, run in a subprocess with
+  `ACCELERATOR_TREE_DRIVER` at the fake, `ACCELERATOR_TREE_BROWSER` at a
+  fixture directory holding an empty `chrome-headless-shell`, and a fresh
+  `FAKE_PLAYWRIGHT_MARKER_DIR`, exits 0 printing the line, and the daemon it
+  started is gone once the subprocess has exited (the test finds it as the
+  subprocess's child with `pgrep -P` during the slow first launch).
+
+The warm-up's daemon, and the supervisor's own test daemons, run with
+`ACCELERATOR_PLAYWRIGHT_IDLE_MS` of 20000 through `baseEnv`, a backstop
+independent of the supervisor's teardown. Every test that asserts no daemon
+survives SIGKILLs any survivor in its own cleanup.
+
+Raise the unit lane's floors to the totals it now reports.
 
 #### 2. The lane runs it
 
 **File**: `tasks/test/integration.py`,
-`tests/unit/tasks/test_design_automation_runtime_trees.py`
+`tests/unit/tasks/test_design_automation_runtime_trees.py`, `tasks/README.md`
 
-**Changes**: `design_automation` runs `node <PLAYWRIGHT>/warm-up-browser.js`
-with the runtime trees' environment after the bare-return guard and before
-`node --test`, with `warn=True`. Exit 0 lets its line stand; otherwise the
-task prints `design-automation: the Chromium warm-up did not complete (see
-above); the suites run on a cold browser` and runs the suites anyway: the
-suites, each now diagnosable, decide the lane. Filtered runs warm up too.
+**Changes**: `design_automation` runs
+`node <PLAYWRIGHT>/run-browser-warm-up.js` with the runtime trees'
+environment after the bare-return guard and before `node --test`, with
+`warn=True`. Exit 0 lets its line stand; otherwise the task prints
+`design-automation: the Chromium warm-up did not complete (see above); the
+suites run on a cold browser` and runs the suites anyway: the suites, each
+now diagnosable, decide the lane. Filtered runs warm up too. The
+`tasks/README.md` "The design-automation runtime lane" subsection gains a
+sentence on the warm-up and what its failure notice means.
 
 Pytest cases, red first: the warm-up runs before `node --test`, with the
-same trees environment; a failed warm-up still runs the suites and the
-lane's verdict is theirs. The existing cases whose `side_effect` lists each
+same trees environment; a case parametrised over warm-up exit (0, 1) × suite
+outcome (pass, fail) asserts the verdict follows only the suites and the
+notice appears only after a failed warm-up; a filtered run warms up before
+`node --test`. The existing cases whose `side_effect` lists each
 `context.run` result gain the warm-up's result.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation` passes
+- [ ] `mise run test:unit:design-automation` passes, floors raised
 - [ ] `mise run test:unit:tasks` passes
 - [ ] `mise run test:integration:design-automation` passes and prints the
       warm-up line
@@ -642,7 +960,8 @@ the evidence comes first from jobs that run anyway.
 - The first pull request (Phases 1 and 2) and every macOS `test-integration`
   job after it carry `# cold start` lines for every test. From each job's
   log, tabulate the cold start, launch and page-setup durations of each
-  file's first browser test and of the later ones, with the job's run id.
+  file's first browser test and of the later ones, and each test's duration,
+  with the job's run id.
 - Read run 52048879165 again only for what it holds; it cannot separate the
   phases.
 
@@ -660,24 +979,43 @@ mise run ci-experiment:push -- --slug adaz61-cold-start-macos \
 
 Never pass `--save-caches`. The push honours the budget gate (one macOS
 experiment job at a time, yielding to real runs); re-run the same command
-to resume. Record the slug in `meta/measurements/PP-1014-experiment-ledger.md`.
+to resume. Record it in `meta/measurements/PP-1014-experiment-ledger.md` as
+an Iteration entry, every field of the template filled as
+`e1-release-guard-macos-6` fills them: loop or stage, the design-automation
+lane of `test-integration` under PP-1024; hypothesis, each file's first
+browser test's excess is its cold start; falsifier, that excess lies mostly
+outside its cold-start excess; predicted saving, none; decision,
+"diagnostic, not for merge". Record its slug on the work item too.
 
 #### 3. The decision
 
-- If the first browser tests' durations are dominated by their cold start
-  (launch or page setup), or a later failure names `cold start`, record on
-  the work item: phase `cold start`, cause "the runner's first Chromium
-  launches, paid by two test files at once inside per-test budgets, under
-  release-guard's build pressure", with the run ids and table. Phase 4 then
-  merges with the second pull request.
-- If a failure, or the durations, name `command` or `reply`, record that
-  cause instead, do not merge Phase 4, and hand the cause to a sibling item
-  under PP-1024, as the work item's Assumptions direct. Phase 3 merges
-  either way.
-- If 40 macOS `test-integration` jobs after Requirement 1 merges neither
-  show a failure nor attribute the slow first commands, record "not
-  reproduced" with the runs checked and return the rest of the item to
-  PP-1024.
+For each file's first browser test in a job, its *duration excess* is its
+duration less the median duration of that file's later browser tests, and
+its *cold-start excess* is its cold start less the median cold start of
+those later tests (every test starts its own daemon, so every test pays a
+cold start). A first test is *slow* when its duration excess is at least
+1000 ms. Applied in order, once at least 10 tabulated jobs exist:
+
+1. Every failure naming `command` or `reply` is recorded on the work item
+   with its run, and that cause is handed to a sibling item under PP-1024, as
+   the work item's Assumptions direct. It does not by itself block Phase 4.
+2. The slow first commands are attributed to the cold start when any
+   failure names `cold-start`, or when there are at least 10 slow first
+   tests and at least 75% of them have a cold-start excess of at least 75%
+   of their duration excess. Fewer than 10 slow first tests falls to
+   rule 3. Record
+   on the work item: phase `cold-start`, cause "the runner's first Chromium
+   launches, paid by two test files at once inside per-test budgets, under
+   release-guard's build pressure", with the run ids and table. Phase 4 then
+   merges as the third pull request.
+3. Otherwise Phase 4 is held and the table keeps growing with each macOS
+   job; rule 2 is re-applied as jobs arrive.
+4. If 40 macOS `test-integration` jobs after Requirement 1 merges still do
+   not satisfy rule 2, Phase 4 does not merge: record what the durations
+   show, or "not reproduced" if no job failed, with the runs checked, and
+   return the rest of the item to PP-1024.
+
+Phase 3 merges whatever the outcome.
 
 #### 4. The post-merge check
 
@@ -697,7 +1035,7 @@ release-guard's macOS builds in that window.
 #### Manual Verification:
 
 - [ ] The work item records the phase, the cause and the evidence runs.
-- [ ] The second pull request's macOS jobs pass, showing the warm-up line.
+- [ ] The third pull request's macOS jobs pass, showing the warm-up line.
 - [ ] The post-merge list of 20 jobs is recorded.
 
 ---
@@ -706,19 +1044,33 @@ release-guard's macOS builds in that window.
 
 ### Unit Tests:
 
-- `lib/request-phases.test.js`: classification of every phase, stale
-  records, cold-start arithmetic, the recorder's numbering and fresh records.
+- `lib/request-phases.test.js`: fresh records per request with id and
+  command, swallowed writes warning once, per-request handles.
+- `lib/request-phase-diagnosis.test.js`: classification of every phase,
+  stale records, start-up from the supervisor's state, cold-start arithmetic
+  on complete and partial records, a record from the real recorder.
 - `lib/daemon-lifetime.test.js`: the daemon's record against the fake
-  browser (cold, warm, hung, backstopped, stale at start-up), and the
-  acquisition budget.
+  browser (cold, warm, hung, backstopped, invalid JSON, unwritable, stale at
+  start-up, request ids, a late answer after the backstop), and the
+  acquisition budget (both stages, recovery, a retry racing an abandoned
+  attempt, a throwing page-setup step, shutdown during a launch, the typed
+  envelope, single bound per span, cleared timer).
+- `lib/daemon.test.js`: `budgetFrom`'s default, clamp and fallback.
 - `lib/supervised-daemon.test.js`: each phase made to hang and named before
-  the deadline, the stop record and stderr in the output, a lost connection,
-  a failed start-up, no daemon left after an abort or a deadline, cold-start
-  reports.
+  the deadline, the start-up budget, the stop record and stderr in the
+  output, a lost connection, a failed start-up, an unsupervised wait at the
+  deadline and the closed supervisor after it, the decoy state directory, an
+  exercise's own failure passed through, a self-exiting daemon, no daemon
+  left after an abort, a deadline or a wedged shutdown, cold-start reports.
+- `lib/daemon-test-declaration.test.js`: the declaration's deadline and
+  diagnostics through a real `node --test` run, a wedged daemon gone after
+  the run exits, its signal through the `test` seam, and its timeout guard.
 - `lib/browser-warm-up.test.js`: a slow first launch absorbed by the warm-up
-  and, without it, named as `cold start`.
-- pytest: the bare-return guard sees `daemonTest` bodies; the lane warms up
-  before the suites and lets them decide.
+  and, without it, named as `cold-start`; the report, and the entry point's
+  exit code and leaving no daemon.
+- pytest: the bare-return guard sees `daemonTest` bodies and refuses a suite
+  with none; the lane warms up before the suites, filtered or not, and lets
+  them decide.
 
 All timings use lower bounds from times the daemon records and upper bounds
 with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
@@ -735,7 +1087,7 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 2. Temporarily make one runtime test await a never-settling `evaluate`;
    confirm it fails at about its timeout − 1 s naming `command`, and that
    `pgrep chrome-headless-shell` is empty afterwards. Revert.
-3. On the second pull request's macOS job, compare the first browser test's
+3. On the third pull request's macOS job, compare the first browser test's
    cold start in each file with the later tests'.
 
 ## Performance Considerations
@@ -752,10 +1104,14 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 
 - A daemon started by an older plugin never writes `request-phases.json`;
   the executor ignores the file, so mixed versions are harmless. A new daemon
-  removes a stale one at start-up.
+  removes a stale one at start-up. Clients that send no
+  `x-accelerator-request-id` get records with `request_id: null`.
 - `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` is new and defaults to
-  today's effective launch bound, so no configured environment changes
-  behaviour, except that page setup now counts against the same 180 s.
+  today's effective launch bound, so the launch's bound is unchanged. Page
+  setup moves from the wall clock (300 s + 2 s by default, fatal) to the
+  acquisition budget (180 s by default, a retryable error); with the
+  defaults that is tighter. A caller who raises the acquisition budget above
+  the wall clock lets page setup run longer than before.
 
 ## References
 
@@ -763,6 +1119,7 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 - Research: `meta/research/codebase/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Previous plan: `meta/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`
 - PR #345 review: `meta/reviews/prs/345-review-1.md`
+- Plan review: `meta/reviews/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts-review-1.md`
 - Fake-browser harness to follow: `PLAYWRIGHT/lib/daemon-lifetime.test.js:107-187`
 - CI experiment harness: `tasks/README.md`, "The ci-experiment namespace"
 
@@ -773,7 +1130,7 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 `request-phases.json` holds only the most recently accepted request. The
 tests send one command at a time per daemon, so the latest record is the one
 a waiting test needs; a bounded file needs no rotation in a production slot
-that lives for a whole session. Request numbers tell a stale record from the
+that lives for a whole session. The request id tells a stale record from the
 awaited one.
 
 ### D2: Response sent is stamped before the bytes
@@ -787,7 +1144,7 @@ connection, which the supervisor reports as a lost connection.
 ### D3: Cold start spans launch and page setup
 
 The work item names four phases. Page setup (`newContext`, `newPage`,
-interception) belongs to acquiring the browser, so it counts as `cold start`;
+interception) belongs to acquiring the browser, so it counts as `cold-start`;
 the record keeps the launch and page setup apart, and the failure message
 and diagnostics print both.
 
@@ -797,20 +1154,25 @@ One module serves both suites, so every daemon test gains the deadline and
 the leak fix at once and the two copies of the helpers cannot drift. The
 declaration carries the test's timeout, which `node:test` does not expose to
 a body, so the deadline follows it. The bare-return guard learns the new
-opener rather than losing sight of the bodies.
+opener, and refuses a suite where it finds no body, rather than losing sight
+of the bodies.
 
 ### D5: A 1 s diagnosis allowance
 
-The deadline is the test's timeout less 1 s. Reading three small files and
-killing a process takes milliseconds; both timers live in the same process
-and the supervisor's is due first, so a busy event loop delays both alike.
-A larger allowance would shrink short tests' budgets (the idle-shutdown test
-has 5 s) for no gain.
+The deadline is the test's timeout less 1 s. The supervisor rejects at the
+deadline itself, without waiting for its daemons to exit or the body to
+unwind, so the allowance only has to cover reading two small files and
+sending signals; both timers live in the same process and the supervisor's
+is due first, so a busy event loop delays both alike. A larger allowance
+would shrink short tests' budgets (the idle-shutdown test has 5 s) for no
+gain. Decided by the coordinator on 2026-12-27: the 1 s allowance is
+acceptable.
 
-### D6: Each suite keeps its own start-up budget
+### D6: Each suite keeps its own start-up budget and environment
 
-test-run keeps 6 s and daemon-runtime 10 s, so migrating changes no budget
-and needs no evidence under the work item's rule.
+test-run keeps 6 s and daemon-runtime 10 s, and each passes its own
+`baseEnv`, so migrating changes no budget or environment value and needs no
+evidence under the work item's rule.
 
 ### D7: The warm-up runs in the lane task, once, and never decides the lane
 
@@ -819,14 +1181,17 @@ lane's own task runs once, before both files, which is inside the lane
 rather than its scheduling. Its 120 s deadline bounds a step that did not
 exist, not a test, so it is not a raised budget. A failed warm-up must not
 fail a lane whose tests might pass; the suites, now diagnosable, decide.
+Decided by the coordinator on 2026-12-27: the 120 s warm-up deadline is
+acceptable.
 
-### D8: The acquisition bound keeps today's value
+### D8: The acquisition bound keeps today's launch value
 
-180 s is Playwright's default launch timeout, the bound in force today, so
-making it explicit raises nothing and needs no evidence. Lowering it is not
-justified: the observed tail exceeds 30 s. Its value to this item is the
-named error and the closing of a late browser; the tests rely on the
-supervisor's deadline, not on it.
+180 s is Playwright's default launch timeout, the launch bound in force
+today, so making it explicit raises nothing and needs no evidence. Page
+setup, which the wall clock bounded, now falls under the same 180 s, a
+tighter bound by default. Lowering it is not justified: the observed tail
+exceeds 30 s. Its value to this item is the named error and the closing of a
+late browser; the tests rely on the supervisor's deadline, not on it.
 
 ### D9: Evidence from runs that happen anyway, then one bounded experiment
 
@@ -835,8 +1200,36 @@ integration. A single A/A experiment of at most 10 repetitions on `main`
 fills any shortfall, through `ci-experiment:push` only and without
 `--save-caches`. It counts toward the work item's 40-job window.
 
-### D10: Two pull requests
+### D10: Three pull requests
 
 Phases 1 and 2 (Requirement 1) land first, as the work item's Dependencies
-anticipate. Phases 3 and 4 follow in a second pull request; Phase 4 merges
-on Phase 5's decision.
+anticipate. Phase 3 follows in a second pull request, unconditionally.
+Phase 4 is the third, and merges only on Phase 5's decision, so the
+evidence-gated warm-up never holds the acquisition bound back.
+
+### D11: The harness sits beside the daemon, not in it
+
+`lib/` holds the daemon's runtime modules. The recorder is the daemon's, so
+it lives there; the classifier, supervisor, declaration and warm-up are the
+client's, so they live at the `PLAYWRIGHT` root beside `runtime-preflight.js`.
+Their tests sit in `lib/` because the unit lane discovers `lib/*.test.js`
+and nothing else.
+
+### D12: Requests are matched by an id the client sends
+
+The supervisor sends a fresh `x-accelerator-request-id` per request and the
+daemon records it, so matching a record to a wait needs no counter kept in
+step on each side of a process boundary.
+
+### D13: The record is an always-on production diagnostic
+
+The daemon writes `request-phases.json` in every slot, not only under test:
+a hang in a user's session is diagnosed from the same record. It is
+documented as diagnostic, carries `protocol: 1`, and is not an interface the
+executor reads.
+
+### D14: One bound per span of a cold command
+
+Acquisition owns launch and page setup, and the wall clock starts once the
+page is ready. Two bounds on page setup would make which error a stall gets
+depend on configuration, one recoverable and one fatal.
