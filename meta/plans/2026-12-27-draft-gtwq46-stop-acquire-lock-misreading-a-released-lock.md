@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-27-draft-gtwq46-acquire-lock-classific
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 revision: "d1842c4d4a55463b59129fb7e7c0cb475a62b4f6"
 repository: "accelerator"
-last_updated: "2026-12-27T19:57:54+00:00"
+last_updated: "2026-12-27T23:53:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -367,12 +367,12 @@ succeeds without its scenario still fails in `assert_played`.
 - `test_a_live_owner_resets_the_lock_wait`: a lock directory with an
   empty `pid`, `ACCELERATOR_LOCK_MAX_WAIT=5`; `claimed =
   Rule(ClaimFor(os.getpid()), PollStart(5))`, `emptied =
-  Rule(EmptyClaim(), PollsAfter(claimed, 20))`, `Rule(Release(),
+  Rule(EmptyClaim(), PollsAfter(claimed, 3))`, `Rule(Release(),
   PollsAfter(emptied, 3))`. Asserts exit 0 without "timed out", and
-  `polls() == 28`, the polls that ran a poll start (the 29th
+  `polls() == 11`, the polls that ran a poll start (the 12th
   acquires the lock). With the reset, the wait counter peaks at 4: four
-  empty-pid polls, twenty live-owner polls at 0, then four more (the
-  last sees no pid file). Without it, the count passes 5 at poll 26.
+  empty-pid polls, three live-owner polls at 0, then four more (the
+  last sees no pid file). Without it, the count passes 5 at poll 9.
 
 Each test asserts on scenario outcomes and recorded polls, never on
 sleeps.
@@ -671,12 +671,12 @@ never reach it.
 
 Tests: a failed attempt runs up to seven hook runs (hook 0 and one
 before each of the six observations), each a `/bin/sh` stub and a
-`python -S` start. The longest scenario, the live-owner reset, makes 28
+`python -S` start. The longest scenario, the live-owner reset, makes 11
 failed attempts while the lock is a directory, as the work item
-specifies, so about 196 hook runs. Seam tests use `timeout=60`, and
-Phase 3 records the macOS timings. On the PR's macOS CI run the
-live-owner test took about 51 s, so it alone runs under
-`timeout=180`.
+specifies, so about 77 hook runs. Seam tests use `timeout=60`, and
+Phase 3 records the macOS timings. With twenty live-owner polls (196
+hook runs) the test took about 51 s on the PR's macOS CI run; three
+(D14) bring it to about 12 s locally, inside the shared 60 s timeout.
 
 ## Migration Notes
 
@@ -753,6 +753,11 @@ None. The lock's on-disk form and messages are unchanged.
   without the three DNS tests ran 9187 tests, all passing. The macOS CI
   leg and its timings remain for the PR.
 
+- 2026-12-27: the live-owner scenario cut to three live-owner polls
+  (D14). Replacing `waited=0` with `:` still fails it with "timed out";
+  restored, it passes in about 12 s locally under the shared 60 s seam
+  timeout, and the entrypoint lane passes (116 passed, 53 s).
+
 ## Deviations
 
 - Phase 1: bare `mise run` could not exit 0 locally because of three
@@ -789,14 +794,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D2: Keep the live-owner scenario at twenty live-owner polls
 
 - **Decided in**: plan (coordinator, 2026-12-27)
-- **Status**: active
+- **Status**: superseded by D14
 - **Alternatives**: a shorter live-owner stretch to cut the test's
   hook runs and wall time on macOS
 - **Why**: the work item specifies twenty, which puts the no-reset
   count well past the limit of 5 on both sides of the owner.
 - **Cost**: about 196 hook runs, each a Python start, in one test:
-  about 51 s on the PR's macOS CI run, bounded by a 180 s timeout.
-- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `emptied = Rule(EmptyClaim(), AttemptsAfter(claimed, live_owner_attempts))`
+  about 51 s on the PR's macOS CI run, bounded by a 180 s timeout,
+  which made the entrypoint lane 93 s slower; D14 removes this cost.
+- **Enforced at**: replaced by three live-owner polls (see D14)
 - **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_live_owner_resets_the_lock_wait`
 
 ### D3: Do not gate code-running seams behind the dev-launcher marker
@@ -872,8 +878,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: a shell seam script interpreting rule strings
 - **Why**: one module owns the scenario format, typed and linted, and
-  skipping `site` start-up keeps about 196 hook runs inside the
-  live-owner test's timeout.
+  skipping `site` start-up keeps the live-owner test's 77 hook runs
+  well inside the seam tests' 60 s timeout.
 - **Cost**: a Python start per hook run; a stub that cannot start Python
   is caught by a self-check at setup.
 - **Enforced at**: `tests/integration/support/lock_seam.py` — `f"exec {shlex.quote(sys.executable)} -S "`
@@ -954,3 +960,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `if stat.S_ISBLK(entry.lstat().st_mode):`
 - **Pinned by**: the `-b` mutation check, which fails the block-device case
+
+### D14: Cut the live-owner scenario to three live-owner polls
+
+- **Decided in**: plan (the user's decision of 2026-12-27)
+- **Status**: active
+- **Supersedes**: D2
+- **Alternatives**: keep twenty live-owner polls under a 180 s timeout
+- **Why**: twenty took about 51 s on macOS CI and made the entrypoint
+  lane 93 s slower. The no-reset count passes the limit of 5 on the
+  empty-pid polls either side of the owner alone, so three live-owner
+  polls still prove the reset: replacing `waited=0` with `:` fails the
+  test with "timed out".
+- **Cost**: 11 failed attempts and about 77 hook runs instead of 28 and
+  196; the test needs no timeout of its own.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `live_owner_attempts = 3`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_live_owner_resets_the_lock_wait`

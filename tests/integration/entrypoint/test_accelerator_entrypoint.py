@@ -942,7 +942,6 @@ def test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner(
 
 _UNUSABLE_LOCK_CHECK_OBSERVATIONS = 6
 _SEAM_RUN_TIMEOUT = 60
-_LIVE_OWNER_RESET_RUN_TIMEOUT = 180
 _CHECK_OBSERVATIONS_AFTER_THE_FIRST = range(
     2, _UNUSABLE_LOCK_CHECK_OBSERVATIONS + 1
 )
@@ -981,14 +980,13 @@ def _run_with_seam(
     downloader: Path,
     seam: LockSeam,
     extra_env: dict[str, str] | None = None,
-    timeout: float = _SEAM_RUN_TIMEOUT,
 ) -> subprocess.CompletedProcess[str]:
     return _run_bootstrap(
         installation.root,
         installation.server,
         downloader,
         extra_env={**seam.env, **(extra_env or {})},
-        timeout=timeout,
+        timeout=_SEAM_RUN_TIMEOUT,
     )
 
 
@@ -1238,7 +1236,7 @@ def test_a_live_owner_resets_the_lock_wait(
     lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
     max_wait = 5
     unclaimed_attempts = max_wait
-    live_owner_attempts = 20
+    live_owner_attempts = 3
     empty_claim_attempts = 3
     _plant_unclaimed(lock)
     claimed = Rule(
@@ -1252,7 +1250,6 @@ def test_a_live_owner_resets_the_lock_wait(
         downloader,
         seam,
         extra_env={"ACCELERATOR_LOCK_MAX_WAIT": str(max_wait)},
-        timeout=_LIVE_OWNER_RESET_RUN_TIMEOUT,
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, (output, seam.describe())

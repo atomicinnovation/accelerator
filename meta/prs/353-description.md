@@ -13,7 +13,7 @@ pr_number: 353
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 revision: "8086f67b"
 repository: "accelerator"
-last_updated: "2026-12-27T21:53:42+00:00"
+last_updated: "2026-12-27T23:53:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -123,7 +123,7 @@ item is set to done.
   - a lock removed before, and a lock created before, each of
     observations 2 to 6 waits and succeeds;
   - the live-owner reset, driven by failed attempts rather than sleeps
-    (28 failed attempts with `ACCELERATOR_LOCK_MAX_WAIT=5`, derived
+    (11 failed attempts with `ACCELERATOR_LOCK_MAX_WAIT=5`, derived
     from the scenario's named stretches);
   - five more non-directory kinds fail fast: regular file, FIFO,
     socket, symlink to a file, dangling symlink (the symlink to a
@@ -190,11 +190,14 @@ integration leg, revision `ee3d0dd0`) against main's latest
 
 - Entrypoint lane wall time: 348.5 s for 102 tests, against 255.3 s
   for 79 tests on main.
-- `test_a_live_owner_resets_the_lock_wait`: about 51 s, against its
-  then 60 s timeout. That left too little headroom, so the test now
-  runs under its own 180 s timeout. The scenario itself stays as the
-  work item specifies it (`ACCELERATOR_LOCK_MAX_WAIT=5`, 5, 20 and 3
-  failed attempts).
+- `test_a_live_owner_resets_the_lock_wait`: about 51 s at twenty
+  live-owner attempts, against the seam tests' 60 s timeout. The user
+  decided on 2026-12-27 to cut the live-owner stretch to 3, and the
+  work item's acceptance criterion now says so
+  (`ACCELERATOR_LOCK_MAX_WAIT=5`, 5, 3 and 3 failed attempts). The
+  test still fails with "timed out" when the `waited=0` reset is
+  replaced by `:`. It takes about 12 s locally and runs under the
+  shared 60 s seam timeout, with no timeout of its own.
 
 ## Not in scope
 

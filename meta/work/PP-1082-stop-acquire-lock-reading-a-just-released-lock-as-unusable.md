@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-1024"
 relates_to: ["work-item:PP-720", "work-item:PP-1022", "work-item:PP-1080", "work-item:PP-1074", "work-item:PP-716", "work-item:PP-1047"]
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
-last_updated: "2026-12-27T18:00:00+00:00"
+last_updated: "2026-12-27T23:53:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -290,7 +290,7 @@ any investigation on Linux.
       `ACCELERATOR_LOCK_MAX_WAIT=5` and the test, counting polls through
       `ACCELERATOR_LOCK_SEAM` (not by sleeps), writes a live owner's pid
       (a running process) at hook index 0 of the fifth poll, empties the
-      pid file again at index 0 of the twentieth poll after the one in
+      pid file again at index 0 of the third poll after the one in
       which it wrote the owner, and removes the
       lock at index 0 of the third poll after the one in which it emptied
       the pid file, then the bootstrap exits 0 without "timed out".
@@ -400,6 +400,8 @@ any investigation on Linux.
   iterations and keeps a test fast.
 
 ## Drafting Notes
+- 2026-12-27: the user cut the live-owner scenario to 3 repetitions
+  after it took ~51 s on macOS CI.
 - Device nodes moved into scope after the plan review (coordinator,
   2026-12-27): the check adds `-b` and `-c`, so a device node at the
   lock path keeps failing fast instead of stalling unreclaimed until the
