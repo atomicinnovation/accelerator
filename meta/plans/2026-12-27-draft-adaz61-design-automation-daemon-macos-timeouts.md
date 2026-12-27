@@ -652,22 +652,22 @@ diagnostics; daemon stderr appears only in a failure.
 
 #### Automated Verification:
 
-- [ ] Supervisor and declaration tests pass, floors raised:
+- [x] Supervisor and declaration tests pass, floors raised:
       `mise run test:unit:design-automation`
-- [ ] Runtime suites pass with assertions unchanged:
+- [x] Runtime suites pass with assertions unchanged:
       `mise run test:integration:design-automation`
-- [ ] Guard tests pass: `mise run test:unit:tasks`
-- [ ] Read-only checks pass: `mise run check`
-- [ ] `mise run` exits 0
+- [x] Guard tests pass: `mise run test:unit:tasks`
+- [x] Read-only checks pass: `mise run check`
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
 - [ ] The lane's TAP on macOS CI shows a `# cold start …` line under each
       test's first browser command.
-- [ ] A runtime test locally edited to wait on a hung command (not
+- [x] A runtime test locally edited to wait on a hung command (not
       committed) fails in about 29 s naming `command`, and leaves no
       `chrome-headless-shell` process behind.
-- [ ] A local supervised daemon SIGKILLed after its first real browser
+- [x] A local supervised daemon SIGKILLed after its first real browser
       command leaves no `chrome-headless-shell` process within a few
       seconds (Playwright's pipe transport ends Chromium with its parent).
 
@@ -1124,6 +1124,21 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   setup, 243 ms from receipt to answer; the warm one that followed recorded
   no browser fields.
   `mise run fix && mise run check` and bare `mise run` exit 0.
+- 2026-12-27: Phase 2 implemented. Every test in `daemon-runtime.test.js`
+  and `test-run.js` is declared through `daemonTest`
+  (`daemon-test-declaration.js`) and supervised (`supervised-daemon.js`),
+  with the phase classified by `request-phase-diagnosis.js`. The unit lane
+  reports 16 suites and 195 cases (floors raised from 13 and 157); the
+  runtime lane passes its 39 cases with assertions and timeouts unchanged,
+  printing a `# cold start` diagnostic for each browser test (about 100 ms
+  warm, up to 700 ms, on this Mac). Four consecutive runtime-lane runs all
+  passed, each taking 13.1 to 13.2 s by the runner's own count (14 to 15 s
+  wall clock). A runtime test edited to await a never-settling `evaluate`
+  failed after 29006 ms naming `command`, and no `chrome-headless-shell`
+  process remained; a supervised daemon SIGKILLed after a real `navigate`
+  left none of its four Chromium processes 29 ms later. The macOS CI check
+  of the `# cold start` lines waits for the pull request's own CI.
+  `mise run fix && mise run check` and bare `mise run` exit 0.
 
 ## Deviations
 
@@ -1135,6 +1150,32 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 - Phase 1: `responseSent()` is stamped between `res.writeHead` and
   `res.end`; `writeHead` sends no bytes before `end`, so the record still
   precedes the answer's bytes.
+- Phase 2: `node --test`'s TAP reporter prints a top-level test's
+  diagnostics after its YAML block, not inside it, so a `# cold start` line
+  follows the `ok` line of the test that paid it. `tap_counts` reads only the
+  summary lines, so it is unaffected; the declaration's test reads each
+  test's report up to the next `# Subtest:`.
+- Phase 2: the supervision's temporary directories, the daemons' state
+  directories included, are removed once every daemon has exited rather
+  than 300 ms after the test (D16).
+- Phase 2: `tmpDir()` resolves to the directory's path, so that a settled
+  supervision can reject it as it does `startDaemon` and `send`.
+- Phase 2: an abort stops the daemons without settling the supervision
+  itself; the pending wait rejects as a lost connection (D17).
+- Phase 2: `request-phase-diagnosis.js` also exports `describeWait`, the
+  wording of the failure's second line, so the supervisor renders nothing
+  phase-specific itself.
+- Phase 2: the forked daemon's IPC channel already holds the test process
+  open until the daemon exits, so the referenced SIGKILL timer (D19) is not
+  the only thing keeping it alive; the declaration's test pins the outcome
+  (no daemon survives the run) rather than the timer's reference.
+- Phase 2: `eventually` joins the timing fixture and a new
+  `lib/__fixtures__/daemon-processes.js` holds `isAlive` and
+  `killSurvivors`, shared by the daemon-lifetime, supervisor and declaration
+  tests.
+- Phase 2: the guard's refusal is `refuse_unguarded_runtime_suite(name,
+  source)`, used by the runtime lane only; the unit lane keeps scanning
+  `lib/*.test.js` for bare returns as before.
 
 ## Accepted Residuals
 
@@ -1210,6 +1251,17 @@ interception) belongs to acquiring the browser, so it counts as `cold-start`;
 the record keeps the launch and page setup apart, and the failure message
 and diagnostics print both.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count page setup as part of the command
+- **Why**: as above.
+- **Cost**: a stall in page setup and one in the launch share a phase name;
+  only the record's stamps tell them apart.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/request-phase-diagnosis.js` — `    awaited.page_ready_at_ms === undefined`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/request-phase-diagnosis.test.js::a request whose browser launch began and whose page is not ready is awaited in its cold start`
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a launch that never returns is named in cold start, with its request and command`
+
 ### D4: A shared supervisor, declared through `daemonTest`
 
 One module serves both suites, so every daemon test gains the deadline and
@@ -1218,6 +1270,20 @@ declaration carries the test's timeout, which `node:test` does not expose to
 a body, so the deadline follows it. The bare-return guard learns the new
 opener, and refuses a suite where it finds no body, rather than losing sight
 of the bodies.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a supervisor each suite calls from its own `test` bodies
+- **Why**: as above.
+- **Cost**: the guard must learn every new declaration name.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `export function daemonTestsAgainst(config, { test } = { test: nodeTest }) {`
+  - `tasks/test/design_automation.py` — `(?:test|it|daemonTest)`
+  - `tasks/test/design_automation.py` — `if not _test_callback_ranges(source):`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
+  - `tests/unit/tasks/test_design_automation_bare_returns.py::test_a_bare_return_inside_a_test_body_is_reported`
+  - `tests/unit/tasks/test_design_automation_bare_returns.py::test_a_runtime_suite_with_no_recognised_test_body_is_refused`
 
 ### D5: A 1 s diagnosis allowance
 
@@ -1230,11 +1296,34 @@ would shrink short tests' budgets (the idle-shutdown test has 5 s) for no
 gain. Decided by the coordinator on 2026-12-27: the 1 s allowance is
 acceptable.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a larger allowance
+- **Why**: as above.
+- **Cost**: each runtime test's effective budget shrinks by 1 s.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `export const DIAGNOSIS_ALLOWANCE_MS = 1000;`
+  - `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `deadlineMs: timeout - DIAGNOSIS_ALLOWANCE_MS,`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::refuses, naming the test, to be declared without a timeout that leaves room to diagnose`
+
 ### D6: Each suite keeps its own start-up budget and environment
 
 test-run keeps 6 s and daemon-runtime 10 s, and each passes its own
 `baseEnv`, so migrating changes no budget or environment value and needs no
 evidence under the work item's rule.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: one start-up budget and environment for both suites
+- **Why**: as above.
+- **Cost**: the two suites' declarations differ in values a reader may
+  expect to match.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js` — `  startUpMs: 10000,`
+  - `skills/design/inventory-design/scripts/playwright/test-run.js` — `  startUpMs: 6000,`
+- **Pinned by**: the runtime lane, `mise run test:integration:design-automation`
 
 ### D7: The warm-up runs in the lane task, once, and never decides the lane
 
@@ -1276,6 +1365,14 @@ it lives there; the classifier, supervisor, declaration and warm-up are the
 client's, so they live at the `PLAYWRIGHT` root beside `runtime-preflight.js`.
 Their tests sit in `lib/` because the unit lane discovers `lib/*.test.js`
 and nothing else.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a directory of the harness's own
+- **Why**: as above.
+- **Cost**: the harness's tests sit apart from the modules they test.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `const RUN_JS = resolve(import.meta.dirname, 'run.js');`
+- **Pinned by**: the unit lane's suite floor, `mise run test:unit:design-automation`
 
 ### D12: Requests are matched by an id the client sends
 
@@ -1332,3 +1429,68 @@ depend on configuration, one recoverable and one fatal.
   its shutdown never completes.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `if (process.env.FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES) {`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::the backstop's answer is the one recorded, and an operation that settles after it changes nothing`
+
+### D16: A supervision's temporary directories go once its daemons have exited
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: remove them 300 ms after the test, as the suites' own
+  helpers did
+- **Why**: a daemon still writing its stop record made a timed removal fail
+  `ENOTEMPTY`; removing after every daemon has exited races nothing, and
+  keeps the state directory readable for a diagnosis made after a daemon
+  stopped on its own.
+- **Cost**: a daemon that never exits leaves its directories behind.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `  #removeTmpDirsOnceDaemonsHaveGone() {`
+- **Pinned by**: none; the outcome is the absence of a removal failure.
+
+### D17: An abort stops the daemons and lets the pending wait report it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: settle the supervision itself with the abort's reason
+- **Why**: stopping a daemon destroys its open requests, so the wait the
+  body is blocked on rejects as a lost connection carrying the daemon's
+  phase and evidence; settling on the abort would discard that diagnosis
+  for `node --test`'s bare cancellation.
+- **Cost**: a body blocked on something other than a daemon wait is not
+  ended by the abort; the deadline, which comes first, ends it.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `  #stopOnAbort = () => this.#stopDaemons();`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::an aborted test leaves no daemon running, and its browser is closed`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::stops its daemon when the test's signal aborts`
+
+### D18: The deadline diagnoses the most recent pending wait
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: diagnose every pending wait
+- **Why**: the suites wait on one daemon interaction at a time; the latest
+  wait is the one the body is blocked on.
+- **Cost**: concurrent waits on several daemons report only the latest.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    const latestWait = [...this.#pendingWaits].at(-1);`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a command that never settles is named in its command`
+
+### D19: A referenced SIGKILL timer follows every SIGTERM
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: SIGTERM alone; an unreferenced timer
+- **Why**: a daemon wedged in its shutdown never exits on SIGTERM, and the
+  test process must not leave it running after the file's last test.
+- **Cost**: a wedged daemon holds its test file open for up to 5 s.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    const sigkill = setTimeout(() => daemon.child.kill('SIGKILL'), SIGKILL_GRACE_MS);`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a daemon wedged in its shutdown neither delays the deadline nor survives it`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
+
+### D20: A settled supervision refuses every further daemon interaction
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let a body running on after the deadline keep using it
+- **Why**: a body unwinding after the deadline could otherwise start a
+  daemon nothing would stop.
+- **Cost**: none observed.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/supervised-daemon.js` — `    if (this.#closedWith) throw this.#closedWith;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it`
