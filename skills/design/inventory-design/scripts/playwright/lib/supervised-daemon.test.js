@@ -1,6 +1,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import {
@@ -281,5 +284,203 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     assert.equal(failure.phase, PHASES.START_UP);
     assert.match(failure.message, /daemon stderr:\n {2}.*identity handoff carried 1 of 4 fields/s);
     assert.ok(afterMs < DEADLINE_MS, `the failed start-up was reported after ${afterMs}ms`);
+  });
+});
+
+function fakeBrowserLog() {
+  const dir = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-log-'));
+  const path = resolve(dir, 'playwright.log');
+  return {
+    env: { FAKE_PLAYWRIGHT_LOG: path },
+    lines: () => (existsSync(path) ? readFileSync(path, 'utf8').split('\n') : []),
+    remove: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+describe('a supervision settles on time and leaves no daemon behind', { concurrency: true }, () => {
+  test('a body that overruns with no daemon wait pending is stopped at the deadline, and can start no daemon after it', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const unhandled = [];
+    const recordUnhandled = reason => unhandled.push(reason);
+    process.on('unhandledRejection', recordUnhandled);
+    let forks = 0;
+    const bodyEnded = Promise.withResolvers();
+    try {
+      const { failure, afterMs } = await supervisedRejection(
+        againstTheFakeBrowser({ handOffIdentity: () => { forks += 1; } }),
+        async daemons => {
+          try {
+            await sleep(DEADLINE_MS + 500);
+            await daemons.startDaemon();
+          } finally {
+            bodyEnded.resolve();
+          }
+        }
+      );
+      await bodyEnded.promise;
+      await sleep(100);
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      assert.equal(failure.phase, null);
+      assert.match(failure.message, /no daemon wait was pending/);
+      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
+      assert.equal(forks, 0);
+      assert.deepEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', recordUnhandled);
+    }
+  });
+
+  test('a daemon starts in its own state directory whatever the environment names', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const decoy = mkdtempSync(resolve(tmpdir(), 'supervised-daemon-decoy-'));
+    const previous = process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR;
+    process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR = decoy;
+    try {
+      await superviseDaemons(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon();
+        await daemon.send(STATUS);
+
+        assert.notEqual(daemon.stateDir, decoy);
+        assert.ok(existsSync(resolve(daemon.stateDir, 'server-info.json')));
+      });
+
+      assert.deepEqual(readdirSync(decoy), []);
+    } finally {
+      if (previous === undefined) delete process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR;
+      else process.env.ACCELERATOR_PLAYWRIGHT_STATE_DIR = previous;
+      rmSync(decoy, { recursive: true, force: true });
+    }
+  });
+
+  test("a body's own failure is the supervision's failure, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    const thrown = new assert.AssertionError({ message: 'the body disagreed' });
+    try {
+      const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon();
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+        throw thrown;
+      });
+
+      assert.equal(failure, thrown);
+      await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the daemon was still running');
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
+  test("a body's result is the supervision's result, and its daemon is stopped", { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    try {
+      const result = await superviseDaemons(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon();
+        pids.push(daemon.pid);
+        return daemon.send(STATUS);
+      });
+
+      assert.equal(result.state, 'running');
+      await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the daemon was still running');
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+
+  test('a daemon that goes idle and exits on its own lets the supervision settle', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const result = await superviseDaemons(
+      againstTheFakeBrowser({ baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '300' }) }),
+      async daemons => {
+        const daemon = await daemons.startDaemon();
+        await daemon.send(STATUS);
+        await eventually(() => !isAlive(daemon.pid), CONTENTION_ALLOWANCE_MS, 'the daemon did not go idle');
+        return 'settled';
+      }
+    );
+
+    assert.equal(result, 'settled');
+  });
+
+  test('an aborted test leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    const log = fakeBrowserLog();
+    const aborting = new AbortController();
+    try {
+      const { failure } = await supervisedRejection(
+        againstTheFakeBrowser({ signal: aborting.signal }),
+        async daemons => {
+          const daemon = await daemons.startDaemon(log.env);
+          pids.push(daemon.pid);
+          await daemon.send(WARM_UP);
+          const waiting = daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+          await eventually(() => log.lines().filter(line => line === 'evaluate').length >= 2, CONTENTION_ALLOWANCE_MS, 'the command did not start');
+          aborting.abort();
+          await waiting;
+        }
+      );
+
+      assert.ok(!(failure instanceof DaemonDeadlinePassed), failure.stack);
+      await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the daemon was still running');
+      assert.ok(log.lines().includes('close'), log.lines().join('\n'));
+    } finally {
+      killSurvivors(pids);
+      log.remove();
+    }
+  });
+
+  test('a passed deadline leaves no daemon running, and its browser is closed', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const pids = [];
+    const log = fakeBrowserLog();
+    try {
+      const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon(log.env);
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+      });
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      await eventually(() => !isAlive(pids[0]), CONTENTION_ALLOWANCE_MS, 'the daemon was still running');
+      assert.ok(log.lines().includes('close'), log.lines().join('\n'));
+    } finally {
+      killSurvivors(pids);
+      log.remove();
+    }
+  });
+
+  test('a daemon wedged in its shutdown neither delays the deadline nor survives it', { timeout: DEADLINE_MS + 5000 + 2 * CONTENTION_ALLOWANCE_MS }, async () => {
+    const pids = [];
+    try {
+      const { failure, afterMs } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1' });
+        pids.push(daemon.pid);
+        await daemon.send(WARM_UP);
+        await daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+      });
+
+      assert.ok(failure instanceof DaemonDeadlinePassed, failure.stack);
+      assertArrivedAtItsBound(afterMs, DEADLINE_MS);
+      await eventually(() => !isAlive(pids[0]), 5000 + CONTENTION_ALLOWANCE_MS, 'the wedged daemon was still running');
+    } finally {
+      killSurvivors(pids);
+    }
+  });
+});
+
+describe('a supervised command reports the cold start it paid', { concurrency: true }, () => {
+  test('a cold command reports one cold start, and a warm one none', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const launchMs = 300;
+    const coldStarts = [];
+    await superviseDaemons(
+      againstTheFakeBrowser({ onColdStart: coldStart => coldStarts.push(coldStart) }),
+      async daemons => {
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) });
+        await daemon.send(WARM_UP);
+        await daemon.send(WARM_UP);
+      }
+    );
+
+    assert.equal(coldStarts.length, 1, JSON.stringify(coldStarts));
+    const [{ totalMs, launchMs: launched, pageSetupMs }] = coldStarts;
+    assert.ok(launched >= launchMs - TIMER_GRANULARITY_MS, JSON.stringify(coldStarts));
+    assert.equal(totalMs, launched + pageSetupMs);
   });
 });
