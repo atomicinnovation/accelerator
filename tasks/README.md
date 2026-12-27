@@ -2700,6 +2700,21 @@ a pin bump, the lane downloads them (~325 MB) from the artefact host, so
 `test:integration` and the bare `mise run` need the network that first time.
 CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
 
+### The design-automation runtime lane
+
+Every test in the lane's two suites, `daemon-runtime.test.js` and
+`test-run.js`, is declared through `daemonTest`, which supervises the daemons
+it starts. A test whose daemon interaction does not complete fails 1 s
+before its `node --test` timeout, naming the phase it waited on: `start-up`,
+`cold-start` (Chromium's launch and page setup), `command` or `reply`. The
+failure carries the daemon's `server-stopped.json`, or `none` if it had not
+stopped, and its stderr. Daemon stderr appears only in a failure; a passing
+test prints none. Each test's first browser command reports its cold start
+as a TAP diagnostic, `# cold start <n>ms (launch <n>ms, page setup <n>ms)`,
+so every run records how long Chromium took to become ready. A supervised
+daemon is stopped when its test ends, is aborted or passes its deadline, and
+SIGKILLed 5 s after a SIGTERM it does not honour.
+
 ### Opt-in research lanes
 
 Two research lanes stay out of the `test:integration` roll-up and the bare
