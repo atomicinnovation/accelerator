@@ -165,6 +165,13 @@ async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, exercise
       stateDir,
       requestPhases: () => readRequestPhases(stateDir),
       signal: name => child.kill(name),
+      exited: ms =>
+        Promise.race([
+          exited,
+          sleep(ms, undefined, { ref: false }).then(() => {
+            throw new Error(`the daemon did not exit within ${ms}ms`);
+          }),
+        ]),
       stderr: () => stderr,
       send: async command => (await post(info.url, JSON.stringify(command))).body,
       sendWithRequestId: async (command, requestId) =>
@@ -742,6 +749,23 @@ describe('the record of the latest request', { concurrency: true }, () => {
 
 describe('a bounded browser acquisition', { concurrency: true }, () => {
   const budget = 1000;
+
+  test('a daemon stopped during a slow launch closes the browser when it arrives, and exits', { timeout: 30000 }, async () => {
+    await withDaemon(
+      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: '2000' } },
+      async daemon => {
+        const unanswered = daemon.send(WARM_UP).catch(error => error);
+        await daemon.browserEventsSeen('launch', 1);
+        daemon.signal('SIGTERM');
+        const record = await daemon.stopRecord(CONTENTION_ALLOWANCE_MS);
+        await daemon.browserEventsSeen('close', 1);
+        await daemon.exited(CONTENTION_ALLOWANCE_MS);
+
+        assert.equal(record.reason, 'sigterm');
+        assert.ok((await unanswered) instanceof Error, 'the request waiting on the browser was answered');
+      }
+    );
+  });
 
   test("an abandoned launch that arrives late neither replaces nor closes the next command's browser, nor touches its record", { timeout: 30000 }, async () => {
     await withDaemon(

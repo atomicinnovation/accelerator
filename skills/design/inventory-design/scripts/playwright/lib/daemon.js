@@ -44,6 +44,8 @@ const BROWSER_ACQUISITION_DEFAULT_MS = 180000;
 // Playwright's own timeout.
 const LAUNCH_TIMEOUT_MARGIN_MS = 1000;
 
+const UNSETTLED = new Promise(() => {});
+
 const RECORDABLE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
 function requestIdOf(req) {
@@ -216,6 +218,7 @@ export async function startDaemon({ stateDir }) {
     // been closed` instead of a clean respawn.
     removeServerFiles(stateDir);
 
+    for (const attempt of pendingAcquisitions) attempt.abandon();
     try { await browser?.close(); } catch {}
 
     server.close(() => process.exit(reason === 'wall-clock' ? 2 : 0));
@@ -393,6 +396,16 @@ export async function startDaemon({ stateDir }) {
       return { browser: launched, page: intercepted };
     }
 
+    async function acquireUnlessAbandoned() {
+      try {
+        const acquired = await acquire();
+        if (!abandoned) return acquired;
+      } catch (error) {
+        if (!abandoned) throw error;
+      }
+      return UNSETTLED;
+    }
+
     const expiry = new Promise((_, reject) => {
       expiryTimer = setTimeout(
         () => reject(new BrowserAcquisitionTimedOut({ budgetMs, stage })),
@@ -402,7 +415,7 @@ export async function startDaemon({ stateDir }) {
     request.playwrightLoadBegan();
     // A page without its interceptor would navigate unjudged, so a failed
     // attempt closes its browser and the next command starts afresh.
-    const ready = Promise.race([acquire(), expiry]).then(
+    const ready = Promise.race([acquireUnlessAbandoned(), expiry]).then(
       acquired => {
         clearTimeout(expiryTimer);
         return acquired;

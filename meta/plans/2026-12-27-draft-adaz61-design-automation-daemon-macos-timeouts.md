@@ -1685,3 +1685,17 @@ depend on configuration, one recoverable and one fatal.
   one second longer in the background.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS,`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout sits one second past the acquisition budget`
+
+### D29: Shutdown abandons every acquisition in flight, leaving its request unanswered
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: answer the waiting request with `daemon-stopping`; let
+  the attempt finish and close the browser it assigned
+- **Why**: a browser that arrives once shutdown has closed the daemon's own
+  would otherwise outlive the daemon or be assigned to a stopping daemon;
+  the waiting request's connection ends with the daemon, as it did before.
+- **Cost**: the client of a cold command interrupted by a stop sees a lost
+  connection rather than an envelope.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    for (const attempt of pendingAcquisitions) attempt.abandon();`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon stopped during a slow launch closes the browser when it arrives, and exits`
