@@ -1,7 +1,7 @@
 ---
 type: "pr-description"
 id: "344"
-title: "[PP-1073] Retry a macOS dev build once when a build script cannot execute"
+title: "[draft-0j2f3y] Retry a macOS dev build once when a build script cannot execute"
 date: "2026-12-26T15:37:01+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
@@ -18,7 +18,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# [PP-1073] Retry a macOS dev build once when a build script cannot execute
+# [draft-0j2f3y] Retry a macOS dev build once when a build script cannot execute
 
 ## Summary
 
@@ -81,7 +81,8 @@ other failure, and every release build, fails as before.
 ## Context
 
 - Work item: `meta/work/PP-1073-stop-concurrent-dev-builds-racing-on-a-build-script-on-macos.md`
-  (Linear sync timed out; the item stays a draft)
+  (a draft when this PR merged, as the Linear sync timed out; promoted
+  to PP-1073 on 2026-12-27)
 - Plan: `meta/plans/2026-12-26-draft-0j2f3y-retry-a-dev-build-whose-build-script-cannot-execute.md`
 - Research: `meta/research/codebase/2026-12-26-draft-0j2f3y-macos-build-script-exit-126.md`
 - Evidence: `meta/measurements/2026-12-26-macos-build-script-exit-126-log-excerpts.md`

@@ -49,8 +49,9 @@ schema_version: 1
   file
 ✓ Frontmatter validates for the plan, this item, the follow-up, its
   review, PP-1014, PP-1065 and PP-1068
-✗ Phase 1's draft-ID grep: every reference still names `PP-1075`,
-  as promotion is pending (accepted deviation, D1)
+✗ Phase 1's draft-ID grep: every reference still names `draft-g3rqsw`,
+  as promotion is pending (accepted deviation, D1). A sync on 2026-12-27
+  promoted draft-g3rqsw to PP-1075 and draft-awnxed to PP-1076.
 
 ### Code Review Findings
 
@@ -99,8 +100,8 @@ schema_version: 1
 ### Manual Testing Required:
 
 1. Linear, once the token command works:
-  - [ ] `accelerator work sync --push-only --target PP-1075` and
-        `--target PP-1076` (preview first), then sync PP-1014,
+  - [ ] `accelerator work sync --push-only --target draft-g3rqsw` and
+        `--target draft-awnxed` (preview first), then sync PP-1014,
         PP-1065 and PP-1068
   - [ ] Check PP-1022 relates to both items and is blocked by neither
 2. PP-1022's owning workspace:

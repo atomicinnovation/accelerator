@@ -333,7 +333,7 @@ re-pushed outside the budget. The ledger lists every new run ID, on either path.
 
 - Ledger entry: `meta/measurements/PP-1014-experiment-ledger.md`,
   "ubuntu against speed-calibration-ubuntu-2: no candidate qualifies"
-- Source: `meta/work/drafts/../PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
+- Source: `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
 - Codebase research: `meta/research/codebase/2026-12-26-draft-g3rqsw-classifying-runner-speed-on-what-job-time-depends-on.md`
 - Parent: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Terms and probe: `meta/work/PP-1063-judge-experiment-arms-within-a-measured-runner-speed-class.md`

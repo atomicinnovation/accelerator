@@ -471,7 +471,8 @@ multiplied before the comparison reads it.
   follow-up relates to PP-1022 without blocking it, and PP-1022's item is
   left to the workspace that owns it. Linear's token command timed out on
   every try, so this item and the follow-up are still drafts awaiting
-  promotion by the next sync.
+  promotion by the next sync. A sync on 2026-12-27 promoted them to
+  PP-1075 and PP-1076.
 
 ## References
 

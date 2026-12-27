@@ -152,6 +152,27 @@ def test_an_old_gates_retired_reason_is_named_beside_a_current_one():
     assert RETIRED_HOURS_TITLE in reasons.described
 
 
+def test_an_old_gates_daily_run_reason_keeps_only_its_measurement():
+    old_detail = "25 against a limit of 24"
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [
+                _annotation(
+                    BudgetLimit.DAILY_RUNS.name,
+                    f"at most 24 experiment runs a day: {old_detail}",
+                )
+            ]
+        }
+    )
+
+    reasons = _tracker(api).gate_reasons(GATE_JOB)
+
+    assert reasons.reasons == (
+        (GateReason(BudgetLimit.DAILY_RUNS), old_detail),
+    )
+    assert reasons.are_transient
+
+
 def test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict():
     api = FakeActionsApi(
         annotations={

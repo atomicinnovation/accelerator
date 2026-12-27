@@ -14,7 +14,7 @@ pr_number: 349
 tags: ["build-system", "ci"]
 revision: "a3e24b14ee31e32056e969a3e7f1d784f02c6bc2"
 repository: "accelerator"
-last_updated: "2026-12-27T05:20:45+00:00"
+last_updated: "2026-12-27T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -51,7 +51,13 @@ PP-1078.
   - the reason text stating 60
 
   The gate, push, runs and commands tests update only their 24/25
-  fixtures.
+  fixtures. The boundary tests keep 59/60 written out; fixtures that only
+  need a full day of runs use `EXPERIMENT_RUNS_A_DAY`.
+- `tasks/ci_experiment/gate_reasons.py`, `runs.py`: a gate from an older
+  base still writes `at most 24 experiment runs a day: ...`. Reading its
+  annotation now strips that earlier reason text as well as the current
+  one, so `ci-experiment runs` shows only the measurement. A test feeds an
+  old gate's 24-limit annotation.
 - `tasks/README.md`: the budget now says 60. A new note says that a slug
   begun from an older base keeps its limit of 24. Its old gate counts
   every experiment run that day, newer slugs' runs included.
@@ -73,8 +79,21 @@ PP-1078.
   - draft-t7whcn → PP-1077
   - draft-d3d6np → PP-1078 (this PR's work item)
 - The promotion also updated references to these drafts in plans,
-  research, reviews, validations, PR descriptions, the PP-1014 experiment
-  ledger and the related work items.
+  research, reviews, validations, PR descriptions and the related work
+  items. The three edits under `meta/measurements/` (the PP-1014 ledger's
+  Work item and Follow-up fields, and the exit-126 log excerpts' work
+  item) were made by hand: promotion does not reach that directory.
+- The promotion also rewrote draft IDs in historical and quoted prose,
+  where the draft ID was what was true at the time: the draft-g3rqsw
+  plan's step 0, success-criterion grep and decisions D1 and D4, its
+  validation, the PR #344 to #346 descriptions and the #344 and #345
+  reviews (whose recorded titles no longer matched GitHub), and PP-1077's
+  own evidence. Those statements name the draft IDs again; where one
+  describes a state that has since changed, a dated note gives the key it
+  was promoted to. PP-1076's `meta/work/drafts/../PP-1075-...` path is now
+  direct. PP-1077 gains this over-rewrite as a second finding, with
+  acceptance criteria that promotion keep historical and quoted prose and
+  write direct paths.
 - After rebasing onto PR #348, draft-adaz61 (added by #348) now points at
   PP-1074 instead of draft-p8yba0. This covers its `relates_to` entry, its
   prose and its path to the moved work-item file.

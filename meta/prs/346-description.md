@@ -1,7 +1,7 @@
 ---
 type: "pr-description"
 id: "346"
-title: "[PP-1075] Record the runner speed classifying measure search and hand it to a follow-up"
+title: "[draft-g3rqsw] Record the runner speed classifying measure search and hand it to a follow-up"
 date: "2026-12-26T19:36:36+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
@@ -19,7 +19,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# [PP-1075] Record the runner speed classifying measure search and hand it to a follow-up
+# [draft-g3rqsw] Record the runner speed classifying measure search and hand it to a follow-up
 
 ## Summary
 
@@ -115,7 +115,8 @@ the without-lane experiment, accepted in both classes, which is far larger.
 - [x] The calibration file's sha256 is unchanged, and the only change under
       `tasks/` is the README pointer, which adds lines and removes none.
 - [ ] Linear promotion: `linear.token_cmd` timed out on every try, so
-      PP-1075, PP-1076 and PP-1077 are still drafts. Run
+      draft-g3rqsw, draft-awnxed and draft-t7whcn are still drafts
+      (promoted on 2026-12-27 to PP-1075, PP-1076 and PP-1077). Run
       `accelerator work sync --push-only --target <id>` (preview first)
       for each, then for PP-1014, PP-1065 and PP-1068.
 
@@ -126,9 +127,9 @@ the without-lane experiment, accepted in both classes, which is far larger.
   directories and so on), not in `meta/measurements/` or `tasks/`. So the
   ledger heading and the README pointer name no work item: the entry is
   `ubuntu against speed-calibration-ubuntu-2`. The entry's Work item and
-  Follow-up fields still name `PP-1075` and `PP-1076` with
+  Follow-up fields still name `draft-g3rqsw` and `draft-awnxed` with
   their titles. Promotion keeps a draft's ID in the promoted item's
-  `aliases`, so those IDs still resolve. PP-1077 records the
+  `aliases`, so those IDs still resolve. draft-t7whcn records the
   narrow rewrite scope as a bug.
 - The ledger's reproduction pins commit `94d7a120` on `main` (the merge
   of PR #344). The search ran on a change that added only documents under

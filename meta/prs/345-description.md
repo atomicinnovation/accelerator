@@ -1,7 +1,7 @@
 ---
 type: "pr-description"
 id: "345"
-title: "[PP-1074] Count the design-automation daemon's idle time from its last activity"
+title: "[draft-p8yba0] Count the design-automation daemon's idle time from its last activity"
 date: "2026-12-26T15:53:28+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
@@ -18,7 +18,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# [PP-1074] Count the design-automation daemon's idle time from its last activity
+# [draft-p8yba0] Count the design-automation daemon's idle time from its last activity
 
 ## Summary
 

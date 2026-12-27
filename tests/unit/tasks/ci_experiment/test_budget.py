@@ -10,11 +10,13 @@ from tasks.ci_experiment.actions_state import (
     RealRun,
 )
 from tasks.ci_experiment.budget import (
+    EXPERIMENT_RUNS_A_DAY,
     Budget,
     BudgetBreach,
     BudgetBreachedError,
     BudgetGate,
     BudgetLimit,
+    BudgetReading,
 )
 from tasks.ci_experiment.refusals import TransientRefusalError
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
@@ -100,6 +102,13 @@ def _limits(breaches: list[BudgetBreach]) -> set[BudgetLimit]:
 def _only(breaches: list[BudgetBreach], limit: BudgetLimit) -> BudgetBreach:
     assert _limits(breaches) == {limit}
     return breaches[0]
+
+
+def _reading(
+    readings: list[BudgetReading], limit: BudgetLimit
+) -> BudgetReading:
+    (reading,) = (reading for reading in readings if reading.limit is limit)
+    return reading
 
 
 def test_a_state_within_every_limit_admits():
@@ -211,7 +220,9 @@ def test_at_most_60_experiment_runs_a_day_counting_the_planned_run(
 
 
 def test_the_daily_run_count_restarts_at_utc_midnight():
-    state = _state(experiments=_finished_runs_created(*[NOW] * 60))
+    state = _state(
+        experiments=_finished_runs_created(*[NOW] * EXPERIMENT_RUNS_A_DAY)
+    )
 
     assert _breaches(state, now=MIDNIGHT + timedelta(days=1)) == []
 
@@ -222,11 +233,7 @@ def test_every_planned_run_counts_towards_the_days_runs(planned, admitted):
 
     readings = BudgetGate().readings(state, [UBUNTU_RUN] * planned, NOW)
 
-    (daily_runs,) = (
-        reading
-        for reading in readings
-        if reading.limit is BudgetLimit.DAILY_RUNS
-    )
+    daily_runs = _reading(readings, BudgetLimit.DAILY_RUNS)
     assert daily_runs.breached is not admitted
     assert daily_runs.detail.startswith(f"{58 + planned} against a limit of 60")
 
@@ -367,7 +374,9 @@ def test_an_unreadable_sibling_plan_counts_at_the_worst_case():
 
 
 def test_the_daily_run_limit_clears_at_utc_midnight():
-    state = _state(experiments=_finished_runs_created(*[NOW] * 60))
+    state = _state(
+        experiments=_finished_runs_created(*[NOW] * EXPERIMENT_RUNS_A_DAY)
+    )
 
     (breach,) = _breaches(state, UBUNTU_RUN)
 

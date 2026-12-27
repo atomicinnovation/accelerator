@@ -50,7 +50,7 @@ first. Path A and Path B are mutually exclusive, and Phase 1's gate
 chooses between them.
 
 `<item-id>` below means this item's tracker ID. The item is promoted
-from `PP-1075` before Path A starts (Phase 1, step 0), so every
+from `draft-g3rqsw` before Path A starts (Phase 1, step 0), so every
 permanent reference names the tracker ID.
 
 ## Current State Analysis
@@ -287,11 +287,12 @@ output. This decides the path.
 
 0. **Promote this item.**
    - Preview, then run,
-     `accelerator work sync --push-only --target PP-1075`. If it
+     `accelerator work sync --push-only --target draft-g3rqsw`. If it
      fails with `E_COMMAND_TIMED_OUT`, retry once after 60 s. (Both
      tries timed out; promotion is pending, and `<item-id>` is
-     `PP-1075` until it lands: D1.)
-   - Rewrite every `PP-1075` reference to `<item-id>`.
+     `draft-g3rqsw` until it lands: D1. A sync on 2026-12-27 promoted it
+     to PP-1075.)
+   - Rewrite every `draft-g3rqsw` reference to `<item-id>`.
    - Make the promotion edits the item lists:
      - PP-1022's `blocked_by` and its Dependencies "Blocked by" line
        gain `<item-id>` (not done: the user decided on 2026-12-26 that
@@ -304,7 +305,7 @@ output. This decides the path.
        change them.
    - Sync promotion rewrites the work item's references and keeps the
      draft ID in `aliases`. Artifact IDs and file names that merely embed
-     `PP-1075` (this plan, the research document, the reviews) keep
+     `draft-g3rqsw` (this plan, the research document, the reviews) keep
      their names.
 1. **Control first (red until it matches).**
    - Extract the script and the expected output from the research
@@ -404,7 +405,7 @@ pre-lane tasks. S1 rules out the rest.
 - [x] The run makes no request. The copy source is
       `CopySource(root, writable=False)`, the read is `offline=True`,
       and the transport passed is `None`, so any request would raise.
-- [ ] After step 0, `grep -rnE "work-item:PP-1075|PP-1075:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
+- [ ] After step 0, `grep -rnE "work-item:draft-g3rqsw|draft-g3rqsw:|\bdraft-g3rqsw\b[^-]" meta/work meta/measurements tasks`
       finds references to the work item only in its `aliases`. Artifact
       IDs that embed the string are exempt. Not yet met: promotion is
       pending (D1), so every reference still names the draft ID, which
@@ -808,16 +809,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: wait for Linear before writing the item's ID anywhere
   (planning decision 7)
 - **Why**: `accelerator work sync --push-only --preview --target
-  PP-1075` failed twice with `E_COMMAND_TIMED_OUT` on
+  draft-g3rqsw` failed twice with `E_COMMAND_TIMED_OUT` on
   `linear.token_cmd`, 60 s apart, on 2026-12-26. The draft ID resolves to
   the draft's file, and promotion rewrites every reference to it and keeps
   it in `aliases`, so writing it does not leave a reference dangling.
 - **Cost**: the ledger entry, the README pointer and PP-1014's list name
-  `PP-1075` until a sync promotes the item, and no Linear relation
+  `draft-g3rqsw` until a sync promotes the item, and no Linear relation
   exists until then.
 - **Enforced at**:
   `meta/work/PP-1075-classify-runner-speed-on-what-job-time-actually-depends-on.md`
-  — `id: "PP-1075"`
+  — `id: "draft-g3rqsw"`
 - **Pinned by**: none; the next `accelerator work sync` promotes the item
 
 ### D2: A classifying measure search is a ledger kind with its own section
@@ -867,7 +868,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   placement in the paragraph that defines the classifying part.
 - **Cost**: the pointer follows the class-span definition rather than the
   sentence naming the classifying part.
-- **Enforced at**: `tasks/README.md` — `` `PP-1075 classifying measure search` entry.``
+- **Enforced at**: `tasks/README.md` — `` `draft-g3rqsw classifying measure search` entry.``
+  PR #346's review renamed the entry `ubuntu against
+  speed-calibration-ubuntu-2`.
 - **Pinned by**: `jj diff --from <baseline> --git tasks/README.md`, which
   adds four lines and removes none
 
