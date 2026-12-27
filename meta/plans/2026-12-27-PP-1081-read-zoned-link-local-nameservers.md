@@ -361,20 +361,20 @@ hickory-resolver = { version = "=0.26.4", features = [
 
 #### Automated Verification:
 
-- [ ] The guard fails against 0.26.3 before step 3, naming 0.26.4:
+- [x] The guard fails against 0.26.3 before step 3, naming 0.26.4:
   `uv run pytest tests/integration/deny/test_dns_resolver_release.py -v`
-- [ ] The guard and every other deny regression pass after step 3:
+- [x] The guard and every other deny regression pass after step 3:
   `mise run test:integration:deny`
-- [ ] cargo-deny passes with the skip removed: `mise run deny:check`
+- [x] cargo-deny passes with the skip removed: `mise run deny:check`
   exits 0, and its output carries no `unmatched-skip` warning (cargo-deny
   reports an unmatched skip as a warning, so the exit code alone cannot
   show it)
-- [ ] The notices match a fresh render: `mise run notices:check`
-- [ ] The resolver's existing bounded-lookup, fully-qualified-name and
+- [x] The notices match a fresh render: `mise run notices:check`
+- [x] The resolver's existing bounded-lookup, fully-qualified-name and
   refused-unasked tests pass:
   `mise run test:unit:cli --filter 'binary(host_resolver)'`
-- [ ] Format, lint and types pass across all components: `mise run check`
-- [ ] Bare `mise run` exits 0 (on the affected network this also runs the
+- [x] Format, lint and types pass across all components: `mise run check`
+- [x] Bare `mise run` exits 0 (on the affected network this also runs the
   three formerly failing tests)
 
 #### Manual Verification:
@@ -383,14 +383,14 @@ On the macOS machine whose system nameservers include a zoned link-local
 address, captured with redacted addresses and attached to the pull request
 beside the before-evidence:
 
-- [ ] `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
+- [x] `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
   reports `4 tests run: 4 passed`.
-- [ ] `accelerator research fetch web metadata http://localhost:<port>/`
+- [x] `accelerator research fetch web metadata http://localhost:<port>/`
   against a local server fails with
   `E_WEB_HOST_REJECTED: the page's host is a loopback address`.
-- [ ] `time accelerator research fetch web metadata https://example.org/`
+- [x] `time accelerator research fetch web metadata https://example.org/`
   exits 0, prints the page's metadata and completes in under 2 s.
-- [ ] `time accelerator work sync --push-only --preview` exits 0 in under
+- [x] `time accelerator work sync --push-only --preview` exits 0 in under
   5 s. Before the bump this reqwest client resolved through reqwest's
   Google fallback; the timing shows only that the network's nameservers
   answer without a stall. The pull request states that every reqwest
