@@ -5,7 +5,7 @@ title: "Read Zoned Link-Local Nameservers Implementation Plan"
 date: "2026-12-27T21:05:42+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1081"
 parent: "work-item:PP-1081"
 derived_from: ["codebase-research:2026-12-27-draft-89tq9a-zoned-link-local-nameserver-resolver"]

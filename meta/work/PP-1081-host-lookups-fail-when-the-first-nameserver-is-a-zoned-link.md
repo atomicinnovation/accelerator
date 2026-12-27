@@ -7,7 +7,7 @@ title: "Host Lookups Fail When a System Nameserver Is a Zoned Link-Local IPv6 Ad
 date: "2026-12-27T20:42:16+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-22"
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1081: Host Lookups Fail When a System Nameserver Is a Zoned Link-Local IPv6 Address
 
 **Kind**: Bug
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -165,38 +165,38 @@ Out of scope:
 
 ## Acceptance Criteria
 
-- [ ] Given a macOS machine whose system nameservers are
+- [x] Given a macOS machine whose system nameservers are
   [`fe80::…%en0`, an IPv4 address], when
   `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
   runs, then the three tests named in Requirements run and pass. Evidence:
   the `scutil --dns` nameserver lines, the failing summary from unmodified
   `main` and the passing summary after the change, both captured on that
   machine and attached to the pull request.
-- [ ] Given that same machine, when
+- [x] Given that same machine, when
   `accelerator research web metadata http://localhost:<port>/` runs against
   a local server, then it fails with
   `E_WEB_HOST_REJECTED: the page's host is a loopback address`, not
   `E_WEB_HOST_UNRESOLVED`. Evidence attached as above.
-- [ ] Given that same machine, when
+- [x] Given that same machine, when
   `accelerator research web metadata https://example.org/` runs, then it
   exits 0, prints the page's metadata and completes in under 2 s, measured
   with `time`; a lookup stalled on the bare link-local nameserver would
   push it past that. Evidence attached as above.
-- [ ] Given that same machine, when a command that uses one of the CLI's
+- [x] Given that same machine, when a command that uses one of the CLI's
   other reqwest-based clients against a public host runs (for example
   `accelerator work sync --push-only --preview`), then it exits 0 in under
   5 s, measured with `time`. Evidence attached as above.
-- [ ] Given CI's Linux and macOS runners, which have no zoned nameserver,
+- [x] Given CI's Linux and macOS runners, which have no zoned nameserver,
   when `test:unit:cli` runs, then the three tests still pass. This is a
   regression check only, not verification of the fix.
-- [ ] Given `cli/Cargo.lock` resolving `hickory-resolver` to 0.26.3, when
+- [x] Given `cli/Cargo.lock` resolving `hickory-resolver` to 0.26.3, when
   the dependency guard runs on any machine (CI included), then it fails
   naming the minimum 0.26.4; and given 0.26.4, it passes. Evidence: the
   guard's failing output against 0.26.3, captured before the pin moves and
   attached to the pull request.
-- [ ] The existing bounded-lookup, fully-qualified-name and refused-unasked
+- [x] The existing bounded-lookup, fully-qualified-name and refused-unasked
   tests in `cli/research-adapters/tests/host_resolver.rs` still pass.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ## Open Questions
 
