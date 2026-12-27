@@ -640,6 +640,12 @@
   `request_id` of `null`. The executor never reads the file, and a new
   daemon removes its predecessor's. A daemon forked with an IPC channel
   stops, recording `parent-gone`, when its parent disconnects.
+- **The Playwright daemon bounds a cold command's browser acquisition.**
+  `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (default `180000`) bounds
+  loading playwright-core, launching Chromium and setting up its page. A
+  cold start that outlasts it answers the new retryable error
+  `browser-acquisition-timeout`, naming the stage it ran out in, and the
+  daemon closes the late browser and keeps running.
 
 - **The browser auth-header path is live: authenticated design crawls now
   produce a login-gated inventory.** In `header` mode the daemon injects
@@ -947,6 +953,13 @@
 - **`ACCELERATOR_DESIGN_BROWSER_PATH` prints a `notice:` line** naming the
   path, and a refused environment value falls through to the personal
   `design.browser_path` with a warning.
+- **The Playwright daemon's wall clock starts once the page is ready.**
+  Page setup now counts against the browser acquisition budget rather than
+  the wall clock, so a page setup that stalled, which answered
+  `wall-clock-exceeded` after 300 s + 2 s and stopped the daemon, now answers
+  the retryable `browser-acquisition-timeout` after 180 s by default, and the
+  daemon keeps running. `wall-clock-exceeded` keeps its documented
+  condition; only the point its budget starts from has moved.
 - **The Playwright daemon's state is kept per browser.** Each browser's
   daemon has its own slot beneath `inventory-design-playwright/`, `bundled`
   or `custom-<digest>`, so changing `design.browser_path` spawns a daemon for
