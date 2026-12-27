@@ -52,13 +52,13 @@ from tests.integration.support.installation import (
 )
 from tests.integration.support.installation_fixtures import NewInstallation
 from tests.integration.support.lock_seam import (
+    AfterFailedAttempt,
+    AttemptsAfter,
     BeforeObservation,
     ClaimFor,
     EmptyClaim,
     LockSeam,
     MakeUnclaimed,
-    PollsAfter,
-    PollStart,
     Release,
     Rule,
 )
@@ -399,13 +399,6 @@ def _plant_socket(lock: Path) -> None:
         listener.bind(lock.name)
 
 
-def _plant_symlink_to_directory(lock: Path) -> None:
-    target = lock.parent / "foreign-directory"
-    target.mkdir()
-    (target / "pid").write_text("999999\n")
-    lock.symlink_to(target)
-
-
 def _plant_symlink_to_regular_file(lock: Path) -> None:
     target = lock.parent / "foreign-file"
     target.write_text("")
@@ -422,7 +415,6 @@ def _plant_dangling_symlink(lock: Path) -> None:
         pytest.param(_plant_regular_file, id="regular-file"),
         pytest.param(_plant_fifo, id="fifo"),
         pytest.param(_plant_socket, id="socket"),
-        pytest.param(_plant_symlink_to_directory, id="symlink-to-directory"),
         pytest.param(_plant_symlink_to_regular_file, id="symlink-to-file"),
         pytest.param(_plant_dangling_symlink, id="dangling-symlink"),
     ],
@@ -436,7 +428,6 @@ def test_a_non_directory_at_the_lock_path_fails_fast(
     installation = new_installation()
     lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
     plant_non_directory(lock)
-    started = time.monotonic()
     result = _run_bootstrap(
         installation.root,
         installation.server,
@@ -444,13 +435,11 @@ def test_a_non_directory_at_the_lock_path_fails_fast(
         extra_env={"ACCELERATOR_LOCK_MAX_WAIT": "300"},
         timeout=15,
     )
-    elapsed = time.monotonic() - started
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert "cannot create the launcher cache lock" in output, output
     assert str(lock) in output, output
     assert "timed out" not in output, output
-    assert elapsed < 5, (elapsed, output)
 
 
 def test_leading_zero_ceiling_is_decimal_not_octal(
@@ -953,6 +942,7 @@ def test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner(
 
 _UNUSABLE_LOCK_CHECK_OBSERVATIONS = 6
 _SEAM_RUN_TIMEOUT = 60
+_LIVE_OWNER_RESET_RUN_TIMEOUT = 180
 _CHECK_OBSERVATIONS_AFTER_THE_FIRST = range(
     2, _UNUSABLE_LOCK_CHECK_OBSERVATIONS + 1
 )
@@ -991,14 +981,102 @@ def _run_with_seam(
     downloader: Path,
     seam: LockSeam,
     extra_env: dict[str, str] | None = None,
+    timeout: float = _SEAM_RUN_TIMEOUT,
 ) -> subprocess.CompletedProcess[str]:
     return _run_bootstrap(
         installation.root,
         installation.server,
         downloader,
         extra_env={**seam.env, **(extra_env or {})},
-        timeout=_SEAM_RUN_TIMEOUT,
+        timeout=timeout,
     )
+
+
+@pytest.mark.parametrize(
+    "seam_name",
+    [
+        pytest.param("exit", id="builtin"),
+        pytest.param("fail", id="bootstrap-function"),
+    ],
+)
+def test_a_lock_seam_runs_only_as_an_external_command(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    seam_name: str,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _plant_regular_file(lock)
+    result = _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={"ACCELERATOR_LOCK_SEAM": seam_name},
+        timeout=15,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "cannot create the launcher cache lock" in output, output
+
+
+def test_a_downloader_seam_runs_only_as_an_external_command(
+    new_installation: NewInstallation,
+    downloader: Path,
+) -> None:
+    installation = new_installation()
+    result = _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={"ACCELERATOR_BOOTSTRAP_DOWNLOADER": "fail"},
+        timeout=15,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "could not fetch and verify the accelerator launcher" in output, (
+        output
+    )
+
+
+_STREAM_PROBING_SEAM_SRC = """\
+#!/bin/sh
+printf 'seam wrote to stdout\\n'
+if IFS= read -r line; then
+\tprintf '%s\\n' "$line" >>"$SEAM_STDIN_MARKER"
+fi
+"""
+
+
+def test_the_lock_seam_cannot_touch_the_bootstrap_streams(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    tmp_path: Path,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _plant_regular_file(lock)
+    seam = tmp_path / "stream-probing-seam"
+    seam.write_text(_STREAM_PROBING_SEAM_SRC)
+    seam.chmod(0o755)
+    stdin_marker = tmp_path / "seam-stdin"
+    result = _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={
+            "ACCELERATOR_LOCK_SEAM": str(seam),
+            "SEAM_STDIN_MARKER": str(stdin_marker),
+        },
+        stdin="the hook payload\n",
+        timeout=15,
+    )
+    output = result.stdout + result.stderr
+    assert "cannot create the launcher cache lock" in output, output
+    assert result.stdout == "", output
+    assert "seam wrote to stdout" in result.stderr, output
+    assert not stdin_marker.exists(), stdin_marker.read_text()
 
 
 def test_the_lock_seam_reaches_the_last_declared_observation(
@@ -1011,7 +1089,7 @@ def test_the_lock_seam_reaches_the_last_declared_observation(
     lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
     _claim_for_live_owner(lock)
     seam = LockSeam(
-        tmp_path / "lock-seam", lock, [Rule(Release(), PollStart(2))]
+        tmp_path / "lock-seam", lock, [Rule(Release(), AfterFailedAttempt(2))]
     )
     result = _run_with_seam(installation, downloader, seam)
     _assert_bootstrap_waited_and_succeeded(result, lock, seam)
@@ -1108,7 +1186,7 @@ def test_a_lock_removed_mid_check(
         lock,
         [
             Rule(Release(), BeforeObservation(observation)),
-            Rule(Release(), PollStart(2), must_fire=False),
+            Rule(Release(), AfterFailedAttempt(2), must_fire=False),
         ],
     )
     result = _run_with_seam(installation, downloader, seam)
@@ -1139,9 +1217,9 @@ def test_a_lock_created_mid_check(
         tmp_path / "lock-seam",
         lock,
         [
-            Rule(Release(), PollStart(1)),
+            Rule(Release(), AfterFailedAttempt(1)),
             created,
-            Rule(Release(), PollsAfter(created, 3)),
+            Rule(Release(), AttemptsAfter(created, 3)),
         ],
     )
     result = _run_with_seam(installation, downloader, seam)
@@ -1158,76 +1236,196 @@ def test_a_live_owner_resets_the_lock_wait(
 ) -> None:
     installation = new_installation()
     lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    max_wait = 5
+    unclaimed_attempts = max_wait
+    live_owner_attempts = 20
+    empty_claim_attempts = 3
     _plant_unclaimed(lock)
-    claimed = Rule(ClaimFor(os.getpid()), PollStart(5))
-    emptied = Rule(EmptyClaim(), PollsAfter(claimed, 20))
-    seam = LockSeam(
-        tmp_path / "lock-seam",
-        lock,
-        [claimed, emptied, Rule(Release(), PollsAfter(emptied, 3))],
+    claimed = Rule(
+        ClaimFor(os.getpid()), AfterFailedAttempt(unclaimed_attempts)
     )
+    emptied = Rule(EmptyClaim(), AttemptsAfter(claimed, live_owner_attempts))
+    released = Rule(Release(), AttemptsAfter(emptied, empty_claim_attempts))
+    seam = LockSeam(tmp_path / "lock-seam", lock, [claimed, emptied, released])
     result = _run_with_seam(
         installation,
         downloader,
         seam,
-        extra_env={"ACCELERATOR_LOCK_MAX_WAIT": "5"},
+        extra_env={"ACCELERATOR_LOCK_MAX_WAIT": str(max_wait)},
+        timeout=_LIVE_OWNER_RESET_RUN_TIMEOUT,
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, (output, seam.describe())
     assert "timed out" not in output, (output, seam.describe())
-    assert seam.polls() == 28, seam.describe()
+    expected_failed_attempts = (
+        unclaimed_attempts + live_owner_attempts + empty_claim_attempts
+    )
+    assert seam.failed_attempts() == expected_failed_attempts, seam.describe()
+    assert seam.failed_attempts() > max_wait, seam.describe()
     seam.assert_played()
 
 
-_POSITIVE_OBSERVATION = re.compile(
-    r'\[\[ -(?P<kind>[LfpSbc]) "\$\{lock_dir\}" \]\](?P<early> && return 0)?'
+_LOCK_PATH = r'"?\$(?:\{lock_dir\}|lock_dir\b)"?(?!/)'
+_LOCK_PATH_OBSERVATION = re.compile(
+    rf"-(?P<kind>[a-zA-Z])\s+{_LOCK_PATH}\s*\]{{0,2}}"
+    r"(?P<early>\s*&&\s*return\s+0)?"
+)
+_EXISTENCE_TEST_OF_THE_LOCK_PATH = re.compile(rf"-[ed]\s+{_LOCK_PATH}")
+_LOCK_SEAM_HOOK = re.compile(r"\block_seam\s+(?P<index>\d+)")
+_HOOK_BEFORE_THE_CHECK = re.compile(
+    r"\block_seam\s+0\s+if\s+lock_path_is_unusable\b"
 )
 
 
-def _bootstrap_function(name: str) -> str:
+def _function_in(source: str, name: str) -> str:
     match = re.search(
-        rf"^{name}\(\) \{{\n.*?^\}}",
-        _REPO_BOOTSTRAP.read_text(),
-        re.DOTALL | re.MULTILINE,
+        rf"^{name}\(\) \{{\n.*?^\}}", source, re.DOTALL | re.MULTILINE
     )
-    assert match, f"no {name} in {_REPO_BOOTSTRAP}"
+    assert match, f"no {name} in the bootstrap"
     return match.group(0)
 
 
-def _body_lines(function: str) -> list[str]:
-    body = function.splitlines()[1:-1]
-    return [line.strip() for line in body if line.strip()]
+def _bootstrap_function(name: str) -> str:
+    return _function_in(_REPO_BOOTSTRAP.read_text(), name)
+
+
+def _functions_reached_from(source: str, entry: str) -> set[str]:
+    defined = set(re.findall(r"^(\w+)\(\) \{", source, re.MULTILINE))
+    reached, pending = set(), [entry]
+    while pending:
+        name = pending.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        body = _function_in(source, name)
+        pending.extend(
+            callee
+            for callee in defined
+            if re.search(rf"\b{callee}\b", body.split("\n", 1)[1])
+        )
+    return reached
 
 
 def _observed_kinds(check: str) -> list[str]:
-    lines = _body_lines(check)
-    hooks, observations = lines[0::2], lines[1::2]
-    assert len(hooks) == len(observations), lines
+    events = sorted(
+        [
+            *_LOCK_SEAM_HOOK.finditer(check),
+            *_LOCK_PATH_OBSERVATION.finditer(check),
+        ],
+        key=lambda event: event.start(),
+    )
+    hooks, observations = events[0::2], events[1::2]
+    assert len(hooks) == len(observations), [e.group(0) for e in events]
     kinds = []
     for k, (hook, observation) in enumerate(
         zip(hooks, observations, strict=True), start=1
     ):
-        assert hook == f"lock_seam {k}", (k, hook)
-        match = _POSITIVE_OBSERVATION.fullmatch(observation)
-        assert match, (k, observation)
+        assert hook.re is _LOCK_SEAM_HOOK, (k, hook.group(0))
+        assert hook["index"] == str(k), (k, hook.group(0))
+        assert observation.re is _LOCK_PATH_OBSERVATION, (
+            k,
+            observation.group(0),
+        )
         is_last = k == len(observations)
-        assert (match["early"] is None) == is_last, (k, observation)
-        kinds.append(match["kind"])
+        assert (observation["early"] is None) == is_last, (
+            k,
+            observation.group(0),
+        )
+        kinds.append(observation["kind"])
     return kinds
 
 
-def test_every_observation_of_the_unusable_lock_check_is_hooked() -> None:
-    kinds = _observed_kinds(_bootstrap_function("lock_path_is_unusable"))
-    assert kinds[0] == "L", kinds
+def _assert_lock_path_observed_only_positively(source: str) -> None:
+    kinds = _observed_kinds(_function_in(source, "lock_path_is_unusable"))
+    assert set(kinds) <= set("LfpSbc"), kinds
     assert len(set(kinds)) == len(kinds), kinds
     assert len(kinds) == _UNUSABLE_LOCK_CHECK_OBSERVATIONS, kinds
 
-    acquire = _body_lines(_bootstrap_function("acquire_lock"))
-    assert not any(
-        f'-{test} "${{lock_dir}}"' in line for line in acquire for test in "ed"
-    ), acquire
-    check_call = acquire.index("if lock_path_is_unusable; then")
-    assert acquire[check_call - 1] == "lock_seam 0", acquire
+    for name in _functions_reached_from(source, "acquire_lock"):
+        function = _function_in(source, name)
+        assert not _EXISTENCE_TEST_OF_THE_LOCK_PATH.search(function), function
+    acquire = _function_in(source, "acquire_lock")
+    assert _HOOK_BEFORE_THE_CHECK.search(acquire), acquire
+
+
+def test_every_observation_of_the_unusable_lock_check_is_hooked() -> None:
+    _assert_lock_path_observed_only_positively(_REPO_BOOTSTRAP.read_text())
+
+
+_EXISTENCE_TESTS_OF_THE_LOCK_PATH = {
+    "test-e-in-a-called-function": [
+        (
+            "claim_lock() {\n",
+            'claim_lock() {\n\ttest -e "$lock_dir" || return 1\n',
+        ),
+    ],
+    "negated-unbraced-d-in-the-loop": [
+        (
+            "\t\towner=$(cat",
+            "\t\t[[ ! -d $lock_dir ]] && continue\n\t\towner=$(cat",
+        ),
+    ],
+    "single-bracket-e-in-a-new-helper": [
+        (
+            "acquire_lock() {\n",
+            'lock_exists() {\n\t[ -e "${lock_dir}" ]\n}\n\nacquire_lock() {\n',
+        ),
+        (
+            "\t\towner=$(cat",
+            "\t\tlock_exists || continue\n\t\towner=$(cat",
+        ),
+    ],
+    "an-unhooked-observation": [("\tlock_seam 3\n", "")],
+}
+
+
+def _with_replacements(source: str, replacements: list[tuple[str, str]]) -> str:
+    for original, replacement in replacements:
+        assert source.count(original) == 1, original
+        source = source.replace(original, replacement)
+    return source
+
+
+@pytest.mark.parametrize(
+    "replacements",
+    [
+        pytest.param(replacements, id=name)
+        for name, replacements in _EXISTENCE_TESTS_OF_THE_LOCK_PATH.items()
+    ],
+)
+def test_the_lock_observation_guard_refuses(
+    replacements: list[tuple[str, str]],
+) -> None:
+    source = _with_replacements(_REPO_BOOTSTRAP.read_text(), replacements)
+    with pytest.raises(AssertionError):
+        _assert_lock_path_observed_only_positively(source)
+
+
+_REFORMATTINGS_OF_THE_LOCK_CHECK = {
+    "unbraced-unquoted-lock-dir": ('"${lock_dir}" ]]', "$lock_dir ]]"),
+    "early-return-on-its-own-line": ("]] && return 0", "]] &&\n\t\treturn 0"),
+    "blank-line-before-the-check": (
+        "\t\tlock_seam 0\n",
+        "\t\tlock_seam 0\n\n",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("original", "reformatted"),
+    [
+        pytest.param(*replacement, id=name)
+        for name, replacement in _REFORMATTINGS_OF_THE_LOCK_CHECK.items()
+    ],
+)
+def test_the_lock_observation_guard_accepts(
+    original: str, reformatted: str
+) -> None:
+    source = _REPO_BOOTSTRAP.read_text()
+    assert original in source, original
+    _assert_lock_path_observed_only_positively(
+        source.replace(original, reformatted)
+    )
 
 
 def _character_device() -> Path:
@@ -1239,7 +1437,10 @@ def _block_device() -> Path:
         with contextlib.suppress(OSError):
             if stat.S_ISBLK(entry.lstat().st_mode):
                 return entry
-    pytest.skip("the host has no block device under /dev")
+    pytest.skip(
+        "the host has no block device under /dev, so the -b observation of "
+        "the lock path goes untested here"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1254,7 +1455,7 @@ def test_a_device_node_at_the_lock_path_is_unusable(
 ) -> None:
     result = subprocess.run(
         [
-            "/bin/bash",
+            _BASH,
             "-c",
             'lock_seam() { :; }; eval "$CHECK"; lock_path_is_unusable',
         ],

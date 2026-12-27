@@ -669,11 +669,14 @@ loop of the cold path, after a failed `mkdir`, next to the `mkdir`,
 `cat` and `sleep` forks each 0.1 s poll already makes. Warm invocations
 never reach it.
 
-Tests: a seam poll runs up to five hook runs, each a `/bin/sh` stub
-and a `python -S` start. The longest scenario, the live-owner reset,
-runs 28 polls with a poll start, as the work item specifies, so about
-140 hook runs. Seam tests use `timeout=60`, and Phase 3 records the
-macOS timings.
+Tests: a failed attempt runs up to seven hook runs (hook 0 and one
+before each of the six observations), each a `/bin/sh` stub and a
+`python -S` start. The longest scenario, the live-owner reset, makes 28
+failed attempts while the lock is a directory, as the work item
+specifies, so about 196 hook runs. Seam tests use `timeout=60`, and
+Phase 3 records the macOS timings. On the PR's macOS CI run the
+live-owner test took about 51 s, so it alone runs under
+`timeout=180`.
 
 ## Migration Notes
 
@@ -791,9 +794,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   hook runs and wall time on macOS
 - **Why**: the work item specifies twenty, which puts the no-reset
   count well past the limit of 5 on both sides of the owner.
-- **Cost**: about 140 hook runs, each a Python start, in one test;
-  bounded by a 60 s timeout.
-- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `emptied = Rule(EmptyClaim(), PollsAfter(claimed, 20))`
+- **Cost**: about 196 hook runs, each a Python start, in one test:
+  about 51 s on the PR's macOS CI run, bounded by a 180 s timeout.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `emptied = Rule(EmptyClaim(), AttemptsAfter(claimed, live_owner_attempts))`
 - **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_live_owner_resets_the_lock_wait`
 
 ### D3: Do not gate code-running seams behind the dev-launcher marker
@@ -869,7 +872,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: a shell seam script interpreting rule strings
 - **Why**: one module owns the scenario format, typed and linted, and
-  skipping `site` start-up keeps about 140 hook runs inside the
+  skipping `site` start-up keeps about 196 hook runs inside the
   live-owner test's timeout.
 - **Cost**: a Python start per hook run; a stub that cannot start Python
   is caught by a self-check at setup.

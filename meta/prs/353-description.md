@@ -13,7 +13,7 @@ pr_number: 353
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 revision: "8086f67b"
 repository: "accelerator"
-last_updated: "2026-12-27T21:01:49+00:00"
+last_updated: "2026-12-27T21:53:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -83,8 +83,9 @@ item is set to done.
 ### The `ACCELERATOR_LOCK_SEAM` test hook
 
 - When `ACCELERATOR_LOCK_SEAM` names an executable, `acquire_lock` runs
-  it with `0` at the start of each poll and with `k` before the check's
-  `k`-th observation, and waits for it to exit. This is the only way a
+  it with `0` after each failed attempt to take the lock and with `k`
+  before the check's `k`-th observation, and waits for it to exit. The
+  hook never runs in the attempt that takes the lock. This is the only way a
   test can drive each interleaving deterministically: nothing can run
   between the tests of a single `[[ ]]` compound.
 - **Why it is safe to ship:**
@@ -98,15 +99,20 @@ item is set to done.
     startup, like `fetch`. With the variable unset or empty it is `:`,
     so an empty value cannot print "command not found" on every poll.
   - It runs on the cold path only, inside the lock-wait loop.
+  - It runs only as an external command. The bootstrap `exec`s it in a
+    subshell, so the value cannot name a builtin such as `source` or a
+    function of the script and run inside the bootstrap shell. The
+    downloader seam now runs the same way.
   - It reads nothing from stdin and sends its stdout to stderr, so it
     cannot touch the hook payload or the streams that hooks and `!`
-    preprocessor sites consume.
+    preprocessor sites consume. A test pins both redirections.
 
 ### Tests (`tests/integration/`)
 
 - `support/lock_seam.py` (new, stdlib-only) holds the scenario
-  vocabulary (`Rule`, `PollStart`, `BeforeObservation`, `PollsAfter`,
-  `Release`, `MakeUnclaimed`, `ClaimFor`, `EmptyClaim`). Run as
+  vocabulary (`Rule`, `AfterFailedAttempt`, `BeforeObservation`,
+  `AttemptsAfter`, `Release`, `MakeUnclaimed`, `ClaimFor`,
+  `EmptyClaim`). Decoding refuses an unknown action or trigger. Run as
   `python -S` through a `/bin/sh` stub, it is also the seam program
   that plays a scenario. A self-check at setup catches a stub that
   cannot start.
@@ -116,14 +122,26 @@ item is set to done.
     set to `""` (exit 0, one sleep, empty stderr);
   - a lock removed before, and a lock created before, each of
     observations 2 to 6 waits and succeeds;
-  - the live-owner reset, driven by polls rather than sleeps (28
-    polls with `ACCELERATOR_LOCK_MAX_WAIT=5`);
-  - six non-directory kinds fail fast within 5 s: regular file, FIFO,
-    socket, symlink to a directory, symlink to a file, dangling symlink;
-  - character and block device nodes read as unusable at the check;
-  - a static test that the check consists only of hooked positive
-    observations, `-L` first, and that `acquire_lock` makes no `-e` or
-    `-d` test.
+  - the live-owner reset, driven by failed attempts rather than sleeps
+    (28 failed attempts with `ACCELERATOR_LOCK_MAX_WAIT=5`, derived
+    from the scenario's named stretches);
+  - five more non-directory kinds fail fast: regular file, FIFO,
+    socket, symlink to a file, dangling symlink (the symlink to a
+    directory stays covered by `test_symlink_lock_path_fails_fast`,
+    which also checks that reclaim did not follow the symlink);
+  - character and block device nodes read as unusable at the check
+    (the block-device case skips, saying `-b` goes untested, on a host
+    with no block node under `/dev`);
+  - a seam value naming a builtin or a bootstrap function does not run
+    in the bootstrap shell, for both the lock and the downloader seam;
+  - the lock seam cannot write to the bootstrap's stdout or read its
+    stdin;
+  - a static guard that the check consists only of hooked positive
+    observations, and that neither `acquire_lock` nor any function it
+    reaches tests the lock path with `-e` or `-d` in any spelling
+    (`[[ ]]`, `[ ]`, `test`, quoted or not, braced or not). Tests run
+    the guard against mutated copies of the bootstrap: it refuses each
+    such test and an unhooked observation, and accepts reformatting.
 - The commit that adds the seam pinned the pre-fix misread as a known
   defect (removal before `-d`). The fix commit flipped it to a pass.
 
@@ -149,7 +167,7 @@ no load-generating command; other work kept the machine busy.
 
 ### Local checks
 
-- `mise run test:integration:entrypoint`: 102 passed.
+- `mise run test:integration:entrypoint`: 116 passed.
 - `mise run check`: exits 0.
 - The slow-downloader test passed five runs out of five. It rarely
   failed before the fix either, so this shows no regression rather
@@ -164,12 +182,19 @@ no load-generating command; other work kept the machine busy.
   this PR touches nothing under `cli/`. A separate work item is fixing
   them. Every other lane passed, and CI runs them.
 
-### macOS CI timings (to fill in from this PR's CI)
+### macOS CI timings
 
-- Entrypoint lane wall time on the `macos-latest` integration leg:
-  _TODO_ (main's latest run: _TODO_).
-- `test_a_live_owner_resets_the_lock_wait` duration on macOS: _TODO_
-  (timeout 60 s).
+From this PR's first CI run (run 52171763389, `macos-latest`
+integration leg, revision `ee3d0dd0`) against main's latest
+(run 52162233943):
+
+- Entrypoint lane wall time: 348.5 s for 102 tests, against 255.3 s
+  for 79 tests on main.
+- `test_a_live_owner_resets_the_lock_wait`: about 51 s, against its
+  then 60 s timeout. That left too little headroom, so the test now
+  runs under its own 180 s timeout. The scenario itself stays as the
+  work item specifies it (`ACCELERATOR_LOCK_MAX_WAIT=5`, 5, 20 and 3
+  failed attempts).
 
 ## Not in scope
 

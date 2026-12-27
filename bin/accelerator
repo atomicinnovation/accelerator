@@ -20,9 +20,10 @@
 # detection; ACCELERATOR_BOOTSTRAP_DOWNLOADER injects a `downloader <url> <dest>`;
 # ACCELERATOR_LOCK_MAX_WAIT caps the lock-wait iteration ceiling (default 300).
 # ACCELERATOR_LOCK_SEAM names an executable run with k before the lock-wait
-# check's k-th observation of the lock path (0 at each poll); it may change
-# the lock between observations. Like the downloader seam, it grants nothing
-# beyond what control of BASH_ENV or PATH already does.
+# check's k-th observation of the lock path (0 after each failed attempt to
+# take the lock); it may change the lock between observations. Both seams are
+# exec'd in a subshell, so neither can name a builtin or a function of this
+# script, and neither grants more than control of BASH_ENV or PATH already does.
 #
 # Local-build override (contributor-only): with ACCELERATOR_ALLOW_UNVERIFIED_LAUNCHER=1,
 # the untracked .accelerator-dev-launcher marker, and ACCELERATOR_LAUNCHER_BIN
@@ -150,7 +151,7 @@ version=${version%%$'\n'*}
 # The launcher is fetched before any Rust verification exists, so the transport
 # is hardened: https pinned, bounded redirects/size/time, cert check never off.
 if [[ -n "${ACCELERATOR_BOOTSTRAP_DOWNLOADER:-}" ]]; then
-	fetch() { "${ACCELERATOR_BOOTSTRAP_DOWNLOADER}" "$1" "$2"; }
+	fetch() { (exec "${ACCELERATOR_BOOTSTRAP_DOWNLOADER}" "$1" "$2"); }
 elif command -v curl >/dev/null 2>&1; then
 	fetch() {
 		curl --proto '=https' --tlsv1.2 --fail --silent --show-error \
@@ -368,7 +369,7 @@ release_lock() {
 }
 
 if [[ -n "${ACCELERATOR_LOCK_SEAM:-}" ]]; then
-	lock_seam() { "${ACCELERATOR_LOCK_SEAM}" "$1" </dev/null >&2; }
+	lock_seam() { (exec "${ACCELERATOR_LOCK_SEAM}" "$1" </dev/null >&2); }
 else
 	lock_seam() { :; }
 fi

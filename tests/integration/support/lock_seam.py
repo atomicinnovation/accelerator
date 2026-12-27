@@ -19,12 +19,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-POLL_START = 0
+FAILED_ATTEMPT = 0
 
 
 @dataclass(frozen=True)
-class PollStart:
-    poll: int
+class AfterFailedAttempt:
+    attempt: int
 
 
 @dataclass(frozen=True)
@@ -33,9 +33,9 @@ class BeforeObservation:
 
 
 @dataclass(frozen=True)
-class PollsAfter:
+class AttemptsAfter:
     rule: Rule
-    polls: int
+    attempts: int
 
 
 @dataclass(frozen=True)
@@ -58,7 +58,7 @@ class EmptyClaim:
     pass
 
 
-Trigger = PollStart | BeforeObservation | PollsAfter
+Trigger = AfterFailedAttempt | BeforeObservation | AttemptsAfter
 Action = Release | MakeUnclaimed | ClaimFor | EmptyClaim
 
 
@@ -74,7 +74,10 @@ class Scenario:
         self.rules = rules
 
     def number_of(self, rule: Rule) -> int:
-        return next(i for i, known in enumerate(self.rules) if known is rule)
+        for number, known in enumerate(self.rules):
+            if known is rule:
+                return number
+        raise ValueError(f"{rule!r} is not a rule of this scenario")
 
     def encode(self) -> list[dict[str, Any]]:
         return [self._encode_rule(rule) for rule in self.rules]
@@ -88,12 +91,15 @@ class Scenario:
 
     def _encode_trigger(self, trigger: Trigger) -> dict[str, Any]:
         match trigger:
-            case PollStart(poll):
-                return {"poll_start": poll}
+            case AfterFailedAttempt(attempt):
+                return {"after_failed_attempt": attempt}
             case BeforeObservation(observation):
                 return {"before_observation": observation}
-            case PollsAfter(rule, polls):
-                return {"polls_after": self.number_of(rule), "polls": polls}
+            case AttemptsAfter(rule, attempts):
+                return {
+                    "attempts_after": self.number_of(rule),
+                    "attempts": attempts,
+                }
 
     @classmethod
     def decode(cls, encoded: list[dict[str, Any]]) -> Scenario:
@@ -110,13 +116,15 @@ class Scenario:
             return decoded[number]
 
         def trigger_from(entry: dict[str, Any]) -> Trigger:
-            if "poll_start" in entry:
-                return PollStart(entry["poll_start"])
-            if "before_observation" in entry:
-                return BeforeObservation(entry["before_observation"])
-            return PollsAfter(
-                rule_numbered(entry["polls_after"]), entry["polls"]
-            )
+            match entry:
+                case {"after_failed_attempt": attempt}:
+                    return AfterFailedAttempt(attempt)
+                case {"before_observation": observation}:
+                    return BeforeObservation(observation)
+                case {"attempts_after": number, "attempts": attempts}:
+                    return AttemptsAfter(rule_numbered(number), attempts)
+                case _:
+                    raise ValueError(f"unknown lock seam trigger: {entry!r}")
 
         return cls([rule_numbered(n) for n in range(len(encoded))])
 
@@ -134,13 +142,17 @@ def _encode_action(action: Action) -> dict[str, Any]:
 
 
 def _decode_action(entry: dict[str, Any]) -> Action:
-    if "release" in entry:
-        return Release()
-    if "make_unclaimed" in entry:
-        return MakeUnclaimed()
-    if "claim_for" in entry:
-        return ClaimFor(entry["claim_for"])
-    return EmptyClaim()
+    match entry:
+        case {"release": True}:
+            return Release()
+        case {"make_unclaimed": True}:
+            return MakeUnclaimed()
+        case {"claim_for": pid}:
+            return ClaimFor(pid)
+        case {"empty_claim": True}:
+            return EmptyClaim()
+        case _:
+            raise ValueError(f"unknown lock seam action: {entry!r}")
 
 
 def _perform(action: Action, lock: Path) -> None:
@@ -181,7 +193,7 @@ class SeamRecord:
             json.loads(line)
             for line in self.fired_file.read_text().splitlines()
         ]
-        return {entry["rule"]: entry["poll"] for entry in entries}
+        return {entry["rule"]: entry["attempt"] for entry in entries}
 
     def errors(self) -> str:
         if not self.errors_file.exists():
@@ -192,9 +204,9 @@ class SeamRecord:
         with self.hooks_file.open("a") as hooks:
             hooks.write(f"{index}\n")
 
-    def record_fired(self, number: int, poll: int) -> None:
+    def record_fired(self, number: int, attempt: int) -> None:
         with self.fired_file.open("a") as fired:
-            fired.write(json.dumps({"rule": number, "poll": poll}) + "\n")
+            fired.write(json.dumps({"rule": number, "attempt": attempt}) + "\n")
 
     def record_error(self, error: str) -> None:
         with self.errors_file.open("a") as errors:
@@ -204,36 +216,36 @@ class SeamRecord:
 def _triggered(
     trigger: Trigger,
     index: int,
-    poll: int,
+    attempt: int,
     scenario: Scenario,
     fired: dict[int, int],
 ) -> bool:
     match trigger:
-        case PollStart(start):
-            return index == POLL_START and poll == start
+        case AfterFailedAttempt(target):
+            return index == FAILED_ATTEMPT and attempt == target
         case BeforeObservation(observation):
             return index == observation
-        case PollsAfter(rule, polls):
+        case AttemptsAfter(rule, attempts):
             fired_in = fired.get(scenario.number_of(rule))
             return (
-                index == POLL_START
+                index == FAILED_ATTEMPT
                 and fired_in is not None
-                and poll == fired_in + polls
+                and attempt == fired_in + attempts
             )
 
 
 def play_hook(record: SeamRecord, lock: Path, index: int) -> None:
     record.record_hook(index)
-    poll = record.hook_indices().count(POLL_START)
+    attempt = record.hook_indices().count(FAILED_ATTEMPT)
     scenario = Scenario.decode(json.loads(record.scenario_file.read_text()))
     fired = record.fired()
     for number, rule in enumerate(scenario.rules):
         if number in fired:
             continue
-        if _triggered(rule.at, index, poll, scenario, fired):
+        if _triggered(rule.at, index, attempt, scenario, fired):
             _perform(rule.action, lock)
-            record.record_fired(number, poll)
-            fired[number] = poll
+            record.record_fired(number, attempt)
+            fired[number] = attempt
 
 
 def main(argv: list[str]) -> int:
@@ -286,19 +298,19 @@ class LockSeam:
     def hook_indices(self) -> list[int]:
         return self.record.hook_indices()
 
-    def polls(self) -> int:
-        return self.hook_indices().count(POLL_START)
+    def failed_attempts(self) -> int:
+        return self.hook_indices().count(FAILED_ATTEMPT)
 
     def reached_observation(self, observation: int) -> bool:
         return observation in self.hook_indices()
 
     def last_observation(self) -> int:
-        return max(self.hook_indices(), default=POLL_START)
+        return max(self.hook_indices(), default=FAILED_ATTEMPT)
 
     def describe(self) -> str:
         fired = {
-            repr(self.scenario.rules[number]): poll
-            for number, poll in self.record.fired().items()
+            repr(self.scenario.rules[number]): attempt
+            for number, attempt in self.record.fired().items()
         }
         return (
             f"hooks={self.hook_indices()} fired={fired} "
