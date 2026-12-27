@@ -80,7 +80,7 @@ pinned misread to a pass.
 
 - `bin/accelerator` has a function `lock_path_is_unusable` made only of
   single positive path observations of `${lock_dir}` (`-L`, `-f`, `-p`,
-  `-S`), each preceded by `lock_seam <k>`; `acquire_lock` calls
+  `-S`, `-b`, `-c`), each preceded by `lock_seam <k>`; `acquire_lock` calls
   `lock_seam 0` after a failed `mkdir` and then the function, and makes
   no `-e` or `-d` test of the lock path.
 - `lock_seam` is defined once, like `fetch`: with `ACCELERATOR_LOCK_SEAM`
@@ -88,7 +88,8 @@ pinned misread to a pass.
   its stdout sent to stderr.
 - Seam tests show that a lock directory removed or created before any
   observation of the check never yields "cannot create the launcher
-  cache lock". Six kinds of non-directory still fail fast, and the live-owner reset is pinned directly.
+  cache lock". Six kinds of non-directory still fail fast, device nodes
+  are still refused, and the live-owner reset is pinned directly.
 - The stress harness in Phase 3 reports 0 misreads in 100,000 checks for
   the fixed check and a non-zero count for the refactored pre-fix check.
 - Bare `mise run` exits 0, and the macOS integration leg of the PR's CI
@@ -129,12 +130,6 @@ pinned misread to a pass.
   newer owner's lock (research, "Open Questions").
 - Treating an observed non-directory as transient, or classifying by
   `mkdir`'s error text (ruled out in the work item's Technical Notes).
-- Detecting device nodes (`-b`, `-c`), which the work item puts out of
-  scope: creating one needs root, and nothing in the cache makes one.
-  One at the lock path now waits out the budget and reports "timed
-  out" instead of failing fast. It is never reclaimed (see Key
-  Discoveries). The research's race-free runs included `-b` and `-c`, so
-  adding them later would need only two more observations.
 - Bounding the seam executable's run time: like the downloader seam, it
   is trusted test code, and tests bound the whole bootstrap with
   `run_bootstrap`'s timeout.
@@ -473,9 +468,10 @@ is beyond bash 3.2.
 
 ### Overview
 
-One commit. Red: the tests declare four observations, the removal
-misread is no longer expected, and a static test pins the check's shape.
-Green: the check becomes four positive observations.
+One commit. Red: the tests declare six observations, the removal
+misread is no longer expected, a static test pins the check's shape,
+and a check-level test refuses host device nodes. Green: the check
+becomes six positive observations.
 
 ### Changes Required:
 
@@ -484,15 +480,15 @@ Green: the check becomes four positive observations.
 **File**: `tests/integration/entrypoint/test_accelerator_entrypoint.py`
 **Changes**:
 
-- `_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 4`; the plain run now fails
+- `_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 6`; the plain run now fails
   (last observation 3).
 - `_KNOWN_REMOVAL_MISREADS` and `_skip_unless_reached` are removed. The
   fixed check has no early exit for a directory or a missing path, so
   the removal and creation tests now assert that the hook before `k` was
   reached, and every `k` must wait and succeed. Against the pre-fix
   check, `removed_mid_check[before-observation-3]` misreads, and
-  `before-observation-4` of both scenarios is unreached (the fallback
-  release ends the removal run).
+  `before-observation-4` to `-6` of both scenarios are unreached (the
+  fallback release ends the removal run).
 - A static test,
   `test_every_observation_of_the_unusable_lock_check_is_hooked`, reads
   `_REPO_BOOTSTRAP` and:
@@ -501,7 +497,7 @@ Green: the check becomes four positive observations.
   - checks the body's non-blank lines against a whitelist. They must
     alternate `lock_seam k` (with `k` running from 1) and an observation
     `[[ -X "${lock_dir}" ]] && return 0`, where the last observation has
-    no `&& return 0`. Each `X` is one of `L f p S`, none is
+    no `&& return 0`. Each `X` is one of `L f p S b c`, none is
     repeated, and `L` comes first, because the others follow symlinks.
     Any other line fails the test;
   - asserts the number of observations equals
@@ -509,6 +505,17 @@ Green: the check becomes four positive observations.
   - extracts `acquire_lock`'s body and asserts it contains no
     `-e "${lock_dir}"` or `-d "${lock_dir}"`, and that the line before
     `if lock_path_is_unusable; then` is `lock_seam 0`.
+- `test_a_device_node_at_the_lock_path_is_unusable`, parametrised over
+  a character device (`/dev/null`) and a block device (the first path
+  under `/dev` for which `stat.S_ISBLK` holds; `pytest.skip` when the
+  host has none). Creating a device node needs root, so the test runs
+  the check itself rather than a bootstrap: under `/bin/bash` it defines
+  `lock_seam() { :; }`, sets `lock_dir` to the device's path, `eval`s
+  `lock_path_is_unusable` extracted from `_REPO_BOOTSTRAP` with the same
+  pattern as the static test, and asserts the function returns 0. The
+  device is only ever `stat`ed. Against the pre-fix check both cases
+  pass (`-e` and not `-d`); against a check of four observations both
+  fail.
 
 #### 2. The check (green)
 
@@ -523,38 +530,41 @@ lock_path_is_unusable() {
 	lock_seam 3
 	[[ -p "${lock_dir}" ]] && return 0
 	lock_seam 4
-	[[ -S "${lock_dir}" ]]
+	[[ -S "${lock_dir}" ]] && return 0
+	lock_seam 5
+	[[ -b "${lock_dir}" ]] && return 0
+	lock_seam 6
+	[[ -c "${lock_dir}" ]]
 }
 ```
 
 Each observation is false for a directory and for a missing path, so no
 interleaving of release, reclaim or a competitor's `mkdir` can make a
 lock directory read as unusable. `-L` runs first, so the following tests,
-which follow symlinks, only ever see a real path. Of the kinds the old
-check refused, only device nodes are no longer refused (see What We're
-NOT Doing).
+which follow symlinks, only ever see a real path. Every kind the old
+check refused is still refused.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] Before the check changes, the plain run, the static test,
-      `removed_mid_check[before-observation-3]` and
-      `[before-observation-4]`, and `created_mid_check
-      [before-observation-3]` and `[before-observation-4]` fail, and the
-      `before-observation-2` cases pass:
-      `mise run test:integration:entrypoint --filter "reaches_the_last_declared or mid_check or every_observation_of_the_unusable"`
+      `removed_mid_check[before-observation-3]` to
+      `[before-observation-6]`, and `created_mid_check
+      [before-observation-3]` to `[before-observation-6]` fail, and the
+      `before-observation-2` cases and the device-node cases pass:
+      `mise run test:integration:entrypoint --filter "reaches_the_last_declared or mid_check or every_observation_of_the_unusable or device_node"`
 - [ ] After it changes, all lock tests pass, including the six fail-fast
       kinds, removal and creation before every observation, the
-      live-owner reset and the existing reclaim, empty-pid,
+      live-owner reset, both device-node cases and the existing reclaim, empty-pid,
       decimal-ceiling, claim and concurrency tests:
       `mise run test:integration:entrypoint --filter "lock or concurrent or ceiling"`
-- [ ] Mutation checks, each reverted: dropping the `-L`, `-f`, `-p` or
-      `-S` observation (with its hook) in turn makes the matching
+- [ ] Mutation checks, each reverted: dropping the `-L`, `-f`, `-p`,
+      `-S`, `-b` or `-c` observation (with its hook) in turn makes the matching
       fail-fast cases fail (`-L`: symlink-to-directory,
       dangling-symlink and the existing symlink test, while
       symlink-to-file is still caught by `-f`; `-f`: regular-file; `-p`: fifo; `-S`:
-      socket)
+      socket; `-b`: block-device; `-c`: character-device)
 - [ ] The whole entrypoint lane passes:
       `mise run test:integration:entrypoint`
 - [ ] `mise run scripts:check` and `mise run build-system:check` pass
@@ -638,7 +648,8 @@ and record the evidence in the PR description.
 - Seam scenarios drive the real `acquire_lock` deterministically: the
   plain run, removal and creation before every observation, and the
   live-owner reset. Each asserts that its scenario played out.
-- Six non-directory kinds fail fast within 5 s with a 300-poll budget.
+- Six non-directory kinds fail fast within 5 s with a 300-poll budget;
+  host device nodes read as unusable at the check.
 - Existing reclaim, empty-pid, decimal-ceiling, claim and concurrency
   tests stay green.
 
@@ -651,7 +662,7 @@ and record the evidence in the PR description.
 ## Performance Considerations
 
 Production: `lock_seam` is chosen once at startup, so with the variable
-unset each hook point is a call to `:`. The check makes at most four
+unset each hook point is a call to `:`. The check makes at most six
 `stat`s instead of three. All of this runs only inside the lock-wait
 loop of the cold path, after a failed `mkdir`, next to the `mkdir`,
 `cat` and `sleep` forks each 0.1 s poll already makes. Warm invocations
@@ -677,3 +688,62 @@ None. The lock's on-disk form and messages are unchanged.
 - Code: `bin/accelerator:145-163, 356-411`
 - Tests: `tests/integration/entrypoint/test_accelerator_entrypoint.py:261-395, 784-868`
 - Executable test-helper pattern: `tests/integration/support/installation.py:78-136`
+
+## Progress
+
+- 2026-12-27: stack rebased onto `main@origin` (PR #352); the plan
+  review's three open points decided (D1 to D3); Phase 1 started.
+
+## Deviations
+
+None yet.
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Refuse device nodes with `-b` and `-c` observations
+
+- **Decided in**: plan (coordinator, 2026-12-27)
+- **Status**: active
+- **Alternatives**: four observations (`-L`, `-f`, `-p`, `-S`), letting
+  a device node at the lock path wait out the budget and time out
+- **Why**: a device node the check misses can never be reclaimed, so it
+  would stall every waiter for the whole budget; the research's
+  race-free runs already covered `-b` and `-c`, so keeping fail-fast
+  costs nothing in correctness.
+- **Cost**: two more `stat`s and hooks per poll on the cold path, and a
+  check-level test, since a bootstrap test cannot plant a device node
+  without root.
+- **Enforced at**: not yet; lands with the positive-observation check
+  in Phase 2
+- **Pinned by**: not yet; lands with Phase 2
+
+### D2: Keep the live-owner scenario at twenty live-owner polls
+
+- **Decided in**: plan (coordinator, 2026-12-27)
+- **Status**: active
+- **Alternatives**: a shorter live-owner stretch to cut the test's
+  hook runs and wall time on macOS
+- **Why**: the work item specifies twenty, which puts the no-reset
+  count well past the limit of 5 on both sides of the owner.
+- **Cost**: about 140 hook runs, each a Python start, in one test;
+  bounded by a 60 s timeout.
+- **Enforced at**: pending Phase 1
+- **Pinned by**: pending Phase 1
+
+### D3: Do not gate code-running seams behind the dev-launcher marker
+
+- **Decided in**: plan (coordinator, 2026-12-27)
+- **Status**: active
+- **Alternatives**: honour `ACCELERATOR_LOCK_SEAM` (and the downloader
+  seam) only when the dev-launcher marker is present
+- **Why**: the bootstrap's environment already grants code execution
+  through `BASH_ENV` and `PATH`, as the security lens found, so a gate
+  would add a guardrail without removing any capability.
+- **Cost**: the shipped launcher honours the seam variable wherever it
+  is set.
+- **Enforced at**: pending Phase 1
+- **Pinned by**: pending Phase 1

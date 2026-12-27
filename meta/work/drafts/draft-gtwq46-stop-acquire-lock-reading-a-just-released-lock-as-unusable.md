@@ -119,9 +119,9 @@ harness in Requirement 1.
 ### Terms
 
 - *Non-directory*: anything at the lock path other than a real
-  directory: a regular file, a FIFO, a socket, or any symlink (including
-  one that points at a directory). Device nodes are out of scope:
-  creating one needs root, and nothing in the cache makes one.
+  directory: a regular file, a FIFO, a socket, a block or character
+  device node, or any symlink (including one that points at a
+  directory).
 - *Wait limit* and *wait counter*: `acquire_lock` counts the 0.1 s polls
   it spends without seeing a live owner, and fails with "timed out
   acquiring the launcher cache lock" when the counter passes the limit
@@ -145,7 +145,7 @@ harness in Requirement 1.
   are, in order, `-L` (symlink), `-e` (exists) and `-d` (directory).
   *Positive* path observations are those true for some non-directory
   and false for both a directory and a missing path (`-L`, `-f`, `-p`,
-  `-S`).
+  `-S`, `-b`, `-c`).
 
 ### Required behaviour
 
@@ -267,7 +267,7 @@ any investigation on Linux.
       and its output contains neither "cannot create the launcher cache
       lock" nor "timed out". From the fix's commit on, a test reads the
       unusable-lock check from `bin/accelerator` and asserts that it consists only of single
-      positive path observations (`-L`, `-f`, `-p`, `-S`), each preceded
+      positive path observations (`-L`, `-f`, `-p`, `-S`, `-b`, `-c`), each preceded
       by a hook point, with no `-e`, no `-d` and no compound `[[ … && …
       ]]` in that function, and that `acquire_lock` makes no `-e` or
       `-d` test of the lock path outside it, so no observation can
@@ -307,6 +307,12 @@ any investigation on Linux.
       directory), since a
       fix that classifies by positive path observations changes how
       each kind is detected.
+- [ ] Given a character device node, or a block device node, at the
+      lock path, the unusable-lock check reports the path unusable.
+      Creating a device node needs root, so the test runs the check
+      itself, read from `bin/accelerator`, against host device nodes:
+      `/dev/null` for a character device, and a block device under
+      `/dev` where the host has one (skipped where it has none).
 - [ ] These existing tests stay green: the dead-owner reclaim
       (`test_stale_lock_is_reclaimed`,
       `test_unremovable_dead_owner_lock_terminates_within_budget`), the
@@ -369,9 +375,9 @@ any investigation on Linux.
   in some order. Swapping the order (`! -d` then `-e`) instead fails when
   a competitor's `mkdir` creates the directory between the tests. The
   fix classifies only by tests that are each true for a non-directory
-  and false for both a directory and a missing path (`-L`, `-f`, `-p`
-  and `-S`, which the socket criterion requires; not `-b` or `-c`, as
-  device nodes are out of scope), so no interleaving can
+  and false for both a directory and a missing path (`-L`, `-f`, `-p`,
+  `-S`, `-b` and `-c`, which keep every kind PP-720 refused failing
+  fast), so no interleaving can
   make a directory look unusable, and the check stays a fixed sequence
   of observations that the seam test covers.
 - Treating a non-directory observation as transient (retry `mkdir`,
@@ -385,6 +391,10 @@ any investigation on Linux.
   iterations and keeps a test fast.
 
 ## Drafting Notes
+- Device nodes moved into scope after the plan review (coordinator,
+  2026-12-27): the check adds `-b` and `-c`, so a device node at the
+  lock path keeps failing fast instead of stalling unreclaimed until the
+  wait limit. The research's race-free runs already covered both.
 - Created as a new item, not an extension of PP-720: PP-720 is done, its
   requirements still hold, and this is a distinct defect (a race) that
   its fix introduced.
