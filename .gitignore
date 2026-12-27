@@ -96,3 +96,7 @@ bin/trees/
 
 # Raw Shortcut live-test responses; only sanitised fixtures are committed.
 cli/shortcut-client/tests/captures/
+
+# Raw LLVM coverage profiles that an instrumented run writes into its working
+# directory.
+*.profraw
