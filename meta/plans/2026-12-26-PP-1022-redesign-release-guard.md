@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-27T03:34:57+00:00"
+last_updated: "2026-12-27T06:53:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -676,7 +676,14 @@ step 5 must be complete before Phase 6.
       without-lane test not applicable as written (none measured), its
       like-for-like recomputation 222.5–226.7 s, inside 10% of 231–235 s.
       The daemon flake that closed the slug is in the note's risks.
-- [ ] Step 5: the final note is ready for the user's dated approval.
+- [x] Step 5: the user approved the final note on 2026-12-27 ("Go with
+      your recommendation on PP-1022"), each question as recommended:
+      (b) on both OSes in one pull request, decisions 1–12 unchanged; the
+      predictions and falsifiers per OS and for the merge to prerelease;
+      macOS kept on (b) though its saving cannot be shown for certain;
+      and the experiment run now, the design-automation daemon flake
+      fixed in parallel as `draft-adaz61`. Recorded as decisions 13–16
+      in the design note's "Final approval" item and as D26 below.
 
 ### Deviations
 
@@ -728,9 +735,9 @@ step 5 must be complete before Phase 6.
       saving figure for both, ubuntu's prediction and falsifier with
       C = 3.6 s (fast 61.6–95.6 s, slow 85.6–119.6 s); macOS's derived,
       10.6 s to about 258–262 s, falsified below 10.6 s.
-- [ ] No provisional macOS figure is left; the user's dated approval of
-      the final note is recorded. The first half is met; the approval
-      is awaited.
+- [x] No provisional macOS figure is left; the user's dated approval of
+      the final note is recorded (2026-12-27, decisions 13–16 of the
+      design note).
 
 ---
 
@@ -2640,3 +2647,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a release task run outside the uv environment, with zig 0.13.0 or similar on `PATH`, would sweep the file into the version-bump commit.
 - **Enforced at**: `uv.lock` — `name = "ziglang"`
 - **Pinned by**: none
+
+### D26: Approve the final design note and run the experiment before the daemon flake is fixed
+
+- **Decided in**: plan (the user's decision of 2026-12-27)
+- **Status**: active
+- **Alternatives**:
+  - fix the design-automation daemon flake first, then run the macOS experiment
+  - leave macOS off (b), since its derived saving's lower bound cannot be judged
+- **Why**: the canary lane costs seconds and keeps the native Mach-O check, so (b) beats no change at any positive job saving; the flake is fixed in parallel as `draft-adaz61` rather than holding the experiment.
+- **Cost**: a macOS repetition may fail on the flake, which rules out the slug before it lands enough repetitions.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 16, the design-automation daemon flake before the macOS`
+- **Pinned by**: none: a ledger record

@@ -835,9 +835,9 @@ Notes:
 - **Measured saving**: pending (Phase 6 of the PP-1022 plan)
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
-- **Status**: open; the user's decisions of 2026-12-26 are recorded in the
-  design note below, and its final approval waits on the user (Phase 3,
-  step 5, of the PP-1022 plan)
+- **Status**: open; the user's decisions of 2026-12-26 and the user's
+  final approval of 2026-12-27 are recorded in the design note below; the
+  experiment is Phase 6 of the PP-1022 plan
 
 Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 
@@ -1216,6 +1216,27 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     `--config` forms of the settings its environment form already
     refuses. A value it cannot read stays refused. The canary's override
     stays the one named exception, unwidened.
+- Final approval, the user's, given on 2026-12-27 (UTC) ("Go with your
+  recommendation on PP-1022"), of this note as finalised with
+  `e1-release-guard-macos-6`'s figures, each question answered as
+  recommended:
+  - Decision 13, the design per OS (2026-12-27): option (b), the canary
+    lane inside `test-integration`, on both ubuntu and macOS, delivered in
+    one pull request; decisions 1 to 12 unchanged. Approved.
+  - Decision 14, the predictions and falsifiers (2026-12-27): ubuntu fast
+    class 61.6–95.6 s and slow class 85.6–119.6 s per run; macOS 10.6 s to
+    about 258–262 s per run, derived, with only the lane's 54–84 s lead
+    over the last other task measured; merge-to-prerelease about 8–40 s
+    added, falsified if the new checks' separately timed work exceeds
+    22 s in any of the first three post-merge prereleases. Approved.
+  - Decision 15, macOS stays on (b) although its saving cannot be shown
+    for certain (2026-12-27): approved; the canary lane costs seconds and
+    keeps the native Mach-O check, so it beats no change at any positive
+    job saving, even one the one macOS class cannot judge.
+  - Decision 16, the design-automation daemon flake before the macOS
+    experiment (2026-12-27): option A, run the experiment now and fix the
+    flake in parallel as its own item, `draft-adaz61` (in progress),
+    chosen.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group
@@ -1375,13 +1396,18 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
-  Notes
+  Notes, approved by the user on 2026-12-27
 
 Notes:
 
 - The design note for both OSes is in the Notes of
   `release-guard-canary-ubuntu`; its macOS items carry the
   confirmation re-run `e1-release-guard-macos-6`'s figures.
+- The user's final approval of 2026-12-27 is that note's "Final
+  approval" item, decisions 13 to 16: (b) on macOS too (decisions 13 and
+  15), this iteration's derived prediction and falsifier (decision 14),
+  and the experiment run now with the daemon flake fixed in parallel as
+  `draft-adaz61` (decision 16).
 
 ## Gate changes
 
