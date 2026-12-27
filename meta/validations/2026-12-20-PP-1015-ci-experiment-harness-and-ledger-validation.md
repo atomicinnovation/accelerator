@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-23T01:39:11+00:00"
+last_updated: "2026-12-27T03:51:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -148,3 +148,28 @@ Decision Log or phase notes.
 - PP-1015 is closed in the same pull request, which ticks the plan's
   "PP-1015 moved to done" box.
 - Fix PP-1062 before the next top-up relies on the landed count.
+
+### Re-validation at PP-1043's close (2026-12-27)
+
+PP-1043's agent re-checked Phase 9, the part of this plan it owns,
+after merging `main` (to PR #347) into the E1 stack. Result: **pass**,
+unchanged.
+
+- The ledger's `aa3-check-cli` iteration still holds steps 1–9's
+  observations and run IDs, step 8's (50948930316) and step 10's
+  deferral, and the A/A verdict "within noise"; the merge kept every
+  iteration from both sides in order, the `aa3-check-cli` iteration
+  first.
+- The plan's Phase 9 boxes stay ticked and its status stays `done`;
+  PP-1015 is `done`.
+- E1 itself is outside this plan. Its post-#335 iterations
+  (`e1-release-guard-ubuntu-2`, `e1-release-guard-ubuntu-without-lane`,
+  `e1-release-guard-macos-3` to `-6`) were checked against PP-1043's
+  Requirement 4: every template field is filled. The ruled-out
+  `-3` to `-5` gave "none" as Decision, which this pass corrected to
+  Requirement 4's "diagnostic, not for merge", with no perturbation
+  verdict. The `-5` and `-6` iterations now point at the work item's
+  renamed and new macOS Findings sections, and PP-1022 now links to
+  the post-#335 Findings.
+- Bare `mise run` exits 0 (790.6 s) and `mise run fix && mise run
+  check` exits 0, on the merged stack with these edits.

@@ -335,6 +335,448 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   never ran is counted as landed, is PP-1062. It bears on how many
   repetitions a later top-up pushes, not on any observation recorded here.
 
+#### e1-release-guard-ubuntu: where release-guard's time goes on ubuntu (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two LTO release builds themselves, not a cold
+  cache, set `test:integration:release-guard`'s time
+- **Predicted saving**: none (diagnostic). The research's figures: the
+  lane takes about 1100 s on ubuntu (885–1242 s), while the last other
+  integration task ends at 378–546 s
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-ubuntu`
+- **Base commit**: `7b7fb0f6` (the merge of PR #322); the candidate is
+  `138f6f90`, which only makes release-guard's cargo output and
+  `--timings` reports reach the job log
+- **Run IDs per arm**:
+  - baseline: 50932548156 (attempt 1, reps 1–5), 50955231981 (attempt
+    2, reps 6–10)
+  - candidate: 50932548267 (attempt 1, reps 1–5), 50955231667
+    (attempt 2, reps 6–10)
+- **Decision**: diagnostic, not for merge. The perturbation comparison,
+  `measure:compare-ci --os ubuntu --figure 'task:e1-release-guard-ubuntu
+  / ubuntu-latest/test:integration:release-guard'`, gave rejected over
+  attempt 1 (release-guard median 899.96 s → 1078.19 s) and rejected
+  again over all four runs, 10 values per arm, every repetition on the
+  same full-match `main` entry: release-guard 885.12 s → 1095.72 s, and
+  15 other task figures more than 5% up, among them `build:server:dev`
+  and `build:cli:fixture-size`; no failing task, nothing not judged, and
+  the job's time (959 s → 1153 s) not named. As the repeat gave them
+  again, the regressions are recorded as costs of the diagnostics, and
+  the candidate's per-unit times are read as upper bounds. The runs also
+  show two runner speed modes that every task follows, with the arms
+  drawing them unequally (baseline 6 fast and 4 slow, candidate 3 and 7)
+  and agreeing within each mode, so runner draw is the likelier cause;
+  see PP-1043's Findings. The expected `crates:` rise did not occur: the
+  lane compiled no third-party crate in either arm. The falsifier did
+  not occur: no third-party unit compiled in either build
+- **Speed classes**: none; these runs predate PP-1063's per-class
+  rule, and were compared pooled
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "Thin LTO, before PR #335 (history)", "ubuntu"
+
+#### e1-release-guard-macos: where release-guard's time goes on 3-CPU macOS (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two LTO release builds themselves, not a cold
+  cache, set `test:integration:release-guard`'s time
+- **Predicted saving**: none (diagnostic). The research's figures: the
+  lane takes 1448–1965 s on 3-CPU macOS, while the last other
+  integration task ends at 915–985 s
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos`
+- **Base commit**: `7b7fb0f6` (the merge of PR #322); the candidate is
+  `138f6f90`, as for ubuntu
+- **Run IDs per arm** (landed, 3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6c8ce6eb`):
+  - baseline: 50941781142 (attempt 1, rep 1)
+  - candidate: 51106342399 (attempt 2, rep 2), 51170868779 (attempt 6,
+    rep 6)
+  - not landed: refused by the gate while real macOS jobs ran,
+    51019499274 (candidate 1) and 51114887796 (baseline 2); cancelled
+    by GitHub with no hosted macOS runner acquired, 51145425368,
+    51153087570, 51160330197, 51167260402 and 51204712292 (baseline
+    3–7) and 51149569193, 51156675625 and 51163841190 (candidate 3–5)
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the arms held 1 and 2 landed repetitions of the 5 each needs when
+  PR #335 superseded the slug. At the time `ci-experiment:push`
+  counted the cancelled repetitions as landed, so it reported the
+  targets met. The falsifier did not occur in the two candidate
+  repetitions: no third-party unit compiled
+- **Speed classes**: none; these runs predate PP-1063's per-class
+  rule; baseline 1 and candidate 2 landed, too few to compare
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete, without a verdict: superseded by PR #335,
+  which dropped thin LTO from the release profile these runs measured;
+  its re-run is `e1-release-guard-macos-3`. Provisional findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "Thin LTO, before PR #335 (history)"
+
+#### e1-release-guard-ubuntu-2: where release-guard's time goes on ubuntu after PR #335 (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic). Pull-request runs since PR
+  #335 show release-guard at about 273–362 s and `test-integration` at
+  about 382–442 s on ubuntu
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-ubuntu-2`
+- **Base commit**: `eb91890a` (the merge of PR #341); the candidate is
+  `2546a4a6`, E1's diagnostics commit duplicated onto the base unchanged
+- **Run IDs per arm** (all 4 CPUs, full match on `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`):
+  - baseline: 51798493221 (attempt 1, reps 1–10), 51849294360
+    (attempt 3, reps 15–18), 51869748986 (attempt 4, reps 19–20),
+    51872390660 (attempt 5, rep 21), 51951449280 (attempt 6, rep 22),
+    51952797404 (attempt 7, rep 23); the repeat: 51958793032 (attempt
+    8, reps 24–28), 51963239081 (attempt 9, reps 29–31)
+  - candidate: 51798492921 (attempt 1, reps 1–10), 51849294380
+    (attempt 3, reps 17–22), 51869748630 (attempt 4, rep 23); the
+    repeat: 51958792800 (attempt 5, reps 24–28), 51963238524 (attempt
+    6, rep 29)
+  - refused by the in-run gate while `main`'s run 51802913712 had a
+    macOS job queued, no repetition run: 51814576938 (baseline attempt
+    2, reps 11–14) and 51814577268 (candidate attempt 2, reps 11–16)
+- **Decision**: diagnostic, not for merge. Perturbation verdict:
+  rejected in the fast class, within noise in the slow class, on both
+  the release-guard task figure and the job figure. The first
+  comparison (10 fast runs per arm) named 16 task times more than 5%
+  above the baseline's, release-guard's (236.5 → 266.8 s) among them;
+  given the repeat (5 more fast repetitions per arm), the comparison
+  over 15 per arm names 10 again: release-guard (245.0 → 268.6 s,
+  +9.6%), `build:server:dev` (+9%), `build:cli:fixture-size` (+7%) and
+  seven integration tasks (+6 to +22%); `build:cli:dev` drops out
+  (+4.5%). By the rule the release-guard rise the repeat gives again
+  is stated as a cost, at most about 24 s (10%) in the fast class and
+  none in the slow class, so the candidate's per-unit times are upper
+  bounds. The evidence points to runner speed instead:
+  `build:server:dev` and `build:cli:fixture-size` finish before
+  release-guard starts and are named again; the arms' single-core probe
+  medians are equal (0.0694 and 0.0700 s), and per unit of single-core
+  figure the job and release-guard do not rise (job 5187 → 5172,
+  release-guard 3937 → 3848 s per probe-second, medians); the
+  candidate's all-core probe median is 7% slower (0.733 → 0.785 s),
+  and per unit of it the rises halve (release-guard +6%, job +5%). The
+  job figure (326.0 → 347.0 s) is not named, as it stays below the
+  baseline's maximum (374 s). No `crates:` rise: release-guard compiled
+  no third-party crate in either arm. The falsifier did not occur: no
+  third-party unit compiled in any invocation of the 23 candidate
+  repetitions, and the two builds are 95% of the lane
+- **Speed classes**: fast, baseline 15 and candidate 15 runs, judged
+  (rejected, after the repeat); slow, baseline 11 and candidate 8 runs,
+  judged (within noise); baseline rep 25 (run 51958793032) left out,
+  its single-core figure 0.1101 s past the slow class's 0.1087 s, which
+  `measure:compare-ci` reports as needing recalibration; calibration
+  sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "ubuntu (`e1-release-guard-ubuntu-2`)"
+
+#### e1-release-guard-ubuntu-without-lane: what release-guard costs the integration job on ubuntu (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: release-guard sets much of `test-integration`'s
+  duration on ubuntu, so leaving it out shortens the job, and the
+  runner time each pull request spends, by a measurable amount
+- **Predicted saving**: less than the lane's own 245–342 s
+  (`e1-release-guard-ubuntu-2`'s baseline medians), as
+  `test:integration:skill-invocation` ends about 14 s after
+  release-guard and the other tasks share the runner with it
+- **Falsifier**: the job not shorter beyond noise in a judged class
+- **Experiment slug**: `e1-release-guard-ubuntu-without-lane`
+- **Base commit**: `eb91890a` (the merge of PR #341); the candidate is
+  `35cba6fe`, the base with the body of the `release_guard` invoke task
+  removed, so the lane runs nothing; `mise.toml` and the rust-cache key
+  are the base's
+- **Run IDs per arm** (all 4 CPUs, full match on `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2`):
+  - baseline: 51953929800 (attempt 1, reps 1–5), 51956412530
+    (attempt 2, reps 6–7), 51964984038 (attempt 3, reps 8–12),
+    51968102467 (attempt 4, reps 13–16)
+  - candidate: 51953929812 (attempt 1, reps 1–5), 51956413199
+    (attempt 2, reps 6–7), 51964984190 (attempt 3, reps 8–12),
+    51968102841 (attempt 4, reps 13–16), 51984519499 (attempt 5,
+    reps 17–21)
+- **Decision**: diagnostic, not for merge. On the job figure
+  `job:e1-release-guard-ubuntu-without-lane / ubuntu-latest` both
+  classes are accepted with no regression. The overall verdict prints
+  "rejected" only through the test-count guard, release-guard's 16
+  tests against none, which is the change under test
+- **Speed classes**: fast, baseline 11 and candidate 14 runs, judged
+  (accepted); slow, baseline 5 and candidate 7 runs, judged (accepted);
+  calibration sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: the job's median falls from 342.0 s to 239.0 s
+  in the fast class (−103 s, −30%) and from 427.0 s to 297.0 s in the
+  slow class (−130 s, −30%), measured on a diagnostic candidate that
+  is not for merge
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "ubuntu without the lane"
+
+Notes:
+
+- Every other integration task ran a quarter to a half faster without
+  the lane (fast-class medians: `build:cli:dev` 102.6 → 51.1 s,
+  `test:integration:skill-invocation` 172.6 → 116.2 s,
+  `test:integration:tasks` 230.7 → 168.1 s; slow-class medians:
+  `build:cli:dev` 125.6 → 77.3 s, `test:integration:tasks` 277.1 →
+  187.0 s), the contention the lane's release builds cause on the
+  4-CPU runner.
+- The first 5 fast runs per arm gave 342.0 → 225.0 s (−117 s); the
+  top-ups to 11 and 14 settled it at −103 s.
+
+#### e1-release-guard-macos-3: where release-guard's time goes on 3-CPU macOS after PR #335 (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos-3`
+- **Base commit**: `728947bf` (the merge of PR #343); the candidate is
+  `374235c1`, E1's diagnostics commit (`--timings --verbose` on
+  release-guard's own cargo builds under `_RELEASE_GUARD_TARGET_DIR`,
+  `-s` on its pytest call) on the base
+- **Run IDs per arm** (3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6f165db2`):
+  - baseline: 51865709125 (attempt 1, rep 1), 51867993845 (attempt 2,
+    rep 2)
+  - candidate: 51865709809 (attempt 1, rep 1); 51867993066 (attempt 2,
+    rep 2) failed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the slug was ruled out when candidate rep 2 failed
+  `test:integration:design-automation`'s "navigate then snapshot
+  returns the page as an ARIA snapshot" with `socket hang up`
+  (`ECONNRESET`), a test in `test-run.js:158` the candidate does not
+  touch; the baseline later failed the same way, against the same
+  daemon, in another test file, `daemon-runtime.test.js:601`
+  (`e1-release-guard-macos-5`)
+- **Speed classes**: macOS 3-CPU is uncalibrated; one class of
+  unmeasured speed, baseline 2 and candidate 1 landed, too thin
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete, without a verdict: ruled out by a flake
+  outside the candidate's code; re-run as `e1-release-guard-macos-4`
+
+#### e1-release-guard-macos-4: the same, re-run (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos-4`
+- **Base commit**: `728947bf`; the candidate is `374235c1`
+- **Run IDs per arm**:
+  - baseline: 51871102766 (attempt 1, rep 1), landed
+  - candidate: 51871102351 (attempt 1, rep 1) failed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the slug was ruled out when candidate rep 1 failed
+  `build:server:dev` with "failed to run custom build command for
+  `accelerator-visualiser` … build-script-build: cannot execute binary
+  file" under `cli/target/debug`. The candidate builds only under
+  release-guard's own target directory, so it cannot share
+  `cli/target/debug`; most likely a race between concurrent dev builds
+  on macOS, as in PP-1047
+- **Speed classes**: uncalibrated; baseline 1 landed, candidate 0
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete, without a verdict: ruled out by the dev
+  build-script race; re-run as `e1-release-guard-macos-5`
+
+#### e1-release-guard-macos-5: the same, re-run again (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic)
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos-5`
+- **Base commit**: `728947bf`; the candidate is `374235c1`; pushed at
+  12:23 UTC on 2026-12-26 with `--repetitions 10`, after a first push
+  at 12:14 could not reach `origin` (exit 75)
+- **Run IDs per arm**:
+  - baseline: 51947104194 (attempt 1, rep 1) failed
+  - candidate: 51947104080 (attempt 1, rep 1), landed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the baseline's rep 1 failed
+  `test:integration:design-automation`'s "a header declared without a
+  location warns and strips" (`daemon-runtime.test.js:601`) with
+  `socket hang up` (`ECONNRESET`), against the same daemon as
+  `e1-release-guard-macos-3`'s candidate failure in `test-run.js:158`,
+  so that flake is the base's own. The harness
+  refuses every later push of the slug, and the experiment stopped
+  there, as instructed, with no further restart. `measure:compare-ci
+  --os macos --cpus 3` gave "too few runs (uncalibrated)" on both the
+  release-guard task and the job figure. The falsifier did not occur in
+  either landed candidate repetition (this slug's and
+  `e1-release-guard-macos-3`'s): no third-party unit compiled
+- **Speed classes**: uncalibrated; baseline 0 and candidate 1 landed
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete, without a verdict: across the three slugs, 3
+  baseline and 2 candidate repetitions landed, against 5 per arm;
+  findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "macOS, 3-CPU, ruled out"
+
+Notes:
+
+- Follow-up: the design-automation daemon runtime test's `socket hang
+  up` on macOS (two subtests, one in each arm), and the macOS dev
+  build's "cannot execute binary file" build-script race, each failed a
+  repetition outside the code under test.
+
+#### e1-release-guard-macos-6: the same, after PRs #344 and #345 (PP-1043, E1)
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: the two release builds, now without LTO, still set
+  `test:integration:release-guard`'s time, from a warm restore of the
+  third-party crates
+- **Predicted saving**: none (diagnostic). The provisional figures of
+  `e1-release-guard-macos-3` to `-5`: release-guard median 616.9 s over
+  3 baseline repetitions, about 87% of a 706 s `test-integration` job
+- **Falsifier**: more than half of either release build's elapsed time,
+  split where the last unit other than the five seamed binaries
+  finishes, going to third-party units, which a warm restore should have
+  kept
+- **Experiment slug**: `e1-release-guard-macos-6`
+- **Base commit**: `5f328b7c` (the merge of PR #345, after PR #344);
+  the candidate is `45edb72c`, E1's diagnostics commit `374235c1`
+  duplicated onto the base unchanged; pushed with `--job
+  test-integration --os macos-latest --timeout-minutes 60
+  --repetitions 10`, paired single-repetition attempts, from 00:09 UTC
+  on 2026-12-27, after the day's 24-run limit held it back from 21:32
+- **Run IDs per arm** (3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6f165db2`):
+  - baseline: 52029466788 (rep 1), 52032947494 (rep 3), 52034956496
+    (rep 4), 52036464617 (rep 5), 52038980003 (rep 6), 52041477598
+    (rep 7), 52045077862 (rep 9), 52047322399 (rep 10); 52048879165
+    (rep 11) failed
+  - candidate: 52029466891 (rep 1), 52031118281 (rep 2), 52032946807
+    (rep 3), 52034956585 (rep 4), 52036466584 (rep 5), 52038980149
+    (rep 6), 52045077787 (rep 9), 52047322089 (rep 10)
+  - not landed: cancelled by GitHub after 15 minutes with no hosted
+    macOS runner acquired, 52031118137 and 52043298172 (baseline 2 and
+    8), 52041477180, 52043297136 and 52048879299 (candidate 7, 8 and
+    11, the last cancelled while baseline 11 failed)
+- **Decision**: diagnostic, not for merge. The slug was ruled out when
+  baseline rep 11 failed `test:integration:design-automation`: "links
+  names the current page and resolves same-origin paths"
+  (`daemon-runtime.test.js:149`) and "navigate then snapshot returns
+  the page as an ARIA snapshot" (`test-run.js:158`) each timed out at
+  30 s, the base's own code, against the same daemon and in the same
+  two test files as `e1-release-guard-macos-3`'s (`test-run.js`) and
+  `-5`'s (`daemon-runtime.test.js`) `socket hang up`, now as a timeout
+  after PR #345, so PP-1074's fix did not fully fix the daemon flake;
+  the experiment stopped there. The 8 landed
+  repetitions per arm before it meet the 5 the rule needs.
+  `measure:compare-ci --os macos --cpus 3` over them gives rejected on
+  both the release-guard task figure and the job figure, through 10
+  task times more than 5% above the baseline's: `build:cli:dev`
+  (179.4 → 202.2 s), `build:cli:fixture-size` (+8%) and eight
+  integration tasks (+8 to +29%), none of which the candidate changes;
+  all of them run beside release-guard's builds, whose only change is
+  `--timings --verbose`. Release-guard itself is not
+  named (594.9 → 604.5 s, +1.6%), nor is the job (690.5 → 704.0 s,
+  +2.0%). The evidence points to runner speed: the candidate's
+  single-core probe median is 20% slower (0.1215 → 0.1452 s), and per
+  unit of it release-guard and the job fall (4572 → 4439 and 5266 →
+  5116 s per probe-second, medians). No `crates:` rise: no third-party
+  crate compiled in either arm. The falsifier did not occur: no
+  third-party unit compiled in any invocation of the 8 candidate
+  repetitions
+- **Speed classes**: macOS 3-CPU is uncalibrated; one class of
+  unmeasured speed, baseline 8 and candidate 8 runs, judged (rejected)
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete; the slug closed by a flake outside the
+  candidate's code after the 8 landed repetitions per arm the verdict
+  rests on; the macOS figures confirm the provisional ones; findings
+  in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "macOS, 3-CPU (`e1-release-guard-macos-6`)"
+
+Notes:
+
+- Release-guard on macOS, 3 CPUs, over the 8 baseline repetitions:
+  median 594.9 s (397.2–671.5 s), in a `test-integration` job of median
+  690.5 s (472–788 s); per repetition, release-guard is 83–89% of the
+  job, median 85.1% (86.2% as a ratio of the medians). Over all 16
+  landed repetitions: 602.3 s, 690.5 s and a median share of 86.0%.
+  Against the provisional 616.9 s of a 706 s job (87%), the lane is
+  about 22 s and 2 points lower, within the runner spread.
+- The two release builds are 97% of the lane (96–98%) in the 8
+  candidate repetitions: `build-default` median 561.6 s (489.0–697.2),
+  `build-test-loopback` 28.5 s (22.0–34.7), `check-guarded` 8.7 s
+  (6.8–11.0), pytest's start-up about 7–14 s and the checks after the
+  last build 0.3–4.3 s. `build-default` 486 fresh and 32 dirty units,
+  `build-test-loopback` 8 dirty, `check-guarded` 32 dirty, in every
+  repetition.
+- The binary phase stays small: split where the last unit other than
+  the five binaries finishes, 11.4–26.1 s of `build-default` (median
+  13.1 s, 2–4%) and 1.4–2.9 s of `build-test-loopback`. The rest is
+  workspace crates: `research-adapters` (287–392 s) and
+  `work-adapters` (286–369 s) end the longest chains, with the
+  `accelerator` library (247–314 s) and `vcs-adapters` (134–231 s).
+- Release-guard ends the job: it finishes 54–84 s (median 69 s) after
+  the last other integration task (`test:integration:tasks`,
+  `conformance` or `research`), and the job runs a median 92 s past
+  the lane's own time.
+- Follow-up: PP-1073's fix for the dev build-script race held, but
+  PP-1074's did not fully fix the design-automation daemon flake: on
+  macOS its tests still fail, now as 30 s timeouts in
+  `daemon-runtime.test.js:149` and `test-run.js:158` rather than
+  `socket hang up`; followed up in `draft-adaz61`.
+
 ## Gate changes
 
 ## Closures below target
