@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "accelerator"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "config",
@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-collaboration"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "collaboration",
@@ -60,7 +60,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-corpus"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "config",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-design"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "config",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-migrate"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "config-adapters",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-research"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "config",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-vcs"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "kernel",
@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-verify"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "minisign-verify",
  "tempfile",
@@ -171,7 +171,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-visualiser"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "accelerator-work"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "adf",
  "clap",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "adf"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "hex",
  "serde_json",
@@ -796,7 +796,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "cli-test-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "graphql-test-support",
  "http-test-support",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "collaboration"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "kernel",
 ]
@@ -865,7 +865,7 @@ checksum = "cc14f565cf027a105f7a44ccf9e5b424348421a1d8952a8fc9d499d313107789"
 
 [[package]]
 name = "config"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "kernel",
@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "config-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "document",
@@ -922,14 +922,14 @@ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
 name = "corpus"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "kernel",
 ]
 
 [[package]]
 name = "corpus-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "corpus",
  "document",
@@ -1158,7 +1158,7 @@ dependencies = [
 
 [[package]]
 name = "design"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "base64 0.22.1",
  "kernel",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "design-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "design",
  "kernel",
@@ -1225,7 +1225,7 @@ dependencies = [
 
 [[package]]
 name = "document"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "pulldown-cmark",
  "serde",
@@ -1536,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "github"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "collaboration",
  "http",
@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "graphql-test-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "http-test-support",
  "serde_json",
@@ -2537,7 +2537,7 @@ dependencies = [
 
 [[package]]
 name = "http-test-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 
 [[package]]
 name = "httparse"
@@ -2956,7 +2956,7 @@ dependencies = [
 
 [[package]]
 name = "jira-cli"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "adf",
  "clap",
@@ -2977,7 +2977,7 @@ dependencies = [
 
 [[package]]
 name = "jira-client"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "adf",
  "config",
@@ -3146,7 +3146,7 @@ dependencies = [
 
 [[package]]
 name = "kernel"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "tracing",
  "tracing-subscriber",
@@ -3189,7 +3189,7 @@ checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
 
 [[package]]
 name = "lease"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "rustix",
  "tempfile",
@@ -3236,7 +3236,7 @@ dependencies = [
 
 [[package]]
 name = "linear-cli"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "cli-test-support",
@@ -3258,7 +3258,7 @@ dependencies = [
 
 [[package]]
 name = "linear-client"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "config-adapters",
@@ -3349,7 +3349,7 @@ checksum = "3e2e65a1a2e43cfcb47a895c4c8b10d1f4a61097f9f254f183aee60cad9c651d"
 
 [[package]]
 name = "markdown"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "document",
  "icu_properties",
@@ -3399,7 +3399,7 @@ dependencies = [
 
 [[package]]
 name = "migrate"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "corpus",
  "kernel",
@@ -3407,7 +3407,7 @@ dependencies = [
 
 [[package]]
 name = "migrate-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "config-adapters",
@@ -3506,7 +3506,7 @@ checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
 
 [[package]]
 name = "network"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "serde_json",
 ]
@@ -3934,7 +3934,7 @@ dependencies = [
 
 [[package]]
 name = "process"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "libc",
  "rustix",
@@ -4164,7 +4164,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remote-projection"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "serde_json",
  "sha2",
@@ -4213,14 +4213,14 @@ dependencies = [
 
 [[package]]
 name = "research"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "network",
 ]
 
 [[package]]
 name = "research-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "corpus",
  "corpus-adapters",
@@ -4653,7 +4653,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shortcut-cli"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "clap",
  "cli-test-support",
@@ -4675,7 +4675,7 @@ dependencies = [
 
 [[package]]
 name = "shortcut-client"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "config-adapters",
@@ -4824,7 +4824,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "store"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "kernel",
  "rand 0.9.5",
@@ -4951,7 +4951,7 @@ checksum = "8f50febec83f5ee1df3015341d8bd429f2d1cc62bcba7ea2076759d315084683"
 
 [[package]]
 name = "test-loopback-seam"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 
 [[package]]
 name = "thiserror"
@@ -5346,11 +5346,11 @@ dependencies = [
 
 [[package]]
 name = "tracker"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 
 [[package]]
 name = "tracker-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "config",
  "tracker",
@@ -5358,7 +5358,7 @@ dependencies = [
 
 [[package]]
 name = "tracker-test-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "document",
  "idna",
@@ -5481,14 +5481,14 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcs"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "kernel",
 ]
 
 [[package]]
 name = "vcs-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "dunce",
  "etcetera",
@@ -5507,7 +5507,7 @@ dependencies = [
 
 [[package]]
 name = "vcs-test-support"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "filetime",
  "regex",
@@ -6002,7 +6002,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "work"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "corpus",
  "kernel",
@@ -6013,7 +6013,7 @@ dependencies = [
 
 [[package]]
 name = "work-adapters"
-version = "1.24.0-pre.142"
+version = "1.24.0-pre.143"
 dependencies = [
  "adf",
  "config",
