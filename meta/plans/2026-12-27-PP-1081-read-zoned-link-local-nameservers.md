@@ -66,10 +66,13 @@ recorded under `[Unreleased]` / `### Added`.
 - reqwest 0.13.5's hickory path (`src/dns/hickory.rs`, `new_resolver`)
   falls back to Google's public resolver when `builder_tokio()` fails. So
   on an affected network every other reqwest client in the CLI (the
-  Linear, Jira and GitHub clients, the research fetchers) quietly resolves
+  Linear, Jira and Shortcut clients, and work-adapters through them; the
+  scholarly fetchers; the launcher) quietly resolves
   through public DNS today, and through the network's nameservers after
   the bump. That matters on split-horizon or VPN networks, so the pull
-  request says so.
+  request says so. The octocrab-based GitHub client never goes through
+  hickory, and the web page fetcher resolves only through its own
+  `PinnedResolver`, so neither changes.
 - CI's runners have no zoned nameserver, so nothing in CI can reproduce the
   defect directly. The guard is what CI can check.
 
@@ -482,7 +485,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   client now resolves through the network's nameservers on an affected
   network, where it used to fall back to Google public DNS.
 - **Enforced at**: `cli/Cargo.toml` — `hickory-resolver = { version = "=0.26.4", features = [`
-- **Pinned by**: `tests/integration/deny/test_dns_resolver_release.py::test_the_dns_resolver_reads_zoned_nameservers`
+- **Pinned by**: `tests/integration/deny/test_dns_resolver_release.py::test_the_locked_dns_resolver_is_at_least_the_zone_tolerant_release`
 
 ### D2: Guard the release floor by reading the lock, not by a cargo-deny ban
 
@@ -495,15 +498,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   release can be checked on every machine, and lock-reading pytest guards
   are the established pattern; `cli/deny.toml` has no version bans.
 - **Cost**: the guard checks a version, not the behaviour.
-- **Enforced at**: `tests/integration/deny/test_dns_resolver_release.py` — `_ZONE_TOLERANT_RELEASE = "0.26.4"`
+- **Enforced at**: `tests/integration/deny/test_dns_resolver_release.py` — `_ZONE_TOLERANT_RELEASE = semver.Version.parse("0.26.4")`
 - **Pinned by**:
   - `tests/integration/deny/test_dns_resolver_release.py::test_an_earlier_release_rejects_zoned_nameservers`
-  - `tests/integration/deny/test_dns_resolver_release.py::test_every_copy_below_the_floor_is_reported`
+  - `tests/integration/deny/test_dns_resolver_release.py::test_every_copy_below_the_floor_is_reported_in_release_order`
 
 ### D3: Order a pre-release before its final release in the floor check
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D6
 - **Alternatives**: reuse `test_vcs_library_graph.py`'s `_version_key`,
   which drops the pre-release marker
 - **Why**: `0.26.4-alpha.1` predates the fix and must be rejected, as
@@ -535,3 +538,45 @@ append-only; a changed decision is a new entry that supersedes the old.
   added back.
 - **Enforced at**: `cli/deny.toml` — `{ crate = "base64@0.22.1", reason = "base64 0.22/0.23 straddle (reqwest 0.13 vs hyper-util, jsonwebtoken)" },`
 - **Pinned by**: `mise run deny:check`
+
+### D6: Compare releases with the semver library
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D3
+- **Alternatives**: keep the hand-written `_release_key`
+- **Why**: `semver` is already a toolchain dependency the tests use, and
+  it orders pre-releases among themselves, which the hand-written key
+  treated as equal.
+- **Cost**: the guard depends on a library rather than on code it shows.
+- **Enforced at**: `tests/integration/deny/test_dns_resolver_release.py` — `return semver.Version.parse(release) < _ZONE_TOLERANT_RELEASE`
+- **Pinned by**:
+  - `tests/integration/deny/test_dns_resolver_release.py::test_an_earlier_release_rejects_zoned_nameservers`
+  - `tests/integration/deny/test_dns_resolver_release.py::test_every_copy_below_the_floor_is_reported_in_release_order`
+
+### D7: Take hickory 0.26.4's macOS configuration reader as it is
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - drop scope-less link-local nameservers ourselves, and fall back to a
+    fixed resolver when none remain
+  - resolve through the system's `getaddrinfo` in the reqwest clients
+    that need no bounded lookup
+- **Why**: the reported network, which lists an IPv4 nameserver beside
+  the zoned one, works under 0.26.4 with no code of ours; the other
+  cases were found in review and are raised with the owner.
+- **Cost**: 0.26.4's reader changes more than zone parsing. It keeps the
+  zone-stripped `fe80::…` without its scope id, which macOS cannot route
+  to (`No route to host`), and it does not check that any usable
+  nameserver remains. On a network whose only nameserver is a zoned
+  link-local address, `builder_tokio()` now succeeds, reqwest's Google
+  fallback no longer runs, and the reqwest clients that used to resolve
+  through Google DNS fail. It also applies the dynamic store's
+  `ServerPort` to every nameserver, so a VPN's local DNS proxy on another
+  port is now queried there, and it skips an unparseable nameserver
+  instead of failing the whole configuration, so a list that is entirely
+  unparseable builds a resolver with no nameservers rather than falling
+  back.
+- **Enforced at**: `cli/Cargo.toml` — `hickory-resolver = { version = "=0.26.4", features = [`
+- **Pinned by**: none; CI's runners have no zoned nameserver.

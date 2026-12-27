@@ -267,8 +267,9 @@ unaffected.
   `=0.26.4` and `cargo update -p hickory-resolver --precise 0.26.4` was run.
   The lock then moved `hickory-net`, `hickory-proto` and `hickory-resolver`
   to 0.26.4, `system-configuration` 0.7.0 to 0.8.0,
-  and `prefix-trie` 0.8.4 to 0.10.2. `core-foundation` is left only at
-  0.10.1. Then
+  and `prefix-trie` 0.8.4 to 0.10.2, and added `array-const-fn-init`
+  0.1.1, a proc-macro `prefix-trie` 0.10 needs. `core-foundation` is left
+  only at 0.10.1. Then
   `cargo nextest run -p research-adapters -p accelerator-research --all-features`
   ran 779 tests: 779 passed, 1 skipped, the three formerly failing tests
   included.
@@ -290,9 +291,11 @@ unaffected.
      version reqwest *resolves*, which is not always a reqwest bump.
 
    Advantages: it fixes the research resolver and gives the other clients
-   real local DNS. It adds no new code and no new crate. Disadvantages: the
-   bare link-local address stays in the list. It is harmless in practice,
-   as measured, but it is unscoped. The fix also lives upstream, so it
+   real local DNS. It adds no code of ours and one transitive crate
+   (`array-const-fn-init`, `MIT/Apache-2.0`). Disadvantages: the
+   bare link-local address stays in the list. It is harmless where another
+   nameserver answers, as measured, but it is unscoped, so on a network
+   whose only nameserver is the zoned one, lookups fail. The fix also lives upstream, so it
    needs a regression guard.
 2. **A guard so the minimum cannot regress.** Add it alongside fix 1. The
    precedent is `tests/integration/deny/test_vcs_library_graph.py:56-58,

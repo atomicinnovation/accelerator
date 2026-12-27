@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 parent: "work-item:PP-22"
 tags: ["research", "dns", "ipv6", "macos", "testing"]
-last_updated: "2026-12-27T20:56:22+00:00"
+last_updated: "2026-12-27T22:05:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -102,7 +102,7 @@ Reproduction:
    IPv6 address with a zone (`scutil --dns` shows `fe80::…%<interface>`).
 2. Run
    `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`,
-   or run `accelerator research web metadata http://localhost:<port>/`
+   or run `accelerator research fetch web metadata http://localhost:<port>/`
    against any local server.
 
 Expected: `localhost` resolves to loopback addresses, and the web source then
@@ -173,13 +173,13 @@ Out of scope:
   `main` and the passing summary after the change, both captured on that
   machine and attached to the pull request.
 - [x] Given that same machine, when
-  `accelerator research web metadata http://localhost:<port>/` runs against
-  a local server, then it fails with
+  `accelerator research fetch web metadata http://localhost:<port>/` runs
+  against a local server, then it fails with
   `E_WEB_HOST_REJECTED: the page's host is a loopback address`, not
   `E_WEB_HOST_UNRESOLVED`. Evidence attached as above.
 - [x] Given that same machine, when
-  `accelerator research web metadata https://example.org/` runs, then it
-  exits 0, prints the page's metadata and completes in under 2 s, measured
+  `accelerator research fetch web metadata https://example.org/` runs, then
+  it exits 0, prints the page's metadata and completes in under 2 s, measured
   with `time`; a lookup stalled on the bare link-local nameserver would
   push it past that. Evidence attached as above.
 - [x] Given that same machine, when a command that uses one of the CLI's
@@ -213,18 +213,30 @@ Out of scope:
 - Blocks: no work item. As a consequence, though, on an affected macOS
   network `mise run` fails on unmodified `main`, so work done on such a
   network cannot reach the definition of done until this is fixed.
-- External: `hickory-resolver`, exact-pinned in `cli/Cargo.toml` in lockstep
-  with reqwest `=0.13.5`'s `hickory-dns` feature, which accepts any `0.26`
-  release. No new crate is needed. The lockfile update also moves
-  `hickory-net` and `hickory-proto` to 0.26.4, `system-configuration` to
-  0.8.0 and
-  `prefix-trie` to 0.10.2; the move to `core-foundation` 0.10 alone makes
-  the `core-foundation@0.9.4` skip in `cli/deny.toml` unused.
+- External: `hickory-resolver`, exact-pinned in `cli/Cargo.toml` within
+  the `0.26` range reqwest `=0.13.5`'s `hickory-dns` feature accepts, so
+  reqwest stays where it is. The lockfile update also moves `hickory-net`
+  and `hickory-proto` to 0.26.4, `system-configuration` to 0.8.0 and
+  `prefix-trie` to 0.10.2. It adds one crate, `array-const-fn-init` 0.1.1
+  (a proc-macro `prefix-trie` 0.10 needs, `MIT/Apache-2.0`), and removes
+  the `core-foundation` 0.9.4 package; the move to `core-foundation` 0.10
+  alone makes the `core-foundation@0.9.4` skip in `cli/deny.toml` unused.
 - Affected consumers: the CLI's other HTTP clients share the pin through
   reqwest's `hickory-dns` feature. On affected machines they will read the
   machine's nameservers instead of falling back to a public resolver. That
   is expected and wanted: they follow the network's DNS like the research
   resolver does.
+- Other macOS changes in hickory 0.26.4's configuration reader, which
+  every hickory-backed client takes: it keeps the zone-stripped link-local
+  address without its scope id, which macOS cannot route to; it applies
+  the dynamic store's `ServerPort` to every nameserver, so a VPN's local
+  DNS proxy on a port other than 53 is now queried on that port; and it
+  skips a nameserver it cannot parse, where 0.26.3 failed the whole
+  configuration. On a network whose only nameserver is a zoned link-local
+  address the configuration now loads with that one unroutable
+  nameserver, so reqwest's Google fallback no longer runs and its clients
+  can fail where they used to resolve. Whether to handle that case is a
+  follow-up decision raised in review of PR #355.
 - Verification of the first three criteria needs a macOS machine on a
   network that announces a zoned link-local nameserver. The author's network
   does (owner: Toby Clemson); any IPv6-first home router that advertises
