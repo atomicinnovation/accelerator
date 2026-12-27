@@ -11,6 +11,7 @@ export const SERVER_LOG_FILE = 'server.log';
 export const BOOTSTRAP_LOG_FILE = 'server.bootstrap.log';
 export const SERVER_STOPPED_FILE = 'server-stopped.json';
 export const LAUNCHER_LOCK_FILE = 'launcher.lock';
+export const REQUEST_PHASES_FILE = 'request-phases.json';
 
 // Atomically write data to path via a tmp sibling file + rename.
 export function atomicWrite(filePath, content, mode = 0o600) {
@@ -45,14 +46,33 @@ export function writeServerStopped(stateDir, reason, extra = {}) {
   atomicWrite(resolve(stateDir, SERVER_STOPPED_FILE), JSON.stringify(data));
 }
 
-export function readServerInfo(stateDir) {
-  const p = resolve(stateDir, SERVER_INFO_FILE);
+export function writeRequestPhases(stateDir, record) {
+  atomicWrite(
+    resolve(stateDir, REQUEST_PHASES_FILE),
+    JSON.stringify({ protocol: 1, ...record })
+  );
+}
+
+function readJson(stateDir, name) {
+  const p = resolve(stateDir, name);
   if (!existsSync(p)) return null;
   try {
     return JSON.parse(readFileSync(p, 'utf8'));
   } catch {
     return null;
   }
+}
+
+export function readServerInfo(stateDir) {
+  return readJson(stateDir, SERVER_INFO_FILE);
+}
+
+export function readRequestPhases(stateDir) {
+  return readJson(stateDir, REQUEST_PHASES_FILE);
+}
+
+export function removeRequestPhases(stateDir) {
+  rmSync(resolve(stateDir, REQUEST_PHASES_FILE), { force: true });
 }
 
 export function readServerPid(stateDir) {
