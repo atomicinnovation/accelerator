@@ -1215,6 +1215,47 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   13.4, 13.1 and 13.1 s by the runner's own count (16, 14 and 15 s wall
   clock). `mise run fix && mise run check` and bare `mise run` (678 s) exit
   0.
+- 2026-12-27: Phase 5 evidence, from every macOS `test-integration` job on
+  `main` or a pull request since PR #350 merged (08:15 UTC) up to 20:08 UTC.
+  Six jobs carry `# cold start` lines, every one passing all 39 runtime
+  cases with 33 lines; run 52087040186's two job records (161056779180,
+  161065301858) serve one identical log and count once. Four more were
+  cancelled before their logs were kept (52083221118, 52093273008,
+  52119731848, and 52134762802's first attempt). Each file's first browser
+  test (`links names the current page …` in `daemon-runtime.test.js`,
+  `navigate then snapshot …` in `test-run.js`), as duration, then cold
+  start (playwright-core load, launch, page setup), in ms; then the job's
+  largest cold start and its longest test:
+
+  | Run (job), source | daemon-runtime first | test-run first | max cold start | max test |
+  | --- | --- | --- | --- | --- |
+  | 52080114888 (161034599723), `main` after #350 | 4235; 3713 (1750, 1257, 706) | 4103; 3378 (1641, 1026, 711) | 7394 (6067, 539, 788) | 8278 |
+  | 52083312638 (161045059490), PR #351 | 3605; 3174 (1385, 1212, 577) | 3494; 2983 (1572, 827, 584) | 6134 (4648, 1100, 386) | 7918 |
+  | 52087040186 (161056779180), PR #351 | 5626; 4766 (1803, 2148, 815) | 5178; 4130 (2127, 1149, 854) | 7016 (4602, 1902, 512) | 8143 |
+  | 52119819833 (161162006568), PR #352 | 3532; 2986 (1464, 1022, 500) | 3490; 2848 (1625, 734, 489) | 7440 (5132, 1806, 502) | 8546 |
+  | 52134762802 (161294360863), PR #352 | 2673; 2381 (1171, 780, 430) | 2611; 2233 (1112, 691, 430) | 5517 (5124, 274, 119) | 6445 |
+  | 52162233943 (161297623607), `main` after #352 | 4511; 3867 (1631, 1466, 770) | 4193; 3474 (1656, 1098, 720) | 6540 (5614, 603, 323) | 8388 |
+
+  No test came near its 30 s timeout: the longest took 8546 ms. By Phase 5's
+  rule, 3 of the 12 first tests are slow (duration excess over the file's
+  later browser tests' median of at least 1000 ms): both in 161056779180
+  (excess 2055 and 1465 ms, cold-start excess 1634 and 1360 ms) and
+  `daemon-runtime.test.js`'s in 161297623607 (1117 ms, 1075 ms), so each
+  slow first test's cold-start excess is 80 to 96% of its duration excess;
+  the other nine first tests have an excess of 398 to 830 ms, again almost
+  all cold start. A first test's excess sits in Chromium's launch and page
+  setup: its launch takes 691 to 2148 ms against a median of 264 to 572 ms
+  for the job's later tests. playwright-core's load is the largest part of
+  every cold start, first or not (a median of 1127 to 2102 ms per job), and
+  the part that grows under contention: every job's largest cold start is a
+  mid-lane test whose load took 4602 to 6067 ms. No job since PR #350 has
+  failed a daemon test, so no failure names a phase. The 12 CI-experiment
+  macOS jobs with logs in the same window (`release-guard-canary-macos`,
+  `-macos-2`) ran bases from before PR #350 and carry no `# cold start`
+  lines; one of them, run 52134378830 (job 161208653022), timed out
+  `a click that navigates to an internal host is refused` and
+  `an operation that hangs past the backstop returns a complete envelope`
+  at 30007 and 30009 ms, with no record of the phase.
 
 ## Deviations
 
@@ -1327,6 +1368,15 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   the browser nor touches a later command: a missing `clearTimeout` on
   success is not observable from outside, since the settled race ignores
   the timer's rejection.
+
+- Phase 4, 2026-12-27: implemented before Phase 5's gate is met. The gate
+  asks for at least 10 tabulated jobs and at least 10 slow first tests;
+  six jobs and three slow first tests exist (see Progress). The user
+  decided on 2026-12-27 that PP-1022's next macOS experiment waits until
+  this flake and the launcher cache-lock flake are fixed on `main`, and a
+  PP-1022 experiment was lost to this flake that day, so Phase 4 proceeds
+  now on the evidence above. The table keeps growing with each macOS job,
+  and Phase 5's post-merge check still applies.
 
 ## Accepted Residuals
 
