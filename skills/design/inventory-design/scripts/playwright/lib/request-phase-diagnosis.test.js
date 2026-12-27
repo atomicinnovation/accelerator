@@ -1,0 +1,177 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+
+import {
+  coldStartOf,
+  describeColdStart,
+  describeWait,
+  phaseAwaited,
+  PHASES,
+} from '../request-phase-diagnosis.js';
+import { requestPhaseRecorder } from './request-phases.js';
+import { readRequestPhases } from './state.js';
+
+const AWAITED = 'req-1';
+
+function recordOf(fields) {
+  return { protocol: 1, request_id: AWAITED, command: 'navigate', received_at_ms: 1000, ...fields };
+}
+
+const LAUNCHING = { browser_launch_began_at_ms: 1010 };
+const LAUNCHED = { ...LAUNCHING, browser_launched_at_ms: 1310 };
+const PAGE_READY = { ...LAUNCHED, page_ready_at_ms: 1350 };
+const ANSWERED = { ...PAGE_READY, response_sent_at_ms: 1400 };
+
+describe('the phase a waiting client is waiting on', () => {
+  test('a daemon that has not started up is awaited in start-up', () => {
+    assert.equal(
+      phaseAwaited({ startedUp: false, record: null, requestId: AWAITED }),
+      PHASES.START_UP
+    );
+  });
+
+  test('an answered request is awaited in its reply', () => {
+    assert.equal(
+      phaseAwaited({ startedUp: true, record: recordOf(ANSWERED), requestId: AWAITED }),
+      PHASES.REPLY
+    );
+  });
+
+  test('a request whose browser launch began and whose page is not ready is awaited in its cold start', () => {
+    for (const fields of [LAUNCHING, LAUNCHED]) {
+      assert.equal(
+        phaseAwaited({ startedUp: true, record: recordOf(fields), requestId: AWAITED }),
+        PHASES.COLD_START
+      );
+    }
+  });
+
+  test('a request received and not answered on a ready browser is awaited in its command', () => {
+    for (const fields of [{}, PAGE_READY]) {
+      assert.equal(
+        phaseAwaited({ startedUp: true, record: recordOf(fields), requestId: AWAITED }),
+        PHASES.COMMAND
+      );
+    }
+  });
+
+  test('a request with no record is awaited in its command', () => {
+    assert.equal(
+      phaseAwaited({ startedUp: true, record: null, requestId: AWAITED }),
+      PHASES.COMMAND
+    );
+  });
+
+  test("another request's record, however far it got, says the awaited request is in its command", () => {
+    for (const fields of [LAUNCHING, ANSWERED]) {
+      const stale = { ...recordOf(fields), request_id: 'req-0' };
+      assert.equal(
+        phaseAwaited({ startedUp: true, record: stale, requestId: AWAITED }),
+        PHASES.COMMAND
+      );
+    }
+  });
+
+  test('a started daemon whose record shows a launch began is in cold start whatever else the slot holds', () => {
+    assert.equal(
+      phaseAwaited({ startedUp: true, record: recordOf(LAUNCHING), requestId: AWAITED }),
+      PHASES.COLD_START
+    );
+  });
+
+  test('a record written by the daemon\'s own recorder is classified by the same field names', () => {
+    const stateDir = mkdtempSync(resolve(tmpdir(), 'request-phase-diagnosis-'));
+    try {
+      const request = requestPhaseRecorder({ stateDir }).received('navigate', AWAITED);
+      request.browserLaunchBegan();
+
+      assert.equal(
+        phaseAwaited({ startedUp: true, record: readRequestPhases(stateDir), requestId: AWAITED }),
+        PHASES.COLD_START
+      );
+
+      request.browserLaunched();
+      request.pageReady();
+      request.responseSent();
+      const record = readRequestPhases(stateDir);
+
+      assert.equal(phaseAwaited({ startedUp: true, record, requestId: AWAITED }), PHASES.REPLY);
+      assert.notEqual(coldStartOf(record, AWAITED), null);
+    } finally {
+      rmSync(stateDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the cold start a request paid', () => {
+  test('a request that acquired the browser reports its launch and page setup', () => {
+    assert.deepEqual(coldStartOf(recordOf(ANSWERED), AWAITED), {
+      totalMs: 340,
+      launchMs: 300,
+      pageSetupMs: 40,
+    });
+  });
+
+  test('a request that did not complete acquiring the browser reports none', () => {
+    for (const fields of [{}, LAUNCHING, LAUNCHED]) {
+      assert.equal(coldStartOf(recordOf(fields), AWAITED), null);
+    }
+  });
+
+  test("another request's cold start is not the awaited request's", () => {
+    assert.equal(coldStartOf({ ...recordOf(ANSWERED), request_id: 'req-0' }, AWAITED), null);
+  });
+
+  test('no record reports none', () => {
+    assert.equal(coldStartOf(null, AWAITED), null);
+  });
+
+  test('a cold start is described with its launch and page setup', () => {
+    assert.equal(
+      describeColdStart({ totalMs: 340, launchMs: 300, pageSetupMs: 40 }),
+      'cold start 340ms (launch 300ms, page setup 40ms)'
+    );
+  });
+});
+
+describe('what a waiting client is waiting for, in words', () => {
+  const now = 2000;
+
+  test('start-up names the daemon that has not published itself', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.START_UP, record: null, requestId: null, pid: 42, now }),
+      'daemon 42 has not written server-info.json'
+    );
+  });
+
+  test('cold start names the request, its command and how long ago the launch began', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.COLD_START, record: recordOf(LAUNCHING), requestId: AWAITED, now }),
+      'request req-1 (navigate) began launching Chromium 990ms ago and has not finished'
+    );
+  });
+
+  test('a command received names how long ago it was received', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.COMMAND, record: recordOf(PAGE_READY), requestId: AWAITED, now }),
+      'request req-1 (navigate) was received 1000ms ago and has not been answered'
+    );
+  });
+
+  test('a command the daemon has no record of says so', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.COMMAND, record: null, requestId: AWAITED, now }),
+      'request req-1 has no record in request-phases.json'
+    );
+  });
+
+  test('a reply names how long ago the daemon answered', () => {
+    assert.equal(
+      describeWait({ phase: PHASES.REPLY, record: recordOf(ANSWERED), requestId: AWAITED, now }),
+      'request req-1 (navigate) was answered 600ms ago and the answer has not arrived'
+    );
+  });
+});
