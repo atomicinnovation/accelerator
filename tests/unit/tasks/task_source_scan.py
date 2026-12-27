@@ -1,6 +1,8 @@
 import ast
 import dataclasses
+import itertools
 import re
+import shlex
 from collections.abc import Iterator, Mapping
 
 _BUILD_ENVIRONMENT_PARSER = "parse_build_environment"
@@ -165,3 +167,277 @@ def _string_value(node: ast.AST, constants: Mapping[str, str]) -> str | None:
         case ast.Name(id=name):
             return constants.get(name)
     return None
+
+
+_CONFIG_FLAG = "--config"
+_JOINED_CONFIG_FLAG = f"{_CONFIG_FLAG}="
+_NO_VALUE = "no value follows --config"
+
+
+@dataclasses.dataclass(frozen=True)
+class LiteralWord:
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
+class InterpolatedWord:
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
+class SourceWord:
+    source: str
+
+
+type Word = LiteralWord | InterpolatedWord | SourceWord
+
+
+@dataclasses.dataclass(frozen=True)
+class CommandWords:
+    words: tuple[Word, ...]
+
+    def passes(self, flag: str, word: Word) -> bool:
+        return word in self.values_of(flag)
+
+    def values_of(self, flag: str) -> tuple[Word, ...]:
+        return tuple(
+            following
+            for word, following in itertools.pairwise(self.words)
+            if word == LiteralWord(flag)
+        )
+
+    def contains(self, word: Word) -> bool:
+        return word in self.words
+
+    def words_starting(self, prefix: str) -> tuple[LiteralWord, ...]:
+        return tuple(
+            word
+            for word in self.words
+            if isinstance(word, LiteralWord) and word.text.startswith(prefix)
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class TomlSetting:
+    text: str
+    key: tuple[str, ...]
+
+    @property
+    def table(self) -> str:
+        return self.key[0]
+
+
+@dataclasses.dataclass(frozen=True)
+class ConfigFilePath:
+    text: str
+
+
+@dataclasses.dataclass(frozen=True)
+class UnreadableValue:
+    source: str
+
+
+type ConfigValue = TomlSetting | ConfigFilePath | UnreadableValue
+
+
+@dataclasses.dataclass(frozen=True)
+class ConfigOverride:
+    value: ConfigValue
+    line: int
+    command: CommandWords
+
+
+def config_overrides(source: str) -> list[ConfigOverride]:
+    tree = ast.parse(source)
+    constants = _module_string_constants(tree)
+    read: set[ast.AST] = _docstrings(tree) | _f_string_parts(tree)
+    overrides = [
+        *_overrides_in_argument_sequences(tree, constants, read),
+        *_overrides_in_call_arguments(tree, constants, read),
+        *_overrides_in_command_strings(tree, read),
+    ]
+    return sorted(overrides, key=lambda override: override.line)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Item:
+    word: Word
+    node: ast.expr
+
+
+def _overrides_in_argument_sequences(
+    tree: ast.Module, constants: Mapping[str, str], read: set[ast.AST]
+) -> Iterator[ConfigOverride]:
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Tuple | ast.List):
+            continue
+        items = [
+            item
+            for element in node.elts
+            for item in _items_of(element, constants)
+        ]
+        read.update(
+            element
+            for element in node.elts
+            if isinstance(element, ast.Constant | ast.JoinedStr)
+        )
+        yield from _overrides_among(items, constants)
+
+
+def _overrides_in_call_arguments(
+    tree: ast.Module, constants: Mapping[str, str], read: set[ast.AST]
+) -> Iterator[ConfigOverride]:
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        arguments = node.args
+        flags = [
+            index
+            for index, argument in enumerate(arguments)
+            if _is_flag_argument(argument)
+        ]
+        if not flags:
+            continue
+        read.update(arguments[index] for index in flags)
+        items = [
+            item
+            for argument in arguments
+            for item in _items_of(argument, constants)
+        ]
+        yield from _overrides_among(items, constants, trailing=False)
+        read.update(
+            arguments[index + 1]
+            for index in flags
+            if index + 1 < len(arguments)
+        )
+
+
+def _is_flag_argument(argument: ast.expr) -> bool:
+    return (
+        isinstance(argument, ast.Constant)
+        and isinstance(argument.value, str)
+        and _names_an_override(argument.value)
+    )
+
+
+def _overrides_in_command_strings(
+    tree: ast.Module, read: set[ast.AST]
+) -> Iterator[ConfigOverride]:
+    for node in ast.walk(tree):
+        if node in read or not isinstance(node, ast.Constant | ast.JoinedStr):
+            continue
+        text = _invocation_text(node)
+        if text is None or text in (_CONFIG_FLAG, _JOINED_CONFIG_FLAG):
+            continue
+        if not any(_names_an_override(word) for word in text.split()):
+            continue
+        items = [
+            _Item(_word_of_text(token), node) for token in _shell_words(text)
+        ]
+        yield from _overrides_among(items, {})
+
+
+def _names_an_override(word: str) -> bool:
+    return word == _CONFIG_FLAG or word.startswith(_JOINED_CONFIG_FLAG)
+
+
+def _shell_words(text: str) -> list[str]:
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return text.split()
+
+
+def _items_of(node: ast.expr, constants: Mapping[str, str]) -> list[_Item]:
+    match node:
+        case ast.Constant(value=str() as value):
+            return [_Item(LiteralWord(value), node)]
+        case ast.JoinedStr():
+            return [_Item(InterpolatedWord(_invocation_text(node) or ""), node)]
+        case ast.Name(id=name) if name in constants:
+            return [_Item(LiteralWord(constants[name]), node)]
+    return [_Item(SourceWord(ast.unparse(node)), node)]
+
+
+def _word_of_text(text: str) -> Word:
+    return (
+        InterpolatedWord(text)
+        if _INTERPOLATION in text
+        else (LiteralWord(text))
+    )
+
+
+def _overrides_among(
+    items: list[_Item], constants: Mapping[str, str], *, trailing: bool = True
+) -> Iterator[ConfigOverride]:
+    command = CommandWords(tuple(item.word for item in items))
+    for index, item in enumerate(items):
+        text = _text_of(item.word)
+        if text == _CONFIG_FLAG:
+            if index + 1 < len(items):
+                value = _value_of(items[index + 1])
+            elif trailing:
+                value = UnreadableValue(_NO_VALUE)
+            else:
+                continue
+        elif text is not None and text.startswith(_JOINED_CONFIG_FLAG):
+            joined = text.removeprefix(_JOINED_CONFIG_FLAG)
+            if not joined:
+                if not trailing:
+                    continue
+                value = UnreadableValue(_NO_VALUE)
+            else:
+                value = classified(joined)
+        else:
+            continue
+        yield ConfigOverride(value, item.node.lineno, command)
+
+
+def _text_of(word: Word) -> str | None:
+    if isinstance(word, LiteralWord | InterpolatedWord):
+        return word.text
+    return None
+
+
+def _value_of(item: _Item) -> ConfigValue:
+    text = _text_of(item.word)
+    if text is None:
+        return UnreadableValue(ast.unparse(item.node))
+    return classified(text)
+
+
+def classified(value: str) -> ConfigValue:
+    if "=" not in value:
+        if _INTERPOLATION in value:
+            return UnreadableValue(value)
+        return ConfigFilePath(value)
+    key = _toml_key(value)
+    if key is None or _INTERPOLATION in key[0]:
+        return UnreadableValue(value)
+    return TomlSetting(value, key)
+
+
+def _toml_key(value: str) -> tuple[str, ...] | None:
+    segments: list[str] = []
+    position = 0
+    while True:
+        while position < len(value) and value[position] in " \t":
+            position += 1
+        if position < len(value) and value[position] in "\"'":
+            quote = value[position]
+            closing = value.find(quote, position + 1)
+            if closing < 0:
+                return None
+            segments.append(value[position + 1 : closing])
+            position = closing + 1
+        else:
+            start = position
+            while position < len(value) and value[position] not in ".= \t":
+                position += 1
+            segments.append(value[start:position])
+        while position < len(value) and value[position] in " \t":
+            position += 1
+        if position < len(value) and value[position] == ".":
+            position += 1
+            continue
+        return tuple(segments) if segments[0] else None
