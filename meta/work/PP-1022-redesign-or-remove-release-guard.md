@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-27T03:35:31+00:00"
+last_updated: "2026-12-27T04:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -86,5 +86,8 @@ promoting from `draft` to `ready`.
 
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
-- Timing experiment findings (E1, after PR #335): `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
-  Findings, "After PR #335", which size options (b), (d), (e) and (f)
+- Timing experiment findings (E1): `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "After PR #335" (where the lane's time goes, what it costs
+  each pull request in runner time, and the job's distance from the
+  critical path, which bear on options (b) and (d)), and "Thin LTO,
+  before PR #335 (history)", "PP-1022's options (a)–(d)"

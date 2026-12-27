@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1043"
 parent: "work-item:PP-1043"
-relates_to: ["work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1014"]
+relates_to: ["work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1014", "work-item:draft-adaz61"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/348"
 pr_number: 348
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
 revision: "619d7c91d4dee764e31cf0deef8f982bc1215ace"
 repository: "accelerator"
-last_updated: "2026-12-27T03:52:25+00:00"
+last_updated: "2026-12-27T04:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -29,8 +29,9 @@ ubuntu and on 3-CPU macOS. The spike was re-scoped to the build that
 `main` ships after PR #335. Its findings size PP-1022's options (b), (d),
 (e) and (f) without another experiment. The PR changes only `meta/`
 records: the work item and its findings, the PP-1014 experiment ledger's
-E1 iterations, a link from PP-1022, and a re-check of PP-1015's Phase 9
-validation. No code, workflow or gate changes.
+E1 iterations, a link from PP-1022, a re-check of PP-1015's Phase 9
+validation, and a draft follow-up for the recurring daemon flake
+(`draft-adaz61`). No code, workflow or gate changes.
 
 ## Changes
 
@@ -55,21 +56,31 @@ validation. No code, workflow or gate changes.
       candidate's runners were slower (single-core probe 20% slower),
       not because of the candidate
     - no macOS run without the lane was made, so the macOS saving is a
-      labelled estimate
+      labelled, derived estimate: at least the 54–84 s tail (median
+      69 s), up to about 266–269 s if ubuntu's saving per second of
+      lane holds on macOS
   - **Ruled-out macOS slugs.** Flakes ruled out `-3`, `-4` and `-5`.
-    PRs #344 and #345 (PP-1073, PP-1074) have since fixed them. In
-    `-6` the daemon flake came back as 30 s timeouts.
+    PRs #344 and #345 (PP-1073, PP-1074) addressed them. PP-1073's fix
+    held: the build-script race has not recurred. PP-1074's did not
+    fully fix the daemon flake: in `-6` it came back as 30 s timeouts.
   - A short S1–S3 summary for PP-1022 opens the section.
 - **Ledger** (`meta/measurements/PP-1014-experiment-ledger.md`):
   - one iteration per E1 slug: `ubuntu`, `macos`, `ubuntu-2`,
     `ubuntu-without-lane`, and `macos-3` to `-6`, with run IDs
   - the ruled-out slugs' Decision fields now read "diagnostic, not for
     merge", as Requirement 4 asks
-- **PP-1022** links to the post-#335 findings.
+- **PP-1022** links to the post-#335 findings and to the thin-LTO
+  findings for its options (a)–(d).
+- **Follow-up** (`meta/work/drafts/draft-adaz61-…-timing-out-on-macos.md`,
+  draft): the design-automation daemon tests that still time out at
+  30 s on macOS after PP-1074 (run 52048879165), reviewed with
+  `/review-work-item`.
 - **Validation**: a re-check of the PP-1015 plan's Phase 9 (the part
   PP-1043 owns) at close, with result pass.
 - **PP-1043**: all six current acceptance criteria are ticked, and the
-  status is `done`.
+  status is `done`. The two macOS criteria now name the judged run,
+  `e1-release-guard-macos-6`, with a dated note on why `-3` was
+  re-run.
 - **Merges with `main`**: the stack merges `main` in three times, the
   last up to PR #347. `last-sync.json` was resolved with the
   coordinator's merge script, so all 476 items are kept.
@@ -96,12 +107,18 @@ validation. No code, workflow or gate changes.
 - **Acceptance criteria kept as history.** The thin-LTO criteria are
   kept unticked, as history. The re-scope after PR #335 replaced them
   with the six current criteria.
-- **macOS slug.** The macOS criterion names `e1-release-guard-macos-3`.
-  The judged run is `-6`, a re-run of the same experiment after `-3` to
-  `-5` were ruled out.
+- **macOS slug.** The macOS criteria were amended on 2026-12-27 to
+  name `e1-release-guard-macos-6`, the judged re-run of
+  `e1-release-guard-macos-3`, with a dated note on the work item: `-3`
+  to `-5` were ruled out by flakes, and on 2026-12-26 the user chose to
+  fix the flakes and re-run the same experiment.
 - **macOS savings are estimates.** What options (d), (e) and (f) would
-  save on macOS is estimated, not measured: at least the 69 s overrun,
-  plus the contention the lane causes. A macOS run without the lane
-  would measure it, if PP-1022 needs the figure.
+  save on macOS is derived, not measured: at least the 69 s median
+  overrun, up to about 266–269 s with the contention the lane causes.
+  A macOS run without the lane would measure it, if PP-1022 needs the
+  figure.
 - **Open flake.** The design-automation daemon flake still recurs on
-  macOS as 30 s timeouts.
+  macOS as 30 s timeouts; `draft-adaz61` follows it up.
+- **Superseded premises.** The done spike's Summary, Context and
+  Dependencies keep their original text, with dated notes that E1
+  superseded them.

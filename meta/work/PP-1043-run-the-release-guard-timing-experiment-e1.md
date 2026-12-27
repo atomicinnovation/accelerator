@@ -13,10 +13,10 @@ priority: "medium"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 blocked_by: ["work-item:PP-1020", "work-item:PP-1015", "work-item:PP-1062"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1015", "work-item:PP-1045", "work-item:PP-1063"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1039", "work-item:PP-1017", "work-item:PP-1016", "work-item:PP-1028", "work-item:PP-1015", "work-item:PP-1045", "work-item:PP-1063", "work-item:draft-adaz61"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
-last_updated: "2026-12-27T03:37:53+00:00"
+last_updated: "2026-12-27T04:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -57,6 +57,13 @@ macOS above all, as macOS runner allowance and run duration are the
 pipeline's bottleneck. It runs as two new experiments,
 `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, on bases
 after PR #335, judged under PP-1063's per-class rule.
+
+**Superseded premises (2026-12-27).** The paragraphs above are kept as
+written when the spike was framed. E1 disproved their premise: after
+PR #335 there is no LTO, and the integration job is far off the pull
+request's critical path on both OSes. The macOS experiment was judged
+as `e1-release-guard-macos-6`, a re-run of `-3` (see Acceptance
+Criteria). The answer is under Findings, "After PR #335".
 
 ## Context
 
@@ -100,6 +107,10 @@ have not run yet: the first attempt was held back by the in-run budget
 (the harness gate's limits on concurrent jobs and on macOS use while real
 CI runs), as real CI was busy (a macOS pause and real runs in progress),
 which is the gate working as designed. Phase 9 restarts when CI is quiet.
+
+**Since then (2026-12-27).** Phase 9 has run, PP-1015 is done, and
+E1 has closed; the paragraph above and Dependencies below are kept as
+written at the time.
 
 After PR #335 the lane is far shorter. In pull-request runs since it
 merged, release-guard takes about 273–362 s on ubuntu and 443–644 s on
@@ -239,10 +250,12 @@ For each of release-guard's three cargo invocations:
 
 ### 3. How E1 runs through the harness
 
-After PR #335, these replace the rules below where they differ:
+After PR #335, these replace the rules under "Before PR #335
+(history)" below where they differ:
 
 - **Slugs**: `e1-release-guard-ubuntu-2` on `ubuntu-latest` and
-  `e1-release-guard-macos-3` on `macos-latest`, each on a base `main`
+  `e1-release-guard-macos-3` on `macos-latest` (judged as its re-run
+  `e1-release-guard-macos-6`), each on a base `main`
   commit after PR #335 whose own `main` run restored or saved the
   `test-integration` cache entry the experiment restores, checked with
   `tasks.shared.cache_pins`. The candidate is the thin-LTO experiments'
@@ -257,6 +270,8 @@ After PR #335, these replace the rules below where they differ:
 - **Repetitions**: pushed through `ci-experiment:push` with
   `--repetitions`, re-run as it advises until it reports the target met,
   restore-only, never with `--save-caches`.
+
+#### Before PR #335 (history)
 
 - **Job under test**: `test-integration`, on `ubuntu-latest` and
   `macos-latest`, one slug per OS, pushed only through
@@ -340,13 +355,14 @@ template:
   comparison and decision from `measure:compare-ci`, and later step 8's
   observation and step 10's outcome or deferral.
 - **One E1 iteration per post-#335 slug**, `e1-release-guard-ubuntu-2`
-  and `e1-release-guard-macos-3`, filled as for the thin-LTO slugs
-  below, with the hypothesis that the two release builds, now without
-  LTO, still set the lane's time, the predicted figures from the
-  post-#335 pull-request runs, and the speed classes field as PP-1063
-  gives it.
-- **One E1 iteration per OS slug** of the thin-LTO runs: the hypothesis (the two LTO release
-  builds themselves, not a cold cache, set the lane's time), the predicted
+  and `e1-release-guard-macos-3` (and each of its re-runs, `-4` to
+  `-6`), filled as for the thin-LTO slugs below, with the hypothesis
+  that the two release builds, now without LTO, still set the lane's
+  time, the predicted figures from the post-#335 pull-request runs, and
+  the speed classes field as PP-1063 gives it.
+- **One E1 iteration per OS slug** of the thin-LTO runs: the
+  hypothesis (the two LTO release builds themselves, not a cold
+  cache, set the lane's time), the predicted
   figures from the research, the falsifier (more than half of either
   build's elapsed time, on question 3's basis, going to third-party
   units, which a warm restore should have kept; workspace crates do not
@@ -439,20 +455,33 @@ macOS budget does not hold PP-1022's ubuntu evidence back.
       as done or as moved to whichever of PP-1017, PP-1016 and PP-1028
       first opts in to saving; PP-1015 is then moved to done.
 - [x] Given bases on `main` after PR #335, when E1 runs
-      `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3` through
-      `ci-experiment:push`, restore-only, then each is judged with
-      `measure:compare-ci` under PP-1063's per-class rule (ubuntu within
-      its calibrated speed classes, macOS as one uncalibrated class of
-      3-CPU runners), with at least 5 landed repetitions per arm in each
-      class judged and at least one class judged per experiment, and any
-      thinner class reported as too thin.
+      `e1-release-guard-ubuntu-2` and the macOS experiment (first pushed
+      as `e1-release-guard-macos-3`, judged as its re-run
+      `e1-release-guard-macos-6`) through `ci-experiment:push`,
+      restore-only, then each is judged with `measure:compare-ci` under
+      PP-1063's per-class rule (ubuntu within its calibrated speed
+      classes, macOS as one uncalibrated class of 3-CPU runners), with
+      at least 5 landed repetitions per arm in each class judged and at
+      least one class judged per experiment, and any thinner class
+      reported as too thin.
 - [x] A ledger iteration is recorded for each of
-      `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-3`, every
+      `e1-release-guard-ubuntu-2` and `e1-release-guard-macos-6`, every
       template field filled, the diagnostic fields as Requirement 4 gives
-      them.
+      them, and for each of `e1-release-guard-macos-3`, `-4` and `-5`,
+      with the failure that ruled it out.
 - [x] The post-#335 findings answer S1–S3 on each OS with figures and
       run IDs, enough for PP-1022 to choose among (b), (d), (e) and (f),
       and PP-1022 links to them.
+
+**Amended 2026-12-27.** The two criteria above that name the macOS
+experiment first named only `e1-release-guard-macos-3`.
+`e1-release-guard-macos-3`, `-4` and `-5` were each ruled out by a
+flake outside the candidate's code, with too few landed repetitions to
+judge. On 2026-12-26 the user chose (option B) to fix the flakes and
+re-run the same experiment, unchanged, as `e1-release-guard-macos-6`,
+which is the judged run: 8 landed repetitions per arm in one
+uncalibrated class of 3-CPU runners. The criteria now name it, and it
+meets them.
 
 The criteria below were met, or left open, for the thin-LTO runs, and
 are kept as their history:
@@ -509,7 +538,11 @@ Recorded here as E1 runs, and linked from the ledger and from PP-1022.
   class (`e1-release-guard-ubuntu-without-lane`, both accepted). On
   3-CPU macOS release-guard takes a median 594.9 s, 85–86% of a 690.5 s
   job (`e1-release-guard-macos-6`); no macOS arm without the lane was
-  run.
+  run. Derived, not measured: removing the lane would save each macOS
+  pull-request run at least the 54–84 s (median 69 s) by which it
+  outlasts the other tasks, and up to about 266–269 s, if ubuntu's
+  measured saving per second of lane (103/270.5 and 130/348.0 s) holds
+  for the 525.9 s of macOS's lane that overlap the other tasks.
 - **S3.** The integration job is far off the pull request's critical
   path on both OSes, so any of (b), (d), (e) or (f) frees runner time,
   macOS's above all, without shortening a pull request.
@@ -673,9 +706,9 @@ supports):
   crates carrying the marker mechanism.
 - **S3, the job.** Release-guard is not the integration job's last
   task on ubuntu: `test:integration:skill-invocation` ends a median
-  13.5 s after it (−13.3 to +21.4 s) in every repetition, so the job's
-  end is set by the two together. The job, 303–444 s, is far off the
-  pull request's critical path (macOS's unit tests, about
+  13.5 s after it (from 13.3 s before it to 21.4 s after), so the
+  job's end is set by the two together. The job, 303–444 s, is far
+  off the pull request's critical path (macOS's unit tests, about
   1303–1342 s), so no saving on ubuntu shortens a pull request.
 - **S2, runner cost.** On ubuntu, release-guard takes 245.0 s (fast)
   and 341.9 s (slow) of the job's 326.0 s and 420.0 s (baseline
@@ -691,8 +724,9 @@ supports):
 integration job takes 103 s less on ubuntu in the fast class (job
 medians 342 → 239 s, −30%) and 130 s less in the slow class (427 →
 297 s, −30%), so release-guard costs each pull-request run about
-2 runner-minutes on ubuntu, well under its own 245–348 s, because the
-job's other tasks run alongside it.
+2 runner-minutes on ubuntu, well under its own 270–348 s (this
+experiment's baseline medians), because the job's other tasks run
+alongside it.
 
 **Design.** Base `eb91890a`, the same as `e1-release-guard-ubuntu-2`, so
 both arms restore the same `main` entry. Candidate `35cba6fe` ("Leave
@@ -754,10 +788,11 @@ baseline and none in the candidate, which is the change under test.
 - **S2, runner cost.** The job's duration is the runner time a pull
   request spends on it. Without the lane the job is 103 s shorter in
   the fast class and 130 s shorter in the slow class: about 2
-  runner-minutes per pull-request run on ubuntu, 30% of the job. Options (e) and (f) would save that on ubuntu; option (d) would
+  runner-minutes per pull-request run on ubuntu, 30% of the job.
+  Options (e) and (f) would save that on ubuntu; option (d) would
   move it into a job of its own, which would pay that job's own
   set-up and run the lane free of the other tasks' contention, likely
-  in less than its present 245–348 s.
+  in less than its present 270–348 s.
 - **Contention.** Release-guard's builds slow every other integration
   task: without it, `build:cli:dev` falls from 102.6 to 51.1 s,
   `test:integration:skill-invocation` from 172.6 to 116.2 s,
@@ -783,8 +818,9 @@ on macOS, so what removing it would save there is estimated, not
 measured.
 
 **Runs.** Base `5f328b7c` (the merge of PR #345, after PR #344), so
-both flakes that ruled out `-3` to `-5` were fixed in the base;
-candidate `45edb72c`, E1's diagnostics commit `374235c1` duplicated
+the base carries both flake fixes, PP-1073's and PP-1074's; PP-1073's
+held, but PP-1074's did not fully fix the daemon flake (see "How it
+stopped"); candidate `45edb72c`, E1's diagnostics commit `374235c1` duplicated
 onto the base unchanged. Job `test-integration` on `macos-latest`,
 restore-only, `--timeout-minutes 60 --repetitions 10`, paired
 single-repetition attempts from 00:09 UTC on 2026-12-27, after the
@@ -809,9 +845,11 @@ Every landed repetition had 3 CPUs and restored `main`'s
 `test:integration:design-automation`: "links names the current page
 and resolves same-origin paths" (`daemon-runtime.test.js:149`) and
 "navigate then snapshot returns the page as an ARIA snapshot"
-(`test-run.js:158`) each timed out at 30 s. It is the base's own code
-and the same file and family as `-3`'s and `-5`'s `socket hang up`:
-the daemon flake recurs after PR #345, now as a timeout. The
+(`test-run.js:158`) each timed out at 30 s. It is the base's own code,
+the same daemon and the same two test files as `-3`'s (`test-run.js`)
+and `-5`'s (`daemon-runtime.test.js`) `socket hang up`: the daemon
+flake recurs after PR #345, now as a timeout, so PP-1074's fix did not
+fully fix it (follow-up `draft-adaz61`). The
 experiment stopped there; the 8 landed repetitions per arm before it
 meet the 5 the rule needs.
 
@@ -868,7 +906,11 @@ bounds on the baseline's):
 arm without the lane was run): at least the median 69 s by which
 release-guard outlasts the other integration tasks, plus the
 contention its builds put on them, which on ubuntu made the measured
-saving 103–130 s against a 13.5 s overrun. Options (e) and (f) would
+saving 103–130 s against no overrun (another task ended a median
+13.5 s after the lane). Scaling ubuntu's saving per second of lane
+(38.1% fast, 37.4% slow) to the 525.9 s of macOS's lane before its
+69 s tail gives an upper end of about 266–269 s, a derived figure.
+Options (e) and (f) would
 save that macOS runner time on every pull-request run; option (d)
 would move the lane into a macOS job of its own, paying that job's
 set-up and a second macOS runner against the macOS budget; option (b)
@@ -876,13 +918,15 @@ would keep the guard and drop most of the 561.6 s `build-default`.
 
 #### macOS, 3-CPU, ruled out (`e1-release-guard-macos-3`, `-4`, `-5`)
 
-**Ruled out by flakes since fixed: 3 baseline and 2 candidate
-repetitions landed across three slugs, against the 5 per arm the
-comparison needs.** Each slug was ruled out by a single failure outside
-the candidate's code: the design-automation daemon's `socket hang up`
-(`-3`, `-5`) and the macOS dev build's "cannot execute binary file"
-(`-4`), fixed in PRs #344 and #345 (PP-1073, PP-1074), after which
-`e1-release-guard-macos-6` re-ran the experiment. macOS 3-CPU runners
+**Ruled out by flakes: 3 baseline and 2 candidate repetitions landed
+across three slugs, against the 5 per arm the comparison needs.** Each
+slug was ruled out by a single failure outside the candidate's code:
+the design-automation daemon's `socket hang up` (`-3`, `-5`) and the
+macOS dev build's "cannot execute binary file" (`-4`). PRs #344 and
+#345 (PP-1073, PP-1074) addressed them, after which
+`e1-release-guard-macos-6` re-ran the experiment. The build-script
+race has not recurred; the daemon flake came back in `-6` as 30 s
+timeouts. macOS 3-CPU runners
 are not calibrated, so every comparison is of one class of unmeasured
 speed.
 
@@ -954,20 +998,28 @@ not judged it.
   repetitions.
 
 **Follow-ups.** Two flakes each failed a repetition outside the code
-under test; PRs #344 and #345 (PP-1073, PP-1074) fixed them, and the
-daemon flake recurred in `e1-release-guard-macos-6` as 30 s timeouts:
+under test. PRs #344 and #345 addressed them: PP-1073's fix held, but
+PP-1074's did not fully fix the daemon flake, which recurred in
+`e1-release-guard-macos-6` as 30 s timeouts:
 
-- `skills/design/inventory-design/scripts/playwright/daemon-runtime.test.js`
-  (`test:integration:design-automation`) on macOS: `socket hang up`
-  (`ECONNRESET`) in "navigate then snapshot returns the page as an ARIA
-  snapshot" (candidate, 51867993066) and in "a header declared without a
-  location warns and strips" (baseline, 51947104194), so the base has
-  it too.
+- The design-automation daemon (`test:integration:design-automation`)
+  on macOS: `socket hang up` (`ECONNRESET`) in "navigate then snapshot
+  returns the page as an ARIA snapshot" (`test-run.js:158`; candidate,
+  51867993066) and in "a header declared without a location warns and
+  strips" (`daemon-runtime.test.js:601`; baseline, 51947104194), so
+  the base has it too; both files are under
+  `skills/design/inventory-design/scripts/playwright/`. PP-1074
+  addressed it. After PP-1074, "links names the current page and
+  resolves same-origin paths" (`daemon-runtime.test.js:149`) and
+  "navigate then snapshot" timed out at 30 s (baseline, 52048879165);
+  that recurrence is followed up in `draft-adaz61`
+  (`meta/work/drafts/draft-adaz61-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`).
 - The macOS dev build: `build:server:dev` failing to run
   `accelerator-visualiser`'s build script ("cannot execute binary
   file") under `cli/target/debug` (51871102351), most likely a race
   between concurrent dev builds, as in PP-1047. The baseline has not
-  been seen to fail this way.
+  been seen to fail this way. PP-1073 addressed it, and it has not
+  recurred.
 
 ### Thin LTO, before PR #335 (history)
 
@@ -1279,6 +1331,9 @@ are provisional until its arms are complete.
 - None.
 
 ## Dependencies
+
+**Since then (2026-12-27).** Every blocker below has merged, Phase 9
+has run and PP-1015 is done; the list is kept as written at the time.
 
 - Blocked by: PP-1020 (the CI timing tool, PR #319) and PP-1015 (the
   experiment harness and ledger, PR #316), both merged. Phase 9 also
