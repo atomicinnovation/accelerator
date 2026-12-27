@@ -816,11 +816,10 @@ Notes:
   recompile, so `test-integration` takes less runner time on each
   pull-request run
 - **Predicted saving**: `job:release-guard-canary-ubuntu /
-  ubuntu-latest`, ubuntu, per run: fast class 68.8 s − 2C to 95.6 s,
-  slow class 92.8 s − 2C to 119.6 s, where C is the canary's two builds
-  and its fidelity check, measured locally in Phase 5 of the PP-1022
-  plan; provisional until C is recorded. Derivation in the design note
-  below
+  ubuntu-latest`, ubuntu, per run: fast class 61.6 s to 95.6 s, slow
+  class 85.6 s to 119.6 s, with C, the canary's two builds and its
+  fidelity check, taken as 3.6 s, measured locally in Phase 5 of the
+  PP-1022 plan. Derivation in the design note below
 - **Falsifier**: the measured saving, in this experiment or in the
   pull-request comparison, below the lower bound in any judged class.
   Merge-to-prerelease: the four canary cross-compiles and scans and the
@@ -1233,8 +1232,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   integration tests (ubuntu-latest)` and `job:Run integration tests
   (macos-latest)`. `test-integration` is the only job under test, so it
   is the longest job of every experiment run after the change.
-- Predicted saving, ubuntu (Phase 3; provisional until Phase 5 records
-  C): the job saving per class is the smaller of E1's measured
+- Predicted saving, ubuntu (Phase 3, C from Phase 5): the job saving per class is the smaller of E1's measured
   without-lane saving (fast 103 s, slow 130 s) and the fresh baseline's
   median less the without-lane arm's (fast 340 − 239 = 101 s, slow
   422 − 297 = 125 s): fast 101 s, slow 125 s. The canary lane's residual
@@ -1248,6 +1246,20 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   above 10% of the fresh job medians (34 s fast, 42.2 s slow), the
   smallest difference the speed classes can judge, while C is at most
   17.4 s.
+- C, measured in Phase 5 on Apple silicon (three runs, the canary and
+  seam cleaned from the target dir by the lane's own fixture, the
+  five-crate check warm): 2.2–2.4 s of pytest, 3.3–3.6 s for the whole
+  `test:integration:release-guard` task. C is taken as 3.6 s, the
+  largest whole-task figure, so the bounds are: fast 68.8 − 7.2 =
+  61.6 s to 95.6 s, slow 92.8 − 7.2 = 85.6 s to 119.6 s, both lower
+  bounds above the 34 s and 42.2 s the classes can judge. The figure
+  leans two ways. Apple silicon compiles faster per core than an
+  `ubuntu-latest` runner, so the runner's C is likely larger and, on
+  that account, the lower bound optimistic. Against that, 3.6 s is the
+  whole task, which also counts pytest's start-up, the release check
+  and the scan that the 16.1 s already holds, so part of it is counted
+  twice, which is conservative. The lower bound stays judgeable while
+  the runner's C is at most 17.4 s, 4.8 times the local figure.
 - Falsifier, ubuntu: the measured saving, in `release-guard-canary-ubuntu`
   or in the pull-request comparison, below the lower bound in any
   judged class.

@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-26T22:56:19+00:00"
+last_updated: "2026-12-27T00:27:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -660,11 +660,13 @@ step 5 must be complete before Phase 6.
       11 in the medians and one left out for a cold cache (D11).
 - [x] Step 2: the saving figure and the job under test recorded in the
       design note and the iterations' fields.
-- [ ] Step 3: the ubuntu prediction and falsifier recorded, per class,
-      with the canary's local time C left as a term (D12); the bounds
-      become numbers when Phase 5 measures C. The macOS prediction is
-      **waiting for `e1-release-guard-macos-6`**, its rule recorded. The
-      merge-to-prerelease prediction and falsifier recorded.
+- [ ] Step 3: the ubuntu prediction and falsifier recorded, per class
+      (D12), with C taken as 3.6 s from Phase 5's local measurement
+      (D24): fast 61.6 s to 95.6 s, slow 85.6 s to 119.6 s, in the design
+      note and the iteration's Predicted saving field. The macOS
+      prediction is **waiting for `e1-release-guard-macos-6`**, its rule
+      recorded with C still a term. The merge-to-prerelease prediction
+      and falsifier recorded. Unticked only for the macOS prediction.
 - [ ] Step 4: **waiting for `e1-release-guard-macos-6`** (5 landed per
       arm), then the provisional macOS figures are replaced and the
       revisit rule applied.
@@ -675,9 +677,14 @@ step 5 must be complete before Phase 6.
 - `jj git fetch` failed (the SSH remote refused the read), but
   `main@origin` already stood at `11ab2fa2`, `main`'s head on GitHub,
   so the rebase used it.
-- Phase 5 has not measured the canary lane, so the ubuntu bounds carry C
-  as a term instead of a number, with the C under which the lower bound
-  stays above the 10% the speed classes can judge (17.4 s).
+- Phase 5 had not measured the canary lane when step 3 was written, so
+  the ubuntu bounds carried C as a term, with the C under which the
+  lower bound stays above the 10% the speed classes can judge (17.4 s).
+  Phase 5 then measured it, and the bounds are numbers with C = 3.6 s
+  (D24). C was measured on Apple silicon, not a runner: the runner's
+  slower compiles make the lower bound optimistic on that account, while
+  the whole-task figure counts start-up, the release check and the scan
+  a second time, which is conservative.
 - The ubuntu prediction is per class, where Phase 1's range took its
   lower bound from the fast class and its upper from the slow, since the
   falsifier is judged per class.
@@ -695,9 +702,9 @@ step 5 must be complete before Phase 6.
 - [x] At least 8 baseline runs per OS, each with run ID, class, lane
       figure, job duration and critical-path job and duration.
 - [ ] Saving figure, prediction and falsifier recorded per OS: the
-      saving figure for both, ubuntu's prediction and falsifier with C
-      pending Phase 5; macOS's **waiting for
-      `e1-release-guard-macos-6`**.
+      saving figure for both, ubuntu's prediction and falsifier with
+      C = 3.6 s (fast 61.6–95.6 s, slow 85.6–119.6 s); macOS's **waiting
+      for `e1-release-guard-macos-6`**.
 - [ ] No provisional macOS figure is left; the user's dated approval of
       the final note is recorded. **Waiting for
       `e1-release-guard-macos-6`.**
@@ -1896,8 +1903,8 @@ prediction.
       the canary and seam cleaned from the target dir by the lane's own
       fixture, with the five-crate check warm: 2.2–2.4 s of pytest,
       3.3–3.6 s for the mise task, over three runs. This is C for
-      Phase 3's residual bound; the ledger's bounds are not yet
-      rewritten with it (Phase 3 step 3).
+      Phase 3's residual bound, written into the ledger's ubuntu bounds
+      as 3.6 s by the follow-up below (D24).
 - [x] 5.6 The cross-compiled canary scan: `CANARY_CROSS_TARGET_DIR`,
       `_canary_cross_compile`, `_carries_test_loopback_marker` (shared
       by `_assert_no_test_loopback`) and
@@ -1938,6 +1945,59 @@ prediction.
       `test:integration:release-guard` passed twice in a row; `pup:check`,
       `public-api:check`, `deny:check` and `test:integration:pup`'s
       canary probes exit 0.
+- [x] Follow-up, the cache rule's test cost (D23): the 43
+      fingerprinted `--config` sources and the 7 that set nothing cargo
+      fingerprints now run `rust_cache_findings` against
+      `MinimalRepository` (a `tmp_path` `tasks/`, `cli/` manifests and
+      an empty `mise.toml`, the canary's command in it), not a copy of
+      the repository. Each refusing case also asserts its finding is in
+      the module it was written to, so the canary's own command stays
+      admitted beside it; a new case pins that the minimal repository
+      breaks no rule. On the real repository stay the clean-repository
+      case, the canary's override covering its one use, and two
+      breakage cases in `RULE_FIXTURES` (a profile `--config` in an
+      argument list, and the canary's command overriding another
+      profile key) proving the rule is in the real rule set and its
+      exception does not widen. Every pre-existing environment-variable
+      case keeps its repository copy, unedited. Red: with
+      `fingerprinted_config_findings` dropped from `rust_cache_findings`
+      43 of the 51 moved cases failed (the 8 passing must break no
+      rule), and with `ADMITTED_PROFILE_OVERRIDES` empty all 51 failed.
+      `mise run test:unit:tasks --filter "test_rust_cache_workflow or
+      test_task_source_scan"` on this Mac (Apple silicon), the lane's
+      own serial pytest: before 211.2 s (pytest 208.9 s, 201 tests),
+      after 102.5 s (pytest 97.8 s, 204 tests). The same two modules
+      under `uv run pytest -n auto`: before 26.8 s (pytest 24.3 s),
+      after 12.2 s (pytest 11.6 s). Most of what remains is the
+      pre-existing environment-variable cases, each still a repository
+      copy.
+- [x] Follow-up, C into the ledger (D24): the ubuntu bounds in the
+      design note and the iteration's Predicted saving field are now
+      fast 61.6 s to 95.6 s and slow 85.6 s to 119.6 s, with the
+      Apple-silicon caveat. Phase 3 step 3 stays unticked, since its
+      macOS prediction waits for `e1-release-guard-macos-6`.
+- [x] Follow-up, the stray `.intentionally-empty-file.o` (D25): no
+      change. cargo-zigbuild probes each target's C and C++ include
+      paths by running its zig wrapper with `-E <cache dir>/
+      .intentionally-empty-file.{c,cpp} -v`, no `-o`, in the caller's
+      working directory, which for the release tasks is the checkout
+      root. zig 0.13.0 writes that preprocessing to
+      `.intentionally-empty-file.o` in the working directory (seen for
+      `x86_64-macos-none`); zig 0.16.0, the `ziglang` that `uv.lock`
+      pins, writes nothing, probed for all four targets in C and C++
+      through cargo-zigbuild 0.22.3's wrapper, the locked version.
+      cargo-zigbuild tries `python3 -m ziglang` before a `zig` on
+      `PATH`, so the release jobs, running in the uv environment, use
+      0.16.0. The manual cross-compile used `~/.local/bin`'s
+      cargo-zigbuild 0.23.0 with mise's zig 0.13.0, outside that
+      environment. `commit_version` runs `git add .`,
+      `_assert_no_leaked_artifacts` does not match a `.o`, and
+      `.gitignore` does not cover the file, so the file would be swept
+      into the version-bump commit only if an older zig ran in the
+      checkout, which the locked toolchain does not.
+- [x] Follow-up checks: `mise run fix && mise run check` exit 0; the two
+      cache-rule modules pass (204 tests); `test:integration:release-guard`
+      passes (13 tests); bare `mise run` exits 0 on its first run.
 - [x] 5.5 Documentation: `RELEASING.md` step 5 and the post-stable
       recovery paragraph; `tasks/README.md` "The test-loopback release
       guard" rewritten (canary, seam, fidelity check, cross-compiled
@@ -1985,14 +2045,15 @@ prediction.
 - The ledger's Gate change entry writes **Replaced by** as one
   sub-bullet per guarded property, since one line could not list them.
 - `zigbuild` left an `.intentionally-empty-file.o` in the workspace root
-  after the manual cross-compiles; it was deleted, not committed.
+  after the manual cross-compiles; it was deleted, not committed. It
+  came from the zig 0.13.0 those runs used, not the locked 0.16.0
+  (D25).
 - 5.6a's new cache-rule cases cost about 119 s of `test:unit:tasks`
   run serially on this Mac (87 cases; `test_rust_cache_workflow.py`
-  is 203 s in all), since each fixture copies the repository and runs
-  every rust-cache rule. That time lands in `test-unit` on both OSes,
-  against this change's saving; checking the `--config` fixtures with
-  `fingerprinted_config_findings` alone would cut most of it, and is
-  left to the user's call.
+  is 203 s in all), since each fixture copied the repository and ran
+  every rust-cache rule. On the user's follow-up the `--config` cases
+  run against a minimal repository instead (D23), which cut the two
+  modules' serial time from 211.2 s to 102.5 s.
 - `_verify_staged_launchers` names its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
   imports.
@@ -2196,7 +2257,9 @@ first run.
   git.colocate=false`, a Playwright config path, `build.jobs` and a
   target linker breaking no rule; the unreadable values and the
   non-overrides (5.3's membership test among them);
-  `Rule.PROFILE_OVERRIDE_IN_TASK` on each violating fixture;
+  `Rule.PROFILE_OVERRIDE_IN_TASK` on each violating fixture (run
+  against a minimal `tmp_path` repository, with two whole-repository
+  cases proving the rule is wired in, D23);
   `CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS` admitting one use and
   refusing a second, another key, another target dir, another or an
   extra package, `--workspace`, and a canary with a third-party
@@ -2503,7 +2566,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: cargo fingerprints `build.rustflags`, `build.rustdocflags`, `target.<triple>.rustflags`, `build.incremental` and `build.target` set by `--config` exactly as it does their environment forms, which the rule already refuses.
 - **Cost**: the scan refuses more `--config` keys, and an inline `build` or `target` table, whatever it holds.
 - **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` — `_FINGERPRINTED_CONFIG_KEYS = (`; `meta/measurements/PP-1014-experiment-ledger.md` — `Decision 12, the cache rule and further`
-- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks`, `tests/unit/tasks/test_rust_cache_workflow.py::test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule`
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fingerprinted_config_breaks_only_its_rule_where_it_is`, `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks`, `tests/unit/tasks/test_rust_cache_workflow.py::test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule`
 
 ### D21: Refuse package-override variables rather than model them
 
@@ -2524,3 +2587,33 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: if cargo changes this, the precedence test fails and the model must follow.
 - **Enforced at**: `tasks/shared/release_fidelity.py` — `_STRIP_UNDER_A_PACKAGE_OVERRIDE = "debuginfo"`
 - **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestEffectiveReleaseProfile::test_a_package_override_without_strip_strips_debuginfo`, `tests/integration/release_guard/test_release_guard.py::test_cargo_applies_the_profile_precedence_the_resolver_models`
+
+### D23: Check the `--config` cases on a minimal repository
+
+- **Decided in**: implementation (on the user's follow-up to Phase 5)
+- **Status**: active
+- **Alternatives**: keep every `--config` case on a copy of the repository; or check them with `fingerprinted_config_findings` alone, dropping the assertion that no other rule fires
+- **Why**: each repository copy re-read every `tasks/` module and rebuilt its import graph, about 2.3 s a case serially; `rust_cache_findings` on a `tmp_path` repository makes the same "only this rule" assertion in milliseconds, and the few whole-repository cases still prove the rule is in the real rule set and its exception holds there.
+- **Cost**: a moved case no longer sees the real `tasks/` modules around it; the whole-repository cases and the clean-repository case carry that.
+- **Enforced at**: `tests/unit/tasks/test_rust_cache_workflow.py` — `def test_each_fingerprinted_config_breaks_only_its_rule_where_it_is(`
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_the_minimal_repository_breaks_no_rust_cache_rule`, `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fingerprinted_config_breaks_only_its_rule_where_it_is`, `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks`
+
+### D24: Take C as the whole canary task's largest local time, 3.6 s
+
+- **Decided in**: implementation (on the user's follow-up to Phase 5)
+- **Status**: active
+- **Alternatives**: the pytest time alone (2.2–2.4 s); or the median of the task's runs
+- **Why**: the largest whole-task figure gives the lowest lower bound, so the falsifier is the hardest to trip by measurement error; it also counts work the 16.1 s already holds.
+- **Cost**: measured on Apple silicon, whose faster compiles make the runner's C likely larger; the bound stays judgeable while the runner's C is at most 17.4 s.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `C is taken as 3.6 s`
+- **Pinned by**: none (a ledger figure)
+
+### D25: Leave the version-bump commit's `git add .` and `.gitignore` as they are
+
+- **Decided in**: implementation (on the user's follow-up to Phase 5)
+- **Status**: active
+- **Alternatives**: ignore `.intentionally-empty-file.*` in `.gitignore`; or have `commit_version` add only named paths
+- **Why**: the stray object comes from zig 0.13.0's `cc -E`; the release jobs run the locked `ziglang` 0.16.0, which cargo-zigbuild prefers to a `zig` on `PATH` and which writes nothing there, so the release path cannot leave it.
+- **Cost**: a release task run outside the uv environment, with zig 0.13.0 or similar on `PATH`, would sweep the file into the version-bump commit.
+- **Enforced at**: `uv.lock` — `name = "ziglang"`
+- **Pinned by**: none

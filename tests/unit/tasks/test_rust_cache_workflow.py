@@ -371,11 +371,7 @@ def _canary_arguments(
 
 
 def _fingerprinted_config(source: str, name: str) -> pytest.ParameterSet:
-    return pytest.param(
-        _appended_to_a_task_module(source),
-        Rule.FINGERPRINTED_CONFIG_IN_TASK,
-        id=name,
-    )
+    return pytest.param(source, id=name)
 
 
 FINGERPRINTED_SETTINGS = {
@@ -392,7 +388,14 @@ FINGERPRINTED_SETTINGS = {
     "target-inline-table": 'target={x86_64-apple-darwin={rustflags=["-Cx"]}}',
 }
 
-FINGERPRINTED_CONFIG_FIXTURES = [
+PROFILE_CONFIG_IN_AN_ARGUMENT_LIST = (
+    'ARGS = ["--release", "--config", "profile.release.lto=true"]'
+)
+CANARY_COMMAND_OVERRIDING_ANOTHER_PROFILE_KEY = _canary_arguments(
+    setting="profile.release.lto=true"
+)
+
+FINGERPRINTED_CONFIG_SOURCES = [
     *(
         _fingerprinted_config(
             f'ARGS = CargoCommand(("zigbuild",), ("--release", "--config", '
@@ -416,7 +419,7 @@ FINGERPRINTED_CONFIG_FIXTURES = [
         for name, setting in FINGERPRINTED_SETTINGS.items()
     ),
     _fingerprinted_config(
-        'ARGS = ["--release", "--config", "profile.release.lto=true"]',
+        PROFILE_CONFIG_IN_AN_ARGUMENT_LIST,
         "a-profile-config-in-an-argument-list",
     ),
     _fingerprinted_config(
@@ -431,7 +434,7 @@ FINGERPRINTED_CONFIG_FIXTURES = [
         "the-canary-setting-on-the-shipped-cross-compile",
     ),
     _fingerprinted_config(
-        _canary_arguments(setting="profile.release.lto=true"),
+        CANARY_COMMAND_OVERRIDING_ANOTHER_PROFILE_KEY,
         "the-canary-command-overriding-another-profile-key",
     ),
     _fingerprinted_config(
@@ -703,7 +706,18 @@ RULE_FIXTURES = [
         Rule.FINGERPRINT_VARIABLE_IN_TASK,
         id="the-environment-form-beside-the-canary-command",
     ),
-    *FINGERPRINTED_CONFIG_FIXTURES,
+    pytest.param(
+        _appended_to_a_task_module(PROFILE_CONFIG_IN_AN_ARGUMENT_LIST),
+        Rule.FINGERPRINTED_CONFIG_IN_TASK,
+        id="a-profile-config-in-an-argument-list",
+    ),
+    pytest.param(
+        _appended_to_a_task_module(
+            CANARY_COMMAND_OVERRIDING_ANOTHER_PROFILE_KEY
+        ),
+        Rule.FINGERPRINTED_CONFIG_IN_TASK,
+        id="the-canary-command-overriding-another-profile-key",
+    ),
 ]
 
 
@@ -728,37 +742,6 @@ def test_a_cargo_variable_in_a_job_env_block_breaks_no_rule(
     wf, repository, tmp_path
 ):
     broken_wf, broken_repository = _cargo_variable_in_a_job_env_block(
-        copy.deepcopy(wf), repository, tmp_path
-    )
-
-    assert rust_cache_findings(broken_wf, broken_repository) == []
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        'ARGS = ["jj", "--config", "git.colocate=false", "git", "init"]',
-        'ARGS = ["jj", "--config=git.colocate=false", "git", "init"]',
-        'COMMAND = "jj --config git.colocate=false git init"',
-        'run("jj", "--config", "git.colocate=false")',
-        'COMMAND = "npx playwright test --config playwright.docker.config.ts"',
-        'ARGS = ("--config", "build.jobs=4")',
-        'ARGS = ("--config", "target.x86_64-apple-darwin.linker=\'zig\'")',
-    ],
-    ids=[
-        "jj-list",
-        "jj-joined",
-        "jj-string",
-        "jj-call",
-        "playwright-config-file",
-        "build-jobs",
-        "target-linker",
-    ],
-)
-def test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule(
-    wf, repository, tmp_path, source
-):
-    broken_wf, broken_repository = _appended_to_a_task_module(source)(
         copy.deepcopy(wf), repository, tmp_path
     )
 
@@ -818,7 +801,12 @@ class MinimalRepository:
         self.manifest("test-loopback-canary", f"[dependencies]\n{SEAM_PATH}\n")
         self.manifest("test-loopback-seam", "")
         self.manifest("elsewhere", "")
+        (root / "mise.toml").write_text("")
         self.task("canary.py", CANARY_COMMAND)
+
+    @property
+    def repository(self) -> Repository:
+        return Repository.at(self.root)
 
     def manifest(self, crate: str, tables: str, package: str = "") -> None:
         directory = self.root / "cli" / crate
@@ -831,12 +819,61 @@ class MinimalRepository:
         (self.root / "tasks" / name).write_text(source)
 
     def findings(self) -> list[Finding]:
-        return list(fingerprinted_config_findings(Repository.at(self.root)))
+        return list(fingerprinted_config_findings(self.repository))
 
 
 @pytest.fixture
 def minimal(tmp_path: Path) -> MinimalRepository:
     return MinimalRepository(tmp_path)
+
+
+def test_the_minimal_repository_breaks_no_rust_cache_rule(wf, minimal):
+    assert rust_cache_findings(wf, minimal.repository) == []
+
+
+@pytest.mark.parametrize("source", FINGERPRINTED_CONFIG_SOURCES)
+def test_each_fingerprinted_config_breaks_only_its_rule_where_it_is(
+    wf, minimal, source
+):
+    minimal.task("build.py", source)
+
+    findings = rust_cache_findings(wf, minimal.repository)
+
+    assert {finding.rule for finding in findings} == {
+        Rule.FINGERPRINTED_CONFIG_IN_TASK
+    }
+    assert {finding.where.split(":")[0] for finding in findings} == {
+        "tasks/build.py"
+    }
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'ARGS = ["jj", "--config", "git.colocate=false", "git", "init"]',
+        'ARGS = ["jj", "--config=git.colocate=false", "git", "init"]',
+        'COMMAND = "jj --config git.colocate=false git init"',
+        'run("jj", "--config", "git.colocate=false")',
+        'COMMAND = "npx playwright test --config playwright.docker.config.ts"',
+        'ARGS = ("--config", "build.jobs=4")',
+        'ARGS = ("--config", "target.x86_64-apple-darwin.linker=\'zig\'")',
+    ],
+    ids=[
+        "jj-list",
+        "jj-joined",
+        "jj-string",
+        "jj-call",
+        "playwright-config-file",
+        "build-jobs",
+        "target-linker",
+    ],
+)
+def test_a_config_setting_cargo_does_not_fingerprint_breaks_no_rule(
+    wf, minimal, source
+):
+    minimal.task("build.py", source)
+
+    assert rust_cache_findings(wf, minimal.repository) == []
 
 
 def test_one_use_of_the_canarys_override_is_admitted(minimal):
