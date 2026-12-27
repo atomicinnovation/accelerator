@@ -96,6 +96,30 @@ test('a request superseded by a newer one stamps nothing further', () => {
   });
 });
 
+test("an abandoned request's browser acquisition stamps nothing further, and its answer is still recorded", () => {
+  withSlot(stateDir => {
+    const recorder = requestPhaseRecorder({ stateDir, now: clockFrom(100, 105, 110, 300) });
+    const request = recorder.received('navigate', 'r-1');
+    request.playwrightLoadBegan();
+    request.browserLaunchBegan();
+
+    request.abandon();
+    request.browserLaunched();
+    request.pageReady();
+    request.responseSent();
+
+    assert.deepEqual(readRequestPhases(stateDir), {
+      protocol: 1,
+      request_id: 'r-1',
+      command: 'navigate',
+      received_at_ms: 100,
+      playwright_load_began_at_ms: 105,
+      browser_launch_began_at_ms: 110,
+      response_sent_at_ms: 300,
+    });
+  });
+});
+
 test('a record that cannot be written fails nothing and warns once', () => {
   withSlot(stateDir => {
     occupyRecordWithDirectory(stateDir);

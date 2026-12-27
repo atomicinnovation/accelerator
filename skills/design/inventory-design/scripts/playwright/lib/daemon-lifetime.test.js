@@ -43,6 +43,8 @@ function evaluation(ms) {
 
 const WARM_UP = { protocol: 1, command: 'evaluate', expression: '0' };
 
+const STATUS = { protocol: 1, command: 'daemon-status' };
+
 const EVALUATION_THAT_NEVER_SETTLES = {
   protocol: 1,
   command: 'evaluate',
@@ -114,6 +116,11 @@ function recordWarnings(stderr) {
   return stderr.split('\n').filter(line => line.includes(REQUEST_PHASES_FILE));
 }
 
+function browserEvents(log, event) {
+  if (!existsSync(log)) return 0;
+  return readFileSync(log, 'utf8').split('\n').filter(line => line === event).length;
+}
+
 function forkedDaemon(stateDir, idleMs, extraEnv) {
   const child = fork(
     resolve(import.meta.dirname, '../run.js'),
@@ -170,12 +177,16 @@ async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, exercise
         new Promise(settle => {
           post(info.url, JSON.stringify(command), { onRequest: settle }).catch(() => {});
         }),
+      browserEvents: event => browserEvents(log, event),
+      browserEventsSeen: (event, count) =>
+        eventually(
+          () => browserEvents(log, event) >= count,
+          CONTENTION_ALLOWANCE_MS,
+          `${count} ${event} event(s) were not seen`
+        ),
       evaluationsStarted: count =>
         eventually(
-          () =>
-            existsSync(log) &&
-            readFileSync(log, 'utf8').split('\n').filter(line => line === 'evaluate')
-              .length >= count,
+          () => browserEvents(log, 'evaluate') >= count,
           CONTENTION_ALLOWANCE_MS,
           `${count} evaluation(s) did not start`
         ),
@@ -484,26 +495,26 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
       }
     );
   });
-  test("a browser that wedges after launch is stopped by the command's backstop", { timeout: 30000 }, async () => {
-    const wallClock = 1000;
+  test('a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires', { timeout: 30000 }, async () => {
+    const wallClock = 500;
+    const budgetPastTheBackstop = 4000;
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
         env: {
           ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
-          FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: 'all',
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budgetPastTheBackstop),
+          FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: '1',
         },
       },
       async daemon => {
-        const answered = daemon.send(WARM_UP);
-        const record = await daemon.stopRecord(
-          wallClock + WALL_CLOCK_GRACE_MS + CONTENTION_ALLOWANCE_MS
-        );
-        const answer = await answered;
+        const answer = await daemon.send(WARM_UP);
+        const status = await daemon.send(STATUS);
 
-        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
-        assert.equal(record.reason, 'wall-clock');
-        assert.equal(record.op, 'evaluate');
+        assert.equal(answer.error, 'browser-acquisition-timeout', JSON.stringify(answer));
+        assert.equal(answer.details.stage, 'page-setup');
+        assert.equal(status.state, 'running', JSON.stringify(status));
+        assert.ok(!existsSync(resolve(daemon.stateDir, SERVER_STOPPED_FILE)), 'the daemon stopped');
       }
     );
   });
@@ -724,6 +735,48 @@ describe('the record of the latest request', { concurrency: true }, () => {
 
         assert.equal(answer.result, 0, JSON.stringify(answer));
         assert.equal(recordWarnings(daemon.stderr()).length, 1, daemon.stderr());
+      }
+    );
+  });
+});
+
+describe('a bounded browser acquisition', { concurrency: true }, () => {
+  const budget = 1000;
+
+  test('a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh', { timeout: 30000 }, async () => {
+    const wallClock = 1000;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
+          FAKE_PLAYWRIGHT_LAUNCH_MS: '3000',
+          FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
+        },
+      },
+      async daemon => {
+        const sentAt = Date.now();
+        const answer = await daemon.send(WARM_UP);
+        const answeredAt = Date.now();
+        const record = daemon.requestPhases();
+        await daemon.browserEventsSeen('close', 1);
+        const next = await daemon.send(WARM_UP);
+        await sleep(Math.max(0, sentAt + wallClock + WALL_CLOCK_GRACE_MS + TIMER_GRANULARITY_MS - Date.now()));
+        const status = await daemon.send(STATUS);
+
+        assert.equal(answer.error, 'browser-acquisition-timeout', JSON.stringify(answer));
+        assert.equal(answer.category, 'browser');
+        assert.equal(answer.retryable, true);
+        assert.deepEqual(answer.details, { browser_acquisition_ms: budget, stage: 'launch' });
+        assert.ok(
+          record.response_sent_at_ms - record.received_at_ms >= budget - TIMER_GRANULARITY_MS,
+          JSON.stringify(record)
+        );
+        assert.ok(answeredAt - sentAt <= budget + CONTENTION_ALLOWANCE_MS, `answered after ${answeredAt - sentAt}ms`);
+        assert.equal(next.result, 0, JSON.stringify(next));
+        assert.equal(daemon.browserEvents('launch'), 2);
+        assert.equal(status.state, 'running', JSON.stringify(status));
       }
     );
   });

@@ -1285,7 +1285,7 @@ awaited one.
 - **Why**: as above.
 - **Cost**: overlapping requests on one daemon leave only the latest's
   phases.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `if (abandoned || latest !== request) return;`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `      if (latest !== request) return;`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a new request's record carries nothing forward from the one before`
   - `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a request superseded by a newer one stamps nothing further`
@@ -1408,6 +1408,15 @@ tighter bound by default. Lowering it is not justified: the observed tail
 exceeds 30 s. Its value to this item is the named error and the closing of a
 late browser; the tests rely on the supervisor's deadline, not on it.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a lower default, justified by the observed cold starts
+- **Why**: as above.
+- **Cost**: a stalled cold start still takes three minutes to answer by
+  default.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `const BROWSER_ACQUISITION_DEFAULT_MS = 180000;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a launch that outlasts its budget is answered as timed out, its late browser closed, and the next command launches afresh`
+
 ### D9: Evidence from runs that happen anyway, then one bounded experiment
 
 macOS runners are scarce, and every pull request already runs macOS
@@ -1479,6 +1488,17 @@ executor reads.
 Acquisition owns launch and page setup, and the wall clock starts once the
 page is ready. Two bounds on page setup would make which error a stall gets
 depend on configuration, one recoverable and one fatal.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep arming the wall clock once Chromium has launched,
+  so that it also bounds page setup
+- **Why**: as above.
+- **Cost**: a page-setup stall that answered `wall-clock-exceeded` after the
+  wall clock plus its grace now waits for the acquisition budget, 180 s by
+  default.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          onPageReady: () => {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a page setup that wedges is answered by the acquisition budget, and the wall clock, started once the page is ready, never fires`
 
 ### D15: The fake's wedged close leaves its browser running
 
@@ -1628,3 +1648,26 @@ depend on configuration, one recoverable and one fatal.
 - **Cost**: Phase 3 adds a method and its recorder test.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `      if (latest !== request) return;`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a request superseded by a newer one stamps nothing further`
+
+### D26: An abandoned request stops its acquisition stamps, not its answer
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: an `abandon()` after which the request stamps nothing,
+  as the plan worded it
+- **Why**: the request whose acquisition timed out is still answered, and
+  its record must show when; only the late browser's stamps would mislead.
+- **Cost**: the handle has two kinds of stamp.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `      if (!acquisitionAbandoned) stamp(phase);`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::an abandoned request's browser acquisition stamps nothing further, and its answer is still recorded`
+
+### D27: An empty budget variable reads as unset
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: warn and use the default, as for any other non-number
+- **Why**: `VAR=` in a shell or a CI matrix is how a variable is cleared,
+  and the daemon's other budgets already read it as unset.
+- **Cost**: a mistyped empty value passes without a warning.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `  if (raw === undefined || raw === '') return defaultMs;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::an unset or empty budget is the default, without a warning`
