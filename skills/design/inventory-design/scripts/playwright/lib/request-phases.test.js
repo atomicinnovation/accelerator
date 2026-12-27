@@ -103,7 +103,7 @@ test("an abandoned request's browser acquisition stamps nothing further, and its
     request.playwrightLoadBegan();
     request.browserLaunchBegan();
 
-    request.abandon();
+    request.acquisitionAbandoned();
     request.browserLaunched();
     request.pageReady();
     request.responseSent();

@@ -520,11 +520,33 @@ async function recordedLaunchOptions(extraEnv) {
   });
 }
 
-test("Playwright's launch timeout sits one second past the acquisition budget", { timeout: 8000 }, async () => {
-  assert.equal((await recordedLaunchOptions({})).timeout, 181000);
-  assert.equal(
-    (await recordedLaunchOptions({ ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: '2500' })).timeout,
-    3500
+function assertBetween(actual, low, high, what) {
+  assert.ok(
+    actual >= low && actual <= high,
+    `${what} was ${actual}, expected between ${low} and ${high}`
+  );
+}
+
+test("Playwright's launch timeout is the acquisition budget left at the launch, plus one second", { timeout: 8000 }, async () => {
+  const margin = 1000;
+  const allowance = 2000;
+  const loadMs = 1000;
+  const budget = 2500;
+
+  assertBetween(
+    (await recordedLaunchOptions({})).timeout,
+    180000 + margin - allowance,
+    180000 + margin,
+    'the default launch timeout'
+  );
+  assertBetween(
+    (await recordedLaunchOptions({
+      ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+      FAKE_PLAYWRIGHT_IMPORT_MS: String(loadMs),
+    })).timeout,
+    margin,
+    budget - loadMs + margin,
+    'the launch timeout after a slow load'
   );
 });
 
@@ -579,6 +601,10 @@ test('an unset or empty budget is the default, without a warning', () => {
 
 test('a positive whole budget is used as given', () => {
   assert.deepEqual(budgetReading('2500'), { budgetMs: 2500, warnings: [] });
+});
+
+test('a budget at its ceiling is used as given, without a warning', () => {
+  assert.deepEqual(budgetReading('1800000'), { budgetMs: 1800000, warnings: [] });
 });
 
 test('a budget over its ceiling is clamped to it, with a warning', () => {

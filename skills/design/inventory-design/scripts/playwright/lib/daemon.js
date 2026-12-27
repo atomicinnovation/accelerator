@@ -26,8 +26,8 @@ import { requestPhaseRecorder } from './request-phases.js';
 // ACCELERATOR_PLAYWRIGHT_IDLE_MS.
 const IDLE_MS = parseInt(process.env.ACCELERATOR_PLAYWRIGHT_IDLE_MS || '600000', 10);
 const WALL_CLOCK_RAW = parseInt(process.env.ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS || '300000', 10);
-const WALL_CLOCK_CEILING = 1800000; // 30 min hard ceiling
-const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
+const BUDGET_CEILING_MS = 1800000; // 30 min hard ceiling
+const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, BUDGET_CEILING_MS);
 
 // How long past the budget the backstop waits. It sits deliberately outside
 // WALL_CLOCK_MS — and so outside the ceiling — because it guards the operations
@@ -157,7 +157,7 @@ export async function startDaemon({ stateDir }) {
     process.env.ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS,
     {
       defaultMs: BROWSER_ACQUISITION_DEFAULT_MS,
-      ceilingMs: WALL_CLOCK_CEILING,
+      ceilingMs: BUDGET_CEILING_MS,
       name: 'ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS',
       warn,
     }
@@ -337,7 +337,7 @@ export async function startDaemon({ stateDir }) {
     onPageReady?.();
   }
 
-  function acquireBrowserWithin(budgetMs, request) {
+  function acquireBrowserWithin(budgetMs, phases) {
     let abandoned = false;
     let launched = null;
     let stage = 'launch';
@@ -347,7 +347,7 @@ export async function startDaemon({ stateDir }) {
       if (abandoned) return;
       abandoned = true;
       clearTimeout(expiryTimer);
-      request.abandon();
+      phases.acquisitionAbandoned();
       closeQuietly(launched);
     }
 
@@ -360,6 +360,7 @@ export async function startDaemon({ stateDir }) {
       const { chromium } = await importPlaywright({
         nsRoot: process.env.ACCELERATOR_PLAYWRIGHT_NS_ROOT,
       });
+      if (abandoned) return UNSETTLED;
       // The path the executor resolved — the bundled headless shell, or the
       // design.browser_path hatch. Passing it is what makes playwright-core skip
       // its own browser registry, so a sealed read-only tree is never consulted.
@@ -368,16 +369,16 @@ export async function startDaemon({ stateDir }) {
       // would move a cross-site frame's navigations onto a target of its own, and
       // a service worker's fetches never pass through the page at all, so both
       // are kept off for every request to stay judged.
-      request.browserLaunchBegan();
+      phases.browserLaunchBegan();
       adopt(
         await chromium.launch({
           headless: true,
           executablePath,
           args: ['--disable-site-isolation-trials'],
-          timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS,
+          timeout: budgetRemaining() + LAUNCH_TIMEOUT_MARGIN_MS,
         })
       );
-      request.browserLaunched();
+      phases.browserLaunched();
       stage = 'page-setup';
       const ctx = await launched.newContext({ serviceWorkers: 'block' });
       const intercepted = await ctx.newPage();
@@ -392,7 +393,7 @@ export async function startDaemon({ stateDir }) {
           lastRefusal = refusal;
         },
       });
-      request.pageReady();
+      phases.pageReady();
       return { browser: launched, page: intercepted };
     }
 
@@ -406,13 +407,18 @@ export async function startDaemon({ stateDir }) {
       return UNSETTLED;
     }
 
+    const deadline = performance.now() + budgetMs;
+    function budgetRemaining() {
+      return Math.max(0, Math.ceil(deadline - performance.now()));
+    }
+
     const expiry = new Promise((_, reject) => {
       expiryTimer = setTimeout(
         () => reject(new BrowserAcquisitionTimedOut({ budgetMs, stage })),
         budgetMs
       );
     });
-    request.playwrightLoadBegan();
+    phases.playwrightLoadBegan();
     // A page without its interceptor would navigate unjudged, so a failed
     // attempt closes its browser and the next command starts afresh.
     const ready = Promise.race([acquireUnlessAbandoned(), expiry]).then(
@@ -809,7 +815,7 @@ export async function startDaemon({ stateDir }) {
   process.on('SIGINT', () => shutdown('sigint'));
   if (process.channel) process.on('disconnect', () => shutdown('parent-gone'));
 
-  if (WALL_CLOCK_RAW > WALL_CLOCK_CEILING) {
-    process.stderr.write(`inventory-design: ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS=${WALL_CLOCK_RAW} exceeds ceiling; clamped to ${WALL_CLOCK_CEILING}ms\n`);
+  if (WALL_CLOCK_RAW > BUDGET_CEILING_MS) {
+    process.stderr.write(`inventory-design: ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS=${WALL_CLOCK_RAW} exceeds ceiling; clamped to ${BUDGET_CEILING_MS}ms\n`);
   }
 }

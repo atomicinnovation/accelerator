@@ -645,7 +645,9 @@
   loading playwright-core, launching Chromium and setting up its page. A
   cold start that outlasts it answers the new retryable error
   `browser-acquisition-timeout`, naming the stage it ran out in, and the
-  daemon closes the late browser and keeps running.
+  daemon closes the late browser and keeps running. A cold start whose
+  budget runs out while playwright-core is still loading launches no
+  Chromium.
 
 - **The browser auth-header path is live: authenticated design crawls now
   produce a login-gated inventory.** In `header` mode the daemon injects
@@ -1253,6 +1255,13 @@
 
 ### Fixed
 
+- **The Playwright daemon's budgets can be set through
+  `accelerator design executor`.** `ACCELERATOR_PLAYWRIGHT_IDLE_MS` and
+  `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`, documented as set by the caller,
+  were dropped from the environment of the daemon the executor spawns, so
+  the daemon always ran with its defaults. The executor now passes both,
+  and the new `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS`, to a daemon it
+  spawns; a daemon it reuses keeps the values it started with.
 - **`accelerator config template` fences a template that holds a code block
   safely.** The `markdown` fence it wraps a template in is now longer than
   any run of backticks inside, so a fenced code block in a template override

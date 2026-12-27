@@ -18,20 +18,20 @@ export function requestPhaseRecorder({ stateDir, now = Date.now, warn = () => {}
 
   function received(command, requestId) {
     const record = { request_id: requestId, command, received_at_ms: now() };
-    let acquisitionAbandoned = false;
+    let acquisitionIsAbandoned = false;
     const request = {
       playwrightLoadBegan: () => stampAcquisition('playwright_load_began_at_ms'),
       browserLaunchBegan: () => stampAcquisition('browser_launch_began_at_ms'),
       browserLaunched: () => stampAcquisition('browser_launched_at_ms'),
       pageReady: () => stampAcquisition('page_ready_at_ms'),
-      abandon: () => {
-        acquisitionAbandoned = true;
+      acquisitionAbandoned: () => {
+        acquisitionIsAbandoned = true;
       },
       responseSent: () => stamp('response_sent_at_ms'),
     };
 
     function stampAcquisition(phase) {
-      if (!acquisitionAbandoned) stamp(phase);
+      if (!acquisitionIsAbandoned) stamp(phase);
     }
 
     function stamp(phase) {

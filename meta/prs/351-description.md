@@ -41,14 +41,17 @@ command to the cold start.
 - **The acquisition budget** (`lib/daemon.js`).
   `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS`, default `180000`, which
   matches Playwright's launch default, bounds a cold command's acquisition.
-  The timer starts at the `playwright_load_began_at_ms` stamp. The daemon's
-  budgets now share one reader, `budgetFrom`. A value over the wall-clock
-  ceiling of 1800000 ms is clamped to that ceiling. A value that is not a
-  positive integer falls back to the default. Both print a warning on
-  stderr. An unset or empty variable means the default and prints no
-  warning. Playwright's own launch timeout is set to the budget plus
-  1000 ms, so the budget's typed error always answers first, ahead of
-  Playwright's `internal-error`.
+  The timer starts at the `playwright_load_began_at_ms` stamp. The
+  acquisition budget is read through a new reader, `budgetFrom`; the idle
+  and wall-clock budgets keep their own parsing and move onto it in a
+  follow-up. A value over the 1800000 ms ceiling the wall clock also uses
+  (`BUDGET_CEILING_MS`) is clamped to it. A value that is not a positive
+  integer falls back to the default. Both print a warning on stderr. An
+  unset or empty variable means the default and prints no warning.
+  Playwright's own launch timeout is what remains of the budget when the
+  launch begins, plus 1000 ms, so the budget's typed error always answers
+  first, ahead of Playwright's `internal-error`, and an abandoned launch
+  ends at most 1000 ms after the budget.
 - **The typed error.** When the budget runs out, the command answers
   `browser-acquisition-timeout` (category `browser`, retryable), raised as
   `BrowserAcquisitionTimedOut`. Its `details` carry `browser_acquisition_ms`
@@ -59,21 +62,38 @@ command to the cold start.
 - **Abandoned attempts and late browsers.** Each acquisition is an attempt,
   and the daemon keeps attempts in flight in `pendingAcquisitions`. Only an
   attempt that resolves becomes the daemon's browser. When an attempt times
-  out, it is abandoned: a browser that arrives later is closed, and its
-  stamps no longer touch the request-phase record. The request still records
-  when it was answered. The next browser command starts a fresh acquisition.
-  A daemon that stops abandons every attempt in flight, closes each late
-  browser when it arrives, and exits. The command waiting on that attempt
-  gets no answer; its connection ends with the daemon, as before.
+  out, it is abandoned: an attempt still loading playwright-core launches no
+  Chromium, a browser that arrives later is closed, and its stamps no longer
+  touch the request-phase record. The request still records when it was
+  answered. The next browser command starts a fresh acquisition. A daemon
+  that stops abandons every attempt in flight and exits through its 3000 ms
+  fallback, closing any late browser that arrives before then; a launch
+  still in progress at exit is killed by playwright-core's own exit handler.
+  The command waiting on that attempt gets no answer; its connection ends
+  with the daemon, as before.
+- **The executor passes the daemon's budgets through**
+  (`cli/design-adapters/src/process.rs`). The daemon spawn clears its
+  environment to an allowlist that keeps the browser auth variables out of
+  the daemon. That allowlist now also carries
+  `ACCELERATOR_PLAYWRIGHT_IDLE_MS`, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`
+  and `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS`, which `PROTOCOL.md`
+  documents as set by the caller but which never reached a daemon the
+  executor spawned. A reused daemon keeps the values it started with.
 - **Tests.** A fake browser that can slow down or wedge only its first
-  launches and contexts. New tests cover a wedged page setup, a spent budget,
-  a late abandoned launch that leaves the next command's browser alone, a
-  stop during a slow launch, and the request-phase report of a timed-out
-  cold start. The design-automation unit lane's case floor rises from 204 to
-  216.
+  launches and contexts, and logs when playwright-core has loaded. New tests
+  cover a wedged page setup, a spent budget, a budget spent during the load
+  of playwright-core, a stop during the load and during a slow launch, a
+  late abandoned launch that leaves the next command's browser and record
+  alone, the launch timeout left after a slow load, a cold command's wall
+  clock starting at page-ready, the budget's ceiling boundary, and the
+  request-phase report of a timed-out cold start. The executor's daemon
+  environment is tested for the three budgets. The design-automation unit
+  lane's case floor rises from 204 to 220.
 - **Meta.** The plan records Phase 3, the macOS cold-start evidence from
-  PR #350, the coordinator's acceptance of Phase 3's decisions, a residual
-  and an open point for Phase 5.
+  PR #350, the coordinator's acceptance of Phase 3's decisions, a residual,
+  an open point for Phase 5, and the changes from this PR's review (D30 to
+  D33, superseding D28), with a follow-up for the agents, which never retry
+  a retryable error.
 
 ## Behaviour visible to users
 
@@ -88,6 +108,9 @@ command to the cold start.
   the moment its clock starts has moved.
 - A launch that stalls now gets the same typed, retryable error at the
   budget, instead of Playwright's launch timeout as an `internal-error`.
+- `ACCELERATOR_PLAYWRIGHT_IDLE_MS` and `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`
+  set by a caller of `accelerator design executor` now reach the daemon it
+  spawns; before, the daemon always ran with its defaults.
 
 ## macOS cold-start evidence (from PR #350)
 
@@ -122,7 +145,10 @@ PR changes no passing run.
 - `mise run fix && mise run check` exits 0.
 - Bare `mise run` exits 0.
 - The runtime lane passed its 39 cases three times in a row, taking 13.4,
-  14.9 and 13.1 s by the runner's own count.
+  14.9 and 13.1 s by the runner's own count; after the review fixes, 13.4,
+  13.1 and 13.1 s.
+- The design-automation unit lane passes 220 cases, and the cli lane 9190
+  tests.
 
 ## References
 

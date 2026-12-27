@@ -1200,6 +1200,21 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   their 39 cases in 13.4, 14.9 and 13.1 s by the runner's own count (15, 19
   and 15 s wall clock). `mise run fix && mise run check` and bare
   `mise run` (643 s) exit 0.
+- 2026-12-27: PR #351's review (`pullrequestreview-6520246461`) addressed.
+  An attempt abandoned while playwright-core loads launches no Chromium
+  (D31); Playwright's launch timeout is the budget left at the launch plus
+  1000 ms (D30, superseding D28); `accelerator design executor` passes the
+  three daemon budgets to the daemon it spawns (D32); a stopping daemon's
+  exit through its 3000 ms fallback, with playwright-core reaping a launch
+  still in progress, is documented (D33). New tests pin the daemon's call to
+  `acquisitionAbandoned()`, a cold command's wall clock starting at
+  page-ready, a budget spent during the load, a stop during the load, the
+  launch timeout left after a slow load, and the ceiling's boundary. The
+  unit lane reports 220 cases (floor raised from 216); the cli lane passes
+  9190 tests. Three consecutive runtime-lane runs passed their 39 cases in
+  13.4, 13.1 and 13.1 s by the runner's own count (16, 14 and 15 s wall
+  clock). `mise run fix && mise run check` and bare `mise run` (678 s) exit
+  0.
 
 ## Deviations
 
@@ -1284,6 +1299,34 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 - Phase 3: the Decision Log's `Enforced at` anchors for D1 to D4, D15 and
   D21, stale after Phase 2's review fixes or moved by this phase, now
   point at the current lines.
+- Phase 3, from PR #351's review: an attempt whose budget runs out while
+  playwright-core loads launches no Chromium (D31), and Playwright's launch
+  timeout is the budget left at the launch plus 1000 ms, not the whole
+  budget plus 1000 ms (D30, superseding D28).
+- Phase 3, from PR #351's review: `accelerator design executor` passes the
+  three daemon budgets through the daemon spawn's environment allowlist
+  (`cli/design-adapters/src/process.rs`), which this plan had left alone;
+  without it the documented caller-set budgets never reached the daemon
+  (D32).
+- Phase 3, from PR #351's review: the request handle's `abandon()` is named
+  `acquisitionAbandoned()`, `acquireBrowserWithin` takes the handle as
+  `phases`, and `WALL_CLOCK_CEILING` is `BUDGET_CEILING_MS`, since the
+  acquisition budget shares it.
+- Phase 3, from PR #351's review: a stopping daemon exits through its
+  3000 ms fallback when a cold command is waiting, and a launch slower than
+  that is ended by playwright-core's exit handler (D33); `PROTOCOL.md` says
+  so.
+- Phase 3, from PR #351's review: new lifetime tests pin that the daemon
+  stops a timed-out request's acquisition stamps, and that a cold command's
+  wall clock starts once its page is ready; the budget's ceiling is tested
+  at its boundary; the fake's `countOrEvery` takes each switch's unset value
+  explicitly and logs `imported` once playwright-core has loaded.
+- Phase 3, from PR #351's review: the lifetime test
+  `a fast cold start leaves no budget running to touch a later warm command`
+  is renamed for what it can observe, that the spent budget neither closes
+  the browser nor touches a later command: a missing `clearTimeout` on
+  success is not observable from outside, since the settled race ignores
+  the timer's rejection.
 
 ## Accepted Residuals
 
@@ -1310,6 +1353,12 @@ Left over from Phase 3 and accepted by the coordinator on 2026-12-27.
   12049 ms cold start in PR #350's run 52077579753. Phase 4's warm-up and
   Phase 5's attribution must therefore cover the playwright-core load, not
   only Chromium's launch.
+
+- Follow-up, out of this plan's scope (PR #351's review):
+  `agents/browser-analyser.md` and `agents/browser-locator.md` surface any
+  error without retrying, so the shipped agents never retry the retryable
+  `browser-acquisition-timeout`. Allowing them one retry on a retryable
+  error belongs to its own work item.
 
 ## References
 
@@ -1473,7 +1522,7 @@ late browser; the tests rely on the supervisor's deadline, not on it.
 - **Cost**: a stalled cold start still takes three minutes to answer by
   default.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `const BROWSER_ACQUISITION_DEFAULT_MS = 180000;`
-- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout sits one second past the acquisition budget`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout is the acquisition budget left at the launch, plus one second`
 
 ### D9: Evidence from runs that happen anyway, then one bounded experiment
 
@@ -1650,7 +1699,7 @@ depend on configuration, one recoverable and one fatal.
   start on this Mac).
 - **Cost**: one more atomic write per cold command; a field the cold-start
   line and the record both carry.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    request.playwrightLoadBegan();`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    phases.playwrightLoadBegan();`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a slow load of playwright-core is recorded inside the cold start, before the launch began`
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a load of playwright-core that never finishes is named in cold start, loading playwright-core`
@@ -1733,16 +1782,19 @@ depend on configuration, one recoverable and one fatal.
 ### D28: Playwright's launch timeout sits one second past the budget
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D30
 - **Alternatives**: leave Playwright's launch timeout at its default, or
   set it to the budget itself
 - **Why**: at the budget itself, Playwright's timeout and the race timer
   would contend, and Playwright's would answer `internal-error`; past it,
   the race timer always answers first, with the typed error.
 - **Cost**: a launch that Playwright would have abandoned at the budget runs
-  one second longer in the background.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          timeout: budgetMs + LAUNCH_TIMEOUT_MARGIN_MS,`
-- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout sits one second past the acquisition budget`
+  one second longer in the background. This understated it: Playwright times
+  its launch from the launch call, not from the budget's start, so a launch
+  begun late in the budget could run for up to a whole further budget plus
+  one second beside the client's retry (PR #351's review). D30 corrects it.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          timeout: budgetRemaining() + LAUNCH_TIMEOUT_MARGIN_MS,`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout is the acquisition budget left at the launch, plus one second`
 
 ### D29: Shutdown abandons every acquisition in flight, leaving its request unanswered
 
@@ -1756,4 +1808,70 @@ depend on configuration, one recoverable and one fatal.
 - **Cost**: the client of a cold command interrupted by a stop sees a lost
   connection rather than an envelope.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    for (const attempt of pendingAcquisitions) attempt.abandon();`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon stopped during a slow launch closes the browser when it arrives, and exits`
+
+### D30: Playwright's launch timeout is the budget left at the launch, plus one second
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the whole budget plus one second (D28)
+- **Why**: Playwright times its launch from the launch call. Given the
+  whole budget, a launch begun after a slow load of playwright-core could
+  outlive the answered timeout by up to a further budget, beside the
+  client's retry; given what remains, an abandoned launch ends at most one
+  second after the budget, the bound D28 meant.
+- **Cost**: a launch that begins with little budget left gets little time,
+  though the budget would have answered by then anyway.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `          timeout: budgetRemaining() + LAUNCH_TIMEOUT_MARGIN_MS,`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon.test.js::Playwright's launch timeout is the acquisition budget left at the launch, plus one second`
+
+### D31: An attempt abandoned during the load launches no Chromium
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: launch and close the late browser once it arrives, as
+  for an attempt abandoned during the launch
+- **Why**: the load of playwright-core is the largest and most
+  contention-sensitive part of a cold start on macOS, so it is where the
+  budget most often runs out; launching after it only adds a Chromium beside
+  the client's retry, or beside a daemon that is stopping.
+- **Cost**: none beyond one check after the load.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `      if (abandoned) return UNSETTLED;`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon stopped while playwright-core loads launches no Chromium once the load ends`
+
+### D32: The executor passes the daemon's three budgets through
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: document the budgets as reaching only a daemon started
+  directly, as the tests start it
+- **Why**: `PROTOCOL.md` documents `ACCELERATOR_PLAYWRIGHT_IDLE_MS`,
+  `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` and
+  `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` as set by the caller, and
+  the changelog tells users to set the idle budget, but the daemon spawn
+  cleared its environment to `PATH`, `HOME` and `TMPDIR`, so a caller's value
+  was silently dropped. The allowlist exists to keep the browser auth
+  variables out of the daemon; three numeric budgets carry no secret.
+- **Cost**: a daemon reused by a later caller keeps the budgets it started
+  with.
+- **Enforced at**: `cli/design-adapters/src/process.rs` — `    "ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS",`
+- **Pinned by**: `cli/design-adapters/src/process.rs::tests::the_daemon_environment_carries_the_callers_daemon_budgets`
+
+### D33: A stopping daemon still exits through its 3 s fallback when a cold command waits
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: destroy the waiting command's connection on stop, so
+  `server.close()` completes and the daemon exits at once
+- **Why**: exiting at once would leave every late browser to playwright-core
+  rather than only those slower than 3 s; waiting closes a browser that
+  arrives within the fallback through the daemon's own path, and
+  playwright-core's exit handler kills any browser process it has started
+  but not finished launching.
+- **Cost**: a daemon stopped during a cold start always takes 3 s to exit,
+  and a launch slower than that is ended by playwright-core, not by the
+  daemon.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    setTimeout(() => process.exit(reason === 'wall-clock' ? 2 : 0), 3000).unref();`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon stopped during a slow launch closes the browser when it arrives, and exits`

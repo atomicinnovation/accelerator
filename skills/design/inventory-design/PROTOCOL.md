@@ -193,7 +193,7 @@ forwarding. They apply on the `links` request envelope too.
 |-----------------------|-----------|-----------|----------------------------------------------------------|
 | `missing-url`         | `usage`   | false     | `url` field absent                                       |
 | `navigation-refused`  | `browser` | false     | The target, or a redirect hop, is refused by the access policy; the request is aborted before its fetch |
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget                     |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception                          |
 
@@ -235,7 +235,7 @@ ARIA snapshot: YAML text naming each node's role and accessible name.
 
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -303,13 +303,13 @@ reach agent context. Callers that need route identity work off
 add an explicit opt-in flag rather than relaxing the default.
 
 **Blocking**: yes (member of `BLOCKING_OPS`); the per-op wall-clock
-timer arms once the browser is ready and disarms on completion.
+timer arms once the page is ready and disarms on completion.
 
 **Error codes**
 
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -390,7 +390,7 @@ additional selectors.
 | Code                   | Category     | Retryable | Condition                                          |
 |------------------------|--------------|-----------|----------------------------------------------------|
 | `path-outside-allowed` | `filesystem` | false     | `path` resolves outside `<state-dir>/screenshots/` |
-| `browser-acquisition-timeout` | `browser`    | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser`    | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded`  | `browser`    | false     | Op exceeded per-op wall-clock budget               |
 | `internal-error`       | `browser`    | false     | Unexpected Playwright exception                    |
 
@@ -428,7 +428,7 @@ below.
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-expression`  | `usage`   | false     | `expression` field absent            |
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -462,7 +462,7 @@ Click an element identified by an accessibility ref or CSS selector.
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-ref`         | `usage`   | false     | `ref` field absent                   |
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -498,7 +498,7 @@ Fill a form field identified by an accessibility ref or CSS selector.
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-ref`         | `usage`   | false     | `ref` field absent                   |
 | `missing-text`        | `usage`   | false     | `text` field absent                  |
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -550,7 +550,7 @@ If `timeout_ms` was capped by the wall-clock budget:
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-text`        | `usage`   | false     | `text` field absent                  |
 | `wait-for-timeout`    | `browser` | true      | Text did not appear within timeout   |
-| `browser-acquisition-timeout` | `browser` | true      | Chromium launch or page setup exceeded the browser acquisition budget |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -771,9 +771,16 @@ whichever comes first.
   (`browser_acquisition_ms`) and the stage it ran out in (`launch`, which
   includes loading playwright-core, or `page-setup`), closes the browser
   whenever it arrives, and keeps running; the next browser command acquires
-  afresh. Playwright's own launch timeout is set 1000 ms past the budget, so
-  the budget answers first. A stop that begins during an acquisition closes
-  the browser when it arrives, and the waiting command is not answered.
+  afresh. An acquisition whose budget runs out while playwright-core is
+  still loading launches no Chromium. Playwright's own launch timeout is what
+  remains of the budget when the launch begins, plus 1000 ms, so the budget
+  answers first and an abandoned launch ends at most 1000 ms after it. A stop
+  that begins during an acquisition leaves the waiting command unanswered;
+  a stop during the load launches no Chromium, and a browser that arrives
+  before the daemon exits, at most 3000 ms after the stop began, is closed.
+  A launch still in progress when the daemon exits is ended by
+  playwright-core's own exit handler, which kills every browser process it
+  has started.
 - **Wall clock.** Each blocking command (a member of `BLOCKING_OPS`) has a
   backstop of its own, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` (default
   300000 ms) plus 2000 ms, started once the page is ready (at once on a warm
@@ -802,7 +809,11 @@ blocking command keeps its backstop.
 The Playwright daemon reads the following environment variables. All
 are optional; defaults apply when unset. Variables are read once at
 daemon startup and cannot be changed at runtime without restarting
-the daemon.
+the daemon. `accelerator design executor` passes the caller's
+`ACCELERATOR_PLAYWRIGHT_IDLE_MS`, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` and
+`ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` to a daemon it spawns, and no
+other variable the caller sets; a daemon it reuses keeps the values it started
+with.
 
 | Variable                                | Default       | Set by    | Meaning |
 |-----------------------------------------|---------------|-----------|---------|

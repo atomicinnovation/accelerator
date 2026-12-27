@@ -772,7 +772,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
     );
   });
 
-  test('a fast cold start leaves no budget running to touch a later warm command', { timeout: 30000 }, async () => {
+  test("a fast cold start's budget, once its time has passed, neither closes the browser nor touches a later warm command", { timeout: 30000 }, async () => {
     await withDaemon(
       {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
@@ -858,6 +858,7 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
         const answeredAt = Date.now();
         const record = daemon.requestPhases();
         await daemon.browserEventsSeen('close', 1);
+        const recordOnceTheLateBrowserClosed = daemon.requestPhases();
         const next = await daemon.send(WARM_UP);
         await sleep(Math.max(0, sentAt + wallClock + WALL_CLOCK_GRACE_MS + TIMER_GRANULARITY_MS - Date.now()));
         const status = await daemon.send(STATUS);
@@ -871,9 +872,86 @@ describe('a bounded browser acquisition', { concurrency: true }, () => {
           JSON.stringify(record)
         );
         assert.ok(answeredAt - sentAt <= budget + CONTENTION_ALLOWANCE_MS, `answered after ${answeredAt - sentAt}ms`);
+        assert.deepEqual(recordOnceTheLateBrowserClosed, record);
         assert.equal(next.result, 0, JSON.stringify(next));
         assert.equal(daemon.browserEvents('launch'), 2);
         assert.equal(status.state, 'running', JSON.stringify(status));
+      }
+    );
+  });
+
+  test('a load of playwright-core that outlasts its budget is answered as timed out in launch, and its attempt never launches Chromium', { timeout: 30000 }, async () => {
+    const loadMs = 2500;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+          FAKE_PLAYWRIGHT_IMPORT_MS: String(loadMs),
+        },
+      },
+      async daemon => {
+        const sentAt = Date.now();
+        const answer = await daemon.send(WARM_UP);
+        const answeredAt = Date.now();
+        await daemon.browserEventsSeen('imported', 1);
+        const next = await daemon.send(WARM_UP);
+        const status = await daemon.send(STATUS);
+
+        assert.equal(answer.error, 'browser-acquisition-timeout', JSON.stringify(answer));
+        assert.deepEqual(answer.details, { browser_acquisition_ms: budget, stage: 'launch' });
+        assert.ok(answeredAt - sentAt <= budget + CONTENTION_ALLOWANCE_MS, `answered after ${answeredAt - sentAt}ms`);
+        assert.equal(next.result, 0, JSON.stringify(next));
+        assert.equal(daemon.browserEvents('launch'), 1);
+        assert.equal(status.state, 'running', JSON.stringify(status));
+      }
+    );
+  });
+
+  test('a daemon stopped while playwright-core loads launches no Chromium once the load ends', { timeout: 30000 }, async () => {
+    await withDaemon(
+      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_IMPORT_MS: '1500' } },
+      async daemon => {
+        const unanswered = daemon.send(WARM_UP).catch(error => error);
+        await eventually(
+          () => daemon.requestPhases()?.playwright_load_began_at_ms,
+          CONTENTION_ALLOWANCE_MS,
+          'the load of playwright-core did not begin'
+        );
+        daemon.signal('SIGTERM');
+        await daemon.exited(CONTENTION_ALLOWANCE_MS);
+        await unanswered;
+
+        assert.equal(daemon.browserEvents('imported'), 1);
+        assert.equal(daemon.browserEvents('launch'), 0);
+      }
+    );
+  });
+
+  test('a cold command that ignores its timeout is stopped by a backstop started once its page is ready', { timeout: 30000 }, async () => {
+    const wallClock = 1000;
+    const backstop = wallClock + WALL_CLOCK_GRACE_MS;
+    const launchMs = 1500;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
+          FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs),
+        },
+      },
+      async daemon => {
+        const stuck = daemon.send(EVALUATION_THAT_NEVER_SETTLES);
+        const stopped = await daemon.stopRecord(launchMs + backstop + CONTENTION_ALLOWANCE_MS);
+        const answer = await stuck;
+        const record = daemon.requestPhases();
+
+        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
+        assert.equal(stopped.reason, 'wall-clock');
+        assert.ok(
+          record.response_sent_at_ms >= record.page_ready_at_ms + backstop - TIMER_GRANULARITY_MS,
+          JSON.stringify(record)
+        );
       }
     );
   });
