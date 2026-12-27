@@ -9,10 +9,12 @@ The release launcher built here is also the only one a test runs, so it is
 where the launcher's release stamp is checked.
 """
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -32,6 +34,44 @@ _LOOPBACK_SEAMED_NAMES = [binary.name for binary in _LOOPBACK_SEAMED]
 _RELEASE_GUARD_TARGET_DIR = CLI_DIR / "target" / "release-guard"
 
 _ENV_WITHOUT_GIT_HEAD_WATCH = {"VERGEN_IDEMPOTENT": "1"}
+
+_CARGO_DIAGNOSTICS = ["--timings", "--verbose"]
+_TIMINGS_DIR = _RELEASE_GUARD_TARGET_DIR / "cargo-timings"
+_TIMINGS_SUMMARY = re.compile(
+    r"<td>(Fresh units|Dirty units|Total units|Max concurrency|Build start"
+    r"|Total time):</td><td>(.*?)</td>"
+)
+_TIMINGS_SERIES = re.compile(
+    r"const (UNIT_DATA|CONCURRENCY_DATA|CPU_USAGE) = (\[.*?\n?\]);",
+    re.DOTALL,
+)
+_SERIES_ENTRIES_PER_LINE = 50
+
+
+def _report_timings(invocation: str) -> None:
+    report = max(
+        _TIMINGS_DIR.glob("cargo-timing-*.html"),
+        key=lambda path: path.stat().st_mtime,
+    )
+    html = report.read_text()
+    marker = f"release-guard-timings {invocation}"
+    print(f"{marker} report {report.name}")
+    for field, value in _TIMINGS_SUMMARY.findall(html):
+        print(f"{marker} summary {field}: {value}")
+    for series, data in _TIMINGS_SERIES.findall(html):
+        entries = json.loads(data)
+        if series == "UNIT_DATA":
+            for unit in entries:
+                print(
+                    f"{marker} unit {json.dumps(unit, separators=(',', ':'))}"
+                )
+            continue
+        for first in range(0, len(entries), _SERIES_ENTRIES_PER_LINE):
+            chunk = entries[first : first + _SERIES_ENTRIES_PER_LINE]
+            print(
+                f"{marker} {series} {json.dumps(chunk, separators=(',', ':'))}"
+            )
+    sys.stdout.flush()
 
 
 def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
@@ -56,6 +96,7 @@ def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
             "--release",
             "--manifest-path",
             str(CLI_WORKSPACE_CARGO_TOML),
+            *_CARGO_DIAGNOSTICS,
             *binaries,
             *features,
         ],
@@ -70,6 +111,9 @@ def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
             # reuses the first's dependency graph.
             "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "true",
         },
+    )
+    _report_timings(
+        "build-test-loopback" if with_test_loopback else "build-default"
     )
     for binary in _LOOPBACK_SEAMED:
         shutil.copy2(
@@ -131,6 +175,29 @@ def test_a_release_launcher_reports_its_commit_and_build_time(
 _COMPILE_GUARD = "test-loopback must never be enabled in a release build"
 
 
+def _run_echoing_stderr(
+    command: list[str], env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    with subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    ) as process:
+        assert process.stderr is not None
+        assert process.stdout is not None
+        stderr_lines = []
+        for line in process.stderr:
+            sys.stderr.write(line)
+            sys.stderr.flush()
+            stderr_lines.append(line)
+        stdout = process.stdout.read()
+    return subprocess.CompletedProcess(
+        command, process.returncode, stdout, "".join(stderr_lines)
+    )
+
+
 @pytest.fixture(scope="module")
 def guarded_release_check() -> subprocess.CompletedProcess[str]:
     require("cargo")
@@ -142,7 +209,7 @@ def guarded_release_check() -> subprocess.CompletedProcess[str]:
     features = ",".join(
         f for binary in _LOOPBACK_SEAMED for f in binary.features
     )
-    return subprocess.run(
+    result = _run_echoing_stderr(
         [
             "cargo",
             "check",
@@ -150,13 +217,11 @@ def guarded_release_check() -> subprocess.CompletedProcess[str]:
             "--keep-going",
             "--manifest-path",
             str(CLI_WORKSPACE_CARGO_TOML),
+            *_CARGO_DIAGNOSTICS,
             *binaries,
             "--features",
             features,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
         env={
             **os.environ,
             **_ENV_WITHOUT_GIT_HEAD_WATCH,
@@ -164,6 +229,8 @@ def guarded_release_check() -> subprocess.CompletedProcess[str]:
             "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "false",
         },
     )
+    _report_timings("check-guarded")
+    return result
 
 
 @pytest.mark.parametrize("binary", _LOOPBACK_SEAMED, ids=_LOOPBACK_SEAMED_NAMES)
