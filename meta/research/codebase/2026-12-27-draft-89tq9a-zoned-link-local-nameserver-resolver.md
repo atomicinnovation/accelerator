@@ -6,8 +6,8 @@ date: "2026-12-27T21:00:26+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-89tq9a"
-parent: "work-item:draft-89tq9a"
+work_item_id: "PP-1081"
+parent: "work-item:PP-1081"
 topic: "Why the research CLI's DNS resolver fails on a zoned link-local IPv6 nameserver, and how to fix it"
 tags: ["research", "codebase", "research-adapters", "research-cli", "hickory", "dns", "ipv6", "macos"]
 revision: "b1e8bba88af5ad6f53ec9153543db2e1840bca5f"
@@ -27,7 +27,7 @@ schema_version: 1
 
 ## Research Question
 
-For work item draft-89tq9a: how is the research CLI's DNS host resolver
+For work item PP-1081: how is the research CLI's DNS host resolver
 built? Why does it fail on a macOS network whose system nameservers include
 a zoned link-local IPv6 address (`fe80::…%en0`)? Is production affected, or
 only the tests? What are the candidate fixes?

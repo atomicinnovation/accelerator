@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-89tq9a"
+id: "PP-1081"
+external_id: "PP-1081"
+aliases: ["draft-89tq9a"]
 title: "Host Lookups Fail When a System Nameserver Is a Zoned Link-Local IPv6 Address"
 date: "2026-12-27T20:42:16+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-27T20:56:22+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-89tq9a: Host Lookups Fail When a System Nameserver Is a Zoned Link-Local IPv6 Address
+# PP-1081: Host Lookups Fail When a System Nameserver Is a Zoned Link-Local IPv6 Address
 
 **Kind**: Bug
 **Status**: Draft
