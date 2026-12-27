@@ -13,7 +13,7 @@ pr_number: 355
 tags: ["research", "dns", "ipv6", "macos", "dependencies"]
 revision: "988be2eaf65c14ce3a03b54663bd309913156344"
 repository: "accelerator"
-last_updated: "2026-12-27T21:52:58+00:00"
+last_updated: "2026-12-27T22:05:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -50,8 +50,10 @@ any nameserver it still cannot parse.
 - `tests/integration/deny/test_dns_resolver_release.py` (new): a guard that
   runs in `test:integration:deny` on every machine. It fails, naming 0.26.4,
   if `cli/Cargo.lock` resolves any `hickory-resolver` below that release.
-  Its self-tests cover comparing versions as numbers (`0.26.10` sorts
-  after `0.26.4`) and sorting a pre-release before its final release.
+  It compares releases with the `semver` library the toolchain already
+  has. Its self-tests cover comparing versions as numbers (`0.26.10` sorts
+  after `0.26.4`), a pre-release falling below its final release, and
+  reporting every copy below the floor in release order.
 - `cli/deny.toml`: removes the `core-foundation@0.9.4` bans skip. Nothing
   in the graph matches it any more, and cargo-deny was reporting an
   `unmatched-skip` warning.
@@ -59,7 +61,9 @@ any nameserver it still cannot parse.
   crates listed above change, plus the new `array-const-fn-init` block.
 - `meta/`: the work item, codebase research, plan with its Decision Log,
   reviews and validation report, and the Linear sync state for PP-1081.
-- `.gitignore`: ignores raw LLVM coverage profiles (`*.profraw`).
+- `.gitignore`: ignores raw LLVM coverage profiles (`*.profraw`). Stray
+  coverage files appeared in this workspace while the change was made,
+  and the pattern keeps them out of the change.
 
 ### Why the bump is safe
 
@@ -70,18 +74,46 @@ is in the graph, and reqwest does not move. The fix is upstream
 `DnsHostResolver` keeps its bounded lookups, fully qualified names and
 "refused unasked" behaviour. Its tests pass unchanged.
 
-### Behaviour change for every reqwest client
+### Behaviour change for every reqwest client that does not set its own resolver
 
-Every reqwest client in the CLI resolves through the same hickory pin: the
-Linear, Jira and Shortcut clients, the research fetchers and the launcher.
-The GitHub client uses octocrab, which does not go through hickory, so it
-is not affected. When reqwest 0.13.5 cannot read the system configuration, it
+Every reqwest client in the CLI that does not set its own resolver
+resolves through the same hickory pin: the Linear, Jira and Shortcut
+clients (and work-adapters through them), the scholarly API fetchers
+(OpenAlex, arXiv, Crossref) and the launcher. The GitHub client uses
+octocrab, which does not go through hickory, so it is not affected. The
+research web-page fetcher resolves only through its own `PinnedResolver`,
+never through reqwest's resolver, so it gains the fix but no fallback
+changes for it. When reqwest 0.13.5 cannot read the system configuration, it
 falls back to Google's public DNS. So on an affected network those clients
 have been resolving through Google public DNS. After the bump they resolve
 through the system's own nameservers. On networks where the system DNS is
 the right answer (split-horizon DNS, VPNs, corporate resolvers) this is a
 fix. But anyone on such a network has been getting public answers until
 now, and will notice the change.
+
+hickory 0.26.4's macOS configuration reader changes more than zone
+parsing, and every hickory-backed client takes all of it:
+
+- It keeps the zone-stripped link-local address without its scope id
+  (upstream issue #3713), and macOS cannot route to an unscoped link-local
+  address: a probe querying a scope-less `fe80::1` fails at once with
+  `No route to host`. Where another nameserver is listed, as on the
+  validated network, hickory moves on to it. On a network whose **only**
+  nameserver is a zoned link-local address, the configuration now loads
+  with that one unroutable nameserver, so reqwest's Google fallback no
+  longer runs, and the reqwest clients above can go from resolving
+  through Google DNS to failing with an unresolved host. The research
+  resolver is no worse off there, since it failed already. No test
+  network of that shape was available; whether to handle the case is
+  with the owner.
+- It reads the dynamic store's `ServerPort` and applies it to every
+  nameserver, so a VPN client with a local DNS proxy on a port other than
+  53 is now queried on that port.
+- It skips a nameserver it cannot parse, with a warning, where 0.26.3
+  failed the whole configuration. A list that is entirely unparseable
+  therefore builds a resolver with no nameservers, and reqwest's fallback
+  no longer catches it. A probe shows such a resolver builds, then fails
+  every lookup with `NoConnections`.
 
 ## Context
 
@@ -123,7 +155,7 @@ $ scutil --dns | grep nameserver
   (Linear client): exit 0, 3.2 s to 4.8 s over three runs, under the 5 s
   bound. Most of that is Linear round trips and a debug build. No DNS
   stalls.
-- [x] `mise run test:integration:deny` (122 passed), `mise run deny:check`
+- [x] `mise run test:integration:deny` (126 passed), `mise run deny:check`
   (exit 0, no `unmatched-skip` warning), `mise run notices:check`
 - [x] `mise run test:unit:cli --filter 'binary(host_resolver)'` (6 passed)
 - [x] `mise run fix && mise run check`
@@ -145,3 +177,9 @@ The zone-stripped link-local address stays in hickory's nameserver list as
 a bare address, without its scope id (upstream issue #3713). Lookups did
 not slow down, because the IPv4 nameserver answers. Linux handling of
 zoned nameservers in `/etc/resolv.conf` is out of scope.
+
+**No `builder_tokio()` test.** Whether hickory can build a resolver from
+the system configuration depends on the machine's network at the time:
+on a Mac with no active network the dynamic store has no DNS entry and
+`builder_tokio()` fails. A test of it would fail for a developer working
+offline without saying anything about this change.
