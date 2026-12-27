@@ -12,12 +12,13 @@ derived_from: ["codebase-research:2026-12-27-draft-gtwq46-acquire-lock-classific
 tags: ["build-system", "ci", "flakes", "bootstrap", "bash-3.2", "macos"]
 revision: "d1842c4d4a55463b59129fb7e7c0cb475a62b4f6"
 repository: "accelerator"
-last_updated: "2026-12-27T16:22:03+00:00"
+last_updated: "2026-12-27T19:57:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 # Stop acquire_lock Reading a Just-Released Lock as Unusable Implementation Plan
+
 
 ## Overview
 
@@ -29,10 +30,10 @@ directory between them makes a healthy lock read as unusable, and the
 waiter exits 1 with "cannot create the launcher cache lock". The
 research confirmed the race under macOS `/bin/bash` 3.2 (164 misreads in
 100,000 checks) and showed that classifying only by positive path
-observations (`-L`, `-f`, `-p`, `-S`) never misreads (0 in 1,148,395).
+observations never misreads (0 in 1,148,395).
 
-This plan first makes the unusable-lock check a named function whose
-every path observation is preceded by a test hook (the *seam*), and pins
+This plan first makes the unusable-lock check a named function with a
+test hook (the *seam*) before every path observation, and pins
 today's behaviour, including the misread, with deterministic seam tests.
 It then replaces the check with positive path observations, flipping the
 pinned misread to a pass.
@@ -42,6 +43,9 @@ pinned misread to a pass.
 - `acquire_lock` is at `bin/accelerator:376-411`. The unusable-lock check
   is inline at lines 389-392; the live-owner reset (399), dead-owner
   reclaim (400-402) and empty-pid advance (404-407) follow it.
+- `acquire_lock` runs only from `ensure_launcher`, after the cached
+  launcher fails to verify: the cold or contended first-use path. Every
+  warm invocation returns before it.
 - `release_lock` (359-364) and the reclaim arm both remove the lock with
   `rm -f pid; rmdir`. Either `rmdir` landing between the `-e` and `-d`
   `stat`s produces the misread.
@@ -50,7 +54,10 @@ pinned misread to a pass.
   shell step.
 - Test seams are documented in the header comment at
   `bin/accelerator:19-21` (`ACCELERATOR_UNAME_S/_M`,
-  `ACCELERATOR_BOOTSTRAP_DOWNLOADER`, `ACCELERATOR_LOCK_MAX_WAIT`).
+  `ACCELERATOR_BOOTSTRAP_DOWNLOADER`, `ACCELERATOR_LOCK_MAX_WAIT`). The
+  downloader seam already runs an executable named by an environment
+  variable, and it is wired once at startup: `fetch` is defined one way
+  or another depending on whether the variable is set (148-163).
 - Lock tests live in
   `tests/integration/entrypoint/test_accelerator_entrypoint.py`:
   `test_stale_lock_is_reclaimed` (261), `test_uncreatable_lock_dir_fails_fast`
@@ -62,9 +69,11 @@ pinned misread to a pass.
   `test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner` (835).
 - `run_bootstrap` (`tests/integration/support/installation.py:277`) runs
   the installation's copy of `bin/accelerator` under `/bin/bash` with an
-  explicit environment plus `extra_env`. Executable test helpers follow
-  the downloader's pattern: a `#!/usr/bin/env python3` source string
-  written to `tmp_path` and made executable (`write_downloader`, line 133).
+  explicit environment plus `extra_env`, and an optional `path`. The
+  `racing_mkdir_path` fixture (test module, 818) shows the PATH-shim
+  pattern: a script named after a command, first on PATH, that records
+  and then `exec`s the real one. `sleep 0.1` in the wait loop is the only
+  `sleep` the bootstrap runs.
 - The lock path is `root / f"bin/.accelerator-lock-{host_platform}"`.
 
 ## Desired End State
@@ -74,11 +83,12 @@ pinned misread to a pass.
   `-S`), each preceded by `lock_seam <k>`; `acquire_lock` calls
   `lock_seam 0` after a failed `mkdir` and then the function, and makes
   no `-e` or `-d` test of the lock path.
-- With `ACCELERATOR_LOCK_SEAM` unset or empty, `lock_seam` does nothing.
-- Seam tests show a lock directory removed or created in any gap of the
-  check never yields "cannot create the launcher cache lock"; six kinds
-  of non-directory still fail fast; the live-owner reset is pinned
-  directly.
+- `lock_seam` is defined once, like `fetch`: with `ACCELERATOR_LOCK_SEAM`
+  unset or empty it is `:`, otherwise it runs the named executable with
+  its stdout sent to stderr.
+- Seam tests show that a lock directory removed or created before any
+  observation of the check never yields "cannot create the launcher
+  cache lock". Six kinds of non-directory still fail fast, and the live-owner reset is pinned directly.
 - The stress harness in Phase 3 reports 0 misreads in 100,000 checks for
   the fixed check and a non-zero count for the refactored pre-fix check.
 - Bare `mise run` exits 0, and the macOS integration leg of the PR's CI
@@ -92,11 +102,24 @@ pinned misread to a pass.
 - Positive observations are each decisive alone, because in normal use
   the lock path is only ever a directory or nothing
   (research, "Architecture Insights").
+- A non-directory the check misses can never be reclaimed: reclaim needs
+  a non-empty owner read from `${lock_dir}/pid`, and that `cat` fails on
+  a non-directory, so the loop can only time out.
 - `kill -0` on the pytest process's own pid is a reliable live owner,
   with no child process to reap.
-- A seam check run with an unset or empty variable must not run anything,
-  or an empty `ACCELERATOR_LOCK_SEAM` would print "command not found" on
-  every poll.
+- Why a seam in the shipped launcher: the work item requires one. Only
+  hooks inside the loop can drive each interleaving deterministically
+  and count polls for the live-owner reset without sleeps. A static test
+  and the stress harness alone cannot. The seam adds no capability:
+  anyone who controls the bootstrap's environment can already run code
+  through `BASH_ENV`, `PATH` or `ACCELERATOR_BOOTSTRAP_DOWNLOADER`, which
+  runs at the same cold-path stage, inside the trust chain, with the same
+  power. Unlike the existing seams it replaces no step. It injects a call
+  that may change the lock between observations, and the header comment
+  says so.
+- If the seam executable cannot run, an empty variable would otherwise
+  print "command not found" on every poll. That is why `lock_seam` is
+  `:` unless the variable is non-empty.
 
 ## What We're NOT Doing
 
@@ -106,9 +129,15 @@ pinned misread to a pass.
   newer owner's lock (research, "Open Questions").
 - Treating an observed non-directory as transient, or classifying by
   `mkdir`'s error text (ruled out in the work item's Technical Notes).
-- Detecting device nodes (`-b`, `-c`); one at the lock path now waits out
-  the budget and reports "timed out", which is acceptable because
-  creating one needs root.
+- Detecting device nodes (`-b`, `-c`), which the work item puts out of
+  scope: creating one needs root, and nothing in the cache makes one.
+  One at the lock path now waits out the budget and reports "timed
+  out" instead of failing fast. It is never reclaimed (see Key
+  Discoveries). The research's race-free runs included `-b` and `-c`, so
+  adding them later would need only two more observations.
+- Bounding the seam executable's run time: like the downloader seam, it
+  is trusted test code, and tests bound the whole bootstrap with
+  `run_bootstrap`'s timeout.
 - Investigating Linux, or running repeated CI experiments; post-merge
   monitoring belongs to PP-1024.
 - Committing the stress harness; it is a verification tool kept in the
@@ -116,15 +145,24 @@ pinned misread to a pass.
 
 ## Implementation Approach
 
-Two mergeable phases and a verification phase, test-first throughout:
+Two phases of commits and a verification phase, test-first throughout,
+landed in one PR so that main never carries the pinned misread without
+its fix:
 
 1. Pin current behaviour: add fail-fast cases for the remaining
    non-directory kinds, then introduce the seam via a
    behaviour-preserving refactor driven by a failing seam test, and pin
-   the misread at the gap between `-e` and `-d`.
-2. Fix: flip the pinned misread and add the static check test (red),
+   the misread before the `-d` observation as a known defect.
+2. Fix: flip the pinned misread and add the static shape test (red),
    then rewrite the check as positive observations (green).
 3. Verify: stress harness numbers, bare `mise run`, macOS CI.
+
+Each phase leaves every lane green, which keeps the commits bisectable;
+the phases still land together.
+
+Vocabulary used below: the check makes *observations* numbered from 1;
+`lock_seam k` is *the hook before observation k*; `lock_seam 0` is *the
+poll start*, run once per poll after a failed `mkdir`.
 
 ## Phase 1: Pin the Lock's Behaviour and Add the Seam
 
@@ -133,7 +171,7 @@ Two mergeable phases and a verification phase, test-first throughout:
 No behaviour change. Two commits: the fail-fast cases, then the seam,
 the refactor and the seam tests. At the end of the phase every
 entrypoint test passes against the refactored pre-fix code, with the
-misread asserted as today's outcome.
+misread asserted as a known defect.
 
 ### Changes Required:
 
@@ -163,6 +201,7 @@ def _plant_socket(lock: Path) -> None:
 def _plant_symlink_to_directory(lock: Path) -> None:
     target = lock.parent / "foreign-directory"
     target.mkdir()
+    (target / "pid").write_text("999999\n")
     lock.symlink_to(target)
 
 
@@ -179,12 +218,12 @@ def _plant_dangling_symlink(lock: Path) -> None:
 @pytest.mark.parametrize(
     "plant_non_directory",
     [
-        _plant_regular_file,
-        _plant_fifo,
-        _plant_socket,
-        _plant_symlink_to_directory,
-        _plant_symlink_to_regular_file,
-        _plant_dangling_symlink,
+        pytest.param(_plant_regular_file, id="regular-file"),
+        pytest.param(_plant_fifo, id="fifo"),
+        pytest.param(_plant_socket, id="socket"),
+        pytest.param(_plant_symlink_to_directory, id="symlink-to-directory"),
+        pytest.param(_plant_symlink_to_regular_file, id="symlink-to-file"),
+        pytest.param(_plant_dangling_symlink, id="dangling-symlink"),
     ],
 )
 def test_a_non_directory_at_the_lock_path_fails_fast(
@@ -212,119 +251,161 @@ def test_a_non_directory_at_the_lock_path_fails_fast(
 
 The socket is bound by its relative name after changing into the lock's
 parent, because macOS limits a socket path to about 104 bytes and
-pytest's `tmp_path` exceeds it. `socket` is a new import.
+pytest's `tmp_path` exceeds it. The symlinked directory holds a `pid`,
+as in the existing symlink test, so a `mkdir` that reports success
+through the link (uutils on Ubuntu 26.04) still loses `claim_lock` and
+the case tests the classification. `socket` is a new import.
 
 TDD note: these pass against the pre-fix code (they pin behaviour the
 fix must keep). Before committing, temporarily delete the unusable-lock
 check from `bin/accelerator`, confirm every case fails (with "timed out"
 or a run past 5 s), then restore it.
 
-#### 2. The seam test harness (commit 2, red first)
+#### 2. The lock seam (commit 2, red first)
+
+**File**: `tests/integration/support/lock_seam.py` (new)
+**Changes**: a stdlib-only module, linted and type-checked like the rest
+of `tests/`, that is both the scenario vocabulary the tests build and
+the program the seam runs.
+
+Scenario vocabulary (frozen dataclasses):
+
+- triggers: `PollStart(poll)` — the poll start of poll `n`;
+  `BeforeObservation(k)` — the first run of the hook before observation
+  `k`; `PollsAfter(rule, polls)` — the poll start of the `n`-th poll
+  after the poll in which `rule` fired. `rule` is the `Rule` object
+  itself, not a name, so a reference cannot be mistyped.
+- actions on the lock path, in the script's own terms: `Release()` —
+  `rm -f pid` then `rmdir`, as `release_lock` does; `MakeUnclaimed()` —
+  `mkdir` plus an empty `pid`; `ClaimFor(pid)` — write `pid` into the
+  pid file; `EmptyClaim()` — truncate the pid file.
+- `Rule(action, at, must_fire=True)`.
+
+`LockSeam` (in the same module, so the scenario format has one owner):
+
+- writes the rules to `scenario.json` in a state directory, numbering
+  them so `PollsAfter` references resolve at write time, and writes a
+  POSIX `/bin/sh` stub that runs `exec <python> -S <module path> "$@"`,
+  with `sys.executable` and the module's absolute path passed through
+  `shlex.quote`. `-S` skips `site` start-up on every hook run. Run as
+  `__main__`, the module imports only the stdlib, because its directory,
+  not the repo root, is then on `sys.path`.
+- runs the stub once with `--self-check`, which only records that it
+  started, and asserts that record, so a stub that cannot start Python
+  fails at setup rather than as a bootstrap timeout;
+- returns the `extra_env` (`ACCELERATOR_LOCK_SEAM`, `LOCK_SEAM_STATE`,
+  `LOCK_SEAM_LOCK`);
+- reads back `hook_indices()`, `polls()`, `reached_observation(k)` and
+  `last_observation()` (the highest hook index), and `describe()`, the
+  recorded hooks, fired rules and errors, for assertion messages;
+- `assert_played()`: `errors` is empty and every `must_fire` rule
+  appears in `fired`.
+
+The module, run as a program with a hook index, appends the index to
+the `hooks` file in the state directory named by `LOCK_SEAM_STATE`, counts
+the current poll as the number of `0` entries, and performs each rule
+whose trigger matches and has not yet fired. It records the rule and
+poll in `fired`. Any exception goes to `errors` as a traceback, and the
+program exits 0, because the bootstrap ignores its status anyway.
 
 **File**: `tests/integration/entrypoint/test_accelerator_entrypoint.py`
-**Changes**: a seam executable and a small scenario vocabulary.
+**Changes**:
 
-The seam is a `#!/usr/bin/env python3` source string written into
-`tmp_path` and made executable, like the downloader. On each run it:
-
-1. appends its hook index (`sys.argv[1]`) to the marker file named by
-   `LOCK_SEAM_MARKER`;
-2. counts the current poll as the number of `0` entries in the marker;
-3. reads the scenario from the JSON file named by `LOCK_SEAM_SCENARIO`
-   and performs each rule whose trigger matches, recording fired rules
-   in a sibling state file so a rule fires once.
-
-Rule triggers:
-
-- `{"poll": n, "index": i}` — hook index `i` during poll `n`;
-- `{"first_index": i}` — the first run with hook index `i` (a gap's
-  hook run);
-- `{"polls_after": "<rule name>", "polls": n}` — hook index 0 of the
-  `n`-th poll after the poll in which the named rule fired.
-
-Rule actions, all on the lock path named by `LOCK_SEAM_LOCK`:
-
-- `release` — `rm -f pid` then `rmdir`, as `release_lock` does;
-- `create_unowned` — `mkdir` plus an empty `pid` file;
-- `own` — write the live owner pid named in the scenario into `pid`;
-- `disown` — truncate `pid` to empty.
-
-Python helpers in the test module:
-
-- `_LockSeam` — writes the executable and the scenario, returns the
-  `extra_env` (`ACCELERATOR_LOCK_SEAM`, `LOCK_SEAM_MARKER`,
-  `LOCK_SEAM_SCENARIO`, `LOCK_SEAM_LOCK`), and reads back the hook
-  indices (`hook_indices()`, `reached_gap(g)` meaning hook index `g + 1`
-  appears, `highest_hook_index()`).
-- `_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 3` — the declared observation
-  count of the version under test; gaps are `range(1, count)`.
-- `_assert_bootstrap_waited_and_succeeded(result, lock)` — exit 0, lock
+- `_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 3`, the declared observation
+  count of the version under test.
+- `_assert_bootstrap_waited_and_succeeded(result, lock)`: exit 0, lock
   path absent afterwards, output free of "cannot create the launcher
   cache lock" and "timed out".
+- `releasing_sleep_path`: a fixture in the `racing_mkdir_path` style
+  whose `sleep` shim appends a line to a marker and, on its first run,
+  releases the lock named by `SLEEP_SHIM_RELEASES` (`rm -f pid` then
+  `rmdir`) before it `exec`s the real `sleep`. The release then always
+  lands inside the poll's sleep, never between two observations.
 
-The live owner throughout is the pytest process (`os.getpid()`).
+The live owner throughout is the pytest process (`os.getpid()`). Every
+seam test passes `timeout=60`, so a scenario that never fires fails
+rather than hangs, with headroom over the slowest scenario on a loaded
+macOS runner. Each seam test first skips if the observation it targets
+was not reached (Phase 1 only), then asserts the bootstrap's outcome,
+then calls `seam.assert_played()`, with `seam.describe()` in every
+assertion message. Asserting the outcome first means a regression that
+cuts the run short fails on the bootstrap's own message; a run that
+succeeds without its scenario still fails in `assert_played`.
 
 #### 3. Seam tests (commit 2)
 
 **File**: `tests/integration/entrypoint/test_accelerator_entrypoint.py`
 
-- `test_the_lock_seam_precedes_every_observation_of_the_check` (plain
-  run): a lock directory owned by the live owner, rule
-  `release` at `{"poll": 2, "index": 0}`. Asserts the bootstrap waited
-  and succeeded, and `highest_hook_index()` equals
-  `_UNUSABLE_LOCK_CHECK_OBSERVATIONS`. **Red first**: with no seam in
-  `bin/accelerator` the marker is never written and the live owner is
-  never released, so the bootstrap waits until `run_bootstrap`'s
-  timeout. Every seam test passes `timeout=30`, so a scenario that never
-  fires fails rather than hangs.
+- `test_the_lock_seam_reaches_the_last_declared_observation`: a lock
+  directory claimed for the live owner, `Rule(Release(),
+  PollStart(2))`. Asserts the bootstrap waited and succeeded, and
+  `last_observation()` equals `_UNUSABLE_LOCK_CHECK_OBSERVATIONS`.
+  **Red first**: with no seam in `bin/accelerator` nothing ever
+  releases the live owner's lock, so the bootstrap runs into its
+  timeout.
 - `test_without_a_lock_seam_a_waiting_bootstrap_is_unchanged`,
-  parametrised over the variable unset and set to `""`: a live-owned lock
-  is released by a background thread after 0.5 s; the bootstrap exits 0
-  with empty stderr. Written before the seam, it passes today and must
-  stay green through the green step, which pins the empty-string guard.
-- `test_a_lock_removed_mid_check`: for each gap, a fresh installation with
-  a live-owned lock directory, rule `release` at `{"first_index": g + 1}`.
-  The test holds a mapping of today's outcome per gap,
-  `_REMOVAL_MISREADS = {2}` (the gap between `-e` and `-d`): for those gaps
-  it asserts a non-zero exit with "cannot create the launcher cache lock";
-  every other reached gap must wait and succeed. Gaps not reached are
-  skipped, and at least one gap must be reached.
-- `test_a_lock_created_mid_check`: for each gap, a pre-planted empty lock
-  directory; rules `release` at `{"poll": 1, "index": 0}`,
-  `create_unowned` named `created` at `{"first_index": g + 1}`, and
-  `release` at `{"polls_after": "created", "polls": 3}`. Every reached
-  gap waits and succeeds (against the refactored pre-fix code only gap 1
-  is reached: `-e` sees no path and skips `-d`).
+  parametrised over the variable unset and set to `""`, run with
+  `path=releasing_sleep_path` and `timeout=60`: a lock directory claimed
+  for the live owner, released by the shim at the first poll's sleep.
+  Asserts exit 0, exactly one recorded sleep before the lock was won,
+  and empty stderr.
+  Written before the seam, it passes today and must stay green through
+  the green step, which pins the empty-string wiring.
+- `test_a_lock_removed_mid_check`, parametrised over
+  `k in range(2, _UNUSABLE_LOCK_CHECK_OBSERVATIONS + 1)` with id
+  `before-observation-<k>`: a fresh installation with a lock directory
+  claimed for the live owner, `Rule(Release(), BeforeObservation(k))`
+  and a fallback `Rule(Release(), PollStart(2), must_fire=False)` that
+  ends the run if the hook before `k` is never reached. An unreached `k`
+  is a `pytest.skip`, through `_skip_unless_reached(seam, k)`. `_KNOWN_REMOVAL_MISREADS = {3}` (removal before
+  `-d`) names today's defect. For those `k`, the test asserts a non-zero
+  exit with "cannot create the launcher cache lock". Every other reached
+  `k` must wait and succeed.
+- `test_a_lock_created_mid_check`, parametrised over the same `k`: a
+  pre-planted unclaimed lock directory; `Rule(Release(), PollStart(1))`,
+  `created = Rule(MakeUnclaimed(), BeforeObservation(k))` and
+  `Rule(Release(), PollsAfter(created, 3))`. An unreached `k` is skipped.
+  Every reached `k` waits and succeeds. Against the refactored pre-fix
+  code only `k = 2` is reached: `-e` sees no path and skips `-d`. A
+  check that tested `-d` before `-e` would misread at `k = 3`, which is
+  reached because `-d` sees no path.
 - `test_a_live_owner_resets_the_lock_wait`: a lock directory with an
-  empty `pid`, `ACCELERATOR_LOCK_MAX_WAIT=5`; rules `own` named `owned`
-  at `{"poll": 5, "index": 0}`, `disown` named `disowned` at
-  `{"polls_after": "owned", "polls": 20}`, `release` at
-  `{"polls_after": "disowned", "polls": 3}`. Asserts exit 0 without
-  "timed out". Without the reset, the four empty-pid polls before the
-  owner and the four after pass the limit of 5.
+  empty `pid`, `ACCELERATOR_LOCK_MAX_WAIT=5`; `claimed =
+  Rule(ClaimFor(os.getpid()), PollStart(5))`, `emptied =
+  Rule(EmptyClaim(), PollsAfter(claimed, 20))`, `Rule(Release(),
+  PollsAfter(emptied, 3))`. Asserts exit 0 without "timed out", and
+  `polls() == 28`, the polls that ran a poll start (the 29th
+  acquires the lock). With the reset, the wait counter peaks at 4: four
+  empty-pid polls, twenty live-owner polls at 0, then four more (the
+  last sees no pid file). Without it, the count passes 5 at poll 26.
 
-Each test asserts on scenario outcomes only, never on sleeps.
+Each test asserts on scenario outcomes and recorded polls, never on
+sleeps.
 
 #### 4. The seam and the refactor (commit 2, green)
 
 **File**: `bin/accelerator`
-**Changes**: a seam runner, the check extracted into a named function
-with a hook before each observation, and the header comment's seam list
-extended.
+**Changes**: `lock_seam` wired once, as `fetch` is, beside `lock_dir`
+and `release_lock`; the check extracted
+into a named function with a hook before each observation, and the
+header comment's seam list extended.
 
 ```bash
 # Test seams (unset in production): ACCELERATOR_UNAME_S/_M override host
 # detection; ACCELERATOR_BOOTSTRAP_DOWNLOADER injects a `downloader <url> <dest>`;
-# ACCELERATOR_LOCK_MAX_WAIT caps the lock-wait iteration ceiling (default 300);
-# ACCELERATOR_LOCK_SEAM names an executable run with a hook index at each
-# lock-wait hook point.
+# ACCELERATOR_LOCK_MAX_WAIT caps the lock-wait iteration ceiling (default 300).
+# ACCELERATOR_LOCK_SEAM names an executable run with k before the lock-wait
+# check's k-th observation of the lock path (0 at each poll); it may change
+# the lock between observations. Like the downloader seam, it grants nothing
+# beyond what control of BASH_ENV or PATH already does.
 ```
 
 ```bash
-lock_seam() {
-	[[ -n "${ACCELERATOR_LOCK_SEAM:-}" ]] || return 0
-	"${ACCELERATOR_LOCK_SEAM}" "$1"
-}
+if [[ -n "${ACCELERATOR_LOCK_SEAM:-}" ]]; then
+	lock_seam() { "${ACCELERATOR_LOCK_SEAM}" "$1" </dev/null >&2; }
+else
+	lock_seam() { :; }
+fi
 
 lock_path_is_unusable() {
 	lock_seam 1
@@ -345,8 +426,11 @@ In `acquire_lock`, the inline check becomes:
 		fi
 ```
 
-This is the same decision as `[[ -L ]] || [[ -e && ! -d ]]`. The file
-keeps mode 0755, and nothing here is beyond bash 3.2.
+This is the same decision as `[[ -L ]] || [[ -e && ! -d ]]`. The seam
+reads nothing from stdin and writes its stdout to stderr, so it can
+never touch the hook payload the launcher reads or the stream hooks and
+`!` preprocessor sites consume. The file keeps mode 0755, and nothing here
+is beyond bash 3.2.
 
 ### Success Criteria:
 
@@ -354,22 +438,32 @@ keeps mode 0755, and nothing here is beyond bash 3.2.
 
 - [ ] The fail-fast cases fail with the check deleted, and pass with it
       restored, before commit 1
-- [ ] The plain-run seam test fails before the seam exists and passes
-      after: `mise run test:integration:entrypoint --filter lock_seam`
+- [ ] Before the seam exists, the plain-run test fails and the unset and
+      empty cases pass:
+      `mise run test:integration:entrypoint --filter "reaches_the_last_declared or without_a_lock_seam"`
+- [ ] Mutation checks before commit 2, each reverted: replacing
+      `waited=0` with `:` makes the live-owner test fail with "timed
+      out"; selecting the seam on `${ACCELERATOR_LOCK_SEAM+set}` instead
+      of non-emptiness makes the empty-string case fail on stderr;
+      rewriting the refactored check to test `-d` before `-e` (each
+      behind its hook) makes `created_mid_check[before-observation-3]`
+      fail with "cannot create the launcher cache lock"
 - [ ] The lock tests pass:
-      `mise run test:integration:entrypoint --filter "lock or concurrent"`
+      `mise run test:integration:entrypoint --filter "lock or concurrent or ceiling"`
 - [ ] The whole entrypoint lane passes:
       `mise run test:integration:entrypoint`
 - [ ] Shell lint and format are clean: `mise run scripts:check`
-- [ ] Python lint, format and types are clean:
+- [ ] Python lint, format and types are clean, including
+      `tests/integration/support/lock_seam.py`:
       `mise run build-system:check`
 - [ ] `bin/accelerator` is still tracked as 0755 (the surviving-shell
       checks in `mise run check` pass)
 
 #### Manual Verification:
 
-- [ ] `test_a_lock_removed_mid_check` fails at gap 2 with "cannot create
-      the launcher cache lock" — the misread pinned as today's outcome
+- [ ] `test_a_lock_removed_mid_check[before-observation-3]` asserts the
+      misread as the known defect, and `[before-observation-2]` waits
+      and succeeds
 - [ ] Reading the refactored function shows the same decision as the
       inline compound it replaced
 
@@ -391,24 +485,30 @@ Green: the check becomes four positive observations.
 **Changes**:
 
 - `_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 4`; the plain run now fails
-  (highest index 3).
-- `_REMOVAL_MISREADS` is removed, so every reached gap of the removal
-  scenario must wait and succeed; gap 2 now fails against the pre-fix
-  check.
+  (last observation 3).
+- `_KNOWN_REMOVAL_MISREADS` and `_skip_unless_reached` are removed. The
+  fixed check has no early exit for a directory or a missing path, so
+  the removal and creation tests now assert that the hook before `k` was
+  reached, and every `k` must wait and succeed. Against the pre-fix
+  check, `removed_mid_check[before-observation-3]` misreads, and
+  `before-observation-4` of both scenarios is unreached (the fallback
+  release ends the removal run).
 - A static test,
   `test_every_observation_of_the_unusable_lock_check_is_hooked`, reads
   `_REPO_BOOTSTRAP` and:
   - extracts `lock_path_is_unusable`'s body
     (`^lock_path_is_unusable\(\) \{\n(.*?)^\}` with `re.S | re.M`);
-  - asserts every `[[ … ]]` in it is a single positive observation of the
-    lock path, matching `\[\[ -[LfpS] "\$\{lock_dir\}" \]\]`, with no
-    `-e`, `-d`, `!` or `&&` inside the brackets;
-  - asserts the line before the `k`-th observation is `lock_seam k`, for
-    `k` from 1 to the declared count, and that the count of observations
-    equals `_UNUSABLE_LOCK_CHECK_OBSERVATIONS`;
+  - checks the body's non-blank lines against a whitelist. They must
+    alternate `lock_seam k` (with `k` running from 1) and an observation
+    `[[ -X "${lock_dir}" ]] && return 0`, where the last observation has
+    no `&& return 0`. Each `X` is one of `L f p S`, none is
+    repeated, and `L` comes first, because the others follow symlinks.
+    Any other line fails the test;
+  - asserts the number of observations equals
+    `_UNUSABLE_LOCK_CHECK_OBSERVATIONS`;
   - extracts `acquire_lock`'s body and asserts it contains no
-    `-e "${lock_dir}"` or `-d "${lock_dir}"`, and that `lock_seam 0`
-    precedes the call to `lock_path_is_unusable`.
+    `-e "${lock_dir}"` or `-d "${lock_dir}"`, and that the line before
+    `if lock_path_is_unusable; then` is `lock_seam 0`.
 
 #### 2. The check (green)
 
@@ -430,20 +530,31 @@ lock_path_is_unusable() {
 Each observation is false for a directory and for a missing path, so no
 interleaving of release, reclaim or a competitor's `mkdir` can make a
 lock directory read as unusable. `-L` runs first, so the following tests,
-which follow symlinks, only ever see a real path.
+which follow symlinks, only ever see a real path. Of the kinds the old
+check refused, only device nodes are no longer refused (see What We're
+NOT Doing).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] Before the check changes, the plain run, removal gap 2 and the
-      static test fail: `mise run test:integration:entrypoint --filter
-      "lock_seam or removed_mid_check or every_observation"`
+- [ ] Before the check changes, the plain run, the static test,
+      `removed_mid_check[before-observation-3]` and
+      `[before-observation-4]`, and `created_mid_check
+      [before-observation-3]` and `[before-observation-4]` fail, and the
+      `before-observation-2` cases pass:
+      `mise run test:integration:entrypoint --filter "reaches_the_last_declared or mid_check or every_observation_of_the_unusable"`
 - [ ] After it changes, all lock tests pass, including the six fail-fast
-      kinds, the creation scenario at all three gaps, the live-owner
-      reset and the existing reclaim, empty-pid, decimal-ceiling, claim
-      and concurrency tests:
-      `mise run test:integration:entrypoint --filter "lock or concurrent"`
+      kinds, removal and creation before every observation, the
+      live-owner reset and the existing reclaim, empty-pid,
+      decimal-ceiling, claim and concurrency tests:
+      `mise run test:integration:entrypoint --filter "lock or concurrent or ceiling"`
+- [ ] Mutation checks, each reverted: dropping the `-L`, `-f`, `-p` or
+      `-S` observation (with its hook) in turn makes the matching
+      fail-fast cases fail (`-L`: symlink-to-directory,
+      dangling-symlink and the existing symlink test, while
+      symlink-to-file is still caught by `-f`; `-f`: regular-file; `-p`: fifo; `-S`:
+      socket)
 - [ ] The whole entrypoint lane passes:
       `mise run test:integration:entrypoint`
 - [ ] `mise run scripts:check` and `mise run build-system:check` pass
@@ -464,31 +575,38 @@ and record the evidence in the PR description.
 
 ### Steps:
 
-1. **Stress harness.** In the scratchpad, a bash script that defines a
-   no-op `lock_seam` and `lock_dir`, `eval`s `lock_path_is_unusable`
-   extracted with `sed -n '/^lock_path_is_unusable() {/,/^}/p'` from a
-   given copy of `bin/accelerator`, starts one flipper process looping
-   `mkdir "$lock_dir"; rmdir "$lock_dir"`, and runs four checker
-   processes of 25,000 checks each, counting checks that report the path
-   unusable. Run it with `/bin/bash` 3.2 against:
+1. **Stress harness.** In the scratchpad, a bash script that:
+   - sets `lock_dir` to `"$(mktemp -d "<scratchpad>/lock-stress.XXXXXX")/lock"`,
+     never a real cache path;
+   - defines `lock_seam() { :; }`, `eval`s `lock_path_is_unusable`
+     extracted with `sed -n '/^lock_path_is_unusable() {/,/^}/p'` from
+     a given copy of `bin/accelerator`, and aborts unless
+     `declare -F lock_path_is_unusable` succeeds, so a failed extraction
+     cannot report 0;
+   - starts one flipper process looping `mkdir "$lock_dir"; rmdir
+     "$lock_dir"`, stopped by `trap 'kill "$flipper"; wait "$flipper"; rm -rf
+     "${lock_dir%/lock}"' EXIT`;
+   - runs four checker processes of 25,000 checks each, counting checks
+     that report the path unusable.
+   Run it with `/bin/bash` 3.2 against:
    - the Phase 1 commit's `bin/accelerator` (`jj file show -r <phase-1
-     commit> bin/accelerator`) — expect misreads (a dry run of this
-     harness during planning gave 317 in 100,000);
-   - the Phase 2 commit's `bin/accelerator` — expect 0 in 100,000 (the
-     same dry run gave 0); then a longer run of at least 1,000,000
-     checks, expecting 0.
+     commit> bin/accelerator`). Expect misreads; a dry run of this
+     harness during planning gave 317 in 100,000.
+   - the Phase 2 commit's `bin/accelerator`. Expect 0 in 100,000, then 0
+     in a longer run of at least 1,000,000 checks.
    Record per run: command, attempts, misreads, machine, `/bin/bash
    --version`, load-generating command (none) and 1-minute load average.
-   The harness only creates and removes a directory at the lock path.
 2. **Real lane.** Run
    `mise run test:integration:entrypoint --filter slow_downloader` a few
-   times; it passes (it rarely failed locally even before the fix, so this
-   confirms no regression, not the fix).
+   times. It passes. It rarely failed locally even before the fix, so
+   this confirms no regression, not the fix.
 3. **Full suite.** `mise run fix && mise run check`, then bare `mise run`
    exits 0.
 4. **macOS CI.** On the PR, the `test-integration` job's `macos-latest`
    leg passes, running the seam, fail-fast and live-owner tests with
-   `bin/accelerator` under `/bin/bash` 3.2.
+   `bin/accelerator` under `/bin/bash` 3.2. Record the entrypoint lane's
+   wall time on that leg against main's latest run, and the live-owner
+   test's duration against its 60 s timeout.
 
 ### Success Criteria:
 
@@ -502,22 +620,24 @@ and record the evidence in the PR description.
 
 #### Manual Verification:
 
-- [ ] The PR description records the harness runs with the fields above
-      and states that the fix's effect on the single CI failure is
-      inferred, not observed
+- [ ] The PR description records the harness runs with the fields
+      above, and the macOS lane timings. It states that the fix's effect
+      on the single CI failure is inferred, not observed.
 
 ## Testing Strategy
 
 ### Unit Tests:
 
-- None: the behaviour lives in the shell bootstrap, which the integration
-  lane exercises end to end. The static shape test is the closest to a
-  unit test and guards that no observation bypasses the seam.
+- None. The behaviour lives in the shell bootstrap, which the
+  integration lane exercises end to end. The static shape test is the
+  closest to a unit test. It guards that no observation bypasses the
+  seam.
 
 ### Integration Tests:
 
-- Seam scenarios (plain run, removal and creation at every gap, live-owner
-  reset) drive the real `acquire_lock` deterministically.
+- Seam scenarios drive the real `acquire_lock` deterministically: the
+  plain run, removal and creation before every observation, and the
+  live-owner reset. Each asserts that its scenario played out.
 - Six non-directory kinds fail fast within 5 s with a 300-poll budget.
 - Existing reclaim, empty-pid, decimal-ceiling, claim and concurrency
   tests stay green.
@@ -530,11 +650,18 @@ and record the evidence in the PR description.
 
 ## Performance Considerations
 
-Production cost is one `[[ -n ]]` per hook point per poll, plus at most
-four `stat`s instead of three; negligible beside the `mkdir` and `cat`
-forks each 0.1 s poll already makes. The seam tests cost about a
-quarter-second per poll (a Python start per hook run); the longest, the
-live-owner reset, runs about 29 polls.
+Production: `lock_seam` is chosen once at startup, so with the variable
+unset each hook point is a call to `:`. The check makes at most four
+`stat`s instead of three. All of this runs only inside the lock-wait
+loop of the cold path, after a failed `mkdir`, next to the `mkdir`,
+`cat` and `sleep` forks each 0.1 s poll already makes. Warm invocations
+never reach it.
+
+Tests: a seam poll runs up to five hook runs, each a `/bin/sh` stub
+and a `python -S` start. The longest scenario, the live-owner reset,
+runs 28 polls with a poll start, as the work item specifies, so about
+140 hook runs. Seam tests use `timeout=60`, and Phase 3 records the
+macOS timings.
 
 ## Migration Notes
 
@@ -545,7 +672,8 @@ None. The lock's on-disk form and messages are unchanged.
 - Work item: `meta/work/drafts/draft-gtwq46-stop-acquire-lock-reading-a-just-released-lock-as-unusable.md`
 - Research: `meta/research/codebase/2026-12-27-draft-gtwq46-acquire-lock-classification-race.md`
 - Work item review: `meta/reviews/work/draft-gtwq46-stop-acquire-lock-reading-a-just-released-lock-as-unusable-review-1.md`
+- Plan review: `meta/reviews/plans/2026-12-27-draft-gtwq46-stop-acquire-lock-misreading-a-released-lock-review-1.md`
 - Origin of the check: `meta/plans/2026-08-21-PP-720-classify-lock-mkdir-failures.md`
-- Code: `bin/accelerator:356-411`
+- Code: `bin/accelerator:145-163, 356-411`
 - Tests: `tests/integration/entrypoint/test_accelerator_entrypoint.py:261-395, 784-868`
 - Executable test-helper pattern: `tests/integration/support/installation.py:78-136`
