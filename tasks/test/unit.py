@@ -5,8 +5,8 @@ from tasks.shared.paths import CARGO_TOML, FRONTEND
 
 from .design_automation import (
     PLAYWRIGHT_DIR,
-    bare_returns_in_tests,
     refuse_filtered_run_that_ran_nothing,
+    refuse_unguarded_suite,
     tap_counts,
 )
 from .filters import (
@@ -112,18 +112,20 @@ def vcs(context: Context, filter_: str | None = None) -> None:
     )
 
 
-# The runtime-free JavaScript suites under the Playwright executor's `lib/`.
+# The runtime-free JavaScript suites under the Playwright executor's `lib/`,
+# which also holds the tests of the daemon-test supervisor modules that sit at
+# the executor's root beside `run.js`.
 #
 # A file-count floor alone would not catch a whole suite evaporating: `node
 # --test` reports a skipped test as neither passed nor failed, so a suite that
 # gated itself on an absent runtime looked identical to a passing one. Both
 # floors are asserted, and the executed count comes from the runner's own TAP
 # summary rather than from anything this task counts itself.
-_EXPECTED_DESIGN_AUTOMATION_SUITES = 12
+_EXPECTED_DESIGN_AUTOMATION_SUITES = 16
 
 # Today's executed total across those files. An at-least floor: a suite may
 # legitimately gain cases, but must never quietly lose them.
-_EXPECTED_DESIGN_AUTOMATION_CASES = 133
+_EXPECTED_DESIGN_AUTOMATION_CASES = 204
 
 
 @task(help={"filter_": NODE_TEST_UNIT_FILTER_HELP})
@@ -141,15 +143,7 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
         )
 
     for suite in suites:
-        offenders = bare_returns_in_tests(suite.read_text())
-        if offenders:
-            listed = "\n  ".join(offenders)
-            raise Exit(
-                f"{suite.name} returns early inside a test body, which "
-                f"`node --test` reports as passed rather than skipped:\n  "
-                f"{listed}",
-                code=1,
-            )
+        refuse_unguarded_suite(suite.name, suite.read_text())
 
     discovered = " ".join(str(path) for path in suites)
     result = context.run(

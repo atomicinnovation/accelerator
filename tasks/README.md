@@ -2700,6 +2700,38 @@ a pin bump, the lane downloads them (~325 MB) from the artefact host, so
 `test:integration` and the bare `mise run` need the network that first time.
 CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
 
+### The design-automation runtime lane
+
+Every test in the lane's two suites, `daemon-runtime.test.js` and
+`test-run.js`, is declared through `daemonTest`, which supervises the daemons
+it starts. A daemon interaction that does not complete fails the test, naming
+the phase it waited on:
+
+- `start-up`: the daemon has not written `server-info.json`;
+- `unrecorded`: the daemon has no record of the request in
+  `request-phases.json`, so it has not read the request's body;
+- `cold-start`: the daemon is acquiring the browser for the request,
+  loading playwright-core, launching Chromium or setting up its page, and
+  the failure says which;
+- `command`: the daemon received the request and has not answered it;
+- `reply`: the daemon answered, and the answer never arrived.
+
+The failure carries the daemon's `server-stopped.json`, or `none` if it had
+not stopped, and its stderr. When it arrives depends on what ended the wait.
+A test that runs out of time fails 1 s before its `node --test` timeout; if
+no daemon wait was pending then, the failure says the test body itself
+overran, and carries no evidence. A daemon that has not started within the
+suite's own start-up budget (10 s in `daemon-runtime.test.js`, 6 s in
+`test-run.js`) fails start-up at that budget, and a lost connection or a
+daemon that exits fails at once. Daemon stderr appears only in a failure; a
+passing test prints none. Each test's first browser command reports its
+cold start as a TAP diagnostic, `# cold start <n>ms (playwright-core load
+<n>ms, launch <n>ms, page setup <n>ms)`, so every run records how long
+Chromium took to become ready. A supervised daemon is stopped when its test
+ends, is aborted or passes its deadline. One that does not honour SIGTERM
+within 5 s is SIGKILLed together with the processes it started, so a wedged
+Chromium does not outlive it, and one whose test process dies stops itself.
+
 ### Opt-in research lanes
 
 Two research lanes stay out of the `test:integration` roll-up and the bare

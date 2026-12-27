@@ -1,0 +1,459 @@
+import { execFileSync, fork } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+
+import { REQUEST_ID_HEADER, TOKEN_HEADER } from './lib/errors.js';
+import { readRequestPhases, readServerInfo, SERVER_STOPPED_FILE } from './lib/state.js';
+import { coldStartOf, describeWait, phaseAwaited } from './request-phase-diagnosis.js';
+
+const RUN_JS = resolve(import.meta.dirname, 'run.js');
+const IDENTITY_FD = 4;
+const START_UP_POLL_MS = 25;
+const SIGKILL_GRACE_MS = 5000;
+
+export class DaemonSupervisionFailure extends Error {
+  constructor(headline, { phase = null, evidence = null } = {}) {
+    super(renderFailure(headline, evidence));
+    this.name = new.target.name;
+    this.phase = phase;
+    this.evidence = evidence;
+  }
+}
+
+function renderFailure(headline, evidence) {
+  if (!evidence) return headline;
+  const lines = [
+    `${headline}:`,
+    evidence.wait,
+    `${SERVER_STOPPED_FILE}: ${evidence.serverStopped ?? 'none'}`,
+  ];
+  const stderr = evidence.stderr.trimEnd();
+  if (stderr) {
+    lines.push('daemon stderr:', ...stderr.split('\n').map(line => `  ${line}`));
+  }
+  return lines.join('\n');
+}
+
+export class DaemonDeadlinePassed extends DaemonSupervisionFailure {
+  constructor(deadlineMs, diagnosis) {
+    super(
+      diagnosis
+        ? `daemon deadline of ${deadlineMs}ms passed while waiting on ${diagnosis.phase}`
+        : `daemon deadline of ${deadlineMs}ms passed: no daemon wait was pending; the test body itself overran`,
+      diagnosis ?? {}
+    );
+  }
+}
+
+export class DaemonStartUpFailed extends DaemonSupervisionFailure {
+  constructor(cause, diagnosis) {
+    super(`daemon start-up failed: ${cause}`, diagnosis);
+  }
+}
+
+export class DaemonConnectionLost extends DaemonSupervisionFailure {
+  constructor(transportError, diagnosis) {
+    super(
+      `connection to the daemon was lost while waiting on ${diagnosis.phase} (${transportError.message})`,
+      diagnosis
+    );
+  }
+}
+
+function describeExit({ code, signal }) {
+  return signal ? `exited on ${signal}` : `exited with code ${code}`;
+}
+
+function readServerStopped(stateDir) {
+  try {
+    return readFileSync(resolve(stateDir, SERVER_STOPPED_FILE), 'utf8').trim();
+  } catch {
+    return null;
+  }
+}
+
+function freshTmpDir(prefix) {
+  return realpathSync(mkdtempSync(resolve(tmpdir(), prefix)));
+}
+
+function processTable() {
+  try {
+    return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid='], { encoding: 'utf8' })
+      .trim()
+      .split('\n')
+      .map(line => {
+        const [pid, ppid, pgid] = line.trim().split(/\s+/).map(Number);
+        return { pid, ppid, pgid };
+      });
+  } catch {
+    return [];
+  }
+}
+
+function descendantsOf(ancestor, table) {
+  const descendants = [];
+  let generation = [ancestor];
+  while (generation.length > 0) {
+    const children = table.filter(entry => generation.includes(entry.ppid));
+    descendants.push(...children);
+    generation = children.map(child => child.pid);
+  }
+  return descendants;
+}
+
+function killOutright(target) {
+  try {
+    process.kill(target, 'SIGKILL');
+  } catch {}
+}
+
+class ForkedDaemon {
+  #child;
+  #identityPipe;
+  #stderr = '';
+  #client = null;
+  #stopping = false;
+
+  constructor({ stateDir, env, handOffIdentity }) {
+    this.stateDir = stateDir;
+    this.#child = fork(RUN_JS, ['daemon', '--state-dir', stateDir], {
+      env: { ...env, ACCELERATOR_PLAYWRIGHT_IDENTITY_FD: String(IDENTITY_FD) },
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc', 'pipe'],
+    });
+    this.pid = this.#child.pid;
+    this.#child.stderr.on('data', chunk => {
+      this.#stderr += chunk;
+    });
+    this.#identityPipe = this.#child.stdio[IDENTITY_FD];
+    this.#identityPipe.on('error', () => {});
+    this.exited = new Promise(settle => {
+      this.#child.once('exit', (code, signal) => settle({ code, signal }));
+    });
+    const stderrDrained = new Promise(settle => this.#child.stderr.once('close', settle));
+    this.exitedWithItsStderr = this.exited.then(async exit => {
+      await stderrDrained;
+      return exit;
+    });
+    handOffIdentity(this.#identityPipe, this.pid);
+  }
+
+  stderr = () => this.#stderr;
+
+  connectTo(url, token) {
+    this.#client = daemonClient({ url, token });
+  }
+
+  post(command, requestId) {
+    return this.#client.post(command, requestId);
+  }
+
+  signal(signalName) {
+    this.#child.kill(signalName);
+  }
+
+  #hasExited() {
+    return this.#child.exitCode !== null || this.#child.signalCode !== null;
+  }
+
+  stop() {
+    if (this.#stopping) return;
+    this.#stopping = true;
+    this.#client?.destroyOpenRequests();
+    this.#identityPipe.destroy();
+    if (this.#hasExited()) return;
+    this.#child.kill('SIGTERM');
+    const sigkill = setTimeout(() => this.#killWithItsBrowser(), SIGKILL_GRACE_MS);
+    this.exited.then(() => clearTimeout(sigkill));
+  }
+
+  #killWithItsBrowser() {
+    const descendants = descendantsOf(this.pid, processTable());
+    this.#child.kill('SIGKILL');
+    for (const { pid, pgid } of descendants) {
+      killOutright(pgid === pid ? -pid : pid);
+    }
+  }
+}
+
+function daemonClient({ url, token }) {
+  const openRequests = new Set();
+  const { hostname, port } = new URL(url);
+
+  function post(command, requestId) {
+    return new Promise((settle, fail) => {
+      const body = JSON.stringify(command);
+      const req = httpRequest(
+        {
+          hostname,
+          port,
+          path: '/',
+          method: 'POST',
+          agent: false,
+          headers: {
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            [TOKEN_HEADER]: token,
+            [REQUEST_ID_HEADER]: requestId,
+          },
+        },
+        res => {
+          const chunks = [];
+          res.on('data', chunk => chunks.push(chunk));
+          res.on('error', fail);
+          res.on('end', () => {
+            try {
+              settle(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            } catch (error) {
+              fail(error);
+            }
+          });
+        }
+      );
+      openRequests.add(req);
+      req.on('error', fail);
+      req.on('close', () => {
+        openRequests.delete(req);
+        fail(new Error('the connection closed before the answer arrived'));
+      });
+      req.end(body);
+    });
+  }
+
+  function destroyOpenRequests() {
+    for (const req of openRequests) req.destroy();
+  }
+
+  return { post, destroyOpenRequests };
+}
+
+class DaemonSupervision {
+  #options;
+  #settled = Promise.withResolvers();
+  #closure = null;
+  #timers = new Set();
+  #daemons = new Set();
+  #pendingWaits = new Set();
+  #tmpDirs = [];
+  #stopOnAbort = () => this.#stopDaemons();
+
+  constructor({
+    token,
+    deadlineMs,
+    signal = null,
+    onColdStart = () => {},
+    startUpMs = 10000,
+    tmpPrefix = 'supervised-daemon-',
+    resolveRuntime = () => ({}),
+    baseEnv = () => ({}),
+    handOffIdentity = (pipe, pid) => pipe.end(`${pid}\n1700000000\np\n${token}\n`),
+    routeTo = info => info.url,
+  }) {
+    this.#options = {
+      token,
+      deadlineMs,
+      signal,
+      onColdStart,
+      startUpMs,
+      tmpPrefix,
+      resolveRuntime,
+      baseEnv,
+      handOffIdentity,
+      routeTo,
+    };
+  }
+
+  run(exercise) {
+    const { deadlineMs, signal } = this.#options;
+    this.#after(deadlineMs, () => this.#deadlinePassed());
+    signal?.addEventListener('abort', this.#stopOnAbort, { once: true });
+    const supervisor = {
+      startDaemon: env => this.#startDaemon(env),
+      tmpDir: () => this.#tmpDir(),
+    };
+    Promise.resolve()
+      .then(() => exercise(supervisor))
+      .then(
+        value => this.#settle({ failed: false, value }),
+        error => this.#settle({ failed: true, error })
+      );
+    return this.#settled.promise;
+  }
+
+  #after(ms, act) {
+    const timer = setTimeout(() => {
+      this.#timers.delete(timer);
+      act();
+    }, ms);
+    this.#timers.add(timer);
+    return timer;
+  }
+
+  #every(ms, act) {
+    const timer = setInterval(act, ms);
+    this.#timers.add(timer);
+    return timer;
+  }
+
+  #clear(timer) {
+    clearTimeout(timer);
+    clearInterval(timer);
+    this.#timers.delete(timer);
+  }
+
+  #settle(outcome) {
+    if (this.#closure) return;
+    this.#closure = outcome;
+    for (const timer of this.#timers) this.#clear(timer);
+    this.#options.signal?.removeEventListener('abort', this.#stopOnAbort);
+    if (outcome.failed) this.#settled.reject(outcome.error);
+    else this.#settled.resolve(outcome.value);
+    this.#stopDaemons();
+    this.#removeTmpDirsOnceDaemonsHaveGone();
+  }
+
+  #refuseIfClosed() {
+    if (!this.#closure) return;
+    if (this.#closure.failed) throw this.#closure.error;
+    throw new DaemonSupervisionFailure('the daemon supervision has already ended');
+  }
+
+  #deadlinePassed() {
+    const latestWait = [...this.#pendingWaits].at(-1);
+    const failure = new DaemonDeadlinePassed(
+      this.#options.deadlineMs,
+      latestWait ? this.#diagnose(latestWait) : null
+    );
+    for (const pendingWait of this.#pendingWaits) pendingWait.reject(failure);
+    this.#settle({ failed: true, error: failure });
+  }
+
+  #withinDeadline(outcome, awaited) {
+    return new Promise((settle, fail) => {
+      const pendingWait = { ...awaited, reject: fail };
+      this.#pendingWaits.add(pendingWait);
+      outcome
+        .then(settle, fail)
+        .finally(() => this.#pendingWaits.delete(pendingWait));
+    });
+  }
+
+  #diagnose({ daemon, requestId, startedUp }) {
+    const record = readRequestPhases(daemon.stateDir);
+    const phase = phaseAwaited({ startedUp, record, requestId });
+    return {
+      phase,
+      evidence: {
+        wait: describeWait({ phase, record, requestId, pid: daemon.pid, now: Date.now() }),
+        serverStopped: readServerStopped(daemon.stateDir),
+        stderr: daemon.stderr(),
+      },
+    };
+  }
+
+  async #tmpDir() {
+    return this.#claimTmpDir();
+  }
+
+  #claimTmpDir() {
+    this.#refuseIfClosed();
+    const dir = freshTmpDir(this.#options.tmpPrefix);
+    this.#tmpDirs.push(dir);
+    return dir;
+  }
+
+  async #startDaemon(env = {}) {
+    const { resolveRuntime, baseEnv, handOffIdentity } = this.#options;
+    const stateDir = this.#claimTmpDir();
+    const daemon = new ForkedDaemon({
+      stateDir,
+      env: { ...process.env, ...resolveRuntime(), ...baseEnv(stateDir), ...env },
+      handOffIdentity,
+    });
+    this.#daemons.add(daemon);
+    const startingUp = { daemon, requestId: null, startedUp: false };
+    const info = await this.#withinDeadline(this.#startUp(startingUp), startingUp);
+    daemon.connectTo(this.#options.routeTo(info), this.#options.token);
+    return {
+      info,
+      stateDir,
+      pid: daemon.pid,
+      send: command => this.#send(daemon, command),
+      stderr: daemon.stderr,
+      kill: signalName => daemon.signal(signalName),
+    };
+  }
+
+  #startUp(startingUp) {
+    const { daemon } = startingUp;
+    return new Promise((settle, fail) => {
+      let finished = false;
+      const finish = outcome => {
+        if (finished) return;
+        finished = true;
+        this.#clear(poll);
+        this.#clear(budget);
+        outcome();
+      };
+      const published = () => readServerInfo(daemon.stateDir);
+      const poll = this.#every(START_UP_POLL_MS, () => {
+        const info = published();
+        if (info?.url) finish(() => settle(info));
+      });
+      const budget = this.#after(this.#options.startUpMs, () =>
+        finish(() => {
+          fail(
+            new DaemonStartUpFailed(
+              `the daemon did not start within ${this.#options.startUpMs}ms`,
+              this.#diagnose(startingUp)
+            )
+          );
+          daemon.stop();
+        })
+      );
+      daemon.exitedWithItsStderr.then(exit =>
+        finish(() => {
+          const info = published();
+          if (info?.url) settle(info);
+          else fail(new DaemonStartUpFailed(`the daemon ${describeExit(exit)}`, this.#diagnose(startingUp)));
+        })
+      );
+    });
+  }
+
+  async #send(daemon, command) {
+    this.#refuseIfClosed();
+    const requestId = randomUUID();
+    const awaiting = { daemon, requestId, startedUp: true };
+    const answer = await this.#withinDeadline(
+      daemon.post(command, requestId).catch(transportError => {
+        throw new DaemonConnectionLost(transportError, this.#diagnose(awaiting));
+      }),
+      awaiting
+    );
+    const coldStart = coldStartOf(readRequestPhases(daemon.stateDir), requestId);
+    if (coldStart) this.#options.onColdStart(coldStart);
+    return answer;
+  }
+
+  #stopDaemons() {
+    for (const daemon of this.#daemons) daemon.stop();
+  }
+
+  #removeTmpDirsOnceDaemonsHaveGone() {
+    const exits = [...this.#daemons].map(daemon => daemon.exited);
+    Promise.all(exits).then(() => {
+      for (const dir of this.#tmpDirs) {
+        try {
+          rmSync(dir, { recursive: true, force: true });
+        } catch {}
+      }
+    });
+  }
+}
+
+export function superviseDaemons(options, exercise) {
+  return new DaemonSupervision(options).run(exercise);
+}
