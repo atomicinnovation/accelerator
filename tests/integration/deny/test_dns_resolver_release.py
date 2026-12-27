@@ -7,7 +7,9 @@ release is what can be asserted on every machine.
 """
 
 import tomllib
+from pathlib import Path
 
+_CLI_LOCK = Path(__file__).resolve().parents[3] / "cli" / "Cargo.lock"
 _DNS_RESOLVER = "hickory-resolver"
 _ZONE_TOLERANT_RELEASE = "0.26.4"
 
@@ -35,6 +37,17 @@ def _resolved_releases(lock_text: str) -> set[str]:
         for package in tomllib.loads(lock_text)["package"]
         if package["name"] == _DNS_RESOLVER
     }
+
+
+def test_the_dns_resolver_reads_zoned_nameservers() -> None:
+    releases = _resolved_releases(_CLI_LOCK.read_text())
+
+    assert releases, f"{_DNS_RESOLVER} is no longer in cli/Cargo.lock"
+    rejecting = _rejecting_releases(releases)
+    assert not rejecting, (
+        f"{_DNS_RESOLVER} {rejecting} rejects zoned link-local nameservers; "
+        f"it must be at least {_ZONE_TOLERANT_RELEASE}"
+    )
 
 
 def test_an_earlier_release_rejects_zoned_nameservers() -> None:

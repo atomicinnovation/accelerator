@@ -94,7 +94,7 @@ url = "2.5"
 # std's getaddrinfo cannot bound short of abandoning a thread. Exact-pinned to
 # the version reqwest's hickory-dns feature resolves so one copy enters the
 # graph; it moves in the same change as reqwest.
-hickory-resolver = { version = "=0.26.3", features = [
+hickory-resolver = { version = "=0.26.4", features = [
     "tokio",
     "system-config",
 ] }

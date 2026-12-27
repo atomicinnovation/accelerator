@@ -458,3 +458,67 @@ skip together, which the guard would then flag.
   `tests/integration/deny/test_vcs_library_graph.py:240-264`
 - Upstream: hickory-dns PRs #3668 and #3765 (in 0.26.4); issue #3713
   (scope ids).
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Fix the defect by moving to hickory's zone-tolerant patch release
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - build the resolver's nameserver list ourselves from
+    SystemConfiguration, skipping zoned entries
+  - fall back to a fixed resolver when the system configuration cannot be
+    read
+- **Why**: hickory 0.26.4 already strips the zone and skips unparseable
+  nameservers, sits within the `0.26` range reqwest `=0.13.5` accepts, and
+  needs no code of our own.
+- **Cost**: the fix is hickory's behaviour, so no hermetic test can show
+  it; a later hickory regression would pass the guard. Every reqwest
+  client now resolves through the network's nameservers on an affected
+  network, where it used to fall back to Google public DNS.
+- **Enforced at**: `cli/Cargo.toml` — `hickory-resolver = { version = "=0.26.4", features = [`
+- **Pinned by**: `tests/integration/deny/test_dns_resolver_release.py::test_the_dns_resolver_reads_zoned_nameservers`
+
+### D2: Guard the release floor by reading the lock, not by a cargo-deny ban
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a version-requirement ban in `cli/deny.toml`
+  - no guard, relying on the exact pin
+- **Why**: CI's runners have no zoned nameserver, so only the resolved
+  release can be checked on every machine, and lock-reading pytest guards
+  are the established pattern; `cli/deny.toml` has no version bans.
+- **Cost**: the guard checks a version, not the behaviour.
+- **Enforced at**: `tests/integration/deny/test_dns_resolver_release.py` — `_ZONE_TOLERANT_RELEASE = "0.26.4"`
+- **Pinned by**:
+  - `tests/integration/deny/test_dns_resolver_release.py::test_an_earlier_release_rejects_zoned_nameservers`
+  - `tests/integration/deny/test_dns_resolver_release.py::test_every_copy_below_the_floor_is_reported`
+
+### D3: Order a pre-release before its final release in the floor check
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: reuse `test_vcs_library_graph.py`'s `_version_key`,
+  which drops the pre-release marker
+- **Why**: `0.26.4-alpha.1` predates the fix and must be rejected, as
+  semver orders it.
+- **Cost**: a second version key in the deny tests.
+- **Enforced at**: `tests/integration/deny/test_dns_resolver_release.py` — `def _release_key(release: str) -> tuple[tuple[int, ...], bool]:`
+- **Pinned by**: `tests/integration/deny/test_dns_resolver_release.py::test_an_earlier_release_rejects_zoned_nameservers`
+
+### D4: Accept `array-const-fn-init` into the shipped closure
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold hickory at 0.26.3 to keep the closure unchanged
+- **Why**: `prefix-trie` 0.10, which hickory 0.26.4 pulls in, depends on
+  this proc-macro; its `MIT/Apache-2.0` licence is already allowed.
+- **Cost**: one more third-party crate in the build and the notices.
+- **Enforced at**: `licenses/accelerator-third-party-notices.txt` — `array-const-fn-init 0.1.1`
+- **Pinned by**: `mise run notices:check`
