@@ -30,6 +30,11 @@ exact pin to `=0.26.4`, behind a lock-reading guard that fails on any
 machine if the resolved release ever drops below 0.26.4, and tidies the
 deny skip and third-party notices the bump leaves stale.
 
+No `CHANGELOG.md` entry: neither `fetch web metadata` nor the `cli/`
+workspace's hickory resolver is in any release (v1.23.0 has no `cli/`
+workspace), so the defect never shipped. Both features are already
+recorded under `[Unreleased]` / `### Added`.
+
 ## Current State Analysis
 
 - `cli/Cargo.toml:93-100` exact-pins `hickory-resolver = "=0.26.3"` with
@@ -58,6 +63,13 @@ deny skip and third-party notices the bump leaves stale.
   `localhost_is_rejected_on_the_address_the_real_resolver_answers`) are
   correct as written. hickory answers `localhost.` without a query, so they
   fail only because the resolver cannot be built.
+- reqwest 0.13.5's hickory path (`src/dns/hickory.rs`, `new_resolver`)
+  falls back to Google's public resolver when `builder_tokio()` fails. So
+  on an affected network every other reqwest client in the CLI (the
+  Linear, Jira and GitHub clients, the research fetchers) quietly resolves
+  through public DNS today, and through the network's nameservers after
+  the bump. That matters on split-horizon or VPN networks, so the pull
+  request says so.
 - CI's runners have no zoned nameserver, so nothing in CI can reproduce the
   defect directly. The guard is what CI can check.
 
@@ -65,15 +77,20 @@ deny skip and third-party notices the bump leaves stale.
 
 - `cli/Cargo.toml` pins `hickory-resolver = "=0.26.4"`, and `cli/Cargo.lock`
   resolves `hickory-net`, `hickory-proto` and `hickory-resolver` at 0.26.4,
-  `system-configuration` at 0.8.0, `prefix-trie` at 0.10.2 and
-  `core-foundation` only at 0.10.1. reqwest stays at `=0.13.5`.
+  `system-configuration` at 0.8.0 (its `-sys` crate stays at 0.6.0),
+  `prefix-trie` at 0.10.2 and `core-foundation` only at 0.10.1, and adds
+  `array-const-fn-init` 0.1.1, a proc-macro `prefix-trie` 0.10 depends on.
+  reqwest stays at `=0.13.5`. The sibling hickory crates follow from
+  cargo's resolution of hickory-resolver 0.26.4; the fix itself lives in
+  hickory-resolver (`src/system_conf/apple.rs`).
 - `tests/integration/deny/test_dns_resolver_release.py` fails, naming
   0.26.4, whenever `cli/Cargo.lock` resolves `hickory-resolver` below that
   release, and passes otherwise. It runs in `test:integration:deny` on every
   machine.
 - `cli/deny.toml` has no `core-foundation@0.9.4` skip.
-- `licenses/accelerator-third-party-notices.txt` lists the new versions.
-- `CHANGELOG.md` records the fix under `[Unreleased]` / `### Fixed`.
+- `licenses/accelerator-third-party-notices.txt` lists the new versions
+  and the new `array-const-fn-init` crate (under `License: MIT`, as the
+  renderer shows every `MIT OR Apache-2.0` crate).
 - On a macOS machine with a zoned link-local nameserver, the three tests
   pass, `localhost` is rejected as a loopback page host, and public page
   hosts resolve.
@@ -94,8 +111,20 @@ deny skip and third-party notices the bump leaves stale.
   the guard is run alone with `uv run pytest` while iterating and through
   the whole lane for verification.
 - `tasks/deny.py` runs `cargo deny check advisories licenses bans sources`
-  from `cli/`; cargo-deny reports an unmatched skip, which is why the skip
-  goes in the same change.
+  from `cli/`. cargo-deny reports an unmatched skip as a warning, not an
+  error, so `deny:check` still exits 0 with a stale skip; the skip goes in
+  the same change and its absence is confirmed by reading the output.
+- `array-const-fn-init` 0.1.1 declares its licence in the old slash form
+  `MIT/Apache-2.0` and ships `LICENSE-MIT` and `LICENSE-APACHE`. cargo-deny
+  and cargo-about read the slash form as `MIT OR Apache-2.0`, both already
+  allowed, and the licence-closure set does not change. Accepting a new
+  proc-macro crate into the shipped closure is a deliberate part of this
+  change, not a side effect.
+- hickory's Apple path exposes only `read_system_conf`, which reads the
+  live SystemConfiguration store; there is no public parser to feed
+  `fe80::1%en0` to. Linux's public `parse_resolv_conf` goes through
+  `resolv-conf`, which already reads zones. So no hermetic test of the
+  defect itself is possible, and the guard asserts the release instead.
 - `tests/integration/deny/test_licence_closure.py` compares the set of
   licence identifiers in `cli/licence-audit/new-trees.txt` with the live
   closure, not the bytes. The new crate versions keep MIT and Apache-2.0,
@@ -123,7 +152,7 @@ and drive its two helpers. Its assertion over the real lock is then written
 against 0.26.3 and fails, which is the captured red step. Moving the pin
 turns it, and on the affected machine the three tests, green. The notices
 check goes red with the lock move and is turned green by regenerating the
-notices. The deny skip, the pin comment and the changelog are the refactor.
+notices. The deny skip and the pin comment are the refactor.
 The phase leaves every check green, so it merges on its own.
 
 Before any change, capture on the affected machine the evidence the
@@ -136,7 +165,7 @@ addresses in anything attached, as the research does.
 ### Overview
 
 Add the release-floor guard, move `hickory-resolver` to `=0.26.4`, and bring
-the deny configuration, the third-party notices and the changelog in line.
+the deny configuration and the third-party notices in line.
 
 ### Changes Required:
 
@@ -148,29 +177,34 @@ Into the scratchpad, for the pull request:
   `fe80::1%en0` and a documentation IPv4 address.
 - `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
   showing `4 tests run: 1 passed, 3 failed`.
-- `accelerator research web metadata http://localhost:<port>/` against a
+- `accelerator research fetch web metadata http://localhost:<port>/` against a
   local server (for example `python3 -m http.server`), failing with
   `E_WEB_HOST_UNRESOLVED`.
-- `time accelerator research web metadata https://example.org/`, failing
+- `time accelerator research fetch web metadata https://example.org/`, failing
   with `E_WEB_HOST_UNRESOLVED`.
 
 #### 1. The release check and its self-tests (red, then green)
 
 **File**: `tests/integration/deny/test_dns_resolver_release.py` (new)
 
-Write the self-tests first; they fail because the helpers do not exist.
+Two red-green pairs. First the two release-comparison self-tests, turned
+green by `_release_key` and `_rejects_zoned_nameservers`; then the
+lock-reading and rejecting-copies self-tests, turned green by
+`_resolved_releases` and `_rejecting_releases`. Each fails first because
+its helpers do not exist.
 
 ```python
-def test_a_release_before_0_26_4_rejects_zoned_nameservers() -> None:
-    assert _rejects_zoned_nameservers("0.26.3")
+def test_an_earlier_release_rejects_zoned_nameservers() -> None:
+    for release in ("0.26.3", "0.26.4-alpha.1"):
+        assert _rejects_zoned_nameservers(release), release
 
 
-def test_releases_from_0_26_4_read_zoned_nameservers() -> None:
-    for release in ("0.26.4", "0.26.10", "0.27.0"):
+def test_later_releases_read_zoned_nameservers() -> None:
+    for release in ("0.26.4", "0.26.10", "0.27.0", "0.26.4+build.1"):
         assert not _rejects_zoned_nameservers(release), release
 
 
-def test_the_resolved_releases_are_read_from_the_lock() -> None:
+def test_only_the_resolver_crate_is_read_from_the_lock() -> None:
     lock = """
 [[package]]
 name = "hickory-proto"
@@ -182,6 +216,12 @@ version = "0.26.3"
 """
 
     assert _resolved_releases(lock) == {"0.26.3"}
+
+
+def test_every_copy_below_the_floor_is_reported() -> None:
+    releases = {"0.26.10", "0.26.3", "0.25.2"}
+
+    assert _rejecting_releases(releases) == ["0.25.2", "0.26.3"]
 ```
 
 Then the minimum to pass them:
@@ -196,21 +236,26 @@ release is what can be asserted on every machine.
 """
 
 import tomllib
-from pathlib import Path
 
-_CLI_LOCK = Path(__file__).resolve().parents[3] / "cli" / "Cargo.lock"
 _DNS_RESOLVER = "hickory-resolver"
 _ZONE_TOLERANT_RELEASE = "0.26.4"
 
 
-def _release_key(release: str) -> tuple[int, ...]:
-    return tuple(
-        int(part) for part in release.split("-", maxsplit=1)[0].split(".")
-    )
+def _release_key(release: str) -> tuple[tuple[int, ...], bool]:
+    version = release.partition("+")[0]
+    numbers, pre_release_marker, _ = version.partition("-")
+    is_final = not pre_release_marker
+    return tuple(int(part) for part in numbers.split(".")), is_final
 
 
 def _rejects_zoned_nameservers(release: str) -> bool:
     return _release_key(release) < _release_key(_ZONE_TOLERANT_RELEASE)
+
+
+def _rejecting_releases(releases: set[str]) -> list[str]:
+    return sorted(
+        filter(_rejects_zoned_nameservers, releases), key=_release_key
+    )
 
 
 def _resolved_releases(lock_text: str) -> set[str]:
@@ -221,19 +266,31 @@ def _resolved_releases(lock_text: str) -> set[str]:
     }
 ```
 
-`0.26.10` is in the self-test because a string comparison would order it
-before `0.26.4`.
+`0.26.10` is in the self-tests because a string comparison would order it
+before `0.26.4`. A pre-release sorts before its final release, as semver
+orders them, so `0.26.4-alpha.1` is rejected; build metadata after `+` is
+ignored. That pre-release ordering is why the key is `_release_key` and
+not a copy of `test_vcs_library_graph.py`'s `_version_key`, which drops it.
+The test names describe behaviour; the floor itself appears only in
+`_ZONE_TOLERANT_RELEASE` and the test bodies.
 
 #### 2. The guard over the real lock (red against 0.26.3)
 
 **File**: `tests/integration/deny/test_dns_resolver_release.py`
 
+Add `from pathlib import Path` and the lock it reads beside the other
+module constants:
+
+```python
+_CLI_LOCK = Path(__file__).resolve().parents[3] / "cli" / "Cargo.lock"
+```
+
 ```python
 def test_the_dns_resolver_reads_zoned_nameservers() -> None:
     releases = _resolved_releases(_CLI_LOCK.read_text())
-    rejecting = sorted(filter(_rejects_zoned_nameservers, releases))
 
     assert releases, f"{_DNS_RESOLVER} is no longer in cli/Cargo.lock"
+    rejecting = _rejecting_releases(releases)
     assert not rejecting, (
         f"{_DNS_RESOLVER} {rejecting} rejects zoned link-local nameservers; "
         f"it must be at least {_ZONE_TOLERANT_RELEASE}"
@@ -255,11 +312,13 @@ cargo update -p hickory-resolver --precise 0.26.4
 ```
 
 **File**: `cli/Cargo.lock` (generated)
-**Changes**: confirm the diff moves exactly `hickory-net`, `hickory-proto`
-and `hickory-resolver` to 0.26.4, `system-configuration` 0.7.0 to 0.8.0
-(and its `-sys` crate if it moves), `prefix-trie` 0.8.4 to 0.10.2, and drops
-`core-foundation` 0.9.4. reqwest must stay at 0.13.5. Anything else moving
-means `--precise` widened; stop and narrow it.
+**Changes**: confirm the diff moves `hickory-net`, `hickory-proto` and
+`hickory-resolver` to 0.26.4, `system-configuration` 0.7.0 to 0.8.0
+(`system-configuration-sys` stays at 0.6.0), `prefix-trie` 0.8.4 to 0.10.2,
+adds `array-const-fn-init` 0.1.1, and drops `core-foundation` 0.9.4. reqwest
+must stay at 0.13.5. Nothing outside hickory-resolver's dependency closure
+may change; anything that does means `--precise` widened, so stop and
+narrow it.
 
 The guard now passes. On the affected machine, the three tests pass:
 `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
@@ -270,7 +329,11 @@ reports `4 tests run: 4 passed`.
 `mise run notices:check` now fails on the stale versions. Run
 `mise run notices:update` and confirm the diff to
 `licenses/accelerator-third-party-notices.txt` changes only the entries
-for the crates that moved in step 3.
+for the crates that moved in step 3, drops `core-foundation` 0.9.4 and adds
+an `array-const-fn-init` block with `License: MIT`. The renderer resolves an
+`OR` expression to the first licence in `cli/about.toml`'s accepted order,
+so this crate, like the hickory crates, `prefix-trie` and
+`system-configuration` at their new versions, shows MIT alone.
 
 #### 5. Refactor: the deny skip and the pin comment
 
@@ -294,23 +357,6 @@ hickory-resolver = { version = "=0.26.4", features = [
 ] }
 ```
 
-#### 6. Changelog
-
-**File**: `CHANGELOG.md`
-**Changes**: add under `## [Unreleased]` / `### Fixed`:
-
-```markdown
-- **Web research works on networks that announce a zoned link-local IPv6
-  nameserver.** On macOS, when the system DNS configuration listed a
-  nameserver such as `fe80::1%en0`, as IPv6-first routers do,
-  `accelerator research web metadata` and the DOI fetch's publisher-page
-  tie failed every page with `E_WEB_HOST_UNRESOLVED` without sending a
-  query. The resolver now reads such a configuration and resolves through
-  the network's nameservers. The CLI's other HTTP clients, which fell back
-  to a public resolver on such a network, now use the network's
-  nameservers too.
-```
-
 ### Success Criteria:
 
 #### Automated Verification:
@@ -319,8 +365,10 @@ hickory-resolver = { version = "=0.26.4", features = [
   `uv run pytest tests/integration/deny/test_dns_resolver_release.py -v`
 - [ ] The guard and every other deny regression pass after step 3:
   `mise run test:integration:deny`
-- [ ] cargo-deny passes with the skip removed and reports no unmatched
-  skip: `mise run deny:check`
+- [ ] cargo-deny passes with the skip removed: `mise run deny:check`
+  exits 0, and its output carries no `unmatched-skip` warning (cargo-deny
+  reports an unmatched skip as a warning, so the exit code alone cannot
+  show it)
 - [ ] The notices match a fresh render: `mise run notices:check`
 - [ ] The resolver's existing bounded-lookup, fully-qualified-name and
   refused-unasked tests pass:
@@ -337,13 +385,17 @@ beside the before-evidence:
 
 - [ ] `mise run test:unit:cli --filter 'test(localhost) | test(a_resolved_address_can_then_be_fetched)'`
   reports `4 tests run: 4 passed`.
-- [ ] `accelerator research web metadata http://localhost:<port>/` against
-  a local server fails with
+- [ ] `accelerator research fetch web metadata http://localhost:<port>/`
+  against a local server fails with
   `E_WEB_HOST_REJECTED: the page's host is a loopback address`.
-- [ ] `time accelerator research web metadata https://example.org/` exits
-  0, prints the page's metadata and completes in under 2 s.
+- [ ] `time accelerator research fetch web metadata https://example.org/`
+  exits 0, prints the page's metadata and completes in under 2 s.
 - [ ] `time accelerator work sync --push-only --preview` exits 0 in under
-  5 s.
+  5 s. Before the bump this reqwest client resolved through reqwest's
+  Google fallback; the timing shows only that the network's nameservers
+  answer without a stall. The pull request states that every reqwest
+  client now resolves through the network's nameservers on such a
+  network.
 - [ ] CI's Linux and macOS `test:unit:cli` runs still pass the three tests.
 
 ---
@@ -352,17 +404,28 @@ beside the before-evidence:
 
 ### Unit Tests:
 
-- The guard's self-tests: a release before 0.26.4 rejects zoned
-  nameservers; 0.26.4, a later two-digit patch (`0.26.10`) and a later
-  minor (`0.27.0`) do not; the resolved releases are read for
-  `hickory-resolver` only, not for its sibling crates.
+- The guard's self-tests: 0.26.3 and the pre-release `0.26.4-alpha.1`
+  reject zoned nameservers; 0.26.4, a later two-digit patch (`0.26.10`), a
+  later minor (`0.27.0`) and a release with build metadata do not; the
+  resolved releases are read for `hickory-resolver` only, not for its
+  sibling crates; and every resolved copy below the floor is named, not
+  just the lowest or highest.
 
 ### Integration Tests:
 
 - The guard over the real `cli/Cargo.lock`, which fails if the resolver
   is missing from the lock or below 0.26.4.
-- The three existing real-resolver tests, unchanged, which pass on any
-  network once the resolver can be built.
+- The three existing real-resolver tests, unchanged. They fail only on a
+  network with a zoned nameserver, which CI does not have, so in CI they
+  pass with or without the fix and are not regression coverage for it.
+
+### What no automated test covers:
+
+The guard checks the resolved release, not the behaviour. hickory exposes
+no public seam that parses a macOS nameserver list (see Key Discoveries),
+so reading a zoned link-local nameserver is verified by hand on the
+affected machine. A later hickory release that regressed zone handling
+would pass the guard; the manual evidence is what shows the fix.
 
 ### Manual Testing Steps:
 
