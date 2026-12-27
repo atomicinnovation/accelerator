@@ -2249,7 +2249,13 @@ first run.
   runs.
 - The ubuntu slow class has no candidate run: the harness's target, 5
   landed per arm in one class, was met in the fast class, and a top-up
-  cannot choose a class.
+  cannot choose a class. It stays untested by design rather than topped
+  up with a further slug: PP-1063's rule, which the harness enforces,
+  asks for 5 landed per arm in one speed class of each stratum, and this
+  phase's criteria judge every class that lands, so a class too thin to
+  judge is recorded as untested, not owed. A further ubuntu slug would
+  spend experiment runs on a class no top-up can target, beside the
+  macOS slug's 2-in-flight budget.
 - The macOS slug was lost to a flake other than the one the user's
   decision 16 anticipated: `test_concurrent_cold_cache_slow_downloader_all_succeed`
   in `test:integration:entrypoint`, `cannot create the launcher cache

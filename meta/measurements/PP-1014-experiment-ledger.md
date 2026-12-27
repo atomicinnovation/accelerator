@@ -855,7 +855,11 @@ Notes:
 - **Measured saving**: 79 s per run in the fast class, the job's median
   falling from 324.0 s to 245.0 s (−24%), inside the predicted 61.6 s to
   95.6 s and above its lower bound, so the falsifier does not fire; the
-  slow class is not judged, so its 85.6 s to 119.6 s is untested
+  slow class is not judged, so its 85.6 s to 119.6 s is untested. It
+  stays untested rather than topped up by a further slug: the harness's
+  target, 5 landed per arm in one speed class of each stratum, is met,
+  a top-up cannot choose a class, and the falsifier counts judged
+  classes only
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
 - **Status**: open; the user's decisions of 2026-12-26 and the user's
