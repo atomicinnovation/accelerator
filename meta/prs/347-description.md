@@ -106,19 +106,19 @@ merge before PP-1022's gate-change PR.
   test-loopback release guard now says the guard and marker come from
   `declare!` in `cli/test-loopback-seam`.
 - **The work item** `draft-r8d055` (promoted to PP-1079 on 2026-12-27)
-  and its review, now in progress. Its
-  `derived_from` link to PP-1022's plan is dropped: that plan reaches
-  `main` with PP-1022's own PR, and until then the corpus check rejects the
-  reference as dangling. The body no longer names paths that aren't on
-  `main` yet: PP-1022's plan, design note and research are described as
-  landing with PP-1022's PR, and the two decisions the item cited from the
-  design note are stated in the item itself.
+  and its review, now in progress. Its `derived_from` link to PP-1022's
+  plan is dropped: that plan reaches `main` with PP-1022's own PR, and
+  until then the corpus check rejects the reference as dangling. The
+  body no longer names paths that aren't on `main` yet: PP-1022's plan,
+  design note and research are described as landing with PP-1022's PR,
+  and the two decisions the item cited from the design note are stated
+  in the item itself.
 
 ## Context
 
 - Work item: `meta/work/PP-1079-share-the-test-loopback-seam-across-the-seamed-binaries.md`
-  (a draft when this PR merged; promoted to PP-1079 on 2026-12-27)
-  (parent PP-1014; blocks PP-1022)
+  (draft `draft-r8d055` when this PR merged, promoted on 2026-12-27;
+  parent PP-1014; blocks PP-1022)
 - Implements the seam-crate part of PP-1022's plan, which lands with
   PP-1022's PR.
 

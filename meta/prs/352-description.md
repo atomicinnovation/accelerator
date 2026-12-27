@@ -12,7 +12,7 @@ pr_number: 352
 tags: ["work-items", "linear-sync"]
 revision: "fa9cfa37af633cad4956cd3006e94dcc1e7986fe"
 repository: "accelerator"
-last_updated: "2026-12-27T14:30:00+00:00"
+last_updated: "2026-12-27T15:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,18 +41,19 @@ not on `main` yet.
 - **PP-1029 conflict, kept remote**: Linear holds the refined item (from
   the unmerged reference-runs work), which descends from the local edit
   and rewrites its copies-root bullet: the baseline root is now checked,
-  not copied. The pulled body says Ready while the Linear state, and so
-  `status`, stays `draft`.
+  not copied. The pull left the frontmatter behind the body, and the
+  round trip reflowed it, so PP-1029 now takes the reference-runs copy's
+  frontmatter (`status: "ready"`, `relates_to` PP-1020, PP-1039, PP-1033,
+  PP-1046 and PP-1050) and its formatting (`-` bullets, 80 columns,
+  unbroken code spans). The archive size reads 105 MB, as its Drafting
+  Notes measured, not 150 MB. That version was pushed back to Linear.
 - **PP-1043**: Linear's only change was the move to Done, which the local
   file already had, so it was a plain push.
-- **References**: promotion also rewrote draft ids in PR titles and
-  historical prose (the PP-1077 defect). The titles and H1s of #347, #350
-  and #351, and the prose in #347, #348, #349, #350, #351 and PP-1043,
-  name the draft id again (#349 ends unchanged), with a dated "promoted to
-  PP-…" note where the sentence has since changed. The PP-1014 experiment
-  ledger's mention of `draft-adaz61` gains the same note. Links,
-  `relates_to`, `parent`, `work_item_id` and paths stay on the new keys,
-  and the abbreviated draft path in #348's description now names PP-1080.
+- **References**: historical titles and prose keep their draft ids (the
+  sync's rewrites of them were reverted, the PP-1077 defect), with a dated
+  "promoted to PP-…" note added in #347, #348, #350, #351, PP-1043 and the
+  PP-1014 experiment ledger. Links, `relates_to`, `parent`,
+  `work_item_id` and paths move to the new keys.
 - `last-sync.json` gains entries for PP-1079 and PP-1080 (482 to 484); no
   entry was lost.
 

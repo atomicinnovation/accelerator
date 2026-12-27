@@ -72,8 +72,8 @@ gate changes.
     merge", as Requirement 4 asks
 - **PP-1022** links to the post-#335 findings and to the thin-LTO
   findings for its options (a)–(d).
-- **Follow-up** (`meta/work/PP-1080-…-timing-out-on-macos.md`, then
-  draft `draft-adaz61`, promoted to PP-1080 on 2026-12-27): the
+- **Follow-up** (`meta/work/PP-1080-…-timing-out-on-macos.md`; at the
+  time draft `draft-adaz61`, promoted on 2026-12-27): the
   design-automation daemon tests that still time out at 30 s on macOS
   after PP-1074 (run 52048879165), reviewed with `/review-work-item`.
 - **Validation**: a re-check of the PP-1015 plan's Phase 9 (the part
@@ -119,8 +119,8 @@ gate changes.
   A macOS run without the lane would measure it, if PP-1022 needs the
   figure.
 - **Open flake.** The design-automation daemon flake still recurs on
-  macOS as 30 s timeouts; `draft-adaz61` follows it up (promoted to PP-1080
-  on 2026-12-27).
+  macOS as 30 s timeouts; `draft-adaz61` (promoted to PP-1080 on
+  2026-12-27) follows it up.
 - **Superseded premises.** The done spike's Summary, Context and
   Dependencies keep their original text, with dated notes that E1
   superseded them.

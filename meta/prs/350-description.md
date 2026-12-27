@@ -135,7 +135,7 @@ idle timer, that finding is added to PP-1074.
 ## References
 
 - Work item: `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
-  (a draft when this PR merged; promoted to PP-1080 on 2026-12-27)
+  (draft `draft-adaz61` when this PR merged, promoted on 2026-12-27)
 - Research: `meta/research/codebase/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Plan (this PR is Phases 1 and 2; see D10): `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Plan review: `meta/reviews/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts-review-1.md`

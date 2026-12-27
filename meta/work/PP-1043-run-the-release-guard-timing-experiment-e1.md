@@ -850,9 +850,8 @@ the same daemon and the same two test files as `-3`'s (`test-run.js`)
 and `-5`'s (`daemon-runtime.test.js`) `socket hang up`: the daemon
 flake recurs after PR #345, now as a timeout, so PP-1074's fix did not
 fully fix it (follow-up `draft-adaz61`, promoted to PP-1080 on
-2026-12-27). The
-experiment stopped there; the 8 landed repetitions per arm before it
-meet the 5 the rule needs.
+2026-12-27). The experiment stopped there; the 8 landed repetitions
+per arm before it meet the 5 the rule needs.
 
 **Verdict** (`measure:compare-ci --os macos --cpus 3`, one
 uncalibrated class, baseline 8 and candidate 8): **rejected** on both
@@ -1014,8 +1013,8 @@ PP-1074's did not fully fix the daemon flake, which recurred in
   resolves same-origin paths" (`daemon-runtime.test.js:149`) and
   "navigate then snapshot" timed out at 30 s (baseline, 52048879165);
   that recurrence is followed up in `draft-adaz61` (promoted to PP-1080
-  on 2026-12-27)
-  (`meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`).
+  on 2026-12-27;
+  `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`).
 - The macOS dev build: `build:server:dev` failing to run
   `accelerator-visualiser`'s build script ("cannot execute binary
   file") under `cli/target/debug` (51871102351), most likely a race
