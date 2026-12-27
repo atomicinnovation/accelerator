@@ -14,10 +14,11 @@ import { parseAuthHeader } from './auth-header.js';
 import { LOCATION_URL_FIELD, AUTH_HEADER_FIELD } from './request-fields.js';
 import { mergeMaskSelectors } from './mask.js';
 import { guardScreenshotPath } from './path-guard.js';
-import { makeError, protocolMismatch, PROTOCOL, TOKEN_HEADER } from './errors.js';
+import { makeError, protocolMismatch, PROTOCOL, REQUEST_ID_HEADER, TOKEN_HEADER } from './errors.js';
 import { importPlaywright, resolvePlaywrightPkgPath } from './playwright-loader.js';
 import { classifyLocation } from './access-policy.js';
 import { interceptRequests } from './request-interception.js';
+import { requestPhaseRecorder } from './request-phases.js';
 
 // 10-min default balances cross-turn daemon reuse (Claude Code sessions
 // typically span minutes) against bounding the lifetime of an
@@ -35,6 +36,13 @@ const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
 const WALL_CLOCK_GRACE_MS = 2000;
 
 const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+const RECORDABLE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
+function requestIdOf(req) {
+  const presented = req.headers[REQUEST_ID_HEADER];
+  return RECORDABLE_REQUEST_ID.test(presented ?? '') ? presented : null;
+}
 
 // BLOCKING_OPS membership: operations that perform browser I/O and must
 // be wall-clock bounded. `links` joins the set because page.evaluate()
@@ -99,6 +107,12 @@ export async function startDaemon({ stateDir }) {
   const identity = readIdentity();
 
   ensureStateDir(stateDir);
+
+  const requestPhases = requestPhaseRecorder({
+    stateDir,
+    warn: message => process.stderr.write(`${message}\n`),
+  });
+  requestPhases.forgetPredecessor();
 
   let browser = null;
   let page = null;
@@ -218,9 +232,10 @@ export async function startDaemon({ stateDir }) {
   // one of them may answer: the backstop fires precisely when the operation is
   // still running, so a later completion must not write a second body onto a
   // finished response.
-  function respond(res, status, body) {
+  function respond(res, status, body, request) {
     if (res.writableEnded || res.headersSent) return false;
     res.writeHead(status, { 'Content-Type': 'application/json' });
+    request.responseSent();
     res.end(JSON.stringify(body));
     return true;
   }
@@ -232,7 +247,7 @@ export async function startDaemon({ stateDir }) {
   // for the same instant pre-empts the graceful path it exists to protect: the
   // caller gets a dead daemon where the operation was about to return a typed
   // envelope. The grace is what leaves room for that envelope.
-  function armWallClock(opName, res) {
+  function armWallClock(opName, res, request) {
     const backstop = setTimeout(async () => {
       const envelope = makeError({
         error: 'wall-clock-exceeded',
@@ -245,7 +260,7 @@ export async function startDaemon({ stateDir }) {
       // socket and then exiting leaves an HTTP client waiting on a chunked body
       // that never ends — so the one caller who needs to hear about this is the
       // one caller who never does.
-      respond(res, 200, envelope);
+      respond(res, 200, envelope, request);
       await shutdown('wall-clock', { op: opName, wall_clock_ms: WALL_CLOCK_MS });
     }, WALL_CLOCK_MS + WALL_CLOCK_GRACE_MS);
     return function disarmWallClock() {
@@ -255,7 +270,7 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Browser / page --------------------------------------------------
 
-  async function ensurePage({ onBrowserLaunched }) {
+  async function ensurePage({ onBrowserLaunched, request }) {
     if (page) {
       onBrowserLaunched?.();
       return;
@@ -271,11 +286,13 @@ export async function startDaemon({ stateDir }) {
     // would move a cross-site frame's navigations onto a target of its own, and
     // a service worker's fetches never pass through the page at all, so both
     // are kept off for every request to stay judged.
+    request.browserLaunchBegan();
     browser = await chromium.launch({
       headless: true,
       executablePath,
       args: ['--disable-site-isolation-trials'],
     });
+    request.browserLaunched();
     onBrowserLaunched?.();
     try {
       const ctx = await browser.newContext({ serviceWorkers: 'block' });
@@ -292,6 +309,7 @@ export async function startDaemon({ stateDir }) {
         },
       });
       page = intercepted;
+      request.pageReady();
     } catch (error) {
       // A page without its interceptor would navigate unjudged, so the next
       // command starts again from a fresh browser rather than reusing it.
@@ -308,7 +326,7 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Request handler -------------------------------------------------
 
-  async function handleRequest(req, { onBrowserLaunched } = {}) {
+  async function handleRequest(req, { onBrowserLaunched, request }) {
     if (req.protocol !== PROTOCOL) return protocolMismatch(req.protocol);
 
     const cmd = req.command;
@@ -376,7 +394,7 @@ export async function startDaemon({ stateDir }) {
     }
 
     // All remaining commands require the browser
-    await ensurePage({ onBrowserLaunched });
+    await ensurePage({ onBrowserLaunched, request });
 
     switch (cmd) {
       case 'navigate': {
@@ -610,12 +628,16 @@ export async function startDaemon({ stateDir }) {
     req.on('data', c => chunks.push(c));
     req.on('end', async () => {
       let parsed;
+      let parseError = null;
       try {
         parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      } catch {
+      } catch (error) {
+        parseError = error;
+      }
+      const request = requestPhases.received(parsed?.command ?? null, requestIdOf(req));
+      if (parseError) {
         const err = makeError({ error: 'invalid-json', message: 'Request body is not valid JSON', category: 'protocol', retryable: false });
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(err));
+        respond(res, 400, err, request);
         return;
       }
 
@@ -625,6 +647,7 @@ export async function startDaemon({ stateDir }) {
       let result;
       try {
         result = await handleRequest(parsed, {
+          request,
           // Armed once Chromium has launched, not before the call: launching
           // can outrun any sane per-op budget, and charging a cold start to
           // the operation kills the daemon on its first browser command. The
@@ -632,7 +655,7 @@ export async function startDaemon({ stateDir }) {
           // bounds it. The commands that return before acquiring the browser
           // — and a request arriving mid-shutdown — arm nothing.
           onBrowserLaunched: () => {
-            if (isBlocking) disarmWallClock = armWallClock(parsed.command, res);
+            if (isBlocking) disarmWallClock = armWallClock(parsed.command, res, request);
           },
         });
       } catch (e) {
@@ -647,7 +670,7 @@ export async function startDaemon({ stateDir }) {
 
       disarmWallClock();
 
-      respond(res, 200, result);
+      respond(res, 200, result, request);
     });
   });
 

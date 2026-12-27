@@ -30,3 +30,5 @@ export function emitErrorAndExit(env, code = 1) {
 // The header the launcher's token is presented in. Shared so the daemon and
 // the client cannot disagree about its name.
 export const TOKEN_HEADER = 'x-accelerator-token';
+
+export const REQUEST_ID_HEADER = 'x-accelerator-request-id';

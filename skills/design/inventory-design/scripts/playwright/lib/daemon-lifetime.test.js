@@ -5,13 +5,19 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
+import {
+  readRequestPhases,
+  readServerInfo,
+  writeRequestPhases,
+  REQUEST_PHASES_FILE,
+  SERVER_STOPPED_FILE,
+} from './state.js';
 
 const TIMER_GRANULARITY_MS = 50;
 const CONTENTION_ALLOWANCE_MS = 5000;
@@ -41,7 +47,7 @@ const EVALUATION_THAT_NEVER_SETTLES = {
   expression: 'new Promise(() => {})',
 };
 
-function post(url, body, { onRequest, token = TEST_TOKEN } = {}) {
+function post(url, body, { onRequest, token = TEST_TOKEN, requestId } = {}) {
   return new Promise((settle, fail) => {
     const { hostname, port } = new URL(url);
     const req = request(
@@ -54,6 +60,7 @@ function post(url, body, { onRequest, token = TEST_TOKEN } = {}) {
           'content-type': 'application/json',
           'content-length': Buffer.byteLength(body),
           'x-accelerator-token': token,
+          ...(requestId === undefined ? {} : { 'x-accelerator-request-id': requestId }),
         },
       },
       res => {
@@ -111,6 +118,15 @@ async function eventually(observe, ms, description) {
   throw new Error(`${description} within ${ms}ms`);
 }
 
+function occupyRecordWithDirectory(stateDir) {
+  mkdirSync(resolve(stateDir, REQUEST_PHASES_FILE));
+  writeFileSync(resolve(stateDir, REQUEST_PHASES_FILE, 'occupant'), '');
+}
+
+function recordWarnings(stderr) {
+  return stderr.split('\n').filter(line => line.includes(REQUEST_PHASES_FILE));
+}
+
 function forkedDaemon(stateDir, idleMs, extraEnv) {
   const child = fork(
     resolve(import.meta.dirname, '../run.js'),
@@ -131,8 +147,9 @@ function forkedDaemon(stateDir, idleMs, extraEnv) {
   return child;
 }
 
-async function withDaemon({ idleMs, env = {} }, exercise) {
+async function withDaemon({ idleMs, env = {}, prepareSlot = () => {} }, exercise) {
   const stateDir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-lifetime-')));
+  prepareSlot(stateDir);
   const forkedAt = Date.now();
   const child = forkedDaemon(stateDir, idleMs, env);
   const exited = new Promise(settle => child.once('exit', settle));
@@ -151,9 +168,13 @@ async function withDaemon({ idleMs, env = {} }, exercise) {
     await exercise({
       forkedAt,
       readyAt,
+      stateDir,
+      requestPhases: () => readRequestPhases(stateDir),
       signal: name => child.kill(name),
       stderr: () => stderr,
       send: async command => (await post(info.url, JSON.stringify(command))).body,
+      sendWithRequestId: async (command, requestId) =>
+        (await post(info.url, JSON.stringify(command), { requestId })).body,
       sendText: text => post(info.url, text),
       sendUnauthenticated: command =>
         post(info.url, JSON.stringify(command), { token: 'not-the-token' }),
@@ -496,6 +517,161 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
         assert.equal(record.reason, 'wall-clock');
         assert.equal(record.op, 'evaluate');
+      }
+    );
+  });
+});
+
+describe('the record of the latest request', { concurrency: true }, () => {
+  test("a cold command's phases are recorded in order before its answer arrives", { timeout: 30000 }, async () => {
+    const launchMs = 500;
+    await withDaemon(
+      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, env: { FAKE_PLAYWRIGHT_LAUNCH_MS: String(launchMs) } },
+      async daemon => {
+        const sentAt = Date.now();
+        const answer = await daemon.send(WARM_UP);
+        const record = daemon.requestPhases();
+        const answeredAt = Date.now();
+
+        assert.equal(answer.result, 0, JSON.stringify(answer));
+        assert.equal(record.command, 'evaluate');
+        assert.ok(record.received_at_ms >= sentAt, JSON.stringify(record));
+        assert.ok(record.browser_launch_began_at_ms >= record.received_at_ms, JSON.stringify(record));
+        assert.ok(record.browser_launched_at_ms >= record.browser_launch_began_at_ms, JSON.stringify(record));
+        assert.ok(record.page_ready_at_ms >= record.browser_launched_at_ms, JSON.stringify(record));
+        assert.ok(record.response_sent_at_ms >= record.page_ready_at_ms, JSON.stringify(record));
+        assert.ok(record.response_sent_at_ms <= answeredAt, JSON.stringify(record));
+        assert.ok(
+          record.browser_launched_at_ms - record.browser_launch_began_at_ms >= launchMs - TIMER_GRANULARITY_MS,
+          JSON.stringify(record)
+        );
+      }
+    );
+  });
+
+  test("a request's id is recorded only when it is 1 to 64 of the permitted characters", { timeout: 30000 }, async () => {
+    const longest = 'a'.repeat(64);
+    const status = { protocol: 1, command: 'daemon-status' };
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+      const recordedIdFor = async requestId => {
+        await daemon.sendWithRequestId(status, requestId);
+        return daemon.requestPhases().request_id;
+      };
+
+      assert.equal(await recordedIdFor('Req-7f3a_1.b'), 'Req-7f3a_1.b');
+      assert.equal(await recordedIdFor(longest), longest);
+      assert.equal(await recordedIdFor(undefined), null);
+      assert.equal(await recordedIdFor(''), null);
+      assert.equal(await recordedIdFor(`${longest}a`), null);
+      assert.equal(await recordedIdFor('a/b'), null);
+    });
+  });
+
+  test("a warm command's record has no browser phases", { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+      await daemon.send(WARM_UP);
+      await daemon.sendWithRequestId(WARM_UP, 'warm');
+      const record = daemon.requestPhases();
+
+      assert.equal(record.request_id, 'warm');
+      assert.ok(!('browser_launch_began_at_ms' in record), JSON.stringify(record));
+      assert.ok(!('browser_launched_at_ms' in record), JSON.stringify(record));
+      assert.ok(!('page_ready_at_ms' in record), JSON.stringify(record));
+      assert.ok(record.response_sent_at_ms >= record.received_at_ms, JSON.stringify(record));
+    });
+  });
+
+  test('a command that never settles is recorded as received and not answered', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+      await daemon.send(WARM_UP);
+      const waiting = daemon.sendWithRequestId(EVALUATION_THAT_NEVER_SETTLES, 'hung').catch(() => {});
+      await daemon.evaluationsStarted(2);
+      const record = daemon.requestPhases();
+
+      assert.equal(record.request_id, 'hung');
+      assert.equal(record.command, 'evaluate');
+      assert.ok(!('response_sent_at_ms' in record), JSON.stringify(record));
+      daemon.signal('SIGKILL');
+      await waiting;
+    });
+  });
+
+  test("the backstop's answer is the one recorded, and an operation that settles after it changes nothing", { timeout: 30000 }, async () => {
+    const wallClock = 1000;
+    const backstop = wallClock + WALL_CLOCK_GRACE_MS;
+    const lateBy = 1500;
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        env: {
+          ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
+          FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES: '1',
+        },
+      },
+      async daemon => {
+        await daemon.send(WARM_UP);
+        const sentAt = Date.now();
+        const answer = await daemon.send(evaluation(backstop + lateBy));
+        const recordAtTheAnswer = daemon.requestPhases();
+        await sleep(lateBy + 1000);
+        const recordOnceSettled = daemon.requestPhases();
+        daemon.signal('SIGKILL');
+
+        assert.equal(answer.error, 'wall-clock-exceeded', JSON.stringify(answer));
+        assert.ok(
+          recordAtTheAnswer.response_sent_at_ms >= sentAt + backstop - TIMER_GRANULARITY_MS,
+          JSON.stringify(recordAtTheAnswer)
+        );
+        assert.deepEqual(recordOnceSettled, recordAtTheAnswer);
+      }
+    );
+  });
+
+  test('an invalid-JSON body is answered and its answer recorded', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+      const answer = await daemon.sendText('not json');
+      const record = daemon.requestPhases();
+
+      assert.equal(answer.status, 400);
+      assert.equal(record.command, null);
+      assert.ok(record.response_sent_at_ms >= record.received_at_ms, JSON.stringify(record));
+    });
+  });
+
+  test('a record that cannot be written fails no command and warns once', { timeout: 30000 }, async () => {
+    await withDaemon({ idleMs: BUDGET_THAT_NEVER_RUNS_OUT }, async daemon => {
+      occupyRecordWithDirectory(daemon.stateDir);
+
+      const cold = await daemon.send(WARM_UP);
+      const warm = await daemon.send(WARM_UP);
+
+      assert.equal(cold.result, 0, JSON.stringify(cold));
+      assert.equal(warm.result, 0, JSON.stringify(warm));
+      assert.equal(recordWarnings(daemon.stderr()).length, 1, daemon.stderr());
+    });
+  });
+
+  test("a predecessor's record is gone before the daemon listens", { timeout: 30000 }, async () => {
+    await withDaemon(
+      {
+        idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
+        prepareSlot: stateDir =>
+          writeRequestPhases(stateDir, { request_id: 'stale', command: 'navigate', received_at_ms: 1 }),
+      },
+      async daemon => {
+        assert.equal(daemon.requestPhases(), null);
+      }
+    );
+  });
+
+  test("a predecessor's record that cannot be removed still lets the daemon start and answer", { timeout: 30000 }, async () => {
+    await withDaemon(
+      { idleMs: BUDGET_THAT_NEVER_RUNS_OUT, prepareSlot: occupyRecordWithDirectory },
+      async daemon => {
+        const answer = await daemon.send(WARM_UP);
+
+        assert.equal(answer.result, 0, JSON.stringify(answer));
+        assert.equal(recordWarnings(daemon.stderr()).length, 1, daemon.stderr());
       }
     );
   });

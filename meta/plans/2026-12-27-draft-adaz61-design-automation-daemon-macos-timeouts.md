@@ -1125,6 +1125,12 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 
 ## Decision Log
 
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+Entries D1 to D14 were written with the plan; each gains its structured
+fields when the code that enforces it lands.
+
 ### D1: A record of the latest request, not a history
 
 `request-phases.json` holds only the most recently accepted request. The
@@ -1133,6 +1139,17 @@ a waiting test needs; a bounded file needs no rotation in a production slot
 that lives for a whole session. The request id tells a stale record from the
 awaited one.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: an append-only history of every request
+- **Why**: as above.
+- **Cost**: overlapping requests on one daemon leave only the latest's
+  phases.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/request-phases.js` — `if (abandoned || latest !== request) return;`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a new request's record carries nothing forward from the one before`
+  - `skills/design/inventory-design/scripts/playwright/lib/request-phases.test.js::a request superseded by a newer one stamps nothing further`
+
 ### D2: Response sent is stamped before the bytes
 
 Stamping in `respond()` before `res.end`, rather than on `finish`, orders the
@@ -1140,6 +1157,16 @@ record before the client can have the answer, so a test never sees a reply
 with no record of it. The cost is that a write failing after the stamp would
 read as `reply`; a failed loopback write already fails the client's
 connection, which the supervisor reports as a lost connection.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stamp on the response's `finish` event
+- **Why**: as above.
+- **Cost**: as above.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `request.responseSent();`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a cold command's phases are recorded in order before its answer arrives`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::the backstop's answer is the one recorded, and an operation that settles after it changes nothing`
 
 ### D3: Cold start spans launch and page setup
 
@@ -1221,6 +1248,17 @@ The supervisor sends a fresh `x-accelerator-request-id` per request and the
 daemon records it, so matching a record to a wait needs no counter kept in
 step on each side of a process boundary.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a request counter kept by both client and daemon
+- **Why**: as above; an id outside 1 to 64 of `[A-Za-z0-9._-]` is recorded
+  as `null`, so a client cannot write arbitrary text into the slot.
+- **Cost**: a client that sends no id cannot tell its record from another's.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/errors.js` — `export const REQUEST_ID_HEADER = 'x-accelerator-request-id';`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `const RECORDABLE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a request's id is recorded only when it is 1 to 64 of the permitted characters`
+
 ### D13: The record is an always-on production diagnostic
 
 The daemon writes `request-phases.json` in every slot, not only under test:
@@ -1228,8 +1266,34 @@ a hang in a user's session is diagnosed from the same record. It is
 documented as diagnostic, carries `protocol: 1`, and is not an interface the
 executor reads.
 
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: write the record only when a test asks for it
+- **Why**: as above.
+- **Cost**: two to five small atomic writes per command in every session.
+- **Enforced at**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `const requestPhases = requestPhaseRecorder({`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `requestPhases.forgetPredecessor();`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a predecessor's record is gone before the daemon listens`
+  - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a record that cannot be written fails no command and warns once`
+
 ### D14: One bound per span of a cold command
 
 Acquisition owns launch and page setup, and the wall clock starts once the
 page is ready. Two bounds on page setup would make which error a stall gets
 depend on configuration, one recoverable and one fatal.
+
+### D15: The fake's wedged close leaves its browser running
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a wedged close that still rejects the page's pending
+  evaluations
+- **Why**: the test of a late answer after the backstop needs the operation
+  to settle on its own after the backstop while the daemon is held in its
+  shutdown; a close that ended the evaluations would settle it at once.
+- **Cost**: a test using the switch must SIGKILL its daemon itself, since
+  its shutdown never completes.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `if (process.env.FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES) {`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::the backstop's answer is the one recorded, and an operation that settles after it changes nothing`
