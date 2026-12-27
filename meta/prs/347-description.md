@@ -6,8 +6,8 @@ date: "2026-12-26T22:13:47+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-r8d055"
-parent: "work-item:draft-r8d055"
+work_item_id: "PP-1079"
+parent: "work-item:PP-1079"
 relates_to: ["work-item:PP-1022", "work-item:PP-1014"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/347"
 pr_number: 347
@@ -105,7 +105,8 @@ merge before PP-1022's gate-change PR.
   `declare!` and starts `main` with `keep_marker!()`. The section on the
   test-loopback release guard now says the guard and marker come from
   `declare!` in `cli/test-loopback-seam`.
-- **The work item** `draft-r8d055` and its review, now in progress. Its
+- **The work item** `draft-r8d055` (promoted to PP-1079 on 2026-12-27)
+  and its review, now in progress. Its
   `derived_from` link to PP-1022's plan is dropped: that plan reaches
   `main` with PP-1022's own PR, and until then the corpus check rejects the
   reference as dangling. The body no longer names paths that aren't on
@@ -115,7 +116,8 @@ merge before PP-1022's gate-change PR.
 
 ## Context
 
-- Work item: `meta/work/drafts/draft-r8d055-share-the-test-loopback-seam-across-the-seamed-binaries.md`
+- Work item: `meta/work/PP-1079-share-the-test-loopback-seam-across-the-seamed-binaries.md`
+  (a draft when this PR merged; promoted to PP-1079 on 2026-12-27)
   (parent PP-1014; blocks PP-1022)
 - Implements the seam-crate part of PP-1022's plan, which lands with
   PP-1022's PR.

@@ -6,8 +6,8 @@ date: "2026-12-27T05:17:58+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
 status: "draft"
-work_item_id: "work-item:draft-adaz61"
-parent: "work-item:draft-adaz61"
+work_item_id: "work-item:PP-1080"
+parent: "work-item:PP-1080"
 derived_from: ["codebase-research:2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts"]
 relates_to: ["plan:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
 tags: ["design-automation", "playwright-daemon", "macos", "ci", "flakes"]
@@ -1031,7 +1031,7 @@ release-guard's macOS builds in that window.
 
 #### Automated Verification:
 
-- [ ] `accelerator corpus frontmatter validate --file meta/work/drafts/draft-adaz61-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+- [ ] `accelerator corpus frontmatter validate --file meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
       passes after each update to the work item.
 
 #### Manual Verification:
@@ -1362,7 +1362,7 @@ Left over from Phase 3 and accepted by the coordinator on 2026-12-27.
 
 ## References
 
-- Original work item: `meta/work/drafts/draft-adaz61-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+- Original work item: `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
 - Research: `meta/research/codebase/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Previous plan: `meta/plans/2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer.md`
 - PR #345 review: `meta/reviews/prs/345-review-1.md`

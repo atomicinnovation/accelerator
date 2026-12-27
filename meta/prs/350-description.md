@@ -6,8 +6,8 @@ date: "2026-12-27T07:03:39+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
-work_item_id: "draft-adaz61"
-parent: "work-item:draft-adaz61"
+work_item_id: "PP-1080"
+parent: "work-item:PP-1080"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/350"
 pr_number: 350
 tags: ["design-automation", "playwright-daemon", "flakes", "macos"]
@@ -134,7 +134,8 @@ idle timer, that finding is added to PP-1074.
 
 ## References
 
-- Work item: `meta/work/drafts/draft-adaz61-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+- Work item: `meta/work/PP-1080-stop-the-design-automation-daemon-tests-timing-out-on-macos.md`
+  (a draft when this PR merged; promoted to PP-1080 on 2026-12-27)
 - Research: `meta/research/codebase/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Plan (this PR is Phases 1 and 2; see D10): `meta/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts.md`
 - Plan review: `meta/reviews/plans/2026-12-27-draft-adaz61-design-automation-daemon-macos-timeouts-review-1.md`

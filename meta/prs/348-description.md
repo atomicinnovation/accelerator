@@ -8,7 +8,7 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1043"
 parent: "work-item:PP-1043"
-relates_to: ["work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1014", "work-item:draft-adaz61"]
+relates_to: ["work-item:PP-1022", "work-item:PP-1015", "work-item:PP-1014", "work-item:PP-1080"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/348"
 pr_number: 348
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
@@ -31,7 +31,8 @@ ubuntu and on 3-CPU macOS. The spike was re-scoped to the build that
 records: the work item and its findings, the PP-1014 experiment ledger's
 E1 iterations, a link from PP-1022, a re-check of PP-1015's Phase 9
 validation, and a draft follow-up for the recurring daemon flake
-(`draft-adaz61`). No code, workflow or gate changes.
+(`draft-adaz61`, promoted to PP-1080 on 2026-12-27). No code, workflow or
+gate changes.
 
 ## Changes
 
@@ -71,10 +72,10 @@ validation, and a draft follow-up for the recurring daemon flake
     merge", as Requirement 4 asks
 - **PP-1022** links to the post-#335 findings and to the thin-LTO
   findings for its options (a)–(d).
-- **Follow-up** (`meta/work/drafts/draft-adaz61-…-timing-out-on-macos.md`,
-  draft): the design-automation daemon tests that still time out at
-  30 s on macOS after PP-1074 (run 52048879165), reviewed with
-  `/review-work-item`.
+- **Follow-up** (`meta/work/PP-1080-…-timing-out-on-macos.md`, then
+  draft `draft-adaz61`, promoted to PP-1080 on 2026-12-27): the
+  design-automation daemon tests that still time out at 30 s on macOS
+  after PP-1074 (run 52048879165), reviewed with `/review-work-item`.
 - **Validation**: a re-check of the PP-1015 plan's Phase 9 (the part
   PP-1043 owns) at close, with result pass.
 - **PP-1043**: all six current acceptance criteria are ticked, and the
@@ -118,7 +119,8 @@ validation, and a draft follow-up for the recurring daemon flake
   A macOS run without the lane would measure it, if PP-1022 needs the
   figure.
 - **Open flake.** The design-automation daemon flake still recurs on
-  macOS as 30 s timeouts; `draft-adaz61` follows it up.
+  macOS as 30 s timeouts; `draft-adaz61` follows it up (promoted to PP-1080
+  on 2026-12-27).
 - **Superseded premises.** The done spike's Summary, Context and
   Dependencies keep their original text, with dated notes that E1
   superseded them.

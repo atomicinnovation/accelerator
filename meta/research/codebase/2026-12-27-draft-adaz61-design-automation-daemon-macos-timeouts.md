@@ -6,8 +6,8 @@ date: "2026-12-27T05:12:18+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-adaz61"
-parent: "work-item:draft-adaz61"
+work_item_id: "PP-1080"
+parent: "work-item:PP-1080"
 relates_to: ["codebase-research:2026-12-26-draft-p8yba0-design-automation-daemon-idle-timer"]
 topic: "Why two design-automation daemon tests time out at 30 s on macOS CI"
 tags: ["research", "codebase", "design-automation", "playwright", "daemon", "macos", "ci", "flakes"]
