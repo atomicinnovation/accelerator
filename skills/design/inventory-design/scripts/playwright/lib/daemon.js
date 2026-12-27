@@ -90,6 +90,22 @@ export function originOf(value) {
   }
 }
 
+const POSITIVE_WHOLE_NUMBER = /^[1-9][0-9]*$/;
+
+export function budgetFrom(raw, { defaultMs, ceilingMs, name, warn }) {
+  if (raw === undefined || raw === '') return defaultMs;
+  if (!POSITIVE_WHOLE_NUMBER.test(raw)) {
+    warn(`inventory-design: ${name}=${raw} is not a positive integer; using ${defaultMs}ms`);
+    return defaultMs;
+  }
+  const budgetMs = Number(raw);
+  if (budgetMs > ceilingMs) {
+    warn(`inventory-design: ${name}=${raw} exceeds ceiling; clamped to ${ceilingMs}ms`);
+    return ceilingMs;
+  }
+  return budgetMs;
+}
+
 function navigationRefusedEnvelope(refusal) {
   return makeError({
     error: 'navigation-refused',

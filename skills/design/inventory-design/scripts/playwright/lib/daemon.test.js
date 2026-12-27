@@ -11,7 +11,7 @@ import { realpathSync } from 'node:fs';
 import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
-import { originOf } from './daemon.js';
+import { budgetFrom, originOf } from './daemon.js';
 
 function withTmpDir(fn) {
   const dir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-test-')));
@@ -525,4 +525,44 @@ test('the browser keeps cross-site frames on the intercepted page and blocks ser
       child.kill('SIGTERM');
     }
   });
+});
+
+function budgetReading(raw) {
+  const warnings = [];
+  const budgetMs = budgetFrom(raw, {
+    defaultMs: 180000,
+    ceilingMs: 1800000,
+    name: 'ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS',
+    warn: message => warnings.push(message),
+  });
+  return { budgetMs, warnings };
+}
+
+test('an unset or empty budget is the default, without a warning', () => {
+  assert.deepEqual(budgetReading(undefined), { budgetMs: 180000, warnings: [] });
+  assert.deepEqual(budgetReading(''), { budgetMs: 180000, warnings: [] });
+});
+
+test('a positive whole budget is used as given', () => {
+  assert.deepEqual(budgetReading('2500'), { budgetMs: 2500, warnings: [] });
+});
+
+test('a budget over its ceiling is clamped to it, with a warning', () => {
+  assert.deepEqual(budgetReading('1800001'), {
+    budgetMs: 1800000,
+    warnings: [
+      'inventory-design: ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS=1800001 exceeds ceiling; clamped to 1800000ms',
+    ],
+  });
+});
+
+test('a budget that is not a positive whole number falls back to the default, with a warning', () => {
+  for (const raw of ['0', '-5', 'abc', '100abc', '1.5']) {
+    assert.deepEqual(budgetReading(raw), {
+      budgetMs: 180000,
+      warnings: [
+        `inventory-design: ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS=${raw} is not a positive integer; using 180000ms`,
+      ],
+    }, `for ${JSON.stringify(raw)}`);
+  }
 });
