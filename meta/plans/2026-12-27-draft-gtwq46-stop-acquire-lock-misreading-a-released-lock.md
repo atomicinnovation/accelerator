@@ -431,7 +431,7 @@ is beyond bash 3.2.
 
 #### Automated Verification:
 
-- [ ] The fail-fast cases fail with the check deleted, and pass with it
+- [x] The fail-fast cases fail with the check deleted, and pass with it
       restored, before commit 1
 - [ ] Before the seam exists, the plain-run test fails and the unset and
       empty cases pass:
@@ -693,6 +693,8 @@ None. The lock's on-disk form and messages are unchanged.
 
 - 2026-12-27: stack rebased onto `main@origin` (PR #352); the plan
   review's three open points decided (D1 to D3); Phase 1 started.
+- 2026-12-27: Phase 1 commit 1 — six fail-fast kinds pinned; all six
+  failed with the check deleted (timed out past 15 s) and pass with it.
 
 ## Deviations
 

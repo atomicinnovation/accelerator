@@ -8,12 +8,13 @@ import os
 import platform
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import threading
 import time
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -368,6 +369,77 @@ def test_symlink_lock_path_fails_fast(
     assert (target / "pid").read_text() == "999999\n", (
         "reclaim followed symlink"
     )
+
+
+def _plant_regular_file(lock: Path) -> None:
+    lock.write_text("")
+
+
+def _plant_fifo(lock: Path) -> None:
+    os.mkfifo(lock)
+
+
+def _plant_socket(lock: Path) -> None:
+    # macOS caps a socket path near 104 bytes, which tmp_path exceeds.
+    with (
+        contextlib.chdir(lock.parent),
+        socket.socket(socket.AF_UNIX) as listener,
+    ):
+        listener.bind(lock.name)
+
+
+def _plant_symlink_to_directory(lock: Path) -> None:
+    target = lock.parent / "foreign-directory"
+    target.mkdir()
+    (target / "pid").write_text("999999\n")
+    lock.symlink_to(target)
+
+
+def _plant_symlink_to_regular_file(lock: Path) -> None:
+    target = lock.parent / "foreign-file"
+    target.write_text("")
+    lock.symlink_to(target)
+
+
+def _plant_dangling_symlink(lock: Path) -> None:
+    lock.symlink_to(lock.parent / "nothing-here")
+
+
+@pytest.mark.parametrize(
+    "plant_non_directory",
+    [
+        pytest.param(_plant_regular_file, id="regular-file"),
+        pytest.param(_plant_fifo, id="fifo"),
+        pytest.param(_plant_socket, id="socket"),
+        pytest.param(_plant_symlink_to_directory, id="symlink-to-directory"),
+        pytest.param(_plant_symlink_to_regular_file, id="symlink-to-file"),
+        pytest.param(_plant_dangling_symlink, id="dangling-symlink"),
+    ],
+)
+def test_a_non_directory_at_the_lock_path_fails_fast(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    plant_non_directory: Callable[[Path], None],
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    plant_non_directory(lock)
+    started = time.monotonic()
+    result = _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={"ACCELERATOR_LOCK_MAX_WAIT": "300"},
+        timeout=15,
+    )
+    elapsed = time.monotonic() - started
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "cannot create the launcher cache lock" in output, output
+    assert str(lock) in output, output
+    assert "timed out" not in output, output
+    assert elapsed < 5, (elapsed, output)
 
 
 def test_leading_zero_ceiling_is_decimal_not_octal(
