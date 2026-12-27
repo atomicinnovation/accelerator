@@ -662,7 +662,7 @@ diagnostics; daemon stderr appears only in a failure.
 
 #### Manual Verification:
 
-- [ ] The lane's TAP on macOS CI shows a `# cold start …` line under each
+- [x] The lane's TAP on macOS CI shows a `# cold start …` line under each
       test's first browser command.
 - [x] A runtime test locally edited to wait on a hung command (not
       committed) fails in about 29 s naming `command`, and leaves no
@@ -1163,6 +1163,23 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   daemon alone left all four running. The lane test's synthetic TAP now
   passes as many cases as the highest floor, so raising a floor no longer
   breaks it. `mise run fix && mise run check` and bare `mise run` exit 0.
+- 2026-12-27: macOS CI evidence for Phase 2, from PR #350's last run
+  (52077579753, job "Run integration tests (macos-latest)", 161026424922,
+  all 39 runtime cases passing). Every one of the 33 tests that sends a
+  browser command prints a `# cold start` line after its `ok` line; the six
+  that send none (the three pings, idle shutdown, protocol round-trip,
+  daemon-stop) print none. The first browser test of each file paid the
+  most at the start: `links names the current page` 7299 ms
+  (playwright-core load 3445 ms, launch 2756 ms, page setup 1098 ms), and
+  `navigate then snapshot`, the first in `test-run.js`, 6236 ms (3896,
+  1029, 1311 ms). Tests 17 to 22, which ran while the other integration
+  lanes were busiest, took 4635 to 12049 ms (load 2249 to 9450 ms, launch
+  1602 to 2105 ms, page setup 226 to 763 ms); the worst was
+  `a header declared without a location warns and strips`, 12049 ms with a
+  9450 ms load. The other 25 took 1558 to 2990 ms (mean 2234 ms): load 1026
+  to 2123 ms (mean 1561), launch 178 to 623 ms (mean 408), page setup 116
+  to 455 ms (mean 264). On the macOS runner, loading playwright-core is the
+  largest share of every cold start, and it is what grows under contention.
 
 ## Deviations
 
