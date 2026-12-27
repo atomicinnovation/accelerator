@@ -951,8 +951,7 @@ def test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner(
     assert len(_dl_lines(server)) == 2, _dl_lines(server)
 
 
-_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 3
-_KNOWN_REMOVAL_MISREADS = {3}
+_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 6
 _SEAM_RUN_TIMEOUT = 60
 _CHECK_OBSERVATIONS_AFTER_THE_FIRST = range(
     2, _UNUSABLE_LOCK_CHECK_OBSERVATIONS + 1
@@ -980,12 +979,11 @@ def _assert_bootstrap_waited_and_succeeded(
     assert "timed out" not in output, context
 
 
-def _skip_unless_reached(seam: LockSeam, observation: int) -> None:
-    if not seam.reached_observation(observation):
-        pytest.skip(
-            f"the check stopped before observation {observation}: "
-            f"{seam.describe()}"
-        )
+def _assert_reached(seam: LockSeam, observation: int) -> None:
+    assert seam.reached_observation(observation), (
+        f"the check stopped before observation {observation}",
+        seam.describe(),
+    )
 
 
 def _run_with_seam(
@@ -1114,16 +1112,8 @@ def test_a_lock_removed_mid_check(
         ],
     )
     result = _run_with_seam(installation, downloader, seam)
-    _skip_unless_reached(seam, observation)
-    if observation in _KNOWN_REMOVAL_MISREADS:
-        output = result.stdout + result.stderr
-        assert result.returncode != 0, (output, seam.describe())
-        assert "cannot create the launcher cache lock" in output, (
-            output,
-            seam.describe(),
-        )
-    else:
-        _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    _assert_reached(seam, observation)
     seam.assert_played()
 
 
@@ -1155,8 +1145,8 @@ def test_a_lock_created_mid_check(
         ],
     )
     result = _run_with_seam(installation, downloader, seam)
-    _skip_unless_reached(seam, observation)
     _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    _assert_reached(seam, observation)
     seam.assert_played()
 
 
@@ -1187,6 +1177,97 @@ def test_a_live_owner_resets_the_lock_wait(
     assert "timed out" not in output, (output, seam.describe())
     assert seam.polls() == 28, seam.describe()
     seam.assert_played()
+
+
+_POSITIVE_OBSERVATION = re.compile(
+    r'\[\[ -(?P<kind>[LfpSbc]) "\$\{lock_dir\}" \]\](?P<early> && return 0)?'
+)
+
+
+def _bootstrap_function(name: str) -> str:
+    match = re.search(
+        rf"^{name}\(\) \{{\n.*?^\}}",
+        _REPO_BOOTSTRAP.read_text(),
+        re.DOTALL | re.MULTILINE,
+    )
+    assert match, f"no {name} in {_REPO_BOOTSTRAP}"
+    return match.group(0)
+
+
+def _body_lines(function: str) -> list[str]:
+    body = function.splitlines()[1:-1]
+    return [line.strip() for line in body if line.strip()]
+
+
+def _observed_kinds(check: str) -> list[str]:
+    lines = _body_lines(check)
+    hooks, observations = lines[0::2], lines[1::2]
+    assert len(hooks) == len(observations), lines
+    kinds = []
+    for k, (hook, observation) in enumerate(
+        zip(hooks, observations, strict=True), start=1
+    ):
+        assert hook == f"lock_seam {k}", (k, hook)
+        match = _POSITIVE_OBSERVATION.fullmatch(observation)
+        assert match, (k, observation)
+        is_last = k == len(observations)
+        assert (match["early"] is None) == is_last, (k, observation)
+        kinds.append(match["kind"])
+    return kinds
+
+
+def test_every_observation_of_the_unusable_lock_check_is_hooked() -> None:
+    kinds = _observed_kinds(_bootstrap_function("lock_path_is_unusable"))
+    assert kinds[0] == "L", kinds
+    assert len(set(kinds)) == len(kinds), kinds
+    assert len(kinds) == _UNUSABLE_LOCK_CHECK_OBSERVATIONS, kinds
+
+    acquire = _body_lines(_bootstrap_function("acquire_lock"))
+    assert not any(
+        f'-{test} "${{lock_dir}}"' in line for line in acquire for test in "ed"
+    ), acquire
+    check_call = acquire.index("if lock_path_is_unusable; then")
+    assert acquire[check_call - 1] == "lock_seam 0", acquire
+
+
+def _character_device() -> Path:
+    return Path("/dev/null")
+
+
+def _block_device() -> Path:
+    for entry in sorted(Path("/dev").iterdir()):
+        with contextlib.suppress(OSError):
+            if stat.S_ISBLK(entry.lstat().st_mode):
+                return entry
+    pytest.skip("the host has no block device under /dev")
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        pytest.param(_character_device, id="character-device"),
+        pytest.param(_block_device, id="block-device"),
+    ],
+)
+def test_a_device_node_at_the_lock_path_is_unusable(
+    device: Callable[[], Path],
+) -> None:
+    result = subprocess.run(
+        [
+            "/bin/bash",
+            "-c",
+            'lock_seam() { :; }; eval "$CHECK"; lock_path_is_unusable',
+        ],
+        env={
+            "CHECK": _bootstrap_function("lock_path_is_unusable"),
+            "lock_dir": str(device()),
+        },
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == 0, result
 
 
 # ── Phase 0: the dev-launcher marker is gitignored and unshippable ───────────

@@ -377,9 +377,15 @@ lock_path_is_unusable() {
 	lock_seam 1
 	[[ -L "${lock_dir}" ]] && return 0
 	lock_seam 2
-	[[ -e "${lock_dir}" ]] || return 1
+	[[ -f "${lock_dir}" ]] && return 0
 	lock_seam 3
-	[[ ! -d "${lock_dir}" ]]
+	[[ -p "${lock_dir}" ]] && return 0
+	lock_seam 4
+	[[ -S "${lock_dir}" ]] && return 0
+	lock_seam 5
+	[[ -b "${lock_dir}" ]] && return 0
+	lock_seam 6
+	[[ -c "${lock_dir}" ]]
 }
 
 # uutils coreutils' mkdir, the default on Ubuntu 26.04, can report success to

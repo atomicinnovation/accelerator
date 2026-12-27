@@ -548,30 +548,30 @@ check refused is still refused.
 
 #### Automated Verification:
 
-- [ ] Before the check changes, the plain run, the static test,
+- [x] Before the check changes, the plain run, the static test,
       `removed_mid_check[before-observation-3]` to
       `[before-observation-6]`, and `created_mid_check
       [before-observation-3]` to `[before-observation-6]` fail, and the
       `before-observation-2` cases and the device-node cases pass:
       `mise run test:integration:entrypoint --filter "reaches_the_last_declared or mid_check or every_observation_of_the_unusable or device_node"`
-- [ ] After it changes, all lock tests pass, including the six fail-fast
+- [x] After it changes, all lock tests pass, including the six fail-fast
       kinds, removal and creation before every observation, the
       live-owner reset, both device-node cases and the existing reclaim, empty-pid,
       decimal-ceiling, claim and concurrency tests:
       `mise run test:integration:entrypoint --filter "lock or concurrent or ceiling"`
-- [ ] Mutation checks, each reverted: dropping the `-L`, `-f`, `-p`,
+- [x] Mutation checks, each reverted: dropping the `-L`, `-f`, `-p`,
       `-S`, `-b` or `-c` observation (with its hook) in turn makes the matching
       fail-fast cases fail (`-L`: symlink-to-directory,
       dangling-symlink and the existing symlink test, while
       symlink-to-file is still caught by `-f`; `-f`: regular-file; `-p`: fifo; `-S`:
       socket; `-b`: block-device; `-c`: character-device)
-- [ ] The whole entrypoint lane passes:
+- [x] The whole entrypoint lane passes:
       `mise run test:integration:entrypoint`
-- [ ] `mise run scripts:check` and `mise run build-system:check` pass
+- [x] `mise run scripts:check` and `mise run build-system:check` pass
 
 #### Manual Verification:
 
-- [ ] The diff to `bin/accelerator` touches only
+- [x] The diff to `bin/accelerator` touches only
       `lock_path_is_unusable`
 
 ---
@@ -710,6 +710,21 @@ None. The lock's on-disk form and messages are unchanged.
   touches nothing under `cli/`. With `--continue-on-error` every other
   lane passed, and `test:unit:cli` without those three passed 9183.
 
+- 2026-12-27: Phase 2 — red: the plain run (last observation 3), the
+  static test (rejects `[[ -e "${lock_dir}" ]] || return 1`),
+  `removed_mid_check[before-observation-3]` (the misread, "cannot create
+  the launcher cache lock"), `removed_mid_check[before-observation-4..6]`
+  and `created_mid_check[before-observation-3..6]` (unreached) failed;
+  both `before-observation-2` cases and both device-node cases passed
+  (10 failed, 4 passed). Green: 32 lock tests pass, the entrypoint lane
+  102 passed. Mutations, each dropping one observation and its hook and
+  renumbering the rest: `-L` failed symlink-to-directory,
+  dangling-symlink and `test_symlink_lock_path_fails_fast` (symlink-to-file
+  still caught by `-f`); `-f` regular-file; `-p` fifo; `-S` socket; `-b`
+  block-device; `-c` character-device; nothing else failed.
+  `scripts:check` and `build-system:check` clean; `bin/accelerator`
+  stays 0755. Phase 2 complete.
+
 ## Deviations
 
 - Phase 1: bare `mise run` could not exit 0 locally because of three
@@ -735,9 +750,10 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: two more `stat`s and hooks per poll on the cold path, and a
   check-level test, since a bootstrap test cannot plant a device node
   without root.
-- **Enforced at**: not yet; lands with the positive-observation check
-  in Phase 2
-- **Pinned by**: not yet; lands with Phase 2
+- **Enforced at**:
+  - `bin/accelerator` — `[[ -b "${lock_dir}" ]] && return 0`
+  - `bin/accelerator` — `[[ -c "${lock_dir}" ]]`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_device_node_at_the_lock_path_is_unusable`
 
 ### D2: Keep the live-owner scenario at twenty live-owner polls
 
@@ -809,13 +825,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D7: Pin the removal misread as a known defect until the fix lands
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D11
 - **Alternatives**: mark the case `xfail`; leave it out until the fix
 - **Why**: asserting the misread proves the seam test can see the race
   before the fix flips it.
 - **Cost**: the refactor's commit asserts a defect, so it and the fix
   must land in one PR.
-- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `_KNOWN_REMOVAL_MISREADS = {3}`
+- **Enforced at**: removed with the fix; the misread is no longer
+  expected (see D11)
 - **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_removed_mid_check`
 
 ### D8: Play seam scenarios from a stdlib-only module run as `python -S`
@@ -843,3 +860,66 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `assert not os.path.lexists(lock), context`
 - **Pinned by**: every seam test that asserts a bootstrap waited and
   succeeded
+
+### D10: Classify the lock path only by positive observations, `-L` first
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep `-e` and `-d`, reordered (mirrors the window onto a
+    competitor's `mkdir`)
+  - treat an observed non-directory as transient and retry
+- **Why**: each positive observation is false for a directory and for a
+  missing path, so no interleaving of release, reclaim or `mkdir` can
+  make a lock directory read as unusable; `-L` first means the
+  link-following tests only ever see a real path.
+- **Cost**: up to six `stat`s per poll instead of three, on the cold
+  path only; a non-directory of a kind outside the six would wait out
+  the budget.
+- **Enforced at**:
+  - `bin/accelerator` — `[[ -L "${lock_dir}" ]] && return 0`
+  - `bin/accelerator` — `[[ -f "${lock_dir}" ]] && return 0`
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `_POSITIVE_OBSERVATION = re.compile(`
+- **Pinned by**:
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_every_observation_of_the_unusable_lock_check_is_hooked`
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_removed_mid_check`
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_created_mid_check`
+
+### D11: Require every mid-check scenario to reach its observation and succeed
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D7
+- **Alternatives**: keep skipping an unreached observation
+- **Why**: the fixed check has no early exit for a directory or a
+  missing path, so an unreached hook can only mean a regression.
+- **Cost**: none.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `def _assert_reached(seam: LockSeam, observation: int) -> None:`
+- **Pinned by**:
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_removed_mid_check`
+  - `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_created_mid_check`
+
+### D12: Hand the device-node test's check and lock path to bash through its environment
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: interpolate the extracted function and the device
+  path into the `bash -c` script
+- **Why**: the script stays a fixed string, so nothing in the function
+  text or the path needs quoting, and the check reads `lock_dir` exactly
+  as the bootstrap sets it.
+- **Cost**: the test relies on bash importing an environment variable
+  named `lock_dir` as a shell variable.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `"CHECK": _bootstrap_function("lock_path_is_unusable"),`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_device_node_at_the_lock_path_is_unusable`
+
+### D13: Take a block device only from an entry that is one without following links
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `Path.stat`, which follows a symlink under `/dev`
+- **Why**: a symlink to a block device would be caught by `-L`, so the
+  block-device case would pass even with `-b` dropped.
+- **Cost**: none.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `if stat.S_ISBLK(entry.lstat().st_mode):`
+- **Pinned by**: the `-b` mutation check, which fails the block-device case
