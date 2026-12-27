@@ -21,6 +21,7 @@ import {
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
 
@@ -105,16 +106,6 @@ function pipelined(url, commands) {
     });
     socket.on('error', fail);
   });
-}
-
-async function eventually(observe, ms, description) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    const observed = observe();
-    if (observed) return observed;
-    await sleep(25);
-  }
-  throw new Error(`${description} within ${ms}ms`);
 }
 
 function occupyRecordWithDirectory(stateDir) {

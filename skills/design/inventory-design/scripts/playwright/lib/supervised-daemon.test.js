@@ -17,8 +17,10 @@ import { readRequestPhases } from './state.js';
 import {
   BROWSER_THAT_EVALUATES_IN_NODE,
   CONTENTION_ALLOWANCE_MS,
+  eventually,
   TIMER_GRANULARITY_MS,
 } from './__fixtures__/test-timing.js';
+import { isAlive, killSurvivors } from './__fixtures__/daemon-processes.js';
 
 const DEADLINE_MS = 6000;
 const CASE_TIMEOUT_MS = DEADLINE_MS + 2 * CONTENTION_ALLOWANCE_MS;
@@ -42,31 +44,6 @@ function againstTheFakeBrowser(options = {}) {
     baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
     ...options,
   };
-}
-
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function eventually(observe, ms, description) {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    const observed = observe();
-    if (observed) return observed;
-    await sleep(25);
-  }
-  throw new Error(`${description} within ${ms}ms`);
-}
-
-function killSurvivors(pids) {
-  for (const pid of pids) {
-    if (isAlive(pid)) process.kill(pid, 'SIGKILL');
-  }
 }
 
 async function supervisedRejection(options, exercise) {
