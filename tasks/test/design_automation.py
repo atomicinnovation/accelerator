@@ -25,7 +25,7 @@ def tap_counts(output: str) -> dict[str, int]:
 
 
 def _test_callback_ranges(source: str) -> list[tuple[int, int]]:
-    """Character ranges of every `test(...)`/`it(...)` callback body.
+    """Character ranges of every `test(`, `it(` and `daemonTest(` callback.
 
     Brace-matched from the callback's opening `{` to its match, so a helper
     defined at module level is outside every range — which is the whole point:
@@ -33,7 +33,7 @@ def _test_callback_ranges(source: str) -> list[tuple[int, int]]:
     body silently reporting success.
     """
     ranges = []
-    for opener in re.finditer(r"\b(?:test|it)\s*\(", source):
+    for opener in re.finditer(r"\b(?:test|it|daemonTest)\s*\(", source):
         arrow = source.find("=> {", opener.end())
         if arrow == -1:
             continue
@@ -82,3 +82,21 @@ def refuse_filtered_run_that_ran_nothing(
         "design-automation: pass-count and skip floors skipped for a "
         "filtered run"
     )
+
+
+def refuse_unguarded_runtime_suite(name: str, source: str) -> None:
+    if not _test_callback_ranges(source):
+        raise Exit(
+            f"{name} declares no test body the bare-return guard recognises "
+            "(test, it or daemonTest), so its bodies would go unscanned",
+            code=1,
+        )
+    offenders = bare_returns_in_tests(source)
+    if offenders:
+        listed = "\n  ".join(offenders)
+        raise Exit(
+            f"{name} returns early inside a test body, which "
+            f"`node --test` reports as passed rather than skipped:\n  "
+            f"{listed}",
+            code=1,
+        )
