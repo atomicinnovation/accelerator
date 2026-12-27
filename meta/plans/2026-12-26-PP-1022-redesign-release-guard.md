@@ -2214,8 +2214,9 @@ first run.
 - [ ] Step 2, macOS: `release-guard-canary-macos` was ruled out by
       baseline rep 7's failure (run 52111435318) in the base's
       `test:integration:entrypoint`, not the daemon flake, after 4
-      baseline and 2 candidate repetitions had landed. A new slug waits
-      on the user's decision.
+      baseline and 2 candidate repetitions had landed. The user decided
+      on 2026-12-27 to start a new slug now and fix the launcher
+      cache-lock flake in parallel as its own item (D28).
 - [ ] Step 3, macOS: not judged (too thin); indicative job medians
       781 s against 570.5 s, recorded as such.
 - [x] Step 5, macOS: the stopped slug's run IDs, restore states, runner
@@ -2749,3 +2750,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the measured candidate is `8f439ddf`, not the revision the pull request merges; the two differ in four import lines.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `restored to the base's, since the harness refuses an attempt whose`
 - **Pinned by**: none: an experiment input
+
+### D28: Start a new macOS slug now and fix the launcher cache-lock flake in parallel
+
+- **Decided in**: plan (the user's decision of 2026-12-27)
+- **Status**: active
+- **Alternatives**:
+  - fix the launcher cache-lock flake first, then start a new macOS slug on a base carrying the fix
+  - leave macOS unjudged and take the pull request on ubuntu's verdict and the derived macOS prediction
+- **Why**: `release-guard-canary-macos` was ruled out by baseline rep 7 (run 52111435318), `test_concurrent_cold_cache_slow_downloader_all_succeed` failing with "cannot create the launcher cache lock" in the base's own code, a flake the gate change does not touch; a new slug on the same base and candidate keeps the arms comparable with ubuntu's and does not hold the experiment on the fix.
+- **Cost**: a repetition of the new slug may fail on the same flake, or on the daemon flake, and rule it out too.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `slug now and fix the launcher cache-lock flake in parallel as its own`
+- **Pinned by**: none: a ledger record

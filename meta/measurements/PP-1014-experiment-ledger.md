@@ -1486,7 +1486,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
 - **Post-merge comparison**: not merged
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
   Notes, approved by the user on 2026-12-27; the slug is ruled out by a
-  failed repetition and a new slug waits on the user's decision
+  failed repetition, and the user decided on 2026-12-27 to start a new
+  slug (see the notes)
 
 Notes:
 
@@ -1520,6 +1521,13 @@ Notes:
   owner's lock with `rmdir` between them would make an existing
   directory read as an unusable lock, which may explain it. It is
   unconfirmed and has no work item.
+- The user's decision of 2026-12-27, after this slug was ruled out by
+  baseline rep 7 (run 52111435318,
+  `test_concurrent_cold_cache_slow_downloader_all_succeed`, "cannot
+  create the launcher cache lock", in the base's own code): start a new
+  slug now and fix the launcher cache-lock flake in parallel as its own
+  item, the new slug keeping this one's base `35e6e833` and candidate
+  `8f439ddf`.
 - Third-party crates restore warm in the candidate's two landed
   repetitions: prefix-matched restore, no third-party crate compiled in
   any task, lane about 100 s.
