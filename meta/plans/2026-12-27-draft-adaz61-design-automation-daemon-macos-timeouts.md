@@ -1263,18 +1263,21 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
 
 - Phase 3: the request's `abandon()` stops only its browser-acquisition
   stamps; its answer is still stamped, since the request whose acquisition
-  timed out is answered and its record must show when (D26).
+  timed out is answered and its record must show when (D26). Accepted by
+  the coordinator, 2026-12-27.
 - Phase 3: an empty `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` reads as
-  unset, without a warning (D27).
+  unset, without a warning (D27). Accepted by the coordinator, 2026-12-27.
 - Phase 3: the stage `launch` covers loading playwright-core as well as the
-  launch itself; the error names no third stage.
+  launch itself; the error names no third stage. Accepted by the
+  coordinator, 2026-12-27.
 - Phase 3: the planned test of a page-setup step that throws already exists
   as `daemon.test.js`'s `a browser whose request interception fails to
   start is closed and launched afresh`, which passes unchanged through the
   attempt, so no second test was added.
 - Phase 3: the lifetime test `a browser that wedges after launch is stopped
   by the command's backstop` asserted the behaviour this phase removes; it
-  is replaced by the planned wall-clock-500, budget-4000 test.
+  is replaced by the planned wall-clock-500, budget-4000 test. Accepted by
+  the coordinator, 2026-12-27.
 - Phase 3: an attempt abandoned from outside (by shutdown) never settles,
   so the request waiting on it is left unanswered whether its browser
   arrives or its steps fail on the closed browser (D29).
@@ -1293,6 +1296,20 @@ Left over from the plan review and accepted by the coordinator on
 - The harness and its tests keep the directory layout of D11 (the client's
   modules at the `PLAYWRIGHT` root, their tests in `lib/`) rather than
   moving into a directory of their own.
+
+Left over from Phase 3 and accepted by the coordinator on 2026-12-27.
+
+- Two cold commands that overlap on one daemon each run an acquisition of
+  their own, as they did before this plan; the acquisition budget bounds
+  each, but this plan does not otherwise cover the overlap.
+
+## Open Points
+
+- For Phase 5: on the macOS runner, loading playwright-core is the largest
+  and most contention-sensitive part of a cold start, up to 9450 ms of a
+  12049 ms cold start in PR #350's run 52077579753. Phase 4's warm-up and
+  Phase 5's attribution must therefore cover the playwright-core load, not
+  only Chromium's launch.
 
 ## References
 
