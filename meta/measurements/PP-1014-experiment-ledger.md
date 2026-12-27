@@ -572,7 +572,8 @@ Notes:
     rep 2)
   - candidate: 51865709809 (attempt 1, rep 1); 51867993066 (attempt 2,
     rep 2) failed
-- **Decision**: none: the slug was ruled out when candidate rep 2 failed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the slug was ruled out when candidate rep 2 failed
   `test:integration:design-automation`'s "navigate then snapshot
   returns the page as an ARIA snapshot" with `socket hang up`
   (`ECONNRESET`), a test the candidate does not touch; the baseline
@@ -596,7 +597,8 @@ Notes:
 - **Run IDs per arm**:
   - baseline: 51871102766 (attempt 1, rep 1), landed
   - candidate: 51871102351 (attempt 1, rep 1) failed
-- **Decision**: none: the slug was ruled out when candidate rep 1 failed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the slug was ruled out when candidate rep 1 failed
   `build:server:dev` with "failed to run custom build command for
   `accelerator-visualiser` … build-script-build: cannot execute binary
   file" under `cli/target/debug`. The candidate builds only under
@@ -623,7 +625,8 @@ Notes:
 - **Run IDs per arm**:
   - baseline: 51947104194 (attempt 1, rep 1) failed
   - candidate: 51947104080 (attempt 1, rep 1), landed
-- **Decision**: none: the baseline's rep 1 failed
+- **Decision**: diagnostic, not for merge; no perturbation verdict, as
+  the baseline's rep 1 failed
   `test:integration:design-automation`'s "a header declared without a
   location warns and strips" with `socket hang up` (`ECONNRESET`), in
   the same `daemon-runtime.test.js` as `e1-release-guard-macos-3`'s
@@ -641,7 +644,7 @@ Notes:
 - **Status**: closed incomplete: across the three slugs, 3 baseline and
   2 candidate repetitions landed, against 5 per arm; findings in
   `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
-  Findings, "macOS, 3-CPU"
+  Findings, "macOS, 3-CPU, ruled out"
 
 Notes:
 
@@ -709,7 +712,9 @@ Notes:
 - **Post-merge comparison**: not merged
 - **Status**: complete for the figures, with the slug closed by a
   flake outside the candidate's code; the macOS figures confirm the
-  provisional ones
+  provisional ones; findings in
+  `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
+  Findings, "macOS, 3-CPU (`e1-release-guard-macos-6`)"
 
 Notes:
 
