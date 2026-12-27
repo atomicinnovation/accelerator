@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import json
 import shutil
@@ -5,6 +6,7 @@ import subprocess
 import tarfile
 import tomllib
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from pathlib import Path
 
 from invoke import Context, task
@@ -18,10 +20,18 @@ from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.dev_builds import DEV_BUILD, dev_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
+from tasks.shared.launcher_build_stamp import (
+    BuildWindow,
+    LauncherVersionReport,
+    build_timestamps_in,
+    parse_build_timestamp,
+    stamp_refusal_cause,
+)
 from tasks.shared.limits import raise_descriptor_limit
 from tasks.shared.paths import (
     ATTRIBUTION_ARTEFACT,
     ATTRIBUTION_ARTEFACT_STAGED,
+    CANARY_CROSS_TARGET_DIR,
     CARGO_TOML,
     CLI_DIR,
     CLI_TARGET_DIR,
@@ -40,7 +50,7 @@ from tasks.shared.paths import (
     subbinary_asset_path,
     vendored_shim_path,
 )
-from tasks.shared.targets import TARGETS
+from tasks.shared.targets import TARGETS, host_platform
 
 _CLI_RELEASE_BINARIES = (
     "accelerator",
@@ -95,6 +105,7 @@ _MACHO_MAGIC = frozenset(
     ]
 )
 _ELF_MAGIC = b"\x7fELF"
+TEST_LOOPBACK_MARKER_SUFFIX = b"TEST_LOOPBACK_MARKER"
 
 
 def _read_plugin_json_version(root: Path) -> str:
@@ -364,18 +375,61 @@ def _assert_no_test_loopback(src: Path) -> None:
     this is a no-op, so a seamed binary is covered once it joins
     ``_CLI_RELEASE_BINARIES``.
     """
-    marker = b"TEST_LOOPBACK_MARKER"
-    if marker in src.read_bytes():
+    if _carries_test_loopback_marker(src):
         raise RuntimeError(
-            f"{src}: release artifact contains a {marker.decode()} — the "
+            f"{src}: release artifact contains a "
+            f"{TEST_LOOPBACK_MARKER_SUFFIX.decode()} — the "
             "test-loopback feature must never be built into a release binary"
         )
+
+
+def _carries_test_loopback_marker(binary: Path) -> bool:
+    return TEST_LOOPBACK_MARKER_SUFFIX in binary.read_bytes()
 
 
 def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
     return CargoCommand(
         ("zigbuild",), ("--release", "--target", triple), manifest=manifest
     )
+
+
+def shipped_cli_cross_compile(triple: str) -> CargoCommand:
+    return _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML)
+
+
+def _canary_cross_compile(triple: str) -> CargoCommand:
+    shipped = shipped_cli_cross_compile(triple)
+    return dataclasses.replace(
+        shipped,
+        arguments=(
+            *shipped.arguments,
+            "-p",
+            "test-loopback-canary",
+            "--features",
+            "test-loopback",
+            "--target-dir",
+            str(CANARY_CROSS_TARGET_DIR),
+            "--config",
+            "profile.release.debug-assertions=true",
+        ),
+    )
+
+
+def _prove_scan_sees_cross_compiled_canary(
+    context: Context, triple: str
+) -> None:
+    run_cargo(context, _canary_cross_compile(triple), pty=True)
+    canary = (
+        CANARY_CROSS_TARGET_DIR / triple / "release" / "test-loopback-canary"
+    )
+    _assert_magic_bytes(canary, triple)
+    if not _carries_test_loopback_marker(canary):
+        raise RuntimeError(
+            f"{canary}: the test-loopback scan does not see the marker in a "
+            "canary built with test-loopback, so it cannot be trusted to "
+            "guard this triple's release artefacts"
+        )
+    print(f"test-loopback scan: sees the canary's marker on {triple}")
 
 
 @task
@@ -444,13 +498,13 @@ def cli_cross_compile(context: Context) -> None:
 
     Stages each `accelerator-{platform}` and `accelerator-verify-{platform}`
     into dist/release/ after magic-byte and (musl) static-linking assertions.
+    On each triple it also proves the test-loopback scan sees the marker in
+    a canary cross-compiled with test-loopback, staging nothing from it.
     """
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
     for triple, platform in TARGETS:
-        run_cargo(
-            context, _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML), pty=True
-        )
+        run_cargo(context, shipped_cli_cross_compile(triple), pty=True)
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name
             _assert_magic_bytes(src, triple)
@@ -462,6 +516,7 @@ def cli_cross_compile(context: Context) -> None:
         # Asserted in place under cli/target/, never copied into dist/release/:
         # these are diagnostics, not product.
         _assert_fixture_pair(CLI_DIR / "target" / triple / "release", triple)
+        _prove_scan_sees_cross_compiled_canary(context, triple)
 
 
 def _minisign_verify_pin(cargo_toml_text: str) -> str:
@@ -626,6 +681,49 @@ def assert_staged_launchers_built_from(version: str, *, commit: str) -> None:
                 f"{commit}; the launcher's build script stamps it only in a "
                 "release-profile build without VERGEN_IDEMPOTENT"
             )
+
+
+def assert_launcher_carries_build_stamp(
+    launcher: Path, window: BuildWindow
+) -> None:
+    report = LauncherVersionReport.read(launcher)
+    stamp = parse_build_timestamp(report.built)
+    if stamp is None or not window.admits(stamp):
+        raise RuntimeError(
+            f"launcher {launcher} reports the build time {report.built!r}, "
+            f"not one {window}; {stamp_refusal_cause(stamp)}"
+        )
+    print(f"build stamp: {launcher.name} reports {report.built}")
+
+
+def assert_host_launcher_carries_build_stamp(window: BuildWindow) -> None:
+    assert_launcher_carries_build_stamp(
+        cli_binary_path("accelerator", host_platform()), window
+    )
+
+
+_STAMPS_LISTED = 3
+
+
+def _listed(stamps: list[datetime]) -> str:
+    if not stamps:
+        return "none"
+    return ", ".join(
+        f"{stamp:%Y-%m-%dT%H:%M:%SZ}" for stamp in stamps[:_STAMPS_LISTED]
+    )
+
+
+def assert_staged_launchers_carry_build_stamp(window: BuildWindow) -> None:
+    for _triple, platform in TARGETS:
+        binary = cli_binary_path("accelerator", platform)
+        stamps = build_timestamps_in(binary.read_bytes())
+        if not any(window.admits(stamp) for stamp in stamps):
+            raise RuntimeError(
+                f"staged launcher {binary.name} embeds no build time "
+                f"{window} (found: {_listed(stamps)}); "
+                f"{stamp_refusal_cause(stamps[0] if stamps else None)}"
+            )
+    print(f"build stamp: all {len(TARGETS)} staged launchers in window")
 
 
 @task

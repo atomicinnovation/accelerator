@@ -12,20 +12,24 @@ fn or_unknown(value: Option<&'static str>) -> &'static str {
     value.unwrap_or("unknown")
 }
 
+/// Opaque to the optimiser, which would otherwise build a value out of
+/// instruction immediates on some targets; the release checks grep the
+/// binary for each such value as one run of bytes.
+fn greppable(value: Option<&'static str>) -> &'static str {
+    or_unknown(std::hint::black_box(value))
+}
+
 impl BuildMetadata for VergenBuildMetadata {
     fn crate_version(&self) -> &'static str {
         env!("CARGO_PKG_VERSION")
     }
 
     fn commit_sha(&self) -> &'static str {
-        // Opaque to the optimiser, which would otherwise build the SHA out of
-        // instruction immediates on some targets; the release check greps
-        // the binary for it as one run of bytes.
-        or_unknown(std::hint::black_box(option_env!("VERGEN_GIT_SHA")))
+        greppable(option_env!("VERGEN_GIT_SHA"))
     }
 
     fn build_date(&self) -> &'static str {
-        or_unknown(option_env!("VERGEN_BUILD_TIMESTAMP"))
+        greppable(option_env!("VERGEN_BUILD_TIMESTAMP"))
     }
 
     fn target_triple(&self) -> &'static str {
@@ -35,7 +39,7 @@ impl BuildMetadata for VergenBuildMetadata {
 
 #[cfg(test)]
 mod tests {
-    use super::{or_unknown, VergenBuildMetadata};
+    use super::{greppable, or_unknown, VergenBuildMetadata};
     use crate::version::core::BuildMetadata;
 
     #[test]
@@ -46,6 +50,14 @@ mod tests {
     #[test]
     fn a_present_fact_is_passed_through() {
         assert_eq!(or_unknown(Some("abc123")), "abc123");
+    }
+
+    #[test]
+    fn greppable_passes_a_present_value_through() {
+        assert_eq!(
+            greppable(Some("2026-12-26T19:30:21Z")),
+            "2026-12-26T19:30:21Z"
+        );
     }
 
     #[test]
