@@ -1,6 +1,7 @@
 import os
 import re
 import shlex
+from datetime import UTC, datetime
 
 from invoke import Context, Result, UnexpectedExit, task
 
@@ -33,6 +34,14 @@ NO_CREDENTIAL_HELPER = {
 
 def head_commit(context: Context) -> str:
     return context.run("git rev-parse HEAD", hide=True).stdout.strip()
+
+
+def head_commit_time(context: Context) -> datetime:
+    output = context.run(
+        "git log -1 --no-show-signature --format=%cI HEAD", hide=True
+    ).stdout
+    committed = output.strip().splitlines()[-1]
+    return datetime.fromisoformat(committed).astimezone(UTC)
 
 
 @task
