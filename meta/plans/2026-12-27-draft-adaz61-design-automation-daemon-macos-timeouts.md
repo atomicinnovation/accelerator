@@ -1377,6 +1377,26 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   PP-1022 experiment was lost to this flake that day, so Phase 4 proceeds
   now on the evidence above. The table keeps growing with each macOS job,
   and Phase 5's post-merge check still applies.
+- Phase 4: the fake's `FAKE_PLAYWRIGHT_MARKER_DIR` makes the first load of
+  playwright-core slow (`FAKE_PLAYWRIGHT_FIRST_IMPORT_MS`) as well as the
+  first launch (`FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS`), each once per directory
+  across processes, as the OS file cache and Chromium's first run behave;
+  the warm-up's tests run both, since loading playwright-core is the
+  largest part of a macOS cold start (D34).
+- Phase 4: the planned red, the following test failing in `cold-start`
+  without a warm-up, stays as a test of its own for each slow first, so the
+  suite shows the failure the warm-up removes as well as its removal. The
+  warm-up's reported cold start and the following test's answer are
+  asserted in one test per slow first, to pay the 11 s once.
+- Phase 4: a warm-up whose daemon answers its first page without a cold
+  start rejects (D35); a failed warm-up's line reads
+  `design-automation: Chromium warm-up failed: ` and the failure.
+- Phase 4: the entry point's test builds its browser tree, an empty
+  `chrome-headless-shell`, in a temporary directory rather than a committed
+  fixture, and finds the daemons a process started with
+  `daemonsStartedBy` (`pgrep -P <pid> -f 'run.js daemon'`) in
+  `lib/__fixtures__/daemon-processes.js`; the never-returning launch's test
+  uses it too.
 
 ## Accepted Residuals
 
@@ -1925,3 +1945,39 @@ depend on configuration, one recoverable and one fatal.
   daemon.
 - **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    setTimeout(() => process.exit(reason === 'wall-clock' ? 2 : 0), 3000).unref();`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a daemon stopped during a slow launch closes the browser when it arrives, and exits`
+
+### D34: The warm-up runs a supervised daemon's first page, not a bare launch
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - launch Chromium from the warm-up's own process with playwright-core
+  - import playwright-core in the lane task's process, and launch nothing
+- **Why**: on the macOS runner, loading playwright-core is the largest and
+  most contention-sensitive part of a cold start, so the warm-up must load
+  it from the driver tree each test's daemon loads it from, and then launch
+  the same Chromium and set up a page. A daemon started through the
+  supervisor does exactly that, through the path every runtime test takes,
+  so it warms the files a test's daemon reads (in the OS file cache) and
+  Chromium's first run, and it inherits the supervisor's deadline, phase
+  diagnosis and teardown.
+- **Cost**: each test's daemon is still a fresh Node process that parses
+  and compiles playwright-core itself; the warm-up takes the first read of
+  its files off the tests, not the per-process load.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/browser-warm-up.js` — `const FIRST_PAGE = { protocol: 1, command: 'navigate', url: 'about:blank' };`
+- **Pinned by**:
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::a warm-up pays a slow first load of playwright-core itself and reports it, so the following test is answered in time`
+  - `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::a warm-up pays a slow first Chromium launch itself and reports it, so the following test is answered in time`
+
+### D35: A warm-up whose first page paid no cold start has failed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: report the warm-up as complete whatever the daemon
+  answered
+- **Why**: a daemon that answers its first page without acquiring a browser
+  (playwright-core missing, Chromium refusing to start) has warmed nothing;
+  reporting that as a completed warm-up would hide it behind a success line.
+- **Cost**: none beyond the failure line; the suites still decide the lane.
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/browser-warm-up.js` — `reported no cold start`
+- **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/browser-warm-up.test.js::a warm-up whose browser cannot be acquired rejects with the daemon's answer`
