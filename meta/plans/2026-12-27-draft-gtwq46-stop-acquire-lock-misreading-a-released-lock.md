@@ -433,33 +433,33 @@ is beyond bash 3.2.
 
 - [x] The fail-fast cases fail with the check deleted, and pass with it
       restored, before commit 1
-- [ ] Before the seam exists, the plain-run test fails and the unset and
+- [x] Before the seam exists, the plain-run test fails and the unset and
       empty cases pass:
       `mise run test:integration:entrypoint --filter "reaches_the_last_declared or without_a_lock_seam"`
-- [ ] Mutation checks before commit 2, each reverted: replacing
+- [x] Mutation checks before commit 2, each reverted: replacing
       `waited=0` with `:` makes the live-owner test fail with "timed
       out"; selecting the seam on `${ACCELERATOR_LOCK_SEAM+set}` instead
       of non-emptiness makes the empty-string case fail on stderr;
       rewriting the refactored check to test `-d` before `-e` (each
       behind its hook) makes `created_mid_check[before-observation-3]`
       fail with "cannot create the launcher cache lock"
-- [ ] The lock tests pass:
+- [x] The lock tests pass:
       `mise run test:integration:entrypoint --filter "lock or concurrent or ceiling"`
-- [ ] The whole entrypoint lane passes:
+- [x] The whole entrypoint lane passes:
       `mise run test:integration:entrypoint`
-- [ ] Shell lint and format are clean: `mise run scripts:check`
-- [ ] Python lint, format and types are clean, including
+- [x] Shell lint and format are clean: `mise run scripts:check`
+- [x] Python lint, format and types are clean, including
       `tests/integration/support/lock_seam.py`:
       `mise run build-system:check`
-- [ ] `bin/accelerator` is still tracked as 0755 (the surviving-shell
+- [x] `bin/accelerator` is still tracked as 0755 (the surviving-shell
       checks in `mise run check` pass)
 
 #### Manual Verification:
 
-- [ ] `test_a_lock_removed_mid_check[before-observation-3]` asserts the
+- [x] `test_a_lock_removed_mid_check[before-observation-3]` asserts the
       misread as the known defect, and `[before-observation-2]` waits
       and succeeds
-- [ ] Reading the refactored function shows the same decision as the
+- [x] Reading the refactored function shows the same decision as the
       inline compound it replaced
 
 ---
@@ -695,6 +695,11 @@ None. The lock's on-disk form and messages are unchanged.
   review's three open points decided (D1 to D3); Phase 1 started.
 - 2026-12-27: Phase 1 commit 1 — six fail-fast kinds pinned; all six
   failed with the check deleted (timed out past 15 s) and pass with it.
+- 2026-12-27: Phase 1 commit 2 — the seam, the extracted check and the
+  seam tests. Red: the plain run hit its 60 s timeout, the unset and
+  empty cases passed. Green: 22 lock tests pass, `created_mid_check
+  [before-observation-3]` skipped as unreached. The three mutation
+  checks failed as planned. Phase 1 complete.
 
 ## Deviations
 
@@ -733,8 +738,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   count well past the limit of 5 on both sides of the owner.
 - **Cost**: about 140 hook runs, each a Python start, in one test;
   bounded by a 60 s timeout.
-- **Enforced at**: pending Phase 1
-- **Pinned by**: pending Phase 1
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `emptied = Rule(EmptyClaim(), PollsAfter(claimed, 20))`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_live_owner_resets_the_lock_wait`
 
 ### D3: Do not gate code-running seams behind the dev-launcher marker
 
@@ -747,5 +752,83 @@ append-only; a changed decision is a new entry that supersedes the old.
   would add a guardrail without removing any capability.
 - **Cost**: the shipped launcher honours the seam variable wherever it
   is set.
-- **Enforced at**: pending Phase 1
-- **Pinned by**: pending Phase 1
+- **Enforced at**: `bin/accelerator` — `# beyond what control of BASH_ENV or PATH already does.`
+- **Pinned by**: no test; the seam is honoured wherever the variable is
+  set, as every seam test relies on
+
+### D4: Choose the lock seam once at startup, and only when non-empty
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: test the variable at every hook point; select on
+  `${ACCELERATOR_LOCK_SEAM+set}`
+- **Why**: chosen once like `fetch`, an unset seam costs a call to `:`;
+  an empty variable would otherwise print "command not found" on every
+  poll.
+- **Cost**: none beyond one more function defined at startup.
+- **Enforced at**: `bin/accelerator` — `if [[ -n "${ACCELERATOR_LOCK_SEAM:-}" ]]; then`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_without_a_lock_seam_a_waiting_bootstrap_is_unchanged`
+
+### D5: Keep the seam off the launcher's stdin and stdout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the seam inherit the bootstrap's streams
+- **Why**: the launcher reads the hook payload from stdin, and hooks and
+  `!` preprocessor sites consume stdout.
+- **Cost**: a seam's own output lands on stderr.
+- **Enforced at**: `bin/accelerator` — `lock_seam() { "${ACCELERATOR_LOCK_SEAM}" "$1" </dev/null >&2; }`
+- **Pinned by**: no test
+
+### D6: Make the unusable-lock check a named function with a hook before each observation
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the inline `[[ ]]` compound and test only
+  through the stress harness
+- **Why**: nothing can run between the tests of one `[[ ]]` compound, so
+  only separate, hooked observations let a test drive each interleaving
+  deterministically.
+- **Cost**: the shipped launcher carries a test hook in its wait loop.
+- **Enforced at**:
+  - `bin/accelerator` — `lock_path_is_unusable() {`
+  - `bin/accelerator` — `		lock_seam 0`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_lock_seam_reaches_the_last_declared_observation`
+
+### D7: Pin the removal misread as a known defect until the fix lands
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: mark the case `xfail`; leave it out until the fix
+- **Why**: asserting the misread proves the seam test can see the race
+  before the fix flips it.
+- **Cost**: the refactor's commit asserts a defect, so it and the fix
+  must land in one PR.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `_KNOWN_REMOVAL_MISREADS = {3}`
+- **Pinned by**: `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_removed_mid_check`
+
+### D8: Play seam scenarios from a stdlib-only module run as `python -S`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a shell seam script interpreting rule strings
+- **Why**: one module owns the scenario format, typed and linted, and
+  skipping `site` start-up keeps about 140 hook runs inside the
+  live-owner test's timeout.
+- **Cost**: a Python start per hook run; a stub that cannot start Python
+  is caught by a self-check at setup.
+- **Enforced at**: `tests/integration/support/lock_seam.py` — `f"exec {shlex.quote(sys.executable)} -S "`
+- **Pinned by**: `tests/integration/support/lock_seam.py::LockSeam._check_the_stub_starts`
+
+### D9: Count a symlink left at the lock path as a lock left behind
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `Path.exists`, which follows the link
+- **Why**: a dangling symlink left at the lock path would block every
+  later bootstrap, so a waiting-and-succeeding run must leave nothing
+  there at all.
+- **Cost**: none.
+- **Enforced at**: `tests/integration/entrypoint/test_accelerator_entrypoint.py` — `assert not os.path.lexists(lock), context`
+- **Pinned by**: every seam test that asserts a bootstrap waited and
+  succeeded

@@ -51,6 +51,17 @@ from tests.integration.support.installation import (
     sign as sign_with,
 )
 from tests.integration.support.installation_fixtures import NewInstallation
+from tests.integration.support.lock_seam import (
+    BeforeObservation,
+    ClaimFor,
+    EmptyClaim,
+    LockSeam,
+    MakeUnclaimed,
+    PollsAfter,
+    PollStart,
+    Release,
+    Rule,
+)
 from tests.support.artefacts import build_launcher
 
 pytest_plugins = ("tests.integration.support.installation_fixtures",)
@@ -938,6 +949,244 @@ def test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner(
         "the bootstrap fetched while another session held the lock"
     )
     assert len(_dl_lines(server)) == 2, _dl_lines(server)
+
+
+_UNUSABLE_LOCK_CHECK_OBSERVATIONS = 3
+_KNOWN_REMOVAL_MISREADS = {3}
+_SEAM_RUN_TIMEOUT = 60
+_CHECK_OBSERVATIONS_AFTER_THE_FIRST = range(
+    2, _UNUSABLE_LOCK_CHECK_OBSERVATIONS + 1
+)
+
+
+def _claim_for_live_owner(lock: Path) -> None:
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n")
+
+
+def _plant_unclaimed(lock: Path) -> None:
+    lock.mkdir()
+    (lock / "pid").write_text("")
+
+
+def _assert_bootstrap_waited_and_succeeded(
+    result: subprocess.CompletedProcess[str], lock: Path, seam: LockSeam
+) -> None:
+    output = result.stdout + result.stderr
+    context = (output, seam.describe())
+    assert result.returncode == 0, context
+    assert not os.path.lexists(lock), context
+    assert "cannot create the launcher cache lock" not in output, context
+    assert "timed out" not in output, context
+
+
+def _skip_unless_reached(seam: LockSeam, observation: int) -> None:
+    if not seam.reached_observation(observation):
+        pytest.skip(
+            f"the check stopped before observation {observation}: "
+            f"{seam.describe()}"
+        )
+
+
+def _run_with_seam(
+    installation: Installation,
+    downloader: Path,
+    seam: LockSeam,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={**seam.env, **(extra_env or {})},
+        timeout=_SEAM_RUN_TIMEOUT,
+    )
+
+
+def test_the_lock_seam_reaches_the_last_declared_observation(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    tmp_path: Path,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _claim_for_live_owner(lock)
+    seam = LockSeam(
+        tmp_path / "lock-seam", lock, [Rule(Release(), PollStart(2))]
+    )
+    result = _run_with_seam(installation, downloader, seam)
+    _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    assert seam.last_observation() == _UNUSABLE_LOCK_CHECK_OBSERVATIONS, (
+        seam.describe()
+    )
+    seam.assert_played()
+
+
+_RELEASING_SLEEP_SRC = """\
+#!/bin/sh
+printf 'slept\\n' >>"$SLEEP_SHIM_MARKER"
+if [ "$(wc -l <"$SLEEP_SHIM_MARKER")" -eq 1 ]; then
+\trm -f "$SLEEP_SHIM_RELEASES/pid"
+\trmdir "$SLEEP_SHIM_RELEASES"
+fi
+exec "{real}" "$@"
+"""
+
+
+@pytest.fixture
+def releasing_sleep_path(tmp_path: Path) -> str:
+    """A PATH whose sleep releases the named lock on its first run.
+
+    The release then lands inside a poll's sleep, never between two of the
+    unusable-lock check's observations.
+    """
+    real = shutil.which("sleep")
+    assert real, "no sleep on PATH"
+    shims = tmp_path / "releasing-sleep"
+    shims.mkdir()
+    shim = shims / "sleep"
+    shim.write_text(_RELEASING_SLEEP_SRC.format(real=real))
+    shim.chmod(0o755)
+    return f"{shims}{os.pathsep}{os.environ['PATH']}"
+
+
+@pytest.mark.parametrize(
+    "seam_env",
+    [
+        pytest.param({}, id="unset"),
+        pytest.param({"ACCELERATOR_LOCK_SEAM": ""}, id="empty"),
+    ],
+)
+def test_without_a_lock_seam_a_waiting_bootstrap_is_unchanged(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    releasing_sleep_path: str,
+    tmp_path: Path,
+    seam_env: dict[str, str],
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _claim_for_live_owner(lock)
+    sleeps = tmp_path / "sleeps"
+    result = _run_bootstrap(
+        installation.root,
+        installation.server,
+        downloader,
+        extra_env={
+            **seam_env,
+            "SLEEP_SHIM_MARKER": str(sleeps),
+            "SLEEP_SHIM_RELEASES": str(lock),
+        },
+        path=releasing_sleep_path,
+        timeout=_SEAM_RUN_TIMEOUT,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert sleeps.read_text().splitlines() == ["slept"], output
+    assert result.stderr == "", output
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        pytest.param(k, id=f"before-observation-{k}")
+        for k in _CHECK_OBSERVATIONS_AFTER_THE_FIRST
+    ],
+)
+def test_a_lock_removed_mid_check(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    tmp_path: Path,
+    observation: int,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _claim_for_live_owner(lock)
+    seam = LockSeam(
+        tmp_path / "lock-seam",
+        lock,
+        [
+            Rule(Release(), BeforeObservation(observation)),
+            Rule(Release(), PollStart(2), must_fire=False),
+        ],
+    )
+    result = _run_with_seam(installation, downloader, seam)
+    _skip_unless_reached(seam, observation)
+    if observation in _KNOWN_REMOVAL_MISREADS:
+        output = result.stdout + result.stderr
+        assert result.returncode != 0, (output, seam.describe())
+        assert "cannot create the launcher cache lock" in output, (
+            output,
+            seam.describe(),
+        )
+    else:
+        _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    seam.assert_played()
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        pytest.param(k, id=f"before-observation-{k}")
+        for k in _CHECK_OBSERVATIONS_AFTER_THE_FIRST
+    ],
+)
+def test_a_lock_created_mid_check(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    tmp_path: Path,
+    observation: int,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _plant_unclaimed(lock)
+    created = Rule(MakeUnclaimed(), BeforeObservation(observation))
+    seam = LockSeam(
+        tmp_path / "lock-seam",
+        lock,
+        [
+            Rule(Release(), PollStart(1)),
+            created,
+            Rule(Release(), PollsAfter(created, 3)),
+        ],
+    )
+    result = _run_with_seam(installation, downloader, seam)
+    _skip_unless_reached(seam, observation)
+    _assert_bootstrap_waited_and_succeeded(result, lock, seam)
+    seam.assert_played()
+
+
+def test_a_live_owner_resets_the_lock_wait(
+    new_installation: NewInstallation,
+    downloader: Path,
+    host_platform: str,
+    tmp_path: Path,
+) -> None:
+    installation = new_installation()
+    lock = installation.root / f"bin/.accelerator-lock-{host_platform}"
+    _plant_unclaimed(lock)
+    claimed = Rule(ClaimFor(os.getpid()), PollStart(5))
+    emptied = Rule(EmptyClaim(), PollsAfter(claimed, 20))
+    seam = LockSeam(
+        tmp_path / "lock-seam",
+        lock,
+        [claimed, emptied, Rule(Release(), PollsAfter(emptied, 3))],
+    )
+    result = _run_with_seam(
+        installation,
+        downloader,
+        seam,
+        extra_env={"ACCELERATOR_LOCK_MAX_WAIT": "5"},
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, (output, seam.describe())
+    assert "timed out" not in output, (output, seam.describe())
+    assert seam.polls() == 28, seam.describe()
+    seam.assert_played()
 
 
 # ── Phase 0: the dev-launcher marker is gitignored and unshippable ───────────
