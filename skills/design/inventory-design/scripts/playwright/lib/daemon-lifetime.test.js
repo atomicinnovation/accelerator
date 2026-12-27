@@ -18,18 +18,17 @@ import {
   REQUEST_PHASES_FILE,
   SERVER_STOPPED_FILE,
 } from './state.js';
+import {
+  BROWSER_THAT_EVALUATES_IN_NODE,
+  CONTENTION_ALLOWANCE_MS,
+  TIMER_GRANULARITY_MS,
+} from './__fixtures__/test-timing.js';
 
-const TIMER_GRANULARITY_MS = 50;
-const CONTENTION_ALLOWANCE_MS = 5000;
 const BUDGET_THAT_NEVER_RUNS_OUT = 120000;
 const WALL_CLOCK_GRACE_MS = 2000;
 
 const HANDOFF_FD = 4;
 const TEST_TOKEN = 'lifetimetokenlifetimetokenlifet0';
-const BROWSER_THAT_EVALUATES_IN_NODE = resolve(
-  import.meta.dirname,
-  '__fixtures__/playwright-that-evaluates-in-node'
-);
 
 function evaluation(ms) {
   return {
