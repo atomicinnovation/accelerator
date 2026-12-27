@@ -624,6 +624,97 @@ Notes:
   build's "cannot execute binary file" build-script race, each failed a
   repetition outside the code under test.
 
+#### e1-release-guard-macos-6: the same, after PRs #344 and #345 (PP-1043, E1)
+
+- **Loop or stage**: as `e1-release-guard-macos-3`
+- **Hypothesis**: as `e1-release-guard-macos-3`
+- **Predicted saving**: none (diagnostic). The provisional figures of
+  `e1-release-guard-macos-3` to `-5`: release-guard median 616.9 s over
+  3 baseline repetitions, about 87% of a 706 s `test-integration` job
+- **Falsifier**: as `e1-release-guard-macos-3`
+- **Experiment slug**: `e1-release-guard-macos-6`
+- **Base commit**: `5f328b7c` (the merge of PR #345, after PR #344);
+  the candidate is `45edb72c`, E1's diagnostics commit `374235c1`
+  duplicated onto the base unchanged; pushed with `--job
+  test-integration --os macos-latest --timeout-minutes 60
+  --repetitions 10`, paired single-repetition attempts, from 00:09 UTC
+  on 2026-12-27, after the day's 24-run limit held it back from 21:32
+- **Run IDs per arm** (3 CPUs, full match on `main`'s
+  `…-test-integration-Darwin-arm64-e4753c4d-6f165db2`):
+  - baseline: 52029466788 (rep 1), 52032947494 (rep 3), 52034956496
+    (rep 4), 52036464617 (rep 5), 52038980003 (rep 6), 52041477598
+    (rep 7), 52045077862 (rep 9), 52047322399 (rep 10); 52048879165
+    (rep 11) failed
+  - candidate: 52029466891 (rep 1), 52031118281 (rep 2), 52032946807
+    (rep 3), 52034956585 (rep 4), 52036466584 (rep 5), 52038980149
+    (rep 6), 52045077787 (rep 9), 52047322089 (rep 10)
+  - not landed: cancelled by GitHub after 15 minutes with no hosted
+    macOS runner acquired, 52031118137 and 52043298172 (baseline 2 and
+    8), 52041477180, 52043297136 and 52048879299 (candidate 7, 8 and
+    11, the last cancelled while baseline 11 failed)
+- **Decision**: diagnostic, not for merge. The slug was ruled out when
+  baseline rep 11 failed `test:integration:design-automation`: "links
+  names the current page and resolves same-origin paths"
+  (`daemon-runtime.test.js:149`) and "navigate then snapshot returns
+  the page as an ARIA snapshot" (`test-run.js:158`) each timed out at
+  30 s, the base's own code, the same file and family as
+  `e1-release-guard-macos-3` and `-5`'s `socket hang up`, now as a
+  timeout after PR #345; the experiment stopped there. The 8 landed
+  repetitions per arm before it meet the 5 the rule needs.
+  `measure:compare-ci --os macos --cpus 3` over them gives rejected on
+  both the release-guard task figure and the job figure, through 10
+  task times more than 5% above the baseline's: `build:cli:dev`
+  (179.4 → 202.2 s), `build:cli:fixture-size` (+8%) and eight
+  integration tasks (+8 to +29%), none of which the candidate changes;
+  all of them run beside release-guard's builds, whose only change is
+  `--timings --verbose`. Release-guard itself is not
+  named (594.9 → 604.5 s, +1.6%), nor is the job (690.5 → 704.0 s,
+  +2.0%). The evidence points to runner speed: the candidate's
+  single-core probe median is 20% slower (0.1215 → 0.1452 s), and per
+  unit of it release-guard and the job fall (4572 → 4439 and 5266 →
+  5116 s per probe-second, medians). No `crates:` rise: no third-party
+  crate compiled in either arm. The falsifier did not occur: no
+  third-party unit compiled in any invocation of the 8 candidate
+  repetitions
+- **Speed classes**: macOS 3-CPU is uncalibrated; one class of
+  unmeasured speed, baseline 8 and candidate 8 runs, judged (rejected)
+- **Measured saving**: none (diagnostic)
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: complete for the figures, with the slug closed by a
+  flake outside the candidate's code; the macOS figures confirm the
+  provisional ones
+
+Notes:
+
+- Release-guard on macOS, 3 CPUs, over the 8 baseline repetitions:
+  median 594.9 s (397.2–671.5 s), in a `test-integration` job of median
+  690.5 s (472–788 s); per repetition, release-guard is 83–89% of the
+  job, median 85.1% (86.2% as a ratio of the medians). Over all 16
+  landed repetitions: 602.3 s, 690.5 s and a median share of 86.0%.
+  Against the provisional 616.9 s of a 706 s job (87%), the lane is
+  about 22 s and 2 points lower, within the runner spread.
+- The two release builds are 97% of the lane (96–98%) in the 8
+  candidate repetitions: `build-default` median 561.6 s (489.0–697.2),
+  `build-test-loopback` 28.5 s (22.0–34.7), `check-guarded` 8.7 s
+  (6.8–11.0), pytest's start-up about 7–14 s and the checks after the
+  last build 0.3–4.3 s. `build-default` 486 fresh and 32 dirty units,
+  `build-test-loopback` 8 dirty, `check-guarded` 32 dirty, in every
+  repetition.
+- The binary phase stays small: split where the last unit other than
+  the five binaries finishes, 11.4–26.1 s of `build-default` (median
+  13.1 s, 2–4%) and 1.4–2.9 s of `build-test-loopback`. The rest is
+  workspace crates: `research-adapters` (287–392 s) and
+  `work-adapters` (286–369 s) end the longest chains, with the
+  `accelerator` library (247–314 s) and `vcs-adapters` (134–231 s).
+- Release-guard ends the job: it finishes 54–84 s (median 69 s) after
+  the last other integration task (`test:integration:tasks`,
+  `conformance` or `research`), and the job runs a median 92 s past
+  the lane's own time.
+- Follow-up: the design-automation daemon runtime tests still fail on
+  macOS, now as 30 s timeouts in `daemon-runtime.test.js` and
+  `test-run.js` rather than `socket hang up`.
+
 ## Gate changes
 
 ## Closures below target
