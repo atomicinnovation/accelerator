@@ -348,15 +348,15 @@ optional header.
 
 #### Automated Verification:
 
-- [ ] Unit lane passes, with the new suite counted and floors raised:
+- [x] Unit lane passes, with the new suite counted and floors raised:
       `mise run test:unit:design-automation`
-- [ ] Runtime lane passes unchanged: `mise run test:integration:design-automation`
-- [ ] Read-only checks pass: `mise run check`
-- [ ] `mise run` exits 0
+- [x] Runtime lane passes unchanged: `mise run test:integration:design-automation`
+- [x] Read-only checks pass: `mise run check`
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] A record read after a local runtime-lane test shows plausible launch
+- [x] A record read after a local runtime-lane test shows plausible launch
       and page-setup durations for a real Chromium.
 
 ---
@@ -1112,6 +1112,41 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   acquisition budget (180 s by default, a retryable error); with the
   defaults that is tighter. A caller who raises the acquisition budget above
   the wall clock lets page setup run longer than before.
+
+## Progress
+
+- 2026-12-27: Phase 1 implemented. `request-phases.json` is written by
+  every daemon (`lib/request-phases.js`, `lib/state.js`, `lib/daemon.js`),
+  documented in `PROTOCOL.md` and `CHANGELOG.md`. The unit lane reports 13
+  suites and 157 cases (floors raised from 12 and 133); the runtime lane
+  passes its 39 cases unchanged. Locally, against the vendored Chromium, a
+  cold `navigate` to `about:blank` recorded a 68 ms launch and 32 ms page
+  setup, 243 ms from receipt to answer; the warm one that followed recorded
+  no browser fields.
+  `mise run fix && mise run check` and bare `mise run` exit 0.
+
+## Deviations
+
+- Phase 1: `removeRequestPhases` throws when the record cannot be removed,
+  unlike `removeServerFiles`, which swallows; the recorder's
+  `forgetPredecessor()` catches it so the start-up removal shares the one
+  warning, as planned. Its tests in `state.test.js` therefore pin the throw
+  rather than mirroring `removeServerFiles`'s silence.
+- Phase 1: `responseSent()` is stamped between `res.writeHead` and
+  `res.end`; `writeHead` sends no bytes before `end`, so the record still
+  precedes the answer's bytes.
+
+## Accepted Residuals
+
+Left over from the plan review and accepted by the coordinator on
+2026-12-27; not implemented by this plan.
+
+- An abandoned browser whose `close()` never settles is not bounded: in a
+  daemon that now stays alive after an acquisition timeout, such browsers
+  can accumulate. Bounding them would need a new daemon stop reason.
+- The harness and its tests keep the directory layout of D11 (the client's
+  modules at the `PLAYWRIGHT` root, their tests in `lib/`) rather than
+  moving into a directory of their own.
 
 ## References
 
