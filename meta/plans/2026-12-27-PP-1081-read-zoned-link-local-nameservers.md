@@ -522,3 +522,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more third-party crate in the build and the notices.
 - **Enforced at**: `licenses/accelerator-third-party-notices.txt` — `array-const-fn-init 0.1.1`
 - **Pinned by**: `mise run notices:check`
+
+### D5: Drop the `core-foundation@0.9.4` bans skip
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the skip, which cargo-deny only warns about
+- **Why**: under hickory 0.26.4 the graph carries `core-foundation` 0.10.1
+  alone, so the skip matches nothing and a stale skip would hide a future
+  straddle.
+- **Cost**: a straddle that returns fails `deny:check` until a skip is
+  added back.
+- **Enforced at**: `cli/deny.toml` — `{ crate = "base64@0.22.1", reason = "base64 0.22/0.23 straddle (reqwest 0.13 vs hyper-util, jsonwebtoken)" },`
+- **Pinned by**: `mise run deny:check`
