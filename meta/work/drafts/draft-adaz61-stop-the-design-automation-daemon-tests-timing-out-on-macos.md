@@ -9,7 +9,7 @@ status: "draft"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
-relates_to: ["work-item:draft-p8yba0", "work-item:PP-1043", "work-item:PP-1022"]
+relates_to: ["work-item:PP-1074", "work-item:PP-1043", "work-item:PP-1022"]
 tags: ["build-system", "ci", "flakes", "design-automation", "macos"]
 last_updated: "2026-12-27T04:20:00+00:00"
 last_updated_by: "Toby Clemson"
@@ -25,7 +25,7 @@ schema_version: 1
 ## Summary
 
 Two `test:integration:design-automation` tests still fail on
-`macos-latest` after PP-1074 (`draft-p8yba0`, PR #345) fixed the
+`macos-latest` after PP-1074 (PR #345) fixed the
 daemon's idle timer. They no longer drop their socket: each now runs
 into `node --test`'s 30 s per-test timeout. A single failure fails the
 integration job, so macOS integration jobs can still be lost to this
@@ -172,7 +172,7 @@ Out of scope:
   Requirements 2 and 3 after a failure carrying its output.
 - Blocks: none
 - Related:
-  - PP-1074 (`draft-p8yba0`), whose fix this follows. Its post-merge
+  - PP-1074, whose fix this follows. Its post-merge
     observation is judged on its own symptoms (`socket hang up`,
     `daemon-stopping`, empty error results); this item's recorded
     cause is added to it if it implicates the idle timer.
@@ -223,7 +223,7 @@ Out of scope:
 
 ## References
 
-- Related: PP-1074 (`meta/work/drafts/draft-p8yba0-stop-the-design-automation-daemon-runtime-tests-dropping.md`)
+- Related: PP-1074 (`meta/work/PP-1074-stop-the-design-automation-daemon-runtime-tests-dropping.md`)
 - Related: `meta/work/PP-1043-run-the-release-guard-timing-experiment-e1.md`,
   Findings, "macOS, 3-CPU (`e1-release-guard-macos-6`)"
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md`,
