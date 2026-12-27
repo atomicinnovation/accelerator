@@ -5,7 +5,7 @@ title: "Stop acquire_lock reading a just-released lock as unusable"
 date: "2026-12-27T13:53:11+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
@@ -18,7 +18,7 @@ schema_version: 1
 # draft-gtwq46: Stop acquire_lock reading a just-released lock as unusable
 
 **Kind**: Bug
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -202,7 +202,7 @@ probe that PP-716 added (it stays, and runs before `acquire_lock`), or
 any investigation on Linux.
 
 ## Acceptance Criteria
-- [ ] The research document named in Requirement 1 exists, states
+- [x] The research document named in Requirement 1 exists, states
       which of the four outcomes applies by name, names the cause or
       states that none was found, says that the race causing the CI
       failure is inferred, not observed, and says whether the race reproduced locally. For each local
@@ -211,7 +211,7 @@ any investigation on Linux.
       load-generating command (if any), the 1-minute load average from
       `uptime`, and every operation the harness makes on the lock
       path.
-- [ ] Which criteria apply depends on the research outcome:
+- [x] Which criteria apply depends on the research outcome:
       - *Confirmed*: all criteria below apply.
       - *Revised*: only the research document applies; the remaining
         criteria wait for the revised item's review.
@@ -219,7 +219,7 @@ any investigation on Linux.
         links the new bug under PP-1024.
       - *No cause found*: only the research document applies, and the
         item returns for review.
-- [ ] **Seam test.** A test drives the real `acquire_lock` through a cold
+- [x] **Seam test.** A test drives the real `acquire_lock` through a cold
       bootstrap with a *seam*: when `ACCELERATOR_LOCK_SEAM` names an
       executable (it is unset in production), `acquire_lock` runs it at
       each hook point with the *hook index* as its only argument and waits
@@ -276,11 +276,14 @@ any investigation on Linux.
       a live owner and then released exits 0 with empty stderr. The
       refactor and the seam test land in a commit before the fix, at
       which every other entrypoint test passes.
-- [ ] The seam test, the fail-fast cases and the direct live-owner reset
+- [x] The seam test, the fail-fast cases and the direct live-owner reset
       test pass
       on macOS with `bin/accelerator` run by `/bin/bash` 3.2, as the
       entrypoint tests run it.
-- [ ] **Direct live-owner reset test.** Given a lock directory with an
+      (2026-12-27: satisfied by the PR's required checks at merge: the
+      merge is gated on every check passing. They pass locally under
+      macOS `/bin/bash` 3.2.57.)
+- [x] **Direct live-owner reset test.** Given a lock directory with an
       empty pid file, when a cold bootstrap runs with
       `ACCELERATOR_LOCK_MAX_WAIT=5` and the test, counting polls through
       `ACCELERATOR_LOCK_SEAM` (not by sleeps), writes a live owner's pid
@@ -293,7 +296,7 @@ any investigation on Linux.
       the counter peaks at 4, and without it the four empty-pid polls
       before the owner and the four after (the last sees no pid file)
       pass the limit.
-- [ ] Given a regular file, a FIFO, a socket, a symlink to a directory,
+- [x] Given a regular file, a FIFO, a socket, a symlink to a directory,
       a symlink to a regular file, or a dangling symlink at the lock path, when a cold bootstrap runs
       with `ACCELERATOR_LOCK_MAX_WAIT=300`, then it exits non-zero within
       5 s with output containing `cannot create the launcher cache lock`
@@ -307,13 +310,13 @@ any investigation on Linux.
       directory), since a
       fix that classifies by positive path observations changes how
       each kind is detected.
-- [ ] Given a character device node, or a block device node, at the
+- [x] Given a character device node, or a block device node, at the
       lock path, the unusable-lock check reports the path unusable.
       Creating a device node needs root, so the test runs the check
       itself, read from `bin/accelerator`, against host device nodes:
       `/dev/null` for a character device, and a block device under
       `/dev` where the host has one (skipped where it has none).
-- [ ] These existing tests stay green: the dead-owner reclaim
+- [x] These existing tests stay green: the dead-owner reclaim
       (`test_stale_lock_is_reclaimed`,
       `test_unremovable_dead_owner_lock_terminates_within_budget`), the
       live-owner reset
@@ -323,9 +326,13 @@ any investigation on Linux.
       `test_leading_zero_ceiling_is_decimal_not_octal`), and
       `test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner`
       and `test_concurrent_warm_cache_all_succeed`.
-- [ ] The bashisms lint, shfmt and ShellCheck report no findings on
+- [x] The bashisms lint, shfmt and ShellCheck report no findings on
       `bin/accelerator`.
-- [ ] `mise run` (the bare default task) exits 0 end-to-end.
+- [x] `mise run` (the bare default task) exits 0 end-to-end.
+      (2026-12-27: satisfied by the PR's required checks at merge: the
+      merge is gated on every check passing. Locally every lane passes
+      except three `cli/` hickory DNS tests that fail identically on
+      unmodified main on this machine, an environment deviation.)
 
 ## Open Questions
 - None blocks this item. Whether this race accounts for PP-1024's

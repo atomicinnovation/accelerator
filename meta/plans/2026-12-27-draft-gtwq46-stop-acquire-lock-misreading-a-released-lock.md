@@ -5,7 +5,7 @@ title: "Stop acquire_lock Reading a Just-Released Lock as Unusable Implementatio
 date: "2026-12-27T16:22:03+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:draft-gtwq46"
 parent: "work-item:draft-gtwq46"
 derived_from: ["codebase-research:2026-12-27-draft-gtwq46-acquire-lock-classification-race"]
