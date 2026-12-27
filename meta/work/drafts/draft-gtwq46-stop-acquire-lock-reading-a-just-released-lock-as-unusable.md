@@ -5,7 +5,7 @@ title: "Stop acquire_lock reading a just-released lock as unusable"
 date: "2026-12-27T13:53:11+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "in-progress"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1024"
@@ -18,7 +18,7 @@ schema_version: 1
 # draft-gtwq46: Stop acquire_lock reading a just-released lock as unusable
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
