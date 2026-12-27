@@ -184,7 +184,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     const pids = [];
     try {
       const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
-        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES: '1' });
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: 'all' });
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
       });

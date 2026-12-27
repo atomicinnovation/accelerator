@@ -491,7 +491,7 @@ describe("the daemon's lifetime", { concurrency: true }, () => {
         idleMs: BUDGET_THAT_NEVER_RUNS_OUT,
         env: {
           ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS: String(wallClock),
-          FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES: '1',
+          FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: 'all',
         },
       },
       async daemon => {
