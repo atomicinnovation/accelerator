@@ -829,14 +829,14 @@ Raise the unit lane's floors to the totals it now reports.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:design-automation` passes, floors raised
-- [ ] `mise run test:integration:design-automation` passes
-- [ ] `mise run check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:design-automation` passes, floors raised
+- [x] `mise run test:integration:design-automation` passes
+- [x] `mise run check` passes
+- [x] `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] None beyond the automated tests.
+- [x] None beyond the automated tests.
 
 ---
 
@@ -1180,6 +1180,26 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   to 2123 ms (mean 1561), launch 178 to 623 ms (mean 408), page setup 116
   to 455 ms (mean 264). On the macOS runner, loading playwright-core is the
   largest share of every cold start, and it is what grows under contention.
+  The post-merge run on `main` (52080114888, job 161034599723) agrees: 33
+  `# cold start` lines, all 39 cases passing; the first browser test 3713 ms
+  (load 1750, launch 1257, page setup 706 ms), the first in `test-run.js`
+  3378 ms (1641, 1026, 711 ms), the rest 1547 to 7394 ms, with load 944 to
+  6067 ms (mean 2233), launch mean 726 ms and page setup mean 322 ms.
+- 2026-12-27: Phase 3 implemented. A cold command's browser acquisition is
+  bounded by `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (read through
+  `budgetFrom`, default 180000), timed from the `playwright_load_began_at_ms`
+  stamp through the launch and page setup; on expiry the command answers
+  the retryable `browser-acquisition-timeout` (`BrowserAcquisitionTimedOut`,
+  with `stage` `launch` or `page-setup`), the attempt is abandoned and its
+  late browser closed, and the daemon keeps running. Attempts are kept in
+  `pendingAcquisitions` and abandoned on shutdown; only a resolved attempt
+  becomes the daemon's browser. Playwright's launch timeout is the budget
+  plus 1000 ms, and the wall clock starts once the page is ready.
+  `PROTOCOL.md` and `CHANGELOG.md` document it. The unit lane reports 216
+  cases (floor raised from 204). Three consecutive runtime-lane runs passed
+  their 39 cases in 13.4, 14.9 and 13.1 s by the runner's own count (15, 19
+  and 15 s wall clock). `mise run fix && mise run check` and bare
+  `mise run` (643 s) exit 0.
 
 ## Deviations
 
@@ -1240,6 +1260,27 @@ with `CONTENTION_ALLOWANCE_MS` (5 s) for contention.
   the client's receipt under contention (seen in CI on ubuntu, and
   reproduced on this Mac in 2 of 2000 requests under CPU load), so the
   bound is the receipt plus the contention allowance.
+
+- Phase 3: the request's `abandon()` stops only its browser-acquisition
+  stamps; its answer is still stamped, since the request whose acquisition
+  timed out is answered and its record must show when (D26).
+- Phase 3: an empty `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` reads as
+  unset, without a warning (D27).
+- Phase 3: the stage `launch` covers loading playwright-core as well as the
+  launch itself; the error names no third stage.
+- Phase 3: the planned test of a page-setup step that throws already exists
+  as `daemon.test.js`'s `a browser whose request interception fails to
+  start is closed and launched afresh`, which passes unchanged through the
+  attempt, so no second test was added.
+- Phase 3: the lifetime test `a browser that wedges after launch is stopped
+  by the command's backstop` asserted the behaviour this phase removes; it
+  is replaced by the planned wall-clock-500, budget-4000 test.
+- Phase 3: an attempt abandoned from outside (by shutdown) never settles,
+  so the request waiting on it is left unanswered whether its browser
+  arrives or its steps fail on the closed browser (D29).
+- Phase 3: the Decision Log's `Enforced at` anchors for D1 to D4, D15 and
+  D21, stale after Phase 2's review fixes or moved by this phase, now
+  point at the current lines.
 
 ## Accepted Residuals
 
@@ -1303,7 +1344,7 @@ connection, which the supervisor reports as a lost connection.
 - **Alternatives**: stamp on the response's `finish` event
 - **Why**: as above.
 - **Cost**: as above.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `request.responseSent();`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    phases.responseSent();`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a cold command's phases are recorded in order before its answer arrives`
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::the backstop's answer is the one recorded, and an operation that settles after it changes nothing`
@@ -1321,9 +1362,9 @@ and diagnostics print both.
 - **Why**: as above.
 - **Cost**: a stall in page setup and one in the launch share a phase name;
   only the record's stamps tell them apart.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/request-phase-diagnosis.js` — `    awaited.page_ready_at_ms === undefined`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/request-phase-diagnosis.js` — `if (stamped(awaited.playwright_load_began_at_ms) && !stamped(awaited.page_ready_at_ms)) {`
 - **Pinned by**:
-  - `skills/design/inventory-design/scripts/playwright/lib/request-phase-diagnosis.test.js::a request whose browser launch began and whose page is not ready is awaited in its cold start`
+  - `skills/design/inventory-design/scripts/playwright/lib/request-phase-diagnosis.test.js::a request whose browser acquisition began and whose page is not ready is awaited in its cold start`
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a launch that never returns is named in cold start, with its request and command`
 
 ### D4: A shared supervisor, declared through `daemonTest`
@@ -1342,12 +1383,12 @@ of the bodies.
 - **Cost**: the guard must learn every new declaration name.
 - **Enforced at**:
   - `skills/design/inventory-design/scripts/playwright/daemon-test-declaration.js` — `export function daemonTestsAgainst(config, { test } = { test: nodeTest }) {`
-  - `tasks/test/design_automation.py` — `(?:test|it|daemonTest)`
+  - `tasks/test/design_automation.py` — `_TEST_DECLARATIONS = ("test", "it", "daemonTest")`
   - `tasks/test/design_automation.py` — `if not _test_callback_ranges(source):`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-test-declaration.test.js::runs under node --test, failing before its timeout named by phase, reporting cold starts and leaving no daemon`
   - `tests/unit/tasks/test_design_automation_bare_returns.py::test_a_bare_return_inside_a_test_body_is_reported`
-  - `tests/unit/tasks/test_design_automation_bare_returns.py::test_a_runtime_suite_with_no_recognised_test_body_is_refused`
+  - `tests/unit/tasks/test_design_automation_bare_returns.py::test_a_suite_with_no_recognised_test_body_is_refused`
 
 ### D5: A 1 s diagnosis allowance
 
@@ -1511,7 +1552,7 @@ depend on configuration, one recoverable and one fatal.
   shutdown; a close that ended the evaluations would settle it at once.
 - **Cost**: a test using the switch must SIGKILL its daemon itself, since
   its shutdown never completes.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `if (process.env.FAKE_PLAYWRIGHT_CLOSE_NEVER_SETTLES) {`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/__fixtures__/playwright-that-evaluates-in-node/node_modules/playwright-core/index.mjs` — `        if (switches.closeNeverSettles) {`
 - **Pinned by**: `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::the backstop's answer is the one recorded, and an operation that settles after it changes nothing`
 
 ### D16: A supervision's temporary directories go once its daemons have exited
@@ -1592,7 +1633,7 @@ depend on configuration, one recoverable and one fatal.
   start on this Mac).
 - **Cost**: one more atomic write per cold command; a field the cold-start
   line and the record both carry.
-- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    phases.playwrightLoadBegan();`
+- **Enforced at**: `skills/design/inventory-design/scripts/playwright/lib/daemon.js` — `    request.playwrightLoadBegan();`
 - **Pinned by**:
   - `skills/design/inventory-design/scripts/playwright/lib/daemon-lifetime.test.js::a slow load of playwright-core is recorded inside the cold start, before the launch began`
   - `skills/design/inventory-design/scripts/playwright/lib/supervised-daemon.test.js::a load of playwright-core that never finishes is named in cold start, loading playwright-core`
