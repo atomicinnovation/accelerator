@@ -93,8 +93,8 @@ url = "2.5"
 # The DNS resolver behind the web page transport's bounded lookups, which
 # std's getaddrinfo cannot bound short of abandoning a thread. Exact-pinned
 # within the range reqwest's hickory-dns feature accepts, so one copy enters
-# the graph. Releases before 0.26.4 cannot read a macOS system configuration
-# that lists a zoned link-local nameserver.
+# the graph. Earlier releases cannot read a macOS system configuration that
+# lists a zoned link-local nameserver.
 hickory-resolver = { version = "=0.26.4", features = [
     "tokio",
     "system-config",
