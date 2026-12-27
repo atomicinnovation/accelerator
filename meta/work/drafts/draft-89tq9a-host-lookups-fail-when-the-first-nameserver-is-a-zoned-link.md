@@ -123,7 +123,8 @@ Requirements for the fix:
   release within the `0.26` range reqwest `0.13.5` already accepts, so
   reqwest stays where it is. The same change removes the
   `core-foundation@0.9.4` skip from `cli/deny.toml`, which the upgrade
-  leaves unused.
+  leaves unused, and regenerates the shipped third-party notices, which
+  list hickory 0.26.3.
 - The research CLI's resolver is built from the machine's system DNS
   configuration also when that configuration contains a nameserver with a
   zone suffix. Which nameservers hickory keeps, and in what order, is
@@ -213,7 +214,8 @@ Out of scope:
 - External: `hickory-resolver`, exact-pinned in `cli/Cargo.toml` in lockstep
   with reqwest `=0.13.5`'s `hickory-dns` feature, which accepts any `0.26`
   release. No new crate is needed. The lockfile update also moves
-  `hickory-proto` to 0.26.4, `system-configuration` to 0.8.0 and
+  `hickory-net` and `hickory-proto` to 0.26.4, `system-configuration` to
+  0.8.0 and
   `prefix-trie` to 0.10.2; the move to `core-foundation` 0.10 alone makes
   the `core-foundation@0.9.4` skip in `cli/deny.toml` unused.
 - Affected consumers: the CLI's other HTTP clients share the pin through
