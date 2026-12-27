@@ -2217,6 +2217,11 @@ first run.
       baseline and 2 candidate repetitions had landed. The user decided
       on 2026-12-27 to start a new slug now and fix the launcher
       cache-lock flake in parallel as its own item (D28).
+      `release-guard-canary-macos-2`, same base and candidate, was
+      ruled out in turn by baseline rep 2's failure (run 52134378830)
+      on the design-automation daemon flake (`draft-adaz61`), after 1
+      baseline and no candidate repetition had landed. No further slug
+      was started; macOS waits on the user's decision.
 - [ ] Step 3, macOS: not judged (too thin); indicative job medians
       781 s against 570.5 s, recorded as such.
 - [x] Step 5, macOS: the stopped slug's run IDs, restore states, runner

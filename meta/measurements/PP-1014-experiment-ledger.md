@@ -1540,6 +1540,60 @@ Notes:
   13 release-guard tests, every macOS replacement the Gate change entry
   names among them and none of the references it replaces.
 
+#### release-guard-canary-macos-2: replace release-guard's builds with a test-loopback canary on macOS, second slug
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: as `release-guard-canary-macos`
+- **Predicted saving**: as `release-guard-canary-macos`: 10.6 s to
+  about 258–262 s per run, derived
+- **Falsifier**: as `release-guard-canary-macos`: the measured saving,
+  in this experiment or in the pull-request comparison, below 10.6 s in
+  the one macOS class
+- **Experiment slug**: `release-guard-canary-macos-2`
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, as in `release-guard-canary-macos`
+- **Run IDs per arm** (3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in both repetitions a runner started; the baseline
+  restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Darwin-arm64-e4753c4d-a5b9007e`
+  with a full match; no candidate repetition started, so the
+  candidate's restore was not observed; neither saved):
+  - baseline: landed 52119069625 (rep 1); failed 52134378830 (rep 2)
+  - candidate: cancelled before a runner started them 52119069707 (rep
+    1) and 52134378633 (rep 2)
+- **Decision**: stopped, not judged: baseline repetition 2 failed on the
+  design-automation daemon flake in the base's own
+  `test:integration:design-automation` (see the notes), which rules the
+  slug out after 1 baseline and no candidate repetition had landed
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
+  1 landed run and 1 failed, candidate none, too thin
+- **Measured saving**: none. The one landed baseline job took 713 s
+- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Post-merge comparison**: not merged
+- **Status**: open; ruled out by a failed repetition; macOS stays
+  unjudged pending the user's decision
+
+Notes:
+
+- Started on the user's decision of 2026-12-27 recorded in
+  `release-guard-canary-macos`'s notes, pushed from 13:57 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-macos-2
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  macos-latest`, no `--save-caches`, paired single repetitions. Network
+  drops to `api.github.com` interrupted two pushes (exit 75), each
+  resumed by the next.
+- The failure, baseline rep 2 (run 52134378830, job 161208653022), is
+  the flake decision 16 anticipated and `draft-adaz61` follows:
+  `test:integration:design-automation` reported `# fail 0`,
+  `# cancelled 2` and "expected at least 38 executed runtime cases, got
+  37", its two cancelled tests both 30 s timeouts
+  (`testTimeoutFailure`): "a click that navigates to an internal host
+  is refused" (`daemon-runtime.test.js:357`) and "an operation that
+  hangs past the backstop returns a complete envelope"
+  (`test-run.js:400`). Every other task was still passing when the job
+  stopped.
+
 ## Gate changes
 
 #### test:integration:release-guard: prove the release guard on a test-loopback canary
