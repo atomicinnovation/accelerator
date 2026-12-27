@@ -11,7 +11,7 @@ import { realpathSync } from 'node:fs';
 import { request } from 'node:http';
 import { resolve as pathResolve } from 'node:path';
 import { readServerInfo, SERVER_STOPPED_FILE } from './state.js';
-import { originOf } from './daemon.js';
+import { budgetFrom, originOf } from './daemon.js';
 
 function withTmpDir(fn) {
   const dir = realpathSync(mkdtempSync(resolve(tmpdir(), 'daemon-test-')));
@@ -494,6 +494,62 @@ test('a browser whose request interception fails to start is closed and launched
   });
 });
 
+async function recordedLaunchOptions(extraEnv) {
+  return withTmpDir(async dir => {
+    const log = resolve(dir, 'playwright.log');
+    const child = forkDaemon(dir, {
+      ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000',
+      ACCELERATOR_PLAYWRIGHT_NS_ROOT: pathResolve(
+        import.meta.dirname,
+        '__fixtures__/playwright-that-records-its-launch'
+      ),
+      FAKE_PLAYWRIGHT_LOG: log,
+      ...extraEnv,
+    });
+    try {
+      const info = await waitForInfo(dir, 5000);
+      await send(info.url, { protocol: 1, command: 'navigate', url: 'https://app.example.com/' });
+      return readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map(line => JSON.parse(line))
+        .find(({ event }) => event === 'launch').options;
+    } finally {
+      child.kill('SIGTERM');
+    }
+  });
+}
+
+function assertBetween(actual, low, high, what) {
+  assert.ok(
+    actual >= low && actual <= high,
+    `${what} was ${actual}, expected between ${low} and ${high}`
+  );
+}
+
+test("Playwright's launch timeout is the acquisition budget left at the launch, plus one second", { timeout: 8000 }, async () => {
+  const margin = 1000;
+  const allowance = 2000;
+  const loadMs = 1000;
+  const budget = 2500;
+
+  assertBetween(
+    (await recordedLaunchOptions({})).timeout,
+    180000 + margin - allowance,
+    180000 + margin,
+    'the default launch timeout'
+  );
+  assertBetween(
+    (await recordedLaunchOptions({
+      ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: String(budget),
+      FAKE_PLAYWRIGHT_IMPORT_MS: String(loadMs),
+    })).timeout,
+    margin,
+    budget - loadMs + margin,
+    'the launch timeout after a slow load'
+  );
+});
+
 test('the browser keeps cross-site frames on the intercepted page and blocks service workers', { timeout: 8000 }, async () => {
   await withTmpDir(async dir => {
     const log = resolve(dir, 'playwright.log');
@@ -525,4 +581,48 @@ test('the browser keeps cross-site frames on the intercepted page and blocks ser
       child.kill('SIGTERM');
     }
   });
+});
+
+function budgetReading(raw) {
+  const warnings = [];
+  const budgetMs = budgetFrom(raw, {
+    defaultMs: 180000,
+    ceilingMs: 1800000,
+    name: 'ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS',
+    warn: message => warnings.push(message),
+  });
+  return { budgetMs, warnings };
+}
+
+test('an unset or empty budget is the default, without a warning', () => {
+  assert.deepEqual(budgetReading(undefined), { budgetMs: 180000, warnings: [] });
+  assert.deepEqual(budgetReading(''), { budgetMs: 180000, warnings: [] });
+});
+
+test('a positive whole budget is used as given', () => {
+  assert.deepEqual(budgetReading('2500'), { budgetMs: 2500, warnings: [] });
+});
+
+test('a budget at its ceiling is used as given, without a warning', () => {
+  assert.deepEqual(budgetReading('1800000'), { budgetMs: 1800000, warnings: [] });
+});
+
+test('a budget over its ceiling is clamped to it, with a warning', () => {
+  assert.deepEqual(budgetReading('1800001'), {
+    budgetMs: 1800000,
+    warnings: [
+      'inventory-design: ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS=1800001 exceeds ceiling; clamped to 1800000ms',
+    ],
+  });
+});
+
+test('a budget that is not a positive whole number falls back to the default, with a warning', () => {
+  for (const raw of ['0', '-5', 'abc', '100abc', '1.5']) {
+    assert.deepEqual(budgetReading(raw), {
+      budgetMs: 180000,
+      warnings: [
+        `inventory-design: ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS=${raw} is not a positive integer; using 180000ms`,
+      ],
+    }, `for ${JSON.stringify(raw)}`);
+  }
 });

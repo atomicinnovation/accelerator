@@ -184,7 +184,7 @@ describe('a supervised daemon wait that does not complete names its phase', { co
     const pids = [];
     try {
       const { failure } = await supervisedRejection(againstTheFakeBrowser(), async daemons => {
-        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_NEW_CONTEXT_NEVER_SETTLES: '1' });
+        const daemon = await daemons.startDaemon({ FAKE_PLAYWRIGHT_WEDGED_CONTEXTS: 'all' });
         pids.push(daemon.pid);
         await daemon.send(WARM_UP);
       });
@@ -585,5 +585,24 @@ describe('a supervised command reports the cold start it paid', { concurrency: t
     const [{ totalMs, loadMs, launchMs: launched, pageSetupMs }] = coldStarts;
     assert.ok(launched >= launchMs - TIMER_GRANULARITY_MS, JSON.stringify(coldStarts));
     assert.equal(totalMs, loadMs + launched + pageSetupMs);
+  });
+
+  test('a command whose browser acquisition timed out reports no cold start', { timeout: CASE_TIMEOUT_MS }, async () => {
+    const coldStarts = [];
+    let answer;
+    await superviseDaemons(
+      againstTheFakeBrowser({ onColdStart: coldStart => coldStarts.push(coldStart) }),
+      async daemons => {
+        const daemon = await daemons.startDaemon({
+          ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS: '500',
+          FAKE_PLAYWRIGHT_LAUNCH_MS: '1500',
+          FAKE_PLAYWRIGHT_SLOW_LAUNCHES: '1',
+        });
+        answer = await daemon.send(WARM_UP);
+      }
+    );
+
+    assert.equal(answer.error, 'browser-acquisition-timeout', JSON.stringify(answer));
+    assert.deepEqual(coldStarts, []);
   });
 });

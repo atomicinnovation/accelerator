@@ -44,7 +44,8 @@ use design::executor::ports::Spawner;
 /// The mode every file the launcher and the daemon create inherits.
 const OWNER_ONLY_UMASK: libc::mode_t = 0o077;
 
-/// The only inherited variables the long-lived daemon spawn carries through.
+/// The only inherited variables the long-lived daemon spawn carries through:
+/// the process basics and the caller's budgets for the daemon.
 ///
 /// The spawn `env_clear`s and re-adds exactly these plus the explicit runtime
 /// vars, so `ACCELERATOR_BROWSER_AUTH_HEADER` and `ACCELERATOR_BROWSER_LOCATION`
@@ -52,18 +53,26 @@ const OWNER_ONLY_UMASK: libc::mode_t = 0o077;
 /// environment for auth — the client injects both per request into the loopback
 /// body — so this asymmetry is deliberate: `ExecClient` keeps the full
 /// environment (it must read both to inject them), the daemon does not.
-const DAEMON_ENV_ALLOWLIST: &[&str] = &["PATH", "HOME", "TMPDIR"];
+const DAEMON_ENV_ALLOWLIST: &[&str] = &[
+    "PATH",
+    "HOME",
+    "TMPDIR",
+    "ACCELERATOR_PLAYWRIGHT_IDLE_MS",
+    "ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS",
+    "ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS",
+];
 
 /// The daemon's complete environment: the allowlisted base vars resolved from
-/// this process, then the explicit runtime vars. Applied after `env_clear`, so
-/// what this returns is exactly what the child inherits.
+/// what this process inherited, then the explicit runtime vars. Applied after
+/// `env_clear`, so what this returns is exactly what the child inherits.
 fn daemon_environment(
+    inherited: impl Fn(&str) -> Option<OsString>,
     runtime: &[(String, String)],
 ) -> Vec<(OsString, OsString)> {
     let mut environment: Vec<(OsString, OsString)> = DAEMON_ENV_ALLOWLIST
         .iter()
         .filter_map(|name| {
-            std::env::var_os(name).map(|value| (OsString::from(name), value))
+            inherited(name).map(|value| (OsString::from(name), value))
         })
         .collect();
     for (name, value) in runtime {
@@ -152,7 +161,9 @@ impl Spawner for DaemonSpawner {
         // Cleared then rebuilt from an allowlist, so the auth env the client
         // reads never rests in the long-lived daemon's environment.
         command.env_clear();
-        for (name, value) in daemon_environment(&self.environment) {
+        for (name, value) in
+            daemon_environment(|name| std::env::var_os(name), &self.environment)
+        {
             command.env(name, value);
         }
         command.env(IDENTITY_FD_VAR, IDENTITY_FD.to_string());
@@ -366,6 +377,8 @@ impl BootstrapDiagnostics for BootstrapLog {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
+    use std::ffi::OsString;
+
     use design::executor::ports::ProcessProbe as _;
 
     use super::daemon_environment;
@@ -457,17 +470,71 @@ mod tests {
         assert_ne!(generate_token(), generate_token());
     }
 
+    fn inheriting(
+        variables: &'static [(&'static str, &'static str)],
+    ) -> impl Fn(&str) -> Option<OsString> {
+        move |name| {
+            variables
+                .iter()
+                .find(|(inherited, _)| *inherited == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+    }
+
+    #[test]
+    fn the_daemon_environment_carries_the_callers_daemon_budgets() {
+        let environment = daemon_environment(
+            inheriting(&[
+                ("ACCELERATOR_PLAYWRIGHT_IDLE_MS", "1000"),
+                ("ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS", "2000"),
+                ("ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS", "3000"),
+            ]),
+            &[],
+        );
+
+        for budget in [
+            ("ACCELERATOR_PLAYWRIGHT_IDLE_MS", "1000"),
+            ("ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS", "2000"),
+            ("ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS", "3000"),
+        ] {
+            assert!(
+                environment.contains(&(
+                    OsString::from(budget.0),
+                    OsString::from(budget.1)
+                )),
+                "{budget:?} missing from {environment:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_daemon_budget_the_caller_did_not_set_is_absent() {
+        let environment = daemon_environment(inheriting(&[]), &[]);
+
+        assert!(
+            !environment.iter().any(|(name, _)| name
+                .to_string_lossy()
+                .starts_with("ACCELERATOR_PLAYWRIGHT_")),
+            "{environment:?}"
+        );
+    }
+
     /// The daemon's whole environment is this list (applied after `env_clear`),
     /// so proving no `ACCELERATOR_BROWSER_*` name appears in it proves neither
-    /// the header nor the location can reach the daemon — whatever this process
-    /// inherited.
+    /// the header nor the location can reach the daemon.
     #[test]
     fn the_daemon_environment_carries_no_browser_auth_variable() {
         let runtime = vec![(
             "ACCELERATOR_PLAYWRIGHT_STATE_DIR".to_owned(),
             "/tmp/state".to_owned(),
         )];
-        let environment = daemon_environment(&runtime);
+        let environment = daemon_environment(
+            inheriting(&[
+                ("ACCELERATOR_BROWSER_AUTH_HEADER", "Authorization: secret"),
+                ("ACCELERATOR_BROWSER_LOCATION", "https://app.example.com/"),
+            ]),
+            &runtime,
+        );
         let names: Vec<String> = environment
             .iter()
             .map(|(name, _)| name.to_string_lossy().into_owned())

@@ -193,6 +193,7 @@ forwarding. They apply on the `links` request envelope too.
 |-----------------------|-----------|-----------|----------------------------------------------------------|
 | `missing-url`         | `usage`   | false     | `url` field absent                                       |
 | `navigation-refused`  | `browser` | false     | The target, or a redirect hop, is refused by the access policy; the request is aborted before its fetch |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget                     |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception                          |
 
@@ -234,6 +235,7 @@ ARIA snapshot: YAML text naming each node's role and accessible name.
 
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -301,12 +303,13 @@ reach agent context. Callers that need route identity work off
 add an explicit opt-in flag rather than relaxing the default.
 
 **Blocking**: yes (member of `BLOCKING_OPS`); the per-op wall-clock
-timer arms once the browser is ready and disarms on completion.
+timer arms once the page is ready and disarms on completion.
 
 **Error codes**
 
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -387,6 +390,7 @@ additional selectors.
 | Code                   | Category     | Retryable | Condition                                          |
 |------------------------|--------------|-----------|----------------------------------------------------|
 | `path-outside-allowed` | `filesystem` | false     | `path` resolves outside `<state-dir>/screenshots/` |
+| `browser-acquisition-timeout` | `browser`    | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded`  | `browser`    | false     | Op exceeded per-op wall-clock budget               |
 | `internal-error`       | `browser`    | false     | Unexpected Playwright exception                    |
 
@@ -424,6 +428,7 @@ below.
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-expression`  | `usage`   | false     | `expression` field absent            |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -457,6 +462,7 @@ Click an element identified by an accessibility ref or CSS selector.
 | Code                  | Category  | Retryable | Condition                            |
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-ref`         | `usage`   | false     | `ref` field absent                   |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -492,6 +498,7 @@ Fill a form field identified by an accessibility ref or CSS selector.
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-ref`         | `usage`   | false     | `ref` field absent                   |
 | `missing-text`        | `usage`   | false     | `text` field absent                  |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -543,6 +550,7 @@ If `timeout_ms` was capped by the wall-clock budget:
 |-----------------------|-----------|-----------|--------------------------------------|
 | `missing-text`        | `usage`   | false     | `text` field absent                  |
 | `wait-for-timeout`    | `browser` | true      | Text did not appear within timeout   |
+| `browser-acquisition-timeout` | `browser` | true      | Loading playwright-core, launching Chromium or page setup exceeded the browser acquisition budget (see Daemon Lifetime) |
 | `wall-clock-exceeded` | `browser` | false     | Op exceeded per-op wall-clock budget |
 | `internal-error`      | `browser` | false     | Unexpected Playwright exception      |
 
@@ -750,16 +758,36 @@ whichever comes first.
   `ACCELERATOR_PLAYWRIGHT_IDLE_MS` (default 600000 ms), counted on a monotonic
   clock from start-up or from the end of the last accepted request. The idle
   period never runs while a request is in flight.
+- **Browser acquisition.** A cold command, the first browser command a
+  daemon serves or the first after a failed acquisition, first acquires
+  Chromium: it loads playwright-core, launches Chromium, and sets up the
+  browser context, page and request interception. That is bounded by
+  `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (default 180000 ms), timed
+  from the load of playwright-core. A value over the wall-clock ceiling of
+  1800000 ms is clamped to it, and a value that is not a positive integer
+  falls back to the default, each with a warning on stderr. When the budget
+  runs out, the daemon answers the command with the retryable
+  `browser-acquisition-timeout`, whose `details` name the budget
+  (`browser_acquisition_ms`) and the stage it ran out in (`launch`, which
+  includes loading playwright-core, or `page-setup`), closes the browser
+  whenever it arrives, and keeps running; the next browser command acquires
+  afresh. An acquisition whose budget runs out while playwright-core is
+  still loading launches no Chromium. Playwright's own launch timeout is what
+  remains of the budget when the launch begins, plus 1000 ms, so the budget
+  answers first and an abandoned launch ends at most 1000 ms after it. A stop
+  that begins during an acquisition leaves the waiting command unanswered;
+  a stop during the load launches no Chromium, and a browser that arrives
+  before the daemon exits, at most 3000 ms after the stop began, is closed.
+  A launch still in progress when the daemon exits is ended by
+  playwright-core's own exit handler, which kills every browser process it
+  has started.
 - **Wall clock.** Each blocking command (a member of `BLOCKING_OPS`) has a
   backstop of its own, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` (default
-  300000 ms) plus 2000 ms, started once Chromium has launched (at once on a
-  warm daemon). It covers the browser context, page and request interception
-  set up after the launch, as well as the operation. No command can cancel
-  another's backstop. When one fires, the daemon answers that command with
-  `wall-clock-exceeded` and stops, so while blocking commands are in flight
-  the daemon stops no later than the oldest one's backstop.
-- **Launching Chromium** is bounded by Playwright's launch timeout, which the
-  daemon does not set, inheriting Playwright's default of 180000 ms.
+  300000 ms) plus 2000 ms, started once the page is ready (at once on a warm
+  daemon), so it covers the operation and not the cold start. No command can
+  cancel another's backstop. When one fires, the daemon answers that command
+  with `wall-clock-exceeded` and stops, so while blocking commands are in
+  flight the daemon stops no later than the oldest one's backstop.
 - **Receiving a request** is bounded by Node's HTTP server timeouts, which the
   daemon also inherits: `headersTimeout` (60000 ms) and `requestTimeout`
   (300000 ms) as of Node 18.
@@ -781,12 +809,17 @@ blocking command keeps its backstop.
 The Playwright daemon reads the following environment variables. All
 are optional; defaults apply when unset. Variables are read once at
 daemon startup and cannot be changed at runtime without restarting
-the daemon.
+the daemon. `accelerator design executor` passes the caller's
+`ACCELERATOR_PLAYWRIGHT_IDLE_MS`, `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS` and
+`ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` to a daemon it spawns, and no
+other variable the caller sets; a daemon it reuses keeps the values it started
+with.
 
 | Variable                                | Default       | Set by    | Meaning |
 |-----------------------------------------|---------------|-----------|---------|
 | `ACCELERATOR_PLAYWRIGHT_IDLE_MS`        | `600000`      | caller    | Idle shutdown timeout (ms), counted from the daemon's last activity: start-up, or the end of its last accepted request (see Daemon Lifetime). Bounds the in-memory lifetime of an auth-bearing browser context between commands. Do not raise without considering auth-context exposure. Lowered from `1800000` in this release. |
-| `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`  | `300000`      | caller    | Per-op wall-clock budget (ms) for any `BLOCKING_OPS` command. Hard-capped at 1800000 (30 min) regardless of override. Each blocking command has a backstop of its own, started once Chromium has launched, so launching is not charged to the first operation but the setup that follows it is (see Daemon Lifetime). A command that honours the budget answers with its own typed envelope (`wait-for-timeout`, and `timeout_ms` capping below); `wall-clock-exceeded` is a backstop for a command that ignores its timeout entirely, and so fires 2000 ms past the budget, outside the cap. |
+| `ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS`  | `300000`      | caller    | Per-op wall-clock budget (ms) for any `BLOCKING_OPS` command. Hard-capped at 1800000 (30 min) regardless of override. Each blocking command has a backstop of its own, started once the page is ready, so a cold start, which the browser acquisition budget bounds, is not charged to the operation (see Daemon Lifetime). A command that honours the budget answers with its own typed envelope (`wait-for-timeout`, and `timeout_ms` capping below); `wall-clock-exceeded` is a backstop for a command that ignores its timeout entirely, and so fires 2000 ms past the budget, outside the cap. |
+| `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` | `180000` | caller | Browser acquisition budget (ms) for a cold command: loading playwright-core, launching Chromium, and setting up its context, page and request interception. Clamped, with a warning, to the wall-clock ceiling of 1800000; any value that is not a positive integer falls back to the default with a warning. A cold start that outlasts it answers `browser-acquisition-timeout`, closes the browser when it arrives, and leaves the daemon running (see Daemon Lifetime). |
 | `ACCELERATOR_PLAYWRIGHT_STATE_DIR`      | derived       | launcher  | Per-project, per-browser slot; see State Directory. Set by `accelerator design executor`; callers should not set it directly. |
 | `ACCELERATOR_PLAYWRIGHT_IDENTITY_FD`    | derived       | launcher  | Descriptor the daemon reads its identity record from at startup. Set by `accelerator design executor` on the daemon spawn only; a daemon started without it exits. |
 | `ACCELERATOR_PLAYWRIGHT_NS_ROOT`        | derived       | launcher  | Root of the vendored driver tree. Set by `accelerator design executor` from the resolved runtime; the daemon imports `playwright-core` from it by absolute path, so callers must not set it directly. |

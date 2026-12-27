@@ -26,8 +26,8 @@ import { requestPhaseRecorder } from './request-phases.js';
 // ACCELERATOR_PLAYWRIGHT_IDLE_MS.
 const IDLE_MS = parseInt(process.env.ACCELERATOR_PLAYWRIGHT_IDLE_MS || '600000', 10);
 const WALL_CLOCK_RAW = parseInt(process.env.ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS || '300000', 10);
-const WALL_CLOCK_CEILING = 1800000; // 30 min hard ceiling
-const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
+const BUDGET_CEILING_MS = 1800000; // 30 min hard ceiling
+const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, BUDGET_CEILING_MS);
 
 // How long past the budget the backstop waits. It sits deliberately outside
 // WALL_CLOCK_MS — and so outside the ceiling — because it guards the operations
@@ -36,6 +36,15 @@ const WALL_CLOCK_MS = Math.min(WALL_CLOCK_RAW, WALL_CLOCK_CEILING);
 const WALL_CLOCK_GRACE_MS = 2000;
 
 const LONGEST_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+const BROWSER_ACQUISITION_DEFAULT_MS = 180000;
+
+// Past the acquisition budget, so that the budget, which answers with a typed
+// error and closes the late browser, is what ends a stalled launch rather than
+// Playwright's own timeout.
+const LAUNCH_TIMEOUT_MARGIN_MS = 1000;
+
+const UNSETTLED = new Promise(() => {});
 
 const RECORDABLE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
@@ -90,6 +99,41 @@ export function originOf(value) {
   }
 }
 
+const POSITIVE_WHOLE_NUMBER = /^[1-9][0-9]*$/;
+
+export function budgetFrom(raw, { defaultMs, ceilingMs, name, warn }) {
+  if (raw === undefined || raw === '') return defaultMs;
+  if (!POSITIVE_WHOLE_NUMBER.test(raw)) {
+    warn(`inventory-design: ${name}=${raw} is not a positive integer; using ${defaultMs}ms`);
+    return defaultMs;
+  }
+  const budgetMs = Number(raw);
+  if (budgetMs > ceilingMs) {
+    warn(`inventory-design: ${name}=${raw} exceeds ceiling; clamped to ${ceilingMs}ms`);
+    return ceilingMs;
+  }
+  return budgetMs;
+}
+
+export class BrowserAcquisitionTimedOut extends Error {
+  constructor({ budgetMs, stage }) {
+    super(`Chromium was not ready within the ${budgetMs}ms browser acquisition budget.`);
+    this.name = 'BrowserAcquisitionTimedOut';
+    this.budgetMs = budgetMs;
+    this.stage = stage;
+  }
+
+  get envelope() {
+    return makeError({
+      error: 'browser-acquisition-timeout',
+      message: this.message,
+      category: 'browser',
+      retryable: true,
+      details: { browser_acquisition_ms: this.budgetMs, stage: this.stage },
+    });
+  }
+}
+
 function navigationRefusedEnvelope(refusal) {
   return makeError({
     error: 'navigation-refused',
@@ -108,14 +152,23 @@ export async function startDaemon({ stateDir }) {
 
   ensureStateDir(stateDir);
 
-  const requestPhases = requestPhaseRecorder({
-    stateDir,
-    warn: message => process.stderr.write(`${message}\n`),
-  });
+  const warn = message => process.stderr.write(`${message}\n`);
+  const browserAcquisitionMs = budgetFrom(
+    process.env.ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS,
+    {
+      defaultMs: BROWSER_ACQUISITION_DEFAULT_MS,
+      ceilingMs: BUDGET_CEILING_MS,
+      name: 'ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS',
+      warn,
+    }
+  );
+
+  const requestPhases = requestPhaseRecorder({ stateDir, warn });
   requestPhases.forgetPredecessor();
 
   let browser = null;
   let page = null;
+  const pendingAcquisitions = new Set();
   let shutdownInitiated = false;
   let idleTimer = null;
   let requestsInFlight = 0;
@@ -165,6 +218,7 @@ export async function startDaemon({ stateDir }) {
     // been closed` instead of a clean respawn.
     removeServerFiles(stateDir);
 
+    for (const attempt of pendingAcquisitions) attempt.abandon();
     try { await browser?.close(); } catch {}
 
     server.close(() => process.exit(reason === 'wall-clock' ? 2 : 0));
@@ -270,33 +324,63 @@ export async function startDaemon({ stateDir }) {
 
   // ------ Browser / page --------------------------------------------------
 
-  async function ensurePage({ onBrowserLaunched, phases }) {
-    if (page) {
-      onBrowserLaunched?.();
-      return;
+  async function ensurePage({ onPageReady, phases }) {
+    if (!page) {
+      const attempt = acquireBrowserWithin(browserAcquisitionMs, phases);
+      pendingAcquisitions.add(attempt);
+      try {
+        ({ browser, page } = await attempt.ready);
+      } finally {
+        pendingAcquisitions.delete(attempt);
+      }
     }
-    phases.playwrightLoadBegan();
-    const { chromium } = await importPlaywright({
-      nsRoot: process.env.ACCELERATOR_PLAYWRIGHT_NS_ROOT,
-    });
-    // The path the executor resolved — the bundled headless shell, or the
-    // design.browser_path hatch. Passing it is what makes playwright-core skip
-    // its own browser registry, so a sealed read-only tree is never consulted.
-    const executablePath = process.env.ACCELERATOR_DESIGN_BROWSER_EXECUTABLE;
-    // The request interceptor sees only the page's own target. Site isolation
-    // would move a cross-site frame's navigations onto a target of its own, and
-    // a service worker's fetches never pass through the page at all, so both
-    // are kept off for every request to stay judged.
-    phases.browserLaunchBegan();
-    browser = await chromium.launch({
-      headless: true,
-      executablePath,
-      args: ['--disable-site-isolation-trials'],
-    });
-    phases.browserLaunched();
-    onBrowserLaunched?.();
-    try {
-      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    onPageReady?.();
+  }
+
+  function acquireBrowserWithin(budgetMs, phases) {
+    let abandoned = false;
+    let launched = null;
+    let stage = 'launch';
+    let expiryTimer;
+
+    function abandon() {
+      if (abandoned) return;
+      abandoned = true;
+      clearTimeout(expiryTimer);
+      phases.acquisitionAbandoned();
+      closeQuietly(launched);
+    }
+
+    function adopt(browserLaunched) {
+      launched = browserLaunched;
+      if (abandoned) closeQuietly(launched);
+    }
+
+    async function acquire() {
+      const { chromium } = await importPlaywright({
+        nsRoot: process.env.ACCELERATOR_PLAYWRIGHT_NS_ROOT,
+      });
+      if (abandoned) return UNSETTLED;
+      // The path the executor resolved — the bundled headless shell, or the
+      // design.browser_path hatch. Passing it is what makes playwright-core skip
+      // its own browser registry, so a sealed read-only tree is never consulted.
+      const executablePath = process.env.ACCELERATOR_DESIGN_BROWSER_EXECUTABLE;
+      // The request interceptor sees only the page's own target. Site isolation
+      // would move a cross-site frame's navigations onto a target of its own, and
+      // a service worker's fetches never pass through the page at all, so both
+      // are kept off for every request to stay judged.
+      phases.browserLaunchBegan();
+      adopt(
+        await chromium.launch({
+          headless: true,
+          executablePath,
+          args: ['--disable-site-isolation-trials'],
+          timeout: budgetRemaining() + LAUNCH_TIMEOUT_MARGIN_MS,
+        })
+      );
+      phases.browserLaunched();
+      stage = 'page-setup';
+      const ctx = await launched.newContext({ serviceWorkers: 'block' });
       const intercepted = await ctx.newPage();
 
       // A refusal is recorded only for the main frame, so a sub-frame abort
@@ -309,25 +393,54 @@ export async function startDaemon({ stateDir }) {
           lastRefusal = refusal;
         },
       });
-      page = intercepted;
       phases.pageReady();
-    } catch (error) {
-      // A page without its interceptor would navigate unjudged, so the next
-      // command starts again from a fresh browser rather than reusing it.
-      await discardBrowser();
-      throw error;
+      return { browser: launched, page: intercepted };
     }
+
+    async function acquireUnlessAbandoned() {
+      try {
+        const acquired = await acquire();
+        if (!abandoned) return acquired;
+      } catch (error) {
+        if (!abandoned) throw error;
+      }
+      return UNSETTLED;
+    }
+
+    const deadline = performance.now() + budgetMs;
+    function budgetRemaining() {
+      return Math.max(0, Math.ceil(deadline - performance.now()));
+    }
+
+    const expiry = new Promise((_, reject) => {
+      expiryTimer = setTimeout(
+        () => reject(new BrowserAcquisitionTimedOut({ budgetMs, stage })),
+        budgetMs
+      );
+    });
+    phases.playwrightLoadBegan();
+    // A page without its interceptor would navigate unjudged, so a failed
+    // attempt closes its browser and the next command starts afresh.
+    const ready = Promise.race([acquireUnlessAbandoned(), expiry]).then(
+      acquired => {
+        clearTimeout(expiryTimer);
+        return acquired;
+      },
+      error => {
+        abandon();
+        throw error;
+      }
+    );
+    return { ready, abandon };
   }
 
-  async function discardBrowser() {
-    const launched = browser;
-    browser = null;
-    try { await launched?.close(); } catch {}
+  function closeQuietly(launchedBrowser) {
+    launchedBrowser?.close().catch(() => {});
   }
 
   // ------ Request handler -------------------------------------------------
 
-  async function handleRequest(req, { onBrowserLaunched, phases }) {
+  async function handleRequest(req, { onPageReady, phases }) {
     if (req.protocol !== PROTOCOL) return protocolMismatch(req.protocol);
 
     const cmd = req.command;
@@ -395,7 +508,7 @@ export async function startDaemon({ stateDir }) {
     }
 
     // All remaining commands require the browser
-    await ensurePage({ onBrowserLaunched, phases });
+    await ensurePage({ onPageReady, phases });
 
     switch (cmd) {
       case 'navigate': {
@@ -649,18 +762,14 @@ export async function startDaemon({ stateDir }) {
       try {
         result = await handleRequest(parsed, {
           phases,
-          // Armed once Chromium has launched, not before the call: launching
-          // can outrun any sane per-op budget, and charging a cold start to
-          // the operation kills the daemon on its first browser command. The
-          // setup that follows the launch is charged, since nothing else
-          // bounds it. The commands that return before acquiring the browser
-          // — and a request arriving mid-shutdown — arm nothing.
-          onBrowserLaunched: () => {
+          onPageReady: () => {
             if (isBlocking) disarmWallClock = armWallClock(parsed.command, res, phases);
           },
         });
       } catch (e) {
-        result = makeError({ error: 'internal-error', message: e.message || String(e), category: 'browser', retryable: false });
+        result = e instanceof BrowserAcquisitionTimedOut
+          ? e.envelope
+          : makeError({ error: 'internal-error', message: e.message || String(e), category: 'browser', retryable: false });
       } finally {
         // Fail-closed between commands: a subresource that fires in the gap
         // before the next command re-declares auth is stripped, never riding
@@ -706,7 +815,7 @@ export async function startDaemon({ stateDir }) {
   process.on('SIGINT', () => shutdown('sigint'));
   if (process.channel) process.on('disconnect', () => shutdown('parent-gone'));
 
-  if (WALL_CLOCK_RAW > WALL_CLOCK_CEILING) {
-    process.stderr.write(`inventory-design: ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS=${WALL_CLOCK_RAW} exceeds ceiling; clamped to ${WALL_CLOCK_CEILING}ms\n`);
+  if (WALL_CLOCK_RAW > BUDGET_CEILING_MS) {
+    process.stderr.write(`inventory-design: ACCELERATOR_PLAYWRIGHT_WALL_CLOCK_MS=${WALL_CLOCK_RAW} exceeds ceiling; clamped to ${BUDGET_CEILING_MS}ms\n`);
   }
 }
