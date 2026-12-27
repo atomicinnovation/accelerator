@@ -2,10 +2,15 @@ from pathlib import Path
 
 import pytest
 from invoke import Context, Exit, Result
+from invoke.exceptions import CommandTimedOut
 
 from tasks.shared.paths import CLI_TARGET_DIR
 from tasks.test import integration
 from tasks.test.helpers import accelerator_env
+from tests.unit.tasks.design_automation_lane_runs import (
+    suite_run,
+    warm_up_run,
+)
 
 _TAP = "# pass 38\n# fail 0\n# skipped 0\n"
 _WARMED_UP = Result(stdout="design-automation: Chromium warm-up: cold start\n")
@@ -31,12 +36,15 @@ def trees(tmp_path):
 
 
 def _suite_environment(context):
-    [suite_run] = [
-        call
-        for call in context.run.call_args_list
-        if call.args[0].startswith("node --test")
-    ]
-    return suite_run.kwargs["env"]
+    return suite_run(context).kwargs["env"]
+
+
+def _trees_handed_to_the_suites(context):
+    return {
+        variable: path
+        for variable, path in _suite_environment(context).items()
+        if variable.startswith("ACCELERATOR_TREE_")
+    }
 
 
 def _ensured(driver, browser):
@@ -57,7 +65,7 @@ def test_exported_trees_are_handed_to_the_suites(context, monkeypatch, trees):
 
     integration.design_automation(context)
 
-    assert _suite_environment(context) == {
+    assert _trees_handed_to_the_suites(context) == {
         "ACCELERATOR_TREE_DRIVER": str(driver),
         "ACCELERATOR_TREE_BROWSER": str(browser),
     }
@@ -101,7 +109,7 @@ def test_the_trees_are_materialised_outside_the_shipped_bin(
         context.run.call_args_list[0].kwargs["env"]["ACCELERATOR_CACHE_DIR"]
     )
     assert cache.is_relative_to(CLI_TARGET_DIR)
-    assert _suite_environment(context) == {
+    assert _trees_handed_to_the_suites(context) == {
         "ACCELERATOR_TREE_DRIVER": str(driver),
         "ACCELERATOR_TREE_BROWSER": str(browser),
     }
@@ -149,15 +157,6 @@ def _commands(context):
     return [call.args[0] for call in context.run.call_args_list]
 
 
-def _warm_up_run(context):
-    [warm_up] = [
-        call
-        for call in context.run.call_args_list
-        if call.args[0].endswith("run-browser-warm-up.js")
-    ]
-    return warm_up
-
-
 def _exported(monkeypatch, trees):
     driver, browser = trees
     monkeypatch.setenv("ACCELERATOR_TREE_DRIVER", str(driver))
@@ -180,8 +179,8 @@ def test_the_browser_warms_up_before_the_suites_against_the_same_trees(
     assert warm_up.startswith("node ")
     assert warm_up.endswith("/run-browser-warm-up.js")
     assert suites.startswith("node --test")
-    assert _warm_up_run(context).kwargs["env"] == _suite_environment(context)
-    assert _warm_up_run(context).kwargs["warn"] is True
+    assert warm_up_run(context).kwargs["env"] == _suite_environment(context)
+    assert warm_up_run(context).kwargs["warn"] is True
 
 
 _PASSING_SUITES = Result(stdout=_TAP)
@@ -219,3 +218,36 @@ def test_only_the_suites_decide_the_lane_whatever_the_warm_up_did(
 
     printed = capsys.readouterr().out.splitlines()
     assert (_COLD_SUITES_NOTICE in printed) is notice_expected
+
+
+def test_every_node_process_in_the_lane_shares_one_lane_owned_compile_cache(
+    context, monkeypatch, trees
+):
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [_WARMED_UP, _PASSING_SUITES]
+
+    integration.design_automation(context)
+
+    shared = warm_up_run(context).kwargs["env"]["NODE_COMPILE_CACHE"]
+    assert Path(shared).is_relative_to(CLI_TARGET_DIR)
+    assert _suite_environment(context)["NODE_COMPILE_CACHE"] == shared
+
+
+def test_a_warm_up_past_its_deadline_is_cut_off_and_the_suites_decide(
+    context, monkeypatch, trees, capsys
+):
+    warm_up_deadline_and_sigkill_grace_s = 120 + 5
+    _exported(monkeypatch, trees)
+    context.run.side_effect = [
+        CommandTimedOut(_WARM_UP_FAILED, timeout=1),
+        _PASSING_SUITES,
+    ]
+
+    integration.design_automation(context)
+
+    assert (
+        warm_up_run(context).kwargs["timeout"]
+        > warm_up_deadline_and_sigkill_grace_s
+    )
+    assert _COLD_SUITES_NOTICE in capsys.readouterr().out.splitlines()
+    assert suite_run(context)

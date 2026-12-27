@@ -13,7 +13,7 @@ pr_number: 354
 tags: ["design-automation", "playwright-daemon", "flakes", "macos"]
 revision: "72bffd83eb2d"
 repository: "accelerator"
-last_updated: "2026-12-27T21:06:42+00:00"
+last_updated: "2026-12-27T23:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,10 +25,16 @@ schema_version: 1
 This is **PR 3 of 3** for PP-1080, and covers Phase 4 of the plan. Both
 runtime suites, `daemon-runtime.test.js` and `test-run.js`, start their
 first daemon at the same moment. So far, each suite's first browser test has
-paid the runner's first load of playwright-core and its first Chromium
-launch, inside its own 30 s budget, at the same time as the other suite's
-first test. This PR adds a lane step that pays that cost once, before
-either suite starts, outside every test's budget, and prints what it cost.
+paid the runner's first Chromium launch and page setup, inside its own 30 s
+budget, at the same time as the other suite's first test. This PR adds a
+lane step that pays that cost once, before either suite starts, outside
+every test's budget, and prints what it cost. It also gives every Node
+process in the lane one shared compile cache, the one cheap lever found on
+each daemon's own load of playwright-core.
+
+The warm-up does **not** shorten that per-process load, which is the cost
+that grows under contention in the middle of the lane, and it would not
+have prevented the failures that prompted it (see below).
 
 PR 1 (#350) recorded each request's phases and put every daemon test under
 supervision. PR 2 (#351) gave browser acquisition a budget of its own.
@@ -45,6 +51,16 @@ same day: run 52134378830, on a base from before #350, timed out
 `an operation that hangs past the backstop returns a complete envelope` at
 30 s. So this PR goes ahead now. The plan records the deviation, and the
 table keeps growing with each macOS job.
+
+Those two failures were **mid-lane** tests: the 13th `daemonTest` in
+`daemon-runtime.test.js` and the 14th in `test-run.js`. Tests run one
+after another within a file, so both had already paid the first launch,
+and this warm-up would not have prevented either. What made them wait 30 s
+is still unattributed, because that run's base predates the phase
+diagnostics of #350 and #351. What this PR adds for them is that once it
+merges, a recurrence on `main` names its phase, and the plan's post-merge
+check classifies each `cold-start` failure as a first test or a mid-lane
+one, so PP-1022's unblock rests on the mode that actually recurs.
 
 ## macOS evidence since #350 merged
 
@@ -80,12 +96,11 @@ cold start (playwright-core load, launch, page setup), in ms:
 
 - **The warm-up** (`browser-warm-up.js`). `warmUpBrowser` starts one daemon
   through the existing supervisor and sends `navigate` to `about:blank`. It
-  resolves to the cold start the supervisor reports. So the warm-up loads
-  playwright-core from the same driver tree as each test's daemon, launches
-  the same Chromium and sets up a page, through the same path every runtime
-  test takes. That warms the files a test's daemon reads, in the OS file
-  cache, and gets Chromium's first run out of the way. It also brings the
-  supervisor's deadline, phase diagnosis and teardown with it (D34). A
+  resolves to the cold start the supervisor reports. So the warm-up takes
+  exactly a runtime test's path, the same driver tree, Chromium and page
+  setup, and pays Chromium's first launch and page setup where a test
+  would have. It also brings the supervisor's deadline, phase diagnosis and
+  teardown with it (D34). A
   daemon that answers its first page without paying a cold start, for
   example because playwright-core is missing, makes the warm-up fail rather
   than report success (D35). `warmUpReport` turns the outcome into the line
@@ -98,60 +113,90 @@ cold start (playwright-core load, launch, page setup), in ms:
 - **The lane runs it** (`tasks/test/integration.py`). `test:integration:design-automation`
   runs the entry point once, after the bare-return guard and before
   `node --test`, with the suites' environment. Filtered runs warm up too.
-  If the warm-up does not complete, the lane prints `the Chromium warm-up
-  did not complete (see above); the suites run on a cold browser` and runs
-  the suites anyway. Only the suites decide the lane (D7).
-  `tasks/README.md` documents this.
+  If the warm-up does not complete, or the lane cuts it off after 150 s
+  (D37), the lane prints `the Chromium warm-up did not complete (see
+  above); the suites run on a cold browser` and runs the suites anyway.
+  Only the suites decide the lane (D7). `tasks/README.md` documents this,
+  and says a failed warm-up predicts `cold-start` failures in the suites'
+  first tests.
+- **A shared compile cache** (D36). The lane sets `NODE_COMPILE_CACHE` to
+  `cli/target/design-automation-compile-cache` in the environment it hands
+  the warm-up and `node --test`, so every daemon reaches it. Node writes
+  that cache only at a clean exit, which a SIGKILLed daemon never reaches,
+  so the daemon calls `module.flushCompileCache()` once Chromium has
+  launched. Measured locally by the review (`import()` of the driver
+  tree's `playwright-core/index.mjs`, Node 22.23.4): about 20% less
+  uncontended and about 10 to 15% less under 48 concurrent imports. That
+  is a modest gain, not a fix for 4.6 to 6.1 s loads, and no CI gain is
+  claimed until macOS `loadMs` has been compared across jobs.
 - **Tests.** The fake browser's new `FAKE_PLAYWRIGHT_MARKER_DIR` setting
-  slows the first load of playwright-core (`FAKE_PLAYWRIGHT_FIRST_IMPORT_MS`)
-  or the first launch (`FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS`). The delay applies
-  once per directory, across all processes, the way the OS file cache and
-  Chromium's first run behave. For each kind of slow first, with an 11 s
-  delay:
-  - without a warm-up, the next supervised test fails at its 6 s deadline,
+  slows the first launch (`FAKE_PLAYWRIGHT_FIRST_LAUNCH_MS`) once per
+  directory across all processes, claimed atomically, the way Chromium's
+  first run behaves; every daemon also pays its own load
+  (`FAKE_PLAYWRIGHT_IMPORT_MS`). These tests pin the mechanism, not the
+  size of the real excess (about 0.4 to 2 s), which Phase 5 measures. With
+  a 12 s slow first launch and margins derived from the contention
+  allowance:
+  - without a warm-up, the next supervised test fails at its 7 s deadline,
     naming `cold-start`;
   - after a warm-up, the next test is answered in time, and the warm-up
-    reports the 11 s it paid.
+    reports the launch it paid;
+  - after a warm-up, the next test's daemon still pays its own load of
+    playwright-core: what the warm-up does not remove;
+  - of two daemons launching together, only one pays the slow first launch.
 
   Other new tests cover: a warm-up whose launch never returns, which
   rejects in `cold-start` at its deadline and leaves no daemon; a warm-up
-  that cannot acquire a browser; the report; and the entry point run as a
-  subprocess, which exits 0 with the line and leaves no daemon. New pytest
-  cases cover the warm-up's order and environment, filtered and not, and
-  check that the verdict follows only the suites, with the cold-browser
-  notice printed only after a failed warm-up. The design-automation unit
-  lane's floors rise from 16 suites and 220 cases to 17 and 229.
+  that cannot acquire a browser; the report; the entry point run as a
+  subprocess, which exits 0 reporting the launch it paid and leaves no
+  daemon, and, with an empty browser tree, prints its failure and exits 1;
+  and a daemon with a compile cache writing it while still running. The
+  tests find their own daemons through a pid log the fake writes (D39),
+  so concurrent tests cannot see each other's. New pytest cases cover the
+  warm-up's order and environment, filtered and not, the shared compile
+  cache, the 150 s cut-off, and check that the verdict follows only the
+  suites, with the cold-browser notice printed only after a failed or cut
+  off warm-up. The design-automation unit lane's floors rise from 16
+  suites and 220 cases to 17 and 231.
 - **Meta.** The plan records the macOS evidence above in Phase 5's Progress,
-  the early start in Deviations, Phase 4's implementation, and decisions
-  D34 and D35. D7 now has its enforcement fields.
+  the early start in Deviations, with the mid-lane correction, Phase 4's
+  implementation and the review's changes, and decisions D34 to D39. D7
+  now has its enforcement fields.
 
 ## What the warm-up does not do
 
-Each test still starts its own daemon, a fresh Node process that parses and
-compiles playwright-core itself. The warm-up only spares the tests the
-first read of playwright-core's files and Chromium's first launch. The
+Each test still starts its own daemon, a fresh Node process that parses,
+compiles and evaluates playwright-core itself. The warm-up spares the
+tests only Chromium's first launch and page setup; the evidence shows no
+distinct first load of playwright-core to move (first-test loads of 1112
+to 2127 ms sit inside the per-job medians of 1.1 to 2.1 s). The
 per-process load, which grows under contention in the middle of the lane,
-remains. The evidence so far puts it at 4.6 to 6.1 s at worst, well inside
-30 s. Phase 5's post-merge check covers the next 20 macOS jobs.
+remains, apart from what the compile cache saves. The evidence so far puts
+it at 4.6 to 6.1 s at worst, well inside 30 s, and the mid-lane 30 s
+timeouts of run 52134378830 remain unexplained. Phase 5's post-merge check
+covers the next 20 macOS jobs, classifies each `cold-start` failure as a
+first test or a mid-lane one, and compares `loadMs` with the jobs before.
 
 ## Verification
 
+After the review's changes:
+
 - `mise run fix && mise run check` exits 0.
-- The runtime lane passed its 39 cases three times in a row: 13.2, 15.3 and
-  13.3 s by the runner's own count, or 18, 17 and 16 s of wall clock
-  including the warm-up. The warm-up printed cold starts of 469, 265 and
-  264 ms. After it, each file's first browser test reported 255 to 344 ms,
-  the same as the later tests on this Mac.
-- The design-automation unit lane passes 229 cases, and the `tasks` pytest
-  lane passes.
-- Bare `mise run`, rerun with `--continue-on-error`, passed every task
-  except `test:unit:cli`. There, three tests that ask the local machine's
-  real DNS resolver for `localhost` failed, with or without the sandbox:
-  `fetch_web localhost_is_rejected_on_the_address_the_real_resolver_answers`
-  and two `research-adapters::host_resolver` tests. Today this machine's
-  `/etc/resolv.conf` lists a link-local IPv6 nameserver first. This PR
-  changes no Rust, and the lane's other 9183 tests pass. CI is the check
-  for those three.
+- The runtime lane passed its 39 cases three times in a row: 15.4, 17.7
+  and 19.0 s by the runner's own count, or 18, 20 and 23 s of wall clock
+  including the warm-up, on a machine at a load average near 60 from
+  other work. The first run started with an empty compile cache. The
+  warm-up printed cold starts of 471, 415 and 664 ms.
+- The design-automation unit lane passes 231 cases, and the `tasks` pytest
+  lane passes 12447 tests.
+- Bare `mise run --continue-on-error` (808 s) passed every task except
+  `test:unit:cli`. There, nextest stopped at the first of three tests that
+  ask the local machine's real DNS resolver for `localhost`
+  (`fetch_web localhost_is_rejected_on_the_address_the_real_resolver_answers`
+  and two `research-adapters::host_resolver` tests). They fail the same way
+  on `main` on this machine. With those three filtered out, the lane's
+  other 9187 tests pass. This PR changes no Rust, so CI is the check for
+  those three.
 
 ## References
 

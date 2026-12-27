@@ -13,7 +13,6 @@ export async function warmUpBrowser({ resolveRuntime, deadlineMs }) {
       deadlineMs,
       tmpPrefix: 'browser-warm-up-',
       resolveRuntime,
-      baseEnv: () => ({ ACCELERATOR_PLAYWRIGHT_IDLE_MS: '20000' }),
       onColdStart: paid => {
         coldStart = paid;
       },

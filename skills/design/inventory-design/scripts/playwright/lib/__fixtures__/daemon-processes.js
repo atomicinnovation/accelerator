@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 
 export function isAlive(pid) {
   try {
@@ -15,14 +15,10 @@ export function killSurvivors(pids) {
   }
 }
 
-export function daemonsStartedBy(parentPid) {
-  try {
-    return execFileSync('pgrep', ['-P', String(parentPid), '-f', 'run.js daemon'], { encoding: 'utf8' })
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map(Number);
-  } catch {
-    return [];
-  }
+function pidsIn(listing) {
+  return listing.trim().split('\n').filter(Boolean).map(Number);
+}
+
+export function daemonsThatLoadedTheFake(pidLog) {
+  return existsSync(pidLog) ? pidsIn(readFileSync(pidLog, 'utf8')) : [];
 }

@@ -7,6 +7,7 @@
 // or per-op wall-clock timeout.
 
 import { createServer } from 'node:http';
+import nodeModule from 'node:module';
 import { timingSafeEqual } from 'node:crypto';
 import { writeServerInfo, writeServerStopped, removeServerFiles, ensureStateDir } from './state.js';
 import { readIdentity } from './identity-handoff.js';
@@ -379,6 +380,7 @@ export async function startDaemon({ stateDir }) {
         })
       );
       phases.browserLaunched();
+      keepCompiledModulesForLaterDaemons();
       stage = 'page-setup';
       const ctx = await launched.newContext({ serviceWorkers: 'block' });
       const intercepted = await ctx.newPage();
@@ -432,6 +434,13 @@ export async function startDaemon({ stateDir }) {
       }
     );
     return { ready, abandon };
+  }
+
+  // Node writes its compile cache only at a clean exit, which a SIGKILLed
+  // daemon never reaches; after the launch, playwright-core's lazily loaded
+  // modules are in it too.
+  function keepCompiledModulesForLaterDaemons() {
+    nodeModule.flushCompileCache?.();
   }
 
   function closeQuietly(launchedBrowser) {

@@ -23,6 +23,7 @@ from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
+from tests.unit.tasks.design_automation_lane_runs import suite_run
 
 _NO_TESTS = (
     "running 0 tests\n"
@@ -595,12 +596,7 @@ def _run_design_automation(context, mise_task, tap, **kwargs):
 
 
 def _suite_command(context):
-    [suites] = [
-        command
-        for command in _commands_run(context)
-        if command.startswith("node --test")
-    ]
-    return suites
+    return suite_run(context).args[0]
 
 
 def _filtered_tap_ran_some(mise_task):

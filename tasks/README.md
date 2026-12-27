@@ -2734,13 +2734,23 @@ Chromium does not outlive it, and one whose test process dies stops itself.
 
 Before the suites start, filtered or not, the lane warms the browser up
 once: `run-browser-warm-up.js` starts one supervised daemon and opens a
-blank page, so the runner's first load of playwright-core and first
-Chromium launch are paid outside every test's budget, and not by both
-suites at once. It prints `design-automation: Chromium warm-up: cold start
-…` with the same breakdown, and gives up after 120 s. A warm-up that does
-not complete prints its failure, by phase, and then `the Chromium warm-up
-did not complete (see above); the suites run on a cold browser`; the lane
-still runs the suites, and only they decide it.
+blank page, so Chromium's first launch and page setup on the runner are
+paid outside every test's budget, and not by both suites at once. It does
+not shorten any test's own load of playwright-core: every test's daemon is
+a fresh Node process that loads it again, so a `cold-start` failure in the
+load phase is not something the warm-up absorbed. What does shorten that
+load a little is Node's compile cache: the lane points `NODE_COMPILE_CACHE`
+at `cli/target/design-automation-compile-cache` for the warm-up and the
+suites, and each daemon writes its cache once its browser has launched, so
+the daemons after the first reuse the compiled modules. The warm-up prints
+`design-automation: Chromium warm-up: cold start …` with the same
+breakdown, and gives up after 120 s; the lane cuts it off after 150 s if
+it has not exited by then. A warm-up that does not complete prints its
+failure, naming the phase it waited on where there was one, and then `the
+Chromium warm-up did not complete (see above); the suites run on a cold
+browser`; the lane still runs the suites, and only they decide it. Expect
+the suites' first tests to fail in `cold-start` too after that notice: the
+browser that would not start for the warm-up is the one they launch.
 
 ### Opt-in research lanes
 

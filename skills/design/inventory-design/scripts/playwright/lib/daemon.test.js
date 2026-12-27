@@ -583,6 +583,37 @@ test('the browser keeps cross-site frames on the intercepted page and blocks ser
   });
 });
 
+function compiledModulesCachedIn(cacheDir) {
+  if (!existsSync(cacheDir)) return [];
+  return readdirSync(cacheDir, { recursive: true }).filter(entry =>
+    statSync(pathResolve(cacheDir, entry)).isFile()
+  );
+}
+
+test('a daemon with a compile cache writes it once its browser is up, without waiting to exit', { timeout: 8000 }, async () => {
+  await withTmpDir(async dir => {
+    const cacheDir = resolve(dir, 'compile-cache');
+    const child = forkDaemon(dir, {
+      ACCELERATOR_PLAYWRIGHT_IDLE_MS: '5000',
+      ACCELERATOR_PLAYWRIGHT_NS_ROOT: pathResolve(
+        import.meta.dirname,
+        '__fixtures__/playwright-that-evaluates-in-node'
+      ),
+      NODE_COMPILE_CACHE: cacheDir,
+    });
+    try {
+      const info = await waitForInfo(dir, 5000);
+      const answer = await send(info.url, { protocol: 1, command: 'navigate', url: 'about:blank' });
+
+      assert.equal(answer.ok, true, JSON.stringify(answer));
+      assert.equal(child.exitCode, null, 'the daemon exited before the cache was read');
+      assert.notDeepEqual(compiledModulesCachedIn(cacheDir), []);
+    } finally {
+      child.kill('SIGKILL');
+    }
+  });
+});
+
 function budgetReading(raw) {
   const warnings = [];
   const budgetMs = budgetFrom(raw, {
