@@ -528,14 +528,21 @@ def _beyond_the_cap(
 
 @dataclasses.dataclass(frozen=True)
 class ArmRuns:
+    arm: Arm
     counting: tuple[int, ...]
-    holding_a_set_aside: tuple[int, ...]
+    holding_a_set_aside: Mapping[int, tuple[int, ...]]
     set_aside_job_ids: tuple[int, ...]
 
     @classmethod
     def of(cls, arm: Arm, history: ArmHistory, failures: SlugFailures) -> Self:
         set_asides = failures.set_asides(arm)
-        holding = {aside.failed.run_id for aside in set_asides}
+        set_aside_jobs_by_run: dict[int, tuple[int, ...]] = {}
+        for aside in set_asides:
+            run_id = aside.failed.run_id
+            set_aside_jobs_by_run[run_id] = (
+                *set_aside_jobs_by_run.get(run_id, ()),
+                *aside.failed.repetition_job_ids,
+            )
         landed_in_completed_runs = [
             attempt.repetitions.run_id
             for attempt in history.attempts
@@ -544,12 +551,17 @@ class ArmRuns:
             and attempt.repetitions.landed_repetitions
         ]
         return cls(
+            arm=arm,
             counting=tuple(
-                run for run in landed_in_completed_runs if run not in holding
+                run
+                for run in landed_in_completed_runs
+                if run not in set_aside_jobs_by_run
             ),
-            holding_a_set_aside=tuple(
-                run for run in landed_in_completed_runs if run in holding
-            ),
+            holding_a_set_aside={
+                run: set_aside_jobs_by_run[run]
+                for run in landed_in_completed_runs
+                if run in set_aside_jobs_by_run
+            },
             set_aside_job_ids=tuple(
                 job_id
                 for aside in set_asides

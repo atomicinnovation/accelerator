@@ -1087,10 +1087,34 @@ def test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside():
     runs = ArmRuns.of(Arm.BASELINE, history, failures)
 
     assert runs == ArmRuns(
+        arm=Arm.BASELINE,
         counting=(302,),
-        holding_a_set_aside=(301,),
+        holding_a_set_aside={301: (12,)},
         set_aside_job_ids=(12, 14),
     )
+
+
+def test_a_run_holding_two_set_asides_names_the_jobs_of_both():
+    beside_landed = _pushed(Arm.BASELINE, 1, RepetitionRange(1, 3))
+    history = _arm_history(
+        Arm.BASELINE,
+        (
+            beside_landed,
+            _run(
+                301,
+                beside_landed,
+                {1: "failure", 2: "success", 3: "failure"},
+            ),
+        ),
+    )
+    failures = _slug(
+        _failed(1, run_id=301, job_ids=(11,)),
+        _failed(3, run_id=301, job_ids=(13,)),
+    )
+
+    runs = ArmRuns.of(Arm.BASELINE, history, failures)
+
+    assert runs.holding_a_set_aside == {301: (11, 13)}
 
 
 def test_set_aside_job_ids_include_the_passing_jobs_of_the_repetition():
