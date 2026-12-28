@@ -1456,6 +1456,74 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   release-guard lane stops both; no job on that chain has an `always()`
   condition, only `ci-passed` does, and its `if:` on `push` alone does
   not let a job run after a failure in its `needs`.
+- Post-merge, prerelease 1 of 3 (2026-12-28, UTC): PR #358 merged as
+  `d66ee540`; its `main` run 52295065038 reached `prerelease` on
+  attempt 3 (attempts 1 and 2 skipped it after macOS test jobs were
+  cancelled at 15 minutes and `CI passed` failed, nothing on the
+  release path), and job 161770384775, "Create prerelease", succeeded
+  (13:50:18–14:28:20), cutting `v1.24.0-pre.146`. Read from its log:
+  - the cross-compiled canary scan printed `test-loopback scan: sees
+    the canary's marker on <triple>` for all four triples, at 14:02:33
+    (`aarch64-apple-darwin`), 14:05:19 (`x86_64-apple-darwin`),
+    14:08:03 (`aarch64-unknown-linux-musl`) and 14:10:35
+    (`x86_64-unknown-linux-musl`), each after its triple's shipped
+    cross-compile; the canary builds' `Finished` lines report 0.73,
+    0.58, 0.64 and 0.57 s, so they compiled the seam and canary afresh
+    in the canary's own target dir, on top of a warm dependency cache;
+  - `assert_staged_launchers_built_from` passed: it prints nothing on
+    success, and the build-stamp checks after it ran;
+  - the host launcher check printed `build stamp:
+    accelerator-darwin-arm64 reports 2026-12-28T14:00:21.288681000Z`,
+    inside that triple's shipped cross-compile (13:59:41–14:02:28), and
+    the four-launcher check `build stamp: all 4 staged launchers in
+    window`, both at 14:10:35.243;
+  - the separately timed work, read as defined (the canary builds'
+    `Finished` durations, each canary's `Finished` line to its scan's
+    line, and the last scan's line to the four-launcher line): 2.52 s
+    of canary builds, then 2.42, 2.22, 2.16 and 6.32 s to the scan
+    lines, the last including the launcher checks, 15.6 s in all,
+    **under** the 22 s bound, so the falsifier does not fire on this
+    prerelease. Measured instead as 5.6 measured locally, from each
+    shipped build's `Finished` line to the scan's line, it is 5.05,
+    4.39, 4.66 and 8.48 s, 22.6 s with the launcher lines, 0.6 s
+    **over** the bound; that window also holds the shipped build's own
+    cache-guard check (0.2 s a triple), the shipped binaries' staging
+    checks and, on the last triple, the commit check, all of which
+    were there before the change;
+  - the success lines are not flushed when printed. On a pipe Python
+    buffers them, and they reach the log when the next cargo build's
+    first line flushes stdout (each scan line lands 10–25 ms before the
+    next triple's first `Compiling` line), or, for the last triple and
+    the two launcher lines, together at 14:10:35.243. Each scan's
+    timestamp so carries the next cargo start-up (about 2 s, as the
+    canary's own start-up shows), and the launcher checks cannot be
+    told apart from the last scan in this log; the as-defined reading
+    is an upper bound for the scans and omits each canary command's own
+    start-up, which falls in the same unlit gap as the staging checks.
+    Against the last prerelease before merge
+    (`v1.24.0-pre.145`, job 161633981128, the same rust-cache key prefix
+    fully restored), the time from each of the four shipped launcher
+    cross-compiles' `Finished` line to the next build's first line or
+    the task's end rose from 20.5 s (4.67, 4.39, 4.04, 7.36 s) to 22.9 s
+    (5.06, 4.40, 4.68, 8.79 s), about 2.5 s for everything the change
+    added there; `v1.24.0-pre.143` (job 160978252203) gave 15.5 s;
+  - `prerelease:prepare`'s step took 18 min 41 s (1121 s; mise's
+    `Finished in 1110.83s`), against 21 min 01 s (`v1.24.0-pre.145`,
+    run 52238986961/2, job 161633981128), 48 min 45 s
+    (`v1.24.0-pre.144`, run 52227536253/1, job 161516345518, no
+    rust-cache entry restored) and 20 min 21 s (`v1.24.0-pre.143`, run
+    52060325013/1, job 160978252203) before the merge: no rise is
+    visible, as predicted, and all three warm ones sit far under the
+    72.0-minute median the prediction was set against;
+  - rust-cache restored `main`'s
+    `…-prerelease-Darwin-arm64-3eccf5f7-a538fb67` entry by prefix, not
+    a full match (`ACCELERATOR_RUST_CACHE_HIT=false`), since the canary
+    changed `Cargo.lock`, and saved the new key's entry after the job,
+    as the migration notes expected;
+  - no other warning beyond those every prerelease before the merge
+    shows (the Node.js 20 deprecation for `actions/download-artifact`,
+    npm's engine warnings and vite's chunk-size notice); the job's
+    annotations step printed none.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 

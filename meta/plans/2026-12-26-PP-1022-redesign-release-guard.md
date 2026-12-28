@@ -2485,6 +2485,25 @@ first run.
         0 (684 s; `test:unit:tasks` 13012 passed, 1 skipped); PP-1022
         pushed to Linear after its prediction figure was corrected.
 - [ ] Step 5: the follow-through after merge.
+      - Prerelease 1 of 3 (2026-12-28): PR #358 merged as `d66ee540`;
+        `main` run 52295065038, attempt 3, job 161770384775 "Create
+        prerelease" succeeded, cutting `v1.24.0-pre.146`. Its log shows
+        the cross-compiled canary scan seeing the canary's marker on all
+        four triples, the host launcher check
+        (`accelerator-darwin-arm64 reports
+        2026-12-28T14:00:21.288681000Z`) and the four-launcher check
+        (`all 4 staged launchers in window`) passing, and
+        `assert_staged_launchers_built_from` passing silently. The
+        separately timed work, read as defined, is 15.6 s, under the
+        22 s bound; measured as 5.6 was, from each shipped build's
+        `Finished` line, it is 22.6 s, a window that also holds
+        pre-existing work. The success lines are block-buffered, so
+        their timestamps lag to the next cargo build's first line and
+        the launcher checks share one flush with the last scan.
+        `prerelease:prepare` took 1121 s, against 1261, 2925 (no rust
+        cache) and 1221 s in the three prereleases before the merge.
+        Recorded in `release-guard-canary-ubuntu`'s notes in the
+        ledger.
 
 ### Success Criteria
 
