@@ -14,6 +14,7 @@ from tasks.shared.ci_timing.record import (
     CargoBuild,
     CiRunRecord,
     CriticalPath,
+    FailingTask,
     FailureAttribution,
     JobConclusion,
     JobRecord,
@@ -269,6 +270,9 @@ class TestOutputs:
                 step=Reported(value="Finalise prerelease"),
                 task="prerelease:finalise",
                 test=None,
+                failing_tasks=(
+                    FailingTask(task="prerelease:finalise", test=None),
+                ),
                 cause=MatchedSignature(signature="rejected-push"),
             )
         )
@@ -315,6 +319,11 @@ class TestOutputs:
                             step=Reported(value="Finalise prerelease"),
                             task="prerelease:finalise",
                             test=None,
+                            failing_tasks=(
+                                FailingTask(
+                                    task="prerelease:finalise", test=None
+                                ),
+                            ),
                             cause=MatchedSignature(signature=signature),
                         )
                     ),

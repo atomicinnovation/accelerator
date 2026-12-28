@@ -14,6 +14,8 @@ from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
     ExecutedTest,
+    FailingTask,
+    FailureAttribution,
     JobConclusion,
     JobRecord,
     LaneRecord,
@@ -35,6 +37,7 @@ from tasks.shared.ci_timing.record import (
     SignaturesSource,
     StepRecord,
     TaskRecord,
+    Unmatched,
     api_value,
     parse_record,
     record_text,
@@ -242,11 +245,11 @@ def test_the_text_matches_the_committed_example_key_for_key():
     assert record_text(example_record()) == EXAMPLE.read_text()
 
 
-def test_the_record_is_at_schema_version_2():
-    assert example_record().schema_version == 2
+def test_the_record_is_at_schema_version_3():
+    assert example_record().schema_version == 3
 
 
-@pytest.mark.parametrize("version", [1, 3])
+@pytest.mark.parametrize("version", [1, 2, 4])
 def test_any_other_schema_version_is_unreadable_naming_the_file(
     tmp_path, version
 ):
@@ -332,3 +335,78 @@ def test_a_job_that_succeeded_is_green():
 )
 def test_a_job_that_did_not_succeed_is_not_green(conclusion):
     assert not _job_concluding(conclusion).green
+
+
+ENTRYPOINT = "test:integration:entrypoint"
+LINT = "lint:cli:check"
+ENTRYPOINT_TEST = Reported(
+    value="tests/integration/entrypoint/test_accelerator_entrypoint.py"
+    "::test_concurrent_cold_cache_slow_downloader_all_succeed"
+)
+NO_TEST_NAMED = NotReported(reason=NotReportedReason.NO_FAILING_TEST_NAMED)
+UNMATCHED = Unmatched(error_lines=(), lines_before=())
+
+
+def _attribution(
+    task: str | None,
+    test: Reading[str] | None,
+    failing_tasks: tuple[FailingTask, ...],
+) -> FailureAttribution:
+    return FailureAttribution(
+        step=Reported(value="Run integration tests"),
+        task=task,
+        test=test,
+        failing_tasks=failing_tasks,
+        cause=UNMATCHED,
+    )
+
+
+@pytest.mark.parametrize(
+    ("task", "test"),
+    [(LINT, ENTRYPOINT_TEST), (ENTRYPOINT, NO_TEST_NAMED)],
+    ids=["another task", "another test"],
+)
+def test_an_attribution_disagreeing_with_its_first_failing_task_is_refused(
+    task, test
+):
+    with pytest.raises(ValueError, match="first failing task"):
+        _attribution(
+            task,
+            test,
+            (FailingTask(task=ENTRYPOINT, test=ENTRYPOINT_TEST),),
+        )
+
+
+def test_an_attribution_naming_a_task_with_no_failing_tasks_is_refused():
+    with pytest.raises(ValueError, match="no failing task"):
+        _attribution(ENTRYPOINT, ENTRYPOINT_TEST, ())
+
+
+def test_an_attribution_naming_failing_tasks_with_no_task_is_refused():
+    with pytest.raises(ValueError, match="names no task"):
+        _attribution(
+            None, None, (FailingTask(task=ENTRYPOINT, test=ENTRYPOINT_TEST),)
+        )
+
+
+def test_a_record_naming_failing_tasks_round_trips():
+    record = example_record()
+    [first, *rest] = record.jobs
+    failed = first.model_copy(
+        update={
+            "conclusion": Reported[JobConclusion](value=JobConclusion.FAILURE),
+            "failure": Reported[FailureAttribution](
+                value=_attribution(
+                    ENTRYPOINT,
+                    NO_TEST_NAMED,
+                    (
+                        FailingTask(task=ENTRYPOINT, test=NO_TEST_NAMED),
+                        FailingTask(task=LINT, test=None),
+                    ),
+                )
+            ),
+        }
+    )
+    record = record.model_copy(update={"jobs": (failed, *rest)})
+
+    assert parse_record(record_text(record), source=EXAMPLE) == record

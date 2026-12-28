@@ -457,6 +457,7 @@ class TestJobRecord:
                 step=Reported(value="Set up job"),
                 task=None,
                 test=None,
+                failing_tasks=(),
                 cause=Unmatched(
                     error_lines=("##[error]No runner image",),
                     lines_before=("preparing",),

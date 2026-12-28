@@ -1108,7 +1108,7 @@ steps whose command is `mise run host:runner-speed`; one that was skipped or
 has no timestamps counts nothing), and the critical path sums those
 probe-free times, so a probe never decides which chain is critical; the
 probe step stays among the job's steps, but the probe yields no task figure.
-The record is at `schema_version` 2. A change to the record's shape bumps its
+The record is at `schema_version` 3. A change to the record's shape bumps its
 `schema_version`, adding a reason to the not-reported reasons included, and
 no older version is upgraded: the record is never an input, so a copy saved
 under an earlier version simply rebuilds at the current one, a copy saved
@@ -1177,7 +1177,11 @@ still awaits approval.
 **Failures.** A failed job's record names where it failed and why: the
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
-runner names as failing. The cause is the first signature, in file order,
+runner names as failing. It also names every task mise reported failing in
+that step, in the order mise first reported each, with the first test its
+lane's runner names as failing: none for a task that is not a lane, and
+`not reported` for a lane whose runner names none. The first of them is the
+task and test named first. The cause is the first signature, in file order,
 that matches the failure; a failure no signature matches is recorded as
 `unmatched` with its `##[error]` lines and the 10 lines of the failing step
 before the first of them. Signatures are read from
