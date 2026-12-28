@@ -18,6 +18,7 @@ from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.generator import PROBE_RUNNER_SPEED, cache_policy_of
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.push import (
     ExperimentRequest,
     PushedPaired,
@@ -2948,4 +2949,118 @@ def test_a_step_reaching_the_limit_during_its_speed_reads_pushes_nothing(
 
     assert refusal.code == 75
     assert "at most 1000 GitHub API requests" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+RELEASE_GUARD = "test:integration:release-guard"
+ENTRYPOINT = "test:integration:entrypoint"
+
+
+def _record_measuring(*lanes: str) -> ExperimentRecord:
+    return ExperimentRecord(
+        base="base",
+        baseline="base",
+        candidate="candidate",
+        measured_lanes=MeasuredLanes.of(lanes),
+    )
+
+
+def _completed_pair_measuring(world: World, *lanes: str) -> None:
+    for arm in Arm:
+        _seed_attempt(world, _branch(arm), 1, 5, record=_record_measuring(*lanes))
+
+
+def _candidate_top_up(**changes) -> ExperimentRequest:
+    fields = {"slug": SLUG, "arms": (Arm.CANDIDATE,), "repetitions": 6}
+    return ExperimentRequest(**(fields | changes))
+
+
+def test_the_first_push_records_the_measured_lanes_on_every_attempt(world):
+    push_with(
+        _first_push(measured_lanes=(RELEASE_GUARD, ENTRYPOINT)), world.ports()
+    )
+
+    (push,) = world.repository.pushes
+    assert [attempt.record.measured_lanes for attempt in push] == [
+        MeasuredLanes.of([ENTRYPOINT, RELEASE_GUARD])
+    ] * 2
+
+
+def test_a_first_push_naming_no_measured_lane_records_none(world):
+    push_with(FIRST_PUSH, world.ports())
+
+    (push,) = world.repository.pushes
+    assert not any(attempt.record.measured_lanes for attempt in push)
+
+
+def test_an_unknown_measured_lane_refuses_the_first_push(world):
+    refusal = _refusal(
+        _first_push(measured_lanes=("test:integration:relase-guard",)), world
+    )
+
+    assert refusal.code == 1
+    assert "test:integration:relase-guard" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_a_later_push_naming_another_measured_lane_refuses(world):
+    _completed_pair_measuring(world, RELEASE_GUARD)
+
+    refusal = _refusal(_candidate_top_up(measured_lanes=(ENTRYPOINT,)), world)
+
+    assert refusal.code == 1
+    assert "measured lane" in str(refusal.message)
+    assert RELEASE_GUARD in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_a_later_push_naming_the_same_lanes_in_another_order_is_accepted(
+    world,
+):
+    _completed_pair_measuring(world, RELEASE_GUARD, ENTRYPOINT)
+
+    push_with(
+        _candidate_top_up(
+            measured_lanes=(RELEASE_GUARD, ENTRYPOINT, RELEASE_GUARD)
+        ),
+        world.ports(),
+    )
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.record.measured_lanes == MeasuredLanes.of(
+        [ENTRYPOINT, RELEASE_GUARD]
+    )
+
+
+def test_a_later_push_naming_no_measured_lane_keeps_the_recorded_ones(world):
+    _completed_pair_measuring(world, RELEASE_GUARD)
+
+    push_with(_candidate_top_up(), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.record.measured_lanes == MeasuredLanes.of([RELEASE_GUARD])
+
+
+def test_attempts_recording_different_measured_lanes_refuse(world):
+    _seed_attempt(
+        world,
+        _branch(Arm.BASELINE),
+        1,
+        5,
+        record=_record_measuring(RELEASE_GUARD),
+    )
+    _seed_attempt(
+        world,
+        _branch(Arm.CANDIDATE),
+        1,
+        5,
+        record=_record_measuring(ENTRYPOINT),
+    )
+
+    refusal = _refusal(_candidate_top_up(), world)
+
+    assert refusal.code == 1
+    assert "different measured lanes" in str(refusal.message)
     assert world.repository.pushes == []

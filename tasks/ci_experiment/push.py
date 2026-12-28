@@ -49,7 +49,9 @@ from .history import (
     ExperimentRecord,
     StartAgain,
     require_no_failed_repetition,
+    settings_recorded_by,
 )
+from .measured_lanes import MeasuredLanes
 from .progress import Progress
 from .publish_policy import PublishPolicy
 from .push_lock import held_push_lock
@@ -109,6 +111,7 @@ class ExperimentRequest:
     timeout_minutes: int | None = None
     save_caches: bool = False
     dry_run: bool = False
+    measured_lanes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not re.fullmatch(SLUG_PATTERN, self.slug):
@@ -775,13 +778,10 @@ def _settings(
     histories: Mapping[Arm, ArmHistory],
     revisions: Revisions,
 ) -> ExperimentSettings:
-    recorded = next(
-        (
-            attempt.pushed.settings
-            for history in histories.values()
-            for attempt in history.attempts
-        ),
-        None,
+    recorded = settings_recorded_by(
+        attempt.pushed
+        for history in histories.values()
+        for attempt in history.attempts
     )
     if recorded is None:
         return _first_settings(request, revisions)
@@ -803,6 +803,10 @@ def _settings(
         "cache policy": (
             _cache_policy_requested(request),
             recorded.cache_policy,
+        ),
+        "measured lane": (
+            MeasuredLanes.recorded(request.measured_lanes),
+            recorded.measured_lanes,
         ),
     }
     for field, (given, kept) in requested.items():
@@ -826,6 +830,7 @@ def _first_settings(
         timeout_minutes=request.timeout_minutes,
         cache_policy=_cache_policy_requested(request)
         or CachePolicy.RESTORE_ONLY,
+        measured_lanes=MeasuredLanes.of(request.measured_lanes),
     )
 
 
@@ -905,6 +910,7 @@ def _attempt_of(
             base=settings.base,
             baseline=settings.base,
             candidate=settings.candidate,
+            measured_lanes=settings.measured_lanes,
         ),
     )
 

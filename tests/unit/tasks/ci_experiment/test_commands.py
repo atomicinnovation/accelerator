@@ -118,6 +118,7 @@ def _all_refusal_classes() -> set[type]:
 
 
 def _refusals() -> dict[type, object]:
+    import dataclasses
     from datetime import UTC, datetime, timedelta
 
     from tasks.ci_experiment import (
@@ -132,6 +133,7 @@ def _refusals() -> dict[type, object]:
         github_repository,
         guard,
         history,
+        measured_lanes,
         publish_policy,
         push,
         refusals,
@@ -143,6 +145,7 @@ def _refusals() -> dict[type, object]:
         top_up,
         vcs,
     )
+    from tasks.ci_experiment.design import CachePolicy
     from tasks.ci_experiment.gate_reasons import GateReason
     from tasks.ci_experiment.history import ExperimentRecord
     from tasks.ci_experiment.workflow import Step
@@ -181,6 +184,25 @@ def _refusals() -> dict[type, object]:
         timeout_minutes=15,
         repetitions=run_plan.RepetitionRange(1, 1),
     )
+    unmeasured = history.PushedAttempt(
+        branch=branch,
+        commit="0" * 40,
+        plan=plan,
+        record=ExperimentRecord("b", "b", "c"),
+        pushed_at=moment,
+        cache_policy=CachePolicy.RESTORE_ONLY,
+    )
+    measuring = dataclasses.replace(
+        unmeasured,
+        record=ExperimentRecord(
+            "b",
+            "b",
+            "c",
+            measured_lanes=measured_lanes.MeasuredLanes.of(
+                ["test:integration:release-guard"]
+            ),
+        ),
+    )
     instances = [
         admission.BaseNotOnMainError("b"),
         admission.CandidateNotOnBaseError("c", "b"),
@@ -202,6 +224,8 @@ def _refusals() -> dict[type, object]:
         branches.InvalidAttemptError(0),
         branches.NotAnExperimentBranchError("main"),
         history.RepeatedAttemptError(branch),
+        history.MeasuredLanesDisagreeError([unmeasured, measuring]),
+        measured_lanes.UnknownMeasuredLaneError(["test:integration:x"]),
         history.FailedRepetitionError(
             [
                 history.AttemptRepetitions(
