@@ -3091,3 +3091,33 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `tasks/build.py` — `def _guard_refuses(`
 - **Pinned by**: `tests/unit/tasks/test_build.py::TestProveScanSeesCrossCompiledCanary::test_refuses_when_the_shipped_artefacts_guard_misses_the_marker`
+
+### D40: List PR #358's own 8 renames in its merged gate change entry
+
+- **Decided in**: plan (the user's decision of 2026-12-28, option A)
+- **Status**: active
+- **Alternatives**: pass the 8 as `--renamed` arguments on each coverage run; leave them reported missing
+- **Why**: PR #358 renamed them, and `measure:check-coverage` refuses a rename at a CI change as ordinary, so only the gate change entry can account for them.
+- **Cost**: the merged entry is amended after merge, with a dated note saying so.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `Amended on 2026-12-28 (UTC), after the merge, on the user's decision`
+- **Pinned by**: none: a ledger record
+
+### D41: Move the 312 ordinary missing references to their own item
+
+- **Decided in**: plan (the user's decision of 2026-12-28, option A)
+- **Status**: active
+- **Alternatives**: pass all 312 as `--removed` or `--renamed` arguments in PP-1022's run; close the criterion on the 312 being unrelated
+- **Why**: every gate change would meet the same 312, and more with each ordinary commit, so recording them or moving the baseline belongs to the coverage tooling, not to one gate change.
+- **Cost**: PP-1022's `measure:check-coverage` criterion stays open until PP-1095 lands.
+- **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Open, waiting on PP-1095`
+- **Pinned by**: none: a work item record
+
+### D42: Accept stand-in evidence for the asset-scan criterion
+
+- **Decided in**: plan (the user's decision of 2026-12-28, option A)
+- **Status**: active
+- **Alternatives**: change the scan to log each asset before ticking the criterion; wait for a later prerelease
+- **Why**: both releases attach the same 135 asset names, PR #358 leaves the scan's code path unchanged, and a manual search of all 48 attached binaries of each release found no `TEST_LOOPBACK_MARKER`.
+- **Cost**: the logs still cannot show the scan over each asset, and the visualiser servers stay unscanned until PP-1096 lands.
+- **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Met on stand-in evidence, which the user accepted on 2026-12-28`
+- **Pinned by**: none: a work item record
