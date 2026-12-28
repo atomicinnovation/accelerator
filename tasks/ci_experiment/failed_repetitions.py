@@ -281,7 +281,9 @@ type Failure = FailedRepetition | FailureInFlight
 
 @dataclasses.dataclass(frozen=True)
 class NotYetReRun:
-    pass
+    @property
+    def described(self) -> str:
+        return "not yet pushed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -289,14 +291,36 @@ class Pending:
     repetition: int
     run_id: int | None
 
+    @property
+    def described(self) -> str:
+        return f"rep {self.repetition} pending"
+
 
 @dataclasses.dataclass(frozen=True)
 class Landed:
     repetition: int
     run_id: int | None
 
+    @property
+    def described(self) -> str:
+        return f"rep {self.repetition} in run {self.run_id}"
+
 
 type ReRunStanding = NotYetReRun | Pending | Landed
+
+
+def _failing_test_described(failing: FailingTask) -> str:
+    test = failing.test
+    return (
+        f"{failing.task} ({test.value})"
+        if isinstance(test, Reported)
+        else (failing.task)
+    )
+
+
+def _failed_job_described(job: FailedJob) -> str:
+    tasks = ", ".join(map(_failing_test_described, job.failing_tasks))
+    return f"job {job.job_id} ({job.name}): {tasks}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -304,10 +328,28 @@ class SetAside:
     failed: FailedRepetition
     re_run: ReRunStanding
 
+    @property
+    def described(self) -> str:
+        failed = self.failed
+        jobs = "; ".join(map(_failed_job_described, failed.jobs))
+        return (
+            f"set aside: {failed.arm} rep {failed.repetition}, run "
+            f"{failed.run_id} {jobs}; re-run: {self.re_run.described}"
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class Held:
     failure: FailureInFlight
+
+    @property
+    def described(self) -> str:
+        failure = self.failure
+        return (
+            f"held: {failure.arm} rep {failure.repetition} failed in run "
+            f"{failure.run_id}, still in progress; judged once the run "
+            "completes"
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -450,6 +492,10 @@ class SlugFailures:
             else:
                 held.append(Held(failure))
         return cls(tuple(set_asides), tuple(held), tuple(ruled_out))
+
+    @property
+    def arms_held(self) -> frozenset[Arm]:
+        return frozenset(held.failure.arm for held in self.held)
 
     def set_asides(self, arm: Arm) -> tuple[SetAside, ...]:
         return tuple(

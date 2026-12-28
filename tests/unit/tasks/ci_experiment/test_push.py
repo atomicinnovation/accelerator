@@ -21,7 +21,7 @@ from tasks.ci_experiment.generator import (
     continues_past_a_failed_task,
 )
 from tasks.ci_experiment.guard import GuardRule
-from tasks.ci_experiment.history import ExperimentRecord
+from tasks.ci_experiment.history import ExperimentRecord, ReRun
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.push import (
     ExperimentRequest,
@@ -54,16 +54,21 @@ from tests.unit.tasks.ci_experiment.jj_experiment import (
     a_top_up_also_named_on_git,
 )
 from tests.unit.tasks.ci_experiment.push_world import (
+    DESIGN_AUTOMATION,
     FAST_RUNNER,
+    FLAKE_OUTSIDE_THE_MEASURED_LANE,
     MAIN_TEXT,
     MARKER_STEP,
     NOW,
     PIPELINE_PATH,
+    PROBE_STEP,
     PUBLISH,
     PUBLISH_POLICIES,
+    REFUSED_CLICK,
     REQUESTS_PER_SPEED_READ,
     SLOW_RUNNER,
     RecordedProgress,
+    RepetitionFailure,
     RunScript,
     World,
     candidate_pipeline,
@@ -1495,6 +1500,7 @@ def _seed_in_flight(
     *,
     pushed_ago: timedelta = timedelta(minutes=2),
     repetition_jobs: Sequence[dict] = (),
+    record: ExperimentRecord | None = None,
 ) -> None:
     pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
     commit = world.seed(
@@ -1503,6 +1509,7 @@ def _seed_in_flight(
             branch, first, last, pipeline=pipeline, **MACOS_DESIGN
         ),
         pushed_at=NOW - pushed_ago,
+        record=record,
     )
     run_id = world.github.start_run(
         branch.name,
@@ -3125,3 +3132,507 @@ def test_a_slug_begun_continuing_past_a_failed_task_is_pushed_as_it_began(
     (push,) = world.repository.pushes
     (attempt,) = push
     assert continues_past_a_failed_task(Workflow.load(attempt.workflow))
+
+
+MEASURING_RELEASE_GUARD = (RELEASE_GUARD,)
+LANE_FAILED = RepetitionFailure(tasks=((RELEASE_GUARD, "a test"),), passing=())
+TIMED_OUT = RepetitionFailure(conclusion="timed_out")
+IN_THE_PROBE = RepetitionFailure(step=PROBE_STEP)
+
+
+def _rep_failed(
+    world: World,
+    failed: dict[int, RepetitionFailure],
+    *,
+    arm: Arm = Arm.BASELINE,
+    attempt: int = 1,
+    first: int = 1,
+    last: int = 5,
+    re_runs: tuple[ReRun, ...] = (),
+    **seeding,
+) -> int:
+    branch = _branch(arm, attempt)
+    record = dataclasses.replace(
+        _record_measuring(RELEASE_GUARD), re_runs=re_runs
+    )
+    _seed_attempt(
+        world,
+        branch,
+        first,
+        last,
+        conclusion="failure",
+        record=record,
+        repetition_jobs=_repetitions(
+            branch,
+            dict.fromkeys(range(first, last + 1), "success")
+            | dict.fromkeys(failed, "failure"),
+        ),
+        **seeding,
+    )
+    for repetition, failure in failed.items():
+        world.fail(arm, repetition, failure=failure)
+    return runs_listed_for(world.github)[branch.name]
+
+
+def _landed_arm(world: World, arm: Arm, last: int = 5) -> None:
+    _seed_attempt(
+        world, _branch(arm), 1, last, record=_record_measuring(RELEASE_GUARD)
+    )
+
+
+def _baseline_rep_3_failed(
+    world: World, failure: RepetitionFailure = FLAKE_OUTSIDE_THE_MEASURED_LANE
+) -> int:
+    run_id = _rep_failed(world, {3: failure})
+    _landed_arm(world, Arm.CANDIDATE)
+    return run_id
+
+
+def _lines_starting(progress: RecordedProgress, start: str) -> list[str]:
+    return [line for line in progress.lines if line.startswith(start)]
+
+
+def test_a_failure_outside_the_measured_lane_is_re_run_once(world):
+    run_id = _baseline_rep_3_failed(world)
+    progress = RecordedProgress()
+
+    push_with(
+        ExperimentRequest(slug=SLUG, repetitions=5), world.ports(progress)
+    )
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.branch == _branch(Arm.BASELINE, 2)
+    assert plan_of(attempt).repetitions == RepetitionRange(6, 6)
+    assert attempt.record.re_runs == (ReRun(6, 3, run_id),)
+    (set_aside,) = _lines_starting(progress, "set aside:")
+    assert set_aside.startswith(f"set aside: baseline rep 3, run {run_id} job ")
+    assert "(aa-check-cli / baseline / ubuntu-latest / rep 3)" in set_aside
+    assert f"{DESIGN_AUTOMATION} ({REFUSED_CLICK})" in set_aside
+    assert set_aside.endswith("; re-run: not yet pushed")
+    assert f"re-running baseline rep 3 of run {run_id} as rep 6" in (
+        progress.lines
+    )
+
+
+def test_a_dry_run_lists_the_re_run_and_exits_0(world):
+    run_id = _baseline_rep_3_failed(world)
+
+    report = push_with(
+        ExperimentRequest(slug=SLUG, repetitions=5, dry_run=True),
+        world.ports(),
+    )
+
+    assert f"would re-run baseline rep 3 of run {run_id} as rep 6" in report
+    assert world.repository.pushes == []
+
+
+def test_a_slug_naming_no_measured_lane_refuses_as_today_reading_no_record(
+    world,
+):
+    _a_failed_repetition_3(world, "failure")
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    assert refusal.code == 1
+    assert "the failed job stays in its history" in str(refusal.message)
+    assert world.repetition_records.fetched == []
+
+
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (LANE_FAILED, "a measured lane failed"),
+        (TIMED_OUT, "the job timed out"),
+        (IN_THE_PROBE, "does not show it failed in its task step"),
+    ],
+    ids=["measured lane", "timed out", "probe"],
+)
+def test_a_failure_the_rule_does_not_relax_refuses_and_pushes_nothing(
+    world, failure, reason
+):
+    run_id = _baseline_rep_3_failed(world, failure)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert reason in message
+    assert f"run {run_id} repetition 3" in message
+    assert world.repository.pushes == []
+
+
+def test_any_candidate_failure_refuses_naming_the_changed_code_rule(world):
+    _landed_arm(world, Arm.BASELINE)
+    _rep_failed(world, {3: FLAKE_OUTSIDE_THE_MEASURED_LANE}, arm=Arm.CANDIDATE)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    assert refusal.code == 1
+    assert "the candidate's changed code" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_a_run_whose_record_cannot_be_read_rules_the_slug_out(world):
+    run_id = _baseline_rep_3_failed(world)
+    world.repetition_records.unreadable.add(run_id)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    assert refusal.code == 1
+    assert "record cannot be read" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_an_unreachable_record_of_a_failed_run_waits_with_exit_75(world):
+    run_id = _baseline_rep_3_failed(world)
+    world.repetition_records.unreachable.add(run_id)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    assert refusal.code == 75
+    assert world.repository.pushes == []
+
+
+def test_a_failed_re_run_refuses_naming_both_runs(world):
+    first = _rep_failed(world, {3: FLAKE_OUTSIDE_THE_MEASURED_LANE})
+    second = _rep_failed(
+        world,
+        {6: FLAKE_OUTSIDE_THE_MEASURED_LANE},
+        attempt=2,
+        first=6,
+        last=6,
+        re_runs=(ReRun(6, 3, first),),
+    )
+    _landed_arm(world, Arm.CANDIDATE)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert f"run {second} repetition 6" in message
+    assert "it was its repetition's one re-run" in message
+    assert f"re-running repetition 3 of run {first}" in message
+    assert world.repository.pushes == []
+
+
+def test_a_cancelled_re_run_is_pushed_again_and_not_again_while_pending(
+    world,
+):
+    first = _rep_failed(world, {3: FLAKE_OUTSIDE_THE_MEASURED_LANE})
+    re_run = _branch(Arm.BASELINE, 2)
+    _seed_attempt(
+        world,
+        re_run,
+        6,
+        6,
+        conclusion="cancelled",
+        record=dataclasses.replace(
+            _record_measuring(RELEASE_GUARD), re_runs=(ReRun(6, 3, first),)
+        ),
+        repetition_jobs=_repetitions(re_run, {6: "cancelled"}),
+    )
+    _landed_arm(world, Arm.CANDIDATE)
+
+    push_with(ExperimentRequest(slug=SLUG, repetitions=5), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.record.re_runs == (ReRun(7, 3, first),)
+    pending = _dry_run(world, repetitions=5)
+    assert isinstance(pending, WouldPush)
+    assert attempt.branch in pending.awaiting
+    assert pending.re_runs == ()
+
+
+def test_two_owed_set_asides_mark_two_new_repetitions_in_order(world):
+    run_id = _rep_failed(
+        world,
+        {
+            4: FLAKE_OUTSIDE_THE_MEASURED_LANE,
+            2: FLAKE_OUTSIDE_THE_MEASURED_LANE,
+        },
+    )
+    _landed_arm(world, Arm.CANDIDATE)
+
+    push_with(ExperimentRequest(slug=SLUG, repetitions=5), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.record.re_runs == (ReRun(6, 2, run_id), ReRun(7, 4, run_id))
+
+
+def test_a_set_aside_beyond_the_new_range_stays_owed(world):
+    run_id = _rep_failed(
+        world,
+        {
+            2: FLAKE_OUTSIDE_THE_MEASURED_LANE,
+            4: FLAKE_OUTSIDE_THE_MEASURED_LANE,
+        },
+    )
+    _landed_arm(world, Arm.CANDIDATE, last=4)
+
+    push_with(ExperimentRequest(slug=SLUG, repetitions=4), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert plan_of(attempt).repetitions == RepetitionRange(6, 6)
+    assert attempt.record.re_runs == (ReRun(6, 2, run_id),)
+
+
+def test_an_eligible_ubuntu_failure_sets_aside_the_passing_macos_job_too(
+    world,
+):
+    branch = _branch(Arm.BASELINE)
+    _seed_attempt(
+        world,
+        branch,
+        1,
+        1,
+        conclusion="failure",
+        job="test-unit",
+        oses=("macos-latest", "ubuntu-latest"),
+        record=_record_measuring(RELEASE_GUARD),
+        repetition_jobs=[
+            *_repetitions(branch, {1: "success"}, os="macos-latest"),
+            *_repetitions(branch, {1: "failure"}, os="ubuntu-latest"),
+        ],
+    )
+    world.fail(Arm.BASELINE, 1)
+    run_id = runs_listed_for(world.github)[branch.name]
+
+    outcome = _dry_run(world, arms=(Arm.BASELINE,), repetitions=1)
+
+    assert isinstance(outcome, WouldPush)
+    (attempt,) = outcome.attempts
+    assert set(plan_of(attempt).os_counts) == {"macos-latest", "ubuntu-latest"}
+    assert attempt.record.re_runs == (ReRun(2, 1, run_id),)
+
+
+def test_a_fourth_eligible_failure_refuses_the_slug(world):
+    _rep_failed(
+        world, dict.fromkeys(range(1, 5), FLAKE_OUTSIDE_THE_MEASURED_LANE)
+    )
+    _landed_arm(world, Arm.CANDIDATE)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert "already set aside 3 repetitions" in message
+    assert "repetition 4" in message
+    assert message.splitlines()[-1].endswith(
+        "--measured-lane test:integration:release-guard --repetitions 5"
+    )
+    assert world.repository.pushes == []
+
+
+def test_an_eligible_failure_in_an_arm_that_met_its_target_is_not_re_run(
+    world,
+):
+    _rep_failed(world, {3: FLAKE_OUTSIDE_THE_MEASURED_LANE}, last=6)
+    _landed_arm(world, Arm.CANDIDATE, last=4)
+    progress = RecordedProgress()
+
+    push_with(
+        ExperimentRequest(slug=SLUG, repetitions=5), world.ports(progress)
+    )
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.branch.arm is Arm.CANDIDATE
+    assert attempt.record.re_runs == ()
+    assert _lines_starting(progress, "set aside: baseline rep 3")
+
+
+def _macos_measuring(**changes) -> ExperimentRequest:
+    return _macos_request(measured_lanes=MEASURING_RELEASE_GUARD, **changes)
+
+
+def _first_baseline_attempt_fails(
+    world: World, failure: RepetitionFailure = FLAKE_OUTSIDE_THE_MEASURED_LANE
+) -> None:
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.run_scripts[_attempt(Arm.BASELINE, 1).name] = RunScript(
+        conclusion="failure"
+    )
+    world.fail(Arm.BASELINE, 1, os="macos-latest", failure=failure)
+
+
+def test_a_push_waiting_on_the_run_re_runs_once_it_completes(world):
+    _first_baseline_attempt_fails(world)
+    progress = RecordedProgress()
+
+    push_with(_macos_measuring(repetitions=2), world.ports(progress))
+
+    failed_run = runs_listed_for(world.github)[_attempt(Arm.BASELINE, 1).name]
+    markings = [
+        (attempt.branch, attempt.record.re_runs)
+        for push in world.repository.pushes
+        for attempt in push
+        if attempt.record.re_runs
+    ]
+    assert markings == [(_attempt(Arm.BASELINE, 2), (ReRun(2, 1, failed_run),))]
+    assert len(_lines_starting(progress, "set aside: baseline rep 1")) == 1
+
+
+def _re_run_fails_too(world: World) -> RepetitionFailure:
+    world.run_scripts[_attempt(Arm.BASELINE, 2).name] = RunScript(
+        conclusion="failure"
+    )
+    return world.fail(Arm.BASELINE, 2, os="macos-latest")
+
+
+@pytest.mark.parametrize(
+    ("failure", "failing", "reason"),
+    [
+        (LANE_FAILED, _attempt(Arm.BASELINE, 1), "a measured lane failed"),
+        (TIMED_OUT, _attempt(Arm.BASELINE, 1), "the job timed out"),
+        (None, _attempt(Arm.CANDIDATE, 1), "the candidate's changed code"),
+        (
+            FLAKE_OUTSIDE_THE_MEASURED_LANE,
+            _attempt(Arm.BASELINE, 2),
+            "it was its repetition's one re-run",
+        ),
+    ],
+    ids=["measured lane", "timed out", "candidate", "re-run"],
+)
+def test_a_push_waiting_on_a_run_that_must_rule_the_slug_out_stops_with_exit_1(
+    world, failure, failing, reason
+):
+    if failure is None:
+        _at_peak(world)
+        world.default_script = RunScript()
+        world.run_scripts[failing.name] = RunScript(conclusion="failure")
+        world.fail(Arm.CANDIDATE, 1, os="macos-latest")
+    else:
+        _first_baseline_attempt_fails(world, failure)
+    if failing == _attempt(Arm.BASELINE, 2):
+        _re_run_fails_too(world)
+
+    refusal = _refusal(_macos_measuring(), world)
+
+    assert refusal.code == 1
+    assert reason in str(refusal.message)
+    assert _pushed(world)[-1][0] == failing.name
+
+
+def test_a_set_aside_is_reported_once_per_command(world):
+    _first_baseline_attempt_fails(world)
+    progress = RecordedProgress()
+
+    push_with(_macos_measuring(repetitions=3), world.ports(progress))
+
+    assert len(_pushed(world)) > 3
+    assert len(_lines_starting(progress, "set aside:")) == 1
+
+
+def test_set_aside_attempts_count_toward_the_landing_streak(world):
+    _first_baseline_attempt_fails(world)
+    world.default_script = RunScript(
+        conclusion="failure", other_repetitions="skipped"
+    )
+
+    refusal = _refusal(_macos_measuring(), world)
+
+    assert refusal.code == 1
+    assert "3 attempts in a row" in str(refusal.message)
+    assert _pushed(world) == _single_repetitions(
+        (Arm.BASELINE, 1, 1), (Arm.BASELINE, 2, 2), (Arm.BASELINE, 3, 3)
+    )
+
+
+def _baseline_failed_in_flight(world: World, arm: Arm = Arm.BASELINE) -> int:
+    branch = _attempt(arm, 1)
+    _seed_in_flight(
+        world,
+        branch,
+        1,
+        2,
+        RunScript(conclusion="failure"),
+        record=_record_measuring(RELEASE_GUARD),
+        repetition_jobs=[
+            repetition_job(
+                branch, "macos-latest", 1, job_id=11, conclusion="failure"
+            ),
+            repetition_job(
+                branch,
+                "macos-latest",
+                2,
+                job_id=12,
+                status="in_progress",
+                conclusion=None,
+            ),
+        ],
+    )
+    world.fail(arm, 1, os="macos-latest")
+    return runs_listed_for(world.github)[branch.name]
+
+
+def test_a_failure_in_a_run_in_flight_is_held_until_the_run_completes(world):
+    run_id = _baseline_failed_in_flight(world)
+    world.default_script = RunScript()
+    progress = RecordedProgress()
+
+    push_with(_macos_measuring(repetitions=2), world.ports(progress))
+
+    held = (
+        f"held: baseline rep 1 failed in run {run_id}, still in progress; "
+        "judged once the run completes"
+    )
+    assert progress.lines.index(held) < progress.lines.index(
+        next(iter(_lines_starting(progress, "set aside: baseline rep 1")))
+    )
+    assert any(
+        attempt.record.re_runs == (ReRun(3, 1, run_id),)
+        for push in world.repository.pushes
+        for attempt in push
+    )
+
+
+def test_a_dry_run_with_a_held_failure_reports_the_hold(world):
+    run_id = _baseline_failed_in_flight(world)
+    progress = RecordedProgress()
+
+    outcome = push_experiment(
+        _macos_measuring(repetitions=2, dry_run=True), world.ports(progress)
+    )
+
+    assert isinstance(outcome, WouldPush)
+    assert [attempt.branch.arm for attempt in outcome.attempts] == [
+        Arm.CANDIDATE
+    ]
+    assert _attempt(Arm.BASELINE, 1) in outcome.awaiting
+    assert _lines_starting(
+        progress, f"held: baseline rep 1 failed in run {run_id}"
+    )
+
+
+def test_a_candidate_failure_in_a_run_in_flight_refuses_at_once(world):
+    run_id = _baseline_failed_in_flight(world, arm=Arm.CANDIDATE)
+
+    refusal = _refusal(_macos_measuring(repetitions=2), world)
+
+    assert refusal.code == 1
+    assert "the candidate's changed code" in str(refusal.message)
+    assert f"gh run cancel {run_id}" in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def test_the_set_aside_repetition_takes_no_room_under_the_cap(world):
+    run_id = _rep_failed(world, {15: FLAKE_OUTSIDE_THE_MEASURED_LANE}, last=15)
+    for number in (*range(1, 13), 16):
+        world.repetition_records.figures[Arm.BASELINE, number] = (
+            BEYOND_EVERY_CLASS
+        )
+    _landed_arm(world, Arm.CANDIDATE)
+    world.default_script = RunScript(polls_in_progress=0)
+
+    push_with(ExperimentRequest(slug=SLUG), world.ports())
+    report = push_with(ExperimentRequest(slug=SLUG), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert attempt.record.re_runs == (ReRun(16, 15, run_id),)
+    assert report.startswith("cap reached (15 per arm)")

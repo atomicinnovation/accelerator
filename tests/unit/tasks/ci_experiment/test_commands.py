@@ -129,6 +129,7 @@ def _refusals() -> dict[type, object]:
         cache_quota,
         calibration_runs,
         commands,
+        failed_repetition_records,
         failed_repetitions,
         generator,
         github_repository,
@@ -315,6 +316,7 @@ def _refusals() -> dict[type, object]:
                 landed_besides_awaited={},
                 attempts_remain=True,
                 start_again=lambda failed: "start again",
+                policy=failed_repetition_records.RefuseEveryFailure(),
                 pending_because="the limit",
             ),
             request,
@@ -698,6 +700,13 @@ def test_push_takes_measured_lanes_as_a_repeatable_option():
 
     assert "measured_lane" in push.iterable
     assert "first push only" in push.help["measured_lane"]
+
+
+def test_push_says_a_failure_outside_every_measured_lane_may_be_re_run():
+    from tasks.ci_experiment.commands import push
+
+    assert "re-run once" in push.help["measured_lane"]
+    assert "rules the slug out" in push.body.__doc__
 
 
 E1_HISTORY = {

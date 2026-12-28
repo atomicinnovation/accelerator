@@ -35,6 +35,7 @@ from .push import (
     PushOutcome,
     WouldPush,
     push_experiment,
+    re_running,
 )
 from .refusals import (
     ChangeRequiredError,
@@ -241,6 +242,10 @@ def report_of(outcome: PushOutcome) -> str:
                 f"would push {_described(attempt)}" for attempt in attempts
             ]
             lines += [
+                f"would re-run {re_running(arm, re_run)}"
+                for arm, re_run in outcome.re_runs
+            ]
+            lines += [
                 f"{reading.limit}: {reading.detail}"
                 + (" (breached)" if reading.breached else "")
                 for reading in readings
@@ -338,7 +343,8 @@ def _described(attempt: AttemptCommit) -> str:
         ),
         "measured_lane": (
             "A mise task the experiment measures (first push only); repeat "
-            "for several."
+            "for several. A baseline failure outside every measured lane may "
+            "be re-run once."
         ),
     },
 )
@@ -360,9 +366,12 @@ def push(
 
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
     any push of a slug pushes only what its arms still lack, unless a
-    repetition failed: then every push of the slug, dry runs included,
-    refuses, naming the command that starts a new slug. Every push waits
-    for its pending repetitions before working out what to push, and a
+    failure rules the slug out (see Failed repetitions in tasks/README.md):
+    then every push of the slug, dry runs included, refuses, naming the
+    command that starts a new slug. For a slug with measured lanes, a push
+    also reads the record of each completed run holding a failed
+    repetition. Every push waits for its pending repetitions before working
+    out what to push, and a
     macOS job is always pushed as single-repetition attempts, waiting for
     each run, so run it in the background. A macOS push stops,
     exiting 75, after 2 waits in a row in which every run waited on
