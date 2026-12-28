@@ -840,6 +840,7 @@ Notes:
     52097539613 (attempt 4, rep 10)
   - candidate: 52076122043 (attempt 1, reps 1–5), 52095500948
     (attempt 2, rep 6)
+- **Re-runs**: none
 - **Decision**: accepted in the fast class, the one class judged: on
   `job:release-guard-canary-ubuntu / ubuntu-latest` every candidate
   run (236–257 s) lies below the baseline's minimum (299 s), with no
@@ -1475,6 +1476,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     cancelled before a runner started them 52097350389 (rep 1),
     52099154279 (rep 2), 52102754514 (rep 3), 52109166120 (rep 6) and
     52111435767 (rep 7)
+- **Re-runs**: none
 - **Decision**: stopped, not judged: baseline repetition 7 failed on a
   flake in the base's own `test:integration:entrypoint` (see the notes),
   which rules the slug out after 4 baseline and 2 candidate repetitions
@@ -1562,6 +1564,7 @@ Notes:
   - baseline: landed 52119069625 (rep 1); failed 52134378830 (rep 2)
   - candidate: cancelled before a runner started them 52119069707 (rep
     1) and 52134378633 (rep 2)
+- **Re-runs**: none
 - **Decision**: stopped, not judged: baseline repetition 2 failed on the
   design-automation daemon flake in the base's own
   `test:integration:design-automation` (see the notes), which rules the
