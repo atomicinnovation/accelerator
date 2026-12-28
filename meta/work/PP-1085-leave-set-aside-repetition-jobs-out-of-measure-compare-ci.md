@@ -7,7 +7,7 @@ title: "Leave set-aside repetition jobs out of measure:compare-ci"
 date: "2026-12-28T00:19:42+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
@@ -20,7 +20,7 @@ schema_version: 1
 # PP-1085: Leave set-aside repetition jobs out of measure:compare-ci
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -152,7 +152,7 @@ deliberately in scope.
 
 ## Acceptance Criteria
 
-- [ ] Given an ubuntu baseline run holding five repetition jobs of which
+- [x] Given an ubuntu baseline run holding five repetition jobs of which
       repetition 2's job failed in `test:integration:design-automation`,
       when `measure:compare-ci --os ubuntu` is given that run with
       `--set-aside` naming repetition 2's job, then that job gives no value
@@ -161,85 +161,85 @@ deliberately in scope.
       `set aside by ci-experiment:push for a re-run`; the other four
       repetitions give their values as without the flag, and without the
       flag repetition 2's job gives values and takes a speed class.
-- [ ] Given that run, where repetition 2's failing task cut `lane:<leaf>`
+- [x] Given that run, where repetition 2's failing task cut `lane:<leaf>`
       short, then without `--set-aside` repetition 2's count of the lane is
       listed as a left-out value with the record's reason (the lane did not
       finish), and with `--set-aside` naming its job the test-count guard
       judges the lane from the other four repetitions, does not list the
       lane as not judged, and lists no left-out value of repetition 2.
-- [ ] Given a non-experiment ubuntu run whose lane `lane:<leaf>` is summed
+- [x] Given a non-experiment ubuntu run whose lane `lane:<leaf>` is summed
       over two admitted jobs, one of which a failing task cut short, then
       without `--set-aside` the run gives no count for the lane, and with
       `--set-aside` naming that job the run's count is the other job's
       count.
-- [ ] Given a comparison whose verdict is **too few runs** and whose
+- [x] Given a comparison whose verdict is **too few runs** and whose
       counts of jobs left out for speed include a job left out as
       unclassified, when that job is named with `--set-aside`, then the
       counts no longer include it and it is listed with the set-aside
       reason.
-- [ ] Given a candidate run holding a set-aside job whose task failed, then
+- [x] Given a candidate run holding a set-aside job whose task failed, then
       with `--set-aside` naming the job the failed task does not reject and
       is not among the failing candidate tasks in the report or the JSON,
       and without `--set-aside` the verdict is rejected naming the task, as
       today.
-- [ ] Given a `--pooled-stratum` comparison with at least 5 counted runs
+- [x] Given a `--pooled-stratum` comparison with at least 5 counted runs
       in each arm, one candidate run holding a set-aside job whose task
       failed and whose job and lane values differ from every other job's,
       then with `--set-aside` naming the job the failed task does not
       reject, the job's values are absent from every pooled spread, the
       `lane:` spread included, and the job is listed with the set-aside
       reason; without it the verdict is rejected naming the task.
-- [ ] Given `--qualifying-only` and a candidate run that does not qualify
+- [x] Given `--qualifying-only` and a candidate run that does not qualify
       and holds a set-aside job whose task failed, then with `--set-aside`
       naming the job the run is still left out as not qualifying and the
       failed task does not reject, and without it the verdict is rejected
       naming the task.
-- [ ] Given a macOS run whose only repetition's macOS job passed but was
+- [x] Given a macOS run whose only repetition's macOS job passed but was
       set aside, because its ubuntu job failed, when compared with
       `--os macos --cpus 3` and `--set-aside` naming the macOS job, then
       the job gives no value, takes no speed class, and is listed with the
       set-aside reason; when that job's speed is also not reported, or it
       ran at another CPU count, it is listed once, with the set-aside
       reason only.
-- [ ] Given a macOS run that reports its critical path without
+- [x] Given a macOS run that reports its critical path without
       `--set-aside`, then with `--set-aside` naming a macOS job on the path
       the path is left out with the set-aside reason; and with
       `--set-aside` naming only an ubuntu job on the path, the path is left
       out with the set-aside reason and the ubuntu job is not listed.
-- [ ] Given `--os ubuntu` and `--set-aside` naming the macOS job of a given
+- [x] Given `--os ubuntu` and `--set-aside` naming the macOS job of a given
       run, then the command exits 0, the job is not among the left-out
       entries in the report or the JSON, and every figure is as without
       the flag.
-- [ ] Given `--set-aside` naming a job ID that belongs to no run given in
+- [x] Given `--set-aside` naming a job ID that belongs to no run given in
       either arm, then `measure:compare-ci` refuses with exit 1 and names
       the job ID and every run given; given the same job ID twice, it
       refuses with exit 1 and names the job ID.
-- [ ] Given `--json`, then the document's `schema_version` is 2 and each
+- [x] Given `--json`, then the document's `schema_version` is 2 and each
       set-aside job of the stratum's OS appears among the left-out entries
       with its run, job name, job ID and the set-aside reason.
-- [ ] Given no `--set-aside`, then every existing compare-ci golden passes
+- [x] Given no `--set-aside`, then every existing compare-ci golden passes
       unchanged; and a new golden pins, in report and JSON, an ubuntu
       comparison with one set-aside baseline repetition job of a
       multi-repetition run, showing its set-aside left-out line and entry.
-- [ ] Given a slug with measured lanes and a run holding a set-aside job
+- [x] Given a slug with measured lanes and a run holding a set-aside job
       beside landed repetitions, then `ci-experiment:runs` lists that run
       apart from the runs that count with its set-aside jobs, under a
       label that says to give it to `measure:compare-ci` with
       `--set-aside` for each, and the output does not say the run is not
       given to `measure:compare-ci`.
-- [ ] `tasks/README.md`'s **Comparing runs** synopsis and prose describe
+- [x] `tasks/README.md`'s **Comparing runs** synopsis and prose describe
       `--set-aside` and its left-out reason, its failing-task and
       test-count-guard rules leave out a job named by `--set-aside`, and
       the README does not state that `measure:compare-ci` reads every job
       of each run it is given.
-- [ ] `tasks/README.md`'s **Failed repetitions** tells an agent to give a
+- [x] `tasks/README.md`'s **Failed repetitions** tells an agent to give a
       run holding a set-aside job beside landed repetitions to
       `measure:compare-ci` with each job ID `ci-experiment:runs` lists
       beside that run as `--set-aside`, and no longer says such a run is
       not given to it, not recorded under **Run IDs per arm**, or that its
       landed repetitions are left out of the comparison; the
       `ci-experiment:runs` description says the same.
-- [ ] The PP-1014 experiment ledger's Iteration template records such a
+- [x] The PP-1014 experiment ledger's Iteration template records such a
       run under **Run IDs per arm** and no longer under **Re-runs** only;
       its **Re-runs** field asks for the run's set-aside job IDs and no
       longer for landed repetitions left out of the comparison; and its
