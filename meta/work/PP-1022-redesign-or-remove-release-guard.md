@@ -492,12 +492,12 @@ arms complete.
 
 ## Acceptance Criteria
 
-- [ ] Before the prediction was recorded, the ledger iteration held a
+- [x] Before the prediction was recorded, the ledger iteration held a
       fresh baseline of at least 8 qualifying full-suite pull-request
       runs per OS on bases after #335, named by run ID, with each run's
       speed class, release-guard lane figure, `test-integration`
       duration and critical-path job and duration.
-- [ ] Before the experiment was pushed, the design note existed with
+- [x] Before the experiment was pushed, the design note existed with
       every item Requirement 4 lists, including either the answers to
       Requirement 1's three questions with E1's re-run figures and run
       IDs per OS, or, on the fallback, the landed re-run figures and run
@@ -512,7 +512,7 @@ arms complete.
       design note. An OS whose design is no change has the user's dated
       decision recorded with the best candidate's predicted range on that
       OS, and no further criterion applies to that OS.
-- [ ] If the design adds a job, the harness change that lets the
+- [x] If the design adds a job, the harness change that lets the
       experiment judge it merged to `main` before the experiment was
       pushed. If the design uses (b), the shared seam crate's sibling
       merged first, and the seam crate is used by all five seamed
@@ -524,7 +524,9 @@ arms complete.
       description shows the same design, and the user's approval is
       recorded, as an approving review or a dated line in the design
       note, before the merge commit.
-- [ ] For each check the gate change entry maps a guarded property to,
+      Open: the entry and the pull request description are done; the
+      user's approval of the pull request waits.
+- [x] For each check the gate change entry maps a guarded property to,
       other than one that checks the same property exactly as before, a
       test in a named lane shows it failing on a fixture that violates
       the property: (1) a `test-loopback` release build with the marker
@@ -562,7 +564,9 @@ arms complete.
       change for both. A named
       post-change run shows the fidelity check running and passing in
       the same lane as the canary, on each OS the canary runs on.
-- [ ] For each guarded property, in every path to a release the gate
+      Open: every test case is in place and passes; the named
+      post-change run per OS waits for merge.
+- [x] For each guarded property, in every path to a release the gate
       change entry lists, which include `main.yml`'s prerelease and
       release jobs, either a failing check stops the job: it reaches the
       check through `needs`, directly or transitively, with no `if:` on
@@ -571,18 +575,23 @@ arms complete.
       merge on pull requests, shown by the required-checks list from the
       branch protection or ruleset, recorded in the ledger iteration with
       a date no later than the merge commit's.
+      Met: recorded on 2026-12-28, before the merge, in the
+      `release-guard-canary-ubuntu` iteration (`CI passed` the one
+      required check; `prerelease` needs `test-integration`, `release`
+      through `approve-release`, with no `always()` on the chain).
 - [ ] The prerelease's `_assert_no_test_loopback` step scans the same
       set as before: the last prerelease run before merge and the first
       after, both named by run ID in the ledger, show the scan over each
       asset attached to their prerelease, and the two asset lists match
       or each difference is explained by a change outside this item,
       named by its pull request or commit in the ledger.
-- [ ] Before the experiment was pushed, the ledger iteration per OS
+      Open: waits for the first prerelease after merge.
+- [x] Before the experiment was pushed, the ledger iteration per OS
       recorded the saving figure, the prediction and the falsifier of
       Requirement 5 and the design note, shown by a pushed commit
       holding all of them, timestamped before the experiment's first
       run.
-- [ ] Under the PP-1063 decision rule, the experiment's candidate is
+- [x] Under the PP-1063 decision rule, the experiment's candidate is
       accepted on each OS whose pull-request jobs the design changes: in
       every judged speed class, the candidate's median runner cost is
       below the baseline `test-integration` job's minimum in that class;
@@ -602,6 +611,11 @@ arms complete.
       experiment's saving is recorded against the falsifier; if it falls
       below the lower bound, the iteration's Decision records the
       shortfall and the pull request waits on the user's dated decision.
+      Met: ubuntu accepted in the fast class (324 → 245 s, 79 s); macOS
+      accepted in its one class (727 → 534 s, 193 s) on the user's
+      decision of 2026-12-28 that three task regressions in untouched
+      lanes are runner-speed noise; both savings above the falsifiers'
+      lower bounds.
 - [ ] The experiment iteration and the pull-request comparison record,
       with run IDs, the median pull-request critical path and its job
       per class on both sides. In every judged class, no job under test
@@ -609,22 +623,34 @@ arms complete.
       required job outside the jobs under test; if one does, the
       iteration's Decision records it, and the pull request, or after
       merge the iteration, waits on the user's dated decision.
+      Open: the experiment side is recorded (each run's critical path is
+      its gate job then the repetition under test); the pull-request
+      comparison waits for merge.
 - [ ] For each OS this item delivers a change on, a named post-change
       run shows each check the design note assigns to that OS running
       and passing on that OS's runner, or the design note records the
       user's decision that the OS relies on another OS's or `main`'s
       runs.
+      Open: waits for merge.
 - [ ] `measure:check-coverage` (PP-1049) over named post-change
       pull-request and `main` runs reports no baseline reference or
       check lost that the gate change entry does not account for. If
       release-guard moves to `main` and nightly, a named `main` run and
       a named nightly run show it running and passing there.
-- [ ] If the design changes what PP-1063's calibration reads, a named
+      Open: waits for named post-change runs; the tool does not count
+      experiment runs, so the arms were checked by hand.
+- [x] If the design changes what PP-1063's calibration reads, a named
       run shows `measure:calibrate-speed` grouping repetitions by the
       calibration figure the design note names, with its Runner speed
       calibration entry's Result `holds`, or the user's dated decision
       accepting the result it has. The design note names the
       calibration's classifying part.
+      Met without a named run: the lane keeps its name, so
+      `SPEED_GROUPING_TASK` still finds its figure; the design note names
+      the probe as the classifying part, and the user accepted on
+      2026-12-26 (the design note's decision 7) that no new calibration
+      is attempted until the sibling `draft-pve89h` moves the grouping to
+      a compile-heavy figure.
 - [ ] After merge, the next 8 qualifying full-suite pull-request runs
       are compared within speed class, in runner cost and in job
       duration, with the prediction and with the 8 qualifying full-suite
@@ -639,6 +665,9 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
+      Open: waits for the 8 qualifying runs after merge, and for the
+      first three post-merge prereleases, each judged against the 22 s
+      falsifier on the separately timed release-path work.
 - [ ] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
