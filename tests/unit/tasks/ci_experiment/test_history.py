@@ -21,6 +21,7 @@ from tasks.ci_experiment.history import (
     RepetitionJob,
     RepetitionStanding,
     ReRun,
+    ReRunOutsideItsAttemptError,
     UnreasonedOutcome,
     require_no_failed_repetition,
     settings_recorded_by,
@@ -167,6 +168,29 @@ def test_an_unparseable_re_run_line_makes_the_record_unreadable(value):
 
     assert ReRun.from_trailer(value) is None
     assert ExperimentRecord.from_description(description) is None
+
+
+def _marking(*re_runs: ReRun) -> PushedAttempt:
+    return dataclasses.replace(
+        ATTEMPT, record=dataclasses.replace(ATTEMPT.record, re_runs=re_runs)
+    )
+
+
+def test_a_pushed_attempt_re_running_its_own_repetitions_stands():
+    attempt = _marking(ReRun(1, 7, 70), ReRun(5, 8, 70))
+
+    assert attempt.record.re_runs == (ReRun(1, 7, 70), ReRun(5, 8, 70))
+
+
+@pytest.mark.parametrize("repetition", [0, 6])
+def test_a_pushed_attempt_with_a_re_run_outside_its_repetitions_is_refused(
+    repetition,
+):
+    with pytest.raises(ReRunOutsideItsAttemptError) as refused:
+        _marking(ReRun(repetition, 3, 70))
+
+    assert f"rep {repetition} re-runs rep 3 of run 70" in str(refused.value)
+    assert "repetitions 1 to 5" in str(refused.value)
 
 
 def _attempt_measuring(attempt: int, *lanes: str) -> PushedAttempt:

@@ -228,6 +228,9 @@ def _refusals() -> dict[type, object]:
         branches.NotAnExperimentBranchError("main"),
         history.RepeatedAttemptError(branch),
         history.MeasuredLanesDisagreeError([unmeasured, measuring]),
+        history.ReRunOutsideItsAttemptError(
+            history.ReRun(6, 3, 7), run_plan.RepetitionRange(1, 5)
+        ),
         measured_lanes.UnknownMeasuredLaneError(["test:integration:x"]),
         history.FailedRepetitionError(
             [

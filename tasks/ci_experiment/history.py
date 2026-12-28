@@ -97,6 +97,14 @@ class ReRun:
         )
 
 
+class ReRunOutsideItsAttemptError(ChangeRequiredError):
+    def __init__(self, re_run: ReRun, repetitions: RepetitionRange) -> None:
+        super().__init__(
+            f"its marking {re_run.as_trailer()!r} names a repetition outside "
+            f"its own, repetitions {repetitions.first} to {repetitions.last}"
+        )
+
+
 @dataclasses.dataclass(frozen=True)
 class ExperimentRecord:
     base: str
@@ -148,6 +156,11 @@ class PushedAttempt:
     record: ExperimentRecord
     pushed_at: datetime
     cache_policy: CachePolicy
+
+    def __post_init__(self) -> None:
+        for re_run in self.record.re_runs:
+            if re_run.repetition not in self.plan.repetitions.repetitions:
+                raise ReRunOutsideItsAttemptError(re_run, self.plan.repetitions)
 
     @property
     def settings(self) -> ExperimentSettings:
