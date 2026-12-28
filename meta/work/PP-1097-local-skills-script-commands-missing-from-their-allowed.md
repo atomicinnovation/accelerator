@@ -7,7 +7,7 @@ title: "Local Skills' Script Commands Missing From Their allowed-tools"
 date: "2026-12-28T22:46:04+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "medium"
 relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129"]
@@ -19,7 +19,7 @@ schema_version: 1
 # PP-1097: Local Skills' Script Commands Missing From Their allowed-tools
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -107,22 +107,22 @@ script from a skill directory.
 
 ## Acceptance Criteria
 
-- [ ] Each skill in the Requirements' first table holds, verbatim in its
+- [x] Each skill in the Requirements' first table holds, verbatim in its
   `allowed-tools`, the rule beside each of its command forms (a search for
   each `draw-*` rule string counts 22 files).
-- [ ] A search of `.claude/skills/*/SKILL.md` for `{skill dir}/`, `{kit}/`
+- [x] A search of `.claude/skills/*/SKILL.md` for `{skill dir}/`, `{kit}/`
   and `${CLAUDE_SKILL_DIR}/` finds no command outside the first table that
   runs a script under `scripts/`, `bin/`, `tools/` or `tests/`.
-- [ ] Every new entry is scoped to a `scripts/`, `bin/`, `tools/` or
+- [x] Every new entry is scoped to a `scripts/`, `bin/`, `tools/` or
   `tests/` folder, never to a whole skill directory.
-- [ ] The body and brief changes are exactly the four in the Requirements'
+- [x] The body and brief changes are exactly the four in the Requirements'
   second table, each listed in the pull request.
-- [ ] A search of `.claude/skills/*/SKILL.md` for script paths under
+- [x] A search of `.claude/skills/*/SKILL.md` for script paths under
   `scripts/`, `bin/`, `tools/` or `tests/` ending `.py` or `.js` finds no
   command whose path lacks a `{skill dir}/`, `{kit}/` or
   `${CLAUDE_SKILL_DIR}/` prefix, or whose script lacks its `python3` or
   `node` interpreter.
-- [ ] Given a throwaway probe project per case, each copying the real
+- [x] Given a throwaway probe project per case, each copying the real
   skill's `allowed-tools` verbatim, with marker scripts at the same paths
   relative to the skill directory (and a sibling `diagram-kit` directory for
   the `draw-*` case), and a body that gives the commands exactly as the
@@ -133,7 +133,7 @@ script from a skill directory.
   one `node` script under `scripts/`), one `draw-*` notation skill (one
   script each under the kit's `bin/` and `tools/`), and `diagram-kit` (one
   script under `tools/` and the quoted `node --test` form).
-- [ ] `mise run fix && mise run check` exits 0.
+- [x] `mise run fix && mise run check` exits 0.
 
 ## Open Questions
 
