@@ -1169,7 +1169,7 @@ Historical entries are not rewritten beyond gaining a **Re-runs** line.
 #### Automated Verification:
 
 - [x] `mise run test:unit:tasks --filter test_experiment_ledger` passes
-- [ ] Bare `mise run` exits 0
+- [x] Bare `mise run` exits 0
 
 #### Manual Verification:
 
@@ -1583,6 +1583,9 @@ for a log in which the measured lane did not finish.
   changed: the Iteration fields, the **Re-runs** and **Run IDs per arm**
   placeholders, every entry's field, and the introduction.
 - `mise run test:unit:tasks --filter test_experiment_ledger` passes (34).
+- `main@origin` had not moved (046b26c9); `mise run fix` changed only
+  the layout of one ledger test, and `mise run check` and bare `mise run`
+  exit 0 (12669 unit tests of `tasks/` passed, 1 skipped).
 
 ## Decision Log
 
