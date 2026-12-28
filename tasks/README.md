@@ -591,20 +591,39 @@ the drop is understood.
 `*_TEST_LOOPBACK_MARKER`. Each seamed binary takes that marker, and the
 `compile_error!` that refuses `test-loopback` in a release build, from
 `declare!` in `cli/test-loopback-seam`, not from its own `main.rs`.
-`test:integration:release-guard` proves the scan
-still sees the marker after `strip`: it builds the
-loopback-seamed binaries as release binaries, with and without the feature,
-and runs the guard over both. Each build turns debug assertions back on,
-which is the one way a release build slips past the feature's
-`compile_error!`.
+
+`test:integration:release-guard` proves the scan on
+`cli/test-loopback-canary`, a never-shipped binary whose whole graph is the
+seam: it builds the canary as a release binary, with and without the
+feature, and checks the scan sees the marker in one and not the other, and
+judges byte-patched copies of each the other way. Each build turns debug
+assertions back on, which is the one way a release build slips past the
+feature's `compile_error!`. The lane then checks the canary is faithful:
+`tasks/shared/release_fidelity.py` resolves the canary's effective release
+profile and each seamed package's as the prerelease and release jobs build
+them, refuses any difference and any profile source it does not model, and
+checks the rustc flags cargo passed for the canary match what it resolved. It
+still runs the release `cargo check` over the five seamed binaries, which
+proves the compile guard refuses each.
 
 The builds go to `cli/target/release-guard`, so a binary that trusts a test
-seam never lands in `cli/target/release/`. The directory persists between
-runs, and CI caches it, so a warm run relinks only the binaries. A cold run
-costs one release build of the dependency graph. The builds set
-`VERGEN_IDEMPOTENT=1`, so the launcher's build script neither watches the
-parent `.git/HEAD` nor stamps a build time, and a commit does not rebuild
-them.
+seam never lands in `cli/target/release/`. The lane cleans the canary and the
+seam there before building them, so it always compiles both.
+
+On the release path, `cli_cross_compile` also cross-compiles the canary with
+`test-loopback` on each triple, with the shipped artefacts' `cargo zigbuild`
+command, into `cli/target/canary-cross`, and stops unless the scan sees its
+marker, so the scan is proven on the `zigbuild` link path it guards. Its
+debug assertions come from a `--config` on that command alone, the cache
+rule's one admitted override (see
+[Compiling cargo calls](#compiling-cargo-calls)). Both prepare tasks then
+verify the staged launchers in `_verify_staged_launchers`: each embeds the
+release version and HEAD's commit, the host launcher's `version` report
+carries a build timestamp between HEAD's commit time (less a five-minute
+clock-skew allowance) and the check, and each of the four staged launchers
+embeds such a timestamp in its bytes. The launcher passes its commit and its
+build timestamp through `greppable`, which keeps each one run of bytes on
+every target.
 
 ### Debug builds for the test lanes
 
@@ -678,9 +697,10 @@ The hooks lane claims the shim instead, overriding `shim_bin` with
 build there. A lane that need not run standalone can do the same.
 
 Five packages declare `test-loopback`: the launcher, `jira`, `linear`,
-`research` and `shortcut`. The dev build carries the launcher's and
-`research`'s. Release-guard builds every seamed binary to prove that the
-feature's compile guard refuses a release build.
+`research` and `shortcut`; `test-loopback-canary` is a sixth, never shipped.
+The dev build carries the launcher's and `research`'s. Release-guard builds
+the canary, and checks that the feature's compile guard refuses a release
+build of each of the five.
 
 A debug launcher therefore trusts the test release key for a plain `http`
 release URL on `127.0.0.1`. Never point one at a cache root an installed
@@ -717,6 +737,22 @@ the steps that run the guard by following each task's calls to `run_cargo`.
 It follows only a call within a module, an imported name, an attribute of
 an imported `tasks` module, or a function passed as a value, so a new route
 to `run_cargo` must be one of those.
+
+A task never sets a variable cargo fingerprints (the rustflags variables,
+`CARGO_PROFILE_*`, `CARGO_INCREMENTAL`, `CARGO_BUILD_TARGET`), nor passes a
+`--config` that sets one of those settings (a `profile` key,
+`build.rustflags`, `build.rustdocflags`, `target.<triple>.rustflags`,
+`build.incremental` or `build.target`), in any argument form: no rust-cache
+key input covers either, so cached units would rebuild.
+`test_rust_cache_workflow.py` enforces it. A `--config` whose value the rule
+cannot read is refused too, whatever tool it is passed to; a `--config`
+naming a config file, or setting anything else (`jj --config
+git.colocate=false`), is not. The two admitted cases are `test:unit:cli`'s
+`RUSTFLAGS` under `cargo-llvm-cov`, and the cross-compiled canary's
+`profile.release.debug-assertions=true`, admitted once, in a command
+selecting `test-loopback-canary` alone and its own target dir, while the
+canary compiles workspace members alone. Adding one is a reviewed test
+change in `test_rust_cache_workflow.py`.
 
 If the guard keeps failing `main`, stop it by removing the "Hand the cache
 state to the cargo guard" step from the affected job, which leaves the
