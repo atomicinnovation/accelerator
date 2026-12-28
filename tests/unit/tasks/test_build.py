@@ -54,7 +54,10 @@ def ctx():
 
 def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
     pipe = io.BytesIO()
-    with redirect_stdout(io.TextIOWrapper(pipe, encoding="utf-8")):
+    block_buffered = io.TextIOWrapper(
+        pipe, encoding="utf-8", line_buffering=False, write_through=False
+    )
+    with redirect_stdout(block_buffered):
         action()
         return pipe.getvalue().decode()
 
@@ -368,7 +371,7 @@ class TestAssertStagedLaunchersCarryBuildStamp:
             lambda: assert_staged_launchers_carry_build_stamp(_WINDOW)
         )
 
-        assert delivered == ("build stamp: all 4 staged launchers in window\n")
+        assert delivered == "build stamp: all 4 staged launchers in window\n"
 
     def test_refuses_a_launcher_with_only_the_idempotent_placeholder(
         self, mocker, tmp_path
@@ -1057,9 +1060,9 @@ class TestProveScanSeesCrossCompiledCanary:
             )
         )
 
-        assert delivered.splitlines()[-1] == (
+        assert delivered.splitlines()[-1:] == [
             f"test-loopback scan: sees the canary's marker on {_CANARY_TRIPLE}"
-        )
+        ]
 
     def test_refuses_a_canary_without_the_marker(
         self, cargo, monkeypatch, tmp_path

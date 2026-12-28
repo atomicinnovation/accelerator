@@ -70,10 +70,14 @@ log timestamps in prereleases 2 and 3 are exact.
   `release-guard-canary-ubuntu` and `-macos-3` iterations now show the
   post-merge comparison as pending. The two ruled-out macOS slugs now
   point to `-macos-3`.
-- **Work item PP-1022**: three criteria ticked: the canary fidelity
-  criterion's named run, the asset-scan criterion, and the named
-  post-change run per OS. The coverage criterion, the critical-path
-  comparison and the 8-run comparison stay open. The plan's Step 5
+- **Work item PP-1022**: two criteria ticked: the canary fidelity
+  criterion's named run, and the named post-change run per OS. The
+  asset-scan criterion stays open with its evidence recorded: the scan
+  prints nothing when it passes and covers the staged CLI binaries
+  rather than every attached asset, so the manual download search that
+  stands in for its log evidence waits on the user's acceptance. The
+  coverage criterion, the critical-path comparison and the 8-run
+  comparison stay open. The plan's Step 5
   progress and the validation's after-merge checklist are updated to
   match.
 
@@ -118,6 +122,11 @@ log timestamps in prereleases 2 and 3 are exact.
   commit (`5682cc35`) removed or renamed them. This PR does **not**
   amend the merged gate change entry. That is left for the user to
   decide.
+- **The asset-scan criterion is evidenced but left unticked.** Its
+  wording asks the logs to show the scan over each attached asset, which
+  a silent scan over the CLI binaries cannot. The user should decide
+  whether the matching asset lists, the unchanged code path and the
+  manual marker search meet it.
 - No pull-request run of `main.yml` has started on a post-merge base
   yet. The pull-request run counted is #358's last one, on `9be8eda1`,
   whose tree is identical to the merge's.

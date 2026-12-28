@@ -586,17 +586,25 @@ arms complete.
       `release-guard-canary-ubuntu` iteration (`CI passed` the one
       required check; `prerelease` needs `test-integration`, `release`
       through `approve-release`, with no `always()` on the chain).
-- [x] The prerelease's `_assert_no_test_loopback` step scans the same
+- [ ] The prerelease's `_assert_no_test_loopback` step scans the same
       set as before: the last prerelease run before merge and the first
       after, both named by run ID in the ledger, show the scan over each
       asset attached to their prerelease, and the two asset lists match
       or each difference is explained by a change outside this item,
       named by its pull request or commit in the ledger.
-      Met: `v1.24.0-pre.145` (run 52238986961/2) and
-      `v1.24.0-pre.146` (run 52295065038/3) attach the same 135 assets;
-      both scan `_CLI_RELEASE_BINARIES`, which the change leaves alone,
-      on all four triples, and none of the 48 attached binaries of
-      either release carries the marker. Recorded in
+      Open, the evidence in and waiting on the user's acceptance of
+      what stands in for part of it: `v1.24.0-pre.145` (run
+      52238986961/2) and `v1.24.0-pre.146` (run 52295065038/3) attach
+      the same 135 assets, so the asset lists match. Neither log can
+      show the scan over each asset: the step prints nothing when it
+      passes, and it covers the 48 staged CLI binaries
+      (`_CLI_RELEASE_BINARIES` on four triples, which the change leaves
+      alone, `accelerator-verify` among them but attached to neither),
+      not every attached asset; the 4 visualiser servers are attached
+      but have never been scanned by it. Standing in for the logs: the
+      step's code path, unchanged, and a manual `gh release download`
+      search of each release's 48 attached binaries, visualiser servers
+      included, finding no marker in either. Recorded in
       `release-guard-canary-ubuntu`'s notes in the ledger.
 - [x] Before the experiment was pushed, the ledger iteration per OS
       recorded the saving figure, the prediction and the falsifier of
@@ -637,7 +645,8 @@ arms complete.
       merge the iteration, waits on the user's dated decision.
       Open: the experiment side is recorded (each run's critical path is
       its gate job then the repetition under test); the pull-request
-      comparison waits for merge.
+      comparison waits for the next 8 qualifying pull-request runs after
+      the merge, none of which had run by 2026-12-28.
 - [x] For each OS this item delivers a change on, a named post-change
       run shows each check the design note assigns to that OS running
       and passing on that OS's runner, or the design note records the
@@ -646,7 +655,10 @@ arms complete.
       Met: the merge's `main` run 52295065038 on `d66ee540` ran
       `test:integration:release-guard`'s 13 tests, all passing, on
       ubuntu (job 161727773824) and macOS (job 161739139097); the
-      release-path checks passed in prerelease 1, job 161770384775.
+      release-path checks passed in prerelease 1, job 161770384775, on
+      the macOS runner. The `release` job runs the same checks through
+      `release:prepare` on the same runner, and has not run since the
+      merge.
 - [ ] `measure:check-coverage` (PP-1049) over named post-change
       pull-request and `main` runs reports no baseline reference or
       check lost that the gate change entry does not account for. If
@@ -688,8 +700,10 @@ arms complete.
       Open: waits for the 8 qualifying runs after merge, and for the
       first three post-merge prereleases, each judged against the 22 s
       falsifier on the separately timed release-path work; prerelease 1
-      (`v1.24.0-pre.146`) took 15.6 s, read as defined, and 2 and 3 are
-      to come.
+      (`v1.24.0-pre.146`) took 15.6 s, read as defined from
+      block-buffered log lines (22.6 s measured as 5.6 was, a window
+      that also holds work there before the change; see the ledger),
+      and 2 and 3, with the success lines flushed, are to come.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.

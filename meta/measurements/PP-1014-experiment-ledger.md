@@ -1463,7 +1463,10 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `d66ee540`; its `main` run 52295065038 reached `prerelease` on
   attempt 3 (attempts 1 and 2 skipped it after macOS test jobs were
   cancelled at 15 minutes and `CI passed` failed, nothing on the
-  release path), and job 161770384775, "Create prerelease", succeeded
+  release path: on attempt 1 the macOS unit, integration and E2E jobs
+  and the darwin-arm64 runtime smoke, on attempt 2 the macOS unit
+  (161739139677) and E2E (161739139555) jobs), and job 161770384775,
+  "Create prerelease", succeeded
   (13:50:18–14:28:20), cutting `v1.24.0-pre.146`. Read from its log:
   - the cross-compiled canary scan printed `test-loopback scan: sees
     the canary's marker on <triple>` for all four triples, at 14:02:33
@@ -1486,7 +1489,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     of canary builds, then 2.42, 2.22, 2.16 and 6.32 s to the scan
     lines, the last including the launcher checks, 15.6 s in all,
     **under** the 22 s bound, so the falsifier does not fire on this
-    prerelease. Measured instead as 5.6 measured locally, from each
+    prerelease. Measured instead as 5.6 was, from each
     shipped build's `Finished` line to the scan's line, it is 5.05,
     4.39, 4.66 and 8.48 s, 22.6 s with the launcher lines, 0.6 s
     **over** the bound; that window also holds the shipped build's own
@@ -1509,7 +1512,12 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     cross-compiles' `Finished` line to the next build's first line or
     the task's end rose from 20.5 s (4.67, 4.39, 4.04, 7.36 s) to 22.9 s
     (5.06, 4.40, 4.68, 8.79 s), about 2.5 s for everything the change
-    added there; `v1.24.0-pre.143` (job 160978252203) gave 15.5 s;
+    added there; `v1.24.0-pre.143` (job 160978252203) gave 15.5 s, so
+    the two prereleases before the merge differ by 5 s and the 2.5 s is
+    indicative only. The verdict for this prerelease rests on the
+    as-defined reading taken from buffered timestamps, so it is
+    provisional; prereleases 2 and 3 print the success lines flushed,
+    and their readings are exact;
   - `prerelease:prepare`'s step took 18 min 41 s (1121 s; mise's
     `Finished in 1110.83s`), against 21 min 01 s (`v1.24.0-pre.145`,
     run 52238986961/2, job 161633981128), 48 min 45 s
@@ -1818,7 +1826,9 @@ Notes:
   `d66ee540`
 - **Post-merge comparison**: pending: the next 8 qualifying full-suite
   pull-request runs after the merge, and the merge-to-prerelease
-  comparison, have not yet run
+  comparison, have not yet run. macOS's post-merge evidence so far (its
+  named run and prerelease 1) is in `release-guard-canary-ubuntu`'s
+  notes
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull
   request is Phase 7 of the PP-1022 plan
