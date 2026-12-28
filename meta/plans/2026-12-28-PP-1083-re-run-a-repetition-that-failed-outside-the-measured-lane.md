@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "f5bf76c5984e26bb07fe1e36c7b236f83781748d"
 repository: "accelerator"
-last_updated: "2026-12-28T01:10:00+00:00"
+last_updated: "2026-12-28T06:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -300,15 +300,15 @@ job's attribution names every failing task with its first failing test.
 
 #### Automated Verification:
 
-- [ ] New tests fail before the change and pass after:
+- [x] New tests fail before the change and pass after:
   `mise run test:unit:tasks --filter "test_failures or test_record"`
-- [ ] `mise run test:unit:tasks --filter ci_timing` passes with the
+- [x] `mise run test:unit:tasks --filter ci_timing` passes with the
   regenerated goldens
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
-- [ ] `mise run measure:ci-run -- --run <a failed run>` shows
+- [x] `mise run measure:ci-run -- --run <a failed run>` shows
   `failing_tasks` for its failed job and `schema_version` 3.
 
 ---
@@ -1103,6 +1103,85 @@ lanes refuses. A checkout from before phase 4 that reads a slug with
 measured lanes ignores the trailer and refuses on any failure, as today.
 Saved run copies rebuild at record version 3; no saved record is read.
 
+## Progress
+
+### Phase 1 (2026-12-28)
+
+- The record names every failing task with its first failing test
+  (`FailingTask`, `FailureAttribution.failing_tasks`) at `schema_version` 3.
+  The saved copy is
+  `tests/unit/tasks/fixtures/ci-timing/copies/experiment-failed-repetition`:
+  run 52134378830, keeping only the failed job 161208653022 and, of its
+  log, every line outside lane output plus the lines of
+  `test:integration:design-automation` and
+  `test:integration:release-guard` and every task's start, finish and
+  failure lines. Its record agrees with the untrimmed copy's on the job's
+  steps, conclusion, failure and both tasks' and the release-guard lane's
+  records.
+
+#### Would the two real failures be set aside? No: neither
+
+Both real PP-1022 failures were read from their full job logs (read only)
+and through `measure:ci-run` into saved copies, and judged against the
+rules of phase 3 with measured lane `test:integration:release-guard`:
+
+| Run / job | Failing task (first test) | release-guard in the task step | Set aside? |
+|---|---|---|---|
+| 52134378830 / 161208653022 | `test:integration:design-automation` (`a click that navigates to an internal host is refused`) | `TaskRecord` outcome `succeeded`, `finished_in_seconds` not reported (no `Finished in` line); lane `LANE_DID_NOT_FINISH` | No: `MEASURED_LANE_UNPROVEN` |
+| 52111435318 / 161135326512 | `test:integration:entrypoint` (`test_concurrent_cold_cache_slow_downloader_all_succeed`) | the same | No: `MEASURED_LANE_UNPROVEN` |
+
+In both jobs mise did **not** let `test:integration:release-guard` finish
+when the other lane failed. The lane printed its 16 collected items, then
+nothing until the instant mise stopped the run, when it flushed the
+unfinished line naming its first test
+(`test_a_release_binary_built_with_test_loopback_is_rejected[accelerator]`,
+no `PASSED`): that first test was still running 5 min 15 s (161208653022)
+and 8 min 1 s (161135326512) after collection, and the only `Finished in`
+after it is mise's own total for `mise run test:integration` (323.00 s and
+489.41 s, matching the step). Each job meets every other rule: it failed
+in its task step (`Run integration tests`, the job's last `mise run`
+step), it names one failing task with a reported failing test, and the
+failing task is not measured. So the only reason each is ruled out is
+D13's cost, met in full: the measured lane runs longer than the
+outside-lane lanes that flake, so mise stops it before it finishes on
+every such flake. Note too that the record gives a task mise stopped the
+outcome `succeeded`; only the missing `Finished in` time shows it did not
+finish, which D13's rule already requires.
+
+As the rules stand, phase 4 would set aside neither flake that motivated
+the work. This needs the user's decision before phase 4.
+
+mise's own `--continue-on-error` (`mise run -c`) runs every task to its
+end despite a failure; it is one way the measured lane could be let
+finish, if the user chooses to change the rule or the repetition job.
+
+#### Checks
+
+- Red: the new `test_failures` and `test_record` tests failed to import
+  `FailingTask`; once the model existed, the golden
+  `test_the_text_matches_the_committed_example_key_for_key` and the three
+  `layout-v1` read-backs failed on `schema_version`, and the existing
+  direct `FailureAttribution` constructions failed for want of
+  `failing_tasks`. Green after `attribute_failure` built `failing_tasks`,
+  the constructions named theirs, and the four goldens were regenerated
+  (each diff only `schema_version` 2 to 3: none of them holds a failed
+  job). `task` and `test` were then refactored to be read from the first
+  `FailingTask`.
+- `mise run test:unit:tasks --filter "ci_experiment or ci_timing or
+  experiment_ledger or measure"` passes; `mise run build-system:check`,
+  `mise run fix` and `mise run check` exit 0.
+- `mise run measure:ci-run -- <run> --offline` for 52134378830 and
+  52111435318 writes records at `schema_version` 3 whose failed job names
+  its `failing_tasks`.
+- Bare `mise run` exits 1 on `test:unit:cli` only, from three tests
+  resolving `localhost` through hickory
+  (`fetch_web::localhost_is_rejected_on_the_address_the_real_resolver_answers`,
+  `host_resolver::localhost_resolves_to_a_loopback_address_carrying_the_port`,
+  `host_resolver::a_resolved_address_can_then_be_fetched_from_in_the_same_process`):
+  an environment failure that PR #355, still open, fixes. `mise run -c`
+  shows every other task green, and `test:unit:cli` passes all 9183 other
+  tests with those excluded.
+
 ## Decision Log
 
 Kept by implement-plan as this plan is implemented: each choice a
@@ -1161,6 +1240,10 @@ by fields when the code that enforces it lands.
   built to name the first, while calling `failing_test` per failing task
   is a few lines in `attribute_failure`.
 - **Cost**: a task with several failing tests records only the first.
+- **Enforced at**: `tasks/shared/ci_timing/failures.py` —
+  `FailingTask(task=task, test=failing_test(task, prefixed))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestEveryFailingTask::test_every_failing_task_is_named_with_its_failing_test`
 
 ### D6: Measured lanes are an optional, repeatable trailer fixed at the first push
 
@@ -1258,6 +1341,13 @@ by fields when the code that enforces it lands.
 - **Why**: the README's record policy: the record is never an input and a
   shape change bumps its version; no task reads a saved record back.
 - **Cost**: the record goldens and the example record are regenerated.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `CI_RUN_RECORD_VERSION: Final = 3`
+  - `tasks/shared/ci_timing/record.py` —
+    `failing_tasks: tuple[FailingTask, ...]`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_record.py::test_the_record_is_at_schema_version_3`
+  - `tests/unit/tasks/shared/ci_timing/test_record.py::test_an_attribution_naming_a_task_with_no_failing_tasks_is_refused`
 
 ### D15: Every input the record cannot show rules the slug out
 
