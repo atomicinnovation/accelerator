@@ -150,3 +150,15 @@ class NoPrereleaseJobError(CiTimingRefusedError):
 
 class UnreadableWorkflowFileError(CiTimingRefusedError):
     pass
+
+
+class InvalidJobIdError(CiTimingRefusedError):
+    pass
+
+
+class UnknownSetAsideJobError(CiTimingRefusedError):
+    pass
+
+
+class RepeatedSetAsideJobError(CiTimingRefusedError):
+    pass
