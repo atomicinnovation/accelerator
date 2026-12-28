@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-qfeeh6"
+id: "PP-1093"
+external_id: "PP-1093"
+aliases: ["draft-qfeeh6"]
 title: "Merge Helper for Machine-Managed Sync State Files"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-qfeeh6: Merge Helper for Machine-Managed Sync State Files
+# PP-1093: Merge Helper for Machine-Managed Sync State Files
 
 **Kind**: Story
 **Status**: Draft

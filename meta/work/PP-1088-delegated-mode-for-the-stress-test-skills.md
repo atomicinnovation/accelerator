@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-answ8g"
+id: "PP-1088"
+external_id: "PP-1088"
+aliases: ["draft-answ8g"]
 title: "Delegated Mode for the Stress-Test Skills"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-answ8g: Delegated Mode for the Stress-Test Skills
+# PP-1088: Delegated Mode for the Stress-Test Skills
 
 **Kind**: Story
 **Status**: Draft

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-kmxmmd"
+id: "PP-1091"
+external_id: "PP-1091"
+aliases: ["draft-kmxmmd"]
 title: "Per-Phase implement-plan Runs With Automatic Manual Checks"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-kmxmmd: Per-Phase implement-plan Runs With Automatic Manual Checks
+# PP-1091: Per-Phase implement-plan Runs With Automatic Manual Checks
 
 **Kind**: Story
 **Status**: Draft
@@ -66,7 +68,7 @@ pause.
 
 ## Dependencies
 
-- Blocked by: draft-gsey76 (for where remaining
+- Blocked by: PP-1090 (for where remaining
   checks are reported)
 - Blocks: none
 

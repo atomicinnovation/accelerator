@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-mxb7vb"
+id: "PP-1092"
+external_id: "PP-1092"
+aliases: ["draft-mxb7vb"]
 title: "Decision-Involvement Setting for Interactive Skills"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-mxb7vb: Decision-Involvement Setting for Interactive Skills
+# PP-1092: Decision-Involvement Setting for Interactive Skills
 
 **Kind**: Story
 **Status**: Draft

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-87wpm5"
+id: "PP-1087"
+external_id: "PP-1087"
+aliases: ["draft-87wpm5"]
 title: "Non-Interactive Depth Choice for explore-pr"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-87wpm5: Non-Interactive Depth Choice for explore-pr
+# PP-1087: Non-Interactive Depth Choice for explore-pr
 
 **Kind**: Story
 **Status**: Draft

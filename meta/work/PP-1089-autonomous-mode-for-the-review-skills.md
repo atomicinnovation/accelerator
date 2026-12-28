@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-dhpar9"
+id: "PP-1089"
+external_id: "PP-1089"
+aliases: ["draft-dhpar9"]
 title: "Autonomous Mode for the Review Skills"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -13,7 +15,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-dhpar9: Autonomous Mode for the Review Skills
+# PP-1089: Autonomous Mode for the Review Skills
 
 **Kind**: Story
 **Status**: Draft

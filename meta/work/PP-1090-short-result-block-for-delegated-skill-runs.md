@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-gsey76"
+id: "PP-1090"
+external_id: "PP-1090"
+aliases: ["draft-gsey76"]
 title: "Short Result Block for Delegated Skill Runs"
 date: "2026-12-28T18:09:16+00:00"
 author: "Toby Clemson"
@@ -8,13 +10,13 @@ producer: "extract-work-items"
 status: "draft"
 kind: "story"
 priority: "medium"
-blocks: ["work-item:draft-kmxmmd"]
+blocks: ["work-item:PP-1091"]
 tags: []
 last_updated: "2026-12-28T18:09:16+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-gsey76: Short Result Block for Delegated Skill Runs
+# PP-1090: Short Result Block for Delegated Skill Runs
 
 **Kind**: Story
 **Status**: Draft
@@ -81,7 +83,7 @@ that prose is what fills the coordinator's context.
 ## Dependencies
 
 - Blocked by: none
-- Blocks: draft-kmxmmd (per-phase implement-plan runs), which reports
+- Blocks: PP-1091 (per-phase implement-plan runs), which reports
   remaining manual checks in this block
 
 ## Assumptions

@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-0gxap0"
+id: "PP-1086"
+external_id: "PP-1086"
+aliases: ["draft-0gxap0"]
 title: "Journal Document Type, Starting With the Decision Journal"
 date: "2026-12-28T18:11:42+00:00"
 author: "Toby Clemson"
@@ -8,13 +10,13 @@ producer: "create-work-item"
 status: "draft"
 kind: "story"
 priority: "medium"
-relates_to: ["work-item:draft-mxb7vb", "work-item:draft-gsey76", "work-item:draft-answ8g", "work-item:draft-dhpar9"]
+relates_to: ["work-item:PP-1092", "work-item:PP-1090", "work-item:PP-1088", "work-item:PP-1089"]
 tags: []
 last_updated: "2026-12-28T18:11:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-0gxap0: Journal Document Type, Starting With the Decision Journal
+# PP-1086: Journal Document Type, Starting With the Decision Journal
 
 **Kind**: Story
 **Status**: Draft
@@ -50,8 +52,8 @@ Neither existing type fits:
   a single structured, ordered record.
 
 The draft items for long-running orchestration need such a record:
-draft-mxb7vb requires that decisions a skill takes itself are recorded, and
-draft-gsey76 requires that a delegated run's result block names the files
+PP-1092 requires that decisions a skill takes itself are recorded, and
+PP-1090 requires that a delegated run's result block names the files
 its output was written to.
 
 ## Requirements
@@ -124,7 +126,7 @@ its output was written to.
 ## Dependencies
 
 - Blocked by: none.
-- Blocks: none hard. draft-mxb7vb and draft-gsey76 would use the decision
+- Blocks: none hard. PP-1092 and PP-1090 would use the decision
   journal as the place decisions are recorded and named.
 
 ## Assumptions
@@ -182,7 +184,7 @@ Places to change, following how notes, ADRs and work items are defined:
   rather than a requirement, since the brief marks it "possibly".
 - Chose `templates.journal` and `templates/journal.md` as the names, after
   `templates.note` and `templates/note.md`.
-- Linked the item to draft-mxb7vb and draft-gsey76 as `relates_to`, not as
+- Linked the item to PP-1092 and PP-1090 as `relates_to`, not as
   blockers: both can be done without the journal, but would record into it.
 - Searched `meta/work` for an existing item on journals or decision logs;
   none covers this (mentions of "journal" are academic journals, and
@@ -190,9 +192,9 @@ Places to change, following how notes, ADRs and work items are defined:
 
 ## References
 
-- Related: draft-mxb7vb (decision-involvement setting), draft-gsey76
-  (short result block for delegated runs), draft-answ8g (delegated mode for
-  the stress-test skills), draft-dhpar9 (autonomous mode for the review
+- Related: PP-1092 (decision-involvement setting), PP-1090
+  (short result block for delegated runs), PP-1088 (delegated mode for
+  the stress-test skills), PP-1089 (autonomous mode for the review
   skills)
 - Models: `templates/note.md`, `templates/adr.md`,
   `cli/corpus/src/frontmatter_validation/schema.rs`

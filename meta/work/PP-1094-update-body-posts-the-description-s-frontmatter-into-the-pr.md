@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-rvr5dv"
+id: "PP-1094"
+external_id: "PP-1094"
+aliases: ["draft-rvr5dv"]
 title: "update-body Posts the Description's Frontmatter Into the PR Body"
 date: "2026-12-28T18:09:17+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-rvr5dv: update-body Posts the Description's Frontmatter Into the PR Body
+# PP-1094: update-body Posts the Description's Frontmatter Into the PR Body
 
 **Kind**: Bug
 **Status**: Draft
