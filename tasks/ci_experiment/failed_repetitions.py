@@ -14,7 +14,13 @@ from tasks.shared.ci_timing.record import (
 )
 
 from .branches import Arm, ExperimentBranch
-from .history import ArmHistory, RepetitionJob, RepetitionStanding, ReRun
+from .history import (
+    ArmHistory,
+    RepetitionJob,
+    RepetitionStanding,
+    ReRun,
+    StartAgain,
+)
 from .measured_lanes import MeasuredLanes
 from .refusals import ChangeRequiredError
 from .run_plan import RepetitionRange
@@ -510,4 +516,39 @@ class ArmRuns:
                 for aside in set_asides
                 for job_id in aside.failed.repetition_job_ids
             ),
+        )
+
+
+def _ruled_out_line(ruled_out: RuledOut) -> str:
+    failure = ruled_out.failed
+    jobs = ", ".join(job.name for job in failure.jobs)
+    reasons = "; ".join(ruled_out.reasons)
+    line = (
+        f"{failure.attempt.name} run {failure.run_id} repetition "
+        f"{failure.repetition} ({jobs}): {reasons}"
+    )
+    if (re_ran := failure.re_run_of) is not None:
+        line += (
+            f", re-running repetition {re_ran.failed_repetition} of run "
+            f"{re_ran.failed_run_id}"
+        )
+    if isinstance(failure, FailureInFlight):
+        line += (
+            f" (the run is still in progress; gh run cancel "
+            f"{failure.run_id} stops it)"
+        )
+    return line
+
+
+class RepetitionRulesOutTheSlugError(ChangeRequiredError):
+    def __init__(
+        self, ruled_out: Sequence[RuledOut], start_again: StartAgain
+    ) -> None:
+        slug = ruled_out[0].failed.attempt.slug
+        arms = {each.failed.arm for each in ruled_out}
+        lines = "".join(f"\n{_ruled_out_line(each)}" for each in ruled_out)
+        super().__init__(
+            f"a failed repetition rules {slug} out, so the slug can no "
+            f"longer be pushed:{lines}\nfix the cause, then start a new "
+            f"slug: {start_again(arms)}"
         )

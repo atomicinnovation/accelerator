@@ -203,3 +203,7 @@ def test_the_speed_class_top_up_is_outside_the_gate():
 
 def test_the_measured_lanes_are_outside_the_gate():
     assert "measured_lanes" not in gate_closure(running_harness())
+
+
+def test_the_judgement_of_failed_repetitions_is_outside_the_gate():
+    assert "failed_repetitions" not in gate_closure(running_harness())

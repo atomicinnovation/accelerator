@@ -233,6 +233,21 @@ def _refusals() -> dict[type, object]:
             history.ReRun(6, 3, 7), run_plan.RepetitionRange(1, 5)
         ),
         failed_repetitions.UnmatchedReRunError(branch, history.ReRun(2, 1, 7)),
+        failed_repetitions.RepetitionRulesOutTheSlugError(
+            [
+                failed_repetitions.RuledOut(
+                    failed_repetitions.FailureInFlight(
+                        attempt=branch,
+                        repetition=1,
+                        run_id=7,
+                        jobs=(cancelled_job,),
+                        re_run_of=None,
+                    ),
+                    (failed_repetitions.RuleOutReason.TIMED_OUT,),
+                )
+            ],
+            lambda failed: "start again",
+        ),
         measured_lanes.UnknownMeasuredLaneError(["test:integration:x"]),
         history.FailedRepetitionError(
             [

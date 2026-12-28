@@ -31,6 +31,7 @@ from tasks.ci_experiment.failed_repetitions import (
     Pending,
     RecordedJob,
     RepetitionOutcomes,
+    RepetitionRulesOutTheSlugError,
     RuledOut,
     RuleOutReason,
     SetAside,
@@ -1077,3 +1078,47 @@ def test_set_aside_job_ids_include_the_passing_jobs_of_the_repetition():
     runs = ArmRuns.of(Arm.BASELINE, history, failures)
 
     assert runs.set_aside_job_ids == (21, 22)
+
+
+def _start_again(arms) -> str:
+    return "start again after " + " and ".join(
+        arm for arm in Arm if arm in arms
+    )
+
+
+def test_the_refusal_names_each_ruled_out_failure_with_every_reason():
+    marking = ReRun(12, 3, _run_of(3))
+    failures = _slug(
+        _failed(3),
+        _failed(12, IN_A_MEASURED_LANE, attempt=2, re_run_of=marking),
+        re_runs={_branch(attempt=2): (marking,)},
+    )
+
+    message = str(
+        RepetitionRulesOutTheSlugError(failures.ruled_out, _start_again)
+    )
+
+    assert message.startswith("a failed repetition rules s out")
+    assert (
+        f"{_branch(attempt=2).name} run 112 repetition 12 "
+        f"({IN_A_MEASURED_LANE.name}): {RuleOutReason.MEASURED_LANE_FAILED}; "
+        f"{RuleOutReason.A_RE_RUN_FAILED}, re-running repetition 3 of run "
+        f"{_run_of(3)}"
+    ) in message
+    assert "repetition 3 (" not in message
+    assert message.endswith("start a new slug: start again after baseline")
+
+
+def test_the_refusal_says_how_to_stop_a_run_still_in_flight():
+    failures = _slug(in_flight=[_in_flight(4, arm=Arm.CANDIDATE)])
+
+    message = str(
+        RepetitionRulesOutTheSlugError(failures.ruled_out, _start_again)
+    )
+
+    assert (
+        f"{_branch(Arm.CANDIDATE).name} run {_run_of(4)} repetition 4 "
+        f"({JOB_NAME}): {RuleOutReason.CANDIDATE_CHANGES_UNPROVEN} (the run "
+        f"is still in progress; gh run cancel {_run_of(4)} stops it)"
+    ) in message
+    assert message.endswith("start again after candidate")
