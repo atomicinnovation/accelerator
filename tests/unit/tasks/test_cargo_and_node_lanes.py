@@ -23,6 +23,7 @@ from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
+from tests.unit.tasks.design_automation_lane_runs import suite_run
 
 _NO_TESTS = (
     "running 0 tests\n"
@@ -594,6 +595,10 @@ def _run_design_automation(context, mise_task, tap, **kwargs):
     lane(context, **kwargs)
 
 
+def _suite_command(context):
+    return suite_run(context).args[0]
+
+
 def _filtered_tap_ran_some(mise_task):
     _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
     return _tap(
@@ -625,7 +630,7 @@ def test_a_design_automation_lane_runs_its_command_unchanged_unfiltered(
         _tap(["t"] * every_floor_met, passed=every_floor_met),
     )
 
-    assert shlex.split(_commands_run(context)[0]) == [
+    assert shlex.split(_suite_command(context)) == [
         "node",
         "--test",
         "--test-reporter=tap",
@@ -647,7 +652,7 @@ def test_a_design_automation_filter_comes_before_the_first_suite(
         filter_="ping: exits 0",
     )
 
-    assert shlex.split(_commands_run(context)[0]) == [
+    assert shlex.split(_suite_command(context)) == [
         "node",
         "--test",
         "--test-reporter=tap",

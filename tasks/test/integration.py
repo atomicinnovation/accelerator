@@ -3,6 +3,7 @@ import shlex
 from pathlib import Path
 
 from invoke import Context, Exit, task
+from invoke.exceptions import CommandTimedOut
 
 from tasks.shared import frontend_dist
 from tasks.shared.cargo import run_cargo
@@ -403,6 +404,39 @@ def _runtime_tree_unavailable(
     )
 
 
+_BROWSER_WARM_UP_ENTRY_POINT = "run-browser-warm-up.js"
+_BROWSER_WARM_UP_CUT_OFF_S = 150
+_LANE_COMPILE_CACHE = CLI_TARGET_DIR / "design-automation-compile-cache"
+
+
+def _lane_environment(runtime_trees: dict[str, str]) -> dict[str, str]:
+    return {**runtime_trees, "NODE_COMPILE_CACHE": str(_LANE_COMPILE_CACHE)}
+
+
+def _warm_up_the_browser(
+    context: Context, root: Path, lane_environment: dict[str, str]
+) -> None:
+    try:
+        warm_up = context.run(
+            command_line(
+                "node",
+                str(root / PLAYWRIGHT_DIR / _BROWSER_WARM_UP_ENTRY_POINT),
+            ),
+            warn=True,
+            pty=False,
+            env=lane_environment,
+            timeout=_BROWSER_WARM_UP_CUT_OFF_S,
+        )
+        completed = warm_up.ok
+    except CommandTimedOut:
+        completed = False
+    if not completed:
+        print(
+            "design-automation: the Chromium warm-up did not complete "
+            "(see above); the suites run on a cold browser"
+        )
+
+
 @task(help={"filter_": NODE_TEST_RUNTIME_FILTER_HELP})
 def design_automation(context: Context, filter_: str | None = None) -> None:
     """Run the Playwright-executor suites against the vendored runtime.
@@ -413,7 +447,7 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
     """
     selection = selection_from(filter_)
     root = repo_root()
-    runtime_trees = _resolve_runtime_trees(context)
+    lane_environment = _lane_environment(_resolve_runtime_trees(context))
 
     suites = [
         root / PLAYWRIGHT_DIR / name
@@ -428,6 +462,8 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
     for suite in suites:
         refuse_unguarded_suite(suite.name, suite.read_text())
 
+    _warm_up_the_browser(context, root, lane_environment)
+
     discovered = " ".join(str(path) for path in suites)
     result = context.run(
         command_line(
@@ -435,7 +471,7 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
         ),
         warn=True,
         pty=False,
-        env=runtime_trees,
+        env=lane_environment,
     )
     counts = tap_counts(result.stdout)
     if counts["fail"]:
