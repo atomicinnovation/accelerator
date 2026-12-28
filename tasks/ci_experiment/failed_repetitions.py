@@ -358,7 +358,7 @@ class UnmatchedReRunError(ChangeRequiredError):
         )
 
 
-def _re_runs(failure: Failure, marking: ReRun) -> bool:
+def _marks(marking: ReRun, failure: Failure) -> bool:
     return (marking.failed_repetition, marking.failed_run_id) == (
         failure.repetition,
         failure.run_id,
@@ -372,7 +372,7 @@ def _require_every_marking_matched(
     for attempt, markings in re_runs.items():
         for marking in markings:
             if not any(
-                failure.arm is attempt.arm and _re_runs(failure, marking)
+                failure.arm is attempt.arm and _marks(marking, failure)
                 for failure in failures
             ):
                 raise UnmatchedReRunError(attempt, marking)
@@ -398,7 +398,7 @@ def _re_run_outcomes(
             continue
         for marking in markings:
             outcome = outcomes.at(failed.arm, marking.repetition)
-            if _re_runs(failed, marking) and outcome is not None:
+            if _marks(marking, failed) and outcome is not None:
                 yield marking.repetition, outcome
 
 
@@ -496,13 +496,11 @@ class ArmRuns:
         set_asides = failures.set_asides(arm)
         holding = {aside.failed.run_id for aside in set_asides}
         landed_in_completed_runs = [
-            repetitions.run_id
-            for repetitions in (
-                attempt.repetitions for attempt in history.attempts
-            )
-            if repetitions.run_id is not None
-            and not repetitions.run_in_flight
-            and repetitions.landed_repetitions
+            attempt.repetitions.run_id
+            for attempt in history.attempts
+            if attempt.repetitions.run_id is not None
+            and not attempt.repetitions.run_in_flight
+            and attempt.repetitions.landed_repetitions
         ]
         return cls(
             counting=tuple(
