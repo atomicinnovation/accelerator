@@ -391,6 +391,10 @@ class CiRunRecord(RecordModel):
     def provisional(self) -> bool:
         return self.conclusion == AWAITING_APPROVAL
 
+    @property
+    def reference(self) -> str:
+        return f"{self.run_id}/{self.attempt}"
+
 
 def record_text(record: CiRunRecord) -> str:
     return record.model_dump_json(indent=2) + "\n"

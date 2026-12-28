@@ -171,6 +171,7 @@ from tasks.shared.ci_timing.release_step_allowances import (
     load_release_step_allowances,
 )
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
+from tasks.shared.ci_timing.set_aside import SetAsideJobs, job_ids_from
 from tasks.shared.ci_timing.speed_calibration import (
     calibrate,
     calibration_repetitions,
@@ -4132,7 +4133,7 @@ def ci_run(
 
 @task(
     name="compare-ci",
-    iterable=["baseline", "candidate"],
+    iterable=["baseline", "candidate", "set_aside"],
     help={
         "baseline": (
             "A baseline run: <run-id>, or <run-id>/<attempt>. Repeat once "
@@ -4155,6 +4156,12 @@ def ci_run(
             "pooled. It exists only for the one exception the PP-1014 epic "
             "records, PP-1017."
         ),
+        "set_aside": (
+            "The GitHub job ID of a job in a --baseline or --candidate run "
+            "that ci-experiment:push set aside for a re-run, as "
+            "ci-experiment:runs lists it beside the run; the job is left "
+            "out of everything the comparison judges. Repeat once per job."
+        ),
         "offline": "Read saved copies only; make no request.",
         "copies": _COPIES_HELP,
         "signatures": _SIGNATURES_HELP,
@@ -4174,6 +4181,7 @@ def compare_ci(
     figure: str | None = None,
     qualifying_only: bool = False,
     pooled_stratum: bool = False,
+    set_aside: list[str] | None = None,
     offline: bool = False,
     copies: str | None = None,
     signatures: str | None = None,
@@ -4190,7 +4198,8 @@ def compare_ci(
     test counts over the whole stratum. Prints each class's spreads per arm
     and verdict, the test-count guard, what was left out and why, and the
     verdict. With --pooled-stratum, judges the stratum as one pool instead.
-    Every verdict exits 0.
+    Each job named by --set-aside is left out of everything judged and
+    listed as set aside. Every verdict exits 0.
     """
     del context
     with counted_refusals() as transport:
@@ -4202,6 +4211,7 @@ def compare_ci(
                 code=1,
             )
         figure_under_test = FigureUnderTest.parse(figure)
+        set_aside_job_ids = job_ids_from(set_aside or ())
         source = _copy_source(copies)
         failure_signatures = _signatures(signatures)
 
@@ -4218,21 +4228,28 @@ def compare_ci(
                 for reference in references or ()
             ]
 
+        baseline_runs = records(baseline)
+        candidate_runs = records(candidate)
+        set_aside_jobs = SetAsideJobs.named(
+            set_aside_job_ids, [*baseline_runs, *candidate_runs]
+        )
         if pooled_stratum:
             comparison = compare_arms_pooled(
-                records(baseline),
-                records(candidate),
+                baseline_runs,
+                candidate_runs,
                 stratum,
                 figure_under_test,
                 qualifying_only=qualifying_only,
+                set_aside=set_aside_jobs,
             )
         else:
             comparison = compare_arms(
-                records(baseline),
-                records(candidate),
+                baseline_runs,
+                candidate_runs,
                 stratum,
                 figure_under_test,
                 qualifying_only=qualifying_only,
+                set_aside=set_aside_jobs,
                 classification=partial(
                     classification_for,
                     calibration_file=load_calibration_file(

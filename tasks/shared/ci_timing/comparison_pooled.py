@@ -30,6 +30,7 @@ from tasks.shared.ci_timing.figure_gathering import (
 )
 from tasks.shared.ci_timing.figures import Figure, FigureUnderTest
 from tasks.shared.ci_timing.record import CiRunRecord, OperatingSystem
+from tasks.shared.ci_timing.set_aside import NO_JOB_SET_ASIDE, SetAsideJobs
 from tasks.shared.ci_timing.stratum import Stratum
 
 
@@ -56,6 +57,7 @@ def compare_arms_pooled(
     figure_under_test: FigureUnderTest,
     *,
     qualifying_only: bool,
+    set_aside: SetAsideJobs = NO_JOB_SET_ASIDE,
 ) -> ArmComparison:
     """Compare the arms over the whole stratum, whatever its runner speed."""
     under_test = figure_under_test.figure
@@ -63,7 +65,7 @@ def compare_arms_pooled(
     refuse_repeated_runs([*baseline, *candidate])
     refuse_misplaced_repetitions(Arm.BASELINE, baseline)
     refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    gathering = Gathering(stratum, [])
+    gathering = Gathering(stratum, [], set_aside)
     baseline_runs = gathering.compared_runs(
         baseline, qualifying_only=qualifying_only
     )
@@ -81,7 +83,7 @@ def compare_arms_pooled(
         figure_under_test,
         figures_under_test_present(stratum, [*baseline, *candidate], figures),
     )
-    failing = failing_tasks(candidate)
+    failing = failing_tasks(candidate, gathering.set_aside)
     counted = min(len(before.of(under_test)), len(after.of(under_test)))
     if counted < MINIMUM_RUNS_PER_ARM:
         judgement = Judgement((), ())

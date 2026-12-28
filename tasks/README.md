@@ -1243,8 +1243,9 @@ set of runs with a candidate set:
 mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
   --candidate <run-ref> [--candidate <run-ref> ...] \
   --os <os> [--cpus <n>] --figure <figure> [--qualifying-only] \
-  [--pooled-stratum] [--offline] [--copies <root>] [--signatures <path>] \
-  [--repository <owner>/<name>] [--json]
+  [--set-aside <job-id> ...] [--pooled-stratum] [--offline] \
+  [--copies <root>] [--signatures <path>] [--repository <owner>/<name>] \
+  [--json]
 ```
 
 A run reference is `<run-id>[/<attempt>]`; the report and the JSON name each
@@ -1261,7 +1262,18 @@ that ran did so at the stratum's CPU count, and arms mixing pull-request and
 `main` critical paths are refused. The record reports a critical path only
 when its last job ran in the attempt and every job on it succeeded, so a run
 cut short by a cancelled or failed job gives no path. `--qualifying-only`
-leaves out every run that does not qualify. Every left-out run, job,
+leaves out every run that does not qualify. `--set-aside` names, by its
+GitHub job ID, a job of a run given that `ci-experiment:push` set aside for
+a re-run (see **Failed repetitions**); repeat it once per job. The
+comparison takes the named jobs on trust, so name only jobs
+`ci-experiment:runs` lists as set aside. A set-aside job is left out of
+every figure, speed class, critical path and the test-count guard, and its
+failing tasks do not reject; each set-aside job of the stratum's OS is
+listed once, with its job ID and the reason `set aside by
+ci-experiment:push for a re-run`, whatever else would have left it out, and
+a run still qualifies or not as without the flag. Text that is not a bare
+job ID, a job ID of no run given, or one given twice, is refused. Every
+left-out run, job,
 critical path or value is listed with its run and reason: a value the
 record does not report (a job's time, a task's `Finished in` time, a lane's
 count, or the tasks and lanes of a job whose log was not read) is listed
@@ -1370,8 +1382,11 @@ admitted jobs of the stratum's OS, and a run admitting such jobs, none of
 which ran the lane, counts zero. A run gives no count when a job that ran
 the lane in any compared run was left out of it by the stratum, when an
 admitted job's log was not read, or when a failing task cut the lane short.
+A summed lane's count leaves out a set-aside job's tests, so setting aside a
+job that ran the lane lowers its run's count, but never stops the run giving
+a count. A set-aside repetition job gives no count of its own.
 And any task that failed in a candidate run, even one `--qualifying-only`
-left out, rejects.
+left out, rejects, unless its job was set aside.
 
 The verdict is **rejected** when a guard rejects or any judged class is
 rejected, naming each cause, so a failed task rejects even when no class is
@@ -1383,10 +1398,14 @@ comparison document instead of the report, comparison document version 2
 (`schema_version` 2): the stratum, the figure under test, whether only
 qualifying runs were compared (`qualifying_only`), each arm's runs, the
 judgement, the left-out entries (each with the record's `not_reported`
-reason when it gives one, and a job left out for speed with its `speed`
-placement), the failing candidate tasks, the verdict,
+reason when it gives one, a job left out for speed with its `speed`
+placement, and a set-aside job with its `job_id`, a key no other entry
+carries), the failing candidate tasks, the verdict,
 `pooled_across_speed_classes` and `stratum_uncalibrated`, true exactly when
-the judgement is per speed class with no calibration. The judgement is either per speed class,
+the judgement is per speed class with no calibration. Version 2 has gained a
+left-out reason and the optional `job_id` key without a new version, so a
+reader of version 2 accepts a left-out reason or key it does not know. The
+judgement is either per speed class,
 with its calibration source (the file's path and sha256, the runner label
 and the classifying part, or none when uncalibrated), each class's runs,
 needs, spreads, regressions, figures not judged and verdict, the
@@ -2276,9 +2295,10 @@ pass: a run concludes `success` only when every repetition job did.
   with measured lanes it then prints each set-aside as the push does,
   each failure held while its run is in flight, and, per arm, the runs
   that count (the completed runs with a landed repetition and no
-  set-aside job: the runs to give `measure:compare-ci`), any run holding
-  a set-aside job beside landed repetitions apart from them, with its
-  set-aside jobs (see **Failed repetitions**), and the arm's set-aside
+  set-aside job), any run holding a set-aside job beside landed
+  repetitions apart from them, with its set-aside jobs (both are the runs
+  to give `measure:compare-ci`, the latter with `--set-aside` for each job
+  listed beside it; see **Failed repetitions**), and the arm's set-aside
   job IDs, and names each failure that rules the slug out, a run re-run
   on GitHub included, with its reasons, as `ruled out: ` and the line the
   push's refusal gives it. For a slug naming no measured lane, any
@@ -2543,14 +2563,13 @@ the 3 attempts in a row that stop a push.
 
 A set-aside job's figures are used in no figure the harness or
 `measure:compare-ci` reports. On macOS each run holds one repetition, so
-leaving the set-aside run out of the arm's runs suffices. But
-`measure:compare-ci` reads every job of each run it is given, so a run
-that holds a set-aside job beside landed repetitions (only on an
-ubuntu-only slug) is not given to it, and not recorded under **Run IDs
-per arm** in the ledger, until PP-1085 lets it leave a job out; its
-landed repetitions are left out of the comparison.
-`ci-experiment:runs` lists such a run apart from each arm's runs that
-count.
+leaving the set-aside run out of the arm's runs suffices. A run that holds
+a set-aside job beside landed repetitions (only on an ubuntu-only slug) is
+compared all the same: give that run to `measure:compare-ci` with
+`--set-aside` for each of the job IDs listed beside it on the `<arm> runs
+holding a set-aside job` line of `ci-experiment:runs`, and record it under
+**Run IDs per arm** in the ledger. The arm's `set-aside jobs` line also
+names jobs of runs not given, which `measure:compare-ci` refuses.
 
 *Starting again.* A failure that rules the slug out stays in its history,
 so the slug can no longer be pushed: fix the cause, then start a new

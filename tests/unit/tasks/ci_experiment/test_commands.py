@@ -1278,10 +1278,11 @@ def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count(
 
     assert f"baseline runs that count: {SECOND_RUN}" in lines
     assert (
-        "baseline runs holding a set-aside job (not given to "
-        "measure:compare-ci; see Failed repetitions): "
-        f"{FIRST_RUN} (jobs {_job_id(3)})"
+        "baseline runs holding a set-aside job (give each to "
+        "measure:compare-ci with --set-aside for each job listed beside it; "
+        f"see Failed repetitions): {FIRST_RUN} (jobs {_job_id(3)})"
     ) in lines
+    assert not [line for line in lines if "not given to" in line]
 
 
 @pytest.mark.parametrize(
@@ -1428,10 +1429,12 @@ def test_runs_lists_a_run_with_two_set_aside_repetitions_once(tmp_path):
 
     holding = _lines_starting(lines, "baseline runs holding a set-aside job")
     assert holding == [
-        "baseline runs holding a set-aside job (not given to "
-        "measure:compare-ci; see Failed repetitions): "
-        f"{FIRST_RUN} (jobs {_job_id(2)}, {_job_id(4)})"
+        "baseline runs holding a set-aside job (give each to "
+        "measure:compare-ci with --set-aside for each job listed beside it; "
+        f"see Failed repetitions): {FIRST_RUN} (jobs {_job_id(2)}, "
+        f"{_job_id(4)})"
     ]
+    assert not [line for line in lines if "not given to" in line]
     assert len(_lines_starting(lines, "set aside:")) == 2
 
 

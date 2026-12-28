@@ -245,6 +245,12 @@ def test_the_text_matches_the_committed_example_key_for_key():
     assert record_text(example_record()) == EXAMPLE.read_text()
 
 
+def test_a_run_is_referred_to_by_its_id_and_attempt():
+    record = example_record().model_copy(update={"attempt": 2})
+
+    assert record.reference == "49881498629/2"
+
+
 def test_the_record_is_at_schema_version_3():
     assert example_record().schema_version == 3
 

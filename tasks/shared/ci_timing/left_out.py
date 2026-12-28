@@ -24,3 +24,4 @@ class LeftOutReason(StrEnum):
         "the run's critical path runs through a job that reports no OS, so "
         "no stratum places it"
     )
+    SET_ASIDE_FOR_A_RE_RUN = "set aside by ci-experiment:push for a re-run"

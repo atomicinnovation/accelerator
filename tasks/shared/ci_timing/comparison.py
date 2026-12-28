@@ -53,6 +53,7 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     Reported,
 )
+from tasks.shared.ci_timing.set_aside import NO_JOB_SET_ASIDE, SetAsideJobs
 from tasks.shared.ci_timing.speed_classes import (
     CalibrationSource,
     LeftOutForSpeed,
@@ -113,11 +114,16 @@ class FigureSpread(RecordModel):
     candidate: Spread | None
 
 
+def _absent(value: object) -> bool:
+    return value is None
+
+
 class LeftOut(RecordModel):
     arm: Arm
     run: str
     figure: str | None
     job: str | None
+    job_id: int | None = Field(default=None, exclude_if=_absent)
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
     speed: SpeedLeftOut | None = None
@@ -129,6 +135,16 @@ class LeftOut(RecordModel):
             raise ValueError(
                 "a job left out for its runner speed, and only such a job, "
                 "carries the speed placement that left it out"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _a_job_id_names_a_set_aside_job(self) -> Self:
+        set_aside = self.reason is LeftOutReason.SET_ASIDE_FOR_A_RE_RUN
+        if set_aside != (self.job_id is not None):
+            raise ValueError(
+                "a job set aside for a re-run, and only such a job, carries "
+                "its job ID"
             )
         return self
 
@@ -436,12 +452,13 @@ def judge_figures(
 
 
 def failing_tasks(
-    records: Iterable[CiRunRecord],
+    records: Iterable[CiRunRecord], set_aside: SetAsideJobs
 ) -> tuple[FailingTask, ...]:
     return tuple(
         FailingTask(run=run_reference(record), job=job.name, task=task.name)
         for record in records
         for job in compared_jobs(record)
+        if not set_aside.holds(job)
         for task in reported_items(job.tasks)
         if task.outcome is TaskOutcome.FAILED
     )
@@ -499,6 +516,7 @@ def attached_to_arms(
             run=entry.run,
             figure=None if entry.figure is None else str(entry.figure),
             job=entry.job,
+            job_id=entry.job_id,
             reason=entry.reason,
             not_reported=entry.not_reported,
         )
@@ -820,6 +838,7 @@ def compare_arms(
     *,
     qualifying_only: bool,
     classification: SpeedClassification,
+    set_aside: SetAsideJobs = NO_JOB_SET_ASIDE,
 ) -> ArmComparison:
     """Compare the arms within each runner speed class of the stratum."""
     under_test = figure_under_test.figure
@@ -827,7 +846,7 @@ def compare_arms(
     refuse_repeated_runs([*baseline, *candidate])
     refuse_misplaced_repetitions(Arm.BASELINE, baseline)
     refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    gathering = Gathering(stratum, [])
+    gathering = Gathering(stratum, [], set_aside)
     arms = {
         Arm.BASELINE: gathering.compared_runs(
             baseline, qualifying_only=qualifying_only
@@ -903,7 +922,7 @@ def compare_arms(
     guard = _test_count_guard(
         lane_counts(Arm.BASELINE), lane_counts(Arm.CANDIDATE)
     )
-    failing = failing_tasks(candidate)
+    failing = failing_tasks(candidate, gathering.set_aside)
     return ArmComparison(
         stratum=stratum,
         figure_under_test=str(figure_under_test),

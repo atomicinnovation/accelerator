@@ -47,14 +47,16 @@ fields.
   branches>
 - **Base commit**: <the main commit both arms were pushed from>
 - **Run IDs per arm**: <the runs with a landed repetition; for a slug
-  with measured lanes, the runs that count as ci-experiment:runs lists
-  them, a run holding a set-aside job going under Re-runs only>
+  with measured lanes, the runs that count and the runs holding a
+  set-aside job beside landed repetitions, as ci-experiment:runs lists
+  them>
   - baseline: <run IDs>
   - candidate: <run IDs>
 - **Re-runs**: <for each repetition set aside and re-run: arm, failed
   repetition, failed run and job, each failing task with its failing test,
-  and the re-run's repetition and run, and any landed repetitions of that
-  run left out of the comparison; or none>
+  the re-run's repetition and run, and the job IDs given to
+  measure:compare-ci's --set-aside (none when its run was not given); or
+  none>
 - **Decision**: <accepted, rejected or pending, from the CI timing tool's
   comparison>
 - **Speed classes**: <each speed class's runs per arm, judged or too thin,

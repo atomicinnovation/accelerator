@@ -278,6 +278,39 @@ def test_a_left_out_run_and_a_left_out_critical_path_name_their_cause():
     ) in lines
 
 
+def _set_aside(figure: str, job: str) -> LeftOut:
+    return LeftOut(
+        arm=Arm.BASELINE,
+        run="100/1",
+        figure=figure,
+        job=job,
+        job_id=4002,
+        reason=LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
+    )
+
+
+def test_a_set_aside_job_names_its_job_and_job_id():
+    repetition = "release-guard / baseline / ubuntu-latest / rep 2"
+    comparison = _with_left_out(
+        _set_aside("job:release-guard / ubuntu", repetition)
+    )
+
+    assert (
+        "  baseline 100/1 job:release-guard / ubuntu: set aside by "
+        "ci-experiment:push for a re-run (release-guard / baseline / "
+        "ubuntu-latest / rep 2, job 4002)"
+    ) in _report_lines(comparison)
+
+
+def test_a_set_aside_job_whose_figure_is_its_name_names_only_its_job_id():
+    comparison = _with_left_out(_set_aside("job:Check cli", "Check cli"))
+
+    assert (
+        "  baseline 100/1 job:Check cli: set aside by ci-experiment:push for "
+        "a re-run (job 4002)"
+    ) in _report_lines(comparison)
+
+
 def test_a_value_not_reported_says_why():
     comparison = example_comparison().model_copy(
         update={

@@ -123,6 +123,7 @@ from tasks.shared.build_measurement.locations import RUN_DIRECTORY_ROOT
 from tasks.shared.build_measurement.measured_build import HostSettings
 from tasks.shared.build_measurement.record import record_text
 from tasks.shared.build_measurement.settings import FullBuild, IsolatedTasks
+from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.build_measurement.tracked_processes import (
     DEFAULT_TRACKED_PROCESSES,
     with_ide_patterns,
@@ -139,7 +140,7 @@ from tasks.shared.ci_timing.comparison import ArmComparison
 from tasks.shared.ci_timing.comparison_report import JUDGED_UNCALIBRATED
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
-from tasks.shared.ci_timing.record import RECORD_NAME
+from tasks.shared.ci_timing.record import RECORD_NAME, JobConclusion
 from tasks.shared.ci_timing.release_step_allowances import (
     RELEASE_STEP_ALLOWANCES_FILE,
 )
@@ -221,6 +222,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     probe_log,
     run_record,
     saved_fixture_copy,
+    task_record,
 )
 
 REPO = Path(__file__).resolve().parents[3]
@@ -1645,8 +1647,30 @@ class TestMeasureNamespaceDocs:
             "never the default",
             "PP-1017",
             "judged from a workspace at its base",
+            "[--set-aside <job-id> ...]",
+            "set aside by ci-experiment:push for a re-run",
+            "unless its job was set aside",
+            "A summed lane's count leaves out a set-aside job's tests",
+            "a set-aside job with its `job_id`",
+            "Text that is not a bare job ID, a job ID of no run given",
+            "a reader of version 2 accepts a left-out reason or key it does "
+            "not know",
         ):
             assert required in section, required
+
+    def test_a_run_holding_a_set_aside_job_is_given_with_it(self):
+        section = _measure_prose()
+        for required in (
+            "give that run to `measure:compare-ci` with `--set-aside`",
+            "the job IDs listed beside it",
+        ):
+            assert required in section, required
+        for gone in (
+            "reads every job of each run it is given",
+            "is not given to it",
+            "until PP-1085",
+        ):
+            assert gone not in section, gone
 
     def test_qualification_is_documented(self):
         section = _measure_prose()
@@ -5116,6 +5140,102 @@ class TestCompareCiTask:
         assert refusal.value.code == 1
         assert capsys.readouterr().err == "API requests: 0\n"
 
+    SET_ASIDE_ID = 4002
+
+    def _arms_with_a_failed_candidate_job(self, records) -> dict[str, object]:
+        for offset in range(5):
+            records[f"{100 + offset}/1"] = run_record(
+                100 + offset, job_record(INTEGRATION_MACOS, seconds=100.0)
+            )
+            records[f"{200 + offset}/1"] = run_record(
+                200 + offset, job_record(INTEGRATION_MACOS, seconds=90.0)
+            )
+        records["205/1"] = run_record(
+            205,
+            job_record(
+                INTEGRATION_MACOS,
+                seconds=90.0,
+                job_id=self.SET_ASIDE_ID,
+                conclusion=JobConclusion.FAILURE,
+                tasks=[
+                    task_record("test:integration", outcome=TaskOutcome.FAILED)
+                ],
+            ),
+        )
+        return {
+            "baseline": [f"{100 + offset}/1" for offset in range(5)],
+            "candidate": [f"{200 + offset}/1" for offset in range(6)],
+            "os": "macos",
+            "cpus": "3",
+            "figure": f"job:{INTEGRATION_MACOS}",
+        }
+
+    @pytest.mark.parametrize("pooled_stratum", [False, True])
+    def test_a_set_aside_job_is_left_out_of_the_comparison(
+        self, records, capsys, pooled_stratum
+    ):
+        arms = self._arms_with_a_failed_candidate_job(records)
+
+        self._compare(**arms, pooled_stratum=pooled_stratum)
+        without = capsys.readouterr().out
+        self._compare(
+            **arms,
+            pooled_stratum=pooled_stratum,
+            set_aside=[str(self.SET_ASIDE_ID)],
+        )
+        with_it = capsys.readouterr().out
+
+        set_aside_line = (
+            f"  candidate 205/1 job:{INTEGRATION_MACOS}: set aside by "
+            f"ci-experiment:push for a re-run (job {self.SET_ASIDE_ID})\n"
+        )
+        assert "\nVerdict: rejected" in without
+        assert set_aside_line not in without
+        assert "\nVerdict: accepted" in with_it
+        assert set_aside_line in with_it
+        assert "test:integration" not in with_it
+
+    def test_unknown_set_aside_jobs_exit_one_naming_them_and_every_run(
+        self, records, capsys
+    ):
+        arms = self._arms_with_a_failed_candidate_job(records)
+
+        with pytest.raises(Exit) as refusal:
+            self._compare(**arms, set_aside=["7", "8"])
+
+        assert refusal.value.code == 1
+        message = str(refusal.value)
+        assert "set-aside jobs 7, 8 are no job of a run given" in message
+        for run in (*arms["baseline"], *arms["candidate"]):
+            assert run in message
+        assert capsys.readouterr().err.startswith("API requests: ")
+
+    def test_a_set_aside_job_given_twice_exits_one_naming_it(
+        self, records, capsys
+    ):
+        arms = self._arms_with_a_failed_candidate_job(records)
+        twice = str(self.SET_ASIDE_ID)
+
+        with pytest.raises(Exit, match=f"more than once: {twice};") as refusal:
+            self._compare(**arms, set_aside=[twice, twice])
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err.startswith("API requests: ")
+
+    def test_set_aside_text_that_is_not_a_job_id_exits_one_before_reading_runs(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+
+        with pytest.raises(Exit, match="'4002,' is not a job ID") as refusal:
+            self._compare(set_aside=["4002,"])
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+        assert silent.requests == []
+
     @pytest.mark.parametrize(
         ("arguments", "named"),
         [
@@ -5187,6 +5307,7 @@ class TestCompareCiTask:
             "figure",
             "qualifying_only",
             "pooled_stratum",
+            "set_aside",
             "offline",
             "copies",
             "signatures",
@@ -5247,6 +5368,10 @@ class TestCompareCiTask:
                 "critical-path",
                 "--qualifying-only",
                 "--pooled-stratum",
+                "--set-aside",
+                "4002",
+                "--set-aside",
+                "4003",
                 "--offline",
                 "--copies",
                 "kept",
@@ -5254,6 +5379,7 @@ class TestCompareCiTask:
             ]
         )
         assert parsed.args.pooled_stratum.value is True
+        assert parsed.args.set_aside.value == ["4002", "4003"]
         assert parsed.args.baseline.value == ["1/1", "2"]
         assert parsed.args.candidate.value == ["3"]
         assert parsed.args.os.value == "macos"

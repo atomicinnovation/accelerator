@@ -148,15 +148,23 @@ def _speed(speed: SpeedLeftOut) -> str:
             return _not_placeable(speed)
 
 
+def _cause(entry: LeftOut) -> str:
+    named = [
+        each
+        for each in (
+            None if entry.figure == f"job:{entry.job}" else entry.job,
+            None if entry.job_id is None else f"job {entry.job_id}",
+        )
+        if each is not None
+    ]
+    return f" ({', '.join(named)})" if named else ""
+
+
 def _left_out(entry: LeftOut) -> str:
     subject = (
         entry.run if entry.figure is None else f"{entry.run} {entry.figure}"
     )
-    cause = (
-        f" ({entry.job})"
-        if entry.job is not None and entry.figure != f"job:{entry.job}"
-        else ""
-    )
+    cause = _cause(entry)
     if entry.speed is not None:
         return f"  {entry.arm} {subject}: {_speed(entry.speed)}{cause}"
     why = "" if entry.not_reported is None else f", as {entry.not_reported}"
