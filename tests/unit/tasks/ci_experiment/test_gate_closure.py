@@ -206,4 +206,6 @@ def test_the_measured_lanes_are_outside_the_gate():
 
 
 def test_the_judgement_of_failed_repetitions_is_outside_the_gate():
-    assert "failed_repetitions" not in gate_closure(running_harness())
+    assert not {"failed_repetitions", "failed_repetition_records"} & (
+        gate_closure(running_harness())
+    )
