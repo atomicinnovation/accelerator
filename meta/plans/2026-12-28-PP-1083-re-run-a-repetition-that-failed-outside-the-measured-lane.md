@@ -407,13 +407,13 @@ codes** gains the unknown-lane and disagreeing-lanes refusals (exit 1).
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter ci_experiment` passes
-- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
-- [ ] `mise run build-system:check` exits 0
+- [x] `mise run test:unit:tasks --filter ci_experiment` passes
+- [x] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
-- [ ] `mise run ci-experiment:push -- --help` shows `--measured-lane`.
+- [x] `mise run ci-experiment:push -- --help` shows `--measured-lane`.
 
 ---
 
@@ -1341,6 +1341,36 @@ for a log in which the measured lane did not finish.
   shows every other task green, and `test:unit:cli` passes all 9183 other
   tests with those excluded.
 
+### Phase 2 (2026-12-28)
+
+- `MeasuredLanes` (`tasks/ci_experiment/measured_lanes.py`) is the
+  setting; `ExperimentRecord` writes and reads one
+  `Experiment-Measured-Lane` trailer per lane; `ExperimentSettings`
+  carries the lanes into `new_slug_command`; push records them at the
+  first push and compares them as the `"measured lane"` setting after it;
+  `settings_recorded_by` (`history.py`) refuses attempts that disagree
+  (`MeasuredLanesDisagreeError`). The README names `--measured-lane` and
+  both refusals. No failure handling changed. The disagreement is tested
+  both on `settings_recorded_by` (`test_history.py`) and end to end
+  (`test_push.py`).
+- Red then green, one concept per commit: the `MeasuredLanes` tests
+  failed to import the module; the record tests failed on the missing
+  trailer and field; the design tests on the missing setting; the
+  `settings_recorded_by` tests on the missing function; five of the new
+  push tests failed (no `measured_lanes` on the request, lanes not kept,
+  a conflicting lane not refused, disagreeing attempts not refused); the
+  command tests on the missing option. The `test_vcs` real-jj round
+  trip and `test_the_measured_lanes_are_outside_the_gate` were added
+  once their code was green, as pins.
+- `mise run test:unit:tasks --filter ci_experiment` passes (1459);
+  `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged;
+  `mise run build-system:check`, `mise run fix` and `mise run check` exit
+  0; `mise run ci-experiment:push -- --help` shows `--measured-lane`.
+- Bare `mise run` exits 1 on `test:unit:cli` only, from the hickory
+  `localhost` tests that PR #355, still open, fixes (environment).
+  `mise run -c` shows every other task green, and `test:unit:cli` passes
+  all 9187 other tests with the three excluded.
+
 ## Decision Log
 
 Kept by implement-plan as this plan is implemented: each choice a
@@ -1413,6 +1443,13 @@ by fields when the code that enforces it lands.
   durable slug property must live in the commit; optional keeps old
   attempts readable.
 - **Cost**: two trailer forms to parse.
+- **Enforced at**:
+  - `tasks/ci_experiment/history.py` —
+    `MEASURED_LANE_TRAILER = "Experiment-Measured-Lane"`
+  - `tasks/ci_experiment/push.py` — `"measured lane": (`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_history.py::test_a_record_round_trips_its_measured_lanes`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_later_push_naming_another_measured_lane_refuses`
 
 ### D7: A measured lane must be a lane the CI timing tool knows
 
@@ -1423,6 +1460,11 @@ by fields when the code that enforces it lands.
   outside it and so eligible.
 - **Cost**: a new lane must be added to `LANE_RUNNERS` before a slug can
   measure it.
+- **Enforced at**: `tasks/ci_experiment/measured_lanes.py` —
+  `unknown = [lane for lane in lanes if lane not in LANE_RUNNERS]`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_measured_lanes.py::test_an_unknown_lane_is_refused_naming_the_known_lanes`
+  - `tests/unit/tasks/ci_experiment/test_measured_lanes.py::test_recorded_lanes_are_read_back_without_checking_the_known_lanes`
 
 ### D8: The task step is the job's last `mise run` step
 
@@ -1619,6 +1661,23 @@ by fields when the code that enforces it lands.
   across attempts. The refusal mirrors `begun_before_the_probe`.
 - **Cost**: an older slug is finished from a workspace at its base or
   started again.
+
+
+### D23: A later push's measured lanes are compared as given, not checked
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: check a later push's lanes against `LANE_RUNNERS`
+  before comparing them
+- **Why**: after the first push the lanes are fixed, so any lanes a later
+  push names either match the recorded ones or conflict; reporting the
+  conflict names the recorded lanes, which is what the caller needs.
+- **Cost**: a misspelt lane on a later push is reported as a conflict,
+  not as unknown.
+- **Enforced at**: `tasks/ci_experiment/push.py` —
+  `MeasuredLanes.recorded(request.measured_lanes),`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_push.py::test_a_later_push_naming_another_measured_lane_refuses`
 
 ## References
 
