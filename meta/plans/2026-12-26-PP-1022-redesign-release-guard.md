@@ -2504,6 +2504,27 @@ first run.
         cache) and 1221 s in the three prereleases before the merge.
         Recorded in `release-guard-canary-ubuntu`'s notes in the
         ledger.
+      - The asset scan (2026-12-28): `v1.24.0-pre.145` and
+        `v1.24.0-pre.146` attach the same 135 assets, both scan
+        `_CLI_RELEASE_BINARIES` on all four triples, and none of either
+        release's 48 attached binaries carries the marker.
+      - The named post-change run per OS (2026-12-28): the merge's
+        `main` run 52295065038 passes the lane's 13 tests on ubuntu
+        (job 161727773824) and macOS (job 161739139097); no experiment
+        run was needed.
+      - `measure:check-coverage` (2026-12-28) over 52288254054/1,
+        52295065038/3 and 52339719958/1 accounts for every reference
+        the gate change entry replaces, but reports 320 missing: 8 are
+        PR #358's own renames in `test_release.py` and `test_build.py`,
+        not in the gate change entry, which waits on the user's
+        decision; 312 come from ordinary commits since the inventory's
+        baseline.
+      - The canary scan's and build-stamp checks' success lines print
+        with `flush=True`, test first, so prereleases 2 and 3 time them
+        exactly.
+      - Open: prereleases 2 and 3 against the 22 s falsifier, the
+        pull-request comparison over the next 8 qualifying runs, and
+        the merge-to-prerelease comparison.
 
 ### Success Criteria
 

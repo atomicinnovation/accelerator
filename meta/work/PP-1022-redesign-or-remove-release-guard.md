@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-28T11:05:00+00:00"
+last_updated: "2026-12-28T17:41:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -550,7 +550,7 @@ arms complete.
       `assert_staged_launchers_built_from`, the design note cites the
       test that shows it failing on a staged launcher missing only its
       commit, or this item adds one.
-- [ ] If a canary stands in for the shipped binaries, tests show the
+- [x] If a canary stands in for the shipped binaries, tests show the
       fidelity check of Requirement 3 failing on each canary that
       differs in one attribute: opt-level, LTO, strip or codegen units
       from the prerelease reference; debug assertions, or one part of
@@ -568,8 +568,11 @@ arms complete.
       change for both. A named
       post-change run shows the fidelity check running and passing in
       the same lane as the canary, on each OS the canary runs on.
-      Open: every test case is in place and passes; the named
-      post-change run per OS waits for merge.
+      Met: every test case is in place and passes, and the merge's
+      `main` run 52295065038 on `d66ee540` shows the fidelity check
+      passing in `test:integration:release-guard` beside the canary, on
+      ubuntu (job 161727773824) and macOS (job 161739139097), recorded
+      in `release-guard-canary-ubuntu`'s notes in the ledger.
 - [x] For each guarded property, in every path to a release the gate
       change entry lists, which include `main.yml`'s prerelease and
       release jobs, either a failing check stops the job: it reaches the
@@ -583,13 +586,18 @@ arms complete.
       `release-guard-canary-ubuntu` iteration (`CI passed` the one
       required check; `prerelease` needs `test-integration`, `release`
       through `approve-release`, with no `always()` on the chain).
-- [ ] The prerelease's `_assert_no_test_loopback` step scans the same
+- [x] The prerelease's `_assert_no_test_loopback` step scans the same
       set as before: the last prerelease run before merge and the first
       after, both named by run ID in the ledger, show the scan over each
       asset attached to their prerelease, and the two asset lists match
       or each difference is explained by a change outside this item,
       named by its pull request or commit in the ledger.
-      Open: waits for the first prerelease after merge.
+      Met: `v1.24.0-pre.145` (run 52238986961/2) and
+      `v1.24.0-pre.146` (run 52295065038/3) attach the same 135 assets;
+      both scan `_CLI_RELEASE_BINARIES`, which the change leaves alone,
+      on all four triples, and none of the 48 attached binaries of
+      either release carries the marker. Recorded in
+      `release-guard-canary-ubuntu`'s notes in the ledger.
 - [x] Before the experiment was pushed, the ledger iteration per OS
       recorded the saving figure, the prediction and the falsifier of
       Requirement 5 and the design note, shown by a pushed commit
@@ -630,19 +638,27 @@ arms complete.
       Open: the experiment side is recorded (each run's critical path is
       its gate job then the repetition under test); the pull-request
       comparison waits for merge.
-- [ ] For each OS this item delivers a change on, a named post-change
+- [x] For each OS this item delivers a change on, a named post-change
       run shows each check the design note assigns to that OS running
       and passing on that OS's runner, or the design note records the
       user's decision that the OS relies on another OS's or `main`'s
       runs.
-      Open: waits for merge.
+      Met: the merge's `main` run 52295065038 on `d66ee540` ran
+      `test:integration:release-guard`'s 13 tests, all passing, on
+      ubuntu (job 161727773824) and macOS (job 161739139097); the
+      release-path checks passed in prerelease 1, job 161770384775.
 - [ ] `measure:check-coverage` (PP-1049) over named post-change
       pull-request and `main` runs reports no baseline reference or
       check lost that the gate change entry does not account for. If
       release-guard moves to `main` and nightly, a named `main` run and
       a named nightly run show it running and passing there.
-      Open: waits for named post-change runs; the tool does not count
-      experiment runs, so the arms were checked by hand.
+      Open: over runs 52288254054/1, 52295065038/3 and 52339719958/1
+      the tool accounts for every reference the gate change entry
+      replaces, but reports 8 references PR #358 itself renamed (4 per
+      OS, in `test_release.py` and `test_build.py`) that the entry
+      does not list, beside 312 that ordinary commits removed or
+      renamed; amending the entry waits on the user's decision. No
+      pull-request run on a post-merge base had run yet.
 - [x] If the design changes what PP-1063's calibration reads, a named
       run shows `measure:calibrate-speed` grouping repetitions by the
       calibration figure the design note names, with its Runner speed
@@ -671,7 +687,9 @@ arms complete.
       iteration.
       Open: waits for the 8 qualifying runs after merge, and for the
       first three post-merge prereleases, each judged against the 22 s
-      falsifier on the separately timed release-path work.
+      falsifier on the separately timed release-path work; prerelease 1
+      (`v1.24.0-pre.146`) took 15.6 s, read as defined, and 2 and 3 are
+      to come.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.

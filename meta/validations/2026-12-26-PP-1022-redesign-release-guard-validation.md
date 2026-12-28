@@ -79,15 +79,15 @@ moved to `1.24.0-pre.145`
 ### Manual Testing Required:
 
 1. Before merge:
-  - [ ] The user approves the pull request, by an approving review or a
+  - [x] The user approves the pull request, by an approving review or a
         dated line in the design note
 2. After merge:
-  - [ ] A named post-change run per OS passes the lane
+  - [x] A named post-change run per OS passes the lane
   - [ ] `measure:check-coverage` over named post-change pull-request and
         `main` runs reports nothing unaccounted for
-  - [ ] The last prerelease before merge and the first after scan the same
+  - [x] The last prerelease before merge and the first after scan the same
         assets
-  - [ ] The first post-merge prerelease log shows the host launcher check,
+  - [x] The first post-merge prerelease log shows the host launcher check,
         the four-launcher build-stamp check and the cross-compiled canary
         scan on all four triples
   - [ ] The separately timed release-path work stays within 22 s in each

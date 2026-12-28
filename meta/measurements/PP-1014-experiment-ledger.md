@@ -861,9 +861,12 @@ Notes:
   target, 5 landed per arm in one speed class of each stratum, is met,
   a top-up cannot choose a class, and the falsifier counts judged
   classes only
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: pending: the next 8 qualifying full-suite
+  pull-request runs after the merge, and the merge-to-prerelease
+  comparison, have not yet run
 - **Status**: open; the user's decisions of 2026-12-26, the user's
   final approval of 2026-12-27 and the user's approval of PR #358 for
   merge of 2026-12-28 are recorded in the design note below; the
@@ -1524,6 +1527,79 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     shows (the Node.js 20 deprecation for `actions/download-artifact`,
     npm's engine warnings and vite's chunk-size notice); the job's
     annotations step printed none.
+- Post-merge, the prerelease's `_assert_no_test_loopback` set
+  (2026-12-28, UTC): the last prerelease before the merge,
+  `v1.24.0-pre.145` (run 52238986961/2, job 161633981128), and the
+  first after, `v1.24.0-pre.146` (run 52295065038/3, job 161770384775),
+  each attach 135 assets, and `gh release view` lists the same 135
+  names for both, so no difference needs explaining. In both, the scan
+  runs inside `cli_cross_compile` over `_CLI_RELEASE_BINARIES` on each
+  of the four triples, a tuple PR #358 leaves unchanged: 48 binaries a
+  prerelease, 44 of them attached (11 names on 4 platforms;
+  `accelerator-verify` is staged but attached to neither). The scan
+  prints nothing when it passes, so each log shows it only by
+  `prerelease:prepare` finishing after every triple's shipped
+  cross-compile and staging; `v1.24.0-pre.146`'s also shows the
+  canary proof after each. As a read-only check of the attached
+  assets themselves, each release's 48 attached binaries (the 44 CLI
+  binaries and the 4 visualiser servers) were downloaded with `gh
+  release download` and searched for `TEST_LOOPBACK_MARKER`: none
+  carries it, in either release.
+- Post-merge, the named post-change run per OS (2026-12-28, UTC): the
+  merge's `main` run 52295065038 on `d66ee540`, the first run of the
+  merged change, stands in for a separate run on each OS, so no
+  experiment run was pushed. Each OS's `test-integration` job ran
+  `test:integration:release-guard` with its 13 tests, all passing,
+  among them the two canary builds, the marker-removed and marker-added
+  canaries, the fidelity check
+  (`test_the_canary_is_built_as_the_release_jobs_build_the_seamed_binaries`,
+  `test_the_canary_build_used_the_profile_the_fidelity_check_resolved`
+  and `test_cargo_applies_the_profile_precedence_the_resolver_models`)
+  and the five-crate release `cargo check`:
+  - ubuntu: job 161727773824, "Run integration tests (ubuntu-latest)",
+    attempt 1, runner image `ubuntu-26.04` `20261214.36.1`; 13 passed
+    in 26.02 s, the task finishing in 30.13 s;
+  - macOS: job 161739139097, "Run integration tests (macos-latest)",
+    attempt 2 (attempt 1's macOS jobs were cancelled at 15 minutes),
+    runner image `macos-26-arm64` `20261215.0569.1`; 13 passed in
+    79.49 s, the task finishing in 86.86 s.
+
+  The release-path checks the design note puts on the prerelease and
+  release jobs, which run on macOS, are shown passing in prerelease 1
+  above.
+- Post-merge, `measure:check-coverage` (2026-12-28, UTC) over runs
+  52288254054/1 (PR #358's last pull-request run, on `9be8eda1`, whose
+  tree is the merge `d66ee540`'s), 52295065038/3 (the merge's push to
+  `main`) and 52339719958/1 (the scheduled `runtime-pin-guard.yml` run
+  on `c68d717d`, for `vendor:guard-pins`): `Coverage: lost (missing
+  references 320, missing checks 0, fallen lane counts 0, malformed
+  entries 0, runs not read 0)`. Every reference the gate change entry
+  replaces is accounted for, its replacement found on both OSes in the
+  pull-request and `main` runs. Of the 320, 8 are PR #358's own renames
+  that the gate change entry does not list, 4 on each OS:
+  `tests/integration/tasks/test_release.py`'s
+  `TestPrereleasePrepare::test_asserts_the_staged_launchers_were_built_from_head`
+  and `TestReleasePrepare::test_asserts_the_staged_launchers_were_built_from_head`,
+  each renamed `test_verifies_the_staged_launchers_after_the_cross_compile`,
+  and `tests/unit/tasks/test_build.py`'s
+  `TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[cli]`
+  and `[server]`, split into
+  `test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary`
+  and `test_the_server_cross_compile_prints_cargos_messages_through_a_pty`.
+  The tool refuses them as ordinary renames at `d66ee540`, since that
+  commit is a CI change, and asks for a gate change instead. With the
+  8 added as replacements to a scratch copy of the gate change entry,
+  the same runs report 312 missing references, none of them in this
+  item's lane or renamed by PR #358: all are removed or renamed by
+  ordinary commits since the inventory's baseline commit `5682cc35`
+  that the run names none of. No pull-request run of `main.yml` had
+  started after the merge, so no run on a post-merge pull-request base
+  is counted yet. The criterion stays open, for the user's decision on
+  amending the gate change entry with the 8 renames.
+- Post-merge, the success lines of the canary scan and the two
+  build-stamp checks print with `flush=True`, so their timestamps in
+  prereleases 2 and 3 are exact rather than lagging to the next cargo
+  build's first line.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 
@@ -1569,9 +1645,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   baseline job times are 744–1080 s (median 781 s) and the candidate's
   550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
   against 92.52 and 107.4 s
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: none for this slug, which was ruled out;
+  macOS's is recorded in `release-guard-canary-macos-3`
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
   Notes, approved by the user on 2026-12-27; the slug is ruled out by a
   failed repetition, and the user decided on 2026-12-27 to start a new
@@ -1656,9 +1734,11 @@ Notes:
 - **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
   1 landed run and 1 failed, candidate none, too thin
 - **Measured saving**: none. The one landed baseline job took 713 s
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: none for this slug, which was ruled out;
+  macOS's is recorded in `release-guard-canary-macos-3`
 - **Status**: open; ruled out by a failed repetition; macOS stays
   unjudged pending the user's decision
 
@@ -1733,9 +1813,12 @@ Notes:
   and above 10.6 s, so the falsifier does not fire. Release-guard's
   lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
   (68.56–148.34)
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: pending: the next 8 qualifying full-suite
+  pull-request runs after the merge, and the merge-to-prerelease
+  comparison, have not yet run
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull
   request is Phase 7 of the PP-1022 plan
