@@ -676,7 +676,7 @@ job listed beside it; see **Failed repetitions**), …".
   its help text.
 - [x] On saved copies (`--offline`), naming a job ID of no given run
   refuses with exit 1 naming the ID and every run.
-- [ ] `mise run ci-experiment:runs -- --slug <a slug with measured lanes>`
+- [x] `mise run ci-experiment:runs -- --slug <a slug with measured lanes>`
   prints as before when no run holds a set-aside job.
 - [x] **Comparing runs**, **Failed repetitions**, the `ci-experiment:runs`
   description and the ledger template read as one rule.
@@ -692,8 +692,11 @@ job listed beside it; see **Failed repetitions**), …".
   and reads the spread's values from the JSON.
 - The `ci-experiment:runs` label is wrapped to 80 columns, so D10's
   anchor follows the line that now holds it.
-- The `ci-experiment:runs` manual check is left for the user: it needs
-  GitHub and a live slug. Only the label's text changed, and the label is
+- The `ci-experiment:runs` manual check ran against
+  `release-guard-canary-macos-3`, whose runs hold no set-aside job (no
+  slug yet does). It exited 0 and printed each attempt, 5 landed
+  repetitions an arm, the runs that count and `set-aside jobs: none` for
+  each arm, with no holding line: the label, the only text changed, is
   printed only for an arm holding such a run. The offline checks used the
   committed `main` and `pull-request` fixture copies; setting aside their
   `Assemble vendored runtime` job moved its entry from the speed reason to
