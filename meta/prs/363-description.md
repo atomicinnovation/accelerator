@@ -11,9 +11,9 @@ parent: "work-item:PP-1097"
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/363"
 pr_number: 363
 tags: []
-revision: "37b1d5bc237d1fbc76d05fe4e6ee1c2a82444e99"
+revision: "ffed95593e4e0f625909c7bf87738ab0d8100d52"
 repository: "accelerator"
-last_updated: "2026-12-28T23:01:57+00:00"
+last_updated: "2026-12-28T23:09:40+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,7 +41,9 @@ path form its body gives, scoped to its `scripts/`, `bin/`, `tools/` or
 - `diagram-kit`: grants `Bash(node ${CLAUDE_SKILL_DIR}/bin/*)`,
   `Bash(node ${CLAUDE_SKILL_DIR}/tools/*)` and
   `Bash(node --test "${CLAUDE_SKILL_DIR}/tests/*)`. The last rule leaves its
-  quote open on purpose, so that the trailing `*` covers `.test.js"`.
+  quote open on purpose, so that the trailing `*` covers `.test.js"`. A
+  one-line YAML comment above it says so, so that nobody takes it for a
+  typo.
 - Four invocations that could not run or be matched as written now use the
   same form as the other commands:
   - `explore-pr/SKILL.md` step 6: `{skill dir}/scripts/pass_bundle.py` was
@@ -54,10 +56,13 @@ path form its body gives, scoped to its `scripts/`, `bin/`, `tools/` or
     `node {skill dir}/scripts/profile_review.js`.
   - `diagram-kit/SKILL.md`: the cwd-relative `node tools/measure-fonts.js`
     is now `node ${CLAUDE_SKILL_DIR}/tools/measure-fonts.js`.
+- `diagram-kit/vendor/README.md` gave the same cwd-relative font and test
+  commands, and now gives them against the kit directory.
 - `explore-pr/tests/test_documents.py`: the `SKILL.md` length ratchet goes
   from 360 to 363 lines, which is the growth from the two new rules and one
   rewrapped line.
-- PP-1097's work item and its review, plus the Linear sync baseline entry.
+- PP-1097's work item and its review, this PR's review, and the Linear
+  sync baseline entry.
 
 `clean-comments`, `raise-pr` and `draw-diagram` give no script command, so
 they are unchanged.
@@ -86,6 +91,9 @@ these bodies).
     and `node --test "${CLAUDE_SKILL_DIR}/tests/*.test.js"`.
 - [x] Negative control: with its two script rules removed, the
   `explore-pr` probe denied both calls and no marker was written.
+- [x] Traversal: under `Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)`, a
+  command for `python3 <skill dir>/scripts/../../../../outside/evil.py` was
+  denied and did not run, so a `..` path does not widen a folder rule.
 - [x] Each `draw-*` rule string appears verbatim in 22 files. A search over
   `.claude/skills/*/SKILL.md` finds no other script command, no
   cwd-relative script path, and no script run without its interpreter.
@@ -105,3 +113,8 @@ these bodies).
   The only brief change is the `pass_bundle.py` form, which could not run.
 - The `draw-*` rules depend on `diagram-kit` staying a sibling directory
   with `bin/` and `tools/` folders.
+- Review 1 (COMMENT) suggested naming each script so that `..` paths could
+  not match. That was declined because the traversal probe above shows such
+  paths are already refused. The `node --test` rule still admits extra
+  arguments after the closing quote. That grant is kept because it is
+  limited to the kit's maintenance command.
