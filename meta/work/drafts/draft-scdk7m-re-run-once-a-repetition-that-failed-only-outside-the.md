@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-27T23:55:41+00:00"
+last_updated: "2026-12-28T00:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,192 +25,301 @@ schema_version: 1
 
 ## Summary
 
-As an agent running a PP-1014 improvement experiment, I want a repetition
-whose job failed only on tasks outside the lane the slug measures to be
-re-run once, so that a flake in unrelated code no longer rules out a whole
-slug. Today one failed repetition, in either arm, rules out the slug for
-good. The user decided on 2026-12-27 (option B) to relax that guardrail to
-exactly this: one recorded re-run per repetition, with every other failure
-still ruling the slug out.
+As an agent running a PP-1014 improvement experiment, I want
+`ci-experiment:push` to re-run, once, a repetition whose job failed only on
+tests outside the lane the slug measures, so that a flake in unrelated code
+no longer rules out a whole slug. Today one failed repetition, in either
+arm, rules out the slug for good. Toby Clemson decided on 2026-12-27
+(option B) to relax that guardrail to exactly this: one recorded re-run per
+repetition, with every other failure still ruling the slug out. A job that
+timed out, or failed in a step other than the one running the job's tasks,
+did not fail "on tests" and is outside the relaxation.
 
 ## Context
 
-PP-1022's macOS slugs were ruled out twice by flakes in tests outside the
-measured release-guard lane, both in the baseline arm:
+**The decision.** Toby Clemson's option B, given on 2026-12-27 to the agent
+driving PP-1022: allow one recorded re-run of a repetition that fails only
+on a test outside the lane being measured. The re-run replaces it; every
+re-run is recorded with the failed run's ID and failing test; a second
+failure of the same repetition, a failure inside the measured lane, or any
+failure in the candidate's changed code still rules out the slug; the
+job-duration figure of a failed run is never used. The decision was given
+in conversation; this item is its written record.
+
+**Why.** PP-1022's macOS slugs were ruled out twice by flakes in tests
+outside the measured release-guard lane, both in the baseline arm:
 
 - a launcher cache-lock race in `test:integration:entrypoint`, being fixed
   by PP-1082 (PR #353);
 - design-automation daemon timeouts in
   `test:integration:design-automation`, worked on in PP-1080 (PRs #350,
-  #351, #354), with the mid-lane cause still unattributed. About 8% of
-  macOS repetitions hit it.
+  #351, #354). Its cause is still unattributed: the tests time out part
+  way through the lane rather than at its start. About 8% of macOS
+  repetitions hit it.
 
-Earlier, `e1-release-guard-macos-3`, `-4`, `-5` and `-6` (PP-1043) were
+Earlier, the ledger's Iterations `e1-release-guard-macos-3`, `-4`, `-5` and
+`-6` (PP-1043, in `meta/measurements/PP-1014-experiment-ledger.md`) were
 each ruled out the same way, by a flake in a task the candidate does not
-touch (ledger, Iterations). A macOS experiment needs about 20 runs for 10
-repetitions per arm, so at an 8% flake rate per repetition a slug is more
-likely than not to be ruled out before it reaches its target, and every
-restart re-spends the macOS budget.
+touch. A macOS experiment needs about 20 runs for 10 repetitions per arm,
+so at an 8% flake rate per repetition a slug is more likely than not to be
+ruled out before it reaches its target, and every restart re-spends the
+macOS budget.
 
 The figures PP-1022 is judged by are the `test-integration` job time and
 the `test:integration:release-guard` task time, on ubuntu and on 3-CPU
 macOS.
 
-The current rule lives in `tasks/README.md`, "The ci-experiment namespace",
+**Today's rule.** `tasks/README.md`, "The ci-experiment namespace",
 **Failed repetitions**: any repetition job concluded `failure` or
-`timed_out`, in either arm and any run, makes every `ci-experiment:push`
-refuse with exit 1, and the slug can never be pushed again. The harness
-already re-pushes, as new repetition numbers, repetitions that were
-cancelled, skipped or missing from a completed run (for example a macOS
-job GitHub cancelled after 15 minutes without a runner); a repetition
-number is never reused. PP-1014's decision rule also requires that "no task
-fails in any of its runs".
+`timed_out`, in either arm and any run, makes every `ci-experiment:push`,
+dry runs included, refuse with exit 1, and the slug can never be pushed
+again; a push already waiting on a run stops for good. The harness already
+re-pushes, as new repetition numbers in new attempts, repetitions that were
+cancelled, skipped or missing from a completed run; a repetition number is
+never reused. PP-1014's decision rule requires that "no task fails in any
+of its runs". `measure:compare-ci` judges the run IDs it is given for each
+arm.
 
 ## Requirements
 
+Terms used below:
+
+- A **repetition job** is one job of one repetition, on one OS. A run on
+  ubuntu can hold several repetitions; on macOS each attempt's run holds
+  one.
+- A **re-run** is a newly pushed repetition, with a new repetition number,
+  in a new attempt of the failed repetition's arm, on every OS the slug
+  runs, recorded as replacing the failed one. It is not GitHub's "re-run failed jobs", which would
+  keep the run ID.
+- The **task step** is the step of the repetition job that runs the job
+  under test's `mise` tasks, as in `main.yml`. Set-up, cache restore and
+  the runner speed probe (`mise run host:runner-speed`) are other steps.
+
 1. **The measured lane is named.** A slug records the lane or lanes it
    measures, as `mise` task names (for PP-1022,
-   `test:integration:release-guard`), fixed at its first push like the job
-   and OSes. A slug that names no measured lane keeps today's rule: any
-   failed repetition rules it out.
-2. **Outside the measured lane, defined.** A failed repetition job failed
-   *only outside the measured lane* when all of these hold:
-   - the job concluded `failure` (not `timed_out`, and not cancelled);
-   - the tasks `mise` reported failing can be read from the job's log, and
-     there is at least one;
+   `test:integration:release-guard`), given at its first push and fixed
+   thereafter, like the job and OSes: a later push naming different lanes
+   refuses with exit 1, as a conflicting job does. A slug that names no
+   measured lane keeps today's rule: any failed repetition rules it out.
+2. **Eligible for a re-run.** A failed repetition job is eligible when all
+   of these hold:
+   - it concluded `failure`, not `timed_out`;
+   - the step that failed is the task step;
+   - the tasks `mise` reported failing can be read from the job's log,
+     there is at least one, and for each a failing test can be read;
    - none of those failing tasks is a measured lane;
-   - no job step failed outside `mise`'s tasks (set-up, cache restore,
-     runner speed probe);
-   - in the candidate arm, the failure is not in the candidate's changed
-     code (requirement 4).
-3. **One re-run.** Such a repetition may be re-run once. The re-run
-   replaces it: it fills the repetition's place toward the arm's target,
-   and the failed run's figures (job duration and every task time) are
-   never used in any comparison, verdict or speed-class placement.
-4. **Still ruled out.** Each of the following still rules out the slug,
-   as today: a failure inside a measured lane; a job that timed out; a
-   failure whose failing tasks cannot be read; a second failure of a
-   repetition that was already re-run (whatever the failing task); and, in
-   the candidate arm, any failure in the candidate's changed code. A
-   failure is in the candidate's changed code when a failing test's file,
-   or any source the failing task declares, is among the paths the
-   candidate changes relative to the base. When the harness cannot show
-   that a candidate-arm failure lies outside those paths, it treats the
-   failure as inside them.
-5. **Recorded in the harness output.** `ci-experiment:push` and
-   `ci-experiment:runs` report every re-run: the arm and repetition, the
-   failed run's ID and job, the failing task or tasks and failing test or
-   tests, and the run that replaced it. A refusal under requirement 4 names
-   which rule it met.
-6. **Recorded in the ledger.** The PP-1014 experiment ledger's Iteration
-   template gains a field for re-runs, listing each with the arm and
-   repetition, the failed run's ID and its failing test, and the replacing
-   run's ID, or `none`. The ledger's introduction and the README's
-   **Failed repetitions** section describe the new rule.
-7. **The decision rule reflects it.** PP-1014's decision rule ("no task
-   fails in any of its runs") and `measure:compare-ci` agree with the new
-   rule: a failed run that was replaced by a re-run is not one of the
-   arm's runs, and is never read for a figure; any failed run that was not
-   replaced still blocks acceptance.
+   - in the candidate arm only, the failure is not in the candidate's
+     changed code (requirement 4);
+   - its repetition has not already been re-run.
+3. **The push re-runs it.** `ci-experiment:push`, a fresh push or one
+   already waiting on the run, pushes one re-run for each eligible failure
+   in place of refusing, and carries on topping up as usual. A dry run
+   lists the re-runs it would push and exits 0. A re-run is an ordinary
+   attempt for every limit: it takes room under the arm's cap of three
+   times the target, and counts toward the daily run and macOS limits. A
+   re-run owed when the arm has reached its cap is reported as cap
+   reached, as any owed attempt is today; the slug is not ruled out.
+   The failed repetition's jobs, on every OS, are set aside; other
+   repetitions in the same run land or not as they would today. The set-aside job lands in no
+   speed class, takes no place toward the target, and its job duration and
+   task times are used in no figure the harness or the ledger reports.
+4. **Still ruled out.** Each of these still makes every push of the slug
+   refuse with exit 1, naming the rule it met:
+   - a failing task that is a measured lane;
+   - a job that timed out, or failed in a step other than the task step;
+   - failing tasks, or a failing test for one of them, that cannot be read;
+   - a failure of a repetition that was already re-run, whatever its task;
+   - in the candidate arm, a failure in the candidate's changed code. It
+     is in the changed code when a failing test's file, or any source the
+     failing task declares, is among the paths the candidate changes
+     relative to the base. When the harness cannot show the failure lies
+     outside those paths, including when the task declares no sources or
+     a failing test's file cannot be found, it treats it as inside them. If the repository holds no record of
+     task sources at all, every candidate-arm failure counts as inside the
+     changed code.
+   These conditions apply to both arms, except the changed-code rule,
+   which applies to the candidate arm only.
+5. **A re-run that does not land.** A re-run cancelled, skipped or missing
+   from its run is owed again, as any repetition is today, and still
+   counts as its repetition's one re-run: a failure of the repeated
+   attempt is a second failure.
+6. **Recorded in the harness output.** `ci-experiment:push` and
+   `ci-experiment:runs` report every re-run, pushed or pending, with: the
+   arm; the failed repetition's number; the failed run's ID and job; every
+   failing task and every failing test; and the re-run's repetition number
+   and run ID once it has one. `ci-experiment:runs` lists, per arm, the run
+   IDs that count, without any run whose only repetition was set aside,
+   and the set-aside jobs of any listed run, in a form `measure:compare-ci`
+   accepts.
+7. **Recorded in the ledger.** The PP-1014 experiment ledger's Iteration
+   template gains a **Re-runs** field listing, for each re-run, the same
+   fields as requirement 6, or `none`. The ledger's introduction, the
+   README's **Failed repetitions** and **Exit codes** sections, and
+   PP-1014's decision rule each state: one re-run per repetition; the
+   eligibility conditions of requirement 2; the rule-out cases of
+   requirement 4; and that a set-aside job's figures are never used.
+8. **The decision rule agrees.** PP-1014's decision rule reads "no task
+   fails in any of its runs" as excluding a repetition job set aside for a
+   re-run under this rule. `measure:compare-ci`, which judges whole runs
+   today, accepts the set-aside jobs `ci-experiment:runs` lists and leaves
+   them out of every figure, class and failure check, so a run on ubuntu
+   that holds both a set-aside job and landed ones is judged on the landed
+   ones alone. A failed job not set aside in this way still blocks
+   acceptance.
 
 ## Acceptance Criteria
 
 - [ ] Given a slug whose first push named `test:integration:release-guard`
-      as its measured lane, when a baseline repetition's job fails with
-      `mise` reporting only `test:integration:design-automation` failing,
-      then the next `ci-experiment:push` pushes one re-run of that
-      repetition instead of refusing, and prints the failed run's ID, the
-      repetition, the failing task and the failing test.
-- [ ] Given that re-run lands, when the slug's runs are listed and
-      compared, then `ci-experiment:runs` shows the re-run against the
-      failed run, the re-run counts toward the arm's target, and
-      `measure:compare-ci` neither reads the failed run's job duration
-      nor any of its task times.
+      as its measured lane, when a later push names a different measured
+      lane, then it refuses with exit 1, as for a conflicting job.
+- [ ] Given that slug, when baseline repetition 3's job fails with `mise`
+      reporting only `test:integration:design-automation` failing, and a
+      failing test read for it, then the next `ci-experiment:push` records
+      exactly one re-run against repetition 3, in the baseline arm, with a
+      new repetition number, and prints: baseline, repetition 3, the failed run's ID and
+      job, the failing task and test, and the new repetition number.
+- [ ] Given a push already waiting on that run, when the run completes,
+      then that push pushes the re-run and carries on; and a `--dry-run`
+      of the slug lists the re-run it would push and exits 0.
+- [ ] Given the re-run lands, then `ci-experiment:runs` shows it against
+      the failed run with every field of requirement 6; the per-class
+      counts include the re-run and not the failed job; and the run IDs it
+      lists for the baseline arm leave out the failed run, which held only
+      that repetition.
+- [ ] Given a failed job in which two tasks outside the measured lane
+      failed, then both tasks and their failing tests are reported.
+- [ ] Given a record of task sources exists, and a candidate repetition
+      failed only in `test:integration:design-automation`, and neither
+      that task's declared sources nor the failing test's file is among
+      the candidate's changed paths, when the slug is pushed, then one
+      re-run is pushed.
+- [ ] Given no record of task sources exists, when any candidate
+      repetition fails, then the push refuses with exit 1 and names the
+      changed-code rule.
+- [ ] Given a candidate repetition whose failing task's declared sources,
+      or failing test's file, the candidate changes relative to the base,
+      or whose failing task declares no sources, or a failing test whose
+      file cannot be found, when the slug is pushed,
+      then the push refuses with exit 1, names the changed-code rule and,
+      where there is one, the changed path.
+- [ ] Given a slug run on ubuntu and macOS, when a repetition's ubuntu
+      job fails eligibly and its macOS job passes, then both jobs are set
+      aside and the re-run is pushed on both OSes.
 - [ ] Given a repetition that was already re-run once, when its re-run
-      also fails, on any task, then every later push of the slug refuses
-      with exit 1, naming both failed runs.
-- [ ] Given a repetition whose job failed with a measured lane among the
-      failing tasks, when the slug is pushed, then the push refuses with
-      exit 1 and no re-run is pushed.
-- [ ] Given a repetition job that concluded `timed_out`, or whose failing
-      tasks cannot be read from its log, or that failed in a step outside
-      `mise`'s tasks, when the slug is pushed, then the push refuses with
-      exit 1 and names that reason.
-- [ ] Given a candidate repetition that failed in a task whose declared
-      sources, or a failing test's file, the candidate changes relative to
-      the base, when the slug is pushed, then the push refuses with exit 1
-      and names the changed path.
+      fails, on any task, then every later push of the slug refuses with
+      exit 1, naming both failed runs.
+- [ ] Given a re-run cancelled for want of a runner, when the slug is
+      pushed, then the re-run is pushed again, and a failure of that
+      attempt rules the slug out as a second failure.
+- [ ] Given a repetition whose failing tasks include a measured lane, when
+      the slug is pushed, then the push refuses with exit 1, names the
+      measured-lane rule, and pushes no re-run.
+- [ ] Given a repetition job that concluded `timed_out`, or failed in the
+      runner speed probe or set-up step, or whose failing tasks or failing
+      test cannot be read from its log, when the slug is pushed, then the
+      push refuses with exit 1 and names that reason.
 - [ ] Given a slug that named no measured lane, when any repetition fails,
       then the push refuses exactly as it does today.
-- [ ] The ledger's Iteration template has a re-runs field, and the
-      README's **Failed repetitions** section and PP-1014's decision rule
-      state the re-run rule and its limits.
+- [ ] Given an arm one attempt short of its cap, when an eligible failure
+      is re-run, then the next push reports the cap reached.
+- [ ] Given an ubuntu run holding repetitions 4 to 6, of which 5 was set
+      aside and re-run, when `measure:compare-ci` is given the run IDs and
+      set-aside jobs `ci-experiment:runs` lists, then its per-class run
+      counts and figures leave out repetition 5's job, and its verdict is
+      not blocked by that job's failure.
+- [ ] Given `measure:compare-ci` is passed a failed run whose failed job
+      is not named as set aside, then its verdict does not accept the
+      candidate.
+- [ ] The ledger's Iteration template has a **Re-runs** field with the
+      fields of requirement 6, and the ledger's introduction, the README's
+      **Failed repetitions** and **Exit codes** sections and PP-1014's
+      decision rule each state the four points listed in requirement 7.
 
 ## Open Questions
 
-- Should a slug have an overall cap on re-runs (for example 2 per arm)?
-  The user's decision allows one per repetition and sets no slug-wide cap;
-  many re-runs in one slug would suggest the flake is systemic rather
-  than occasional.
-- How exactly is "a source the failing task declares" read: from the
-  `tasks/` source declarations, a lane-to-paths table, or something else?
-  Research should find what already exists; a path test may miss an
-  indirect cause (a candidate change to a shared crate a failing test
-  exercises).
-- Does the re-run take a new repetition number, marked as replacing the
-  failed one (keeping "a repetition number is never reused"), or the
-  failed repetition's own number? The requirement is only that it is
-  recorded as replacing that repetition.
-- Does a re-run push only the failed arm's repetition, or a fresh pair
-  across both arms, to keep the pairing macOS attempts rely on?
-- Can the existing slugs `release-guard-canary-macos` and
-  `release-guard-canary-macos-2` adopt the rule, or must PP-1022 start a
-  new slug once it lands? A slug begun before the rule names no measured
-  lane, so under requirement 1 it keeps today's rule.
+- Needs a user decision, not research: should a slug have an overall cap
+  on re-runs (for example 2 per arm)? Option B sets none, and this item
+  adds none; many re-runs in one slug would suggest a systemic flake.
+- How is "a source the failing task declares" read: from the `tasks/`
+  source declarations, a lane-to-paths table, or something else? Research
+  should find what exists. If nothing does, requirement 4's fallback holds
+  (every candidate-arm failure is fatal), and the path test can follow as
+  its own item. A path test may also miss an indirect cause, such as a
+  candidate change to a shared crate a failing test exercises.
 
 ## Dependencies
 
-- Blocked by: none
-- Blocks: PP-1022 (its next macOS slug)
+- Blocked by: none. The candidate-arm path test depends on the second Open
+  Question. If research finds no record of task sources, this item ships
+  the fail-closed fallback (and its criterion), the criterion for a
+  candidate re-run does not apply, and the path test follows as its own
+  item; building such a record is not in this item's scope.
+- Blocks: PP-1022. Its next macOS slug can use the rule only once this has
+  merged to `main` and the slug starts from a base that includes it: the
+  harness refuses an attempt whose `tasks/ci_experiment/` differs from its
+  base's. The existing slugs `release-guard-canary-macos` and
+  `release-guard-canary-macos-2` name no measured lane and keep today's
+  rule. PP-1022's `blocked_by` names this item.
+- Other experiments: every PP-1014 slug in flight when this merges is
+  pushed from a workspace at its own base, under the rule its base holds;
+  the amended decision rule applies to verdicts recorded after the merge.
+- External: GitHub Actions job logs, which the eligibility test reads, are
+  kept for the repository's retention period; a log that has expired or
+  cannot be fetched makes the failure unreadable and so fatal. Reading the
+  logs counts against the harness's shared limit of 1,000 GitHub API
+  requests an hour; a read refused for the limit waits (exit 75), as other
+  reads do.
 
 ## Assumptions
 
-- A re-run is an ordinary attempt for the budget: it counts toward the
-  arm's cap of three times the target and toward the daily run and macOS
-  limits.
-- The rule applies to both arms. In the baseline arm there is no changed
-  code, so only requirements 2 and 4's other rules apply there.
+- A re-run is an ordinary attempt for the budget (requirement 3); the user
+  set no different accounting.
+- The rule applies to both arms; only the changed-code rule is
+  candidate-only.
 
 ## Technical Notes
 
 - The harness: `tasks/ci_experiment/` (failed-repetition handling in its
   history and refusal modules; `runs.py`, `history.py`, `refusals.py`,
   `push.py`).
-- Reading failing tasks: `tasks/shared/build_measurement/timeline.py`
+- Reading failing tasks and tests: `tasks/shared/build_measurement/timeline.py`
   (`tasks_mise_reported_failing`) and `tasks/shared/ci_timing/failures.py`
   and `lanes.py` (`failing_test`), which the CI timing tool already uses
   to attribute a failed job to a task and test.
+- `measure:compare-ci` already names a figure under test (`--figure`),
+  which may be where the measured lane belongs as well as in the slug. It
+  takes run references (`<run-id>` or `<run-id>/<attempt>`), not jobs, so
+  naming set-aside jobs to it is new.
 - The README rule: `tasks/README.md`, "The ci-experiment namespace",
   **Failed repetitions** and **Exit codes**.
 
 ## Drafting Notes
 
-- "Outside the measured lane" is drawn narrowly: only a `failure` the log
-  attributes wholly to named `mise` tasks, none of them a measured lane.
-  Timeouts, set-up failures and unreadable logs stay fatal, because they
-  can be caused by the candidate (a slower build) or hide a lane failure.
+- "Outside the measured lane" is drawn narrowly: only a `failure` in the
+  task step that the log attributes wholly to named `mise` tasks, each
+  with a readable failing test, none a measured lane. Timeouts, set-up and
+  probe failures and unreadable logs stay fatal, as they can be caused by
+  the candidate (a slower build) or hide a lane failure. This is stricter
+  than the three rule-out cases the decision lists; it reads "fails only
+  on a test" literally.
+- Requiring a readable failing test follows from the decision's "recorded
+  with the failing test": a re-run that could not be recorded that way is
+  not allowed.
 - The measured lane becomes an explicit property of the slug, since the
-  harness today records only the job; "the lane being measured" cannot be
-  inferred safely from the job alone.
-- "The candidate's changed code" is read as a path overlap between the
-  candidate's diff and the failing test or task's sources, failing closed
-  when the overlap cannot be shown.
-- "Every re-run is recorded" is read as both harness output and a new
-  ledger field, as the user asked; the failed run's ID stays in the
-  record even though its figures are never used.
+  harness today records only the job.
+- Excluding the set-aside job's task times, not only its job duration,
+  extends the decision's wording; it follows from "the re-run replaces
+  it".
+- A re-run covers the whole repetition, on every OS the slug runs, so a
+  repetition never lands on one OS from the failed attempt and on another
+  from the re-run.
+- The re-run's mechanism (a new repetition number in the failed arm only)
+  keeps the existing rules that a repetition number is never reused and
+  that a top-up pushes only what an arm lacks; a fresh pair across both
+  arms would add a repetition that did not fail.
 - Changing PP-1014's decision rule text is treated as inside the user's
-  decision, since the rule "no task fails in any of its runs" would
-  otherwise contradict it.
+  decision, since "no task fails in any of its runs" would otherwise
+  contradict it.
 - Parent is PP-1014, which owns the experiment harness and its guardrails
   (as for PP-1062 and PP-1063).
 - PP-1082 is named in prose but not linked in the frontmatter: its item
@@ -218,7 +327,7 @@ fails in any of its runs".
 
 ## References
 
-- Decision: the user's option B, 2026-12-27
+- Decision: Toby Clemson's option B, 2026-12-27 (stated under Context)
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md`
 - Harness: `tasks/README.md`, "The ci-experiment namespace"
 - Related: PP-1014, PP-1022, PP-1043, PP-1062, PP-1063, PP-1080, PP-1082
