@@ -204,6 +204,13 @@ def _profile(text: str) -> TomlSetting:
             'run("jj", "--config", "profile.release.lto=true")',
             id="call-arguments",
         ),
+        pytest.param(
+            """
+            CONFIG_FLAG = "--config"
+            run("cargo", CONFIG_FLAG, "profile.release.lto=true")
+            """,
+            id="a-flag-named-by-a-module-constant",
+        ),
     ],
 )
 def test_each_override_form_is_read_once_as_a_profile_setting(source):
@@ -262,6 +269,16 @@ def test_a_toml_key_is_read_segment_by_segment(value, key):
             'ARGS = ("--config", "profile." + key)', id="a-concatenation"
         ),
         pytest.param('ARGS = ("build", "--config")', id="a-trailing-flag"),
+        pytest.param(
+            """
+            arguments.append("--config")
+            arguments.append("profile.release.lto=true")
+            """,
+            id="a-flag-appended-alone",
+        ),
+        pytest.param(
+            'arguments.insert(0, "--config")', id="a-flag-inserted-alone"
+        ),
         pytest.param('run("cargo build --config")', id="a-string-ending-it"),
         pytest.param(
             'run(f"cargo build --config {section}.release.lto=true")',

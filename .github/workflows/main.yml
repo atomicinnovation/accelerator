@@ -173,8 +173,9 @@ jobs:
           # build) and fetches its own locked closure through
           # deps:install:cargo-sources, since a restored registry misses any
           # crate the lockfile gained since the cache was saved.
-          # test:integration:release-guard builds into its own target dir, so
-          # only the test-loopback canary and seam crate compile there.
+          # test:integration:release-guard builds the test-loopback canary and
+          # seam crate, and checks the five seamed binaries, in its own target
+          # dir.
           workspaces: |
             cli
             cli -> target/release-guard

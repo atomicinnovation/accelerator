@@ -3,6 +3,12 @@
 A property proven on the test-loopback canary holds for the seamed binaries
 only while they match. Each reader refuses a source it does not model
 rather than guessing past it.
+
+Two sources are read where the reader runs, not on the release runner: the
+cargo config files above ``cli/`` and under ``CARGO_HOME``, which assumes
+the release runner adds none. Profile and rustflags variables set by
+``mise.toml`` or by a task module are left to the cache rule, which refuses
+them; that is why ``jdx/mise-action`` is among the admitted actions.
 """
 
 import re
@@ -13,18 +19,38 @@ from pathlib import Path
 from typing import Any, Self
 
 from tasks.shared.cargo_command import CargoCommand
-from tasks.shared.ci_timing.workflow import Workflow, WorkflowJob
+from tasks.shared.ci_timing.workflow import (
+    PRERELEASE_JOB_KEY,
+    RELEASE_JOB_KEY,
+    Environment,
+    UnreadableEnvironment,
+    Workflow,
+    WorkflowJob,
+    WorkflowStep,
+)
 
 DEBUG_ASSERTIONS_UNDER_GUARD = True
 
 _RELEASE_VARIABLE = "CARGO_PROFILE_RELEASE_"
 _PACKAGE_VARIABLE = f"{_RELEASE_VARIABLE}PACKAGE_"
+_PACKAGE_NAME = re.compile(r"[A-Za-z0-9_-]+")
 _PREPARE_STEP = re.compile(r"\bmise run (?:pre)?release:prepare\b")
 _RUSTFLAGS_VARIABLE = re.compile(
     r"\b(?:RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS"
     r"|CARGO_TARGET_\w+_RUSTFLAGS)\b"
 )
 _CONFIG_FILE_NAMES = ("config.toml", "config")
+RELEASE_BUILDING_JOB_KEYS = (PRERELEASE_JOB_KEY, RELEASE_JOB_KEY)
+_ACTIONS_SETTING_NO_BUILD_VARIABLE = frozenset(
+    {
+        "actions/attest-build-provenance",
+        "actions/checkout",
+        "actions/create-github-app-token",
+        "actions/download-artifact",
+        "jdx/mise-action",
+        "Swatinem/rust-cache",
+    }
+)
 _UNSET_CARGO_HOME = Path.home() / ".cargo"
 
 _MARKER_CONCATENATION = re.compile(
@@ -153,6 +179,10 @@ def _manifest_release_profile(manifest: Path) -> dict[str, Any]:
         )
     for name, overrides in packages.items():
         source = f"{manifest} [profile.release.package.{name}]"
+        if not _PACKAGE_NAME.fullmatch(name):
+            raise UnmodelledProfileSourceError(
+                f"{source} is keyed by a package ID spec, not a package name"
+            )
         if "lto" in overrides:
             raise UnmodelledProfileSourceError(
                 f"{source} sets lto, which cargo refuses in a package override"
@@ -225,18 +255,20 @@ def profile_mismatches(
     release_environment: Mapping[str, str],
 ) -> list[str]:
     built = effective_release_profile(canary, manifest, canary_environment)
+    shipped_profiles = {
+        package: effective_release_profile(
+            package, manifest, release_environment
+        )
+        for package in seamed_packages
+    }
     mismatches = [
         f"{attribute}: the canary builds {_spelled(value)}, "
-        f"{package} ships {_spelled(shipped)}"
-        for package in seamed_packages
-        for (attribute, value), (_, shipped) in zip(
-            built.attributes(),
-            effective_release_profile(
-                package, manifest, release_environment
-            ).attributes(),
-            strict=True,
+        f"{package} ships {_spelled(shipped_value)}"
+        for package, shipped in shipped_profiles.items()
+        for (attribute, value), (_, shipped_value) in zip(
+            built.attributes(), shipped.attributes(), strict=True
         )
-        if attribute != "debug-assertions" and value != shipped
+        if attribute != "debug-assertions" and value != shipped_value
     ]
     if built.debug_assertions != DEBUG_ASSERTIONS_UNDER_GUARD:
         mismatches.append(
@@ -244,6 +276,13 @@ def profile_mismatches(
             f"{_spelled(built.debug_assertions)}, the guard needs "
             f"{_spelled(DEBUG_ASSERTIONS_UNDER_GUARD)}"
         )
+    mismatches.extend(
+        f"debug-assertions: {package} ships "
+        f"{_spelled(DEBUG_ASSERTIONS_UNDER_GUARD)}, which disarms the "
+        "compile guard"
+        for package, shipped in shipped_profiles.items()
+        if shipped.debug_assertions == DEBUG_ASSERTIONS_UNDER_GUARD
+    )
     return mismatches
 
 
@@ -260,12 +299,9 @@ class ReleaseBuildEnvironment:
         _refuse_config_override(cross_compile)
         found = {
             tuple(sorted(overrides.items()))
-            for overrides in _prepare_step_overrides(workflow)
+            for job in _release_jobs(workflow)
+            for overrides in _prepare_step_overrides(workflow, job)
         }
-        if not found:
-            raise UnreadableReleaseBuildError(
-                "no job runs prerelease:prepare or release:prepare"
-            )
         if len(found) > 1:
             raise UnreadableReleaseBuildError(
                 f"the release jobs disagree on their profile overrides: "
@@ -286,47 +322,74 @@ def _refuse_config_override(cross_compile: CargoCommand) -> None:
         )
 
 
-def _prepare_step_overrides(workflow: Workflow) -> Iterator[dict[str, str]]:
-    for job in workflow.jobs:
-        prepare_steps = [
-            step
-            for step in job.steps
-            if step.run is not None and _PREPARE_STEP.search(step.run)
-        ]
-        if not prepare_steps:
-            continue
-        _refuse_job_environment_writes(job)
-        for step in prepare_steps:
-            environment = {
-                **dict(workflow.env),
-                **dict(job.env),
-                **dict(step.env),
-            }
-            rustflags = sorted(
-                name
-                for name in environment
-                if _RUSTFLAGS_VARIABLE.fullmatch(name)
-            )
-            if rustflags:
-                raise UnreadableReleaseBuildError(
-                    f"job {job.key} sets {', '.join(rustflags)}"
-                )
-            yield {
-                name: value
-                for name, value in environment.items()
-                if name.startswith(_RELEASE_VARIABLE)
-            }
-
-
-def _refuse_job_environment_writes(job: WorkflowJob) -> None:
-    for step in job.steps:
-        run = step.run or ""
-        if "GITHUB_ENV" in run and (
-            _RELEASE_VARIABLE in run or _RUSTFLAGS_VARIABLE.search(run)
-        ):
+def _release_jobs(workflow: Workflow) -> Iterator[WorkflowJob]:
+    for key in RELEASE_BUILDING_JOB_KEYS:
+        job = workflow.job_keyed(key)
+        if job is None or not _prepare_steps(job):
             raise UnreadableReleaseBuildError(
-                f"a step of job {job.key} writes a profile or rustflags "
-                "variable to $GITHUB_ENV"
+                f"the {key} job runs no prerelease:prepare or "
+                "release:prepare step"
+            )
+        yield job
+
+
+def _prepare_steps(job: WorkflowJob) -> list[WorkflowStep]:
+    return [
+        step
+        for step in job.steps
+        if step.run is not None and _PREPARE_STEP.search(step.run)
+    ]
+
+
+def _prepare_step_overrides(
+    workflow: Workflow, job: WorkflowJob
+) -> Iterator[dict[str, str]]:
+    _refuse_build_variables_set_by_steps(job)
+    for step in _prepare_steps(job):
+        environment = {
+            **_readable(workflow.env, "the workflow"),
+            **_readable(job.env, f"job {job.key}"),
+            **_readable(step.env, f"a step of job {job.key}"),
+        }
+        rustflags = sorted(
+            name for name in environment if _RUSTFLAGS_VARIABLE.fullmatch(name)
+        )
+        if rustflags:
+            raise UnreadableReleaseBuildError(
+                f"job {job.key} sets {', '.join(rustflags)}"
+            )
+        yield {
+            name: value
+            for name, value in environment.items()
+            if name.startswith(_RELEASE_VARIABLE)
+        }
+
+
+def _readable(
+    environment: Environment | UnreadableEnvironment, owner: str
+) -> dict[str, str]:
+    if isinstance(environment, UnreadableEnvironment):
+        raise UnreadableReleaseBuildError(
+            f"{owner} gives its env as {environment.expression}, which the "
+            "fidelity check cannot read"
+        )
+    return dict(environment)
+
+
+def _refuse_build_variables_set_by_steps(job: WorkflowJob) -> None:
+    for step in job.steps:
+        script = step.run or ""
+        if _RELEASE_VARIABLE in script or _RUSTFLAGS_VARIABLE.search(script):
+            raise UnreadableReleaseBuildError(
+                f"a step script of job {job.key} names a profile or rustflags "
+                "variable, which it may set inline, by export or through "
+                "$GITHUB_ENV"
+            )
+        action = (step.uses or "").partition("@")[0]
+        if action and action not in _ACTIONS_SETTING_NO_BUILD_VARIABLE:
+            raise UnreadableReleaseBuildError(
+                f"job {job.key} uses {action}, which the fidelity check does "
+                "not know to set no profile or rustflags variable"
             )
 
 

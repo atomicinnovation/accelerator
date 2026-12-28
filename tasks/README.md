@@ -617,13 +617,16 @@ marker, so the scan is proven on the `zigbuild` link path it guards. Its
 debug assertions come from a `--config` on that command alone, the cache
 rule's one admitted override (see
 [Compiling cargo calls](#compiling-cargo-calls)). Both prepare tasks then
-verify the staged launchers in `_verify_staged_launchers`: each embeds the
-release version and HEAD's commit, the host launcher's `version` report
-carries a build timestamp between HEAD's commit time (less a five-minute
-clock-skew allowance) and the check, and each of the four staged launchers
-embeds such a timestamp in its bytes. The launcher passes its commit and its
-build timestamp through `greppable`, which keeps each one run of bytes on
-every target.
+check the staged launchers. `build.assert_staged_launchers_built_from`
+checks each embeds the release version and HEAD's commit. Then
+`_verify_launcher_build_stamps` checks the host launcher's `version` report
+carries a build timestamp between HEAD's commit time and the check, each
+bound widened by five minutes for clock skew, and that each of the four
+staged launchers embeds such a timestamp in its bytes. The launcher passes
+its commit and its build timestamp through `greppable`, which keeps each one
+run of bytes on every target. No pull-request lane builds a release-profile
+launcher, so the build-stamp checks first run on a release job's prepare
+step. `RELEASING.md` says what to remove if one keeps refusing.
 
 ### Debug builds for the test lanes
 

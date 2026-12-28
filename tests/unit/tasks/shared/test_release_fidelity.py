@@ -151,6 +151,34 @@ class TestEffectiveReleaseProfile:
         with pytest.raises(UnmodelledProfileSourceError, match=named):
             repository.profile("accelerator")
 
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            '"accelerator@1.24.0"',
+            '"path+file:///repo/cli/launcher#accelerator@1.24.0"',
+            '"registry+https://github.com/rust-lang/crates.io-index#minisign-verify"',
+        ],
+        ids=["name-and-version", "path-url", "registry-url"],
+    )
+    def test_refuses_a_package_override_keyed_by_a_package_id_spec(
+        self, repository, spec
+    ):
+        repository.write_workspace(
+            f"\n[profile.release.package.{spec}]\nopt-level = 1\n"
+        )
+
+        with pytest.raises(UnmodelledProfileSourceError, match="package ID"):
+            repository.profile("accelerator")
+
+    def test_a_dependency_override_keyed_by_its_bare_name_is_read_past(
+        self, repository
+    ):
+        repository.write_workspace(
+            "\n[profile.release.package.minisign-verify]\nopt-level = 1\n"
+        )
+
+        assert repository.profile("accelerator").opt_level == "3"
+
     def test_refuses_an_unmodelled_profile_variable(self, repository):
         with pytest.raises(
             UnmodelledProfileSourceError, match="CARGO_PROFILE_RELEASE_PANIC"
@@ -290,6 +318,39 @@ class TestProfileMismatches:
     def test_the_guards_debug_assertions_are_on(self):
         assert DEBUG_ASSERTIONS_UNDER_GUARD is True
 
+    @staticmethod
+    def disarmed(package):
+        return (
+            f"debug-assertions: {package} ships true, which disarms the "
+            "compile guard"
+        )
+
+    def test_shipping_debug_assertions_from_the_profile_is_named(
+        self, repository
+    ):
+        repository.write_workspace("debug-assertions = true\n")
+
+        assert self.mismatches(repository) == [
+            self.disarmed(package) for package in SEAMED
+        ]
+
+    def test_shipping_debug_assertions_from_a_release_job_is_named(
+        self, repository
+    ):
+        mismatches = self.mismatches(repository, release=GUARDED)
+
+        assert mismatches == [self.disarmed(package) for package in SEAMED]
+
+    def test_shipping_debug_assertions_from_a_package_override_is_named(
+        self, repository
+    ):
+        repository.write_workspace(
+            f"\n[profile.release.package.{SEAMED[0]}]\n"
+            "debug-assertions = true\nstrip = true\n"
+        )
+
+        assert self.mismatches(repository) == [self.disarmed(SEAMED[0])]
+
 
 SEAM_SOURCE = """\
 #[macro_export]
@@ -366,6 +427,33 @@ class TestMarkerMechanism:
 
     def test_refuses_a_seam_it_cannot_read(self, seam):
         seam.source.write_text("// no seam here\n")
+
+        with pytest.raises(UnreadableReleaseBuildError, match=r"seam\.rs"):
+            MarkerMechanism.read(seam.source)
+
+    @pytest.mark.parametrize(
+        ("written", "rewritten"),
+        [
+            (
+                '::core::concat!("ACCELERATOR_", $binary, '
+                '"_TEST_LOOPBACK_MARKER")',
+                '::core::format_args!("_TEST_LOOPBACK_MARKER")',
+            ),
+            (
+                "compile_error!(",
+                "core::compile_error!(",
+            ),
+            (
+                '#[cfg(feature = "test-loopback")]\n        const',
+                "const",
+            ),
+        ],
+        ids=["marker", "guard", "feature"],
+    )
+    def test_refuses_a_seam_missing_any_one_form_it_reads(
+        self, seam, written, rewritten
+    ):
+        seam.edit(written, rewritten)
 
         with pytest.raises(UnreadableReleaseBuildError, match=r"seam\.rs"):
             MarkerMechanism.read(seam.source)
@@ -515,7 +603,7 @@ class TestReleaseBuildEnvironment:
             )
 
     def test_refuses_a_workflow_with_no_prepare_step(self):
-        with pytest.raises(UnreadableReleaseBuildError, match="no job"):
+        with pytest.raises(UnreadableReleaseBuildError, match="runs no"):
             ReleaseBuildEnvironment.read(
                 Workflow.parse(
                     "on: push\njobs:\n  a:\n    steps:\n      - run: x\n"
@@ -578,3 +666,134 @@ class TestReleaseBuildEnvironment:
             UnreadableReleaseBuildError, match="config override"
         ):
             release_overrides(cross_compile=cross_compile)
+
+
+def _workflow_text(**levels: str) -> str:
+    return WORKFLOW.format(
+        **{
+            "workflow_env": "NOTHING: x",
+            "job_env": "NOTHING: x",
+            "step_env": "NOTHING: x",
+            "release_env": "NOTHING: x",
+            **levels,
+        }
+    )
+
+
+def _read(text: str) -> ReleaseBuildEnvironment:
+    return ReleaseBuildEnvironment.read(Workflow.parse(text), SHIPPED)
+
+
+_PRERELEASE_STEPS = "    steps:\n      - name: Prepare prerelease"
+
+
+def _with_a_step_before_the_prerelease_prepare(step: str) -> str:
+    return _workflow_text().replace(
+        _PRERELEASE_STEPS,
+        f"    steps:\n{step}      - name: Prepare prerelease",
+        1,
+    )
+
+
+class TestReleaseBuildEnvironmentRefusesWhatItCannotRead:
+    @pytest.mark.parametrize(
+        "script",
+        [
+            "CARGO_PROFILE_RELEASE_STRIP=none mise run prerelease:prepare",
+            "RUSTFLAGS=-Copt-level=1 mise run prerelease:prepare",
+            "export CARGO_PROFILE_RELEASE_LTO=thin\n"
+            "          mise run prerelease:prepare",
+        ],
+        ids=["an-inline-profile", "inline-rustflags", "an-export"],
+    )
+    def test_refuses_a_build_variable_set_in_the_prepare_script(self, script):
+        text = _workflow_text().replace(
+            "        run: mise run prerelease:prepare",
+            f"        run: |\n          {script}",
+            1,
+        )
+
+        with pytest.raises(UnreadableReleaseBuildError, match="script"):
+            _read(text)
+
+    def test_refuses_a_build_variable_exported_by_an_earlier_step(self):
+        text = _with_a_step_before_the_prerelease_prepare(
+            "      - run: export RUSTFLAGS=-Copt-level=1\n"
+        )
+
+        with pytest.raises(UnreadableReleaseBuildError, match="script"):
+            _read(text)
+
+    def test_refuses_an_action_it_does_not_know_sets_no_build_variable(self):
+        text = _with_a_step_before_the_prerelease_prepare(
+            "      - uses: example/set-rustflags@v1\n"
+        )
+
+        with pytest.raises(
+            UnreadableReleaseBuildError, match="example/set-rustflags"
+        ):
+            _read(text)
+
+    @pytest.mark.parametrize(
+        "action",
+        [
+            "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1",
+            "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0",
+            "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d",
+            "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4",
+            "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+            "actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373",
+        ],
+    )
+    def test_reads_past_an_action_known_to_set_no_build_variable(self, action):
+        text = _with_a_step_before_the_prerelease_prepare(
+            f"      - uses: {action}\n"
+        )
+
+        assert _read(text).overrides == {}
+
+    @pytest.mark.parametrize(
+        "declared",
+        [
+            "on: push\nenv:\n  NOTHING: x",
+            "    runs-on: macos-latest\n    env:\n      NOTHING: x",
+            "        env:\n          NOTHING: x",
+        ],
+        ids=["workflow", "job", "step"],
+    )
+    def test_refuses_an_environment_given_by_an_expression(self, declared):
+        text = _workflow_text()
+        assert declared in text
+        expressed = declared.rpartition("\n")[0] + (
+            " ${{ fromJSON(vars.RELEASE_ENV) }}"
+        )
+
+        with pytest.raises(UnreadableReleaseBuildError, match="fromJSON"):
+            _read(text.replace(declared, expressed, 1))
+
+    @pytest.mark.parametrize(
+        ("job", "spelled"),
+        [
+            (
+                "prerelease",
+                "        run: mise run prerelease:prepare\n  release:",
+            ),
+            ("release", "        run: mise run release:prepare\n"),
+        ],
+    )
+    def test_refuses_a_release_job_whose_prepare_step_it_cannot_find(
+        self, job, spelled
+    ):
+        text = _workflow_text()
+        respelled = spelled.replace("mise run ", "invoke ").replace(
+            ":prepare", ".prepare"
+        )
+        if job == "release":
+            text = text.replace(
+                "        run: mise run prerelease:prepare\n  test-integration:",
+                "        run: invoke prerelease.prepare\n  test-integration:",
+            )
+        text = text.replace(spelled, respelled, 1)
+
+        with pytest.raises(UnreadableReleaseBuildError, match=f"the {job} job"):
+            _read(text)

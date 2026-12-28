@@ -50,9 +50,10 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 5. Cross-compiles the visualiser + cli launcher via `cargo zigbuild`, proving
    on each triple that the test-loopback scan sees the marker in a canary
    cross-compiled with test-loopback; asserts each staged launcher embeds the
-   release version, the HEAD commit and a build timestamp between HEAD's
-   commit time and the check, and that the host launcher's `version` report
-   carries one; then archives debug symbols
+   release version and the HEAD commit; asserts each staged launcher embeds,
+   and the host launcher's `version` report carries, a build timestamp
+   between HEAD's commit time and the check, each bound widened by five
+   minutes for clock skew; then archives debug symbols
 
 `prerelease_sign` (the only step holding the secret):
 6. Signs the launcher (and every dispatched sub-binary) into detached `.minisig`
@@ -87,15 +88,46 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 After the stable release publishes, the job reuses `prerelease_prepare` /
 `prerelease_finalise` to cut `1.(Y+1).0-pre.0` immediately.
 
-If that post-stable `prerelease:prepare` refuses, the stable release stands.
+### If a prepare-time check refuses
+
+Three prepare-time checks first run on a release job, not on a pull
+request: the cross-compiled canary scan, the host launcher's build stamp
+and the staged launchers' build stamps. Each fails closed. A refusal of the
+main-push `prerelease:prepare` blocks every prerelease and, through `needs`,
+every stable release, until a change merges.
+
+Re-run the refusing job once, unless it was the post-stable prerelease
+(below): a transient fault, such as a runner clock that has drifted more
+than five minutes, clears. If the refusal recurs, merge a
+change that removes only the refusing check, then push to `main`:
+
+- "the test-loopback scan does not see the marker": remove the
+  `_prove_scan_sees_cross_compiled_canary(context, triple)` call in
+  `cli_cross_compile` (`tasks/build.py`).
+- "reports the build time", "version exited", "did not report" or
+  "reported no built line": remove the
+  `build.assert_host_launcher_carries_build_stamp(window)` call in
+  `_verify_launcher_build_stamps` (`tasks/release.py`).
+- "embeds no build time": remove the
+  `build.assert_staged_launchers_carry_build_stamp(window)` call in
+  `_verify_launcher_build_stamps`.
+
+Leave `build.assert_staged_launchers_built_from`, the version and commit
+check both prepare tasks call before `_verify_launcher_build_stamps`, and
+`_assert_no_test_loopback`, the scan of every shipped artefact. Removing a
+build-stamp check leaves that stamp unchecked anywhere, since no
+pull-request lane builds a release-profile launcher. Removing the canary
+scan leaves the shipped artefacts scanned, but the scan is then proven only
+on the host link path, by `test:integration:release-guard`. Restore the
+check once its cause is fixed.
+
+If the post-stable `prerelease:prepare` refuses, the stable release stands.
 Do not re-run the release job: it would restart at `release:prepare` against
 a final version whose tag exists. If the refusal was transient, the next push
-to `main` cuts the same prerelease. If it recurs, remove the refusing check's
-one call first (`_verify_staged_launchers` in `tasks/release.py` for a build
-stamp refusal, the `_prove_scan_sees_cross_compiled_canary` call in
-`cli_cross_compile` for a canary scan refusal), before any prerelease can be
-cut. `build-docs` and the Pages deploy need the release job, so they were
-skipped: build and deploy the stable release's documentation by hand.
+to `main` cuts the same prerelease. If it recurs, remove the refusing check
+as above before any prerelease can be cut. `build-docs` and the Pages deploy
+need the release job, so they were skipped: build and deploy the stable
+release's documentation by hand.
 
 ## Release signing key lifecycle
 

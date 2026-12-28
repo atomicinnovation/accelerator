@@ -387,6 +387,14 @@ def _carries_test_loopback_marker(binary: Path) -> bool:
     return TEST_LOOPBACK_MARKER_SUFFIX in binary.read_bytes()
 
 
+def _guard_refuses(binary: Path) -> bool:
+    try:
+        _assert_no_test_loopback(binary)
+    except RuntimeError:
+        return True
+    return False
+
+
 def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
     return CargoCommand(
         ("zigbuild",), ("--release", "--target", triple), manifest=manifest
@@ -423,7 +431,7 @@ def _prove_scan_sees_cross_compiled_canary(
         CANARY_CROSS_TARGET_DIR / triple / "release" / "test-loopback-canary"
     )
     _assert_magic_bytes(canary, triple)
-    if not _carries_test_loopback_marker(canary):
+    if not _guard_refuses(canary):
         raise RuntimeError(
             f"{canary}: the test-loopback scan does not see the marker in a "
             "canary built with test-loopback, so it cannot be trusted to "

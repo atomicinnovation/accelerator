@@ -14,7 +14,7 @@ pr_number: 358
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
 revision: "070ac400b347772662f91acf16a33be08556730a"
 repository: "accelerator"
-last_updated: "2026-12-28T11:05:00+00:00"
+last_updated: "2026-12-28T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,7 +38,7 @@ Measured under PP-1063's decision rule:
 | OS | Slug | `test-integration` median | Saving | release-guard lane median |
 |---|---|---|---|---|
 | ubuntu (fast class, the one judged) | `release-guard-canary-ubuntu` | 324.0 → 245.0 s | **79 s** (predicted 61.6–95.6 s) | 240.9 → 30.5 s |
-| macOS (one class, 3 CPUs) | `release-guard-canary-macos-3` | 727 → 534 s | **193 s** (predicted 10.6 s to about 260 s) | 633.1 → 83.7 s |
+| macOS (one class, 3 CPUs) | `release-guard-canary-macos-3` | 727 → 534 s | **193 s** (predicted 10.6 s to about 258–262 s) | 633.1 → 83.7 s |
 
 Both are accepted: every judged class's candidate median is below the
 baseline minimum, and neither falsifier fires. The design, decisions and
@@ -71,22 +71,34 @@ Decision Log (D1–D31).
   build them (read from `Cargo.toml`'s release profile, per-package
   overrides and the workflow's `CARGO_PROFILE_RELEASE_*` at workflow, job
   and step level), when its debug-assertion setting or marker mechanism
-  differs from the guard reference, and when the rustc flags cargo passed
-  disagree. A cargo-backed precedence test checks the model against
-  cargo itself.
+  differs from the guard reference, when a seamed package would ship
+  with debug assertions on (the one setting that disarms the seam's
+  `compile_error!`), and when the rustc flags cargo passed disagree. A
+  cargo-backed precedence test checks the model against cargo itself.
+  The workflow reader fails closed: it refuses a step script naming a
+  profile or rustflags variable (inline, `export` or `$GITHUB_ENV`), an
+  action outside six known to set none, an `env:` given by an
+  expression, a `prerelease` or `release` job whose prepare step it cannot
+  find, and a package override keyed by a package ID spec.
 - **The four-launcher build-stamp check** (property 4's build-stamp
   half). `assert_host_launcher_carries_build_stamp` reads the host
   launcher's `version` report and `assert_staged_launchers_carry_build_stamp`
   greps all four staged launchers for a build timestamp between HEAD's
-  commit time and the check. Both run from `_verify_staged_launchers`,
-  which `prerelease:prepare` and `release:prepare` both call.
+  commit time and the check, each bound widened by five minutes for
+  clock skew. Both run from `_verify_launcher_build_stamps`, which
+  `prerelease:prepare` and `release:prepare` both call after
+  `assert_staged_launchers_built_from`, so either half can be removed
+  without the other. The launcher's `version` report runs with only
+  `PATH`, `HOME` and its own cache dir in its environment, so no OIDC
+  request or other secret variable of the job reaches it.
   `greppable` keeps the launcher's build timestamp in the binary on every
   target (without it, `darwin-x64` dropped it). The commit half stays
   with `assert_staged_launchers_built_from`, unchanged.
 - **The cross-compiled canary scan.** In `cli_cross_compile`, after each
   triple's shipped build, the canary is cross-compiled with
   `test-loopback` by the same `cargo zigbuild`, into its own target dir,
-  and the scan's predicate must see its marker. This proves the scan is
+  and `_assert_no_test_loopback`, the shipped artefacts' own guard, must
+  refuse it. This proves the scan is
   not blind on the zigbuild link path, on all four release triples,
   before anything is signed or published. `_assert_no_test_loopback`
   still scans exactly the same shipped artefacts.
@@ -101,8 +113,11 @@ Decision Log (D1–D31).
   `RUST_CACHE_JOBS` change, and no compile cache: the canary builds in
   the lane's existing target dir, and the cross-compiled canary in its
   own `cli/target/canary-cross`, which no cache saves.
-- Documentation: `RELEASING.md` step 5 and its post-stable recovery
-  paragraph, and `tasks/README.md`'s "The test-loopback release guard".
+- Documentation: `RELEASING.md` step 5 and a new "If a prepare-time
+  check refuses" section, which names the one call to remove for each
+  refusal message, for the main-push prerelease and the post-stable cut
+  alike, and keeps the version and commit check; and `tasks/README.md`'s
+  "The test-loopback release guard".
 
 No new `mise run` task is added, and none moves; `default` still runs
 the lane.
@@ -119,28 +134,39 @@ so the falsifier is the separately timed work: **more than 22 s** in any of
 the first three post-merge prereleases, read from the canary builds'
 `Finished` lines and the new checks' success-line timestamps.
 
-Manual Apple silicon cross-compiles, run locally on 2026-12-26/27
-(`rustc 1.90.0`, host `aarch64-apple-darwin`; zig 0.13.0; cargo-zigbuild
-0.23.0; macOS 26.3; `VERGEN_IDEMPOTENT`, `SOURCE_DATE_EPOCH` and every
-rustflags variable unset; no cargo config file in reach):
+**Manual Apple silicon cross-compiles with the release jobs' pinned
+toolchain, run locally on 2026-12-28.** They ran through `uv run --frozen
+invoke build.cli-cross-compile`, so cargo-zigbuild 0.22.3 and `ziglang`
+0.16.0 from `uv.lock` were used, as in the release jobs (`rustc 1.90.0`,
+host `aarch64-apple-darwin`, macOS 26.3, Xcode 26.6).
+`VERGEN_IDEMPOTENT`, `SOURCE_DATE_EPOCH` and every rustflags variable
+were unset, and no cargo config file was in reach. The four triples'
+target dirs were removed first. **Every result matches the earlier zig
+0.13.0 runs, so the toolchain difference changed no outcome:**
 
 - **Host launcher check (5.1):** passed, `build stamp:
-  accelerator-darwin-arm64 reports 2026-12-26T23:15:58.598682000Z`.
-- **Four-launcher check (5.1b), without `greppable`:** passed on
-  `darwin-arm64`, `linux-arm64` and `linux-x64`, and **failed on
-  `darwin-x64`** (`found: none`). **With `greppable`:** the host check and
-  all four launchers passed, `darwin-x64` embedding
-  `2026-12-26T23:17:14.325004Z`.
-- **Cross-compiled canary scan (5.6):** the scan saw the canary's marker
-  on `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+  accelerator-darwin-arm64 reports 2026-12-28T11:24:18.730950000Z`.
+- **Four-launcher check (5.1b), without `greppable` on the build
+  timestamp:** passed on `darwin-arm64`, `linux-arm64` and `linux-x64`,
+  and **failed on `darwin-x64`** (`found: none`). **With `greppable`:**
+  the host check and all four launchers passed, `darwin-x64` embedding
+  `2026-12-28T11:25:31.339986Z`.
+- **Cross-compiled canary scan (5.6):** `_assert_no_test_loopback` saw
+  the canary's marker on `aarch64-apple-darwin`, `x86_64-apple-darwin`,
   `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`. Each
-  canary rustc invocation carried `-C debug-assertions=on`. The four
-  canary builds and scans took 1.63, 1.60, 1.73 and 0.89 s (5.8 s in all,
-  under the 8–20 s predicted). `--timings` gave the canary and seam
-  10.75, 7.07, 1.64 and 1.69 s of unit time inside the shipped
-  cross-compiles (21.2 s, **above** the 0–15 s predicted). On the musl
-  triples most of that is contention with eight relinking units, which
-  the report cannot separate from wall time the shipped build gains.
+  canary rustc invocation carried `-C debug-assertions=on`, and cargo
+  reported 0.21–0.25 s per canary build. No `.intentionally-empty-file.o`
+  was left in the checkout.
+
+The earlier runs of 2026-12-26/27 used mise's zig 0.13.0 and
+cargo-zigbuild 0.23.0, outside the uv environment. They gave the same
+outcomes, and these timings: the four canary builds and scans took 1.63,
+1.60, 1.73 and 0.89 s (5.8 s in all, under the 8–20 s predicted).
+`--timings` gave the canary and seam 10.75, 7.07, 1.64 and 1.69 s of
+unit time inside the shipped cross-compiles (21.2 s, **above** the 0–15 s
+predicted). On the musl triples most of that is contention with eight
+relinking units, which the report cannot separate from wall time the
+shipped build gains.
 
 ## Experiment evidence
 
@@ -200,6 +226,22 @@ the ledger's design note and the plan's Decision Log.
   merge-to-prerelease comparison still judge the release path.
 - Until PP-1075 and PP-1076 land, the speed classes cannot reliably
   judge differences under about 10%.
+- Two properties are first exercised on the release path, not on a
+  pull request: real release builds of the shipped graph passing the
+  scan, and the release-profile launcher's build stamp (its `version`
+  report and the four staged launchers, `greppable` on `darwin-x64`
+  among them). Both fail closed, so a regression refuses the main-push
+  prerelease, and through `needs` every stable release, until a fix
+  merges. `RELEASING.md` names the one call to remove if a refusal
+  recurs. A source test pins `greppable`, but only a release-path build
+  shows that it works.
+- The fidelity check reads cargo config files where the lane runs:
+  above `cli/` and under that runner's `CARGO_HOME`. It assumes the
+  release runner adds none. The release-path canary builds under the
+  real environment, so a config the lane cannot see costs defence in
+  depth, not the scan proof.
+- The manual cross-compiles ran on Apple silicon macOS. The release jobs
+  run on a GitHub-hosted macOS runner, whose SDK and CPU may differ.
 
 ## Release safety
 
@@ -232,10 +274,10 @@ ledger iterations:
 ## Testing
 
 - `mise run` (the bare default task) exits 0 at the tip.
-- `test:integration:release-guard` passes (13 tests), twice in a row
-  locally. New unit tests cover the build stamp, the fidelity model, the
-  cross-compiled canary proof and the widened cache rule; each was red
-  first.
+- `test:integration:release-guard` passes (13 tests). New unit tests
+  cover the build stamp, the fidelity model, the cross-compiled canary
+  proof and the widened cache rule. Each was red first, including those
+  added in response to the first review.
 
 ## Approval
 

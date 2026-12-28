@@ -8,12 +8,14 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tasks.build import shipped_cli_cross_compile
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS
 from tasks.shared.cargo_cache_guard import (
     CACHED_TARGET_DIRECTORIES,
     RELEASE_PATH_JOBS,
 )
 from tasks.shared.paths import REPO_ROOT, cli_member_manifests
+from tasks.shared.targets import TARGETS
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
 from tests.unit.tasks.rust_cache_rules import (
     ADMITTED_PROFILE_OVERRIDES,
@@ -23,11 +25,12 @@ from tests.unit.tasks.rust_cache_rules import (
     Finding,
     Repository,
     Rule,
+    SplicedArguments,
     fingerprinted_config_findings,
     rust_cache_findings,
     task_modules,
 )
-from tests.unit.tasks.task_source_scan import config_overrides
+from tests.unit.tasks.task_source_scan import ConfigOverride, config_overrides
 from tests.unit.tasks.workflow_model import (
     CHECKOUT_ACTION_USES_PREFIX,
     MISE_ACTION_USES_PREFIX,
@@ -770,6 +773,46 @@ def test_the_canarys_admitted_override_covers_its_one_use_in_tasks():
     assert CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.admits(
         override, [override], REPO_ROOT
     )
+
+
+def test_the_canarys_splice_is_the_shipped_cross_compile_on_every_triple():
+    assert CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.spliced == SplicedArguments(
+        "*shipped.arguments",
+        tuple(
+            shipped_cli_cross_compile(triple).arguments for triple, _ in TARGETS
+        ),
+    )
+
+
+def _canary_override() -> ConfigOverride:
+    [override] = config_overrides(CANARY_COMMAND)
+    return override
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [("--workspace",), ("--all",), ("-p", "accelerator"), ("--package=x",)],
+)
+def test_the_canarys_override_is_not_covered_once_its_splice_selects_packages(
+    selection,
+):
+    selecting = dataclasses.replace(
+        CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,
+        spliced=SplicedArguments(
+            "*shipped.arguments", (("--release", *selection),)
+        ),
+    )
+
+    assert CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.covers(_canary_override())
+    assert not selecting.covers(_canary_override())
+
+
+def test_the_canarys_override_is_not_covered_through_another_splice():
+    [override] = config_overrides(
+        CANARY_COMMAND.replace("*shipped.arguments", "*other.arguments")
+    )
+
+    assert not CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS.covers(override)
 
 
 def test_the_only_admitted_profile_override_is_the_canarys():

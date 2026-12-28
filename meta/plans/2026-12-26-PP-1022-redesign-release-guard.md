@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-28T11:05:00+00:00"
+last_updated: "2026-12-28T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1891,6 +1891,41 @@ prediction.
         recompiled, its build script's stamp kept): the host check and
         all four launchers passed, `darwin-x64` now embedding
         `2026-12-26T23:17:14.325004Z`.
+- [x] Manual re-run of 5.1, 5.1b and 5.6 with the release jobs'
+      pinned toolchain, on this Mac (Apple silicon), 2026-12-28, after
+      PR #358's first review (D33–D39):
+      - toolchain: `uv run --frozen invoke build.cli-cross-compile`, so
+        `.venv/bin` leads `PATH`: cargo-zigbuild 0.22.3 and `python3 -m
+        ziglang` 0.16.0, the `uv.lock` pins the release jobs run;
+        `rustc 1.90.0 (1159e78c4 2025-09-14)`, LLVM 20.1.8; macOS 26.3
+        (25D125); Xcode 26.6 (17F113). Locally `mise run` would not use
+        them: `~/.local/bin`, which holds cargo-zigbuild 0.23.0, comes
+        before `.venv/bin` on this Mac's `PATH`, which is how the
+        2026-12-26 runs got zig 0.13.0;
+      - clean environment as recorded for 5.1 (`VERGEN_IDEMPOTENT`,
+        `SOURCE_DATE_EPOCH` and every rustflags variable unset; only
+        `CARGO_HOME`, `RUSTUP_HOME`, `RUSTUP_TOOLCHAIN=1.90.0`; no cargo
+        config file in reach); the four triples' target dirs and
+        `cli/target/canary-cross` removed first, so every crate and C
+        dependency built under zig 0.16.0; the window opened at `@-`'s
+        commit time from `jj` and closed with `clock.utc_now()`;
+      - without `greppable` on the build timestamp (286 s cross-compile):
+        the host check passed (`build stamp: accelerator-darwin-arm64
+        reports 2026-12-28T11:24:18.730950000Z`); the four-launcher
+        check passed on `darwin-arm64`, `linux-arm64` and `linux-x64` and
+        **failed on `darwin-x64`**, `found: none`;
+      - with `greppable` (20 s incremental cross-compile): the host check
+        and all four launchers passed, `darwin-x64` embedding
+        `2026-12-28T11:25:31.339986Z`;
+      - the cross-compiled canary scan, now through
+        `_assert_no_test_loopback` itself (D39), saw the canary's marker
+        on all four triples in both runs, each canary rustc invocation
+        carrying `-C debug-assertions=on` under
+        `cli/target/canary-cross/<triple>`; cargo reported 0.21–0.25 s
+        for each canary build;
+      - no `.intentionally-empty-file.o` was left in the workspace root;
+      - every result matches the zig 0.13.0 runs of 2026-12-26: the
+        toolchain difference changed no outcome.
 - [x] 5.6a The widened cache rule: `config_overrides` and its value
       and word classes in `tests/unit/tasks/task_source_scan.py`;
       `Rule.FINGERPRINTED_CONFIG_IN_TASK`, the admitted override and
@@ -2084,9 +2119,14 @@ prediction.
   every rust-cache rule. On the user's follow-up the `--config` cases
   run against a minimal repository instead (D23), which cut the two
   modules' serial time from 211.2 s to 102.5 s.
-- `_verify_staged_launchers` names its second parameter
+- `_verify_staged_launchers` named its second parameter
   `release_version`, since `version` is the module `tasks/release.py`
-  imports.
+  imports. After PR #358's first review it is gone: both prepare tasks
+  call `build.assert_staged_launchers_built_from` themselves, then
+  `_verify_launcher_build_stamps` (D33).
+- The 2026-12-26 manual cross-compiles used mise's zig 0.13.0 and
+  cargo-zigbuild 0.23.0, not the locked toolchain; they were re-run on
+  2026-12-28 with the `uv.lock` pins, with the same outcomes.
 
 ### Success Criteria
 
@@ -2242,7 +2282,7 @@ first run.
       thin; indicative job medians 781 s against 570.5 s). In
       `release-guard-canary-macos-3` the job's median fell from 727 s
       to 534 s, below the baseline's 673 s minimum, a 193 s saving
-      inside the predicted 10.6 s to about 260 s, so the falsifier does
+      inside the predicted 10.6 s to about 258–262 s, so the falsifier does
       not fire. `measure:compare-ci` prints "rejected" through the
       test-count guard (16 → 13, accounted for by the Gate change
       entry) and three task regressions in lanes the gate change does
@@ -2402,6 +2442,48 @@ first run.
       recorded as a dated line in the design note, the 2026-12-28 item
       after the "Final approval" item in `release-guard-canary-ubuntu`'s
       notes (D32).
+- [x] PR #358's first review (6529506370, COMMENT; 10 inline, a general
+      body and 17 additional findings) answered, each test first, on
+      2026-12-28. The user's merge approval (D32) stands; no change
+      weakens a release-safety property, and several add one:
+      - the build-stamp checks split from the version and commit check
+        into `_verify_launcher_build_stamps`, and `RELEASING.md` gains
+        "If a prepare-time check refuses", naming the one call to remove
+        per refusal message for the main-push prerelease and the
+        post-stable cut alike (D33);
+      - the fidelity check refuses a seamed package shipping with debug
+        assertions on, from the profile, a package override or a release
+        job's env (D34);
+      - the release-environment reader refuses a script naming a profile
+        or rustflags variable, an action it does not know, an env given
+        by an expression, a `prerelease` or `release` job whose prepare
+        step it cannot find, and a package override keyed by a package
+        ID spec (D35); `workflow.py` spells YAML booleans and nulls as
+        GitHub Actions does;
+      - the launcher's `version` report runs with `PATH` and `HOME`
+        only, so no OIDC request or other secret variable reaches it
+        (D36);
+      - a source test pins `greppable` on the commit and the build
+        timestamp (D37);
+      - the widened cache rule reads a lone `--config` in an `append` or
+        `insert` as unreadable and resolves a flag named by a module
+        constant; its admitted override binds `*shipped.arguments` to
+        the shipped command's value (D38);
+      - the cross-compiled canary proof asks `_assert_no_test_loopback`
+        itself (D39);
+      - `_settings_in_task_modules` restored, the missing-member
+        `TypeError` catch replaced by a check, `head_commit_time`'s last
+        line named, the `main.yml` cache comment completed, the
+        five-minute allowance stated at both ends in `RELEASING.md` and
+        `tasks/README.md`, and "about 260 s" corrected to "about
+        258–262 s";
+      - the 5.1, 5.1b and 5.6 manual runs repeated with the locked
+        toolchain (Phase 5 Progress), with the same outcomes.
+      - checks: `mise run fix && mise run check` exit 0;
+        `test:integration:release-guard` passes (13 tests); the release
+        and build unit and integration tests pass; bare `mise run` exits
+        0 (684 s; `test:unit:tasks` 13012 passed, 1 skipped); PP-1022
+        pushed to Linear after its prediction figure was corrected.
 - [ ] Step 5: the follow-through after merge.
 
 ### Success Criteria
@@ -2896,3 +2978,73 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: GitHub shows no approving review on the pull request; the approval is read from the ledger.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `2026-12-28 (UTC): the user approved the gate change in PR #358 for`
 - **Pinned by**: none: a ledger record
+
+### D33: Split the build-stamp checks from the version and commit check
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: keep `_verify_staged_launchers` and name its inner calls in `RELEASING.md`
+- **Why**: the escape hatch for a recurring build-stamp refusal must remove only the build-stamp checks; with `assert_staged_launchers_built_from` inside the same helper, removing the helper's call also removed the older version and commit check.
+- **Cost**: both prepare tasks now carry two calls where they carried one.
+- **Enforced at**: `tasks/release.py` — `def _verify_launcher_build_stamps(`
+- **Pinned by**: `tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile`, `tests/integration/tasks/test_release.py::TestReleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile`, `tests/integration/tasks/test_release.py::TestVerifyLauncherBuildStamps::test_leaves_the_version_and_commit_check_to_the_prepare_task`
+
+### D34: Refuse a seamed package shipping with debug assertions on
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: leave the shipped side's debug assertions unchecked, as before the gate change
+- **Why**: release debug assertions are the one setting that disarms the seam's `compile_error!`, and the lane's guarded `cargo check` forces them off in its own environment, so only the fidelity check, which already resolves the shipped value, can see them turned on.
+- **Cost**: none beyond the check.
+- **Enforced at**: `tasks/shared/release_fidelity.py` — `{_spelled(DEBUG_ASSERTIONS_UNDER_GUARD)}, which disarms the`
+- **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestProfileMismatches::test_shipping_debug_assertions_from_the_profile_is_named`, `tests/unit/tasks/shared/test_release_fidelity.py::TestProfileMismatches::test_shipping_debug_assertions_from_a_release_job_is_named`, `tests/unit/tasks/shared/test_release_fidelity.py::TestProfileMismatches::test_shipping_debug_assertions_from_a_package_override_is_named`
+
+### D35: Refuse every release-environment source the reader cannot read
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: parse shell scripts and action outputs; or keep refusing only `$GITHUB_ENV` writes
+- **Why**: the module promises to refuse what it does not model. Any step script naming a profile or rustflags variable is refused, whatever it does with it; only six actions known to set no such variable are admitted (`jdx/mise-action` because the cache rule refuses those variables in `mise.toml`); an env given by an expression, both release jobs' prepare steps by job key, and package-ID-spec override keys are required readable.
+- **Cost**: a new action in a release job, or a script that merely mentions such a variable, fails the lane until the list or the script changes.
+- **Enforced at**: `tasks/shared/release_fidelity.py` — `_ACTIONS_SETTING_NO_BUILD_VARIABLE = frozenset(`
+- **Pinned by**: `tests/unit/tasks/shared/test_release_fidelity.py::TestReleaseBuildEnvironmentRefusesWhatItCannotRead`, `tests/unit/tasks/shared/test_release_fidelity.py::TestEffectiveReleaseProfile::test_refuses_a_package_override_keyed_by_a_package_id_spec`, `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_an_environment_given_by_an_expression_is_unreadable`
+
+### D36: Run the launcher's version report with an allow-listed environment
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: add the OIDC request variables to the withheld set
+- **Why**: the prepare steps run with `id-token: write`, and a withheld set misses whatever secret-bearing variable a future step adds; `PATH` and `HOME` are all the report needs, as the real dev-built launcher's report shows.
+- **Cost**: a launcher whose `version` came to need another variable would fail the check closed.
+- **Enforced at**: `tasks/shared/launcher_build_stamp.py` — `_INHERITED_BY_THE_VERSION_REPORT = (`
+- **Pinned by**: `tests/unit/tasks/shared/test_launcher_build_stamp.py::TestLauncherVersionReport::test_runs_without_the_jobs_oidc_or_any_other_secret_variable`
+
+### D37: Pin `greppable` by a source test
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: cross-compile a `darwin-x64` release launcher in a pull-request lane; or record the gap as a residual only
+- **Why**: only a `darwin-x64` release build shows the timestamp split into instruction immediates, which no pull-request lane builds; a test reading `build_metadata.rs` goes red if either fact stops passing through `greppable` or `greppable` stops calling `black_box`.
+- **Cost**: it pins the source form, not the behaviour, which stays first exercised on the release path.
+- **Enforced at**: `tests/unit/tasks/shared/test_launcher_build_stamp.py` — `def test_the_launcher_keeps_each_fact_the_release_checks_grep_for_greppable(`
+- **Pinned by**: `tests/unit/tasks/shared/test_launcher_build_stamp.py::test_the_launcher_keeps_each_fact_the_release_checks_grep_for_greppable`
+
+### D38: Bind the admitted override's splice to the shipped command's value
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: rely on `test_build.py`'s exact-argv tests alone
+- **Why**: the cache rule saw `*shipped.arguments` as one opaque word, so a package selection added to the shipped command would pass the rule; the admitted override now expands the splice with the shipped arguments of every triple and refuses any other splice.
+- **Cost**: the rule imports `tasks.build`.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` — `class SplicedArguments:`
+- **Pinned by**: `tests/unit/tasks/test_rust_cache_workflow.py::test_the_canarys_override_is_not_covered_once_its_splice_selects_packages`, `tests/unit/tasks/test_rust_cache_workflow.py::test_the_canarys_splice_is_the_shipped_cross_compile_on_every_triple`
+
+### D39: Prove the cross-compiled canary through the shipped artefacts' guard
+
+- **Decided in**: implementation (PR #358's first review)
+- **Status**: active
+- **Alternatives**: keep asking the shared predicate
+- **Why**: the proof vouches for `_assert_no_test_loopback`; asking the predicate agreed with it only while the guard delegated to it.
+- **Cost**: none.
+- **Enforced at**: `tasks/build.py` — `def _guard_refuses(`
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestProveScanSeesCrossCompiledCanary::test_refuses_when_the_shipped_artefacts_guard_misses_the_marker`

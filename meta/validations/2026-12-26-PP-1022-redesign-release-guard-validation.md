@@ -24,7 +24,7 @@ schema_version: 1
 ✓ Phase 4: Share the test-loopback seam - Fully implemented (PR #347, PP-1079)
 ✓ Phase 5: Implement the gate change, test first - Fully implemented; its
 three manual cross-compile records are copied into the pull request
-description, which ticks them
+description, which lists them
 ⚠️ Phase 6: The experiment - Implemented; step 4 (`measure:check-coverage`
 over the arms) cannot run, since the tool counts no experiment run, and the
 mapping was checked by hand on every candidate repetition
@@ -35,6 +35,9 @@ approval and the follow-through after merge wait for the merge
 
 ✓ Bare `mise run` exits 0 at `18a5e353` (719 s; `test:unit:tasks` 12966
 passed, 1 skipped); the commits after it change only `meta/`
+✓ After the response to PR #358's first review, bare `mise run` exits 0
+again (684 s; `test:unit:tasks` 13012 passed, 1 skipped), with
+`test:integration:release-guard` passing 13 tests
 ✓ `mise run fix` made no change to the tree
 ✓ Every active Decision Log entry's `Enforced at` anchor appears on exactly
 one line of its file, after D25's and D30's anchors were repointed

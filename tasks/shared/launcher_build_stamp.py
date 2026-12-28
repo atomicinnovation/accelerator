@@ -14,8 +14,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Self, override
 
-from tasks.shared.cargo_command import JOB_TOKEN_VARIABLES
-
 BUILD_TIMESTAMP = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z"
 )
@@ -23,14 +21,7 @@ _BUILD_TIMESTAMP_BYTES = re.compile(BUILD_TIMESTAMP.pattern.encode())
 STAMP_CLOCK_SKEW = timedelta(minutes=5)
 _VERSION_REPORT_TIMEOUT = timedelta(seconds=30)
 _MICROSECOND_DIGITS = 6
-_LAUNCHER_START_UP_VARIABLES = frozenset(
-    {
-        "ACCELERATOR_PLUGIN_ROOT",
-        "ACCELERATOR_LOG",
-        "ACCELERATOR_RELEASE_BASE_URL",
-        "ACCELERATOR_CACHE_TRUSTED_OWNERS",
-    }
-)
+_INHERITED_BY_THE_VERSION_REPORT = ("PATH", "HOME")
 
 
 def parse_build_timestamp(text: str) -> datetime | None:
@@ -139,12 +130,11 @@ def _version_output(launcher: Path, cache: Path) -> tuple[str, str]:
 
 
 def _isolated_environment(cache: Path) -> dict[str, str]:
-    withheld = JOB_TOKEN_VARIABLES | _LAUNCHER_START_UP_VARIABLES
     return {
         **{
-            name: value
-            for name, value in os.environ.items()
-            if name not in withheld
+            name: os.environ[name]
+            for name in _INHERITED_BY_THE_VERSION_REPORT
+            if name in os.environ
         },
         "ACCELERATOR_CACHE_DIR": str(cache),
     }

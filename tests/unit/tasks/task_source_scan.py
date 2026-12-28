@@ -172,6 +172,7 @@ def _string_value(node: ast.AST, constants: Mapping[str, str]) -> str | None:
 _CONFIG_FLAG = "--config"
 _JOINED_CONFIG_FLAG = f"{_CONFIG_FLAG}="
 _NO_VALUE = "no value follows --config"
+_FLAG_LOOKUPS = frozenset({"count", "endswith", "index", "startswith"})
 
 
 @dataclasses.dataclass(frozen=True)
@@ -294,7 +295,7 @@ def _overrides_in_call_arguments(
         flags = [
             index
             for index, argument in enumerate(arguments)
-            if _is_flag_argument(argument)
+            if _is_flag_argument(argument, constants)
         ]
         if not flags:
             continue
@@ -304,7 +305,11 @@ def _overrides_in_call_arguments(
             for argument in arguments
             for item in _items_of(argument, constants)
         ]
-        yield from _overrides_among(items, constants, trailing=False)
+        yield from _overrides_among(
+            items,
+            constants,
+            trailing=_called_name(node) not in _FLAG_LOOKUPS,
+        )
         read.update(
             arguments[index + 1]
             for index in flags
@@ -312,12 +317,9 @@ def _overrides_in_call_arguments(
         )
 
 
-def _is_flag_argument(argument: ast.expr) -> bool:
-    return (
-        isinstance(argument, ast.Constant)
-        and isinstance(argument.value, str)
-        and _names_an_override(argument.value)
-    )
+def _is_flag_argument(argument: ast.expr, constants: Mapping[str, str]) -> bool:
+    text = _string_value(argument, constants)
+    return text is not None and _names_an_override(text)
 
 
 def _overrides_in_command_strings(

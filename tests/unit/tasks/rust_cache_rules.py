@@ -6,9 +6,11 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import Self
 
+from tasks.build import shipped_cli_cross_compile
 from tasks.ci_experiment.job_token import MAIN_ONLY_JOB_TOKEN
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
+from tasks.shared.targets import TARGETS
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.unit.tasks.cargo_manifests import dependencies, members
 from tests.unit.tasks.mise_task_graph import (
@@ -427,7 +429,7 @@ def _fingerprint_variable_findings(
     workflow: Mapping, repository: Repository
 ) -> Iterator[Finding]:
     settings = [
-        *_settings_intask_modules(repository.root),
+        *_settings_in_task_modules(repository.root),
         *_settings_in_mise_toml(repository.root / "mise.toml"),
     ]
     for setting in settings:
@@ -447,7 +449,7 @@ def _show_env_variables() -> frozenset[str]:
     return frozenset(parse_build_environment(SHOW_ENV_CAPTURE.read_text()))
 
 
-def _settings_intask_modules(root: Path) -> Iterator[FingerprintSetting]:
+def _settings_in_task_modules(root: Path) -> Iterator[FingerprintSetting]:
     for relative, source in task_modules(root):
         assigned = [
             (assignment.variable, assignment.line)
@@ -599,9 +601,11 @@ def _compiles_only_workspace_members(root: Path, package: str) -> bool:
             continue
         visited.add(current)
         crate = crates.get(current)
+        if crate is None:
+            return False
         try:
             manifest = tomllib.loads((crate / "Cargo.toml").read_text())
-        except TypeError, OSError, tomllib.TOMLDecodeError:
+        except OSError, tomllib.TOMLDecodeError:
             return False
         for name, spec in dependencies(manifest):
             member = _workspace_member_reached(crate, name, spec, crates)
@@ -627,10 +631,32 @@ def _workspace_member_reached(
 
 
 @dataclasses.dataclass(frozen=True)
+class SplicedArguments:
+    expression: str
+    values: tuple[tuple[str, ...], ...]
+
+    def expansions(self, words: CommandWords) -> Iterator[CommandWords]:
+        spliced = SourceWord(self.expression)
+        for value in self.values:
+            yield CommandWords(
+                tuple(
+                    expanded
+                    for word in words.words
+                    for expanded in (
+                        tuple(map(LiteralWord, value))
+                        if word == spliced
+                        else (word,)
+                    )
+                )
+            )
+
+
+@dataclasses.dataclass(frozen=True)
 class AdmittedProfileOverride:
     setting: str
     package: str
     target_dir_expression: str
+    spliced: SplicedArguments
 
     def admits(
         self,
@@ -649,18 +675,39 @@ class AdmittedProfileOverride:
         return (
             isinstance(override.value, TomlSetting)
             and override.value.text == self.setting
-            and _selected_packages(words) == (LiteralWord(self.package),)
-            and not _selects_every_member(words)
+            and self._splices_only_its_own_arguments(words)
+            and all(
+                self._selects_only_its_package(expanded)
+                for expanded in self.spliced.expansions(words)
+            )
             and words.passes(
                 "--target-dir", SourceWord(self.target_dir_expression)
             )
         )
+
+    def _splices_only_its_own_arguments(self, words: CommandWords) -> bool:
+        return all(
+            word == SourceWord(self.spliced.expression)
+            for word in words.words
+            if isinstance(word, SourceWord) and word.source.startswith("*")
+        )
+
+    def _selects_only_its_package(self, words: CommandWords) -> bool:
+        return _selected_packages(words) == (
+            LiteralWord(self.package),
+        ) and not _selects_every_member(words)
 
 
 CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS = AdmittedProfileOverride(
     setting="profile.release.debug-assertions=true",
     package="test-loopback-canary",
     target_dir_expression="str(CANARY_CROSS_TARGET_DIR)",
+    spliced=SplicedArguments(
+        "*shipped.arguments",
+        tuple(
+            shipped_cli_cross_compile(triple).arguments for triple, _ in TARGETS
+        ),
+    ),
 )
 ADMITTED_PROFILE_OVERRIDES = (CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,)
 

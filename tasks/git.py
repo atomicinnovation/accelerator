@@ -40,8 +40,12 @@ def head_commit_time(context: Context) -> datetime:
     output = context.run(
         "git log -1 --no-show-signature --format=%cI HEAD", hide=True
     ).stdout
-    committed = output.strip().splitlines()[-1]
+    committed = _after_any_signature_block(output)
     return datetime.fromisoformat(committed).astimezone(UTC)
+
+
+def _after_any_signature_block(output: str) -> str:
+    return output.strip().splitlines()[-1]
 
 
 @task

@@ -202,10 +202,7 @@ def _release_from_the_built_tree(
     github.upload_and_verify_release(context, resolved_version)
 
 
-def _verify_staged_launchers(context: Context, release_version: str) -> None:
-    build.assert_staged_launchers_built_from(
-        release_version, commit=git.head_commit(context)
-    )
+def _verify_launcher_build_stamps(context: Context) -> None:
     window = BuildWindow.since_commit(
         git.head_commit_time(context), clock.utc_now()
     )
@@ -239,7 +236,10 @@ def prerelease_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    _verify_staged_launchers(context, resolved_version)
+    build.assert_staged_launchers_built_from(
+        resolved_version, commit=git.head_commit(context)
+    )
+    _verify_launcher_build_stamps(context)
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)
@@ -272,7 +272,10 @@ def release_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    _verify_staged_launchers(context, resolved_version)
+    build.assert_staged_launchers_built_from(
+        resolved_version, commit=git.head_commit(context)
+    )
+    _verify_launcher_build_stamps(context)
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)

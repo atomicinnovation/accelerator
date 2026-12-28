@@ -87,7 +87,8 @@ research's account of this item, no longer hold:
 - **The saving.** The research's "8–11 min ubuntu, 8–16 min macOS" and
   E1's thin-LTO estimates (500–700 s for (b), 200–280 s for (d)) are not
   this item's saving. The prediction came from E1's re-run and the fresh
-  baseline (ubuntu fast class 61.6–95.6 s; macOS 10.6 s to about 260 s).
+  baseline (ubuntu fast class 61.6–95.6 s; macOS 10.6 s to about
+  258–262 s).
 - **The options.** The user chose (b) on both OSes on 2026-12-26; (d),
   (b) plus (d), (e) and (f) were rejected in the design note, so nothing
   moves to `main` or nightly and release-guard is not removed. A

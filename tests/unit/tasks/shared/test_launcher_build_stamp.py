@@ -1,4 +1,5 @@
 import json
+import re
 import stat
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -234,3 +235,47 @@ class TestLauncherVersionReport:
             working_directory
         )
         assert REPO_ROOT not in (working_directory, *working_directory.parents)
+
+    def test_runs_without_the_jobs_oidc_or_any_other_secret_variable(
+        self, tmp_path, monkeypatch
+    ):
+        secrets_bearing = (
+            "ACTIONS_ID_TOKEN_REQUEST_URL",
+            "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+            "ACTIONS_RUNTIME_TOKEN",
+            "ACTIONS_RESULTS_URL",
+            "ACCELERATOR_RELEASE_SECRET_KEY",
+            "RELEASER_TOKEN",
+            "AN_UNFORESEEN_SECRET",
+        )
+        for variable in secrets_bearing:
+            monkeypatch.setenv(variable, "inherited")
+        launcher = fake_launcher(
+            tmp_path,
+            "python3 -c 'import json, os; print(json.dumps("
+            'dict(os.environ)))\' > "$(dirname "$0")/observed.json"\n'
+            "printf 'accelerator 1.21.0-pre.4\\nbuilt:  unknown\\n'",
+        )
+
+        LauncherVersionReport.read(launcher)
+
+        observed = json.loads((tmp_path / "observed.json").read_text())
+        assert not set(secrets_bearing) & set(observed)
+
+
+LAUNCHER_BUILD_METADATA = (
+    REPO_ROOT / "cli/launcher/src/version/outbound/build_metadata.rs"
+)
+GREPPABLE_IS_OPAQUE_TO_THE_OPTIMISER = re.compile(
+    r"fn greppable\([^)]*\)[^{]*\{[^}]*std::hint::black_box\(value\)"
+)
+
+
+@pytest.mark.parametrize("fact", ["VERGEN_GIT_SHA", "VERGEN_BUILD_TIMESTAMP"])
+def test_the_launcher_keeps_each_fact_the_release_checks_grep_for_greppable(
+    fact,
+):
+    source = LAUNCHER_BUILD_METADATA.read_text()
+
+    assert f'greppable(option_env!("{fact}"))' in source
+    assert GREPPABLE_IS_OPAQUE_TO_THE_OPTIMISER.search(source)

@@ -832,13 +832,17 @@ def staging_nothing(monkeypatch, tmp_path):
     for check in (
         "_assert_magic_bytes",
         "_assert_no_e2e_insecure",
-        "_assert_no_test_loopback",
         "_assert_static_elf",
         "_assert_fixture_pair",
     ):
         monkeypatch.setattr(tb, check, lambda *_: None)
-    monkeypatch.setattr(tb, "_carries_test_loopback_marker", lambda *_: True)
+    monkeypatch.setattr(tb, "_assert_no_test_loopback", _refusing_the_canary)
     monkeypatch.setattr(tb.shutil, "copy2", lambda *_: None)
+
+
+def _refusing_the_canary(binary: Path) -> None:
+    if CANARY_CROSS_TARGET_DIR in binary.parents:
+        raise RuntimeError(f"{binary}: carries the test-loopback marker")
 
 
 class TestCompilingBuilds:
@@ -967,9 +971,7 @@ class TestCompilingBuilds:
         monkeypatch.setattr(
             tb.shutil, "copy2", lambda source, _: staged.append(source)
         )
-        monkeypatch.setattr(
-            tb, "_carries_test_loopback_marker", lambda *_: False
-        )
+        monkeypatch.setattr(tb, "_assert_no_test_loopback", lambda _: None)
 
         with pytest.raises(RuntimeError, match="does not see the marker"):
             tb.cli_cross_compile(cargo)
@@ -1022,6 +1024,19 @@ class TestProveScanSeesCrossCompiledCanary:
             f"{canary}: the test-loopback scan does not see the marker in a "
             "canary built with test-loopback"
         )
+
+    def test_refuses_when_the_shipped_artefacts_guard_misses_the_marker(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            _CANARY_MACH_O + b"\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+        monkeypatch.setattr(tb, "_assert_no_test_loopback", lambda _: None)
+
+        with pytest.raises(RuntimeError, match="does not see the marker"):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
 
     def test_refuses_a_canary_of_the_wrong_format(
         self, cargo, monkeypatch, tmp_path
