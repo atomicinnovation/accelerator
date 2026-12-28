@@ -9,7 +9,7 @@ status: "complete"
 result: "partial"
 target: "plan:2026-12-26-PP-1022-redesign-release-guard"
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
-last_updated: "2026-12-28T10:44:04+00:00"
+last_updated: "2026-12-28T18:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,8 +28,11 @@ description, which lists them
 ⚠️ Phase 6: The experiment - Implemented; step 4 (`measure:check-coverage`
 over the arms) cannot run, since the tool counts no experiment run, and the
 mapping was checked by hand on every candidate repetition
-⚠️ Phase 7: Pull-request ready - Partially implemented by design: the user's
-approval and the follow-through after merge wait for the merge
+⚠️ Phase 7: Pull-request ready - Implemented: the user approved PR #358,
+which merged on 2026-12-28 as `d66ee540`; of the follow-through after
+merge, the named runs per OS and prerelease 1 are recorded, and the
+coverage check, the asset scan's acceptance, prereleases 2 and 3 and the
+post-merge comparisons are pending
 
 ### Automated Verification Results
 
@@ -79,15 +82,16 @@ moved to `1.24.0-pre.145`
 ### Manual Testing Required:
 
 1. Before merge:
-  - [ ] The user approves the pull request, by an approving review or a
+  - [x] The user approves the pull request, by an approving review or a
         dated line in the design note
 2. After merge:
-  - [ ] A named post-change run per OS passes the lane
+  - [x] A named post-change run per OS passes the lane
   - [ ] `measure:check-coverage` over named post-change pull-request and
         `main` runs reports nothing unaccounted for
   - [ ] The last prerelease before merge and the first after scan the same
-        assets
-  - [ ] The first post-merge prerelease log shows the host launcher check,
+        assets (the asset lists match; the silent scan's evidence waits on
+        the user's acceptance)
+  - [x] The first post-merge prerelease log shows the host launcher check,
         the four-launcher build-stamp check and the cross-compiled canary
         scan on all four triples
   - [ ] The separately timed release-path work stays within 22 s in each

@@ -861,9 +861,12 @@ Notes:
   target, 5 landed per arm in one speed class of each stratum, is met,
   a top-up cannot choose a class, and the falsifier counts judged
   classes only
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: pending: the next 8 qualifying full-suite
+  pull-request runs after the merge, and the merge-to-prerelease
+  comparison, have not yet run
 - **Status**: open; the user's decisions of 2026-12-26, the user's
   final approval of 2026-12-27 and the user's approval of PR #358 for
   merge of 2026-12-28 are recorded in the design note below; the
@@ -1456,6 +1459,155 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   release-guard lane stops both; no job on that chain has an `always()`
   condition, only `ci-passed` does, and its `if:` on `push` alone does
   not let a job run after a failure in its `needs`.
+- Post-merge, prerelease 1 of 3 (2026-12-28, UTC): PR #358 merged as
+  `d66ee540`; its `main` run 52295065038 reached `prerelease` on
+  attempt 3 (attempts 1 and 2 skipped it after macOS test jobs were
+  cancelled at 15 minutes and `CI passed` failed, nothing on the
+  release path: on attempt 1 the macOS unit, integration and E2E jobs
+  and the darwin-arm64 runtime smoke, on attempt 2 the macOS unit
+  (161739139677) and E2E (161739139555) jobs), and job 161770384775,
+  "Create prerelease", succeeded
+  (13:50:18–14:28:20), cutting `v1.24.0-pre.146`. Read from its log:
+  - the cross-compiled canary scan printed `test-loopback scan: sees
+    the canary's marker on <triple>` for all four triples, at 14:02:33
+    (`aarch64-apple-darwin`), 14:05:19 (`x86_64-apple-darwin`),
+    14:08:03 (`aarch64-unknown-linux-musl`) and 14:10:35
+    (`x86_64-unknown-linux-musl`), each after its triple's shipped
+    cross-compile; the canary builds' `Finished` lines report 0.73,
+    0.58, 0.64 and 0.57 s, so they compiled the seam and canary afresh
+    in the canary's own target dir, on top of a warm dependency cache;
+  - `assert_staged_launchers_built_from` passed: it prints nothing on
+    success, and the build-stamp checks after it ran;
+  - the host launcher check printed `build stamp:
+    accelerator-darwin-arm64 reports 2026-12-28T14:00:21.288681000Z`,
+    inside that triple's shipped cross-compile (13:59:41–14:02:28), and
+    the four-launcher check `build stamp: all 4 staged launchers in
+    window`, both at 14:10:35.243;
+  - the separately timed work, read as defined (the canary builds'
+    `Finished` durations, each canary's `Finished` line to its scan's
+    line, and the last scan's line to the four-launcher line): 2.52 s
+    of canary builds, then 2.42, 2.22, 2.16 and 6.32 s to the scan
+    lines, the last including the launcher checks, 15.6 s in all,
+    **under** the 22 s bound, so the falsifier does not fire on this
+    prerelease. Measured instead as 5.6 was, from each
+    shipped build's `Finished` line to the scan's line, it is 5.05,
+    4.39, 4.66 and 8.48 s, 22.6 s with the launcher lines, 0.6 s
+    **over** the bound; that window also holds the shipped build's own
+    cache-guard check (0.2 s a triple), the shipped binaries' staging
+    checks and, on the last triple, the commit check, all of which
+    were there before the change;
+  - the success lines are not flushed when printed. On a pipe Python
+    buffers them, and they reach the log when the next cargo build's
+    first line flushes stdout (each scan line lands 10–25 ms before the
+    next triple's first `Compiling` line), or, for the last triple and
+    the two launcher lines, together at 14:10:35.243. Each scan's
+    timestamp so carries the next cargo start-up (about 2 s, as the
+    canary's own start-up shows), and the launcher checks cannot be
+    told apart from the last scan in this log; the as-defined reading
+    is an upper bound for the scans and omits each canary command's own
+    start-up, which falls in the same unlit gap as the staging checks.
+    Against the last prerelease before merge
+    (`v1.24.0-pre.145`, job 161633981128, the same rust-cache key prefix
+    fully restored), the time from each of the four shipped launcher
+    cross-compiles' `Finished` line to the next build's first line or
+    the task's end rose from 20.5 s (4.67, 4.39, 4.04, 7.36 s) to 22.9 s
+    (5.06, 4.40, 4.68, 8.79 s), about 2.5 s for everything the change
+    added there; `v1.24.0-pre.143` (job 160978252203) gave 15.5 s, so
+    the two prereleases before the merge differ by 5 s and the 2.5 s is
+    indicative only. The verdict for this prerelease rests on the
+    as-defined reading taken from buffered timestamps, so it is
+    provisional; prereleases 2 and 3 print the success lines flushed,
+    and their readings are exact;
+  - `prerelease:prepare`'s step took 18 min 41 s (1121 s; mise's
+    `Finished in 1110.83s`), against 21 min 01 s (`v1.24.0-pre.145`,
+    run 52238986961/2, job 161633981128), 48 min 45 s
+    (`v1.24.0-pre.144`, run 52227536253/1, job 161516345518, no
+    rust-cache entry restored) and 20 min 21 s (`v1.24.0-pre.143`, run
+    52060325013/1, job 160978252203) before the merge: no rise is
+    visible, as predicted, and all three warm ones sit far under the
+    72.0-minute median the prediction was set against;
+  - rust-cache restored `main`'s
+    `…-prerelease-Darwin-arm64-3eccf5f7-a538fb67` entry by prefix, not
+    a full match (`ACCELERATOR_RUST_CACHE_HIT=false`), since the canary
+    changed `Cargo.lock`, and saved the new key's entry after the job,
+    as the migration notes expected;
+  - no other warning beyond those every prerelease before the merge
+    shows (the Node.js 20 deprecation for `actions/download-artifact`,
+    npm's engine warnings and vite's chunk-size notice); the job's
+    annotations step printed none.
+- Post-merge, the prerelease's `_assert_no_test_loopback` set
+  (2026-12-28, UTC): the last prerelease before the merge,
+  `v1.24.0-pre.145` (run 52238986961/2, job 161633981128), and the
+  first after, `v1.24.0-pre.146` (run 52295065038/3, job 161770384775),
+  each attach 135 assets, and `gh release view` lists the same 135
+  names for both, so no difference needs explaining. In both, the scan
+  runs inside `cli_cross_compile` over `_CLI_RELEASE_BINARIES` on each
+  of the four triples, a tuple PR #358 leaves unchanged: 48 binaries a
+  prerelease, 44 of them attached (11 names on 4 platforms;
+  `accelerator-verify` is staged but attached to neither). The scan
+  prints nothing when it passes, so each log shows it only by
+  `prerelease:prepare` finishing after every triple's shipped
+  cross-compile and staging; `v1.24.0-pre.146`'s also shows the
+  canary proof after each. As a read-only check of the attached
+  assets themselves, each release's 48 attached binaries (the 44 CLI
+  binaries and the 4 visualiser servers) were downloaded with `gh
+  release download` and searched for `TEST_LOOPBACK_MARKER`: none
+  carries it, in either release.
+- Post-merge, the named post-change run per OS (2026-12-28, UTC): the
+  merge's `main` run 52295065038 on `d66ee540`, the first run of the
+  merged change, stands in for a separate run on each OS, so no
+  experiment run was pushed. Each OS's `test-integration` job ran
+  `test:integration:release-guard` with its 13 tests, all passing,
+  among them the two canary builds, the marker-removed and marker-added
+  canaries, the fidelity check
+  (`test_the_canary_is_built_as_the_release_jobs_build_the_seamed_binaries`,
+  `test_the_canary_build_used_the_profile_the_fidelity_check_resolved`
+  and `test_cargo_applies_the_profile_precedence_the_resolver_models`)
+  and the five-crate release `cargo check`:
+  - ubuntu: job 161727773824, "Run integration tests (ubuntu-latest)",
+    attempt 1, runner image `ubuntu-26.04` `20261214.36.1`; 13 passed
+    in 26.02 s, the task finishing in 30.13 s;
+  - macOS: job 161739139097, "Run integration tests (macos-latest)",
+    attempt 2 (attempt 1's macOS jobs were cancelled at 15 minutes),
+    runner image `macos-26-arm64` `20261215.0569.1`; 13 passed in
+    79.49 s, the task finishing in 86.86 s.
+
+  The release-path checks the design note puts on the prerelease and
+  release jobs, which run on macOS, are shown passing in prerelease 1
+  above.
+- Post-merge, `measure:check-coverage` (2026-12-28, UTC) over runs
+  52288254054/1 (PR #358's last pull-request run, on `9be8eda1`, whose
+  tree is the merge `d66ee540`'s), 52295065038/3 (the merge's push to
+  `main`) and 52339719958/1 (the scheduled `runtime-pin-guard.yml` run
+  on `c68d717d`, for `vendor:guard-pins`): `Coverage: lost (missing
+  references 320, missing checks 0, fallen lane counts 0, malformed
+  entries 0, runs not read 0)`. Every reference the gate change entry
+  replaces is accounted for, its replacement found on both OSes in the
+  pull-request and `main` runs. Of the 320, 8 are PR #358's own renames
+  that the gate change entry does not list, 4 on each OS:
+  `tests/integration/tasks/test_release.py`'s
+  `TestPrereleasePrepare::test_asserts_the_staged_launchers_were_built_from_head`
+  and `TestReleasePrepare::test_asserts_the_staged_launchers_were_built_from_head`,
+  each renamed `test_verifies_the_staged_launchers_after_the_cross_compile`,
+  and `tests/unit/tasks/test_build.py`'s
+  `TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[cli]`
+  and `[server]`, split into
+  `test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary`
+  and `test_the_server_cross_compile_prints_cargos_messages_through_a_pty`.
+  The tool refuses them as ordinary renames at `d66ee540`, since that
+  commit is a CI change, and asks for a gate change instead. With the
+  8 added as replacements to a scratch copy of the gate change entry,
+  the same runs report 312 missing references, none of them in this
+  item's lane or renamed by PR #358: all are removed or renamed by
+  ordinary commits since the inventory's baseline commit `5682cc35`
+  that the run names none of. No pull-request run of `main.yml` had
+  started after the merge, so no run on a post-merge pull-request base
+  is counted yet. The criterion stays open, for the user's decision on
+  amending the gate change entry with the 8 renames.
+- Post-merge, the success lines of the canary scan and the two
+  build-stamp checks print with `flush=True`, so their timestamps in
+  prereleases 2 and 3 are exact rather than lagging to the next cargo
+  build's first line.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 
@@ -1501,9 +1653,11 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   baseline job times are 744–1080 s (median 781 s) and the candidate's
   550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
   against 92.52 and 107.4 s
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: none for this slug, which was ruled out;
+  macOS's is recorded in `release-guard-canary-macos-3`
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
   Notes, approved by the user on 2026-12-27; the slug is ruled out by a
   failed repetition, and the user decided on 2026-12-27 to start a new
@@ -1588,9 +1742,11 @@ Notes:
 - **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
   1 landed run and 1 failed, candidate none, too thin
 - **Measured saving**: none. The one landed baseline job took 713 s
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: none for this slug, which was ruled out;
+  macOS's is recorded in `release-guard-canary-macos-3`
 - **Status**: open; ruled out by a failed repetition; macOS stays
   unjudged pending the user's decision
 
@@ -1665,9 +1821,14 @@ Notes:
   and above 10.6 s, so the falsifier does not fire. Release-guard's
   lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
   (68.56–148.34)
-- **Pull request**: #358 (open, approved by the user for merge on
-  2026-12-28, recorded in the design note)
-- **Post-merge comparison**: not merged
+- **Pull request**: #358, approved by the user for merge on 2026-12-28
+  (recorded in the design note) and merged at 12:28:43 UTC that day as
+  `d66ee540`
+- **Post-merge comparison**: pending: the next 8 qualifying full-suite
+  pull-request runs after the merge, and the merge-to-prerelease
+  comparison, have not yet run. macOS's post-merge evidence so far (its
+  named run and prerelease 1) is in `release-guard-canary-ubuntu`'s
+  notes
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull
   request is Phase 7 of the PP-1022 plan

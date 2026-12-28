@@ -2485,6 +2485,49 @@ first run.
         0 (684 s; `test:unit:tasks` 13012 passed, 1 skipped); PP-1022
         pushed to Linear after its prediction figure was corrected.
 - [ ] Step 5: the follow-through after merge.
+      - Prerelease 1 of 3 (2026-12-28): PR #358 merged as `d66ee540`;
+        `main` run 52295065038, attempt 3, job 161770384775 "Create
+        prerelease" succeeded, cutting `v1.24.0-pre.146`. Its log shows
+        the cross-compiled canary scan seeing the canary's marker on all
+        four triples, the host launcher check
+        (`accelerator-darwin-arm64 reports
+        2026-12-28T14:00:21.288681000Z`) and the four-launcher check
+        (`all 4 staged launchers in window`) passing, and
+        `assert_staged_launchers_built_from` passing silently. The
+        separately timed work, read as defined, is 15.6 s, under the
+        22 s bound; measured as 5.6 was, from each shipped build's
+        `Finished` line, it is 22.6 s, a window that also holds
+        pre-existing work. The success lines are block-buffered, so
+        their timestamps lag to the next cargo build's first line and
+        the launcher checks share one flush with the last scan.
+        `prerelease:prepare` took 1121 s, against 1261, 2925 (no rust
+        cache) and 1221 s in the three prereleases before the merge.
+        Recorded in `release-guard-canary-ubuntu`'s notes in the
+        ledger.
+      - The asset scan (2026-12-28): `v1.24.0-pre.145` and
+        `v1.24.0-pre.146` attach the same 135 assets, both scan
+        `_CLI_RELEASE_BINARIES` on all four triples, and none of either
+        release's 48 attached binaries carries the marker. The scan is
+        silent and covers the staged CLI binaries, not every attached
+        asset, so the criterion waits on the user's acceptance of the
+        manual download search standing in for its log evidence.
+      - The named post-change run per OS (2026-12-28): the merge's
+        `main` run 52295065038 passes the lane's 13 tests on ubuntu
+        (job 161727773824) and macOS (job 161739139097); no experiment
+        run was needed.
+      - `measure:check-coverage` (2026-12-28) over 52288254054/1,
+        52295065038/3 and 52339719958/1 accounts for every reference
+        the gate change entry replaces, but reports 320 missing: 8 are
+        PR #358's own renames in `test_release.py` and `test_build.py`,
+        not in the gate change entry, which waits on the user's
+        decision; 312 come from ordinary commits since the inventory's
+        baseline.
+      - The canary scan's and build-stamp checks' success lines print
+        with `flush=True`, test first, so prereleases 2 and 3 time them
+        exactly.
+      - Open: prereleases 2 and 3 against the 22 s falsifier, the
+        pull-request comparison over the next 8 qualifying runs, and
+        the merge-to-prerelease comparison.
 
 ### Success Criteria
 
