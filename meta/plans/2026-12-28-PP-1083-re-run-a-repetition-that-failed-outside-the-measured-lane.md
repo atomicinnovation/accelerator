@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "f5bf76c5984e26bb07fe1e36c7b236f83781748d"
 repository: "accelerator"
-last_updated: "2026-12-28T00:13:52+00:00"
+last_updated: "2026-12-28T01:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -60,7 +60,10 @@ PP-1022 canary slugs, keeps today's rule exactly.
   `record.py:226-230`). `tasks_mise_reported_failing` yields every failing
   task, and `failing_test(task, prefixed)` (`lanes.py:227`) names the first
   failing test of any one task, but only while the log lines are at hand
-  inside `attribute_failure`. The harness already reads records for
+  inside `attribute_failure`. The record is at `schema_version` 2; the
+  README (`tasks/README.md`, **The record**) says it is never an input,
+  every reader rebuilds it from the saved run copy, and a change to its
+  shape bumps the version. The harness already reads records for
   completed runs through `SpeedRecords.repetition_jobs`
   (`speed_records.py:90-111`), which returns each repetition job's
   `JobRecord` keyed by `RepetitionOnOs`.
@@ -102,12 +105,15 @@ PP-1022 canary slugs, keeps today's rule exactly.
   exit 1 as a conflicting setting does; a lane the CI timing tool does not
   know as a lane refuses with exit 1.
 - For a slug with measured lanes, each failed repetition is judged from its
-  completed run's record. It is **set aside** when every failed job of it
-  concluded `failure`, failed in the job's task step, names at least one
-  failing task, a failing test for each, and no measured lane; it is in the
-  baseline arm; it is not itself a re-run; and the slug has set aside
-  fewer than 3 repetitions before it. Anything else rules the slug out with
-  exit 1, naming every rule the failure met.
+  completed run's record. It is **set aside** when every job the run's
+  listing reports failed has a matching record that concluded `failure`,
+  attributes the failure to the job's task step, names at least one
+  failing task, a failing test for each, and no measured lane, and shows
+  every measured lane run to its end in that job; it is in the baseline
+  arm; it is not itself a re-run; and the slug has set aside fewer than 3
+  repetitions before it. Anything else, including any input the record
+  cannot show, rules the slug out with exit 1, naming every reason the
+  failure met.
 - A set-aside repetition is owed again like a cancelled one. The attempt
   that pushes it carries an `Experiment-Re-run` trailer naming the new
   repetition, the failed repetition and the failed run. A failure of that
@@ -115,9 +121,10 @@ PP-1022 canary slugs, keeps today's rule exactly.
   land is owed again and keeps its marking.
 - Push progress, the dry run's report and `ci-experiment:runs` show every
   set-aside with arm, failed repetition, failed run and job, every failing
-  task with its failing test, and its re-run (owed, pending, or its
-  repetition number and run). `ci-experiment:runs` lists per arm the run
-  IDs that count and the set-aside job IDs.
+  task with its failing test, and its re-run (not yet pushed,
+  pending, or its repetition number and run). `ci-experiment:runs` lists
+  per arm the run IDs that count, any run holding a set-aside job beside
+  landed repetitions apart from them, and the set-aside job IDs.
 - The ledger's Iteration template has a **Re-runs** field; the ledger's
   introduction, the README's **Failed repetitions** and **Exit codes**, and
   PP-1014's decision rule state the rule.
@@ -135,9 +142,18 @@ or experiment_ledger"` during the work and bare `mise run` at the end.
 - The waiting path can defer judgement to the loop's next step:
   `push_experiment` (`push.py:322-339`) calls `_locked_push_step` again
   after every `_await_and_judge`, and that step rebuilds every history.
-- `FailureAttribution` is serialised into saved CI run records that
-  `measure:ci-diff` reads back (`record.py:374-383`), so a new field needs
-  a default to keep older records readable at `CI_RUN_RECORD_VERSION` 2.
+- `FailureAttribution` is part of the CI run record, which no task reads
+  back (`parse_record`, `record.py:375`, has no production caller); the
+  README's policy is that a shape change bumps `CI_RUN_RECORD_VERSION`
+  and a saved run copy simply rebuilds at the new version.
+- `SpeedRecords.repetition_jobs` (`speed_records.py:93-99`) silently
+  leaves out a job whose name is not in the record, and reads the latest
+  saved attempt; the run listing that marks a repetition FAILED and the
+  record can therefore disagree, and the judgement must fail closed when
+  they do.
+- A lane cut short by another task's failure is recorded with
+  `LANE_DID_NOT_FINISH` (`lanes.py:102-109`), so whether a measured lane
+  ran to its end in a failed job is already in the record.
 - Each runner reader in `runner_reports.py:419-474` is built to name the
   first failing test; naming every failing test would rework six readers.
   `failing_test` per failing task is already cheap.
@@ -152,8 +168,10 @@ or experiment_ledger"` during the work and bare `mise run` at the end.
   set-aside run out of an arm is enough. Requirement 8 and its two
   acceptance criteria move to a follow-up work item. Until it lands, the
   README says that `measure:compare-ci` reads every job of each run it is
-  given, so an ubuntu run listed as counting that also holds a set-aside
-  job brings that job's figures in.
+  given, so an ubuntu run that holds a set-aside job beside landed
+  repetitions would bring that job's figures in; until it lands such a
+  run is not compared, and `ci-experiment:runs` lists it apart.
+  The follow-up is PP-1085.
 - **A record of task sources, or a path test for candidate failures.** No
   such record exists; every candidate-arm failure stays fatal under the
   changed-code rule. Building the record and the path test is its own item.
@@ -161,7 +179,8 @@ or experiment_ledger"` during the work and bare `mise run` at the end.
 - **Naming every failing test of a task.** The record names the first
   failing test of every failing task.
 - **Any change to the gate closure**, or to slugs that name no measured
-  lane.
+  lane: their push and `ci-experiment:runs` output, and the records they
+  read, stay as today.
 - **A/A special-casing.** An A/A slug's candidate arm is held to the
   changed-code rule like any other.
 
@@ -176,9 +195,14 @@ Six phases, each mergeable on its own and each driven red-green-refactor:
 5. `ci-experiment:runs` reports set-asides and the runs that count.
 6. The ledger and PP-1014's decision rule.
 
-All new harness code lives in a new module,
-`tasks/ci_experiment/failed_repetitions.py`, and in modules already outside
-the gate closure. `test_gate_closure.py` stays unchanged and proves it.
+All new harness code lives in three new modules,
+`tasks/ci_experiment/measured_lanes.py` (the setting),
+`tasks/ci_experiment/failed_repetitions.py` (the pure judgement) and
+`tasks/ci_experiment/failed_repetition_records.py` (gathering failed
+repetitions through the record port), and in modules already outside the
+gate closure. `EXPECTED_CLOSURE` in `test_gate_closure.py` stays byte for
+byte and proves it; only that file's list of modules asserted to be
+outside the gate changes, with the port's rename and the new modules.
 
 Because `_require_the_gate_untouched` (`admission.py:140-145`) refuses an
 attempt whose `tasks/ci_experiment/` differs from its base's, the rule
@@ -192,15 +216,20 @@ includes it.
 `FailureAttribution` gains `failing_tasks`: every task mise reported
 failing, in first-seen order, each with the first failing test its lane's
 runner names. The first entry agrees with the existing `task` and `test`.
+The record's shape changes, so `CI_RUN_RECORD_VERSION` becomes 3, as the
+README's record policy requires.
 
 ### Changes Required:
 
 #### 1. Record model
 
 **File**: `tasks/shared/ci_timing/record.py`
-**Changes**: a `FailingTask` model and a defaulted field.
+**Changes**: a `FailingTask` model, a required field, and the version.
 
 ```python
+CI_RUN_RECORD_VERSION: Final = 3
+
+
 class FailingTask(RecordModel):
     task: str
     test: Reading[str] | None
@@ -210,9 +239,16 @@ class FailureAttribution(RecordModel):
     step: Reading[str]
     task: str | None
     test: Reading[str] | None
-    failing_tasks: tuple[FailingTask, ...] = ()
+    failing_tasks: tuple[FailingTask, ...]
     cause: FailureCause
 ```
+
+`CiRunRecord.schema_version` becomes `Literal[3]`. A model validator
+refuses an attribution whose `task` and `test` disagree with its first
+`FailingTask`, that names a `task` with no `failing_tasks`, or that names
+`failing_tasks` with no `task`. Every direct `FailureAttribution(...)`
+construction in the tests gains `failing_tasks` agreeing with its
+`task`.
 
 #### 2. Attribution
 
@@ -225,8 +261,9 @@ rather than computed separately.
 #### 3. Tests first
 
 **Files**: `tests/unit/tasks/shared/ci_timing/test_failures.py`,
-`tests/unit/tasks/shared/ci_timing/test_reading.py`,
-`tests/unit/tasks/shared/ci_timing/doubles.py`
+`tests/unit/tasks/shared/ci_timing/test_record.py`,
+`tests/unit/tasks/shared/ci_timing/doubles.py`, and the direct
+constructions in `test_accuracy.py` and `test_reading.py`
 
 - `test_every_failing_task_is_named_with_its_failing_test` — a log in which
   `test:integration:entrypoint` and `test:integration:design-automation`
@@ -235,21 +272,44 @@ rather than computed separately.
   `None`.
 - `test_a_failing_lane_that_names_no_test_is_marked_not_reported`.
 - `test_the_first_failing_task_agrees_with_the_attributed_task`.
-- `test_a_record_saved_before_failing_tasks_were_named_still_reads` — a
-  saved record JSON without the field parses through `parse_record`.
+- `test_an_attribution_disagreeing_with_its_first_failing_task_is_refused`,
+  `test_an_attribution_naming_a_task_with_no_failing_tasks_is_refused` and
+  `test_an_attribution_naming_failing_tasks_with_no_task_is_refused`.
+- `test_a_record_naming_failing_tasks_round_trips` — `record_text` then
+  `parse_record`, a `NotReported` test included.
+- `test_a_saved_real_failure_names_its_failing_tasks` — pick a saved copy
+  of a PP-1022 baseline run that failed in
+  `test:integration:design-automation`, trimmed to the failed job's log
+  and the API responses `record_for` needs (as the
+  `fixtures/ci-timing/copies` fixtures are), and pin the exact failing
+  tasks and tests its record names.
+- `test_the_record_is_at_schema_version_3` replaces the version-2 test;
+  the other-version test is parametrised over `[1, 2, 4]`.
+- Regenerate `record-example.json` and the three `layout-v1/*/record.json`
+  goldens, reviewing each diff. The comparison document
+  (`COMPARISON_DOCUMENT_VERSION`), `comparison-example.json` and the
+  `compare-ci-golden` files stay at their version 2.
+
+#### 4. Docs
+
+**File**: `tasks/README.md`
+**Changes**: **The record** states `schema_version` 3 and that a failed
+job's attribution names every failing task with its first failing test.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] New tests fail before the change and pass after:
-  `mise run test:unit:tasks --filter "test_failures or test_reading"`
+  `mise run test:unit:tasks --filter "test_failures or test_record"`
+- [ ] `mise run test:unit:tasks --filter ci_timing` passes with the
+  regenerated goldens
 - [ ] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
 - [ ] `mise run measure:ci-run -- --run <a failed run>` shows
-  `failing_tasks` for its failed job.
+  `failing_tasks` for its failed job and `schema_version` 3.
 
 ---
 
@@ -262,41 +322,59 @@ its job. No failure handling changes yet.
 
 ### Changes Required:
 
-#### 1. The record and the settings
+#### 1. The setting
+
+**File**: `tasks/ci_experiment/measured_lanes.py` (new)
+**Changes**: a `MeasuredLanes` value: sorted, unique lane names, empty for
+a slug that names none. `MeasuredLanes.of(names)` refuses a name not in
+`LANE_RUNNERS` (`tasks/shared/ci_timing/lanes.py`) with
+`UnknownMeasuredLaneError` (a `ChangeRequiredError`, exit 1) naming the
+lanes the CI timing tool knows; it is called only at the first push.
+`MeasuredLanes.recorded(names)` reads lanes back from attempts as given
+(sorted and unique, not re-checked), so a later change to `LANE_RUNNERS`
+cannot stop an in-flight slug. `names(task) -> bool`; `__bool__` for
+"names any".
+
+#### 2. The record and the settings
 
 **File**: `tasks/ci_experiment/history.py`
-**Changes**: `ExperimentRecord` gains `measured_lanes: tuple[str, ...] =
-()`, written as one `Experiment-Measured-Lane: <task>` line each after the
-required three, and read from any number of such lines; the three required
-trailers stay required. `PushedAttempt.settings` passes them on.
+**Changes**: `ExperimentRecord` gains `measured_lanes: MeasuredLanes`
+(empty by default), written as one `Experiment-Measured-Lane: <task>` line
+each after the required three, and read from any number of such lines;
+the three required trailers stay required. `PushedAttempt.settings`
+passes them on. Attempts of one slug recording different measured lanes
+refuse with `MeasuredLanesDisagreeError` (exit 1), naming the attempts:
+the harness cannot know which rule applies, so it applies neither.
 
 **File**: `tasks/ci_experiment/design.py`
-**Changes**: `ExperimentSettings.measured_lanes: tuple[str, ...] = ()`;
+**Changes**: `ExperimentSettings.measured_lanes: MeasuredLanes`;
 `new_slug_command` adds ` --measured-lane <task>` for each.
 
-#### 2. The request and the first push
+#### 3. The request and the first push
 
 **File**: `tasks/ci_experiment/push.py`
 **Changes**:
 - `ExperimentRequest.measured_lanes: tuple[str, ...] = ()`.
-- `_settings` compares `"measured lane"` (sorted tuples) like `"os"`.
-- `_first_settings` records them; a lane not in `LANE_RUNNERS`
-  (`tasks/shared/ci_timing/lanes.py`) raises `UnknownMeasuredLaneError`
-  (a `ChangeRequiredError`, exit 1) naming the lanes the CI timing tool
-  knows. A misspelt lane would otherwise make the real lane's failures
-  look eligible.
+- `_settings` compares `"measured lane"` as `MeasuredLanes` values like
+  `"os"`, so order and repeats do not matter; a later push that omits the
+  flag keeps the recorded lanes, as for every setting.
+- `_first_settings` records `MeasuredLanes.of(request.measured_lanes)`.
 - `_attempt_of` writes `settings.measured_lanes` into the record.
 
 **File**: `tasks/ci_experiment/commands.py`
 **Changes**: `push` gains an iterable `measured_lane` option ("A mise task
-the experiment measures; a failure outside every measured lane may be
-re-run once (first push only); repeat for several.").
+the experiment measures (first push only); repeat for several."). Phase 4
+adds the re-run wording once the rule exists.
 
-#### 3. Tests first
+#### 4. Tests first
 
-**Files**: `tests/unit/tasks/ci_experiment/test_history.py`,
-`test_vcs.py`, `test_push.py`, `test_design.py`, `test_commands.py`
+**Files**: `tests/unit/tasks/ci_experiment/test_measured_lanes.py` (new),
+`test_history.py`, `test_vcs.py`, `test_push.py`, `test_design.py`,
+`test_commands.py`
 
+- `test_measured_lanes_are_sorted_and_unique`,
+  `test_an_unknown_lane_is_refused_naming_the_known_lanes`,
+  `test_recorded_lanes_are_read_back_without_checking_the_known_lanes`.
 - `test_a_record_round_trips_its_measured_lanes` and
   `test_a_record_without_measured_lanes_reads_as_naming_none`.
 - `test_vcs`: an attempt committed with measured lanes reads back with
@@ -304,22 +382,27 @@ re-run once (first push only); repeat for several.").
 - `test_the_first_push_records_the_measured_lanes_on_every_attempt`.
 - `test_a_later_push_naming_another_measured_lane_refuses` — exit 1,
   "measured lane" in the message.
+- `test_a_later_push_naming_the_same_lanes_in_another_order_is_accepted`.
+- `test_a_later_push_naming_no_measured_lane_keeps_the_recorded_ones`.
+- `test_attempts_recording_different_measured_lanes_refuse`.
 - `test_an_unknown_measured_lane_refuses_the_first_push`.
 - `test_the_new_slug_command_keeps_the_measured_lanes`.
 - `test_push_passes_each_measured_lane_to_the_request`.
 
-#### 4. Docs
+#### 5. Docs
 
 **File**: `tasks/README.md`
 **Changes**: the first-push flags in "The ci-experiment namespace" name
-`--measured-lane`, fixed after the first push.
+`--measured-lane`: a lane `LANE_RUNNERS` knows, recorded on every attempt
+and fixed after the first push. Phase 4 adds what it changes. **Exit
+codes** gains the unknown-lane and disagreeing-lanes refusals (exit 1).
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] `mise run test:unit:tasks --filter ci_experiment` passes
-- [ ] `test_gate_closure.py` passes unchanged
+- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
 - [ ] `mise run build-system:check` exits 0
 
 #### Manual Verification:
@@ -333,19 +416,41 @@ re-run once (first push only); repeat for several.").
 ### Overview
 
 A pure domain module that decides, for every failed repetition of a slug,
-whether it is set aside or rules the slug out, and which set-asides are
-owed a re-run. Nothing calls it yet.
+whether it is set aside, held until its run completes, or rules the slug
+out, and what each set-aside's re-run stands at. It takes plain values
+and reads no port. Nothing calls it yet.
 
 ### Changes Required:
 
-#### 1. The re-run trailer
+#### 1. Every failed job of a repetition
 
 **File**: `tasks/ci_experiment/history.py`
-**Changes**: a `ReRun` value and `ExperimentRecord.re_runs: tuple[ReRun,
-...] = ()`, one line each:
+**Changes**: today `RepetitionJobs.failed_job` (`history.py:233-238`)
+returns only the first failed job and `ReasonedOutcome` holds one
+`RepetitionJob`. A refactor first, all tests green, then the change:
+`RepetitionJobs.failed_jobs` returns every job of the repetition that
+concluded `failure` or `timed_out`, in `plan.os_counts` order. Every
+`ReasonedOutcome` stores a non-empty `jobs` tuple (one entry for a
+standing other than FAILED, every failed job for FAILED), and `job`
+becomes a property returning `jobs[0]`, so `FailedRepetitionError`'s text
+is unchanged.
+
+#### 2. The re-run trailer
+
+**File**: `tasks/ci_experiment/history.py`, `tasks/ci_experiment/vcs.py`
+**Changes**: a `ReRun` value with its own `as_trailer()` and
+`from_trailer(value) -> ReRun | None`, and `ExperimentRecord.re_runs:
+tuple[ReRun, ...] = ()`, one line each:
 `Experiment-Re-run: rep <repetition> re-runs rep <failed> of run <run-id>`.
 A line that does not parse makes the record unreadable (`None`), as a
-missing required trailer does.
+missing required trailer does, so `_pushed_attempt` raises
+`AttemptUnreadableError`. `from_description` stays syntactic: the check
+that a `ReRun`'s `repetition` is one of its attempt's repetitions is an
+invariant of `PushedAttempt`, which holds both the record and the plan;
+it raises `ReRunOutsideItsAttemptError`, which `_pushed_attempt`
+translates into `AttemptUnreadableError` naming the marking. The
+`push_world` fakes build `PushedAttempt`s too, so they meet the same
+check.
 
 ```python
 @dataclasses.dataclass(frozen=True)
@@ -355,7 +460,7 @@ class ReRun:
     failed_run_id: int
 ```
 
-#### 2. The judgement
+#### 3. The judgement
 
 **File**: `tasks/ci_experiment/failed_repetitions.py` (new)
 
@@ -364,19 +469,29 @@ SET_ASIDES_PER_SLUG = 3
 
 
 @unique
-class RuleOut(StrEnum):
+class RuleOutReason(StrEnum):
     MEASURED_LANE_FAILED = "a measured lane failed"
+    MEASURED_LANE_UNPROVEN = (
+        "the job's task step does not show a measured lane run to its end "
+        "and passed"
+    )
     TIMED_OUT = "the job timed out"
-    FAILED_OUTSIDE_THE_TASK_STEP = "the job failed outside its task step"
+    FAILED_OUTSIDE_THE_TASK_STEP = (
+        "the job's record does not show it failed in its task step"
+    )
     FAILING_TASKS_UNREADABLE = "its log names no failing task"
     FAILING_TEST_UNREADABLE = "a failing task names no failing test"
-    LOG_UNREADABLE = "its run's record cannot be read"
+    ATTRIBUTION_UNREADABLE = "its record does not attribute the failure"
+    RECORD_UNREADABLE = (
+        "its run's record cannot be read, or does not hold the failed job "
+        "as the run's listing reports it"
+    )
     CANDIDATE_CHANGES_UNPROVEN = (
         "the candidate's changed code: no record of the sources each task "
         "declares exists, so the failure cannot be shown to lie outside "
         "the candidate's changes"
     )
-    ALREADY_RE_RUN = "its repetition was already re-run"
+    A_RE_RUN_FAILED = "it was its repetition's one re-run"
     SET_ASIDES_EXHAUSTED = (
         f"the slug has already set aside {SET_ASIDES_PER_SLUG} "
         "repetitions, a sign of a broader problem"
@@ -385,9 +500,18 @@ class RuleOut(StrEnum):
 
 @dataclasses.dataclass(frozen=True)
 class FailedJob:
-    job_id: int
+    job_id: int | None
     name: str
     failing_tasks: tuple[FailingTask, ...]
+    reasons: tuple[RuleOutReason, ...]
+
+    @classmethod
+    def of(
+        cls,
+        listed: RepetitionJob,
+        record: JobRecord | None,
+        measured: MeasuredLanes,
+    ) -> FailedJob: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -400,81 +524,185 @@ class FailedRepetition:
 
 
 @dataclasses.dataclass(frozen=True)
+class FailureInFlight:
+    arm: Arm
+    repetition: int
+    run_id: int
+    timed_out: bool
+    re_run_of: ReRun | None
+
+
+@dataclasses.dataclass(frozen=True)
 class SetAside:
     failed: FailedRepetition
     re_run: ReRunStanding
 
 
 @dataclasses.dataclass(frozen=True)
+class Held:
+    failure: FailureInFlight
+
+
+@dataclasses.dataclass(frozen=True)
 class RuledOut:
-    failed: FailedRepetition
-    rules: tuple[RuleOut, ...]
+    failed: FailedRepetition | FailureInFlight
+    reasons: tuple[RuleOutReason, ...]
 ```
 
-- `rules_met_by(job: JobRecord, measured: MeasuredLanes) -> tuple[RuleOut,
-  ...]`: `TIMED_OUT` for `timed_out`; `LOG_UNREADABLE` when `failure` is
-  `NotReported`; `FAILED_OUTSIDE_THE_TASK_STEP` when the failing step is
-  not the job's task step; `FAILING_TASKS_UNREADABLE` when
-  `failing_tasks` is empty; `FAILING_TEST_UNREADABLE` when any failing
-  task's `test` is not `Reported`; `MEASURED_LANE_FAILED` when any failing
-  task is measured. Every rule met is returned, not just the first.
-- **The task step** is the job's last step whose mapped command is a
-  `mise run` invocation (`StepRecord.command` reported and starting
-  `mise run `). A job that runs several task steps has only its last
-  treated as the task step, which fails closed.
-- `rules_met_by_arm(arm)`: `CANDIDATE_CHANGES_UNPROVEN` for the candidate.
-- `ALREADY_RE_RUN` when the repetition is named by a `ReRun` of its
-  attempt, whatever else it met.
-- `SlugFailures.judged(failed: Sequence[FailedRepetition], measured,
-  landed_or_pending: Callable[[Arm, int], bool])` walks failures in arm
-  then repetition order, counts set-asides, and gives the 4th otherwise
-  eligible failure `SET_ASIDES_EXHAUSTED`. An eligible failure in an arm
-  that has met its target still counts.
-- `ReRunStanding` is one of `Owed`, `Pending(repetition, run_id | None)`
-  or `Landed(repetition, run_id)`, from the outcome of the repetition
-  whose `ReRun` names the set-aside: landed and pending as their
-  standings say; cancelled, skipped, missing or attempt not landed leave
-  it `Owed`; failed is a `RuledOut` with `ALREADY_RE_RUN` naming both runs.
-- `SlugFailures.owed(arm) -> tuple[SetAside, ...]` and
-  `SlugFailures.ruled_out -> tuple[RuledOut, ...]`.
+- **`FailedJob.of`** judges one job the run's listing reports failed
+  against its record and returns every reason met, not just the first:
+  `RECORD_UNREADABLE` when there is no record for the job or its
+  conclusion differs from the listing's; `TIMED_OUT` for `timed_out`;
+  `ATTRIBUTION_UNREADABLE` when `failure` is `None` or `NotReported`;
+  `FAILED_OUTSIDE_THE_TASK_STEP` unless the failure's step is `Reported`,
+  exactly one of the job's steps has that name, and that step is the
+  task step; `FAILING_TASKS_UNREADABLE` when `failing_tasks` is empty;
+  `FAILING_TEST_UNREADABLE` when any failing task's `test` is not
+  `Reported`, whether it is `None` (a failing task that is not a lane)
+  or `NotReported`; `MEASURED_LANE_FAILED` when any failing task is
+  measured; `MEASURED_LANE_UNPROVEN` unless every measured lane has a
+  `TaskRecord` in the job's task step with outcome `SUCCEEDED` and a
+  `Reported` `finished_in_seconds`; `RECORD_UNREADABLE` too when the
+  run was re-run on GitHub (its latest run attempt above 1), since the
+  listing and the saved record could then describe different attempts
+  with the same conclusion. Each reason is a small named rule over
+  `(listed, record, measured)`, and the task-step lookup is its own
+  tested function. A lane's runner summary is not used
+  as evidence: a libtest-family lane cut short after one test binary
+  still reports a run. A lane the job never runs has no such record, so
+  it is ruled out too. The job ID comes from the record; with no record
+  it is `None`.
+- **The task step** is the job's last step whose mapped command is
+  reported and starts `mise run `. A job with no such step has no task
+  step, so every failure of it is outside the task step. A job that runs
+  several task steps has only its last treated as the task step, which
+  fails closed.
+- A `FailedRepetition` is built from the FAILED outcome's `jobs`, one
+  `FailedJob` each, so it never has fewer jobs than the listing reports
+  failed. Its reasons are its jobs' reasons, plus
+  `CANDIDATE_CHANGES_UNPROVEN` in the candidate arm and `A_RE_RUN_FAILED`
+  when a `ReRun` of its attempt names it. A run whose whole record cannot
+  be read gives every listed job `RECORD_UNREADABLE`.
+- A `FailureInFlight` is a failure in a run not yet completed. It is
+  ruled out at once when its listing alone shows a reason (timed out,
+  candidate, a re-run, or the slug already holding
+  `SET_ASIDES_PER_SLUG` set-asides); otherwise it is `Held`.
+- **`RepetitionOutcomes`** is a plain lookup, `at(arm, repetition) ->
+  OutcomeInRun(standing, run_id | None)`, built from the histories.
+- **`ReRunStanding`** is one of `NotYetReRun`, `Pending(repetition,
+  run_id | None)` or `Landed(repetition, run_id)`, taken over every
+  `ReRun` that names the set-aside: any landed gives `Landed`; else any
+  pending gives `Pending`; else `NotYetReRun`. It needs no target, so
+  push and `ci-experiment:runs` agree on it. A re-run that failed is
+  judged as its own `FailedRepetition` with `A_RE_RUN_FAILED`, naming the
+  run it re-ran, so each failure is ruled out once.
+- **`SlugFailures.judged(failed, in_flight, re_runs, outcomes)`**, where
+  `re_runs` maps each arm to every `ReRun` its attempts record, walks
+  failures in
+  arm then repetition order, counts set-asides (two failed repetitions of
+  one run are two), and gives the 4th
+  otherwise eligible failure `SET_ASIDES_EXHAUSTED`. Every set-aside
+  counts, re-run or not.
+- A `ReRun` whose failed repetition and run match no FAILED outcome of
+  its arm raises `UnmatchedReRunError` (exit 1), naming the attempt: a
+  marking that marks nothing would leave its set-aside to be re-run
+  twice.
+- **`SlugFailures.re_runs_for(arm, repetitions: RepetitionRange) ->
+  tuple[ReRun, ...]`** pairs the arm's `NotYetReRun` set-asides, in
+  repetition order, with the first repetitions of a new range; a
+  set-aside left over when the range is shorter stays `NotYetReRun`.
+  Push calls it only when it tops up that arm, so a set-aside in an arm
+  needing no more repetitions is not re-run until the arm is topped up.
+- `SlugFailures.set_asides(arm) -> tuple[SetAside, ...]`,
+  `SlugFailures.held -> tuple[Held, ...]`,
+  `SlugFailures.ruled_out -> tuple[RuledOut, ...]`, and
+  `SlugFailures.none()` for a slug with no failure.
+- **`ArmRuns.of(arm, history, failures)`**, pure, gives the run IDs that
+  count (completed, at least one landed repetition, no set-aside job),
+  the runs holding a set-aside job beside landed repetitions, and the
+  set-aside job IDs: every job of each set-aside repetition, on every
+  OS, the passing ones included.
 - `RepetitionRulesOutTheSlugError(ChangeRequiredError)`: one line per
-  ruled-out failure naming attempt, run, repetition, job, each rule met,
-  and for an already-re-run failure the run it re-ran; ends with the
-  start-again command, as `FailedRepetitionError` does.
+  ruled-out failure naming attempt, run, repetition, job, each reason,
+  and for a failed re-run the run it re-ran; ends with the start-again
+  command, as `FailedRepetitionError` does.
 
-#### 3. Tests first
+#### 4. Tests first
 
 **File**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py`
-(new), building `JobRecord`s with the ci_timing doubles.
+(new), building `RepetitionJob`s and `JobRecord`s with the ci_timing
+doubles. Each rule-out test asserts the specific reason, so a failure
+ruled out by accident through another reason is caught.
 
 - `test_a_failure_outside_every_measured_lane_in_the_baseline_is_set_aside`
 - `test_a_failing_measured_lane_rules_the_slug_out`
+- `test_a_measured_lane_not_shown_to_pass_rules_the_slug_out` —
+  parametrised over a lane cut short with no `Finished in`, a
+  libtest-family lane cut short after its first binary (its runner
+  summary reported), a lane whose task did not succeed, a lane that
+  succeeded only in a step other than the task step, and a lane the job
+  never ran.
+- `test_a_run_re_run_on_github_rules_the_slug_out`.
+- `test_the_saved_real_failure_is_judged` — the phase 1 fixture's job,
+  with measured lane `test:integration:release-guard`, gives exactly the
+  reasons it gives, pinned. If they are not empty, the relaxation would
+  not apply to the flake that motivated it: record that as a new
+  Decision Log entry and raise it with the user before phase 4 merges.
+- `test_a_repetition_failed_eligibly_on_one_os_and_in_a_measured_lane_on_another_rules_the_slug_out`
+  — in both orders of the OSes.
 - `test_a_timed_out_job_rules_the_slug_out`
 - `test_a_failure_in_the_speed_probe_step_rules_the_slug_out` and
   `..._in_a_set_up_task_step_...` (`deps:install:nightly` before the
   task step)
+- `test_a_record_that_cannot_place_the_failure_in_the_task_step_rules_the_slug_out`
+  — parametrised over a `NotReported` step, a job with no reported
+  `mise run` command, and a step name held by two steps.
+- `test_a_failed_job_missing_from_its_record_rules_the_slug_out`
+- `test_a_record_whose_job_did_not_fail_rules_the_slug_out`
+- `test_a_failure_with_no_attribution_rules_the_slug_out` — parametrised
+  over `None` and `NotReported`.
 - `test_a_failure_naming_no_failing_task_rules_the_slug_out`
-- `test_a_failing_task_naming_no_failing_test_rules_the_slug_out`
-- `test_an_unreadable_log_rules_the_slug_out`
+- `test_a_failing_task_naming_no_failing_test_rules_the_slug_out` —
+  parametrised over `None` (a failing build task) and `NotReported` (a
+  lane naming no test).
+- `test_an_unreadable_record_rules_the_slug_out`
 - `test_any_candidate_failure_rules_the_slug_out_under_the_changed_code_rule`
-- `test_every_rule_a_failure_meets_is_named`
+- `test_every_reason_a_failure_meets_is_named`
 - `test_two_failing_tasks_are_both_kept_with_their_tests`
 - `test_a_failure_of_a_re_run_rules_the_slug_out_naming_both_runs`
-- `test_a_re_run_that_did_not_land_is_owed_again`
-- `test_a_pending_re_run_is_not_owed`
+- `test_a_re_run_that_did_not_land_leaves_the_set_aside_not_yet_re_run`
+- `test_a_pending_re_run_is_pending`
+- `test_the_standing_is_taken_over_every_re_run_naming_the_set_aside` —
+  parametrised: cancelled then pending is `Pending`, cancelled then
+  landed is `Landed`, cancelled then failed rules out once.
+- `test_re_runs_pair_set_asides_with_the_first_new_repetitions_in_order`
+  and `test_a_set_aside_beyond_the_new_range_is_left_not_yet_re_run`
+- `test_a_re_run_marking_no_failed_repetition_refuses`
+- `test_two_failed_repetitions_of_one_run_are_two_set_asides`
+- `test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside`
+  and `test_set_aside_job_ids_include_the_passing_jobs_of_the_repetition`
+- `test_set_asides_up_to_the_limit_are_kept` — parametrised over the 1st,
+  2nd and 3rd eligible failure.
 - `test_the_fourth_eligible_failure_rules_the_slug_out`
-- `test_a_set_aside_in_an_arm_that_met_its_target_counts_toward_the_cap`
+- `test_a_set_aside_never_re_run_counts_toward_the_cap`
 - `test_a_repetition_failed_on_two_oses_is_one_set_aside`
-- `test_history`: `test_a_record_round_trips_its_re_runs`,
+- `test_a_failure_in_flight_is_held` and
+  `test_a_failure_in_flight_that_its_listing_rules_out_is_ruled_out_at_once`
+  — parametrised over timed out, candidate, a re-run and the cap reached.
+- `test_history`: `test_a_failed_outcome_carries_every_failed_job`,
+  `test_the_failed_repetition_refusal_still_names_the_first_failed_job`,
+  `test_a_record_round_trips_its_re_runs`,
   `test_an_unparseable_re_run_line_makes_the_record_unreadable`.
+- `test_history`: `test_a_pushed_attempt_with_a_re_run_outside_its_repetitions_is_refused`;
+  `test_vcs`: `test_a_re_run_naming_a_repetition_outside_its_attempt_is_unreadable`.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] `mise run test:unit:tasks --filter "test_failed_repetitions or
-  test_history"` passes
-- [ ] `test_gate_closure.py` passes unchanged
+  test_history or test_vcs"` passes
+- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
 - [ ] `mise run build-system:check` exits 0
 
 #### Manual Verification:
@@ -487,67 +715,103 @@ class RuledOut:
 
 ### Overview
 
-Wire the judgement into `ci-experiment:push` for slugs with measured
-lanes. Slugs without them keep `require_no_failed_repetition` at both call
-sites, byte for byte.
+Wire the judgement into `ci-experiment:push` through the failure policy.
+Slugs without measured lanes get `RefuseEveryFailure`, which calls
+`require_no_failed_repetition` at both call sites as today.
 
 ### Changes Required:
 
 #### 1. Rename the record port
 
-**Files**: `tasks/ci_experiment/speed_records.py`, `speed_class_counts.py`,
-`push.py`, `commands.py`, `tests/unit/tasks/ci_experiment/push_world.py`
+**Files**: `tasks/ci_experiment/speed_records.py` (renamed
+`repetition_records.py`), `speed_class_counts.py`, `push.py`,
+`commands.py`, `tests/unit/tasks/ci_experiment/push_world.py`
 **Changes**: a refactor first, all tests green: `RepetitionSpeeds` becomes
 `RepetitionRecords`, `SpeedRecords` becomes `RepetitionRecordReader`,
+`live_speed_records` becomes `live_repetition_records`,
+`SpeedRecordsUnreachableError` and `SpeedRecordsUnreadableError` become
+`RepetitionRecordsUnreachableError` and `RepetitionRecordsUnreadableError`,
 `ExperimentPorts.repetition_speeds` becomes `repetition_records`, and the
 two error messages say "the records of run N" rather than "the runner
-speeds of run N". The port now serves failures as well as speeds.
+speeds of run N". `RepetitionOnOs` and the `RepetitionRecords` protocol
+move out of `speed_class_counts.py` into `repetition_records.py`, which
+`speed_class_counts` then imports. In `test_gate_closure.py`, only the
+set of modules asserted to be outside the gate changes: `speed_records`
+becomes `repetition_records`, and the three new modules join it;
+`EXPECTED_CLOSURE` stays byte for byte. The port now serves failures as
+well as speeds.
 
 #### 2. Gathering failed repetitions
 
-**File**: `tasks/ci_experiment/failed_repetitions.py`
-**Changes**: `failed_repetitions_of(histories, records)` turns every FAILED
-outcome into a `FailedRepetition`: for a completed run it reads the run's
-`JobRecord`s through `RepetitionRecords.repetition_jobs` (each run read
-once; the saved copy serves later reads); a `SpeedRecordsUnreadableError`
-becomes `LOG_UNREADABLE`; `SpeedRecordsUnreachableError` still exits 75.
-For a run still in flight, a failure is ruled out at once when its
-conclusion, arm or re-run marking alone rules it out (timed out, candidate,
-already re-run), and otherwise held until the run completes.
+**File**: `tasks/ci_experiment/failed_repetition_records.py` (new)
+**Changes**: `failed_repetitions_of(histories, records, measured)` turns
+every FAILED outcome into a `FailedRepetition` or a `FailureInFlight`. For
+a completed run it reads the run's `JobRecord`s through
+`RepetitionRecords.repetition_jobs` (each run read once; the saved copy
+serves later reads) and builds one `FailedJob.of` per job the history's
+listing reports failed; a `RepetitionRecordsUnreadableError` gives each
+`RECORD_UNREADABLE`; `RepetitionRecordsUnreachableError` still exits 75.
+For a run still in flight it builds a `FailureInFlight` from the listing
+alone. `judge_slug(histories, records, measured) -> SlugFailures` is the
+one entry point push and `ci-experiment:runs` share.
+
+**`FailedRepetitionPolicy`** lives here too, chosen once from the
+settings by `failed_repetition_policy(measured)`, with one interface:
+
+- `before_pushing(histories, records, start_again) -> SlugFailures`:
+  `RefuseEveryFailure` calls `require_no_failed_repetition` and returns
+  `SlugFailures.none()`, reading no record;
+  `SetAsideOutsideMeasuredLanes(measured)` calls `judge_slug` and raises
+  `RepetitionRulesOutTheSlugError` for any ruled-out failure.
+- `after_waiting(histories, start_again) -> None`: `RefuseEveryFailure`
+  calls `require_no_failed_repetition`; the other does nothing, leaving
+  judgement to the next `before_pushing`.
+- `reported(histories, records) -> SlugFailures`, which returns
+  ruled-out failures instead of raising them: `SlugFailures.none()` and
+  no record read for `RefuseEveryFailure`; `judge_slug` for the other.
+  An unreachable record still exits 75, and an unmatched marking or
+  disagreeing measured lanes still refuse with exit 1.
 
 #### 3. The push step
 
 **File**: `tasks/ci_experiment/push.py`
 **Changes**:
-- `_push_step`: when `settings.measured_lanes` is empty, call
-  `require_no_failed_repetition` as today. Otherwise judge the slug's
-  failures: raise `RepetitionRulesOutTheSlugError` for any ruled-out
-  failure; report each set-aside newly seen by this command and each held
-  failure ("rep N failed in run R, still in progress; judged once the run
-  completes"); go on to wait or top up.
-- `_await_and_judge`: when the slug names measured lanes, skip
-  `require_no_failed_repetition`; the loop's next `_push_step` judges the
-  completed run with the whole slug's history.
-- `_attempt_of` takes the arm's owed set-asides and writes a `ReRun` for
-  each of the first repetitions of the new range, one per set-aside, in
-  repetition order. Single-repetition attempts carry at most one.
-- `WouldPush` gains `re_runs: tuple[ReRun, ...]`; the dry run lists each
-  ("would re-run baseline rep 3 of run R as rep 12") and exits 0.
+- A new step, `_judged_failures(histories, settings, start_again,
+  ports, progress) -> SlugFailures`, calls the policy's
+  `before_pushing` and reports each set-aside newly seen by this command
+  and each held failure ("rep N failed in run R, still in progress;
+  judged once the run completes"). `_push_step` calls it where it calls
+  `require_no_failed_repetition` today, then waits or tops up.
+- `_await_and_judge` calls the policy's `after_waiting`.
+- `PushedSingleRepetitions` and `AwaitingRuns` carry the policy, not the
+  raw lanes.
+- `_attempt_of` receives the `ReRun`s that `SlugFailures.re_runs_for`
+  gives for the arm and the new range, and writes them into the record.
+  Single-repetition attempts carry at most one.
+- A dry run with a held failure reports the hold and that a real push
+  waits for the run before topping up; it lists no attempt for an arm
+  holding a held failure, and the other arm's top-up is unchanged.
+- `WouldPush` gains a `re_runs` property derived from its attempts'
+  records; the dry run lists each ("would re-run baseline rep 3 of run R
+  as rep 12") and exits 0.
 - `push_experiment` keeps a `SetAsidesReported` value beside the
   cancellation and landing streaks so each set-aside is reported once per
-  command.
-- `PushedSingleRepetitions` and `AwaitingRuns` carry the measured lanes so
-  `_await_and_judge` knows which rule applies.
+  command. A set-aside repetition lands none, so it counts toward the
+  landing streak exactly as a failed attempt does today.
 
 **File**: `tasks/ci_experiment/commands.py`
-**Changes**: `push_with` prints the dry run's re-runs and each set-aside;
-`_live_ports` builds the renamed port.
+**Changes**: `push_with` prints the dry run's re-runs, each set-aside and
+each held failure; `_live_ports` builds the renamed port; the
+`--measured-lane` help gains "a failure outside every measured lane may
+be re-run once".
 
 #### 4. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_push.py`,
-`push_world.py` (the fake record reader gains per-repetition failures:
-conclusion, failing step, failing tasks and tests).
+`test_failed_repetition_records.py` (new), `push_world.py` (one helper,
+`world.fail(arm, repetition, os=..., conclusion=..., step=..., tasks=...)`,
+declares a repetition's failure once and feeds both the fake GitHub job
+conclusion and the fake record reader's `JobRecord`).
 
 - `test_a_failure_outside_the_measured_lane_is_re_run_once` — baseline rep
   3 fails in `test:integration:design-automation` with a failing test; the
@@ -555,43 +819,83 @@ conclusion, failing step, failing tasks and tests).
   3 of run <id>` and prints baseline, rep 3, run and job, task and test,
   and the new repetition.
 - `test_a_push_waiting_on_the_run_re_runs_once_it_completes`.
+- `test_a_push_waiting_on_a_run_that_must_rule_the_slug_out_stops_with_exit_1`
+  — parametrised over a failing measured lane, a timeout, a candidate
+  failure and a failed re-run: exit 1, the named reason, and no attempt
+  pushed after the run completes.
 - `test_a_dry_run_lists_the_re_run_and_exits_0`.
+- `test_a_dry_run_with_a_held_failure_reports_the_hold` — and the other
+  arm's top-up is unchanged.
 - `test_a_slug_naming_no_measured_lane_refuses_as_today` — parametrised
-  over the existing failed-repetition tests' scenarios.
+  over the existing failed-repetition tests' scenarios, asserting the fake
+  reader fetched no record.
 - `test_a_failing_measured_lane_refuses_and_pushes_nothing`.
-- `test_a_timed_out_job_or_a_probe_failure_refuses_naming_the_rule`.
+- `test_a_timed_out_job_or_a_probe_failure_refuses_naming_the_reason`.
 - `test_any_candidate_failure_refuses_naming_the_changed_code_rule`.
 - `test_a_failed_re_run_refuses_naming_both_runs`.
-- `test_a_cancelled_re_run_is_pushed_again_and_its_failure_refuses`.
+- `test_a_cancelled_re_run_is_pushed_again_and_its_failure_refuses` — and
+  while the second re-run is pending, no further attempt is pushed.
+- `test_two_owed_set_asides_mark_two_new_repetitions_in_order` and
+  `test_a_set_aside_beyond_the_new_range_stays_owed`.
 - `test_an_eligible_ubuntu_failure_sets_aside_the_passing_macos_job_too` —
   the re-run is pushed on both OSes and the macOS job lands in no class.
 - `test_the_set_aside_repetition_takes_no_room_under_the_cap` — an arm one
   landed repetition short of its cap: the re-run lands and the next push
   reports the cap reached.
-- `test_a_fourth_eligible_failure_refuses_the_slug`.
+- `test_a_fourth_eligible_failure_refuses_the_slug` — naming the limit of
+  3, and ending with the start-again command carrying each
+  `--measured-lane`.
+- `test_a_set_aside_is_reported_once_per_command` — the loop runs two
+  steps after the set-aside and prints its line once.
+- `test_the_policy_for_a_slug_naming_no_measured_lane_refuses_every_failure_and_reads_no_record`.
 - `test_an_eligible_failure_in_an_arm_that_met_its_target_is_reported_and_not_re_run`.
 - `test_a_failure_in_a_run_in_flight_is_held_until_the_run_completes`.
 - `test_a_candidate_failure_in_a_run_in_flight_refuses_at_once`.
 - `test_a_run_whose_record_cannot_be_read_rules_the_slug_out`.
+- `test_an_unreachable_record_of_a_failed_run_waits_with_exit_75`.
+- `test_set_aside_attempts_count_toward_the_landing_streak`.
+- `test_failed_repetition_records.py`: each policy operation for each
+  policy (`after_waiting` does nothing for `SetAsideOutsideMeasuredLanes`;
+  `reported` returns a ruled-out failure without raising); an unreadable
+  record of a two-OS run gives every listed job `RECORD_UNREADABLE`;
+  `judge_slug` on a run in flight holds its failure; two failed
+  repetitions of one run read the run once.
 
 #### 5. Docs
 
 **File**: `tasks/README.md`
 **Changes**: rewrite **Failed repetitions** with: the measured lanes; one
 re-run per repetition; the eligibility conditions; the rule-out cases
-(measured lane, timeout, any step but the task step, unreadable tasks,
-tests or log, a re-run's failure, any candidate failure, a 4th set-aside);
-that a set-aside job lands in no class and takes no place toward the
-target; and that its figures are used in nothing the harness reports. Add
-the new refusals to **Exit codes** (exit 1). Update the push bullet ("a
-failed one refuses") and the `push` docstring.
+(measured lane failed or not shown to pass, timeout, any step but the
+task step, an unreadable record, attribution, tasks or tests, a re-run's
+failure, any candidate failure, a 4th set-aside); held failures and when
+a failure in flight is ruled out at once; that a set-aside job lands in
+no class and takes no place toward the target, and is re-run only when
+its arm is topped up; that its figures are used in no figure the harness
+or `measure:compare-ci` reports. This section holds the one rule for a
+run that holds a set-aside job alongside landed repetitions (only on
+ubuntu-only slugs): `measure:compare-ci` reads every job of each run it
+is given, so until PP-1085 lands such a run is not given to it and is
+not recorded under **Run IDs per arm**, and its landed repetitions are
+left out of the comparison (if PP-1085 has already merged, say to pass
+its job with `--set-aside` instead). Also the start-again command
+carrying the measured lanes, and that `--measured-lane` changes the rule
+only from this phase on. Add the new refusals to **Exit codes** (exit
+1). Qualify every other sentence stating the old rule as "a failure that
+rules the slug out (see **Failed repetitions**)": the push bullet's "a
+failed one refuses" and "unless a repetition failed", the
+single-repetitions section's "It also stops for good on a failed
+repetition", **Exit codes**' "a failed repetition", and the `push`
+docstring. Extend **API requests**: for a slug with measured lanes, a
+push also reads each completed run holding a failed repetition, about
+four requests per uncached run, A/A slugs included.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] `mise run test:unit:tasks --filter ci_experiment` passes
-- [ ] `test_gate_closure.py` passes unchanged
+- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
 - [ ] `mise run check` exits 0
 
 #### Manual Verification:
@@ -607,20 +911,31 @@ failed one refuses") and the `push` docstring.
 ### Overview
 
 `ci-experiment:runs` shows every set-aside and lists, per arm, the run IDs
-that count and the set-aside job IDs.
+that count and the set-aside job IDs. A slug naming no measured lane
+prints exactly what it prints today and reads no record.
 
 ### Changes Required:
 
 **File**: `tasks/ci_experiment/commands.py`
 **Changes**:
-- `runs_with` takes `repetition_records` and, for a slug with measured
-  lanes, judges the slug's failures as push does (it never refuses).
+- `runs_with` takes `repetition_records` and gets `SlugFailures` from
+  `failed_repetition_policy(settings.measured_lanes).reported(histories,
+  records)`, so a ruled-out failure is printed, not raised.
 - Each set-aside prints as `set aside: <arm> rep <n>, run <id> job <job-id>
-  (<job name>): <task> (<test>)[, <task> (<test>)…]; re-run: owed | rep <m>
-  pending | rep <m> in run <id>`.
-- Per arm: `<arm> runs that count: <ids>`, the completed runs with at
-  least one landed repetition, so a run whose only repetition was set aside
-  is left out; and `<arm> set-aside jobs: <job-ids>`.
+  (<job name>): <task> (<test>)[, <task> (<test>)…]; re-run: not yet
+  pushed | rep <m> pending | rep <m> in run <id>`.
+- Each held failure prints as `held: <arm> rep <n> failed in run <id>,
+  still in progress; judged once the run completes`.
+- Per arm, for a slug with measured lanes only: `<arm> runs that count:
+  <ids>`, the completed runs with at least one landed repetition and no
+  set-aside job, so a run whose only repetition was set aside is left
+  out; `<arm> runs holding a set-aside job (not given to
+  measure:compare-ci; see Failed repetitions): <id> (jobs <job-ids>)…`,
+  only when there is one; and `<arm> set-aside jobs: <job-ids>`. All come
+  from `ArmRuns`, not from the command.
+- A ruled-out failure, an unreadable record included, prints as push
+  would refuse it, with `PUSH_REFUSES_A_FAILED_SLUG`; an unreachable
+  record exits 75, as other reads do.
 - `PUSH_REFUSES_A_FAILED_SLUG` prints only when a failure rules the slug
   out; for a slug with no measured lanes that is any failure, as today.
 - The `runs` docstring names the extra record reads.
@@ -630,15 +945,24 @@ that count and the set-aside job IDs.
 - `test_runs_shows_a_re_run_against_the_failed_run_with_every_field`.
 - `test_runs_counts_the_re_run_and_not_the_set_aside_job`.
 - `test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside`.
+- `test_runs_lists_a_run_holding_a_set_aside_job_apart_from_the_runs_that_count`.
+- `test_runs_shows_each_re_run_standing` — parametrised over not yet
+  pushed, pending and landed.
+- `test_runs_reports_a_held_failure`.
+- `test_runs_for_an_unreadable_record_says_push_refuses`.
+- `test_runs_waits_with_exit_75_for_an_unreachable_record`.
+- `test_runs_refuses_an_unmatched_re_run_marking`.
+- `test_runs_lists_a_run_with_two_set_aside_repetitions_once`.
 - `test_runs_lists_the_set_aside_job_ids_of_each_arm`.
 - `test_runs_reports_two_failing_tasks_and_their_tests`.
 - `test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out`.
+- `test_runs_for_a_slug_naming_no_measured_lane_prints_as_today` — the
+  exact output of today's failed-slug scenario, with no record fetched.
 
 **File**: `tasks/README.md`
-**Changes**: the `ci-experiment:runs` bullet and its request costs; the
-note that `measure:compare-ci` reads every job of a run it is given, so a
-run that counts and also holds a set-aside job brings that job's figures
-in, which never happens on macOS.
+**Changes**: the `ci-experiment:runs` bullet and its request costs, and
+the line of runs holding a set-aside job, pointing to **Failed
+repetitions**.
 
 ### Success Criteria:
 
@@ -659,6 +983,7 @@ in, which never happens on macOS.
 ### Overview
 
 The ledger records each Iteration's re-runs, and the written rules agree.
+Historical entries are not rewritten beyond gaining a **Re-runs** line.
 
 ### Changes Required:
 
@@ -668,29 +993,53 @@ The ledger records each Iteration's re-runs, and the written rules agree.
 - `test_an_iteration_records_each_re_run_or_none` — the field's
   placeholder names arm, failed repetition, failed run and job, failing
   tasks and tests, the re-run's repetition and run, and `none`.
-- `test_every_iteration_records_every_field_of_its_kind` — every entry
-  under **Iterations** carries every Iteration field, in order.
+- `test_run_ids_per_arm_are_the_runs_that_count` — the **Run IDs per
+  arm** placeholder names the runs that count as `ci-experiment:runs`
+  lists them, and says a set-aside run belongs under **Re-runs** only.
+- `test_every_iteration_records_its_re_runs` — every entry under
+  **Iterations** carries a **Re-runs** field. It checks only that field,
+  so entries that predate other template fields are left as written.
 - `test_the_opening_paragraph_states_the_re_run_rule` — the introduction
-  names one re-run per repetition, the measured lane, and that a set-aside
-  job's figures are never used.
+  names one re-run per repetition, the measured lane, the limit of 3,
+  that every candidate failure and every timeout or set-up failure still
+  rules a slug out, that a set-aside job's figures are used in no figure
+  the harness or `measure:compare-ci` reports, and points to the README's
+  **Failed repetitions**.
 
 **File**: `meta/measurements/PP-1014-experiment-ledger.md`
 - The Iteration template gains:
   `- **Re-runs**: <for each repetition set aside and re-run: arm, failed
   repetition, failed run and job, each failing task with its failing test,
-  and the re-run's repetition and run; or none>`.
+  and the re-run's repetition and run, and any landed repetitions of that
+  run left out of the comparison; or none>`.
+- The **Run IDs per arm** field line gains the placeholder `<the runs
+  with a landed repetition; for a slug with measured lanes, the runs that
+  count as ci-experiment:runs lists them, a run holding a set-aside job
+  going under Re-runs only>`; its `baseline:` and `candidate:`
+  sub-bullets stay.
 - Every existing Iteration entry gains `- **Re-runs**: none`.
-- The introduction states: one re-run per repetition; the eligibility
-  conditions; the rule-out cases; that a set-aside job's figures are never
-  used.
+- The introduction states, briefly: one re-run per repetition; that only
+  a baseline failure wholly outside the slug's measured lanes, in its
+  task step, with each failing task's test named, is eligible; the limit
+  of 3; that every candidate failure, timeout, set-up or probe failure and
+  a re-run's failure rules the slug out; that a set-aside job's figures
+  are used in no figure the harness or `measure:compare-ci` reports; and
+  points to the README's **Failed repetitions** for the full rule,
+  including what to do with a run holding a set-aside job.
 
 **File**: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
-- The **Decision rule** gains: "A repetition job the harness set aside for
-  its one re-run, because it failed only outside the slug's measured lanes,
-  is not one of an arm's runs; the harness rules a slug out on every other
-  failure, and a set-aside job's figures are used in nothing." Then sync
-  PP-1014 to Linear (`accelerator work sync --push-only --preview --target
-  PP-1014`, then apply).
+- The **Decision rule** gains: "A repetition job the harness set aside
+  for its one re-run, because it failed in a baseline run only on tests
+  outside the slug's measured lanes, in its task step, with a failing
+  test named for each failing task and each measured lane shown to have
+  passed, is not one of an arm's repetitions. At most 3
+  repetitions of a slug are set aside; every candidate failure, timeout,
+  set-up or probe failure, failing measured lane, unreadable failing task
+  or test, and a re-run's failure still rules the slug out. A set-aside
+  job's figures are used in no figure the harness or
+  `measure:compare-ci` reports. The README's **Failed repetitions**
+  states the full rule." Then sync PP-1014 to Linear (`accelerator work
+  sync --push-only --preview --target PP-1014`, then apply).
 
 ### Success Criteria:
 
@@ -701,7 +1050,7 @@ The ledger records each Iteration's re-runs, and the written rules agree.
 
 #### Manual Verification:
 
-- [ ] The ledger reads coherently; PP-1014 on Linear shows the sentence.
+- [ ] The ledger reads coherently; PP-1014 on Linear shows the sentences.
 
 ---
 
@@ -720,7 +1069,11 @@ The ledger records each Iteration's re-runs, and the written rules agree.
 ### Integration Tests:
 
 - `test_vcs.py` round-trips both new trailers through real jj.
-- `test_gate_closure.py` proves the closure untouched.
+- `test_a_saved_real_failure_names_its_failing_tasks` (phase 1) and
+  `test_the_saved_real_failure_is_judged` (phase 3) read and judge a
+  saved copy of a real PP-1022 failure.
+- `test_gate_closure.py` proves the closure untouched: `EXPECTED_CLOSURE`
+  does not change.
 
 ### Manual Testing Steps:
 
@@ -742,8 +1095,13 @@ without measured lanes read nothing new.
 ## Migration Notes
 
 Existing attempts lack both new trailers and read as naming no measured
-lane and no re-run, so in-flight slugs keep today's rule. Saved CI run
-records lacking `failing_tasks` still parse.
+lane and no re-run, so in-flight slugs keep today's rule. An attempt is
+pushed only from a workspace whose `tasks/ci_experiment/` matches its
+base's, so attempts of one slug are written by one version of the
+harness; a slug whose attempts nonetheless record different measured
+lanes refuses. A checkout from before phase 4 that reads a slug with
+measured lanes ignores the trailer and refuses on any failure, as today.
+Saved run copies rebuild at record version 3; no saved record is read.
 
 ## Decision Log
 
@@ -779,7 +1137,7 @@ by fields when the code that enforces it lands.
 - **Status**: active
 - **Alternatives**: re-run it anyway; ignore it
 - **Why**: the arm needs no more samples, but the failure is evidence the
-  cap must see.
+  cap must see. It is re-run only if the arm is later topped up (D18).
 - **Cost**: none beyond the cap.
 
 ### D4: `measure:compare-ci --set-aside` is a follow-up item
@@ -790,7 +1148,8 @@ by fields when the code that enforces it lands.
 - **Why**: PP-1022's next slug is macOS, one repetition per run, so
   leaving the set-aside run out of an arm suffices.
 - **Cost**: an ubuntu run mixing a set-aside job with landed ones cannot
-  yet be judged without that job's figures; the README says so.
+  yet be judged without that job's figures; the README says so and
+  until it lands such a run is not compared (D19). Follow-up: PP-1085.
 
 ### D5: The first failing test of every failing task
 
@@ -844,6 +1203,10 @@ by fields when the code that enforces it lands.
   state is needed; the attempt that pushes it carries `Experiment-Re-run`
   so a later failure is recognised as a second one.
 - **Cost**: a re-run lands in whichever speed class its runner falls in.
+  Set-asides are re-judged on every push from the saved run copy with the
+  CI timing code of the workspace pushing, which
+  `_require_the_gate_untouched` does not guard; a change to that code can
+  change an earlier judgement.
 
 ### D10: The waiting path defers judgement to the next push step
 
@@ -867,11 +1230,105 @@ by fields when the code that enforces it lands.
 ### D12: A new field on `FailureAttribution` takes a default
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D14
 - **Alternatives**: a required field and a record version bump
-- **Why**: saved records are read back by `measure:ci-diff`; a default
-  keeps them readable without a version change.
+- **Why**: saved records were thought to be read back by a later task.
 - **Cost**: an old record reads as naming no failing tasks.
+
+### D13: A measured lane must be shown to have passed in the failed job
+
+- **Decided in**: plan review 1, amended in pass 2
+- **Status**: active
+- **Alternatives**: judge only the failing tasks; check the lane against
+  the job's task tree at the first push; read the lane's runner summary
+- **Why**: a measured lane the job never runs, or one cut short by the
+  outside-lane failure, cannot be shown to have passed, and either would
+  otherwise make the relaxation wider than the user's decision. The
+  lane's `TaskRecord` (outcome `SUCCEEDED`, a `Finished in` time) is
+  positive evidence; a runner summary is not, since a libtest-family
+  lane cut short after one binary still reports a run.
+- **Cost**: if mise stops the measured lane before it finishes on an
+  outside-lane flake, that flake still rules the slug out.
+
+### D14: The CI run record moves to version 3 with a required field
+
+- **Decided in**: plan review 1
+- **Status**: active
+- **Alternatives**: a defaulted field at version 2 (D12)
+- **Why**: the README's record policy: the record is never an input and a
+  shape change bumps its version; no task reads a saved record back.
+- **Cost**: the record goldens and the example record are regenerated.
+
+### D15: Every input the record cannot show rules the slug out
+
+- **Decided in**: plan review 1
+- **Status**: active
+- **Alternatives**: judge only what the record holds
+- **Why**: the run listing and the record are read separately and can
+  disagree; a failed job missing from the record, a disagreeing
+  conclusion, a missing attribution, an unnamed failing step or no task
+  step would otherwise meet no reason and be set aside.
+- **Cost**: a record-reading gap rules out a slug a human could see was
+  eligible.
+
+### D16: One failure policy chosen once from the settings
+
+- **Decided in**: plan review 1
+- **Status**: active
+- **Alternatives**: test the measured lanes at each call site
+- **Why**: push's two call sites and `ci-experiment:runs` must apply the
+  same rule; a policy object keeps slugs without measured lanes on
+  today's code path by construction.
+- **Cost**: one more abstraction in the push loop.
+
+### D17: A set-aside attempt counts toward the landing streak
+
+- **Decided in**: plan review 1
+- **Status**: active
+- **Alternatives**: exempt set-asides from the streak
+- **Why**: it landed nothing, as a failed or cancelled attempt; the
+  streak guards the budget either way.
+- **Cost**: a set-aside followed by two cancelled re-runs in one command
+  stops the command, as three cancelled attempts do today.
+
+### D18: A set-aside is re-run only when its arm is topped up
+
+- **Decided in**: plan review 1, pass 2
+- **Status**: active
+- **Alternatives**: an `Owed`/`NotNeeded` standing computed from the
+  push's target
+- **Why**: the target is a push request, not a recorded setting, so
+  `ci-experiment:runs` could not compute it; pairing set-asides with new
+  repetitions only when push tops up the arm gives the same behaviour
+  with a standing both commands agree on.
+- **Cost**: none beyond D3.
+
+### D19: A run holding a set-aside job beside landed repetitions is not compared until PP-1085
+
+- **Decided in**: plan review 1, pass 2
+- **Status**: active
+- **Alternatives**: list it among the runs that count with a mark (pass
+  1); rule out an eligible failure whose run holds other repetitions;
+  refuse `--measured-lane` for multi-repetition runs
+- **Why**: the user's decision says a failed run's figures are never
+  used; `measure:compare-ci` reads every job of a run, so the only way
+  to keep the rule without new code there is not to give it the run.
+  Only ubuntu-only slugs hold several repetitions per run.
+- **Cost**: such a run's landed repetitions count toward the harness's
+  target but are left out of the comparison, so an ubuntu-only arm can
+  be short of compared repetitions until PP-1085 lands.
+
+### D20: Slugs started between the phase 2 and phase 4 merges
+
+- **Decided in**: plan review 1, pass 3
+- **Status**: active
+- **Alternatives**: refuse `--measured-lane` until phase 4 lands
+- **Why**: push runs the harness of the slug's base, so such a slug
+  records lanes but refuses every failure; merging phases 2 to 4 close
+  together keeps the window small.
+- **Cost**: for such a slug, `ci-experiment:runs` from a later checkout
+  may report a set-aside that its push rules out; start PP-1022's slug
+  only from a base holding phase 4.
 
 ## References
 
