@@ -51,7 +51,7 @@ Neither existing type fits:
   Recording decisions as notes blurs what notes mean and loses the value of
   a single structured, ordered record.
 
-The draft items for long-running orchestration need such a record:
+The other orchestration follow-ups need such a record:
 PP-1092 requires that decisions a skill takes itself are recorded, and
 PP-1090 requires that a delegated run's result block names the files
 its output was written to.
@@ -76,7 +76,8 @@ its output was written to.
   - the date and time it was recorded;
   - the decision taken;
   - the options considered;
-  - who decided — `user` or `coordinator`;
+  - who decided — `user`, `coordinator`, or `skill:<name>` for a decision a
+    delegated skill took itself;
   - the reason.
 - A decision journal is append-only: entries are added at the end and
   existing entries are never edited or removed.
@@ -103,8 +104,8 @@ its output was written to.
       names the `kind` field.
 - [ ] Given a decision journal, when an entry is added, then it carries a
       date and time, the decision, the options considered, who decided
-      (`user` or `coordinator`) and the reason, and it appears after every
-      earlier entry.
+      (`user`, `coordinator` or `skill:<name>`) and the reason, and it
+      appears after every earlier entry.
 - [ ] Given the documentation, when a reader looks up where to record a
       run's decisions, then it names the decision journal and states when
       to use an ADR or a note instead.
@@ -126,8 +127,8 @@ its output was written to.
 ## Dependencies
 
 - Blocked by: none.
-- Blocks: none hard. PP-1092 and PP-1090 would use the decision
-  journal as the place decisions are recorded and named.
+- Blocks: none hard. PP-1092, PP-1090, PP-1088 and PP-1089 would use
+  the decision journal as the place decisions are recorded and named.
 
 ## Assumptions
 
@@ -184,8 +185,9 @@ Places to change, following how notes, ADRs and work items are defined:
   rather than a requirement, since the brief marks it "possibly".
 - Chose `templates.journal` and `templates/journal.md` as the names, after
   `templates.note` and `templates/note.md`.
-- Linked the item to PP-1092 and PP-1090 as `relates_to`, not as
-  blockers: both can be done without the journal, but would record into it.
+- Linked the item to PP-1092, PP-1090, PP-1088 and PP-1089 as
+  `relates_to`, not as blockers: each can be done without the journal, but
+  would record into it.
 - Searched `meta/work` for an existing item on journals or decision logs;
   none covers this (mentions of "journal" are academic journals, and
   "decision log" refers to plans' own sections).

@@ -44,8 +44,12 @@ pause.
 - For the phase's manual success criteria, run those that can be performed by
   the agent (for example a command, a browser check through the browser
   agents) and record the results.
-- Report the manual checks it could not automate in the result block (see the
-  short result block item), without pausing for the user.
+- Report the manual checks it could not automate in the result block (see
+  PP-1090), without pausing for the user.
+- When a phase is selected, settle the commit granularity without asking (by
+  argument, or by default one commit per phase), and report a mismatch between
+  the plan and the code in the result block rather than asking how to
+  proceed.
 - Without a phase selector, behaviour is unchanged.
 
 ## Acceptance Criteria
@@ -58,6 +62,8 @@ pause.
       then the skill has run it and records pass or fail.
 - [ ] Given a manual check that needs a human, when the phase finishes, then it
       is listed as remaining in the result block and the run does not wait.
+- [ ] Given a phase selected and no commit-granularity argument, when the
+      skill runs, then it makes no `AskUserQuestion` call about how to commit.
 - [ ] Given no phase selector, when the skill runs, then it behaves as today.
 
 ## Open Questions

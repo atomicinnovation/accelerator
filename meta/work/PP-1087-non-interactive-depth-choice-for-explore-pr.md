@@ -42,7 +42,6 @@ there is no defined way to pass the depth.
   in the skill's `argument-hint`.
 - When the depth is given, the skill does not ask the depth question and uses
   the given depth throughout (passes, views, chapters).
-- When every question is answered by arguments, the skill makes no prompt.
 - Without the argument, behaviour is unchanged.
 
 ## Acceptance Criteria
@@ -53,8 +52,6 @@ there is no defined way to pass the depth.
       passes and views described in its depth table.
 - [ ] Given an invalid depth value, when the skill starts, then it stops with a
       message listing the valid depths.
-- [ ] Given depth plus arguments for goal, views and delivery, when the skill
-      runs, then it makes no `AskUserQuestion` call.
 
 ## Open Questions
 

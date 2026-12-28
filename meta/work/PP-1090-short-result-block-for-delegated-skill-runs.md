@@ -11,6 +11,7 @@ status: "draft"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1091"]
+relates_to: ["work-item:PP-1092"]
 tags: []
 last_updated: "2026-12-28T18:09:16+00:00"
 last_updated_by: "Toby Clemson"
@@ -75,8 +76,9 @@ that prose is what fills the coordinator's context.
 
 ## Open Questions
 
-- How does a skill know it is running delegated: an argument, a configuration
-  value (see the decision-involvement setting), or always emitting the block?
+- How does a skill know it is running delegated: an argument, a
+  configuration value (see PP-1092's decision-involvement setting), or always
+  emitting the block?
 - Should the block be plain `key: value` lines or a fenced YAML/JSON block that
   a parser can extract reliably?
 

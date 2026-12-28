@@ -10,7 +10,7 @@ producer: "extract-work-items"
 status: "draft"
 kind: "story"
 priority: "medium"
-relates_to: ["work-item:PP-757"]
+relates_to: ["work-item:PP-757", "work-item:PP-1088", "work-item:PP-1089", "work-item:PP-1090", "work-item:PP-1086"]
 tags: []
 last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
@@ -68,8 +68,10 @@ gives every skill the same vocabulary.
 
 - How many levels, and what are they called?
 - Which configuration section holds the key?
-- Do the stress-test delegation policy and the review escalation classes become
-  expressions of this setting, or stay separate inputs?
+- Do the stress-test delegation policy (PP-1088) and the review escalation
+  classes (PP-1089) become expressions of this setting, or stay separate
+  inputs? Settle this, and how PP-1090 detects a delegated run, before any of
+  the four is planned, so they share one vocabulary.
 
 ## Dependencies
 

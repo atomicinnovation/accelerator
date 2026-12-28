@@ -64,14 +64,17 @@ silently lost from this file.
       silently chosen value.
 - [ ] Given one branch removes an item's entry the other did not touch, when
       merged, then the entry is removed.
-- [ ] Given the documented setup applied to a repository, when two PRs that
-      both sync items are merged in turn, then the second needs no manual
-      rebase of the sync-state file.
+- [ ] Given the documented setup applied to a clone, when the second of two
+      PRs that both sync items has its branch updated onto the first, then the
+      sync-state file merges with no manual edit.
 
 ## Open Questions
 
 - Is a merge driver enough, or should the file instead be serialised one entry
-  per line (or one file per item) so ordinary line merges succeed?
+  per line (or one file per item) so ordinary line merges succeed? GitHub's
+  mergeability check and merge button never run custom merge drivers, and a
+  driver needs per-clone `git config`, so only a re-serialisation would let
+  the second PR merge on GitHub without a local branch update.
 - How should the top-level `timestamp` field be merged (for example, the later
   of the two)?
 - Does jj honour git merge drivers, or does it need its own resolution path?

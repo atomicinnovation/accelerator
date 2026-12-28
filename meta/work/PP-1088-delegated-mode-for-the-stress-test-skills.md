@@ -10,6 +10,7 @@ producer: "extract-work-items"
 status: "draft"
 kind: "story"
 priority: "medium"
+relates_to: ["work-item:PP-1089", "work-item:PP-1092"]
 tags: []
 last_updated: "2026-12-28T18:09:17+00:00"
 last_updated_by: "Toby Clemson"
@@ -31,10 +32,11 @@ answers file.
 
 ## Context
 
-Both skills grill the user one question at a time through `AskUserQuestion`.
-A coordinator running them in a subagent cannot answer those prompts, so today
-it either blocks or the brief tells the agent to "decide automatically", which
-loses the record of what was decided and why.
+Both skills grill the user one question at a time in conversation, then ask
+through `AskUserQuestion` whether to apply the agreed changes. A coordinator
+running them in a subagent cannot answer those prompts, so today it either
+blocks or the brief tells the agent to "decide automatically", which loses the
+record of what was decided and why.
 
 ## Requirements
 
@@ -42,13 +44,20 @@ loses the record of what was decided and why.
   `skills/planning/stress-test-plan/SKILL.md` accept a delegation policy naming
   which classes of question the agent may answer from evidence (for example,
   codebase facts, existing conventions) and which it must escalate.
-- In delegated mode the skill never calls `AskUserQuestion`; questions outside
-  the policy are written to a questions file at a predictable path and the run
-  stops.
-- A later run given the answers file reads it and continues from where the
-  first run stopped.
-- Every answer the agent gave from evidence is recorded in the work item's or
-  plan's assumptions, with the evidence it relied on.
+- In delegated mode the skill puts no question to the user, neither in
+  conversation nor through `AskUserQuestion`; questions outside the policy are
+  written to a questions file at a predictable path and the run stops.
+- In delegated mode the final confirmation is not asked: the changes settled
+  from evidence are applied, and the escalated questions stay in the questions
+  file.
+- The questions file is self-describing: each question has a stable id, its
+  options where it has any, and an answer slot the user fills in place.
+- A later run on the same target finds the filled file, applies its answers
+  and continues from where the first run stopped, reporting by id any answer
+  that is missing or matches no question.
+- Every answer the agent gave from evidence is recorded with the evidence it
+  relied on: in a work item's Assumptions section, and in a plan under an
+  Assumptions section the skill adds if the plan has none.
 
 ## Acceptance Criteria
 
@@ -57,18 +66,21 @@ loses the record of what was decided and why.
       records the answer and its evidence as an assumption in the target
       document.
 - [ ] Given a question outside the policy, when the skill runs delegated, then
-      no `AskUserQuestion` call is made, the question is written to the
-      questions file, and the run stops reporting that the user is needed.
+      no question of any kind is put to the user, the question is written to
+      the questions file, and the run stops reporting that the user is needed.
 - [ ] Given a questions file and a matching answers file, when the skill is run
       again, then it applies each answer, does not re-ask answered questions,
       and continues the stress test.
+- [ ] Given an answers file with an answer missing or matching no question,
+      when the skill is run again, then it names each such question id in its
+      report.
 - [ ] Given no delegation policy, when the skill runs, then it behaves exactly
       as it does today.
 
 ## Open Questions
 
-- What are the named classes of question, and are they shared with the review
-  skills' escalation classes and the decision-involvement setting?
+- What are the named classes of question, and are they shared with PP-1089's
+  escalation classes and PP-1092's decision-involvement setting?
 - Where do the questions and answers files live: beside the target document,
   or under the tmp directory?
 
@@ -84,8 +96,11 @@ loses the record of what was decided and why.
 
 ## Technical Notes
 
-- Both skills currently present a two-option `AskUserQuestion` per question
-  (`stress-test-plan` step at line ~166, `stress-test-work-item` at ~158).
+- Both skills ask their questions in conversation; their only
+  `AskUserQuestion` is the final two-option apply-or-leave confirmation
+  (`stress-test-plan` at line ~166, `stress-test-work-item` at ~158).
+- `templates/plan.md` has no Assumptions section; `templates/work-item.md`
+  has one.
 
 ## Drafting Notes
 
