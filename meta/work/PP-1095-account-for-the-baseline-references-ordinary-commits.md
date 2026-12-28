@@ -43,14 +43,17 @@ run). Once its gate change entry listed PR #358's own 8 renames, the tool
 reported `Coverage: lost (missing references 312, missing checks 0, fallen
 lane counts 0, malformed entries 0, runs not read 0)`. None of the 312 is in
 the release-guard lane or was removed or renamed by PR #358: all were
-removed or renamed by ordinary commits since `5682cc35` that the run names
-none of.
+removed or renamed since `5682cc35` by commits the run names none of. The
+tool does not say which commit removed each one, so whether every one of
+those commits is ordinary rather than a CI change is not yet known.
 
-The 312 by lane: 310 in `test:unit:tasks` (155 macOS, 155 ubuntu, mostly
-`tests/unit/tasks/shared/ci_timing/test_comparison.py` with 154 and the
-`tests/unit/tasks/ci_experiment/` suite), 1 in `test:integration:pup`
-(`test_import_rule.py`) and 1 in `test:unit:frontend`
-(`src/styles/code-syntax.test.ts`).
+The 312 by lane: 310 in `test:unit:tasks`, 155 on each OS, of which per OS
+77 are in `tests/unit/tasks/shared/ci_timing/test_comparison.py`, 67 in the
+`tests/unit/tasks/ci_experiment/` suite, 6 in the rest of
+`tests/unit/tasks/shared/ci_timing/` and 5 in `test_git.py`,
+`test_rust_cache_workflow.py` and `test_cpu_count_report_workflow.py`; 1 in
+`test:integration:pup` (`test_import_rule.py`); and 1 in
+`test:unit:frontend` (`src/styles/code-syntax.test.ts`).
 
 PP-1049's tool accepts ordinary removals and renames only as per-run
 arguments (`--removed <reference>=<commit>`, `--renamed
@@ -65,12 +68,17 @@ criterion waits on this item.
    removed or renamed it, reachable from the counted runs' commits and not a
    CI change, as PP-1049 defines an ordinary removal or rename; or the
    coverage baseline moves to a later commit whose inventory no longer holds
-   them.
+   them. A reference whose removing commit is a CI change is accounted for
+   only by a gate change entry.
 2. The accounting is kept in the repository, so a later run of
    `measure:check-coverage` applies it without the operator re-passing it.
 3. Whichever way is chosen keeps PP-1049's guarantee: a reference a CI
    change removes or renames is still reported unless a gate change entry
-   accounts for it.
+   accounts for it. This holds for the window a baseline move skips: the
+   baseline moves only to a commit at which `measure:check-coverage`
+   against the old baseline reports `holds`, every reference dropped
+   between the two attributed to an ordinary commit or a gate change
+   entry.
 4. The way chosen is documented where `measure:check-coverage` is
    documented, including how later ordinary removals and renames are kept
    accounted for.
@@ -83,6 +91,13 @@ criterion waits on this item.
 - [ ] Given a CI change that removes or renames a baseline reference with
       no gate change entry for it, when the coverage check runs, then the
       reference is still reported missing (a test shows it).
+- [ ] Given a recorded ordinary removal or rename whose commit is a CI
+      change, when the coverage check runs, then it refuses the record and
+      still reports the reference missing (a test shows it).
+- [ ] If the baseline moves, given the old baseline and the new baseline
+      commit, the coverage check against the old baseline reports `holds`
+      at the new commit, each dropped reference attributed to an ordinary
+      commit or a gate change entry.
 - [ ] Given each of the 312 references, the commit accounting for it (or
       the new baseline commit) is named in the repository, and the
       tool's report or full mapping shows it.
@@ -124,3 +139,4 @@ criterion waits on this item.
   `release-guard-canary-ubuntu`'s notes ("Post-merge,
   `measure:check-coverage`")
 - Tooling: `tasks/shared/baseline_coverage/`
+- Related: PP-1014, PP-1022, PP-1049, PP-1051

@@ -43,7 +43,7 @@ each release have never been scanned by it. On 2026-12-28 the user accepted
 stand-in evidence for PP-1022 (the same 135 asset names on
 `v1.24.0-pre.145` and `v1.24.0-pre.146`, the scan's code path unchanged by
 #358, and a manual `gh release download` search of each release's 48
-attached binaries finding no `TEST_LOOPBACK_MARKER`), and asked for this
+attached binaries, the 44 CLI binaries and the 4 visualiser servers, finding no `TEST_LOOPBACK_MARKER`), and asked for this
 item so the evidence comes from the scan itself next time.
 
 ## Requirements
@@ -96,6 +96,8 @@ item so the evidence comes from the scan itself next time.
 
 - Raised on 2026-12-28 on the user's decision (option A) accepting
   PP-1022's stand-in evidence for its asset-scan criterion.
+- Until this item lands, any crate that adopts the test-loopback seam must
+  first be in the scan's set, so no marker-bearing binary ships unscanned.
 - Only binary assets are in scope; checksums, signatures and archives that
   wrap scanned binaries are not scanned separately.
 
@@ -105,3 +107,4 @@ item so the evidence comes from the scan itself next time.
 - Evidence: `meta/measurements/PP-1014-experiment-ledger.md`,
   `release-guard-canary-ubuntu`'s notes ("Post-merge, the prerelease's
   `_assert_no_test_loopback` set")
+- Related: PP-1014, PP-1022

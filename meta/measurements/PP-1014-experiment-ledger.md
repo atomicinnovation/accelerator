@@ -29,8 +29,9 @@ sub-bullet each on a single line however long, every test as its reference
 text and every check as its key text from `PP-1014-baseline-inventory.json`;
 or replace both with `none` after the colon. An Iteration entry may end
 with notes after its fields, as its template shows: the evidence its
-fields rest on, as a list. No other kind's entry carries text outside its
-fields.
+fields rest on, as a list. A Gate change entry amended after its pull
+request merged carries one dated note above its fields saying when, on
+whose decision and why. No other entry carries text outside its fields.
 
 ## Templates
 
@@ -1626,8 +1627,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   runs, the tool reports `Coverage: lost (missing references 312,
   missing checks 0, fallen lane counts 0, malformed entries 0, runs not
   read 0)`, and none of the 312 is in the release-guard lane or was
-  removed or renamed by PR #358 (none existed on `main` before the merge
-  and not after it). The criterion stays open, waiting on PP-1095.
+  removed or renamed by PR #358 (none was on `main` just before the merge
+  and missing just after it). The criterion stays open, waiting on PP-1095.
 - Post-merge, the success lines of the canary scan and the two
   build-stamp checks print with `flush=True`, so their timestamps in
   prereleases 2 and 3 are exact rather than lagging to the next cargo

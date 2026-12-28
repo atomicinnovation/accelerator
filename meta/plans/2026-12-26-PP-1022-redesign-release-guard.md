@@ -3108,7 +3108,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Status**: active
 - **Alternatives**: pass all 312 as `--removed` or `--renamed` arguments in PP-1022's run; close the criterion on the 312 being unrelated
 - **Why**: every gate change would meet the same 312, and more with each ordinary commit, so recording them or moving the baseline belongs to the coverage tooling, not to one gate change.
-- **Cost**: PP-1022's `measure:check-coverage` criterion stays open until PP-1095 lands.
+- **Cost**: PP-1022's `measure:check-coverage` criterion stays open until PP-1095 lands, as well as until a pull-request run on a post-merge base is counted.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Open, waiting on PP-1095`
 - **Pinned by**: none: a work item record
 

@@ -14,7 +14,7 @@ pr_number: 362
 tags: ["build-system", "ci", "release-guard", "gate-change"]
 revision: "69fa58374c331ce224da8691953cb32083fd3f04"
 repository: "accelerator"
-last_updated: "2026-12-28T19:24:27+00:00"
+last_updated: "2026-12-28T19:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -43,7 +43,9 @@ records under `meta/` and the Linear sync state. No code changes.
   `TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[cli]`
   and `[server]`. A dated note above the entry says it was amended
   after the merge, and why: the tool refuses a rename at a CI change as
-  ordinary, so only the gate change entry can account for it.
+  ordinary, so only the gate change entry can account for it. The
+  ledger's introduction now allows exactly this: one dated amendment note
+  above the fields of a gate change entry amended after its PR merged.
 - **Ledger, decisions and `release-guard-canary-ubuntu`'s notes**:
   three dated decision entries. The coverage note now gives the
   post-amendment result (`Coverage: lost`, 312 missing references, none
@@ -62,13 +64,18 @@ records under `meta/` and the Linear sync state. No code changes.
   baseline forward, so the tool can report `holds` without per-run
   `--removed`/`--renamed` arguments. The user left that choice open.
   It must keep PP-1049's guarantee that a CI change's removal is still
-  reported.
+  reported. That guarantee also covers the window a baseline move skips,
+  and a recorded removal whose commit is a CI change. The item does not
+  yet assume that every one of the 312 removing commits is ordinary.
 - **New work item PP-1096** (task, medium): make
   `_assert_no_test_loopback` print each asset it checks when it passes,
-  and also scan the 4 attached visualiser servers.
+  and also scan the 4 attached visualiser servers. Until it lands, any
+  crate adopting the test-loopback seam must first be in the scan's set.
 - **`.accelerator/state/integrations/linear/last-sync.json`**: entries
   for PP-1095 and PP-1096, and PP-1022's entry refreshed. No other item
   entry changes.
+- **Review**: `meta/reviews/prs/362-review-1.md` records the first
+  review, and its findings are answered in the records above.
 
 ## Context
 
@@ -90,7 +97,7 @@ records under `meta/` and the Linear sync state. No code changes.
       155 `test:unit:tasks` on each OS, 1 `test:integration:pup` and 1
       `test:unit:frontend`. None is in the release-guard lane or among
       #358's 8 renames, so the amended entry accounts for those 8.
-- [x] `last-sync.json` against its parent: 489 item entries before and
+- [x] `last-sync.json` against `main`: 489 item entries before and
       491 after. No entry is lost, PP-1095 and PP-1096 are added, and
       only PP-1022's entry changes.
 - [x] `mise run fix && mise run check` exit 0, and `fix` changes
