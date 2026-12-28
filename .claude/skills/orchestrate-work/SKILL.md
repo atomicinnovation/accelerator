@@ -97,9 +97,10 @@ grow with it.
 2. `{skill dir}/scripts/run_state.py init {state directory}/<run-id>`. This
    creates the run directory and the self-ignoring `.gitignore`; nothing in
    the repository changes.
-3. Create the decision journal with `/create-decision-journal`, giving it
-   the run id and the scope. Record its path with `run_state.py set {run
-   dir} settings/journal '"<path>"'`.
+3. Open the journal workspace and the decision journal, and publish the
+   first journal PR as a draft, as `{skill dir}/reference/journal-pr.md`
+   says. The journal lives only in the journal workspace and only the
+   journal PR carries it.
 
 ## 2. Set up with the user
 
@@ -113,8 +114,9 @@ Level and delegation rules are in `{skill dir}/reference/involvement-levels.md`.
 context in a few sentences, list the options with their trade-offs and your
 recommendation, and invite the user to discuss. Never use a discrete-option
 prompt tool. Record the outcome, with the time from `now.py`, in the
-decision journal (append an entry as `/create-decision-journal` describes),
-saying whether the user or you decided.
+decision journal (append an entry with `/create-decision-journal` in the
+journal workspace, which commits it at once), saying whether the user or
+you decided.
 
 ## 3. The tick loop
 
@@ -126,14 +128,17 @@ One tick:
      agreed order, with dependencies respected;
    - `due <wait>` — a wait whose time has come;
    - `check <wait>` — a wait whose condition needs checking;
+   - `journal-rollover` — the journal PR is due to merge and be replaced;
    - `tick <n>` — the tick count.
 2. For each `dispatch`, dispatch it (section 4).
 3. For `due` waits, remove the wait (`run_state.py unset {run dir}
    waits/<id>`) and set its item `ready`. For `check` waits, dispatch one
    subagent for all of them (`briefs.md`, "Checking trigger conditions"),
    at most once per reporting interval, and release the waits that hold.
-4. Report if the cadence says so (section 6).
-5. If nothing is running and nothing was dispatched, the run is halted or
+4. On `journal-rollover`, merge the journal PR and open the next, as
+   `journal-pr.md` says.
+5. Report if the cadence says so (section 6).
+6. If nothing is running and nothing was dispatched, the run is halted or
    finished: report, and wait for the user or for a watch.
 
 Tick again whenever a subagent returns, a watch prints, the user answers,
@@ -213,7 +218,8 @@ Render progress by script, never by hand:
 
 Add `--board <run dir>/board.html` if the user keeps a board. Relay the
 output as it is. After reporting, record the time with `run_state.py set
-{run dir} reporting/last_report_at '"<now>"'`.
+{run dir} reporting/last_report_at '"<now>"'`, and publish any unpublished
+journal entries to the journal PR (`journal-pr.md`).
 
 - Report on the user's cadence, and at once for anything they must act on
   (a question, a checkpoint, a refused merge, a rule slip).
@@ -260,7 +266,8 @@ context is two-thirds used. The hand-over template is
 
 When the flow state is finished: render the final report, append a closing
 entry to the decision journal (what landed, what was split off, what waits
-remain), set its status to `closed`, and tell the user where the journal
-is. Leave the run directory in place; the user removes it.
+remain) and set its status to `closed`. Merge the journal PR
+(`journal-pr.md`), then remove the journal workspace. Tell the user where
+the journal is. Leave the run directory in place; the user removes it.
 
 !`accelerator config instructions orchestrate-work --fail-safe`

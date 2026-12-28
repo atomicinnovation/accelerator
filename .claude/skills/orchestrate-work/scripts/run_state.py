@@ -25,6 +25,7 @@ import tempfile
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from now import utc_now
@@ -35,6 +36,8 @@ LOCK = ".lock"
 SETTLED = {"landed", "done"}
 PREPARATION_STEPS = 4
 MISSING = object()
+JOURNAL_ROLLOVER_AFTER_HOURS = 48
+JOURNAL_ROLLOVER_EVERY_HOURS = 24
 
 
 def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
@@ -121,7 +124,28 @@ def plan_tick(state: dict[str, object], now: str) -> list[str]:
                 lines.append(f"due {wait_id}")
         else:
             lines.append(f"check {wait_id}")
+    if _journal_rollover_due(state, now):
+        lines.append("journal-rollover")
     return lines
+
+
+def _journal_rollover_due(state: dict[str, object], now: str) -> bool:
+    journal = state.get("journal", {})
+    if not journal.get("pr") or "started_at" not in state:
+        return False
+    settings = state.get("settings", {}).get("journal", {})
+    after = timedelta(
+        hours=settings.get("rollover_after_hours", JOURNAL_ROLLOVER_AFTER_HOURS)
+    )
+    every = timedelta(
+        hours=settings.get("rollover_every_hours", JOURNAL_ROLLOVER_EVERY_HOURS)
+    )
+    moment = datetime.fromisoformat(now)
+    started = datetime.fromisoformat(state["started_at"])
+    last_merged = datetime.fromisoformat(
+        journal.get("last_merged_at", state["started_at"])
+    )
+    return moment - started >= after and moment - last_merged >= every
 
 
 def tick(run_dir: Path, now: str) -> list[str]:

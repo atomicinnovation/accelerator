@@ -39,7 +39,11 @@ only what it leaves open:
    to the default branch, force-pushes to shared branches, releases,
    deployments, approvals, merges without merge authority). Ask the user to
    add to it.
-8. **Local files** — the untracked local configuration every item workspace
+8. **Journal PR rollover** — the journal is committed through one journal
+   PR per run, merged at the end and at each hand-over. Propose the
+   default for long runs (once a run is two days old, merge it daily and
+   open a fresh one) and ask whether it suits.
+9. **Local files** — the untracked local configuration every item workspace
    needs, with its permissions.
 
 ## Recording the answers
@@ -47,7 +51,9 @@ only what it leaves open:
 - Write each setting with `run_state.py set` under `settings/`:
   `scope`, `involvement` (`{"run": n, "items": {"<id>": n}}`),
   `pr_review`, `merge_authority`, `merge_method`, `reporting`,
-  `parallelism`, `hard_limits`, `local_files`.
+  `parallelism`, `hard_limits`, `local_files`, and
+  `journal/rollover_after_hours` and `journal/rollover_every_hours` when
+  they differ from the defaults.
 - Write one decision-journal entry per topic the user decided, with the
   options you offered and the reason given.
 - Read the settings back once with `run_state.py get <run dir> settings`

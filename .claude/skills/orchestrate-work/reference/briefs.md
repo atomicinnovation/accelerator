@@ -63,6 +63,25 @@ Watch result (repair only): <the watch's last line and exit status>
 Commit and PR attribution: <the user's rule>
 ```
 
+## Publishing the journal
+
+```
+Publish the run's decision journal. Change nothing in the journal itself.
+
+Journal workspace: <abs path>   Branch: <name>   Default branch: <name>
+Journal PR: <n or none>   Ready for review: <yes | no>
+Run directory: <abs path>
+Commit and PR attribution: <the user's rule>
+
+1. Push the branch by name.
+2. If there is no journal PR, open one as a draft with the host's CLI,
+   based on the default branch, titled "Decision journal: <run id>", with a
+   placeholder body.
+3. Ready for review: yes → mark the draft ready.
+4. Run /describe-pr <n> for its description; never write it by hand.
+5. Record journal/pr with run_state.py set if it was opened.
+```
+
 ## Resolving a large scope
 
 ```

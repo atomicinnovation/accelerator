@@ -198,6 +198,8 @@ next: <the next step or none>
   shared branch.
 - Stop only processes you started. Give scratch files unique names.
 - Keep private data out of commits, documents and trackers.
+- Never write the decision journal: record decisions and assumptions in
+  the step report; the coordinator journals them through the journal PR.
 - A problem outside the item goes in the step report under "Problems
   outside this item", not into the item's changes.
 

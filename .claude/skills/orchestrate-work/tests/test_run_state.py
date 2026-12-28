@@ -241,3 +241,54 @@ def test_a_read_prints_compact_json(run_dir, run_state, capsys):
     run_state.main(["get", str(run_dir), "items/0042"])
 
     assert capsys.readouterr().out == ('{"status":"ready","next":"W5"}\n')
+
+
+def journal_tick(run_state, journal, settings=None, now=LATER):
+    state = {
+        "started_at": "2026-03-01T00:00:00+00:00",
+        "items": {},
+        "settings": settings or {},
+        "waits": {},
+        "journal": journal,
+    }
+    return run_state.plan_tick(state, now)
+
+
+def test_a_young_run_keeps_its_journal_pull_request_open(run_state):
+    journal = {"pr": 9}
+
+    assert (
+        journal_tick(run_state, journal, now="2026-03-02T23:00:00+00:00") == []
+    )
+
+
+def test_a_run_past_two_days_rolls_its_journal_over(run_state):
+    assert journal_tick(
+        run_state, {"pr": 9}, now="2026-03-03T00:00:00+00:00"
+    ) == ["journal-rollover"]
+
+
+def test_a_journal_merged_within_the_day_is_not_rolled_over(run_state):
+    journal = {"pr": 10, "last_merged_at": "2026-03-04T12:00:00+00:00"}
+
+    assert journal_tick(run_state, journal, now=LATER) == []
+
+
+def test_a_journal_merged_a_day_ago_rolls_over_again(run_state):
+    journal = {"pr": 10, "last_merged_at": "2026-03-04T00:00:00+00:00"}
+
+    assert journal_tick(run_state, journal, now=LATER) == ["journal-rollover"]
+
+
+def test_the_rollover_intervals_are_settings(run_state):
+    settings = {
+        "journal": {"rollover_after_hours": 1, "rollover_every_hours": 1}
+    }
+
+    assert journal_tick(
+        run_state, {"pr": 9}, settings, now="2026-03-01T01:00:00+00:00"
+    ) == ["journal-rollover"]
+
+
+def test_a_journal_without_a_pull_request_is_not_rolled_over(run_state):
+    assert journal_tick(run_state, {}, now=LATER) == []

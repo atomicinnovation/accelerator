@@ -36,6 +36,17 @@ to it.
 The journals directory has no configuration key yet; use
 `{journals directory}` as shown.
 
+## Where the journal lives
+
+For an orchestration run, the journal lives in the run's journal workspace
+(the caller names it), never in an item workspace, and reaches the default
+branch only through the run's journal PR. Every create and every append is
+committed there at once, through the session's VCS, following the
+project's commit rules and the user's attribution rule, with a message
+such as `Record <the decision, briefly> in the <run id> journal`. Do not
+push: the coordinator publishes the journal PR. Outside a run, write the
+journal in the current working copy and commit it only if the user asks.
+
 ## Create a journal
 
 1. Take the title from the argument, or ask for one in a sentence. For an
@@ -51,7 +62,8 @@ The journals directory has no configuration key yet; use
    - `relates_to` with a `work-item:<id>` reference for each item in scope;
    - `status: "open"`;
    - keep the `## Entries` heading, and remove the placeholder entry.
-4. Write the file and report its path in one line.
+4. Write the file, commit it as "Where the journal lives" says, and
+   report its path in one line.
 
 ## Append an entry
 
@@ -63,7 +75,8 @@ Given a journal's path and a decision:
    options considered with their trade-offs, the decision, the reason, and
    what it affects. Entries are append-only: never edit an earlier entry. A
    changed decision is a new entry that names the one it replaces.
-3. Update `last_updated` and `last_updated_by` in the frontmatter.
+3. Update `last_updated` and `last_updated_by` in the frontmatter, and
+   commit the entry as "Where the journal lives" says.
 4. To close a journal, append a closing entry and set `status: "closed"`.
 
 Keep personal details, real network addresses and secrets out of the

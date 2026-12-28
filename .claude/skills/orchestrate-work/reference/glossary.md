@@ -26,6 +26,15 @@ written; do not coin a synonym.
 - **Decision journal** — a document of type `journal` and kind `decision`
   in `meta/journals/`, one per run, holding every decision with its
   options, who decided and why. Distinct from an ADR.
+- **Journal workspace** — an isolated workspace from the latest default
+  branch, kept by the coordinator for the decision journal alone. Never an
+  item workspace.
+- **Journal PR** — the one pull request per run that carries the decision
+  journal. Opened as a draft, pushed at each report, merged when the run
+  finishes, at a hand-over, and at each **journal rollover** (by default,
+  daily once a run is two days old), after which a fresh one continues the
+  same file. Only the journal PR touches the journal. It merges under the
+  same merge authority and required checks as any other pull request.
 - **Hand-over** — a file the coordinator writes to the run directory before
   a fresh coordinator session takes over, so the run continues without the
   old conversation.

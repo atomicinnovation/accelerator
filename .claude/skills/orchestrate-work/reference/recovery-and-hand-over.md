@@ -10,11 +10,15 @@ Read only these, in this order:
    if the user did not name it.
 2. The latest hand-over file in the run directory, if one exists.
 3. The tail of the decision journal (its last five entries).
-4. `run_state.py get <run dir> settings` and `render_progress.py <run dir>`.
+4. `run_state.py get <run dir> settings`, `run_state.py get <run dir>
+   journal` and `render_progress.py <run dir>`.
 
 Do not re-read step reports, logs or the conversation. Items whose status
 is `running` may have lost their subagent: dispatch a resume agent for each
-(see `briefs.md`), and restart the watch of every item at `L7`.
+(see `briefs.md`), and restart the watch of every item at `L7` and of the
+journal PR if one was merging. Check the journal workspace through the
+session's VCS: entries committed but not on the journal PR are published
+at the next report.
 
 ## When a subagent stops
 
@@ -41,7 +45,9 @@ before a long idle wait.
 1. Wait for the subagents running now to return, or note their agent ids.
 2. Write `<run dir>/hand-over-<filename stamp>.md` from
    `{skill dir}/templates/hand-over.md`.
-3. Record the hand-over in the events log and the decision journal.
+3. Record the hand-over in the events log and the decision journal, then
+   merge the journal PR (`journal-pr.md`), so the next session starts
+   from a journal on the default branch.
 4. Tell the user, in two lines, that a fresh session continues the run
    with `/orchestrate-work resume <run-id>`, and stop. Do not start new
    work after writing the hand-over.
