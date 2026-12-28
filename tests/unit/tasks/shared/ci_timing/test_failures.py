@@ -33,7 +33,7 @@ import traceback
 
 import pytest
 
-from tasks.shared.build_measurement.timeline import StampedLine
+from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
 from tasks.shared.ci_timing.failures import (
     SIGNATURES_FILE,
     attribute_failure,
@@ -41,6 +41,7 @@ from tasks.shared.ci_timing.failures import (
 )
 from tasks.shared.ci_timing.job_log import LoggedStep, StepLines, lines_by_step
 from tasks.shared.ci_timing.reading import read_run
+from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.ci_timing.record import (
     FailingTask,
     FailureAttribution,
@@ -71,7 +72,9 @@ from tasks.shared.paths import REPO_ROOT
 from tasks.shared.push_report import PushReport
 from tests.unit.tasks.shared.ci_timing.doubles import (
     PRERELEASE_OPENINGS,
+    RELEASE_GUARD,
     STEP_ATTRIBUTION,
+    lines_run_past_a_failure,
     logged_steps,
     saved_fixture_copy,
     step_attribution_job,
@@ -301,6 +304,27 @@ class TestEveryFailingTask:
         )
 
         assert failure.failing_tasks == ()
+
+
+class TestALogOfTasksRunPastAFailure:
+    def test_names_the_failing_task_once(self):
+        failure = attribute_failure(lines_run_past_a_failure(), COMMITTED)
+
+        assert failure.failing_tasks == (
+            FailingTask(task=ENTRYPOINT, test=Reported(value=ENTRYPOINT_TEST)),
+        )
+
+    def test_shows_a_lane_run_past_another_lanes_failure_finishing(self):
+        records = {
+            record.name: record
+            for record in task_records(lines_run_past_a_failure())
+        }
+
+        assert records[RELEASE_GUARD].outcome is TaskOutcome.SUCCEEDED
+        assert records[RELEASE_GUARD].finished_in_seconds == Reported(
+            value=733.02
+        )
+        assert records[ENTRYPOINT].outcome is TaskOutcome.FAILED
 
 
 def test_a_saved_real_failure_names_its_failing_tasks(tmp_path):

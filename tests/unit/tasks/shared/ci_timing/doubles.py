@@ -19,6 +19,7 @@ from tasks.shared.ci_timing.failures import SIGNATURES_FILE, load_signatures
 from tasks.shared.ci_timing.job_log import (
     POST_STEP_OPENING,
     LoggedStep,
+    StepLines,
     read_job_log,
 )
 from tasks.shared.ci_timing.record import (
@@ -731,3 +732,54 @@ def logged_steps(job: dict, openings: Mapping[str, str]) -> list[LoggedStep]:
 
 def write_inventory(inventory: BaselineInventory, path: Path) -> None:
     write_inventory_texts(inventory_texts(inventory, name=path.name), path)
+
+
+ENTRYPOINT = "test:integration:entrypoint"
+RELEASE_GUARD = "test:integration:release-guard"
+ENTRYPOINT_TEST = (
+    "tests/integration/entrypoint/test_accelerator_entrypoint.py"
+    "::test_concurrent_cold_cache_slow_downloader_all_succeed"
+)
+RUN_PAST_A_FAILURE_STEP = "Run integration tests"
+
+
+def _mise_prefix(task: str) -> str:
+    return f"\x1b[38;5;13m[{task}]\x1b[0m"
+
+
+def lines_run_past_a_failure() -> tuple[StepLines, ...]:
+    """A task step as `mise run --continue-on-error` logs it.
+
+    The entrypoint lane fails while release-guard runs on to its end; mise
+    then names the failed task again under its count of failed tasks.
+    """
+    entrypoint = _mise_prefix(ENTRYPOINT)
+    release_guard = _mise_prefix(RELEASE_GUARD)
+    texts = (
+        f"{entrypoint} $ invoke test.integration.entrypoint",
+        f"{release_guard} $ invoke test.integration.release_guard",
+        f"{entrypoint} FAILED {ENTRYPOINT_TEST} - timed out",
+        f"{entrypoint} exited with status 1",
+        f"{entrypoint} \x1b[31mERROR\x1b[0m task failed",
+        f"{release_guard} 16 passed in 731.20s",
+        f"{release_guard} Finished in 733.02s",
+        "\x1b[31mERROR\x1b[0m 1 task(s) failed:",
+        f"{entrypoint} exited with status 1",
+        f"{entrypoint} \x1b[31mERROR\x1b[0m task failed",
+    )
+    return (
+        StepLines(
+            LoggedStep(
+                name=RUN_PAST_A_FAILURE_STEP,
+                ran=True,
+                started_at=0,
+                completed_at=800,
+                opened_by=f"##[group]Run {RUN_PAST_A_FAILURE_STEP}",
+                failed=True,
+            ),
+            tuple(
+                StampedLine(at=float(at), text=text)
+                for at, text in enumerate(texts)
+            ),
+        ),
+    )

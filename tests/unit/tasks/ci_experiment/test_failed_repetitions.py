@@ -58,6 +58,7 @@ from tasks.ci_experiment.runs import (
     RunJobs,
 )
 from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_timing.failures import attribute_failure
 from tasks.shared.ci_timing.reading import read_run
 from tasks.shared.ci_timing.record import (
     FailingTask,
@@ -71,9 +72,12 @@ from tasks.shared.ci_timing.record import (
     TaskRecord,
     Unmatched,
 )
+from tasks.shared.ci_timing.task_records import task_records
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    RUN_PAST_A_FAILURE_STEP,
     SIGNATURES,
     job_record,
+    lines_run_past_a_failure,
     saved_fixture_copy,
     task_record,
 )
@@ -452,6 +456,29 @@ def _finished(outcome: TaskOutcome) -> Callable[[TaskRecord], TaskRecord]:
             "finished_in_seconds": Reported(value=600.0),
         }
     )
+
+
+def test_a_flake_beside_a_measured_lane_run_to_its_end_is_set_aside():
+    lines = lines_run_past_a_failure()
+    record = job_record(
+        JOB_NAME,
+        job_id=JOB_ID,
+        conclusion=JobConclusion.FAILURE,
+        steps=(
+            *STEPS[:4],
+            _step(
+                RUN_PAST_A_FAILURE_STEP,
+                "mise run --continue-on-error test:integration",
+            ),
+        ),
+        tasks=task_records(lines),
+        failure=Reported(value=attribute_failure(lines, SIGNATURES)),
+    )
+
+    judged = _judged(record)
+
+    assert judged.reasons == ()
+    assert judged.failing_tasks == (_failing(ENTRYPOINT, SLOW_DOWNLOADER),)
 
 
 @pytest.mark.parametrize("copy", list(REAL_FAILURES))
