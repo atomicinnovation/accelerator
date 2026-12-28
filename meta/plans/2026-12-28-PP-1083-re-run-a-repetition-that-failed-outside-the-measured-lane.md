@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "f5bf76c5984e26bb07fe1e36c7b236f83781748d"
 repository: "accelerator"
-last_updated: "2026-12-28T06:00:00+00:00"
+last_updated: "2026-12-28T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -114,6 +114,11 @@ PP-1022 canary slugs, keeps today's rule exactly.
   repetitions before it. Anything else, including any input the record
   cannot show, rules the slug out with exit 1, naming every reason the
   failure met.
+- Every experiment repetition job runs its task steps with `mise run
+  --continue-on-error`, so a task that fails does not stop the others and
+  a measured lane can be shown to have passed beside an outside-lane
+  failure. `main.yml`, and so PR and `main` CI, is unchanged. A slug whose
+  attempts were pushed without it is finished as it began.
 - A set-aside repetition is owed again like a cancelled one. The attempt
   that pushes it carries an `Experiment-Re-run` trailer naming the new
   repetition, the failed repetition and the failed run. A failure of that
@@ -191,7 +196,8 @@ Six phases, each mergeable on its own and each driven red-green-refactor:
 1. The CI timing record names every failing task with its failing test.
 2. A slug records its measured lanes (setting only; no behaviour change).
 3. The domain of judging a failed repetition, as pure code with no wiring.
-4. Push sets aside and re-runs (the behaviour change, with the README).
+4. Repetition jobs run every task to its end; push sets aside and
+   re-runs (the behaviour change, with the README).
 5. `ci-experiment:runs` reports set-asides and the runs that count.
 6. The ledger and PP-1014's decision rule.
 
@@ -715,13 +721,125 @@ ruled out by accident through another reason is caught.
 
 ### Overview
 
-Wire the judgement into `ci-experiment:push` through the failure policy.
-Slugs without measured lanes get `RefuseEveryFailure`, which calls
+Let every task of a repetition job run to its end, then wire the
+judgement into `ci-experiment:push` through the failure policy. Slugs
+without measured lanes get `RefuseEveryFailure`, which calls
 `require_no_failed_repetition` at both call sites as today.
 
 ### Changes Required:
 
-#### 1. Rename the record port
+#### 1. Repetition jobs run every task to its end
+
+Phase 1 found that in both real flakes mise stopped
+`test:integration:release-guard` mid-test when the outside-lane lane
+failed, so D13 would set aside neither. The user decided (D21) that
+experiment repetition jobs, and only they, run their tasks with mise's
+`--continue-on-error`. It lands first in this phase: the judgement it
+serves lands in the same phase, and like every change under
+`tasks/ci_experiment/` it reaches a slug only through the slug's harness.
+
+**Where the repetition job's command lives.** Nowhere in the harness as
+text: `experiment_workflow` (`tasks/ci_experiment/generator.py`) builds the
+repetition job from the arm's own `main.yml` job through a chain of
+`Rewrite`s (`keep_only_job`, `run_unconditionally_and_required_to_pass`,
+`repeat_over`, …), so the task step is the arm's `run: mise run <task>`
+copied as is (for `test-integration`, `mise run test:integration` in the
+step `Run integration tests`). `main.yml` stays untouched; the generator
+alone changes.
+
+**File**: `tasks/ci_experiment/generator.py`
+**Changes**:
+- A new rewrite, `continuing_past_a_failed_task`, added to
+  `experiment_workflow`'s chain. It rewrites each **task step** of the
+  job, a step whose `run` is one `mise run <task…>` line other than the
+  CPU count report (`REPORT_CPU_COUNTS`) and the speed probe
+  (`PROBE_RUNNER_SPEED`), to `mise run --continue-on-error <task…>`. A
+  set-up task such as `deps:install:nightly` is a task step too: the flag
+  changes nothing for a single task. Multi-line `run:` scripts and action
+  steps are left as they are. `_require_testable` keeps checking the
+  arm's pipeline before the rewrites, so the report and probe checks are
+  unchanged.
+
+**File**: `tasks/ci_experiment/history.py`, `tasks/ci_experiment/push.py`
+**Changes**: `PushedAttempt` knows, from its pushed workflow as it knows
+its cache policy, whether its repetition job continues past a failed
+task. Push refuses to push a new attempt that would continue past a
+failed task for a slug whose earlier attempts stop at the first, with
+`BegunStoppingAtTheFirstFailedTaskError` (exit 1): "the slug <slug> was
+begun from a harness whose repetition jobs stop at the first failed task,
+so finish it from a workspace at its base or start a new slug", as
+`RunnerSpeedNotProbedError.begun_before_the_probe` does for the probe
+(D22). Only the gate closure must match the base
+(`_require_the_running_gate`); the generator is the pushing workspace's,
+so without this refusal a slug pushed from a newer workspace could mix
+job definitions across its attempts.
+
+**Effects** (each stated in the README's **Failed repetitions**):
+- **The job's conclusion.** mise still exits non-zero when any task
+  fails (checked against mise 2026.10.8: it prints `ERROR 1 task(s)
+  failed:`, then `[<task>] exited with status 1` and `[<task>] ERROR task
+  failed`, and exits 1), so the task step fails and the job concludes
+  `failure` exactly as today; only the tasks that would have been stopped
+  run on, each printing its `Finished in` line. A failed repetition still
+  rules out a slug naming no measured lane. A failed job now runs longer
+  (every lane to its end), within the job's timeout; a job that then
+  overruns its timeout concludes `timed_out`, which stays fatal (D1).
+- **Comparability.** In a job where no task fails,
+  `--continue-on-error` changes nothing, so a landed repetition's figures
+  are those it would have had without it. Both arms of a slug are
+  generated by one generator with the same rewrite, so they share one job
+  definition, and D22 keeps every attempt of a slug on one definition. A
+  failed run's figures are never used, so the longer failed jobs reach no
+  figure.
+- **The gate's "gate modules must match the base" rule.** The change is
+  in `generator.py` and `history.py`, outside `gate_closure`, so
+  `EXPECTED_CLOSURE` stays byte for byte and `_require_the_running_gate`
+  is unaffected. `_require_the_gate_untouched` keeps every attempt's
+  `tasks/ci_experiment/` equal to its base's, attempts are pushed from a
+  workspace at the slug's base, and D22 refuses the rest, so a slug gets
+  the flag exactly when its base includes this phase. Slugs begun before
+  it never get it: PP-1022's `release-guard-canary-macos` and
+  `release-guard-canary-macos-2`, every `e1-release-guard-*` slug,
+  `speed-calibration-ubuntu-1` and `-2`, and the `aa3-*` slugs in the
+  ledger. PP-1022's next macOS slug gets it by starting from a base that
+  holds phase 4, which D20 already requires.
+- **Reading the log.** `tasks_mise_reported_failing` already treats both
+  the `exited with status` and the `ERROR task failed` lines as failure
+  lines and keeps each task once; the lane that ran on prints its own
+  `Finished in`, which D13 reads. D8's task step (the last step whose
+  command starts `mise run `) is unchanged by the flag.
+
+**Tests first**:
+- `tests/unit/tasks/ci_experiment/test_generator.py`:
+  `test_the_repetition_job_runs_its_tasks_past_a_failed_task` (the
+  generated `test-integration` job's task step is
+  `mise run --continue-on-error test:integration`),
+  `test_every_task_step_of_a_job_continues_past_a_failed_task` (a job
+  with a set-up task step and two task steps),
+  `test_the_cpu_count_report_and_speed_probe_are_left_as_they_are` and
+  `test_a_multi_line_run_step_is_left_as_it_is`.
+- `tests/unit/tasks/test_continue_on_error_workflow.py` (new, beside
+  `test_runner_speed_probe_workflow.py`, reading the real workflows):
+  `test_no_pr_or_main_job_continues_past_a_failed_task` (no step of
+  `main.yml` or `runtime-pin-guard.yml` passes `--continue-on-error` or
+  `-c` to `mise run`) and
+  `test_the_experiment_built_from_main_continues_past_a_failed_task` (the
+  `test-integration` repetition job generated from the real `main.yml`
+  does).
+- `test_push.py`:
+  `test_a_slug_begun_stopping_at_the_first_failed_task_is_refused_from_a_newer_harness`
+  (exit 1, naming finishing from a workspace at its base) and
+  `test_a_slug_begun_continuing_past_a_failed_task_is_pushed_as_it_began`.
+- `tests/unit/tasks/shared/ci_timing/test_failures.py`:
+  `test_a_log_of_tasks_run_past_a_failure_names_the_failing_task_once`
+  and `test_a_lane_run_past_another_lanes_failure_finishes` (a log in the
+  shape mise prints with `--continue-on-error`: the other lane's
+  `TaskRecord` is `SUCCEEDED` with a reported `finished_in_seconds`).
+- `test_failed_repetitions.py`:
+  `test_a_flake_beside_a_measured_lane_run_to_its_end_is_set_aside`, from
+  that log's record.
+
+#### 2. Rename the record port
 
 **Files**: `tasks/ci_experiment/speed_records.py` (renamed
 `repetition_records.py`), `speed_class_counts.py`, `push.py`,
@@ -741,7 +859,7 @@ becomes `repetition_records`, and the three new modules join it;
 `EXPECTED_CLOSURE` stays byte for byte. The port now serves failures as
 well as speeds.
 
-#### 2. Gathering failed repetitions
+#### 3. Gathering failed repetitions
 
 **File**: `tasks/ci_experiment/failed_repetition_records.py` (new)
 **Changes**: `failed_repetitions_of(histories, records, measured)` turns
@@ -772,7 +890,7 @@ settings by `failed_repetition_policy(measured)`, with one interface:
   An unreachable record still exits 75, and an unmatched marking or
   disagreeing measured lanes still refuse with exit 1.
 
-#### 3. The push step
+#### 4. The push step
 
 **File**: `tasks/ci_experiment/push.py`
 **Changes**:
@@ -805,7 +923,7 @@ each held failure; `_live_ports` builds the renamed port; the
 `--measured-lane` help gains "a failure outside every measured lane may
 be re-run once".
 
-#### 4. Tests first
+#### 5. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_push.py`,
 `test_failed_repetition_records.py` (new), `push_world.py` (one helper,
@@ -861,10 +979,13 @@ conclusion and the fake record reader's `JobRecord`).
   `judge_slug` on a run in flight holds its failure; two failed
   repetitions of one run read the run once.
 
-#### 5. Docs
+#### 6. Docs
 
 **File**: `tasks/README.md`
-**Changes**: rewrite **Failed repetitions** with: the measured lanes; one
+**Changes**: rewrite **Failed repetitions** with: the measured lanes; that
+repetition jobs, unlike PR and `main` CI, run their task steps with
+`mise run --continue-on-error`, and its effects on the job's conclusion,
+comparability and slugs begun without it (D21, D22); one
 re-run per repetition; the eligibility conditions; the rule-out cases
 (measured lane failed or not shown to pass, timeout, any step but the
 task step, an unreadable record, attribution, tasks or tests, a re-run's
@@ -900,6 +1021,8 @@ four requests per uncached run, A/A slugs included.
 
 #### Manual Verification:
 
+- [ ] A pushed repetition job's log shows `mise run --continue-on-error`
+  in its task step, and a `main` run's does not.
 - [ ] After merge, PP-1022's next macOS slug, pushed with
   `--measured-lane test:integration:release-guard`, re-runs a
   design-automation or entrypoint flake once and reports it.
@@ -1148,12 +1271,48 @@ every such flake. Note too that the record gives a task mise stopped the
 outcome `succeeded`; only the missing `Finished in` time shows it did not
 finish, which D13's rule already requires.
 
-As the rules stand, phase 4 would set aside neither flake that motivated
-the work. This needs the user's decision before phase 4.
+As the rules stood, phase 4 would have set aside neither flake that
+motivated the work. The user decided on 2026-12-28 (below, and D21).
 
 mise's own `--continue-on-error` (`mise run -c`) runs every task to its
 end despite a failure; it is one way the measured lane could be let
 finish, if the user chooses to change the rule or the repetition job.
+
+#### With `--continue-on-error` (the user's decision of 2026-12-28): eligible if release-guard passes
+
+The user chose that experiment repetition jobs run their tasks with
+`--continue-on-error` (D21, phase 4 change 1); D13 is unchanged. Judging
+the two flakes again as they would run under it, with measured lane
+`test:integration:release-guard`:
+
+- Each job still fails in its task step: `Run integration tests`, whose
+  command becomes `mise run --continue-on-error test:integration`, is
+  still the job's last step starting `mise run ` (D8), and mise still
+  exits 1, so the job concludes `failure`, not `timed_out`.
+- Each still names exactly one failing task, outside the measured lane,
+  with a reported failing test: `test:integration:design-automation`
+  (`a click that navigates to an internal host is refused`) and
+  `test:integration:entrypoint`
+  (`test_concurrent_cold_cache_slow_downloader_all_succeed`). Both are
+  in the baseline arm, neither was a re-run, and the slug would hold
+  fewer than 3 set-asides.
+- release-guard would no longer be stopped, so the one reason each met,
+  `MEASURED_LANE_UNPROVEN`, now turns on how the lane itself ends: if it
+  passes and prints its `Finished in` line, its `TaskRecord` is
+  `SUCCEEDED` with a reported time, and each flake **would be set
+  aside** and re-run once. If release-guard itself fails, the job meets
+  `MEASURED_LANE_FAILED`; if the lane runs the job past its timeout, the
+  job concludes `timed_out` (`TIMED_OUT`); either rules the slug out, as
+  it should.
+
+The saved copies cannot show which: their release-guard was cut off
+after 5 min 15 s and 8 min 1 s, part way through its first test, so they
+hold no evidence of how it would have ended. Phase 4's
+`test_a_flake_beside_a_measured_lane_run_to_its_end_is_set_aside` pins
+the eligible case from a log in the `--continue-on-error` shape, and
+`test_the_saved_real_failure_is_judged` (phase 3) keeps pinning the
+saved, cut-off copy as `MEASURED_LANE_UNPROVEN`, still the right verdict
+for a log in which the measured lane did not finish.
 
 #### Checks
 
@@ -1332,6 +1491,13 @@ by fields when the code that enforces it lands.
   lane cut short after one binary still reports a run.
 - **Cost**: if mise stops the measured lane before it finishes on an
   outside-lane flake, that flake still rules the slug out.
+- **Notes**: phase 1 met this cost in full: in both real flakes mise
+  stopped release-guard before it finished. The user's decision of
+  2026-12-28 (D21) keeps this rule and removes the cause in experiment
+  repetition jobs, which run their tasks with `--continue-on-error`, so
+  the measured lane runs to its end beside an outside-lane failure and
+  this rule then turns on whether it passed. A log in which the measured
+  lane still did not finish stays ruled out.
 
 ### D14: The CI run record moves to version 3 with a required field
 
@@ -1419,6 +1585,40 @@ by fields when the code that enforces it lands.
 - **Cost**: for such a slug, `ci-experiment:runs` from a later checkout
   may report a set-aside that its push rules out; start PP-1022's slug
   only from a base holding phase 4.
+
+### D21: Experiment repetition jobs run their tasks with `--continue-on-error`
+
+- **Decided in**: plan (the user's decision of 2026-12-28)
+- **Status**: active
+- **Alternatives**:
+  - keep D13 as it is, so a flake that stops the measured lane stays
+    fatal
+  - drop D13's proof that the measured lane passed
+  - run every CI job, PR and `main` included, with `--continue-on-error`
+- **Why**: phase 1 found that in both real PP-1022 flakes mise stopped
+  `test:integration:release-guard` mid-test when another lane failed, so
+  under D13 neither would be set aside. Letting every task of a
+  repetition job run to its end lets the measured lane be shown passing
+  without weakening D13, and changes nothing in a job where no task
+  fails, so landed repetitions are measured as before. PR and `main` CI
+  keep stopping at the first failed task.
+- **Cost**: a failed repetition job runs every lane to its end, spending
+  more runner minutes, and can overrun its timeout, which stays fatal;
+  experiment repetition jobs no longer run exactly `main.yml`'s task
+  command; slugs begun before the change never get it (D22).
+
+### D22: A slug begun stopping at the first failed task is finished as it began
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let a newer workspace push `--continue-on-error`
+  attempts into an older slug; tie the flag to slugs naming measured
+  lanes
+- **Why**: only the gate closure must match the base; the generator is
+  the pushing workspace's, so a slug could otherwise mix job definitions
+  across attempts. The refusal mirrors `begun_before_the_probe`.
+- **Cost**: an older slug is finished from a workspace at its base or
+  started again.
 
 ## References
 

@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-28T00:20:00+00:00"
+last_updated: "2026-12-28T12:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -176,6 +176,15 @@ Terms used below:
    repetition per run, so leaving a set-aside run out of the arm is
    enough. Until then, the README states that `measure:compare-ci` reads
    every job of each run it is given.
+9. **Repetition jobs run every task to its end.** In CI experiment
+   repetition jobs only, the task step runs its tasks with `mise run
+   --continue-on-error`, so a task that fails outside the measured lane
+   does not stop the measured lane, which can then be shown to have
+   passed. A failed task still fails the step and the job (`failure`).
+   PR and `main` CI, as `main.yml` defines them, do not change. Both arms
+   of a slug share the one job definition; a slug whose attempts were
+   pushed without the flag is finished as it began (from a workspace at
+   its base) or started again.
 
 ## Acceptance Criteria
 
@@ -239,6 +248,16 @@ Terms used below:
 - [ ] Given an arm that has already met its target, when one of its
       repetitions fails eligibly, then the push reports it as set aside,
       counts it toward the limit of 3, and pushes no re-run for it.
+- [ ] Given a slug started from a base that includes this item, when its
+      repetition job is generated, then its task step runs `mise run
+      --continue-on-error <task>`, while no job of `main.yml` passes
+      `--continue-on-error`; and when a task outside the measured lane
+      fails, the measured lane still runs to its end and the job
+      concludes `failure`.
+- [ ] Given a slug whose earlier attempts' repetition jobs stop at the
+      first failed task, when it is pushed from a harness that would add
+      `--continue-on-error`, then the push refuses with exit 1 and says to
+      finish it from a workspace at its base or start a new slug.
 - [ ] The ledger's Iteration template has a **Re-runs** field with the
       fields of requirement 6, and the ledger's introduction, the README's
       **Failed repetitions** and **Exit codes** sections and PP-1014's
@@ -268,6 +287,13 @@ None. The questions raised while drafting are settled under Decisions.
   readers each name only the first failing test, so every failing task is
   recorded with its first failing test rather than every failing test.
   Decided in: plan (coordinator, 2026-12-28).
+- **Repetition jobs run with `--continue-on-error`**: in both real
+  PP-1022 flakes mise stopped `test:integration:release-guard` mid-test
+  when another lane failed, so the measured lane could not be shown to
+  have passed and neither flake would be set aside. In CI experiment
+  repetition jobs only, tasks run with `mise run --continue-on-error`;
+  PR and `main` CI do not change. Decided in: plan (the user's decision
+  of 2026-12-28, option A).
 - **Task sources**: research found no record of the sources each task
   declares, so every candidate-arm failure counts as inside the changed
   code (requirement 4's fallback); the path test follows as its own item.
