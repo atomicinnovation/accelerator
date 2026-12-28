@@ -85,9 +85,9 @@ they still resolved.
 ## Testing
 
 - [x] `accelerator corpus frontmatter validate` passes for the review.
-- [ ] `accelerator corpus frontmatter validate` for the work item reports
-  one `DANGLING-REF`: `relates_to: work-item:PP-1081`. PP-1081 exists only
-  on PR #355's branch, so the reference resolves once #355 merges.
+- [x] `accelerator corpus frontmatter validate` passes for the work item.
+  Its `relates_to: work-item:PP-1081` reference resolves now that #355
+  has merged.
 - [x] The Linear push preview, then the push, promoted the draft to
   PP-1084. The promotion rewrote only the ID, the `external_id`, the
   `aliases` and the H1, so no quoted prose needed restoring (PP-1077).
@@ -95,8 +95,6 @@ they still resolved.
 
 ## Notes for Reviewers
 
-- Merge #355 first, or with this PR, so that the `relates_to` reference
-  to PP-1081 resolves.
 - PP-1084 records the release order as prose, not as a `blocks` edge: it
   should ship in the same release as PP-1081, or before it. A matching
   note on PR #355 would make that order visible to whoever releases
