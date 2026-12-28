@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Render an orchestration run's progress from its state.json.
+
+Usage: render_progress.py RUN_DIR [--since ISO] [--if-changed]
+       [--board PATH]
+
+Prints the summary: the run's flow state, one line per open item, what
+each item finished since the last report, the settled items, and the
+waits register. --if-changed prints nothing when the summary matches the
+last one printed. --board also writes a static HTML board.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+SETTLED = ("landed", "done")
+IN_HAND = ("running", "ready")
+BOARD_COLUMNS = (
+    "ready",
+    "running",
+    "needs-user",
+    "paused",
+    "blocked",
+    "failed",
+    "landed",
+    "done",
+)
+LAST_SUMMARY = "last-summary.txt"
+
+
+@dataclass(frozen=True)
+class Event:
+    at: str
+    subject: str
+    text: str
+
+    @property
+    def is_narrative(self) -> bool:
+        return not self.text.startswith(("set ", "removed "))
+
+
+@dataclass(frozen=True)
+class Run:
+    state: dict
+    events: list[Event]
+
+    @property
+    def items(self) -> dict[str, dict]:
+        return self.state.get("items", {})
+
+    def ordered_items(self) -> list[tuple[str, dict]]:
+        return sorted(
+            self.items.items(),
+            key=lambda entry: (entry[1].get("order", 0), entry[0]),
+        )
+
+
+def load_run(run_dir: Path) -> Run:
+    state = json.loads((run_dir / "state.json").read_text())
+    events_file = run_dir / "events.log"
+    lines = events_file.read_text().splitlines() if events_file.exists() else []
+    events = [Event(*line.split("\t", 2)) for line in lines if line.count("\t")]
+    return Run(state, events)
+
+
+def flow_state(run: Run) -> str:
+    open_items = {
+        item_id: item
+        for item_id, item in run.items.items()
+        if item["status"] not in SETTLED
+    }
+    if not open_items:
+        return "finished"
+    trouble = _trouble(open_items)
+    in_hand = any(item["status"] in IN_HAND for item in open_items.values())
+    if not in_hand:
+        return f"halted ({trouble})"
+    if trouble:
+        return f"slow ({trouble})"
+    return "moving"
+
+
+def _trouble(items: dict[str, dict]) -> str:
+    groups = (
+        (("needs you", "need you"), ("needs-user", "paused")),
+        (("blocked", "blocked"), ("blocked",)),
+        (("failed", "failed"), ("failed",)),
+    )
+    parts = []
+    for (singular, plural), statuses in groups:
+        ids = sorted(
+            i for i, item in items.items() if item["status"] in statuses
+        )
+        if ids:
+            label = singular if len(ids) == 1 else plural
+            parts.append(f"{len(ids)} {label}: {', '.join(ids)}")
+    failing = sorted(
+        i
+        for i, item in items.items()
+        if str(item.get("checks", "")).startswith("failing")
+    )
+    if failing:
+        parts.append(
+            f"{len(failing)} with failing checks: {', '.join(failing)}"
+        )
+    return "; ".join(parts)
+
+
+def item_line(item_id: str, item: dict) -> str:
+    name = f"{item_id} {item['title']}" if item.get("title") else item_id
+    line = f"{name}: {item.get('next') or '-'} {item['status']}"
+    if item.get("pr"):
+        line += f", PR #{item['pr']} checks {item.get('checks', 'unknown')}"
+    if item.get("needs_user"):
+        line += f"; needs you: {item['needs_user']}"
+    if item.get("blockers"):
+        line += f"; blocked by: {'; '.join(item['blockers'])}"
+    return line
+
+
+def summarise(run: Run, since: str | None = None) -> list[str]:
+    since = since or run.state.get("reporting", {}).get("last_report_at")
+    lines = [f"{run.state['run_id']}: {flow_state(run)}"]
+    settled = []
+    for item_id, item in run.ordered_items():
+        if item["status"] in SETTLED:
+            settled.append(item_id)
+            continue
+        lines.append(item_line(item_id, item))
+        finished = [
+            event.text
+            for event in run.events
+            if since
+            and event.subject == item_id
+            and event.at > since
+            and event.is_narrative
+        ]
+        if finished:
+            lines.append(f"  since last report: {'; '.join(finished)}")
+    if settled:
+        lines.append(f"settled: {', '.join(sorted(settled))}")
+    waits = run.state.get("waits", {})
+    if waits:
+        lines.append("waits:")
+        lines.extend(
+            _wait_line(wait_id, wait) for wait_id, wait in sorted(waits.items())
+        )
+    return lines
+
+
+def _wait_line(wait_id: str, wait: dict) -> str:
+    return (
+        f"  {wait_id} ({wait.get('item', 'run')}): "
+        f"{wait.get('waits_for', '?')}; "
+        f"unblock: {wait.get('unblocker', '?')}; "
+        f"you can: {wait.get('user_action', 'nothing')}; "
+        f"expected: {wait.get('expected', 'unknown')}"
+    )
+
+
+def board(run: Run) -> str:
+    statuses = list(BOARD_COLUMNS) + sorted(
+        {item["status"] for item in run.items.values()} - set(BOARD_COLUMNS)
+    )
+    columns = []
+    for status in statuses:
+        cards = "".join(
+            f"<li><b>{html.escape(item_id)}</b> "
+            f"{html.escape(item.get('title', ''))}"
+            f"<br>{html.escape(item_line(item_id, item))}</li>"
+            for item_id, item in run.ordered_items()
+            if item["status"] == status
+        )
+        columns.append(
+            f"<section><h2>{html.escape(status)}</h2><ul>{cards}</ul></section>"
+        )
+    title = html.escape(f"{run.state['run_id']}: {flow_state(run)}")
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<title>{title}</title><style>"
+        "body{font-family:system-ui,sans-serif;margin:1rem}"
+        "main{display:flex;gap:.75rem;align-items:flex-start}"
+        "section{flex:1;background:#f4f4f5;border-radius:6px;padding:.5rem}"
+        "h2{font-size:.9rem;text-transform:uppercase}"
+        "ul{list-style:none;padding:0;margin:0}"
+        "li{background:#fff;border-radius:4px;padding:.4rem;margin:.3rem 0;"
+        "font-size:.85rem}"
+        f"</style></head><body><h1>{title}</h1>"
+        f"<main>{''.join(columns)}</main></body></html>\n"
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Render run progress.")
+    parser.add_argument("run_dir", type=Path)
+    parser.add_argument("--since")
+    parser.add_argument("--if-changed", action="store_true")
+    parser.add_argument("--board", type=Path)
+    args = parser.parse_args(argv)
+
+    run = load_run(args.run_dir)
+    text = "\n".join(summarise(run, args.since)) + "\n"
+    if args.board:
+        args.board.write_text(board(run))
+    last = args.run_dir / LAST_SUMMARY
+    if args.if_changed and last.exists() and last.read_text() == text:
+        return 0
+    last.write_text(text)
+    print(text, end="")
+    if args.board:
+        print(f"board: {args.board}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

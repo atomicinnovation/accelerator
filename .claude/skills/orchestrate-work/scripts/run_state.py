@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Read and change an orchestration run's state.json, one value at a time.
+
+Usage:
+  run_state.py init RUN_DIR [--at ISO]
+  run_state.py get RUN_DIR [PATH]
+  run_state.py set RUN_DIR PATH VALUE [--at ISO]
+  run_state.py unset RUN_DIR PATH [--at ISO]
+  run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
+  run_state.py tick RUN_DIR [--at ISO]
+  run_state.py runs ORCHESTRATION_DIR
+
+PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
+or plain text when it does not parse as JSON. Every change appends one
+line to events.log; a change that leaves the value as it was is no change.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+
+from now import utc_now
+
+STATE = "state.json"
+EVENTS = "events.log"
+LOCK = ".lock"
+SETTLED = {"landed", "done"}
+PREPARATION_STEPS = 4
+MISSING = object()
+
+
+def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
+    if (run_dir / STATE).exists():
+        raise FileExistsError(f"a run already exists at {run_dir}")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    ignore = run_dir.parent / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n")
+    _write(
+        run_dir,
+        {
+            "run_id": run_id,
+            "started_at": started_at,
+            "settings": {},
+            "items": {},
+            "waits": {},
+            "ticks": 0,
+        },
+    )
+    (run_dir / EVENTS).touch()
+
+
+def read(run_dir: Path, path: str = "") -> object:
+    value = _load(run_dir)
+    for key in _keys(path):
+        value = value[key]
+    return value
+
+
+def update(
+    run_dir: Path, path: str, value: object, at: str, patience: float = 10
+) -> bool:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        *parents, last = _keys(path)
+        container = state
+        for key in parents:
+            container = container.setdefault(key, {})
+        if container.get(last, MISSING) == value:
+            return False
+        container[last] = value
+        _write(run_dir, state)
+        subject, field = _subject_of(path)
+        _append(run_dir, at, subject, f"set {field} = {_compact(value)}")
+        return True
+
+
+def remove(run_dir: Path, path: str, at: str, patience: float = 10) -> bool:
+    with _locked(run_dir, patience):
+        state = _load(run_dir)
+        *parents, last = _keys(path)
+        container = state
+        for key in parents:
+            container = container.get(key, {})
+        if last not in container:
+            return False
+        del container[last]
+        _write(run_dir, state)
+        _append(run_dir, at, "run", f"removed {path}")
+        return True
+
+
+def record_event(run_dir: Path, subject: str, text: str, at: str) -> None:
+    _append(run_dir, at, subject, text)
+
+
+def plan_tick(state: dict[str, object], now: str) -> list[str]:
+    items = state.get("items", {})
+    budget = state.get("settings", {}).get("parallelism", {}).get("items", 1)
+    running = sum(1 for item in items.values() if item["status"] == "running")
+    lines = []
+    for item_id in sorted(items, key=lambda i: (items[i].get("order", 0), i)):
+        if running >= budget:
+            break
+        item = items[item_id]
+        if _dispatchable(item, items):
+            lines.append(f"dispatch {item_id} {item['next']}")
+            running += 1
+    for wait_id, wait in sorted(state.get("waits", {}).items()):
+        trigger = wait.get("trigger", {})
+        if "at" in trigger:
+            if trigger["at"] <= now:
+                lines.append(f"due {wait_id}")
+        else:
+            lines.append(f"check {wait_id}")
+    return lines
+
+
+def tick(run_dir: Path, now: str) -> list[str]:
+    count = read(run_dir, "ticks") + 1
+    update(run_dir, "ticks", count, now)
+    return [*plan_tick(_load(run_dir), now), f"tick {count}"]
+
+
+def runs(root: Path) -> list[tuple[str, str]]:
+    found = []
+    for state_file in root.glob(f"*/{STATE}"):
+        state = json.loads(state_file.read_text())
+        found.append((state["run_id"], state["started_at"]))
+    return sorted(found, key=lambda run: run[1], reverse=True)
+
+
+def _dispatchable(item: dict[str, object], items: dict[str, object]) -> bool:
+    return (
+        item["status"] == "ready"
+        and bool(item.get("next"))
+        and _released(item, items)
+    )
+
+
+def _released(item: dict[str, object], items: dict[str, object]) -> bool:
+    if _step_number(item["next"]) <= PREPARATION_STEPS:
+        return True
+    for dependency in item.get("depends_on", []):
+        if dependency not in items:
+            continue
+        if items[dependency]["status"] in SETTLED:
+            continue
+        if item.get("stacked_on") == dependency and items[dependency].get("pr"):
+            continue
+        return False
+    return True
+
+
+def _step_number(step: str) -> int:
+    digits = step.lstrip("WL").split(".")[0]
+    return int(digits) if digits.isdigit() else PREPARATION_STEPS + 1
+
+
+def _keys(path: str) -> list[str]:
+    return [key for key in path.split("/") if key]
+
+
+def _subject_of(path: str) -> tuple[str, str]:
+    keys = _keys(path)
+    if keys[0] == "items" and len(keys) > 2:
+        return keys[1], "/".join(keys[2:])
+    if keys[0] == "items" and len(keys) == 2:
+        return keys[1], "item"
+    return "run", path
+
+
+def _compact(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"))
+
+
+def _load(run_dir: Path) -> dict[str, object]:
+    return json.loads((run_dir / STATE).read_text())
+
+
+def _write(run_dir: Path, state: dict[str, object]) -> None:
+    descriptor, temporary = tempfile.mkstemp(dir=run_dir, prefix=".state-")
+    with os.fdopen(descriptor, "w") as handle:
+        json.dump(state, handle, indent=2)
+        handle.write("\n")
+    Path(temporary).replace(run_dir / STATE)
+
+
+def _append(run_dir: Path, at: str, subject: str, text: str) -> None:
+    with (run_dir / EVENTS).open("a") as log:
+        log.write(f"{at}\t{subject}\t{text}\n")
+
+
+@contextmanager
+def _locked(run_dir: Path, patience: float) -> Iterator[None]:
+    lock = run_dir / LOCK
+    deadline = time.monotonic() + patience
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"{lock} is held") from None
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _parse_value(text: str) -> object:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Orchestration run state.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("init", "set", "unset", "event", "tick"):
+        command = commands.add_parser(name)
+        command.add_argument("run_dir", type=Path)
+        command.add_argument("--at")
+    commands.choices["set"].add_argument("path")
+    commands.choices["set"].add_argument("value")
+    commands.choices["unset"].add_argument("path")
+    commands.choices["event"].add_argument("subject")
+    commands.choices["event"].add_argument("text")
+    get = commands.add_parser("get")
+    get.add_argument("run_dir", type=Path)
+    get.add_argument("path", nargs="?", default="")
+    commands.add_parser("runs").add_argument("root", type=Path)
+    args = parser.parse_args(argv)
+
+    at = getattr(args, "at", None) or (
+        utc_now() if args.command not in {"get", "runs"} else ""
+    )
+    if args.command == "init":
+        initialise(args.run_dir, args.run_dir.name, at)
+    elif args.command == "get":
+        print(_compact(read(args.run_dir, args.path)))
+    elif args.command == "set":
+        update(args.run_dir, args.path, _parse_value(args.value), at)
+    elif args.command == "unset":
+        remove(args.run_dir, args.path, at)
+    elif args.command == "event":
+        record_event(args.run_dir, args.subject, args.text, at)
+    elif args.command == "tick":
+        print("\n".join(tick(args.run_dir, at)))
+    else:
+        for run_id, started_at in runs(args.root):
+            print(f"{run_id}\t{started_at}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
