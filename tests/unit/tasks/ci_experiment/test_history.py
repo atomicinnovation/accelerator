@@ -380,7 +380,7 @@ def _failed(history: ArmHistory) -> list[tuple[str, int | None, int, str]]:
             attempt.branch.name,
             attempt.run_id,
             outcome.repetition,
-            outcome.job.name,
+            outcome.first_job.name,
         )
         for attempt in history.failed_attempts
         for outcome in attempt.failed
@@ -408,7 +408,7 @@ def test_a_failed_repetition_job_names_its_attempt_run_and_job(conclusion):
     ]
     (failed,) = history.failed_attempts[0].failed
     assert failed.standing is RepetitionStanding.FAILED
-    assert failed.job.observed == conclusion
+    assert failed.first_job.observed == conclusion
 
 
 def test_each_failed_repetition_of_an_attempt_is_an_outcome():
@@ -624,8 +624,10 @@ def _outcomes(
         (
             outcome.repetition,
             outcome.standing,
-            outcome.job.name if isinstance(outcome, ReasonedOutcome) else None,
-            outcome.job.observed
+            outcome.first_job.name
+            if isinstance(outcome, ReasonedOutcome)
+            else None,
+            outcome.first_job.observed
             if isinstance(outcome, ReasonedOutcome)
             else None,
         )

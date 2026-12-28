@@ -8,6 +8,11 @@ from tasks.ci_experiment.api_requests import (
 )
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.gate_job import gate_job_name
+from tasks.ci_experiment.recorded_repetitions import (
+    RepetitionOnOs,
+    RepetitionRecordsUnreachableError,
+    RepetitionRecordsUnreadableError,
+)
 from tasks.ci_experiment.refusals import (
     ChangeRequiredError,
     TransientRefusalError,
@@ -15,10 +20,7 @@ from tasks.ci_experiment.refusals import (
 from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.repetition_records import (
     CalibrationUnreadableError,
-    RepetitionOnOs,
     RepetitionRecordReader,
-    RepetitionRecordsUnreachableError,
-    RepetitionRecordsUnreadableError,
     ReservedTransport,
     SignaturesUnreadableError,
     live_repetition_records,

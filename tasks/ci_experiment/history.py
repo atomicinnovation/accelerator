@@ -28,7 +28,8 @@ from .runs import (
 )
 
 RUN_LISTING_PATIENCE = timedelta(minutes=5)
-FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})
+TIMED_OUT = "timed_out"
+FAILED_CONCLUSIONS = frozenset({"failure", TIMED_OUT})
 WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
     Arm.BASELINE: (
         "the base's task failed, so the experiment has no valid baseline"
@@ -255,6 +256,10 @@ class RepetitionJob:
     name: str
     observed: str
 
+    @property
+    def timed_out(self) -> bool:
+        return self.observed == TIMED_OUT
+
 
 @dataclasses.dataclass(frozen=True)
 class UnreasonedOutcome:
@@ -277,18 +282,19 @@ class ReasonedOutcome:
             raise MismatchedOutcomeError(self.standing)
 
     @property
-    def job(self) -> RepetitionJob:
+    def first_job(self) -> RepetitionJob:
         return self.jobs[0]
 
     @property
     def described(self) -> str:
         observed = (
             ""
-            if self.job.observed == self.standing
-            else f" [{self.job.observed}]"
+            if self.first_job.observed == self.standing
+            else f" [{self.first_job.observed}]"
         )
         return (
-            f"rep {self.repetition} {self.standing}{observed} ({self.job.name})"
+            f"rep {self.repetition} {self.standing}{observed} "
+            f"({self.first_job.name})"
         )
 
 
@@ -557,14 +563,15 @@ class FailedRepetitionError(ChangeRequiredError):
 def _failure_line(attempt: AttemptRepetitions, outcome: ReasonedOutcome) -> str:
     line = (
         f"{attempt.branch.name} run {attempt.run_id} repetition "
-        f"{outcome.repetition}: {outcome.job.name}"
+        f"{outcome.repetition}: {outcome.first_job.name}"
     )
     if attempt.run_in_flight:
-        line += (
-            f" (the run is still in progress; gh run cancel "
-            f"{attempt.run_id} stops it)"
-        )
+        line += still_in_progress(attempt.run_id)
     return line
+
+
+def still_in_progress(run_id: int | None) -> str:
+    return f" (the run is still in progress; gh run cancel {run_id} stops it)"
 
 
 def require_no_failed_repetition(

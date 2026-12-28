@@ -48,6 +48,7 @@ def run_record(
         "head_branch": branch,
         "head_sha": head_sha or f"{run_id:040x}",
         "head_repository": {"full_name": head_repository},
+        "run_attempt": 1,
         "created_at": stamp(created_at),
         "updated_at": stamp(updated_at or created_at),
     }

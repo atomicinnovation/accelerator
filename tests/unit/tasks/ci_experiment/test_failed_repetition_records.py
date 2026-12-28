@@ -5,17 +5,17 @@ import pytest
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy
-from tasks.ci_experiment.failed_repetition_records import (
-    RefuseEveryFailure,
-    SetAsideOutsideMeasuredLanes,
-    failed_repetition_policy,
-    judge_slug,
-)
+from tasks.ci_experiment.failed_repetition_records import judge_slug
 from tasks.ci_experiment.failed_repetitions import (
     FailedJob,
     RepetitionRulesOutTheSlugError,
     RuleOutReason,
-    SlugFailures,
+)
+from tasks.ci_experiment.failure_policy import (
+    FailuresReported,
+    RefuseEveryFailure,
+    SetAsideOutsideMeasuredLanes,
+    failed_repetition_policy,
 )
 from tasks.ci_experiment.history import (
     ArmHistory,
@@ -27,17 +27,18 @@ from tasks.ci_experiment.history import (
     ReRun,
 )
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
-from tasks.ci_experiment.repetition_job import repetition_job_name
-from tasks.ci_experiment.repetition_records import (
+from tasks.ci_experiment.recorded_repetitions import (
     RecordedJob,
     RepetitionOnOs,
     RepetitionRecordsUnreachableError,
     RepetitionRecordsUnreadableError,
 )
+from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
     AttemptRun,
     AttemptRunState,
+    JobsNotRead,
     RunJob,
     RunJobs,
 )
@@ -109,6 +110,7 @@ def _run(
     conclusions: Mapping[tuple[str, int], str | None],
     *,
     in_flight: bool = False,
+    run_attempt: int = 1,
 ) -> AttemptRun:
     return AttemptRun(
         id=run_id,
@@ -125,6 +127,7 @@ def _run(
             )
             for (os, repetition), conclusion in conclusions.items()
         ),
+        run_attempt=run_attempt,
     )
 
 
@@ -194,7 +197,7 @@ def records() -> FakeRecords:
 
 
 def _a_baseline_failure_on_macos(
-    records: FakeRecords, *, run_id: int = 301
+    records: FakeRecords, *, run_id: int = 301, run_attempt: int = 1
 ) -> dict[Arm, ArmHistory]:
     pushed = _pushed(_branch(), RepetitionRange(3, 3))
     name = repetition_job_name(pushed.branch, MACOS, 3)
@@ -203,7 +206,17 @@ def _a_baseline_failure_on_macos(
             name, 31
         )
     }
-    return _histories((pushed, _run(run_id, pushed, {(MACOS, 3): "failure"})))
+    return _histories(
+        (
+            pushed,
+            _run(
+                run_id,
+                pushed,
+                {(MACOS, 3): "failure"},
+                run_attempt=run_attempt,
+            ),
+        )
+    )
 
 
 def test_a_completed_failure_is_judged_from_its_runs_record(records):
@@ -269,6 +282,44 @@ def test_an_unreadable_record_of_a_two_os_run_rules_out_every_listed_job(
     assert [job.reasons for job in ruled_out.failed.jobs] == [
         (RuleOutReason.RECORD_UNREADABLE,)
     ] * 2
+
+
+def test_an_unreadable_record_keeps_why_it_could_not_be_read(records):
+    histories = _a_baseline_failure_on_macos(records)
+    records.refusals[301] = RepetitionRecordsUnreadableError(
+        301, "its signature does not match"
+    )
+
+    (ruled_out,) = judge_slug(histories, records, MEASURED).ruled_out
+
+    assert ruled_out.described.endswith(
+        f"{RuleOutReason.RECORD_UNREADABLE} (the records of run 301 cannot "
+        "be read: its signature does not match)"
+    )
+
+
+def test_a_readable_record_lacking_a_failed_job_rules_out_that_job(records):
+    pushed = _pushed(_branch(), RepetitionRange(1, 1), oses=(MACOS, UBUNTU))
+    on_macos = repetition_job_name(pushed.branch, MACOS, 1)
+    on_ubuntu = repetition_job_name(pushed.branch, UBUNTU, 1)
+    records.jobs[310] = {
+        RepetitionOnOs(MACOS, 1): _failed_beside_a_passing_release_guard(
+            on_macos, 71
+        )
+    }
+    histories = _histories(
+        (
+            pushed,
+            _run(310, pushed, {(MACOS, 1): "failure", (UBUNTU, 1): "failure"}),
+        )
+    )
+
+    (ruled_out,) = judge_slug(histories, records, MEASURED).ruled_out
+
+    assert [(job.name, job.reasons) for job in ruled_out.failed.jobs] == [
+        (on_macos, ()),
+        (on_ubuntu, (RuleOutReason.RECORD_UNREADABLE,)),
+    ]
 
 
 def test_an_unreachable_record_still_refuses_transiently(records):
@@ -351,6 +402,83 @@ def test_a_failed_re_run_names_the_repetition_it_re_ran(records):
     assert ruled_out.reasons == (RuleOutReason.A_RE_RUN_FAILED,)
 
 
+def test_a_failed_run_re_run_on_github_rules_out_whatever_its_record_shows(
+    records,
+):
+    histories = _a_baseline_failure_on_macos(records, run_attempt=2)
+
+    failures = judge_slug(histories, records, MEASURED)
+
+    assert failures.every_set_aside == ()
+    (ruled_out,) = failures.ruled_out
+    assert ruled_out.reasons == (RuleOutReason.RE_RUN_ON_GITHUB,)
+    assert ruled_out.described == (
+        f"ruled out: {_branch().name} run 301 (attempt 2 on GitHub): "
+        f"{RuleOutReason.RE_RUN_ON_GITHUB}"
+    )
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        AttemptRun(
+            id=307,
+            status="completed",
+            conclusion="success",
+            state=AttemptRunState.GATE_PASSED,
+            jobs=JobsNotRead.RUN_SUCCEEDED,
+            run_attempt=2,
+        ),
+        AttemptRun(
+            id=307,
+            status="in_progress",
+            conclusion=None,
+            state=AttemptRunState.IN_FLIGHT,
+            jobs=RunJobs.of([]),
+            run_attempt=2,
+        ),
+    ],
+    ids=["succeeded", "in flight"],
+)
+def test_a_run_re_run_on_github_with_no_failure_listed_rules_out(records, run):
+    pushed = _pushed(_branch(), RepetitionRange(1, 1))
+
+    failures = judge_slug(_histories((pushed, run)), records, MEASURED)
+
+    (ruled_out,) = failures.ruled_out
+    assert ruled_out.reasons == (RuleOutReason.RE_RUN_ON_GITHUB,)
+    assert records.reads == []
+
+
+def test_a_re_run_marking_a_run_re_run_on_github_is_ruled_out_not_unmatched(
+    records,
+):
+    first = _pushed(_branch(), RepetitionRange(3, 3))
+    re_run = ReRun(repetition=4, failed_repetition=3, failed_run_id=301)
+    second = _pushed(
+        _branch(attempt=2), RepetitionRange(4, 4), re_runs=(re_run,)
+    )
+    histories = _histories(
+        (
+            first,
+            AttemptRun(
+                id=301,
+                status="completed",
+                conclusion="success",
+                state=AttemptRunState.GATE_PASSED,
+                jobs=JobsNotRead.RUN_SUCCEEDED,
+                run_attempt=2,
+            ),
+        ),
+        (second, _run(308, second, {(MACOS, 4): "success"})),
+    )
+
+    failures = judge_slug(histories, records, MEASURED)
+
+    (ruled_out,) = failures.ruled_out
+    assert ruled_out.reasons == (RuleOutReason.RE_RUN_ON_GITHUB,)
+
+
 def test_a_slug_naming_no_measured_lane_refuses_every_failure():
     assert isinstance(
         failed_repetition_policy(MeasuredLanes.of([])), RefuseEveryFailure
@@ -382,15 +510,26 @@ def test_refusing_every_failure_refuses_after_waiting(records):
         RefuseEveryFailure().after_waiting(judged, _start_again)
 
 
-def test_refusing_every_failure_reports_no_failure_and_reads_no_record(
+def test_refusing_every_failure_reports_any_failure_as_ruling_out_unread(
     records,
 ):
     histories = _a_baseline_failure_on_macos(records)
 
     assert RefuseEveryFailure().reported(histories, records) == (
-        SlugFailures.none()
+        FailuresReported(lines=(), rules_the_slug_out=True)
     )
     assert records.reads == []
+
+
+def test_refusing_every_failure_reports_a_slug_without_one_as_pushable(
+    records,
+):
+    pushed = _pushed(_branch(), RepetitionRange(1, 1))
+    histories = _histories((pushed, _run(309, pushed, {(MACOS, 1): "success"})))
+
+    assert RefuseEveryFailure().reported(histories, records) == (
+        FailuresReported(lines=(), rules_the_slug_out=False)
+    )
 
 
 def test_setting_aside_gives_the_judged_failures_before_pushing(records):
@@ -430,8 +569,31 @@ def test_setting_aside_reports_a_failure_that_rules_out_without_refusing(
     histories = _a_baseline_failure_on_macos(records)
     records.refusals[301] = RepetitionRecordsUnreadableError(301, "no copy")
 
-    failures = SetAsideOutsideMeasuredLanes(MEASURED).reported(
+    reported = SetAsideOutsideMeasuredLanes(MEASURED).reported(
         histories, records
     )
 
-    assert len(failures.ruled_out) == 1
+    assert reported.rules_the_slug_out
+    (ruled_out,) = (
+        line for line in reported.lines if line.startswith("ruled out: ")
+    )
+    assert "run 301 repetition 3" in ruled_out
+
+
+def test_setting_aside_reports_each_set_aside_and_the_runs_that_count(
+    records,
+):
+    histories = _a_baseline_failure_on_macos(records)
+
+    reported = SetAsideOutsideMeasuredLanes(MEASURED).reported(
+        histories, records
+    )
+
+    assert not reported.rules_the_slug_out
+    assert reported.lines[0].startswith("set aside: baseline rep 3, run 301")
+    assert reported.lines[1:] == (
+        "baseline runs that count: none",
+        "baseline set-aside jobs: 31",
+        "candidate runs that count: none",
+        "candidate set-aside jobs: none",
+    )

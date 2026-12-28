@@ -38,11 +38,11 @@ from .design import (
     ExperimentSettings,
     default_max_parallel,
 )
-from .failed_repetition_records import (
+from .failed_repetitions import SlugFailures
+from .failure_policy import (
     FailedRepetitionPolicy,
     failed_repetition_policy,
 )
-from .failed_repetitions import SlugFailures
 from .generator import (
     RunnerSpeedNotProbedError,
     experiment_workflow,
@@ -60,8 +60,8 @@ from .measured_lanes import MeasuredLanes
 from .progress import Progress
 from .publish_policy import PublishPolicy
 from .push_lock import held_push_lock
+from .recorded_repetitions import RepetitionOnOs, RepetitionRecords
 from .refusals import ChangeRequiredError, TransientRefusalError
-from .repetition_records import RepetitionOnOs, RepetitionRecords
 from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,

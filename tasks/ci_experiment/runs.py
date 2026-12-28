@@ -68,12 +68,14 @@ class AttemptRun:
     state: AttemptRunState
     jobs: RunJobs | JobsNotRead
     gate_job_id: int | None = None
+    run_attempt: int = 1
 
 
 @dataclasses.dataclass(frozen=True)
 class InFlightRun:
     id: int
     status: str
+    run_attempt: int = 1
 
     def with_jobs(self, jobs: RunJobs) -> AttemptRun:
         return AttemptRun(
@@ -82,6 +84,7 @@ class InFlightRun:
             conclusion=None,
             state=AttemptRunState.IN_FLIGHT,
             jobs=jobs,
+            run_attempt=self.run_attempt,
         )
 
 
@@ -271,14 +274,17 @@ class RunTracker:
         self, branch: ExperimentBranch, run: Mapping[str, Any], endpoint: str
     ) -> PolledRun:
         run_id = _id_of(run, endpoint)
+        run_attempt = _run_attempt_of(run, endpoint)
         status = str(run.get("status"))
         if status != COMPLETED:
-            return InFlightRun(run_id, status)
+            return InFlightRun(run_id, status, run_attempt)
         listed_conclusion = run.get("conclusion")
         conclusion = (
             None if listed_conclusion is None else str(listed_conclusion)
         )
-        completed = functools.partial(AttemptRun, run_id, status, conclusion)
+        completed = functools.partial(
+            AttemptRun, run_id, status, conclusion, run_attempt=run_attempt
+        )
         if conclusion == SUCCESS:
             return completed(
                 AttemptRunState.GATE_PASSED, JobsNotRead.RUN_SUCCEEDED
@@ -351,6 +357,15 @@ def _run_job(record: Mapping[str, Any]) -> RunJob:
         status=str(record.get("status")),
         conclusion=None if conclusion is None else str(conclusion),
     )
+
+
+def _run_attempt_of(run: Mapping[str, Any], endpoint: str) -> int:
+    attempt = run.get("run_attempt")
+    if not isinstance(attempt, int) or isinstance(attempt, bool) or attempt < 1:
+        raise GhRequestFailedError(
+            endpoint, "a run in its answer has no attempt"
+        )
+    return attempt
 
 
 def _id_of(record: Mapping[str, Any], endpoint: str) -> int:

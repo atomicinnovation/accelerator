@@ -292,21 +292,20 @@ def test_actions_cache_becomes_its_restore_action_at_the_same_commit():
         assert generated["with"] == main["with"]
 
 
-def _runs_a_task(step: dict) -> bool:
-    run = str(step.get("run", "")).strip()
-    return (
-        run.startswith("mise run ")
-        and "\n" not in run
-        and run not in {CPU_COUNTS, PROBE_RUNNER_SPEED}
+def _as_main_runs_it(step: dict) -> dict:
+    if "run" not in step:
+        return step
+    run = str(step["run"]).replace(
+        "mise run --continue-on-error ", "mise run ", 1
     )
+    return {**step, "run": run}
 
 
 @pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
 def test_every_other_step_is_mains_in_order(job_id):
     for generated, main in _paired_steps(job_id):
-        rewritten = {RUST_CACHE_ACTION, MISE_ACTION, ACTIONS_CACHE}
-        if _action(main) not in rewritten and not _runs_a_task(main):
-            assert generated == main
+        if _action(main) not in {RUST_CACHE_ACTION, MISE_ACTION, ACTIONS_CACHE}:
+            assert _as_main_runs_it(generated) == main
 
 
 def _task_step(job: dict, name: str) -> dict:
@@ -326,7 +325,13 @@ def test_every_task_step_of_a_job_continues_past_a_failed_task():
         _generated("check-architecture"), "check-architecture"
     )
 
-    assert [step["run"] for step in job["steps"] if _runs_a_task(step)] == [
+    assert [
+        step["run"]
+        for step in job["steps"]
+        if str(step.get("run", "")).startswith("mise run ")
+    ] == [
+        CPU_COUNTS,
+        PROBE_RUNNER_SPEED,
         "mise run --continue-on-error deps:install:nightly",
         "mise run --continue-on-error pup:check",
         "mise run --continue-on-error test:integration:pup",

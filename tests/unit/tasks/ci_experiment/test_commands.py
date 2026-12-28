@@ -129,8 +129,8 @@ def _refusals() -> dict[type, object]:
         cache_quota,
         calibration_runs,
         commands,
-        failed_repetition_records,
         failed_repetitions,
+        failure_policy,
         generator,
         github_repository,
         guard,
@@ -214,6 +214,7 @@ def _refusals() -> dict[type, object]:
         admission.CandidateNotOnBaseError("c", "b"),
         admission.GateTouchedError("uv.lock", attempt),
         admission.BaseLacksTheGateError("b"),
+        admission.BaseCannotJudgeMeasuredLanesError("b"),
         admission.HarnessDiffersError("budget", "b"),
         budget.BudgetBreachedError(
             [
@@ -316,7 +317,7 @@ def _refusals() -> dict[type, object]:
                 landed_besides_awaited={},
                 attempts_remain=True,
                 start_again=lambda failed: "start again",
-                policy=failed_repetition_records.RefuseEveryFailure(),
+                policy=failure_policy.RefuseEveryFailure(),
                 pending_because="the limit",
             ),
             request,
@@ -697,10 +698,9 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
     ]
 
 
-def test_push_takes_measured_lanes_as_a_repeatable_option():
+def test_push_says_measured_lanes_are_named_on_the_first_push_only():
     from tasks.ci_experiment.commands import push
 
-    assert "measured_lane" in push.iterable
     assert "first push only" in push.help["measured_lane"]
 
 
@@ -1307,6 +1307,27 @@ def test_runs_shows_each_re_run_standing(tmp_path, re_run, standing):
     assert set_aside.endswith(f"; re-run: {standing}")
 
 
+@pytest.mark.parametrize(
+    ("re_run", "standing"),
+    [
+        ({6: CANCELLED}, f"owed again (rep 6 cancelled in run {SECOND_RUN})"),
+        ({6: FAILED}, f"rep 6 failed in run {SECOND_RUN}"),
+    ],
+    ids=["cancelled", "failed"],
+)
+def test_runs_shows_a_re_run_that_did_not_land_as_it_ended(
+    tmp_path, re_run, standing
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        {**_re_run_of_rep_3(jobs=re_run), "conclusion": "failure"},
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert set_aside.endswith(f"; re-run: {standing}")
+
+
 def test_runs_reports_a_held_failure(tmp_path):
     lines = _runs_of_attempts(
         tmp_path,
@@ -1345,6 +1366,23 @@ def test_runs_for_an_unreadable_record_says_push_refuses(tmp_path):
     (ruled_out,) = _lines_starting(lines, "ruled out:")
     assert f"run {FIRST_RUN} repetition 3" in ruled_out
     assert "record cannot be read" in ruled_out
+    assert lines[-1] == PUSH_REFUSES
+
+
+@pytest.mark.parametrize("succeeded", [False, True])
+def test_runs_names_a_run_re_run_on_github_as_ruling_the_slug_out(
+    tmp_path, succeeded
+):
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.github.re_run_on_github(FIRST_RUN, succeeded=succeeded)
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    (ruled_out,) = _lines_starting(lines, "ruled out:")
+    assert f"run {FIRST_RUN} (attempt 2 on GitHub)" in ruled_out
+    assert _lines_starting(lines, "set aside:") == []
     assert lines[-1] == PUSH_REFUSES
 
 

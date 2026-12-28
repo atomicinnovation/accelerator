@@ -30,13 +30,13 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
-from tasks.ci_experiment.repetition_job import repetition_job_name
-from tasks.ci_experiment.repetition_records import (
+from tasks.ci_experiment.recorded_repetitions import (
     RecordedJob,
     RepetitionOnOs,
     RepetitionRecordsUnreachableError,
     RepetitionRecordsUnreadableError,
 )
+from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
@@ -551,6 +551,19 @@ class FakeGitHub(FakeActionsApi):
                 start=1,
             )
         ]
+
+    def re_run_on_github(self, run_id: int, *, succeeded: bool) -> None:
+        """Re-run a completed run's failed jobs as GitHub's button does.
+
+        Only the listing moves on to the next attempt: a record already
+        read keeps the attempt it was read from.
+        """
+        run = next(run for run in self.runs if run["id"] == run_id)
+        run["run_attempt"] = int(str(run["run_attempt"])) + 1
+        if succeeded:
+            run["conclusion"] = "success"
+            for job in self.jobs.get(run_id, []):
+                job["conclusion"] = "success"
 
     def start_run(
         self,

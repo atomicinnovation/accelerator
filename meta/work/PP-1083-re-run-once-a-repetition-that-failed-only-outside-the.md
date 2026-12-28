@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-28T03:50:00+00:00"
+last_updated: "2026-12-28T23:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -305,11 +305,13 @@ None. The questions raised while drafting are settled under Decisions.
   for a candidate re-run does not apply, and the path test follows as its
   own item; building such a record is not in this item's scope.
 - Blocks: PP-1022. Its next macOS slug can use the rule only once this has
-  merged to `main` and the slug starts from a base that includes it: the
-  harness refuses an attempt whose `tasks/ci_experiment/` differs from its
-  base's. The existing slugs `release-guard-canary-macos` and
-  `release-guard-canary-macos-2` name no measured lane and keep today's
-  rule. PP-1022's `blocked_by` names this item.
+  merged to `main` and the slug starts from a base that includes it: a
+  first push naming measured lanes refuses a base whose harness has no
+  `tasks/ci_experiment/failed_repetitions.py`. The existing slugs
+  `release-guard-canary-macos` and `release-guard-canary-macos-2` name no
+  measured lane and keep today's rule, finished from a workspace at their
+  base, since a newer harness refuses a slug begun stopping at the first
+  failed task. PP-1022's `blocked_by` names this item.
 - Other experiments: every PP-1014 slug in flight when this merges is
   pushed from a workspace at its own base, under the rule its base holds;
   the amended decision rule applies to verdicts recorded after the merge.

@@ -1,6 +1,6 @@
 import dataclasses
 from collections.abc import Iterable, Iterator, Mapping
-from typing import Protocol, Self
+from typing import Self
 
 from .branches import Arm, ExperimentBranch
 from .failed_repetitions import (
@@ -8,20 +8,17 @@ from .failed_repetitions import (
     FailedRepetition,
     FailureInFlight,
     RepetitionOutcomes,
-    RepetitionRulesOutTheSlugError,
+    RunReRunOnGitHub,
     SlugFailures,
 )
 from .history import (
     ArmAttempt,
     ArmHistory,
-    AttemptRepetitions,
     ReasonedOutcome,
     ReRun,
-    StartAgain,
-    require_no_failed_repetition,
 )
 from .measured_lanes import MeasuredLanes
-from .repetition_records import (
+from .recorded_repetitions import (
     RecordedJob,
     RepetitionOnOs,
     RepetitionRecords,
@@ -34,10 +31,11 @@ type Histories = Mapping[Arm, ArmHistory]
 @dataclasses.dataclass(frozen=True)
 class RunRecords:
     jobs: Mapping[RepetitionOnOs, RecordedJob]
+    unreadable_because: str | None = None
 
     @classmethod
-    def unreadable(cls) -> Self:
-        return cls({})
+    def unreadable(cls, because: str) -> Self:
+        return cls({}, because)
 
     def by_name(self) -> Mapping[str, RecordedJob]:
         return {recorded.job.name: recorded for recorded in self.jobs.values()}
@@ -62,8 +60,8 @@ def _records_of_the_run(
                 attempt.pushed.branch, attempt.pushed.plan, run_id
             )
         )
-    except RepetitionRecordsUnreadableError:
-        return RunRecords.unreadable()
+    except RepetitionRecordsUnreadableError as unreadable:
+        return RunRecords.unreadable(str(unreadable))
 
 
 def _re_run_of(attempt: ArmAttempt, repetition: int) -> ReRun | None:
@@ -97,6 +95,7 @@ def _failed_repetition(
             outcome.repetition, attempt.pushed.plan.os_counts
         ),
         re_run_of=_re_run_of(attempt, outcome.repetition),
+        records_unreadable_because=run_records.unreadable_because,
     )
 
 
@@ -132,9 +131,15 @@ def judge_slug(
         for history in histories.values()
         for attempt in history.attempts
     ]
+    re_run_on_github = [
+        re_run
+        for attempt in attempts
+        if (re_run := _re_run_on_github(attempt)) is not None
+    ]
     failures = [
         failure
         for attempt in attempts
+        if _re_run_on_github(attempt) is None
         for failure in _failures_of(attempt, records, measured)
     ]
     return SlugFailures.judged(
@@ -142,7 +147,15 @@ def judge_slug(
         in_flight=[f for f in failures if isinstance(f, FailureInFlight)],
         re_runs=_markings_by_attempt(attempts),
         outcomes=RepetitionOutcomes.of(histories.values()),
+        re_run_on_github=re_run_on_github,
     )
+
+
+def _re_run_on_github(attempt: ArmAttempt) -> RunReRunOnGitHub | None:
+    run = attempt.run
+    if run is None or run.run_attempt == 1:
+        return None
+    return RunReRunOnGitHub(attempt.pushed.branch, run.id, run.run_attempt)
 
 
 def _markings_by_attempt(
@@ -153,85 +166,3 @@ def _markings_by_attempt(
         for attempt in attempts
         if attempt.pushed.record.re_runs
     }
-
-
-class FailedRepetitionPolicy(Protocol):
-    def before_pushing(
-        self,
-        histories: Histories,
-        records: RepetitionRecords,
-        start_again: StartAgain,
-    ) -> SlugFailures: ...
-
-    def after_waiting(
-        self, judged: Iterable[AttemptRepetitions], start_again: StartAgain
-    ) -> None: ...
-
-    def reported(
-        self, histories: Histories, records: RepetitionRecords
-    ) -> SlugFailures: ...
-
-
-@dataclasses.dataclass(frozen=True)
-class RefuseEveryFailure:
-    def before_pushing(
-        self,
-        histories: Histories,
-        records: RepetitionRecords,
-        start_again: StartAgain,
-    ) -> SlugFailures:
-        require_no_failed_repetition(
-            (
-                attempt
-                for history in histories.values()
-                for attempt in history.failed_attempts
-            ),
-            start_again,
-        )
-        return SlugFailures.none()
-
-    def after_waiting(
-        self, judged: Iterable[AttemptRepetitions], start_again: StartAgain
-    ) -> None:
-        require_no_failed_repetition(judged, start_again)
-
-    def reported(
-        self, histories: Histories, records: RepetitionRecords
-    ) -> SlugFailures:
-        return SlugFailures.none()
-
-
-@dataclasses.dataclass(frozen=True)
-class SetAsideOutsideMeasuredLanes:
-    measured: MeasuredLanes
-
-    def before_pushing(
-        self,
-        histories: Histories,
-        records: RepetitionRecords,
-        start_again: StartAgain,
-    ) -> SlugFailures:
-        failures = judge_slug(histories, records, self.measured)
-        if failures.ruled_out:
-            raise RepetitionRulesOutTheSlugError(
-                failures.ruled_out, start_again
-            )
-        return failures
-
-    def after_waiting(
-        self, judged: Iterable[AttemptRepetitions], start_again: StartAgain
-    ) -> None:
-        return
-
-    def reported(
-        self, histories: Histories, records: RepetitionRecords
-    ) -> SlugFailures:
-        return judge_slug(histories, records, self.measured)
-
-
-def failed_repetition_policy(
-    measured: MeasuredLanes,
-) -> FailedRepetitionPolicy:
-    if measured:
-        return SetAsideOutsideMeasuredLanes(measured)
-    return RefuseEveryFailure()

@@ -35,7 +35,7 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.top_up import NothingToPush
-from tasks.ci_experiment.vcs import AttemptCommit
+from tasks.ci_experiment.vcs import HARNESS_DIRECTORY, AttemptCommit
 from tasks.ci_experiment.workflow import Workflow
 from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tasks.shared.ci_timing.speed_classes import (
@@ -72,6 +72,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     RunScript,
     World,
     candidate_pipeline,
+    experiment_candidate_files,
     generated_workflow,
     repetition_job,
     runs_listed_for,
@@ -3058,6 +3059,45 @@ def test_a_later_push_naming_no_measured_lane_keeps_the_recorded_ones(world):
     assert attempt.record.measured_lanes == MeasuredLanes.of([RELEASE_GUARD])
 
 
+def _main_before_failures_were_judged(world: World) -> dict[str, str]:
+    judgement = f"{HARNESS_DIRECTORY}/failed_repetitions.py"
+    files = {
+        path: text
+        for path, text in world.repository.commits["base"].files.items()
+        if path != judgement
+    }
+    world.repository.add("unjudging-base", files, "base")
+    world.repository.names["main@origin"] = "unjudging-base"
+    world.repository.add(
+        "unjudging-candidate",
+        files | experiment_candidate_files(),
+        "unjudging-base",
+    )
+    return {"base": "unjudging-base", "candidate": "unjudging-candidate"}
+
+
+def test_measured_lanes_refuse_a_base_whose_harness_cannot_judge_them(world):
+    revisions = _main_before_failures_were_judged(world)
+
+    refusal = _refusal(
+        _first_push(**revisions, measured_lanes=MEASURING_RELEASE_GUARD), world
+    )
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert "unjudging-base" in message
+    assert "tasks/ci_experiment/failed_repetitions.py" in message
+    assert world.repository.pushes == []
+
+
+def test_a_base_whose_harness_cannot_judge_measured_lanes_may_name_none(world):
+    revisions = _main_before_failures_were_judged(world)
+
+    push_with(_first_push(**revisions), world.ports())
+
+    assert len(world.repository.pushes) == 1
+
+
 def test_attempts_recording_different_measured_lanes_refuse(world):
     _seed_attempt(
         world,
@@ -3081,8 +3121,12 @@ def test_attempts_recording_different_measured_lanes_refuse(world):
     assert world.repository.pushes == []
 
 
-def _stopping_at_the_first_failed_task(world: World) -> None:
-    for attempt in world.repository.remote.values():
+def _stopping_at_the_first_failed_task(
+    world: World, arms: Sequence[Arm] = tuple(Arm)
+) -> None:
+    for attempt in list(world.repository.remote.values()):
+        if attempt.branch.arm not in arms:
+            continue
         files = world.repository.commits[attempt.commit].files
         files[EXPERIMENT_WORKFLOW_PATH] = files[
             EXPERIMENT_WORKFLOW_PATH
@@ -3092,12 +3136,17 @@ def _stopping_at_the_first_failed_task(world: World) -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "stopping",
+    [tuple(Arm), (Arm.BASELINE,), (Arm.CANDIDATE,)],
+    ids=["every attempt", "only the baseline's", "only the candidate's"],
+)
 @pytest.mark.parametrize("dry_run", [False, True], ids=["push", "dry run"])
 def test_a_slug_begun_stopping_at_the_first_failed_task_is_refused(
-    world, dry_run
+    world, dry_run, stopping
 ):
     _completed_pair(world)
-    _stopping_at_the_first_failed_task(world)
+    _stopping_at_the_first_failed_task(world, stopping)
 
     refusal = _refusal(_candidate_top_up(dry_run=dry_run), world)
 
@@ -3291,6 +3340,33 @@ def test_an_unreachable_record_of_a_failed_run_waits_with_exit_75(world):
     refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
 
     assert refusal.code == 75
+    assert world.repository.pushes == []
+
+
+@pytest.mark.parametrize(
+    "succeeded",
+    [False, True],
+    ids=[
+        "failed again, in the measured lane for all the listing shows",
+        "succeeded",
+    ],
+)
+def test_a_run_re_run_on_github_after_its_record_was_read_rules_out(
+    world, succeeded
+):
+    run_id = _baseline_rep_3_failed(world)
+    push_with(
+        ExperimentRequest(slug=SLUG, repetitions=5, dry_run=True),
+        world.ports(),
+    )
+    world.github.re_run_on_github(run_id, succeeded=succeeded)
+
+    refusal = _refusal(ExperimentRequest(slug=SLUG, repetitions=5), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert f"run {run_id} (attempt 2 on GitHub)" in message
+    assert "re-run on GitHub" in message
     assert world.repository.pushes == []
 
 

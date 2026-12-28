@@ -28,9 +28,11 @@ from tasks.ci_experiment.failed_repetitions import (
     Landed,
     NotYetReRun,
     OutcomeInRun,
+    OwedAgain,
     Pending,
     RepetitionOutcomes,
     RepetitionRulesOutTheSlugError,
+    ReRunFailed,
     RuledOut,
     RuleOutReason,
     SetAside,
@@ -48,8 +50,8 @@ from tasks.ci_experiment.history import (
     ReRun,
 )
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
+from tasks.ci_experiment.recorded_repetitions import RecordedJob
 from tasks.ci_experiment.repetition_job import repetition_job_name
-from tasks.ci_experiment.repetition_records import RecordedJob
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
     AttemptRun,
@@ -234,6 +236,62 @@ def test_a_measured_lane_not_shown_to_pass_rules_the_slug_out(tasks):
     )
 
     assert _judged(record).reasons == (RuleOutReason.MEASURED_LANE_UNPROVEN,)
+
+
+TWO_LANES = MeasuredLanes.of([RELEASE_GUARD, ENTRYPOINT])
+
+
+@pytest.mark.parametrize(
+    "lanes",
+    [
+        (_lane(RELEASE_GUARD), _lane(ENTRYPOINT, seconds=None)),
+        (_lane(RELEASE_GUARD),),
+        (_lane(ENTRYPOINT), _lane(RELEASE_GUARD, seconds=None)),
+        (_lane(ENTRYPOINT),),
+    ],
+    ids=[
+        "entrypoint cut short",
+        "entrypoint never ran",
+        "release-guard cut short",
+        "release-guard never ran",
+    ],
+)
+def test_each_measured_lane_must_be_shown_to_pass(lanes):
+    record = _job(
+        tasks=(*lanes, _lane(DESIGN_AUTOMATION, outcome=TaskOutcome.FAILED))
+    )
+
+    assert _judged(record, measured=TWO_LANES).reasons == (
+        RuleOutReason.MEASURED_LANE_UNPROVEN,
+    )
+
+
+def test_every_measured_lane_shown_to_pass_meets_no_reason():
+    record = _job(
+        tasks=(
+            _lane(RELEASE_GUARD),
+            _lane(ENTRYPOINT),
+            _lane(DESIGN_AUTOMATION, outcome=TaskOutcome.FAILED),
+        )
+    )
+
+    assert _judged(record, measured=TWO_LANES).reasons == ()
+
+
+@pytest.mark.parametrize("failing", [ENTRYPOINT, RELEASE_GUARD])
+def test_either_measured_lane_failing_is_named_as_failed_alone(failing):
+    passing = ({ENTRYPOINT, RELEASE_GUARD} - {failing}).pop()
+    record = _job(
+        tasks=(
+            _lane(passing),
+            _lane(failing, seconds=None, outcome=TaskOutcome.FAILED),
+        ),
+        failure=_attribution(_failing(failing)),
+    )
+
+    assert _judged(record, measured=TWO_LANES).reasons == (
+        RuleOutReason.MEASURED_LANE_FAILED,
+    )
 
 
 def test_a_job_whose_tasks_were_not_read_does_not_show_a_measured_lane_pass():
@@ -675,7 +733,7 @@ def test_a_failure_of_a_re_run_rules_the_slug_out_naming_the_run_it_re_ran():
     assert ruled_out.reasons == (RuleOutReason.A_RE_RUN_FAILED,)
     assert ruled_out.failed.re_run_of == marking
     assert failures.set_asides(Arm.BASELINE) == (
-        SetAside(_failed(3), NotYetReRun()),
+        SetAside(_failed(3), ReRunFailed(12, 112)),
     )
 
 
@@ -729,10 +787,48 @@ def _standing_over(*outcomes: tuple[RepetitionStanding, int]):
         RepetitionStanding.ATTEMPT_NOT_LANDED,
     ],
 )
-def test_a_re_run_that_did_not_land_leaves_the_set_aside_not_yet_re_run(
+def test_a_re_run_that_did_not_land_leaves_the_set_aside_owed_again(
     standing,
 ):
-    assert _standing_over((standing, 12)) == NotYetReRun()
+    assert _standing_over((standing, 12)) == OwedAgain(12, 212, standing)
+
+
+def test_a_re_run_owed_again_names_the_re_run_that_did_not_land():
+    assert OwedAgain(12, 212, RepetitionStanding.CANCELLED).described == (
+        "owed again (rep 12 cancelled in run 212)"
+    )
+    assert OwedAgain(
+        12, None, RepetitionStanding.ATTEMPT_NOT_LANDED
+    ).described == ("owed again (rep 12 attempt not landed)")
+
+
+def test_a_failed_re_run_is_failed():
+    assert _standing_over((RepetitionStanding.FAILED, 12)) == ReRunFailed(
+        12, 212
+    )
+    assert ReRunFailed(12, 212).described == "rep 12 failed in run 212"
+
+
+def test_a_set_aside_owed_again_is_re_run_and_one_whose_re_run_failed_is_not():
+    cancelled = ReRun(12, 3, _run_of(3))
+    failed = ReRun(13, 7, _run_of(7))
+    failures = _slug(
+        _failed(3),
+        _failed(7),
+        re_runs={_branch(attempt=2): (cancelled, failed)},
+        outcomes=RepetitionOutcomes(
+            dict(
+                (
+                    _re_run_outcome(RepetitionStanding.CANCELLED, 12),
+                    _re_run_outcome(RepetitionStanding.FAILED, 13),
+                )
+            )
+        ),
+    )
+
+    assert failures.re_runs_for(Arm.BASELINE, RepetitionRange(14, 15)) == (
+        ReRun(14, 3, _run_of(3)),
+    )
 
 
 def test_a_pending_re_run_is_pending():
@@ -764,11 +860,27 @@ def test_a_landed_re_run_is_landed():
             ((RepetitionStanding.LANDED, 12), (RepetitionStanding.PENDING, 13)),
             Landed(12, 212),
         ),
+        (
+            (
+                (RepetitionStanding.CANCELLED, 12),
+                (RepetitionStanding.FAILED, 13),
+            ),
+            ReRunFailed(13, 213),
+        ),
+        (
+            (
+                (RepetitionStanding.CANCELLED, 12),
+                (RepetitionStanding.MISSING, 13),
+            ),
+            OwedAgain(13, 213, RepetitionStanding.MISSING),
+        ),
     ],
     ids=[
         "cancelled then pending",
         "cancelled then landed",
         "landed beside pending",
+        "cancelled then failed",
+        "cancelled then missing",
     ],
 )
 def test_the_standing_is_taken_over_every_re_run_naming_the_set_aside(

@@ -28,6 +28,7 @@ REPORT_CPU_COUNTS = "mise run host:cpu-counts"
 PROBE_RUNNER_SPEED = "mise run host:runner-speed"
 RUN_A_TASK = "mise run "
 CONTINUE_PAST_A_FAILED_TASK = "--continue-on-error"
+RUN_A_TASK_PAST_A_FAILED_TASK = f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} "
 PROBE_TIMEOUT_MINUTES = 2
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
@@ -332,10 +333,7 @@ def _continuing_past_a_failed_task(
     if not _runs_one_task_step(Step(step)):
         return step
     tasks = Step(step).run_text.strip().removeprefix(RUN_A_TASK)
-    return {
-        **step,
-        "run": f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} {tasks}",
-    }
+    return {**step, "run": f"{RUN_A_TASK_PAST_A_FAILED_TASK}{tasks}"}
 
 
 def _run_every_task_to_its_end(job: dict[str, Any]) -> None:
@@ -349,9 +347,8 @@ continuing_past_a_failed_task = _rewriting_the_job(_run_every_task_to_its_end)
 
 def continues_past_a_failed_task(workflow: Workflow) -> bool:
     _, job = _the_job(workflow.document)
-    continuing = f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} "
     return any(
-        Step(step).run_text.strip().startswith(continuing)
+        Step(step).run_text.strip().startswith(RUN_A_TASK_PAST_A_FAILED_TASK)
         for step in job["steps"]
     )
 

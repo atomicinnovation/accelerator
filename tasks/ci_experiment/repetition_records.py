@@ -1,7 +1,5 @@
-import dataclasses
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol
 
 from tasks.shared.ci_timing.calibration_file import (
     RUNNER_SPEED_CALIBRATION_FILE,
@@ -16,7 +14,7 @@ from tasks.shared.ci_timing.failures import (
 )
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.record import CiRunRecord, JobRecord
+from tasks.shared.ci_timing.record import CiRunRecord
 from tasks.shared.ci_timing.run_reference import RunReference
 from tasks.shared.ci_timing.speed_classes import (
     SpeedClassification,
@@ -28,41 +26,15 @@ from tasks.shared.paths import REPO_ROOT
 
 from .api_requests import ApiRequestRecord
 from .branches import ExperimentBranch
-from .refusals import ChangeRequiredError, TransientRefusalError
+from .recorded_repetitions import (
+    RecordedJob,
+    RepetitionOnOs,
+    RepetitionRecordsUnreachableError,
+    RepetitionRecordsUnreadableError,
+)
+from .refusals import ChangeRequiredError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan
-
-
-@dataclasses.dataclass(frozen=True)
-class RepetitionOnOs:
-    os: str
-    repetition: int
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordedJob:
-    job: JobRecord
-    run_attempt: int
-
-
-class RepetitionRecords(Protocol):
-    def repetition_jobs(
-        self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, RecordedJob]: ...
-
-
-class RepetitionRecordsUnreachableError(TransientRefusalError):
-    def __init__(self, run_id: int, reason: str) -> None:
-        super().__init__(
-            f"the records of run {run_id} cannot be read yet: {reason}"
-        )
-
-
-class RepetitionRecordsUnreadableError(ChangeRequiredError):
-    def __init__(self, run_id: int, reason: str) -> None:
-        super().__init__(
-            f"the records of run {run_id} cannot be read: {reason}"
-        )
 
 
 class SignaturesUnreadableError(ChangeRequiredError):

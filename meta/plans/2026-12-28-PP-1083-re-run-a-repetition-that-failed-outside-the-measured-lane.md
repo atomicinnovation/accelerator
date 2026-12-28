@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "f5bf76c5984e26bb07fe1e36c7b236f83781748d"
 repository: "accelerator"
-last_updated: "2026-12-28T18:00:00+00:00"
+last_updated: "2026-12-28T23:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1587,6 +1587,86 @@ for a log in which the measured lane did not finish.
   the layout of one ledger test, and `mise run check` and bare `mise run`
   exit 0 (12669 unit tests of `tasks/` passed, 1 skipped).
 
+### Review of PR #357 (2026-12-28)
+
+The first review (COMMENT, 10 inline findings and 14 in its summary) was
+worked through test first; each code change began with a failing test,
+and each test pinning existing behaviour was shown to fail against a
+mutant of the code it pins.
+
+- **A run re-run on GitHub rules a slug with measured lanes out (D38).**
+  `RunTracker` reads each run's `run_attempt` from its listing, and a
+  listing without a whole attempt of 1 or more is a failed read;
+  `AttemptRun` and `InFlightRun` carry it. `judge_slug` rules out any run
+  of the slug whose attempt is past the first, failed again, succeeded or
+  in flight, as `RunReRunOnGitHub` with `RE_RUN_ON_GITHUB`, without
+  judging its failures or reading its record; a re-run marking naming
+  such a run is not called unmatched. Before, a record saved from
+  attempt 1 hid the re-run: a second failure stayed set aside on attempt
+  1's log, and a success landed and was classed from the failed job's
+  record. `FakeGitHub.re_run_on_github` moves only the listing on, as a
+  saved copy would leave the record. Red: the two push tests (failed
+  again, succeeded) did not raise; the three judgement tests and the
+  tracker tests failed.
+- **Two measured lanes.** The judgement tests now cover two lanes, each
+  in turn cut short or never run, both passing, and either failing; an
+  `any`→`all` mutant fails 5 and a first-lane-only mutant 2.
+- **A base that cannot judge measured lanes (D39).** Admission refuses a
+  slug naming measured lanes whose base's harness lacks
+  `failed_repetitions.py`, as `BaseCannotJudgeMeasuredLanesError` (exit
+  1); the base's harness is read once for this and the gate check. Red:
+  the push test did not raise.
+- **The policy answers `runs` (D40).** `FailedRepetitionPolicy.reported`
+  returns `FailuresReported`, the lines to print and whether the slug is
+  ruled out; `runs_with` no longer looks at the measured lanes. Today's
+  output for a slug naming no measured lane is unchanged. The README's
+  `runs` bullet says only a slug with measured lanes gets `ruled out:`
+  lines.
+- **The begun-stopping refusal with a mixed history.** Parametrised over
+  every attempt, only the baseline's and only the candidate's; an
+  `all`→`any` mutant fails 4.
+- **A re-run's standing says how it ended (D41).** `ReRunFailed` (`rep
+  <m> failed in run <id>`) and `OwedAgain` (`owed again (rep <m>
+  <standing> in run <id>)`) join `NotYetReRun`, `Pending` and `Landed`;
+  only `NotYetReRun` and `OwedAgain` are owed.
+- **Why a record could not be read** is kept on `RunRecords` and
+  `FailedRepetition` and follows the reasons in the ruled-out line.
+- **The PR/`main` pin** scans every `.github/workflows/*.yml` and
+  `*.yaml` but the experiment's, tokenised with `shlex`, flagging `-c`,
+  `--continue-on-error` or a short-flag group holding `c` anywhere in a
+  `mise` invocation running tasks (`run`, `r`, `tasks run`) up to `--` or
+  a shell operator (D44). Red: 7 of the new spellings passed the old
+  scan.
+- **Modules (D42).** The record port's value types, Protocol and errors
+  moved to `recorded_repetitions.py`, so the judgement imports no I/O;
+  `repetition_records.py` keeps the adapter. The policy moved to
+  `failure_policy.py`.
+- **Smaller items.** `RepetitionJob.timed_out` replaces three spellings
+  of the check; the task step is found with `generator.RUN_A_TASK`; the
+  rewritten command is spelt once (`RUN_A_TASK_PAST_A_FAILED_TASK`); the
+  in-flight clause is one function; `ReasonedOutcome.job` is
+  `first_job` (D43); the main-equality test compares each step with the
+  flag removed instead of skipping task steps; a readable record lacking
+  a failed job is judged through `judge_slug`; the repeatable-option test
+  no longer asserts on invoke metadata; the README's two meanings of
+  "continue on error" are told apart.
+- **mise's exit status under `-c`**, which no test can check without a
+  real run, was checked by hand with mise 2026.10.8: a task depending on
+  one failing and one passing task ran both and exited 3.
+- `mise run fix` and `mise run check` exit 0; the `ci_experiment`,
+  `ci_timing` and ledger tests and `test_gate_closure.py` pass with
+  `EXPECTED_CLOSURE` unchanged.
+
+#### Deviations from the plan
+
+- D24's rule that a record read from a later attempt is unreadable stays,
+  but no longer carries the GitHub re-run guarantee: D38 does.
+- The no-lane refusal and `runs` line still name only the first failed
+  job of a repetition (D43), as Phase 3 decided.
+- `test_failed_repetition_records.py` keeps the policy's tests beside the
+  gathering's, sharing their helpers, though the policy has its own
+  module.
+
 ## Decision Log
 
 Kept by implement-plan as this plan is implemented: each choice a
@@ -2160,6 +2240,116 @@ by fields when the code that enforces it lands.
 - **Pinned by**:
   - `tests/unit/tasks/test_experiment_ledger.py::test_every_iteration_records_its_re_runs`
   - `tests/unit/tasks/test_experiment_ledger.py::test_an_iteration_records_each_re_run_or_none`
+
+### D38: Any run re-run on GitHub rules a slug with measured lanes out
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: compare each record's attempt with the run's current
+  one and refuse only when they differ; carry each listed job's ID and
+  require the record's to match
+- **Why**: a saved copy keeps the attempt it was read from, so after a
+  re-run on GitHub the record no longer describes the run the listing
+  shows; and only the harness may re-run a repetition, once, from a
+  judged record. Refusing on any attempt past the first needs no record
+  read and covers a re-run that succeeded, which leaves no failure to
+  judge.
+- **Cost**: a run re-run on GitHub for any reason ends the slug; a
+  listing missing `run_attempt` is a failed read for every slug.
+- **Enforced at**:
+  - `tasks/ci_experiment/failed_repetition_records.py` — `def _re_run_on_github(attempt: ArmAttempt) -> RunReRunOnGitHub | None:`
+  - `tasks/ci_experiment/runs.py` — `def _run_attempt_of(run: Mapping[str, Any], endpoint: str) -> int:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_run_re_run_on_github_after_its_record_was_read_rules_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetition_records.py::test_a_run_re_run_on_github_with_no_failure_listed_rules_out`
+  - `tests/unit/tasks/ci_experiment/test_runs.py::test_a_run_without_a_readable_attempt_on_github_is_a_failed_read`
+
+### D39: Measured lanes need a base whose harness sets failures aside
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only reword the guarantee; mark the base with a
+  version constant
+- **Why**: `failed_repetitions.py` is the module that sets failures
+  aside, so its presence in the base's harness is what "the base holds
+  the harness that judges it" means, and admission already reads the
+  base's harness for the gate.
+- **Cost**: an older workspace can still push stop-at-first-failure
+  attempts into a newer slug; only D22's refusal from a newer workspace
+  catches that.
+- **Enforced at**: `tasks/ci_experiment/admission.py` — `class BaseCannotJudgeMeasuredLanesError(ChangeRequiredError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_measured_lanes_refuse_a_base_whose_harness_cannot_judge_them`
+
+### D40: The failure policy gives `ci-experiment:runs` its lines and verdict
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D36's enforcement in `commands.py`
+- **Alternatives**: have `RefuseEveryFailure.reported` give one
+  `RuledOut` per failed attempt; add a `rules_the_slug_out` method
+- **Why**: a slug naming no measured lane keeps today's output by
+  construction, since `runs_with` no longer branches on the lanes; a
+  `RuledOut` per attempt would add lines today's output lacks.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/failure_policy.py` — `class FailuresReported:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetition_records.py::test_refusing_every_failure_reports_any_failure_as_ruling_out_unread`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_for_a_slug_naming_no_measured_lane_prints_as_today`
+
+### D41: A re-run's standing names how it ended
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep `not yet pushed` for every re-run that did not
+  land
+- **Why**: a ledger's **Re-runs** field is filled from these lines; a
+  failed or cancelled re-run described as not yet pushed misleads.
+  Landed, then pending, then failed take precedence; otherwise the
+  latest re-run that did not land is named.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `class OwedAgain:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_set_aside_owed_again_is_re_run_and_one_whose_re_run_failed_is_not`
+
+### D42: The record port and the failure policy have modules of their own
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the port's types in the adapter module and the
+  policy beside the gathering
+- **Why**: the pure judgement imported the live reader's transport and
+  wiring through `RecordedJob`; the module names now say what each holds.
+  `RecordedJob`, named in D24 and D32 at `repetition_records.py`, is now
+  in `recorded_repetitions.py`.
+- **Cost**: two more modules.
+- **Enforced at**: `tasks/ci_experiment/recorded_repetitions.py` — `class RepetitionRecords(Protocol):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_closure.py::test_the_gate_reaches_exactly_the_expected_modules`
+
+### D43: An outcome's first job keeps its name for today's texts
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name every failed job in the refusal and `runs` line
+  of a slug naming no measured lane
+- **Why**: Phase 3 kept `FailedRepetitionError`'s text unchanged; the
+  rename to `first_job` says the other jobs are left out on purpose,
+  and a slug with measured lanes names every job through `FailedJob`.
+- **Cost**: a repetition failed on two OSes names one job there.
+- **Enforced at**: `tasks/ci_experiment/history.py` — `def first_job(self) -> RepetitionJob:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_history.py::test_the_failed_repetition_refusal_still_names_the_first_failed_job`
+
+### D44: The PR/`main` pin flags a continuing flag anywhere in a `mise` task run
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: stop at the first task name, as before; parse mise's
+  options exactly
+- **Why**: the pin is the only check behind "PR and `main` CI are
+  unchanged", so it errs towards flagging: every workflow file, `run`,
+  `r` and `tasks run`, global options between `mise` and the subcommand,
+  options with values, and short-flag groups.
+- **Cost**: a task given its own `-c` before `--` would be flagged.
+- **Enforced at**: `tests/unit/tasks/test_continue_on_error_workflow.py` — `def _continues_past_a_failed_task(command: str) -> bool:`
+- **Pinned by**: `tests/unit/tasks/test_continue_on_error_workflow.py::test_a_mise_run_continuing_past_a_failed_task_is_found_however_spelt`
 
 ## References
 

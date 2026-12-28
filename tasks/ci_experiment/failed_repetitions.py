@@ -14,21 +14,21 @@ from tasks.shared.ci_timing.record import (
 )
 
 from .branches import Arm, ExperimentBranch
+from .generator import RUN_A_TASK
 from .history import (
     ArmHistory,
     RepetitionJob,
     RepetitionStanding,
     ReRun,
     StartAgain,
+    still_in_progress,
 )
 from .measured_lanes import MeasuredLanes
+from .recorded_repetitions import RecordedJob
 from .refusals import ChangeRequiredError
-from .repetition_records import RecordedJob
 from .run_plan import RepetitionRange
 
 SET_ASIDES_PER_SLUG = 3
-TASK_COMMAND_PREFIX = "mise run "
-TIMED_OUT = "timed_out"
 
 
 @unique
@@ -55,6 +55,11 @@ class RuleOutReason(StrEnum):
         "the candidate's changes"
     )
     A_RE_RUN_FAILED = "it was its repetition's one re-run"
+    RE_RUN_ON_GITHUB = (
+        "its run was re-run on GitHub, so its listing and the record read "
+        "from it may describe different attempts, and only the harness may "
+        "re-run a repetition"
+    )
     SET_ASIDES_EXHAUSTED = (
         f"the slug has already set aside {SET_ASIDES_PER_SLUG} "
         "repetitions, a sign of a broader problem"
@@ -67,7 +72,7 @@ def task_step_of(job: JobRecord) -> StepRecord | None:
             step
             for step in reversed(job.steps)
             if isinstance(step.command, Reported)
-            and step.command.value.startswith(TASK_COMMAND_PREFIX)
+            and step.command.value.startswith(RUN_A_TASK)
         ),
         None,
     )
@@ -98,7 +103,7 @@ def _record_disagrees_with_the_listing(
 def _timed_out(
     listed: RepetitionJob, _recorded: RecordedJob, _measured: MeasuredLanes
 ) -> bool:
-    return listed.observed == TIMED_OUT
+    return listed.timed_out
 
 
 def _attribution_unreadable(
@@ -200,7 +205,7 @@ class FailedJob:
     ) -> Self:
         if recorded is None:
             reasons = [RuleOutReason.RECORD_UNREADABLE]
-            if listed.observed == TIMED_OUT:
+            if listed.timed_out:
                 reasons.append(RuleOutReason.TIMED_OUT)
             return cls(None, listed.name, (), tuple(reasons))
         return cls(
@@ -240,6 +245,7 @@ class FailedRepetition:
     jobs: tuple[FailedJob, ...]
     repetition_job_ids: tuple[int, ...]
     re_run_of: ReRun | None
+    records_unreadable_because: str | None = None
 
     @property
     def arm(self) -> Arm:
@@ -269,7 +275,7 @@ class FailureInFlight:
 
     @property
     def reasons(self) -> tuple[RuleOutReason, ...]:
-        timed_out = any(job.observed == TIMED_OUT for job in self.jobs)
+        timed_out = any(job.timed_out for job in self.jobs)
         return (
             *((RuleOutReason.TIMED_OUT,) if timed_out else ()),
             *_reasons_of_the_repetition(self.attempt, self.re_run_of),
@@ -277,6 +283,17 @@ class FailureInFlight:
 
 
 type Failure = FailedRepetition | FailureInFlight
+
+
+@dataclasses.dataclass(frozen=True)
+class RunReRunOnGitHub:
+    attempt: ExperimentBranch
+    run_id: int
+    run_attempt: int
+
+    @property
+    def arm(self) -> Arm:
+        return self.attempt.arm
 
 
 @dataclasses.dataclass(frozen=True)
@@ -306,7 +323,29 @@ class Landed:
         return f"rep {self.repetition} in run {self.run_id}"
 
 
-type ReRunStanding = NotYetReRun | Pending | Landed
+@dataclasses.dataclass(frozen=True)
+class ReRunFailed:
+    repetition: int
+    run_id: int | None
+
+    @property
+    def described(self) -> str:
+        return f"rep {self.repetition} failed in run {self.run_id}"
+
+
+@dataclasses.dataclass(frozen=True)
+class OwedAgain:
+    repetition: int
+    run_id: int | None
+    standing: RepetitionStanding
+
+    @property
+    def described(self) -> str:
+        run = "" if self.run_id is None else f" in run {self.run_id}"
+        return f"owed again (rep {self.repetition} {self.standing}{run})"
+
+
+type ReRunStanding = NotYetReRun | OwedAgain | ReRunFailed | Pending | Landed
 
 
 def _failing_test_described(failing: FailingTask) -> str:
@@ -354,7 +393,7 @@ class Held:
 
 @dataclasses.dataclass(frozen=True)
 class RuledOut:
-    failed: Failure
+    failed: Failure | RunReRunOnGitHub
     reasons: tuple[RuleOutReason, ...]
 
     @property
@@ -409,10 +448,12 @@ def _marks(marking: ReRun, failure: Failure) -> bool:
 def _require_every_marking_matched(
     failures: Sequence[Failure],
     re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
+    re_run_on_github: Sequence[RunReRunOnGitHub],
 ) -> None:
+    ruled_out_runs = {run.run_id for run in re_run_on_github}
     for attempt, markings in re_runs.items():
         for marking in markings:
-            if not any(
+            if marking.failed_run_id not in ruled_out_runs and not any(
                 failure.arm is attempt.arm and _marks(marking, failure)
                 for failure in failures
             ):
@@ -449,12 +490,17 @@ def _standing_of_re_runs(
     outcomes: RepetitionOutcomes,
 ) -> ReRunStanding:
     standings = list(_re_run_outcomes(failed, re_runs, outcomes))
-    for repetition, outcome in standings:
-        if outcome.standing is RepetitionStanding.LANDED:
-            return Landed(repetition, outcome.run_id)
-    for repetition, outcome in standings:
-        if outcome.standing is RepetitionStanding.PENDING:
-            return Pending(repetition, outcome.run_id)
+    for standing, of in (
+        (RepetitionStanding.LANDED, Landed),
+        (RepetitionStanding.PENDING, Pending),
+        (RepetitionStanding.FAILED, ReRunFailed),
+    ):
+        for repetition, outcome in standings:
+            if outcome.standing is standing:
+                return of(repetition, outcome.run_id)
+    if standings:
+        repetition, outcome = standings[-1]
+        return OwedAgain(repetition, outcome.run_id, outcome.standing)
     return NotYetReRun()
 
 
@@ -475,12 +521,18 @@ class SlugFailures:
         in_flight: Iterable[FailureInFlight],
         re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
         outcomes: RepetitionOutcomes,
+        re_run_on_github: Sequence[RunReRunOnGitHub] = (),
     ) -> Self:
         completed = _in_arm_then_repetition_order(failed)
         running = _in_arm_then_repetition_order(in_flight)
-        _require_every_marking_matched([*completed, *running], re_runs)
+        _require_every_marking_matched(
+            [*completed, *running], re_runs, re_run_on_github
+        )
         set_asides: list[SetAside] = []
-        ruled_out: list[RuledOut] = []
+        ruled_out = [
+            RuledOut(run, (RuleOutReason.RE_RUN_ON_GITHUB,))
+            for run in re_run_on_github
+        ]
         for failure in completed:
             reasons = failure.reasons or _beyond_the_cap(set_asides)
             if reasons:
@@ -512,7 +564,7 @@ class SlugFailures:
         owed = (
             aside.failed
             for aside in self.set_asides(arm)
-            if isinstance(aside.re_run, NotYetReRun)
+            if isinstance(aside.re_run, NotYetReRun | OwedAgain)
         )
         return tuple(
             ReRun(repetition, failed.repetition, failed.run_id)
@@ -600,22 +652,29 @@ def _ids(ids: Iterable[int]) -> str:
 
 def _ruled_out_line(ruled_out: RuledOut) -> str:
     failure = ruled_out.failed
-    jobs = ", ".join(job.name for job in failure.jobs)
     reasons = "; ".join(ruled_out.reasons)
+    if isinstance(failure, RunReRunOnGitHub):
+        return (
+            f"{failure.attempt.name} run {failure.run_id} (attempt "
+            f"{failure.run_attempt} on GitHub): {reasons}"
+        )
+    jobs = ", ".join(job.name for job in failure.jobs)
     line = (
         f"{failure.attempt.name} run {failure.run_id} repetition "
         f"{failure.repetition} ({jobs}): {reasons}"
     )
+    if (
+        isinstance(failure, FailedRepetition)
+        and (unreadable := failure.records_unreadable_because) is not None
+    ):
+        line += f" ({unreadable})"
     if (re_ran := failure.re_run_of) is not None:
         line += (
             f", re-running repetition {re_ran.failed_repetition} of run "
             f"{re_ran.failed_run_id}"
         )
     if isinstance(failure, FailureInFlight):
-        line += (
-            f" (the run is still in progress; gh run cancel "
-            f"{failure.run_id} stops it)"
-        )
+        line += still_in_progress(failure.run_id)
     return line
 
 

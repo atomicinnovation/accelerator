@@ -17,8 +17,7 @@ from .cache_quota import (
     trim_to_quota,
 )
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
-from .failed_repetition_records import failed_repetition_policy
-from .failed_repetitions import ArmRuns, SlugFailures
+from .failure_policy import failed_repetition_policy
 from .generator import experiment_workflow
 from .history import (
     ArmAttempt,
@@ -41,13 +40,13 @@ from .push import (
     push_experiment,
     re_running,
 )
+from .recorded_repetitions import RepetitionRecords
 from .refusals import (
     ChangeRequiredError,
     ExperimentRefusedError,
     TransientRefusalError,
 )
 from .repetition_records import (
-    RepetitionRecords,
     live_repetition_records,
     live_speed_classification,
 )
@@ -494,28 +493,13 @@ def runs_with(
         f"{arm}: {_arm_tally(history.tally)}"
         for arm, history in histories.items()
     ]
-    measured = _measured_lanes_of(histories)
-    failures = failed_repetition_policy(measured).reported(
+    reported = failed_repetition_policy(_measured_lanes_of(histories)).reported(
         histories, repetition_records
     )
-    a_repetition_failed = any(
-        history.failed_attempts for history in histories.values()
+    refusal = (
+        [PUSH_REFUSES_A_FAILED_SLUG] if reported.rules_the_slug_out else []
     )
-    rules_the_slug_out = (
-        bool(failures.ruled_out) if measured else a_repetition_failed
-    )
-    refusal = [PUSH_REFUSES_A_FAILED_SLUG] if rules_the_slug_out else []
-    return "\n".join(
-        [
-            *lines,
-            *tallies,
-            *(aside.described for aside in failures.every_set_aside),
-            *(held.described for held in failures.held),
-            *_arm_runs_lines(histories, failures, measured),
-            *(ruled_out.described for ruled_out in failures.ruled_out),
-            *refusal,
-        ]
-    )
+    return "\n".join([*lines, *tallies, *reported.lines, *refusal])
 
 
 def _arm_history(
@@ -540,20 +524,6 @@ def _measured_lanes_of(histories: Mapping[Arm, ArmHistory]) -> MeasuredLanes:
         for attempt in history.attempts
     )
     return MeasuredLanes() if settings is None else settings.measured_lanes
-
-
-def _arm_runs_lines(
-    histories: Mapping[Arm, ArmHistory],
-    failures: SlugFailures,
-    measured: MeasuredLanes,
-) -> list[str]:
-    if not measured:
-        return []
-    return [
-        line
-        for arm, history in histories.items()
-        for line in ArmRuns.of(arm, history, failures).described
-    ]
 
 
 PUSH_REFUSES_A_FAILED_SLUG = (

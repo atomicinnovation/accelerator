@@ -14,7 +14,7 @@ pr_number: 357
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "9209d735cf8dd34a542edf818eb2470e6bf1f69b"
 repository: "accelerator"
-last_updated: "2026-12-28T03:47:58+00:00"
+last_updated: "2026-12-28T23:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -56,7 +56,12 @@ hold:
 - **Fail closed on any unprovable input.** A record that cannot be read,
   that disagrees with the run's listing (a job missing or concluding
   differently), a failure attributed to no step, or an unreadable task or
-  test rules the slug out, naming every reason it met.
+  test rules the slug out, naming every reason it met, and why a record
+  could not be read.
+- **No re-run on GitHub.** Any run of the slug whose listing shows an
+  attempt after the first, whether it failed again, succeeded or is still
+  running, rules the slug out: only the harness re-runs a repetition, and
+  a record already saved describes the attempt it was read from.
 - **A failed run's figures are never used.** A set-aside job lands in no
   speed class, takes no place toward the target or under the cap, and is
   used in no figure the harness or `measure:compare-ci` reports.
@@ -72,8 +77,9 @@ hold:
   `--continue-on-error`. A failed task still fails the step and the job.
   **PR and `main` CI are unchanged**: `main.yml` is not touched, and
   `tests/unit/tasks/test_continue_on_error_workflow.py` pins that no step
-  of `main.yml` or `runtime-pin-guard.yml` passes `-c` or
-  `--continue-on-error`.
+  of any workflow file but the generated experiment's runs `mise` tasks
+  (`run`, `r` or `tasks run`) with `-c`, `--continue-on-error` or a
+  short-flag group holding `c`, however the invocation is spelt.
 - **The CI run record names every failing task with its first failing
   test** (`FailingTask`, `FailureAttribution.failing_tasks`), at record
   `schema_version` 3.
@@ -85,7 +91,9 @@ hold:
   each failed job is judged against every rule, and each failure is set
   aside, held while its run is in flight, or ruled out.
   `failed_repetition_records.py` gathers failures through the record
-  port; the failure policy is chosen once from the slug's settings.
+  port (`recorded_repetitions.py`), and `failure_policy.py` holds the
+  policy, chosen once from the slug's settings, which also gives
+  `ci-experiment:runs` its lines and whether the slug is ruled out.
 - **Push** sets aside and re-runs. The attempt that pushes a re-run
   carries an `Experiment-Re-run` trailer naming the new repetition, the
   failed repetition and the failed run; a re-run that does not land is
@@ -93,7 +101,8 @@ hold:
   each set-aside with every field.
 - **`ci-experiment:runs`** shows each set-aside (arm, failed repetition,
   failed run and job, every failing task with its test, and its re-run:
-  not yet pushed, pending, or its repetition and run), lists per arm the
+  not yet pushed, owed again after a re-run that did not land, failed,
+  pending, or its repetition and run), lists per arm the
   run IDs that count and the set-aside job IDs, and lists apart any run
   holding a set-aside job beside landed repetitions. Its "push refuses
   this slug" line appears only when a failure rules the slug out.
@@ -105,17 +114,24 @@ hold:
 
 ## Who gets the new rule
 
-- **Existing slugs keep today's rule.** A slug that names no measured
-  lane, including PP-1022's `release-guard-canary-macos` and
-  `release-guard-canary-macos-2`, refuses on any failure exactly as
-  before and reads no record (pinned by tests). A slug begun with
-  repetition jobs that stop at the first failed task is finished as it
-  began, from a workspace at its base; pushing it from this harness
-  refuses with exit 1 rather than mixing job definitions.
-- **A slug uses the new rule only if its base includes this PR.** The
-  harness refuses an attempt whose `tasks/ci_experiment/` differs from its
-  base's, so the rule reaches a slug only once this has merged and the
-  slug starts from a base that includes it.
+- **Existing slugs must be finished from a workspace at their base.** A
+  slug that names no measured lane refuses on any failure exactly as
+  before and reads no record (pinned by tests). But every slug begun
+  before this PR, including PP-1022's `release-guard-canary-macos-2`,
+  was begun with repetition jobs that stop at the first failed task, so
+  a push of it from this harness refuses with
+  `BegunStoppingAtTheFirstFailedTaskError` (exit 1) rather than mix job
+  definitions; finish it from a workspace at its base, or start a new
+  slug.
+- **What decides the rule is the pushing workspace's harness.** A first
+  push naming measured lanes refuses a base whose harness has no
+  `tasks/ci_experiment/failed_repetitions.py`
+  (`BaseCannotJudgeMeasuredLanesError`, exit 1), so a slug with measured
+  lanes starts from a base that includes this PR. A workspace from
+  before this PR ignores the measured lanes: pushing such a slug from one
+  adds attempts that stop at the first failed task, after which this
+  harness refuses the slug as above. Push a slug with measured lanes
+  only from a workspace that includes this PR.
 
 ## Evidence: the two real PP-1022 failures
 
@@ -136,7 +152,7 @@ this work could ever be set aside.
 
 - Work item: `meta/work/PP-1083-re-run-once-a-repetition-that-failed-only-outside-the.md`
 - Plan: `meta/plans/2026-12-28-PP-1083-re-run-a-repetition-that-failed-outside-the-measured-lane.md`
-  (its Decision Log, D1 to D37, records every choice)
+  (its Decision Log, D1 to D44, records every choice)
 - Validation: `meta/validations/2026-12-28-PP-1083-re-run-a-repetition-that-failed-outside-the-measured-lane-validation.md`
 - Follow-ups: PP-1085 (`measure:compare-ci --set-aside`, so a run holding
   a set-aside job beside landed repetitions can be compared); a record
@@ -150,6 +166,11 @@ this work could ever be set aside.
   field and line; the ledger's template, entries and introduction.
 - [x] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` byte for byte
   unchanged.
+- [x] The first review's findings, each change test first: a GitHub
+  re-run after the record was read (failed again and succeeded), two
+  measured lanes, the base check, a mixed begun-stopping history, failed
+  and cancelled re-run standings, and the widened pin; tests pinning
+  existing behaviour were shown to fail against mutants.
 - [x] `mise run check` and bare `mise run` exit 0.
 - [ ] After merge, a pushed experiment repetition job's log shows `mise
   run --continue-on-error` (needs a real push).
@@ -171,3 +192,7 @@ this work could ever be set aside.
   `measure:compare-ci`, so its landed repetitions are left out of the
   comparison. On macOS each run holds one repetition, so leaving the
   set-aside run out suffices.
+- That a failed task still fails the step under `mise run -c` depends on
+  mise's exit status, which only a real push confirms in CI; checked by
+  hand with mise 2026.10.8, a task depending on one failing and one
+  passing task ran both and exited 3.
