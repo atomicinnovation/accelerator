@@ -1168,7 +1168,7 @@ Historical entries are not rewritten beyond gaining a **Re-runs** line.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter test_experiment_ledger` passes
+- [x] `mise run test:unit:tasks --filter test_experiment_ledger` passes
 - [ ] Bare `mise run` exits 0
 
 #### Manual Verification:
@@ -1567,6 +1567,22 @@ for a log in which the measured lane did not finish.
   rather than listing the runs, so the line of such runs comes from
   `ArmRuns` with its job IDs, as the plan asks (D35).
 - The manual check is left for after the merge, with the others.
+
+### Phase 6 (2026-12-28)
+
+- **The ledger.** The Iteration template gains **Re-runs** after **Run
+  IDs per arm**, whose field line now names the runs that count as
+  `ci-experiment:runs` lists them; each of the 9 Iteration entries gains
+  `- **Re-runs**: none` (no slug has set a repetition aside yet). The
+  introduction states the rule and points to the README's **Failed
+  repetitions**. The test checks only the new field on every entry (D37).
+- **PP-1014.** The **Decision rule** gains the plan's sentences; pushed to
+  Linear (`accelerator work sync --push-only --target PP-1014`, the
+  preview then showing it synced).
+- **Red then green.** All five ledger tests failed before the ledger
+  changed: the Iteration fields, the **Re-runs** and **Run IDs per arm**
+  placeholders, every entry's field, and the introduction.
+- `mise run test:unit:tasks --filter test_experiment_ledger` passes (34).
 
 ## Decision Log
 
