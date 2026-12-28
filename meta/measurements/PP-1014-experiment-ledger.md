@@ -29,8 +29,9 @@ sub-bullet each on a single line however long, every test as its reference
 text and every check as its key text from `PP-1014-baseline-inventory.json`;
 or replace both with `none` after the colon. An Iteration entry may end
 with notes after its fields, as its template shows: the evidence its
-fields rest on, as a list. No other kind's entry carries text outside its
-fields.
+fields rest on, as a list. A Gate change entry amended after its pull
+request merged carries one dated note above its fields saying when, on
+whose decision and why. No other entry carries text outside its fields.
 
 ## Templates
 
@@ -1275,6 +1276,26 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     chosen.
 - 2026-12-28 (UTC): the user approved the gate change in PR #358 for
   merge (approval recorded in the design note at the user's request).
+- 2026-12-28 (UTC): the user decided to amend the merged gate change
+  entry for PR #358 to list its own 8 renames, 4 per OS, in
+  `test_release.py` and `test_build.py` (option A). Re-run over the same
+  three runs, `measure:check-coverage` reports 312 missing references
+  instead of 320, none in the release-guard lane or from PR #358.
+- 2026-12-28 (UTC): the user decided that the 312 missing references
+  ordinary commits removed or renamed since the baseline commit
+  `5682cc35` go to a new item, PP-1095, which records them or moves
+  the coverage baseline forward (option A); PP-1022's
+  `measure:check-coverage` criterion stays open, waiting on it.
+- 2026-12-28 (UTC): the user decided to accept the stand-in evidence
+  for the asset-scan criterion (option A): the same 135 asset names on
+  both releases, the scan's code path unchanged by PR #358, and no
+  `TEST_LOOPBACK_MARKER` in any of the 48 attached binaries of either
+  release. A new item, PP-1096, makes the scan name each asset it
+  checks when it passes and cover the attached visualiser servers.
+- 2026-12-28 (UTC): the user decided to accept the ledger convention
+  change in PR #362: a gate change entry amended after its pull request
+  merged carries one dated note above its fields saying when, on whose
+  decision and why.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group
@@ -1554,7 +1575,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   assets themselves, each release's 48 attached binaries (the 44 CLI
   binaries and the 4 visualiser servers) were downloaded with `gh
   release download` and searched for `TEST_LOOPBACK_MARKER`: none
-  carries it, in either release.
+  carries it, in either release. The user accepted this stand-in
+  evidence on 2026-12-28 (option A).
 - Post-merge, the named post-change run per OS (2026-12-28, UTC): the
   merge's `main` run 52295065038 on `d66ee540`, the first run of the
   merged change, stands in for a separate run on each OS, so no
@@ -1604,8 +1626,13 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   ordinary commits since the inventory's baseline commit `5682cc35`
   that the run names none of. No pull-request run of `main.yml` had
   started after the merge, so no run on a post-merge pull-request base
-  is counted yet. The criterion stays open, for the user's decision on
-  amending the gate change entry with the 8 renames.
+  is counted yet. On the user's decision of 2026-12-28 (option A) the
+  gate change entry now lists the 8 renames; re-run over the same three
+  runs, the tool reports `Coverage: lost (missing references 312,
+  missing checks 0, fallen lane counts 0, malformed entries 0, runs not
+  read 0)`, and none of the 312 is in the release-guard lane or was
+  removed or renamed by PR #358 (none was on `main` just before the merge
+  and missing just after it). The criterion stays open, waiting on PP-1095.
 - Post-merge, the success lines of the canary scan and the two
   build-stamp checks print with `flush=True`, so their timestamps in
   prereleases 2 and 3 are exact rather than lagging to the next cargo
@@ -1884,6 +1911,11 @@ Notes:
 
 #### test:integration:release-guard: prove the release guard on a test-loopback canary
 
+Amended on 2026-12-28 (UTC), after the merge, on the user's decision
+(option A): the entry also lists PR #358's own 8 renames, 4 per OS, in
+`test_release.py` and `test_build.py`, which `measure:check-coverage`
+refused as ordinary renames since the merge commit is a CI change.
+
 - **Gate**: `test:integration:release-guard` in `test-integration` on `ubuntu-latest` and `macos-latest`, on pull requests and `main`: two release builds of the five loopback-seamed binaries (properties 1 and 2), their release `cargo check` (property 3) and the release launcher's `version` report (property 4)
 - **Replaced by**:
   - property 1 (the scan sees the marker): the test-loopback canary built as a release binary with `test-loopback` and debug assertions on, refused by `_assert_no_test_loopback`, in `test:integration:release-guard`, `test-integration`, both OSes, pull request and `main` (in `prerelease`'s needs), slug `release-guard-canary-ubuntu`
@@ -1917,6 +1949,14 @@ Notes:
   - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-research] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
   - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-shortcut] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
   - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_launcher_reports_its_commit_and_build_time by test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestAssertLauncherCarriesBuildStamp::test_passes_on_an_in_window_stamp[whole-second] everywhere
+  - test:integration:tasks|ubuntu|tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_asserts_the_staged_launchers_were_built_from_head by test:integration:tasks|ubuntu|tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile everywhere
+  - test:integration:tasks|ubuntu|tests/integration/tasks/test_release.py::TestReleasePrepare::test_asserts_the_staged_launchers_were_built_from_head by test:integration:tasks|ubuntu|tests/integration/tasks/test_release.py::TestReleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile everywhere
+  - test:unit:tasks|ubuntu|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[cli] by test:unit:tasks|ubuntu|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary everywhere
+  - test:unit:tasks|ubuntu|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[server] by test:unit:tasks|ubuntu|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_the_server_cross_compile_prints_cargos_messages_through_a_pty everywhere
+  - test:integration:tasks|macos|tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_asserts_the_staged_launchers_were_built_from_head by test:integration:tasks|macos|tests/integration/tasks/test_release.py::TestPrereleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile everywhere
+  - test:integration:tasks|macos|tests/integration/tasks/test_release.py::TestReleasePrepare::test_asserts_the_staged_launchers_were_built_from_head by test:integration:tasks|macos|tests/integration/tasks/test_release.py::TestReleasePrepare::test_verifies_the_staged_launchers_after_the_cross_compile everywhere
+  - test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[cli] by test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary everywhere
+  - test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_each_cross_compile_prints_cargos_messages_through_a_pty[server] by test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestCompilingBuilds::test_the_server_cross_compile_prints_cargos_messages_through_a_pty everywhere
 - **Lanes removed from a pipeline**: none
 - **Baseline checks removed**: none
 - **Baseline checks moved**: none

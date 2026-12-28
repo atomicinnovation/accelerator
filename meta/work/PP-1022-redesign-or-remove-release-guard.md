@@ -12,11 +12,11 @@ kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1031"]
-blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1083"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
+blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1049", "work-item:PP-1063", "work-item:PP-1083", "work-item:PP-1095"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050", "work-item:PP-1096"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-28T17:41:21+00:00"
+last_updated: "2026-12-28T18:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -586,14 +586,14 @@ arms complete.
       `release-guard-canary-ubuntu` iteration (`CI passed` the one
       required check; `prerelease` needs `test-integration`, `release`
       through `approve-release`, with no `always()` on the chain).
-- [ ] The prerelease's `_assert_no_test_loopback` step scans the same
+- [x] The prerelease's `_assert_no_test_loopback` step scans the same
       set as before: the last prerelease run before merge and the first
       after, both named by run ID in the ledger, show the scan over each
       asset attached to their prerelease, and the two asset lists match
       or each difference is explained by a change outside this item,
       named by its pull request or commit in the ledger.
-      Open, the evidence in and waiting on the user's acceptance of
-      what stands in for part of it: `v1.24.0-pre.145` (run
+      Met on stand-in evidence, which the user accepted on 2026-12-28
+      (option A): `v1.24.0-pre.145` (run
       52238986961/2) and `v1.24.0-pre.146` (run 52295065038/3) attach
       the same 135 assets, so the asset lists match. Neither log can
       show the scan over each asset: the step prints nothing when it
@@ -605,7 +605,9 @@ arms complete.
       step's code path, unchanged, and a manual `gh release download`
       search of each release's 48 attached binaries, visualiser servers
       included, finding no marker in either. Recorded in
-      `release-guard-canary-ubuntu`'s notes in the ledger.
+      `release-guard-canary-ubuntu`'s notes in the ledger. On the same
+      decision, PP-1096 makes the scan name each asset it checks
+      when it passes, and cover the attached visualiser servers.
 - [x] Before the experiment was pushed, the ledger iteration per OS
       recorded the saving figure, the prediction and the falsifier of
       Requirement 5 and the design note, shown by a pushed commit
@@ -664,13 +666,17 @@ arms complete.
       check lost that the gate change entry does not account for. If
       release-guard moves to `main` and nightly, a named `main` run and
       a named nightly run show it running and passing there.
-      Open: over runs 52288254054/1, 52295065038/3 and 52339719958/1
-      the tool accounts for every reference the gate change entry
-      replaces, but reports 8 references PR #358 itself renamed (4 per
-      OS, in `test_release.py` and `test_build.py`) that the entry
-      does not list, beside 312 that ordinary commits removed or
-      renamed; amending the entry waits on the user's decision. No
-      pull-request run on a post-merge base had run yet.
+      Open, waiting on PP-1095: over runs 52288254054/1,
+      52295065038/3 and 52339719958/1 the tool accounts for every
+      reference the gate change entry replaces, PR #358's own 8 renames
+      (4 per OS, in `test_release.py` and `test_build.py`) among them
+      since the entry was amended on 2026-12-28 on the user's decision
+      (option A), and reports 312 missing references, none in the
+      release-guard lane or from PR #358, all removed or renamed by
+      ordinary commits since the baseline commit `5682cc35`. On the
+      user's decision of 2026-12-28 (option A), PP-1095 records
+      them or moves the baseline forward, so the tool can report
+      `holds`. No pull-request run on a post-merge base had run yet.
 - [x] If the design changes what PP-1063's calibration reads, a named
       run shows `measure:calibrate-speed` grouping repetitions by the
       calibration figure the design note names, with its Runner speed
@@ -746,6 +752,9 @@ fallback, and before the experiment is pushed:
   - PP-1015 (the experiment harness and ledger, done).
   - PP-1083 (re-running a failure outside the measured lane), which
     its next macOS slug waits on.
+  - PP-1095 (accounting for the baseline references ordinary
+    commits removed or renamed), which the `measure:check-coverage`
+    criterion waits on.
   - PP-1039 (the self-correcting cargo cache), PP-1020 (the CI timing
     tool) and PP-1027 (the baseline inventory), all done. Per PP-1039,
     any new per-package `cargo check` call goes through its helper, and
@@ -830,6 +839,9 @@ fallback, and before the experiment is pushed:
     integration job; the critical-path criterion then decides whether
     the integration job's length matters again.
   - PP-961 keeps `default` mirroring CI.
+  - PP-1096 makes the prerelease scan name each asset it checks and
+    cover the attached visualiser servers, raised on the user's
+    acceptance of the asset-scan criterion's stand-in evidence.
 - Preconditions outside the tracker: hosted macOS runner capacity,
   which left 8 of E1's last 9 macOS repetitions unrun; the experiment
   gate's macOS budget and the organisation's Actions budget; enough cache
