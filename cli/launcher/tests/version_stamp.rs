@@ -52,6 +52,16 @@ impl Stamped {
             .find_map(|line| line.strip_prefix(&prefix))
     }
 
+    fn embedded_timestamp_keys(&self) -> Vec<&str> {
+        self.lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("cargo:rustc-env="))
+            .filter_map(|assignment| assignment.split_once('='))
+            .filter(|(_, value)| OffsetDateTime::parse(value, &Rfc3339).is_ok())
+            .map(|(key, _)| key)
+            .collect()
+    }
+
     fn watches(&self, path: &Path) -> bool {
         self.lines
             .iter()
@@ -86,8 +96,29 @@ fn a_release_build_embeds_the_head_commit_build_time_and_target(
         .embedded_env("VERGEN_BUILD_TIMESTAMP")
         .ok_or("no build timestamp")?;
     OffsetDateTime::parse(built, &Rfc3339)?;
+    assert!(
+        has_the_shape_the_release_check_reads(built),
+        "{built} is not the shape the release build-stamp check reads"
+    );
+    assert_eq!(
+        stamp.embedded_timestamp_keys(),
+        ["VERGEN_BUILD_TIMESTAMP"],
+        "a second embedded timestamp would satisfy the release build-stamp \
+         check without a build time"
+    );
     assert!(stamp.embedded_env("VERGEN_CARGO_TARGET_TRIPLE").is_some());
     Ok(())
+}
+
+const MOST_FRACTION_DIGITS_THE_RELEASE_CHECK_READS: usize = 9;
+
+fn has_the_shape_the_release_check_reads(timestamp: &str) -> bool {
+    let Some(instant) = timestamp.strip_suffix('Z') else {
+        return false;
+    };
+    let fraction = instant.split_once('.').map_or("", |(_, digits)| digits);
+    fraction.len() <= MOST_FRACTION_DIGITS_THE_RELEASE_CHECK_READS
+        && fraction.bytes().all(|digit| digit.is_ascii_digit())
 }
 
 #[test]
