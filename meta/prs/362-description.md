@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1049", "work-item:PP-1095", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/362"
 pr_number: 362
 tags: ["build-system", "ci", "release-guard", "gate-change"]
-revision: "69fa58374c331ce224da8691953cb32083fd3f04"
+revision: "82156fcbe7e5406f74de13f5613ec660c5df0cad"
 repository: "accelerator"
-last_updated: "2026-12-28T19:45:00+00:00"
+last_updated: "2026-12-28T22:06:12+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -26,11 +26,12 @@ schema_version: 1
 PR #359 left two PP-1022 questions for the user: what to do about the
 references `measure:check-coverage` reported missing, and whether the
 stand-in evidence for the asset-scan criterion was enough. This PR
-records the user's three decisions (option A each time). It amends the
-merged gate change entry with PR #358's own 8 renames, raises PP-1095
-for the 312 references ordinary commits removed or renamed, ticks the
-asset-scan criterion on the accepted evidence, and raises PP-1096 so
-the scan itself provides that evidence next time. The PR changes only
+records the user's three decisions (option A each time), and the
+user's acceptance of the ledger convention change the first needs. It
+amends the merged gate change entry with PR #358's own 8 renames,
+raises PP-1095 for the 312 references ordinary commits removed or
+renamed, ticks the asset-scan criterion on the accepted evidence, and
+raises PP-1096 so the scan itself provides that evidence next time. The PR changes only
 records under `meta/` and the Linear sync state. No code changes.
 
 ## Changes
@@ -46,8 +47,10 @@ records under `meta/` and the Linear sync state. No code changes.
   ordinary, so only the gate change entry can account for it. The
   ledger's introduction now allows exactly this: one dated amendment note
   above the fields of a gate change entry amended after its PR merged.
+  The user accepted this convention change on 2026-12-28.
 - **Ledger, decisions and `release-guard-canary-ubuntu`'s notes**:
-  three dated decision entries. The coverage note now gives the
+  four dated decision entries: the three decisions and the acceptance
+  of the convention change. The coverage note now gives the
   post-amendment result (`Coverage: lost`, 312 missing references, none
   in the release-guard lane or from PR #358). The asset-scan note
   records the user's acceptance.
@@ -97,16 +100,17 @@ records under `meta/` and the Linear sync state. No code changes.
       155 `test:unit:tasks` on each OS, 1 `test:integration:pup` and 1
       `test:unit:frontend`. None is in the release-guard lane or among
       #358's 8 renames, so the amended entry accounts for those 8.
-- [x] `last-sync.json` against `main`: 489 item entries before and
-      491 after. No entry is lost, PP-1095 and PP-1096 are added, and
-      only PP-1022's entry changes.
+- [x] `last-sync.json` against `main` after PRs #360 and #361: 498
+      item entries before and 500 after. No entry is lost, PP-1095 and
+      PP-1096 are added, and only PP-1022's entry changes.
 - [x] `mise run fix && mise run check` exit 0, and `fix` changes
       nothing.
 
 ## Notes for Reviewers
 
 - The gate change entry is edited after its PR merged. This is
-  deliberate (D40), and the dated note makes it visible. The
+  deliberate (D40), the dated note makes it visible, and the user
+  accepted the convention that allows the note. The
   alternative was to pass the 8 as `--renamed` on every coverage run.
 - PP-1022's coverage criterion is still open. With this PR it waits
   only on PP-1095 and on a pull-request run on a post-merge base.
