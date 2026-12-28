@@ -13,9 +13,11 @@ them.
 A slug that names its measured lanes may have a failed repetition set
 aside and given one re-run, at most 3 a slug: only a baseline failure
 wholly outside the slug's measured lanes, in the job's task step, with a
-failing test named for each failing task. A slug is still ruled out by
-every candidate failure, every timeout, set-up or probe failure, and a
-re-run's own failure. A set-aside job's figures are used in no figure the harness
+failing test named for each failing task and each measured lane shown to
+have passed. A slug is still ruled out by every candidate failure, every
+timeout, set-up or probe failure, a failing measured lane, failing tasks
+or tests that cannot be read, a re-run's own failure, and a failure that
+would otherwise be set aside once 3 have been. A set-aside job's figures are used in no figure the harness
 or `measure:compare-ci` reports. The README's **Failed repetitions**
 (`tasks/README.md`) states the full rule, including what to do with a run
 holding a set-aside job beside landed repetitions.
