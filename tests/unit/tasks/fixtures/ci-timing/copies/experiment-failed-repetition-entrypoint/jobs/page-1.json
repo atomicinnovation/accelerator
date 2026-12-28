@@ -1,0 +1,169 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 161135326512,
+      "run_id": 52111435318,
+      "workflow_name": "release-guard-canary-macos / baseline / attempt 7",
+      "head_branch": "ci-experiment/release-guard-canary-macos/baseline/7",
+      "run_url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/runs/52111435318",
+      "run_attempt": 1,
+      "node_id": "CR_kwDORnRTdc8AAAAlhGn1MA",
+      "head_sha": "c8e4459790871b312c64c1c14fad4e2bb803d555",
+      "url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/jobs/161135326512",
+      "html_url": "https://github.com/atomicinnovation/accelerator/actions/runs/52111435318/job/161135326512",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-27T12:53:42Z",
+      "started_at": "2026-12-27T13:03:45Z",
+      "completed_at": "2026-12-27T13:13:58Z",
+      "name": "release-guard-canary-macos / baseline / macos-latest / rep 7",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-27T13:03:46Z",
+          "completed_at": "2026-12-27T13:03:50Z"
+        },
+        {
+          "name": "Checkout code",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-27T13:03:50Z",
+          "completed_at": "2026-12-27T13:04:01Z"
+        },
+        {
+          "name": "Route the rust toolchain into the cached mise data dir",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-27T13:04:01Z",
+          "completed_at": "2026-12-27T13:04:01Z"
+        },
+        {
+          "name": "Install dependencies",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-27T13:04:01Z",
+          "completed_at": "2026-12-27T13:04:42Z"
+        },
+        {
+          "name": "Withdraw mise's copy of the job token",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-27T13:04:42Z",
+          "completed_at": "2026-12-27T13:04:42Z"
+        },
+        {
+          "name": "Report the runner's CPU counts",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-27T13:04:42Z",
+          "completed_at": "2026-12-27T13:04:46Z"
+        },
+        {
+          "name": "Probe the runner's speed",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-27T13:04:46Z",
+          "completed_at": "2026-12-27T13:04:59Z"
+        },
+        {
+          "name": "Compute this job's cache key input",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-27T13:04:59Z",
+          "completed_at": "2026-12-27T13:05:00Z"
+        },
+        {
+          "name": "Cache cargo build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-27T13:05:00Z",
+          "completed_at": "2026-12-27T13:05:37Z"
+        },
+        {
+          "name": "Hand the cache state to the cargo guard",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-27T13:05:37Z",
+          "completed_at": "2026-12-27T13:05:37Z"
+        },
+        {
+          "name": "Cache the design-automation runtime trees",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-27T13:05:37Z",
+          "completed_at": "2026-12-27T13:05:41Z"
+        },
+        {
+          "name": "Install zsh",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 12,
+          "started_at": "2026-12-27T13:05:41Z",
+          "completed_at": "2026-12-27T13:05:41Z"
+        },
+        {
+          "name": "Run integration tests",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 13,
+          "started_at": "2026-12-27T13:05:41Z",
+          "completed_at": "2026-12-27T13:13:51Z"
+        },
+        {
+          "name": "Raise the job's annotations",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-27T13:13:51Z",
+          "completed_at": "2026-12-27T13:13:52Z"
+        },
+        {
+          "name": "Post Cache cargo build",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 27,
+          "started_at": "2026-12-27T13:13:52Z",
+          "completed_at": "2026-12-27T13:13:52Z"
+        },
+        {
+          "name": "Post Checkout code",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 28,
+          "started_at": "2026-12-27T13:13:52Z",
+          "completed_at": "2026-12-27T13:13:53Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 29,
+          "started_at": "2026-12-27T13:13:53Z",
+          "completed_at": "2026-12-27T13:13:56Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/atomicinnovation/accelerator/check-runs/161135326512",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_id": 1000054817,
+      "runner_name": "GitHub Actions 1000054817",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

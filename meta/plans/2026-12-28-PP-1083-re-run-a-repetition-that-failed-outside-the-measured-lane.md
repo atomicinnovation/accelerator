@@ -1388,6 +1388,12 @@ by fields when the code that enforces it lands.
   measured lane; a timeout or a set-up or probe failure is not a test
   failure and can be caused by the candidate or hide a lane failure.
 - **Cost**: a flaky set-up step still rules a slug out.
+- **Enforced at**:
+  - `tasks/ci_experiment/failed_repetitions.py` — `(RuleOutReason.TIMED_OUT, _timed_out),`
+  - `tasks/ci_experiment/failed_repetitions.py` — `def _failed_outside_the_task_step(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_timed_out_job_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failure_in_a_step_before_the_task_step_rules_the_slug_out`
 
 ### D2: At most 3 set-asides per slug
 
@@ -1477,6 +1483,11 @@ by fields when the code that enforces it lands.
   what the record already holds, and fails closed for jobs with several
   task steps.
 - **Cost**: a failure in an earlier task step of such a job stays fatal.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` —
+  `def task_step_of(job: JobRecord) -> StepRecord | None:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_the_task_step_is_the_last_step_running_mise`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_job_running_no_mise_task_has_no_task_step`
 
 ### D9: A set-aside is owed again through the existing top-up
 
@@ -1540,6 +1551,10 @@ by fields when the code that enforces it lands.
   the measured lane runs to its end beside an outside-lane failure and
   this rule then turns on whether it passed. A log in which the measured
   lane still did not finish stays ruled out.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `def _measured_lane_unproven(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_measured_lane_not_shown_to_pass_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_the_saved_real_failure_is_judged`
 
 ### D14: The CI run record moves to version 3 with a required field
 
@@ -1568,6 +1583,11 @@ by fields when the code that enforces it lands.
   step would otherwise meet no reason and be set aside.
 - **Cost**: a record-reading gap rules out a slug a human could see was
   eligible.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `def _record_disagrees_with_the_listing(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failed_job_missing_from_its_record_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_record_whose_job_did_not_fail_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_run_re_run_on_github_rules_the_slug_out`
 
 ### D16: One failure policy chosen once from the settings
 
@@ -1678,6 +1698,49 @@ by fields when the code that enforces it lands.
   `MeasuredLanes.recorded(request.measured_lanes),`
 - **Pinned by**:
   `tests/unit/tasks/ci_experiment/test_push.py::test_a_later_push_naming_another_measured_lane_refuses`
+
+### D24: A job's record is judged with the attempt of the run it was read from
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pass the run attempt to `FailedJob.of` as a fourth
+  argument; leave the GitHub re-run check to the gatherer
+- **Why**: the run attempt lives on the `CiRunRecord`, not the
+  `JobRecord`, and the rule that a re-run on GitHub makes the record
+  unreadable belongs with the other record rules; pairing them keeps a
+  job's record and the attempt it describes from being passed apart.
+- **Cost**: the gatherer builds a `RecordedJob` for each job it reads.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `class RecordedJob:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_run_re_run_on_github_rules_the_slug_out`
+
+### D25: The rules read from the failure's attribution apply only to a readable one
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: also name the task step, failing task and failing
+  test reasons whenever the attribution is missing
+- **Why**: with no attribution there is no failing step, task or test to
+  judge, so those reasons would only restate `ATTRIBUTION_UNREADABLE`;
+  the failure stays ruled out either way.
+- **Cost**: none; every other reason a failure meets is still named.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `if attribution is None:`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failure_with_no_attribution_rules_the_slug_out`
+
+### D26: A measured lane that failed is named as failed, not also as unproven
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name both reasons for a failing measured lane
+- **Why**: `MEASURED_LANE_UNPROVEN` is about a lane with no evidence
+  either way; a lane among the failing tasks has its evidence, and
+  naming it twice would blur which happened.
+- **Cost**: none; the failure is ruled out by `MEASURED_LANE_FAILED`.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` —
+  `return any(lane not in passed for lane in measured if lane not in failing)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failing_measured_lane_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_real_failure_run_past_with_release_guard_failing_rules_the_slug_out`
 
 ## References
 

@@ -1,0 +1,948 @@
+﻿2026-12-27T13:03:46.9246270Z Current runner version: '2.338.2'
+2026-12-27T13:03:46.9294290Z ##[group]Runner Image Provisioner
+2026-12-27T13:03:46.9295940Z Hosted Compute Agent
+2026-12-27T13:03:46.9297060Z Version: 20261207.648
+2026-12-27T13:03:46.9297620Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-27T13:03:46.9298110Z Build Date: 2026-12-07T12:11:09Z
+2026-12-27T13:03:46.9298570Z Worker ID: {1292a47c-f950-4f55-aee5-64775491bbef}
+2026-12-27T13:03:46.9299050Z Region: westus
+2026-12-27T13:03:46.9299420Z Cloud: MacCloud
+2026-12-27T13:03:46.9300510Z ##[endgroup]
+2026-12-27T13:03:46.9302470Z ##[group]Operating System
+2026-12-27T13:03:46.9302900Z macOS
+2026-12-27T13:03:46.9303250Z 26.7.3
+2026-12-27T13:03:46.9303630Z 25G342
+2026-12-27T13:03:46.9304010Z ##[endgroup]
+2026-12-27T13:03:46.9304370Z ##[group]Runner Image
+2026-12-27T13:03:46.9304770Z Image: macos-26-arm64
+2026-12-27T13:03:46.9305160Z Version: 20261215.0569.1
+2026-12-27T13:03:46.9306140Z Included Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261215.0569/images/macos/macos-26-arm64-Readme.md
+2026-12-27T13:03:46.9307340Z Image Release: https://github.com/actions/runner-images/releases/tag/macos-26-arm64%2F20261215.0569
+2026-12-27T13:03:46.9308180Z ##[endgroup]
+2026-12-27T13:03:46.9309640Z ##[group]GITHUB_TOKEN Permissions
+2026-12-27T13:03:46.9314570Z Contents: read
+2026-12-27T13:03:46.9316000Z Metadata: read
+2026-12-27T13:03:46.9317090Z ##[endgroup]
+2026-12-27T13:03:46.9321800Z Secret source: Actions
+2026-12-27T13:03:46.9323440Z Cache mode: write
+2026-12-27T13:03:46.9324730Z Prepare workflow directory
+2026-12-27T13:03:46.9746940Z Prepare all required actions
+2026-12-27T13:03:46.9838170Z Getting action download info
+2026-12-27T13:03:47.5786160Z Download action repository 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' (SHA:9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0)
+2026-12-27T13:03:48.2342100Z Download action repository 'jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d' (SHA:e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d)
+2026-12-27T13:03:48.9836180Z Download action repository 'Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4' (SHA:c19371144df3bb44fab255c43d04cbc2ab54d1c4)
+2026-12-27T13:03:49.5767040Z Download action repository 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' (SHA:55cc8345863c7cc4c66a329aec7e433d2d1c52a9)
+2026-12-27T13:03:49.9645980Z Complete job name: release-guard-canary-macos / baseline / macos-latest / rep 7
+2026-12-27T13:03:50.1108040Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-12-27T13:03:50.1112290Z with:
+2026-12-27T13:03:50.1113690Z   persist-credentials: false
+2026-12-27T13:03:50.1115550Z   repository: atomicinnovation/accelerator
+2026-12-27T13:03:50.1132680Z   token: ***
+2026-12-27T13:03:50.1134660Z   ssh-strict: true
+2026-12-27T13:03:50.1137140Z   ssh-user: git
+2026-12-27T13:03:50.1138860Z   clean: true
+2026-12-27T13:03:50.1141040Z   sparse-checkout-cone-mode: true
+2026-12-27T13:03:50.1143230Z   fetch-depth: 1
+2026-12-27T13:03:50.1145220Z   fetch-tags: false
+2026-12-27T13:03:50.1147350Z   show-progress: true
+2026-12-27T13:03:50.1149010Z   lfs: false
+2026-12-27T13:03:50.1150350Z   submodules: false
+2026-12-27T13:03:50.1151840Z   set-safe-directory: true
+2026-12-27T13:03:50.1153470Z   allow-unsafe-pr-checkout: false
+2026-12-27T13:03:50.1157940Z ##[endgroup]
+2026-12-27T13:03:50.9110270Z Syncing repository: atomicinnovation/accelerator
+2026-12-27T13:03:50.9112850Z ##[group]Getting Git version info
+2026-12-27T13:03:50.9113750Z Working directory is '/Users/runner/work/accelerator/accelerator'
+2026-12-27T13:03:50.9118110Z [command]/opt/homebrew/bin/git version
+2026-12-27T13:03:50.9524750Z git version 2.56.1
+2026-12-27T13:03:50.9557370Z ##[endgroup]
+2026-12-27T13:03:50.9566810Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/a1d5dfe0-6ab9-4af5-a9eb-a4fa3857bf55/.gitconfig'
+2026-12-27T13:03:50.9572870Z Temporarily overriding HOME='/Users/runner/work/_temp/a1d5dfe0-6ab9-4af5-a9eb-a4fa3857bf55' before making global git config changes
+2026-12-27T13:03:50.9574700Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-27T13:03:50.9582910Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/accelerator/accelerator
+2026-12-27T13:03:50.9797760Z Deleting the contents of '/Users/runner/work/accelerator/accelerator'
+2026-12-27T13:03:50.9801540Z ##[group]Determining repository object format
+2026-12-27T13:03:50.9803110Z ##[endgroup]
+2026-12-27T13:03:50.9804210Z ##[group]Initializing the repository
+2026-12-27T13:03:50.9805950Z [command]/opt/homebrew/bin/git init /Users/runner/work/accelerator/accelerator
+2026-12-27T13:03:51.0213300Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-27T13:03:51.0214970Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-27T13:03:51.0216260Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-27T13:03:51.0217230Z hint: call:
+2026-12-27T13:03:51.0217830Z hint:
+2026-12-27T13:03:51.0219010Z hint: 	git config --global init.defaultBranch <name>
+2026-12-27T13:03:51.0219890Z hint:
+2026-12-27T13:03:51.0220780Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-27T13:03:51.0222020Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-27T13:03:51.0223720Z hint:
+2026-12-27T13:03:51.0224940Z hint: 	git branch -m <name>
+2026-12-27T13:03:51.0226260Z hint:
+2026-12-27T13:03:51.0227740Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-27T13:03:51.0243780Z Initialized empty Git repository in /Users/runner/work/accelerator/accelerator/.git/
+2026-12-27T13:03:51.0260680Z [command]/opt/homebrew/bin/git remote add origin https://github.com/atomicinnovation/accelerator
+2026-12-27T13:03:51.0357330Z ##[endgroup]
+2026-12-27T13:03:51.0358510Z ##[group]Disabling automatic garbage collection
+2026-12-27T13:03:51.0361720Z [command]/opt/homebrew/bin/git config --local gc.auto 0
+2026-12-27T13:03:51.0485940Z ##[endgroup]
+2026-12-27T13:03:51.0487940Z ##[group]Setting up auth
+2026-12-27T13:03:51.0490620Z Removing SSH command configuration
+2026-12-27T13:03:51.0509290Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-27T13:03:51.0594520Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-27T13:03:51.2312070Z Removing HTTP extra header
+2026-12-27T13:03:51.2333590Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-27T13:03:51.2454570Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-27T13:03:51.4772170Z Removing includeIf entries pointing to credentials config files
+2026-12-27T13:03:51.4885610Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-27T13:03:51.5409060Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-27T13:03:51.7280500Z [command]/opt/homebrew/bin/git config --file /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-27T13:03:51.7395580Z [command]/opt/homebrew/bin/git config --local includeIf.gitdir:/Users/runner/work/accelerator/accelerator/.git.path /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:03:51.7503820Z [command]/opt/homebrew/bin/git config --local includeIf.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:03:51.7614450Z [command]/opt/homebrew/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:03:51.7744310Z [command]/opt/homebrew/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:03:51.7839010Z ##[endgroup]
+2026-12-27T13:03:51.7842440Z ##[group]Fetching the repository
+2026-12-27T13:03:51.7848210Z [command]/opt/homebrew/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +c8e4459790871b312c64c1c14fad4e2bb803d555:refs/remotes/origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:58.3120880Z From https://github.com/atomicinnovation/accelerator
+2026-12-27T13:03:58.3128890Z  * [new ref]         c8e4459790871b312c64c1c14fad4e2bb803d555 -> origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:58.3179750Z [command]/opt/homebrew/bin/git branch --list --remote origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:58.3305430Z   origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:58.3321560Z [command]/opt/homebrew/bin/git rev-parse refs/remotes/origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:58.3438130Z c8e4459790871b312c64c1c14fad4e2bb803d555
+2026-12-27T13:03:58.3475120Z ##[endgroup]
+2026-12-27T13:03:58.3476830Z ##[group]Determining the checkout info
+2026-12-27T13:03:58.3479460Z ##[endgroup]
+2026-12-27T13:03:58.3493120Z [command]/opt/homebrew/bin/git sparse-checkout disable
+2026-12-27T13:03:58.3650630Z [command]/opt/homebrew/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-27T13:03:58.3752920Z ##[group]Checking out the ref
+2026-12-27T13:03:58.3763350Z [command]/opt/homebrew/bin/git checkout --progress --force -B ci-experiment/release-guard-canary-macos/baseline/7 refs/remotes/origin/ci-experiment/release-guard-canary-macos/baseline/7
+2026-12-27T13:03:59.4852560Z Updating files:  57% (4352/7567)
+2026-12-27T13:03:59.5147100Z Updating files:  58% (4389/7567)
+2026-12-27T13:03:59.5462300Z Updating files:  59% (4465/7567)
+2026-12-27T13:03:59.6396140Z Updating files:  60% (4541/7567)
+2026-12-27T13:03:59.7541140Z Updating files:  61% (4616/7567)
+2026-12-27T13:03:59.7852290Z Updating files:  62% (4692/7567)
+2026-12-27T13:03:59.8218180Z Updating files:  63% (4768/7567)
+2026-12-27T13:03:59.8472260Z Updating files:  64% (4843/7567)
+2026-12-27T13:03:59.8824580Z Updating files:  65% (4919/7567)
+2026-12-27T13:03:59.9111880Z Updating files:  66% (4995/7567)
+2026-12-27T13:03:59.9296700Z Updating files:  67% (5070/7567)
+2026-12-27T13:03:59.9621290Z Updating files:  68% (5146/7567)
+2026-12-27T13:04:00.0087090Z Updating files:  69% (5222/7567)
+2026-12-27T13:04:00.0818380Z Updating files:  70% (5297/7567)
+2026-12-27T13:04:00.1035900Z Updating files:  71% (5373/7567)
+2026-12-27T13:04:00.1253590Z Updating files:  72% (5449/7567)
+2026-12-27T13:04:00.1386360Z Updating files:  73% (5524/7567)
+2026-12-27T13:04:00.1504540Z Updating files:  74% (5600/7567)
+2026-12-27T13:04:00.1740060Z Updating files:  75% (5676/7567)
+2026-12-27T13:04:00.1990350Z Updating files:  76% (5751/7567)
+2026-12-27T13:04:00.2190360Z Updating files:  77% (5827/7567)
+2026-12-27T13:04:00.2368250Z Updating files:  78% (5903/7567)
+2026-12-27T13:04:00.2652530Z Updating files:  79% (5978/7567)
+2026-12-27T13:04:00.2962720Z Updating files:  80% (6054/7567)
+2026-12-27T13:04:00.3155190Z Updating files:  81% (6130/7567)
+2026-12-27T13:04:00.3372200Z Updating files:  82% (6205/7567)
+2026-12-27T13:04:00.3503920Z Updating files:  83% (6281/7567)
+2026-12-27T13:04:00.3655230Z Updating files:  84% (6357/7567)
+2026-12-27T13:04:00.3802200Z Updating files:  85% (6432/7567)
+2026-12-27T13:04:00.3889520Z Updating files:  86% (6508/7567)
+2026-12-27T13:04:00.4019930Z Updating files:  87% (6584/7567)
+2026-12-27T13:04:00.4051600Z Updating files:  87% (6637/7567)
+2026-12-27T13:04:00.4161010Z Updating files:  88% (6659/7567)
+2026-12-27T13:04:00.4365110Z Updating files:  89% (6735/7567)
+2026-12-27T13:04:00.4512290Z Updating files:  90% (6811/7567)
+2026-12-27T13:04:00.4703350Z Updating files:  91% (6886/7567)
+2026-12-27T13:04:00.4955090Z Updating files:  92% (6962/7567)
+2026-12-27T13:04:00.5118550Z Updating files:  93% (7038/7567)
+2026-12-27T13:04:00.5279610Z Updating files:  94% (7113/7567)
+2026-12-27T13:04:00.5403460Z Updating files:  95% (7189/7567)
+2026-12-27T13:04:00.5590660Z Updating files:  96% (7265/7567)
+2026-12-27T13:04:00.5759910Z Updating files:  97% (7340/7567)
+2026-12-27T13:04:00.5976750Z Updating files:  98% (7416/7567)
+2026-12-27T13:04:00.6121270Z Updating files:  99% (7492/7567)
+2026-12-27T13:04:00.6123010Z Updating files: 100% (7567/7567)
+2026-12-27T13:04:00.6123910Z Updating files: 100% (7567/7567), done.
+2026-12-27T13:04:00.6340630Z Switched to a new branch 'ci-experiment/release-guard-canary-macos/baseline/7'
+2026-12-27T13:04:00.6370530Z branch 'ci-experiment/release-guard-canary-macos/baseline/7' set up to track 'origin/ci-experiment/release-guard-canary-macos/baseline/7'.
+2026-12-27T13:04:00.6388900Z ##[endgroup]
+2026-12-27T13:04:00.6704400Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-27T13:04:00.6810490Z c8e4459790871b312c64c1c14fad4e2bb803d555
+2026-12-27T13:04:00.6831780Z ##[group]Removing auth
+2026-12-27T13:04:00.6834000Z Removing SSH command configuration
+2026-12-27T13:04:00.6836040Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-27T13:04:00.6985350Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-27T13:04:00.8741210Z Removing HTTP extra header
+2026-12-27T13:04:00.8746220Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-27T13:04:00.8858170Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-27T13:04:01.1427230Z Removing includeIf entries pointing to credentials config files
+2026-12-27T13:04:01.1535330Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-27T13:04:01.1650330Z includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path
+2026-12-27T13:04:01.1753670Z includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-12-27T13:04:01.1855130Z includeif.gitdir:/github/workspace/.git.path
+2026-12-27T13:04:01.1968120Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-27T13:04:01.2333760Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path
+2026-12-27T13:04:01.2484660Z /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.2792310Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.3099060Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-12-27T13:04:01.3203080Z /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.3540760Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path /Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.3848850Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-27T13:04:01.3950800Z /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.4034170Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.4074150Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-27T13:04:01.4074970Z /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.4077830Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config
+2026-12-27T13:04:01.4079720Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-27T13:04:01.5090850Z Removing credentials config '/Users/runner/work/_temp/git-credentials-0c987ac8-7e86-4148-94cb-607f03186d11.config'
+2026-12-27T13:04:01.5111640Z ##[endgroup]
+2026-12-27T13:04:01.5699170Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+2026-12-27T13:04:01.5699980Z [36;1mecho "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"[0m
+2026-12-27T13:04:01.5759720Z shell: /bin/bash -e {0}
+2026-12-27T13:04:01.5760030Z ##[endgroup]
+2026-12-27T13:04:01.6945730Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-27T13:04:01.6946340Z with:
+2026-12-27T13:04:01.6948940Z   github_token: ***
+2026-12-27T13:04:01.6949160Z   version: 2026.10.8
+2026-12-27T13:04:01.6949420Z   install: true
+2026-12-27T13:04:01.6949610Z   cache: true
+2026-12-27T13:04:01.6949880Z   cache_key_prefix: mise-test-integration-macos-latest-v1
+2026-12-27T13:04:01.6950190Z   experimental: true
+2026-12-27T13:04:01.6950430Z   cache_save: false
+2026-12-27T13:04:01.6950650Z   bootstrap: false
+2026-12-27T13:04:01.6950840Z   log_level: info
+2026-12-27T13:04:01.6951060Z   reshim: false
+2026-12-27T13:04:01.6951260Z   add_shims_to_path: true
+2026-12-27T13:04:01.6951500Z   fetch_from_github: true
+2026-12-27T13:04:01.6951770Z   env: true
+2026-12-27T13:04:01.6952000Z   wings_enabled: false
+2026-12-27T13:04:01.6952200Z env:
+2026-12-27T13:04:01.6952440Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:04:01.6952720Z ##[endgroup]
+2026-12-27T13:04:01.9709120Z ##[group]Restoring mise cache
+2026-12-27T13:04:04.0551430Z Cache hit for: mise-test-integration-macos-latest-v1-macos-arm64-macos26-2026.10.8-fa2fc1cc044f26f791699164de48f6164750eda78ed76940073746a64c8ac9f4
+2026-12-27T13:04:05.3813320Z Received 0 of 448708242 (0.0%), 0.0 MBs/sec
+2026-12-27T13:04:06.3809360Z Received 37748736 of 448708242 (8.4%), 18.0 MBs/sec
+2026-12-27T13:04:07.3810480Z Received 104857600 of 448708242 (23.4%), 33.3 MBs/sec
+2026-12-27T13:04:08.3819290Z Received 134217728 of 448708242 (29.9%), 32.0 MBs/sec
+2026-12-27T13:04:09.3854060Z Received 176160768 of 448708242 (39.3%), 33.6 MBs/sec
+2026-12-27T13:04:10.4619280Z Received 226492416 of 448708242 (50.5%), 35.6 MBs/sec
+2026-12-27T13:04:11.4526250Z Received 268435456 of 448708242 (59.8%), 36.2 MBs/sec
+2026-12-27T13:04:12.4529380Z Received 343932928 of 448708242 (76.6%), 40.6 MBs/sec
+2026-12-27T13:04:13.5675460Z Received 402653184 of 448708242 (89.7%), 41.8 MBs/sec
+2026-12-27T13:04:14.4080580Z Received 448708242 of 448708242 (100.0%), 42.7 MBs/sec
+2026-12-27T13:04:14.4085720Z Cache Size: ~428 MB (448708242 B)
+2026-12-27T13:04:14.4259360Z [command]/opt/homebrew/bin/gtar -xf /Users/runner/work/_temp/eadec6d1-d3bc-42c2-8a06-dc2ec9778eb0/cache.tzst -P -C /Users/runner/work/accelerator/accelerator --delay-directory-restore --use-compress-program unzstd
+2026-12-27T13:04:31.4039320Z Cache restored successfully
+2026-12-27T13:04:31.4174780Z mise cache restored from key: mise-test-integration-macos-latest-v1-macos-arm64-macos26-2026.10.8-fa2fc1cc044f26f791699164de48f6164750eda78ed76940073746a64c8ac9f4
+2026-12-27T13:04:31.7723890Z mise already installed
+2026-12-27T13:04:31.7735540Z ##[group]Setting env vars
+2026-12-27T13:04:31.7737120Z Setting MISE_EXPERIMENTAL=1
+2026-12-27T13:04:31.7742390Z Setting MISE_LOG_LEVEL=info
+2026-12-27T13:04:31.7753920Z Setting MISE_GITHUB_TOKEN=***
+2026-12-27T13:04:31.7755910Z Setting MISE_TRUSTED_CONFIG_PATHS=/Users/runner/work/accelerator/accelerator
+2026-12-27T13:04:31.7758150Z Setting MISE_YES=1
+2026-12-27T13:04:31.7760250Z Adding /Users/runner/.local/share/mise/shims to PATH
+2026-12-27T13:04:31.7761460Z ##[group]Running mise --version
+2026-12-27T13:04:31.7805210Z [command]/Users/runner/.local/share/mise/bin/mise --version
+2026-12-27T13:04:31.7917570Z 2026.10.8 macos-arm64 (2026-10-11)
+2026-12-27T13:04:31.7937420Z ##[endgroup]
+2026-12-27T13:04:31.8114780Z Detected a mise lock file, running `mise install --locked`
+2026-12-27T13:04:31.8115630Z ##[group]Running mise install --locked
+2026-12-27T13:04:31.8129990Z [command]/Users/runner/.local/share/mise/bin/mise install --locked
+2026-12-27T13:04:31.8825280Z [2mmise[0m [2mby @jdx[0m – installing 15 tools
+2026-12-27T13:04:31.8941650Z [2mmise[0m [38;5;11m⇢[0m uv@0.11.6                                      12ms · already installed
+2026-12-27T13:04:31.8959250Z [2mmise[0m [38;5;11m⇢[0m python@3.14.4                                  2ms · already installed
+2026-12-27T13:04:31.8964630Z [2mmise[0m [38;5;11m⇢[0m gh@2.89.0                                      0ms · already installed
+2026-12-27T13:04:31.9000030Z [2mmise[0m [38;5;11m⇢[0m node@22.23.4                                   0ms · already installed
+2026-12-27T13:04:31.9004220Z [2mmise[0m [38;5;11m⇢[0m shellcheck@0.11.0                              0ms · already installed
+2026-12-27T13:04:31.9008680Z [2mmise[0m [38;5;11m⇢[0m shfmt@3.13.1                                   0ms · already installed
+2026-12-27T13:04:31.9010870Z [2mmise[0m [38;5;11m⇢[0m jj@0.43.0                                      0ms · already installed
+2026-12-27T13:04:31.9015320Z [2mmise[0m [38;5;11m⇢[0m jq@1.7.1                                       0ms · already installed
+2026-12-27T13:04:31.9017540Z [2mmise[0m [38;5;11m⇢[0m aqua:rhysd/actionlint@1.7.12                   0ms · already installed
+2026-12-27T13:04:31.9019870Z [2mmise[0m [38;5;11m⇢[0m aqua:EmbarkStudios/cargo-deny@0.19.8           0ms · already installed
+2026-12-27T13:04:31.9025110Z [2mmise[0m [38;5;11m⇢[0m aqua:nextest-rs/nextest/cargo-nextest@0.9.138  0ms · already installed
+2026-12-27T13:04:31.9027060Z [2mmise[0m [38;5;11m⇢[0m aqua:taiki-e/cargo-llvm-cov@0.8.7              0ms · already installed
+2026-12-27T13:04:31.9044310Z [2mmise[0m [38;5;11m⇢[0m ubi:jedisct1/minisign@0.12                     1ms · already installed
+2026-12-27T13:04:31.9046600Z [2mmise[0m [38;5;11m⇢[0m ubi:sigstore/cosign@3.1.3                      0ms · already installed
+2026-12-27T13:04:32.2503630Z [2mmise[0m [34mrust[0m@1.90.0 info: downloading installer
+2026-12-27T13:04:32.6089280Z [2mmise[0m [34mrust[0m@1.90.0 warn: It looks like you have an existing installation of Rust at:
+2026-12-27T13:04:32.6090280Z [2mmise[0m [34mrust[0m@1.90.0 warn: /Users/runner/.local/share/mise/shims
+2026-12-27T13:04:32.6091170Z [2mmise[0m [34mrust[0m@1.90.0 warn: This could mean one of the following:
+2026-12-27T13:04:32.6093380Z [2mmise[0m [34mrust[0m@1.90.0 warn: - You have already installed rustup: you can quit the installer right now.
+2026-12-27T13:04:32.6094810Z [2mmise[0m [34mrust[0m@1.90.0 warn: - You haven't installed rustup yet, but have Rust installed from elsewhere.
+2026-12-27T13:04:32.6095580Z [2mmise[0m [34mrust[0m@1.90.0 warn: In the latter case, rustup can coexist with and adopt your existing Rust.
+2026-12-27T13:04:32.6096320Z [2mmise[0m [34mrust[0m@1.90.0 warn: To adopt, please reply `yes`, or set RUSTUP_INIT_SKIP_PATH_CHECK to yes,
+2026-12-27T13:04:32.6097040Z [2mmise[0m [34mrust[0m@1.90.0 warn: or pass `-y` to ignore all ignorable checks, then follow the instructions at:
+2026-12-27T13:04:32.6097870Z [2mmise[0m [34mrust[0m@1.90.0 warn: <https://rust-lang.github.io/rustup/installation/already-installed-rust.html>
+2026-12-27T13:04:32.6098610Z [2mmise[0m [34mrust[0m@1.90.0 error: cannot install while Rust is installed
+2026-12-27T13:04:32.6100380Z [2mmise[0m [34mrust[0m@1.90.0 warn: continuing (because the -y flag is set and the error is ignorable)
+2026-12-27T13:04:32.6101610Z [2mmise[0m [34mrust[0m@1.90.0 warn: it looks like you have an existing rustup settings file at:
+2026-12-27T13:04:32.6102320Z [2mmise[0m [34mrust[0m@1.90.0 warn: /Users/runner/.local/share/mise/rustup/settings.toml
+2026-12-27T13:04:32.6103950Z [2mmise[0m [34mrust[0m@1.90.0 warn: rustup will install the default toolchain as specified in the settings file,
+2026-12-27T13:04:32.6104800Z [2mmise[0m [34mrust[0m@1.90.0 warn: instead of the one inferred from the default host tuple.
+2026-12-27T13:04:32.6227610Z [2mmise[0m [34mrust[0m@1.90.0 info: profile set to default
+2026-12-27T13:04:32.6228660Z [2mmise[0m [34mrust[0m@1.90.0 info: default host tuple is aarch64-apple-darwin
+2026-12-27T13:04:32.6230590Z [2mmise[0m [34mrust[0m@1.90.0 info: skipping toolchain installation
+2026-12-27T13:04:32.6233990Z [2mmise[0m [34mrust[0m@1.90.0 Rust is installed now. Great!
+2026-12-27T13:04:32.6235820Z [2mmise[0m [34mrust[0m@1.90.0 To get started you need Cargo's bin directory ($HOME/.cargo/bin) in your PATH
+2026-12-27T13:04:32.6241960Z [2mmise[0m [34mrust[0m@1.90.0 environment variable. This has not been done automatically.
+2026-12-27T13:04:32.6243770Z [2mmise[0m [34mrust[0m@1.90.0 To configure your current shell, you need to source
+2026-12-27T13:04:32.6245580Z [2mmise[0m [34mrust[0m@1.90.0 the corresponding env file under $HOME/.cargo.
+2026-12-27T13:04:32.6248840Z [2mmise[0m [34mrust[0m@1.90.0 Consider running the right command for your shell (note the leading DOT):
+2026-12-27T13:04:32.6250660Z [2mmise[0m [34mrust[0m@1.90.0 . "$HOME/.cargo/env"           # For sh/ash/dash/pdksh/bash/zsh
+2026-12-27T13:04:32.6252100Z [2mmise[0m [34mrust[0m@1.90.0 source "$HOME/.cargo/env.tcsh" # For tcsh
+2026-12-27T13:04:32.6253480Z [2mmise[0m [34mrust[0m@1.90.0 . "$HOME/.cargo/env.ps1"       # For pwsh
+2026-12-27T13:04:33.0739620Z [2mmise[0m [34mrust[0m@1.90.0 info: syncing channel updates for 1.90.0-aarch64-apple-darwin
+2026-12-27T13:04:33.1431550Z [2mmise[0m [34mrust[0m@1.90.0 info: latest update on 2025-09-18 for version 1.90.0 (1159e78c4 2025-09-14)
+2026-12-27T13:04:33.1520480Z [2mmise[0m [34mrust[0m@1.90.0 info: component clippy is up to date
+2026-12-27T13:04:33.1521140Z [2mmise[0m [34mrust[0m@1.90.0 info: component rust-docs is up to date
+2026-12-27T13:04:33.1521840Z [2mmise[0m [34mrust[0m@1.90.0 info: component rustfmt is up to date
+2026-12-27T13:04:33.1687110Z [2mmise[0m [34mrust[0m@1.90.0   1.90.0-aarch64-apple-darwin unchanged - rustc 1.90.0 (1159e78c4 2025-09-14)
+2026-12-27T13:04:33.2112760Z [2mmise[0m [34mrust[0m@1.90.0 rustc 1.90.0 (1159e78c4 2025-09-14)
+2026-12-27T13:04:33.2379650Z [2mmise[0m [38;5;10m✓[0m [34mrust[0m@1.90.0                                    1.3s
+2026-12-27T13:04:33.2385280Z [2mmise[0m [36m████████████████[0m[31m[0m[2m[0m 15/15 · installed 1 tool · 14 already installed in 1.4s
+2026-12-27T13:04:33.3177040Z [2mmise[0m creating venv with uv at: ~/work/accelerator/accelerator/.venv
+2026-12-27T13:04:33.7233480Z Using CPython 3.14.4 interpreter at: /Users/runner/.local/share/mise/installs/python/3.14.4/bin/python[0m
+2026-12-27T13:04:33.7246100Z Creating virtual environment at: .venv[0m
+2026-12-27T13:04:33.7278090Z Activate with: source .venv/bin/activate[0m
+2026-12-27T13:04:34.3458790Z Downloading pygments (1.2MiB)
+2026-12-27T13:04:34.3460130Z Downloading cryptography (3.8MiB)
+2026-12-27T13:04:34.3518720Z Downloading pydantic-core (2.0MiB)
+2026-12-27T13:04:34.3520650Z Downloading cargo-zigbuild (2.8MiB)
+2026-12-27T13:04:34.3522640Z Downloading ziglang (92.7MiB)
+2026-12-27T13:04:34.3523150Z Downloading pyzmq (1.2MiB)
+2026-12-27T13:04:34.6451850Z  Downloaded pydantic-core
+2026-12-27T13:04:34.6596860Z  Downloaded cargo-zigbuild
+2026-12-27T13:04:34.7249830Z  Downloaded pyzmq
+2026-12-27T13:04:34.7397070Z  Downloaded cryptography
+2026-12-27T13:04:34.7853160Z  Downloaded pygments
+2026-12-27T13:04:41.9095730Z  Downloaded ziglang
+2026-12-27T13:04:41.9104140Z Prepared 30 packages in 7.98s
+2026-12-27T13:04:42.2812710Z Installed 30 packages in 370ms
+2026-12-27T13:04:42.2814900Z  + annotated-types==0.8.0
+2026-12-27T13:04:42.2815930Z  + anyio==4.14.2
+2026-12-27T13:04:42.2816510Z  + cargo-zigbuild==0.22.3
+2026-12-27T13:04:42.2817330Z  + certifi==2026.10.18
+2026-12-27T13:04:42.2818220Z  + cffi==2.0.0
+2026-12-27T13:04:42.2818830Z  + circus==0.19.0
+2026-12-27T13:04:42.2819530Z  + cryptography==50.0.0
+2026-12-27T13:04:42.2820620Z  + h11==0.16.0
+2026-12-27T13:04:42.2821140Z  + httpcore==1.0.9
+2026-12-27T13:04:42.2821570Z  + httpx==0.28.1
+2026-12-27T13:04:42.2822380Z  + idna==3.19
+2026-12-27T13:04:42.2822760Z  + invoke==3.0.3
+2026-12-27T13:04:42.2823200Z  + keepachangelog==2.0.0
+2026-12-27T13:04:42.2823660Z  + markdown-it-py==4.0.0
+2026-12-27T13:04:42.2824120Z  + mdurl==0.1.2
+2026-12-27T13:04:42.2824570Z  + pathspec==1.1.1
+2026-12-27T13:04:42.2824910Z  + psutil==7.2.2
+2026-12-27T13:04:42.2825540Z  + pycparser==3.0
+2026-12-27T13:04:42.2825950Z  + pydantic==2.14.2
+2026-12-27T13:04:42.2826550Z  + pydantic-core==2.50.2
+2026-12-27T13:04:42.2827060Z  + pygments==2.20.0
+2026-12-27T13:04:42.2828730Z  + pyyaml==6.0.3
+2026-12-27T13:04:42.2837320Z  + pyzmq==27.1.0
+2026-12-27T13:04:42.2838490Z  + rich==15.0.0
+2026-12-27T13:04:42.2839820Z  + semver==3.1.3
+2026-12-27T13:04:42.2840670Z  + tomlkit==0.13.3
+2026-12-27T13:04:42.2841500Z  + tornado==6.6.1
+2026-12-27T13:04:42.2842300Z  + typing-extensions==4.16.0
+2026-12-27T13:04:42.2843870Z  + typing-inspection==0.4.4
+2026-12-27T13:04:42.2845060Z  + ziglang==0.16.0
+2026-12-27T13:04:42.3749810Z ##[endgroup]
+2026-12-27T13:04:42.3751100Z ##[group]Running mise ls
+2026-12-27T13:04:42.3805060Z [command]/Users/runner/.local/share/mise/bin/mise ls
+2026-12-27T13:04:42.4456470Z aqua:EmbarkStudios/cargo-deny          0.19.8            ~/work/accelerator/accelerator/mise.toml  0.19.8
+2026-12-27T13:04:42.4457250Z aqua:nextest-rs/nextest/cargo-nextest  0.9.138           ~/work/accelerator/accelerator/mise.toml  0.9.138
+2026-12-27T13:04:42.4457920Z aqua:rhysd/actionlint                  1.7.12            ~/work/accelerator/accelerator/mise.toml  1.7.12
+2026-12-27T13:04:42.4458600Z aqua:taiki-e/cargo-llvm-cov            0.8.7             ~/work/accelerator/accelerator/mise.toml  0.8.7
+2026-12-27T13:04:42.4459180Z gh                                     2.89.0            ~/work/accelerator/accelerator/mise.toml  2.89.0
+2026-12-27T13:04:42.4459770Z jj                                     0.43.0            ~/work/accelerator/accelerator/mise.toml  0.43.0
+2026-12-27T13:04:42.4460310Z jq                                     1.7.1             ~/work/accelerator/accelerator/mise.toml  1.7.1
+2026-12-27T13:04:42.4460850Z node                                   22.23.4           ~/work/accelerator/accelerator/mise.toml  22.23.4
+2026-12-27T13:04:42.4461490Z python                                 3.14.4            ~/work/accelerator/accelerator/mise.toml  3.14.4
+2026-12-27T13:04:42.4462170Z rust                                   1.90.0 (symlink)  ~/work/accelerator/accelerator/mise.toml  1.90.0
+2026-12-27T13:04:42.4462730Z shellcheck                             0.11.0            ~/work/accelerator/accelerator/mise.toml  0.11.0
+2026-12-27T13:04:42.4463280Z shfmt                                  3.13.1            ~/work/accelerator/accelerator/mise.toml  3.13.1
+2026-12-27T13:04:42.4463950Z ubi:jedisct1/minisign                  0.12              ~/work/accelerator/accelerator/mise.toml  0.12
+2026-12-27T13:04:42.4464490Z ubi:sigstore/cosign                    3.1.3             ~/work/accelerator/accelerator/mise.toml  3.1.3
+2026-12-27T13:04:42.4465050Z uv                                     0.11.6            ~/work/accelerator/accelerator/mise.toml  0.11.6
+2026-12-27T13:04:42.4465780Z ##[endgroup]
+2026-12-27T13:04:42.4468180Z ##[group]Exporting mise environment variables
+2026-12-27T13:04:42.4920230Z [command]/Users/runner/.local/share/mise/bin/mise env --json
+2026-12-27T13:04:42.5155750Z {
+2026-12-27T13:04:42.5157490Z   "CARGO_HOME": "/Users/runner/.cargo",
+2026-12-27T13:04:42.5169090Z   "PATH": "/Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools",
+2026-12-27T13:04:42.5186690Z   "RUSTUP_HOME": "/Users/runner/.local/share/mise/rustup",
+2026-12-27T13:04:42.5187860Z   "RUSTUP_TOOLCHAIN": "1.90.0",
+2026-12-27T13:04:42.5188270Z   "VIRTUAL_ENV": "/Users/runner/work/accelerator/accelerator/.venv"
+2026-12-27T13:04:42.5188990Z }
+2026-12-27T13:04:42.5239690Z ##[endgroup]
+2026-12-27T13:04:42.5747970Z ##[group]Run echo MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"
+2026-12-27T13:04:42.5748460Z [36;1mecho MISE_GITHUB_TOKEN= >> "$GITHUB_ENV"[0m
+2026-12-27T13:04:42.7827090Z shell: /bin/bash -e {0}
+2026-12-27T13:04:42.7827370Z env:
+2026-12-27T13:04:42.7827620Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:04:42.7827980Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:04:42.7828160Z   MISE_LOG_LEVEL: info
+2026-12-27T13:04:42.7828400Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:04:42.7828740Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:04:42.7829100Z   MISE_YES: 1
+2026-12-27T13:04:42.7829300Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:04:42.7833980Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:04:42.7839070Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:04:42.7839390Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:04:42.7839740Z ##[endgroup]
+2026-12-27T13:04:42.8884930Z ##[group]Run mise run host:cpu-counts
+2026-12-27T13:04:42.8885330Z [36;1mmise run host:cpu-counts[0m
+2026-12-27T13:04:42.8924480Z shell: /bin/bash -e {0}
+2026-12-27T13:04:42.8924830Z env:
+2026-12-27T13:04:42.8925150Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:04:42.8925540Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:04:42.8925820Z   MISE_LOG_LEVEL: info
+2026-12-27T13:04:42.8926200Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:04:42.8926550Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:04:42.8927010Z   MISE_YES: 1
+2026-12-27T13:04:42.8927220Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:04:42.8932200Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:04:42.8937100Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:04:42.8937510Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:04:42.8937860Z ##[endgroup]
+2026-12-27T13:04:43.2514960Z [35m[2m[host:cpu-counts][0m [1m$ invoke host.cpu-counts[0m
+2026-12-27T13:04:46.6502860Z physical cores (psutil): 3
+2026-12-27T13:04:46.6503190Z logical CPUs (psutil): 3
+2026-12-27T13:04:46.6504460Z usable CPUs (os.process_cpu_count): 3
+2026-12-27T13:04:46.6505210Z available parallelism (Node): 3
+2026-12-27T13:04:46.9144820Z ##[group]Run mise run host:runner-speed
+2026-12-27T13:04:46.9145140Z [36;1mmise run host:runner-speed[0m
+2026-12-27T13:04:46.9194070Z shell: /bin/bash -e {0}
+2026-12-27T13:04:46.9194380Z env:
+2026-12-27T13:04:46.9194930Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:04:46.9195380Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:04:46.9195610Z   MISE_LOG_LEVEL: info
+2026-12-27T13:04:46.9195910Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:04:46.9196640Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:04:46.9211900Z   MISE_YES: 1
+2026-12-27T13:04:46.9213060Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:04:46.9218050Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:04:46.9223340Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:04:46.9223800Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:04:46.9224190Z ##[endgroup]
+2026-12-27T13:04:47.1030990Z [34m[host:runner-speed][0m [1m$ invoke host.runner-speed[0m
+2026-12-27T13:04:59.0352670Z runner speed: all-core 0.8062 s (lowest 0.7821 s, highest 0.8593 s); single-core 0.1415 s (lowest 0.1317 s, highest 0.1520 s); memory 0.0793 s (lowest 0.0755 s, highest 0.0953 s); checksum cd057ad050d3ab64
+2026-12-27T13:04:59.2492670Z ##[group]Run uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
+2026-12-27T13:04:59.2493500Z [36;1muv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"[0m
+2026-12-27T13:04:59.2548810Z shell: /bin/bash -e {0}
+2026-12-27T13:04:59.2549170Z env:
+2026-12-27T13:04:59.2549460Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:04:59.2549820Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:04:59.2550140Z   MISE_LOG_LEVEL: info
+2026-12-27T13:04:59.2550420Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:04:59.2550780Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:04:59.2551270Z   MISE_YES: 1
+2026-12-27T13:04:59.2551500Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:04:59.2556750Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:04:59.2562290Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:04:59.2564140Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:04:59.2564570Z ##[endgroup]
+2026-12-27T13:05:00.1797650Z <frozen runpy>:128: RuntimeWarning: 'tasks.shared.cache_pins' found in sys.modules after import of package 'tasks.shared', but prior to execution of 'tasks.shared.cache_pins'; this may result in unpredictable behaviour
+2026-12-27T13:05:00.3560710Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-27T13:05:00.3561170Z with:
+2026-12-27T13:05:00.3561510Z   key: c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e
+2026-12-27T13:05:00.3561930Z   workspaces: cli
+cli -> target/release-guard
+
+2026-12-27T13:05:00.3562310Z   save-if: false
+2026-12-27T13:05:00.3562520Z   prefix-key: v0-rust
+2026-12-27T13:05:00.3562690Z   add-job-id-key: true
+2026-12-27T13:05:00.3562880Z   add-rust-environment-hash-key: true
+2026-12-27T13:05:00.3563150Z   cache-targets: true
+2026-12-27T13:05:00.3563500Z   cache-all-crates: false
+2026-12-27T13:05:00.3563800Z   cache-workspace-crates: false
+2026-12-27T13:05:00.3564020Z   cache-provider: github
+2026-12-27T13:05:00.3564270Z   cache-bin: true
+2026-12-27T13:05:00.3564480Z   lookup-only: false
+2026-12-27T13:05:00.3564760Z   cmd-format: {0}
+2026-12-27T13:05:00.3565050Z env:
+2026-12-27T13:05:00.3565280Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:05:00.3565650Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:05:00.3565820Z   MISE_LOG_LEVEL: info
+2026-12-27T13:05:00.3565970Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:05:00.3566220Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:05:00.3566580Z   MISE_YES: 1
+2026-12-27T13:05:00.3566800Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:05:00.3571470Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:05:00.3577140Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:05:00.3577520Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:05:00.3577950Z ##[endgroup]
+2026-12-27T13:05:00.7330430Z (node:2003) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-27T13:05:00.7331330Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-27T13:05:02.1475220Z ##[group]Cache Configuration
+2026-12-27T13:05:02.1476550Z Cache Provider:
+2026-12-27T13:05:02.1477240Z     github
+2026-12-27T13:05:02.1477840Z Workspaces:
+2026-12-27T13:05:02.1478530Z     /Users/runner/work/accelerator/accelerator/cli
+2026-12-27T13:05:02.1479860Z     /Users/runner/work/accelerator/accelerator/cli
+2026-12-27T13:05:02.1480190Z Cache Paths:
+2026-12-27T13:05:02.1480370Z     /Users/runner/.cargo/bin
+2026-12-27T13:05:02.1480670Z     /Users/runner/.cargo/.crates.toml
+2026-12-27T13:05:02.1481800Z     /Users/runner/.cargo/.crates2.json
+2026-12-27T13:05:02.1482100Z     /Users/runner/.cargo/registry
+2026-12-27T13:05:02.1482310Z     /Users/runner/.cargo/git
+2026-12-27T13:05:02.1482630Z     /Users/runner/work/accelerator/accelerator/cli/target
+2026-12-27T13:05:02.1483070Z     /Users/runner/work/accelerator/accelerator/cli/target/release-guard
+2026-12-27T13:05:02.1483380Z Restore Key:
+2026-12-27T13:05:02.1483890Z     v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-e4753c4d
+2026-12-27T13:05:02.1484420Z Cache Key:
+2026-12-27T13:05:02.1484930Z     v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-e4753c4d-a5b9007e
+2026-12-27T13:05:02.1485530Z .. Prefix:
+2026-12-27T13:05:02.1486130Z   - v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64
+2026-12-27T13:05:02.1486750Z .. Environment considered:
+2026-12-27T13:05:02.1487060Z   - Rust Versions:
+2026-12-27T13:05:02.1487510Z     - 1.90.0 aarch64-apple-darwin 1159e78c4747b02ef996e55082b704c09b970588
+2026-12-27T13:05:02.1488060Z     - 1.90.0 aarch64-apple-darwin 1159e78c4747b02ef996e55082b704c09b970588
+2026-12-27T13:05:02.1488440Z   - CARGO_HOME
+2026-12-27T13:05:02.1488620Z   - CARGO_INCREMENTAL
+2026-12-27T13:05:02.1488870Z   - RUSTUP_HOME
+2026-12-27T13:05:02.1489160Z   - RUSTUP_TOOLCHAIN
+2026-12-27T13:05:02.1489430Z .. Lockfiles considered:
+2026-12-27T13:05:02.1489840Z   - /Users/runner/work/accelerator/accelerator/cli/adf/Cargo.toml
+2026-12-27T13:05:02.1490330Z   - /Users/runner/work/accelerator/accelerator/cli/Cargo.lock
+2026-12-27T13:05:02.1490910Z   - /Users/runner/work/accelerator/accelerator/cli/cli-test-support/Cargo.toml
+2026-12-27T13:05:02.1491490Z   - /Users/runner/work/accelerator/accelerator/cli/collaboration-cli/Cargo.toml
+2026-12-27T13:05:02.1492090Z   - /Users/runner/work/accelerator/accelerator/cli/collaboration/Cargo.toml
+2026-12-27T13:05:02.1492800Z   - /Users/runner/work/accelerator/accelerator/cli/config-adapters/Cargo.toml
+2026-12-27T13:05:02.1493480Z   - /Users/runner/work/accelerator/accelerator/cli/config/Cargo.toml
+2026-12-27T13:05:02.1494050Z   - /Users/runner/work/accelerator/accelerator/cli/corpus-adapters/Cargo.toml
+2026-12-27T13:05:02.1496650Z   - /Users/runner/work/accelerator/accelerator/cli/corpus-cli/Cargo.toml
+2026-12-27T13:05:02.1497430Z   - /Users/runner/work/accelerator/accelerator/cli/corpus/Cargo.toml
+2026-12-27T13:05:02.1498180Z   - /Users/runner/work/accelerator/accelerator/cli/design-adapters/Cargo.toml
+2026-12-27T13:05:02.1498700Z   - /Users/runner/work/accelerator/accelerator/cli/design-cli/Cargo.toml
+2026-12-27T13:05:02.1499180Z   - /Users/runner/work/accelerator/accelerator/cli/design/Cargo.toml
+2026-12-27T13:05:02.1499640Z   - /Users/runner/work/accelerator/accelerator/cli/document/Cargo.toml
+2026-12-27T13:05:02.1500110Z   - /Users/runner/work/accelerator/accelerator/cli/github/Cargo.toml
+2026-12-27T13:05:02.1501900Z   - /Users/runner/work/accelerator/accelerator/cli/graphql-test-support/Cargo.toml
+2026-12-27T13:05:02.1502550Z   - /Users/runner/work/accelerator/accelerator/cli/http-test-support/Cargo.toml
+2026-12-27T13:05:02.1503210Z   - /Users/runner/work/accelerator/accelerator/cli/jira-cli/Cargo.toml
+2026-12-27T13:05:02.1503770Z   - /Users/runner/work/accelerator/accelerator/cli/jira-client/Cargo.toml
+2026-12-27T13:05:02.1504320Z   - /Users/runner/work/accelerator/accelerator/cli/kernel/Cargo.toml
+2026-12-27T13:05:02.1504860Z   - /Users/runner/work/accelerator/accelerator/cli/launcher/Cargo.toml
+2026-12-27T13:05:02.1505330Z   - /Users/runner/work/accelerator/accelerator/cli/lease/Cargo.toml
+2026-12-27T13:05:02.1505850Z   - /Users/runner/work/accelerator/accelerator/cli/linear-cli/Cargo.toml
+2026-12-27T13:05:02.1506400Z   - /Users/runner/work/accelerator/accelerator/cli/linear-client/Cargo.toml
+2026-12-27T13:05:02.1506970Z   - /Users/runner/work/accelerator/accelerator/cli/markdown/Cargo.toml
+2026-12-27T13:05:02.1507530Z   - /Users/runner/work/accelerator/accelerator/cli/migrate-adapters/Cargo.toml
+2026-12-27T13:05:02.1508420Z   - /Users/runner/work/accelerator/accelerator/cli/migrate-cli/Cargo.toml
+2026-12-27T13:05:02.1509070Z   - /Users/runner/work/accelerator/accelerator/cli/migrate/Cargo.toml
+2026-12-27T13:05:02.1509600Z   - /Users/runner/work/accelerator/accelerator/cli/network/Cargo.toml
+2026-12-27T13:05:02.1510100Z   - /Users/runner/work/accelerator/accelerator/cli/process/Cargo.toml
+2026-12-27T13:05:02.1510690Z   - /Users/runner/work/accelerator/accelerator/cli/remote-projection/Cargo.toml
+2026-12-27T13:05:02.1511330Z   - /Users/runner/work/accelerator/accelerator/cli/research-adapters/Cargo.toml
+2026-12-27T13:05:02.1511860Z   - /Users/runner/work/accelerator/accelerator/cli/research-cli/Cargo.toml
+2026-12-27T13:05:02.1512430Z   - /Users/runner/work/accelerator/accelerator/cli/research/Cargo.toml
+2026-12-27T13:05:02.1512960Z   - /Users/runner/work/accelerator/accelerator/cli/shortcut-cli/Cargo.toml
+2026-12-27T13:05:02.1513520Z   - /Users/runner/work/accelerator/accelerator/cli/shortcut-client/Cargo.toml
+2026-12-27T13:05:02.1514270Z   - /Users/runner/work/accelerator/accelerator/cli/store/Cargo.toml
+2026-12-27T13:05:02.1514880Z   - /Users/runner/work/accelerator/accelerator/cli/test-loopback-seam/Cargo.toml
+2026-12-27T13:05:02.1515510Z   - /Users/runner/work/accelerator/accelerator/cli/tracker-support/Cargo.toml
+2026-12-27T13:05:02.1516150Z   - /Users/runner/work/accelerator/accelerator/cli/tracker-test-support/Cargo.toml
+2026-12-27T13:05:02.1516730Z   - /Users/runner/work/accelerator/accelerator/cli/tracker/Cargo.toml
+2026-12-27T13:05:02.1517360Z   - /Users/runner/work/accelerator/accelerator/cli/vcs-adapters/Cargo.toml
+2026-12-27T13:05:02.1517910Z   - /Users/runner/work/accelerator/accelerator/cli/vcs-cli/Cargo.toml
+2026-12-27T13:05:02.1518440Z   - /Users/runner/work/accelerator/accelerator/cli/vcs-test-support/Cargo.toml
+2026-12-27T13:05:02.1519000Z   - /Users/runner/work/accelerator/accelerator/cli/vcs/Cargo.toml
+2026-12-27T13:05:02.1519510Z   - /Users/runner/work/accelerator/accelerator/cli/verify/Cargo.toml
+2026-12-27T13:05:02.1520050Z   - /Users/runner/work/accelerator/accelerator/cli/visualiser/server/Cargo.toml
+2026-12-27T13:05:02.1520650Z   - /Users/runner/work/accelerator/accelerator/cli/work-adapters/Cargo.toml
+2026-12-27T13:05:02.1521170Z   - /Users/runner/work/accelerator/accelerator/cli/work-cli/Cargo.toml
+2026-12-27T13:05:02.1521710Z   - /Users/runner/work/accelerator/accelerator/cli/work/Cargo.toml
+2026-12-27T13:05:02.1522390Z ##[endgroup]
+2026-12-27T13:05:02.1522560Z 
+2026-12-27T13:05:02.1522670Z ... Restoring cache ...
+2026-12-27T13:05:02.4046760Z Cache hit for: v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-e4753c4d-a5b9007e
+2026-12-27T13:05:03.7197110Z Received 0 of 1056783384 (0.0%), 0.0 MBs/sec
+2026-12-27T13:05:04.7209660Z Received 46137344 of 1056783384 (4.4%), 22.0 MBs/sec
+2026-12-27T13:05:05.7218430Z Received 117440512 of 1056783384 (11.1%), 37.3 MBs/sec
+2026-12-27T13:05:06.7234290Z Received 138412032 of 1056783384 (13.1%), 32.9 MBs/sec
+2026-12-27T13:05:07.7247180Z Received 226492416 of 1056783384 (21.4%), 43.1 MBs/sec
+2026-12-27T13:05:08.7248520Z Received 268435456 of 1056783384 (25.4%), 42.6 MBs/sec
+2026-12-27T13:05:09.7384860Z Received 327155712 of 1056783384 (31.0%), 44.4 MBs/sec
+2026-12-27T13:05:10.9291280Z Received 402653184 of 1056783384 (38.1%), 46.8 MBs/sec
+2026-12-27T13:05:11.9325990Z Received 457179136 of 1056783384 (43.3%), 47.3 MBs/sec
+2026-12-27T13:05:12.9315540Z Received 528482304 of 1056783384 (50.0%), 49.3 MBs/sec
+2026-12-27T13:05:13.9318760Z Received 557842432 of 1056783384 (52.8%), 47.4 MBs/sec
+2026-12-27T13:05:14.9328590Z Received 637534208 of 1056783384 (60.3%), 49.8 MBs/sec
+2026-12-27T13:05:15.9370860Z Received 671088640 of 1056783384 (63.5%), 48.4 MBs/sec
+2026-12-27T13:05:16.9343090Z Received 746586112 of 1056783384 (70.6%), 50.1 MBs/sec
+2026-12-27T13:05:18.0535940Z Received 805306368 of 1056783384 (76.2%), 50.1 MBs/sec
+2026-12-27T13:05:19.0549270Z Received 851443712 of 1056783384 (80.6%), 49.7 MBs/sec
+2026-12-27T13:05:20.0561930Z Received 918552576 of 1056783384 (86.9%), 50.5 MBs/sec
+2026-12-27T13:05:21.0551380Z Received 960495616 of 1056783384 (90.9%), 50.0 MBs/sec
+2026-12-27T13:05:22.0866570Z Received 1027604480 of 1056783384 (97.2%), 50.6 MBs/sec
+2026-12-27T13:05:22.7441380Z Received 1056783384 of 1056783384 (100.0%), 50.3 MBs/sec
+2026-12-27T13:05:22.7750200Z Cache Size: ~1008 MB (1056783384 B)
+2026-12-27T13:05:22.8147340Z [command]/opt/homebrew/bin/gtar -xf /Users/runner/work/_temp/b2b5de2f-b09f-4901-933a-9c9e9af7e955/cache.tzst -P -C /Users/runner/work/accelerator/accelerator --delay-directory-restore --use-compress-program unzstd
+2026-12-27T13:05:37.4692960Z Cache restored successfully
+2026-12-27T13:05:37.5157040Z Restored from cache key "v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-e4753c4d-a5b9007e" full match: true.
+2026-12-27T13:05:37.5522570Z ##[group]Run echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+2026-12-27T13:05:37.5523300Z [36;1mecho "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"[0m
+2026-12-27T13:05:37.5523810Z [36;1mecho "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"[0m
+2026-12-27T13:05:37.5664350Z shell: /bin/bash -e {0}
+2026-12-27T13:05:37.5664670Z env:
+2026-12-27T13:05:37.5665030Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:05:37.5665490Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:05:37.5665820Z   MISE_LOG_LEVEL: info
+2026-12-27T13:05:37.5666060Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:05:37.5666530Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:05:37.5667000Z   MISE_YES: 1
+2026-12-27T13:05:37.5667250Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:05:37.5672840Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:05:37.5687980Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:05:37.5688350Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:05:37.5688820Z   CACHE_ON_FAILURE: false
+2026-12-27T13:05:37.5689170Z   CARGO_INCREMENTAL: 0
+2026-12-27T13:05:37.5689430Z   CACHE_HIT: true
+2026-12-27T13:05:37.5689900Z   CACHE_KEY: c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e
+2026-12-27T13:05:37.5690350Z ##[endgroup]
+2026-12-27T13:05:37.7606180Z ##[group]Run actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+2026-12-27T13:05:37.7606730Z with:
+2026-12-27T13:05:37.7607040Z   path: cli/target/design-automation-cache
+2026-12-27T13:05:37.7607890Z   key: design-automation-trees-macOS-ARM64-84b6c7814f895d790bac7fb1d68bc416bb3029155bfe7824cb9fba53c753a12c
+2026-12-27T13:05:37.7608530Z   enableCrossOsArchive: false
+2026-12-27T13:05:37.7608840Z   fail-on-cache-miss: false
+2026-12-27T13:05:37.7609220Z   lookup-only: false
+2026-12-27T13:05:37.7609550Z env:
+2026-12-27T13:05:37.7609830Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:05:37.7610350Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:05:37.7610690Z   MISE_LOG_LEVEL: info
+2026-12-27T13:05:37.7610970Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:05:37.7611440Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:05:37.7612000Z   MISE_YES: 1
+2026-12-27T13:05:37.7612350Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:05:37.7617820Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:05:37.7623810Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:05:37.7624320Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:05:37.7624670Z   CACHE_ON_FAILURE: false
+2026-12-27T13:05:37.7625030Z   CARGO_INCREMENTAL: 0
+2026-12-27T13:05:37.7625380Z   ACCELERATOR_RUST_CACHE_HIT: true
+2026-12-27T13:05:37.7625920Z   ACCELERATOR_RUST_CACHE_KEY: c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e
+2026-12-27T13:05:37.7626510Z ##[endgroup]
+2026-12-27T13:05:38.2427950Z Cache hit for: design-automation-trees-macOS-ARM64-84b6c7814f895d790bac7fb1d68bc416bb3029155bfe7824cb9fba53c753a12c
+2026-12-27T13:05:39.4844940Z Received 0 of 130734844 (0.0%), 0.0 MBs/sec
+2026-12-27T13:05:40.4896170Z Received 92274688 of 130734844 (70.6%), 44.0 MBs/sec
+2026-12-27T13:05:40.8545890Z Received 130734844 of 130734844 (100.0%), 52.6 MBs/sec
+2026-12-27T13:05:40.8646580Z Cache Size: ~125 MB (130734844 B)
+2026-12-27T13:05:40.8750430Z [command]/opt/homebrew/bin/gtar -xf /Users/runner/work/_temp/92ff82b7-c568-4d58-8417-e9b17a76c4e5/cache.tzst -P -C /Users/runner/work/accelerator/accelerator --delay-directory-restore --use-compress-program unzstd
+2026-12-27T13:05:41.8481020Z Cache restored successfully
+2026-12-27T13:05:41.8716280Z Cache restored from key: design-automation-trees-macOS-ARM64-84b6c7814f895d790bac7fb1d68bc416bb3029155bfe7824cb9fba53c753a12c
+2026-12-27T13:05:41.8875240Z ##[group]Run mise run test:integration
+2026-12-27T13:05:41.8875600Z [36;1mmise run test:integration[0m
+2026-12-27T13:05:41.8918890Z shell: /bin/bash -e {0}
+2026-12-27T13:05:41.8919180Z env:
+2026-12-27T13:05:41.8919430Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:05:41.8919720Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:05:41.8919900Z   MISE_LOG_LEVEL: info
+2026-12-27T13:05:41.8920090Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:05:41.8920380Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:05:41.8920710Z   MISE_YES: 1
+2026-12-27T13:05:41.8920900Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:05:41.8925470Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:05:41.8930160Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:05:41.8930440Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:05:41.8930730Z   CACHE_ON_FAILURE: false
+2026-12-27T13:05:41.8930950Z   CARGO_INCREMENTAL: 0
+2026-12-27T13:05:41.8931160Z   ACCELERATOR_RUST_CACHE_HIT: true
+2026-12-27T13:05:41.8931540Z   ACCELERATOR_RUST_CACHE_KEY: c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e
+2026-12-27T13:05:41.8931930Z   GH_TOKEN: 
+2026-12-27T13:05:41.8932080Z ##[endgroup]
+2026-12-27T13:05:42.3784390Z [36m[2m[build:server:dev][0m [1m$ invoke build.server-dev[0m
+2026-12-27T13:05:42.3785220Z [32m[2m[build:cli:dev][0m [1m$ invoke build.cli-dev[0m
+2026-12-27T13:05:42.3787230Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
+2026-12-27T13:05:42.3791160Z [34m[1m[deps:install:cargo-sources][0m [1m$ invoke deps.install-cargo-sources[0m
+2026-12-27T13:05:44.0852870Z [32m[2m[build:cli:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:44.0874640Z [36m[2m[build:server:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:44.2886610Z [35m[2m[deps:install:python][0m Downloading ruff (9.9MiB)
+2026-12-27T13:05:44.2889050Z [35m[2m[deps:install:python][0m Downloading pyrefly (12.0MiB)
+2026-12-27T13:05:44.6428300Z [34m[1m[deps:install:cargo-sources][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:44.7769300Z [32m[2m[build:cli:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:44.7805300Z [35m[2m[deps:install:python][0m  Downloaded ruff
+2026-12-27T13:05:44.7845160Z [35m[2m[deps:install:python][0m  Downloaded pyrefly
+2026-12-27T13:05:44.8052800Z [35m[2m[deps:install:python][0m Prepared 15 packages in 668ms
+2026-12-27T13:05:44.8265370Z [35m[2m[deps:install:python][0m Installed 15 packages in 20ms
+2026-12-27T13:05:44.8270830Z [35m[2m[deps:install:python][0m  + attrs==26.1.0
+2026-12-27T13:05:44.8271340Z [35m[2m[deps:install:python][0m  + execnet==2.1.2
+2026-12-27T13:05:44.8271870Z [35m[2m[deps:install:python][0m  + iniconfig==2.3.0
+2026-12-27T13:05:44.8272370Z [35m[2m[deps:install:python][0m  + jsonschema==4.26.0
+2026-12-27T13:05:44.8273320Z [35m[2m[deps:install:python][0m  + jsonschema-specifications==2025.9.1
+2026-12-27T13:05:44.8273990Z [35m[2m[deps:install:python][0m  + packaging==26.2
+2026-12-27T13:05:44.8274440Z [35m[2m[deps:install:python][0m  + pluggy==1.6.0
+2026-12-27T13:05:44.8274910Z [35m[2m[deps:install:python][0m  + pyrefly==1.0.0
+2026-12-27T13:05:44.8275410Z [35m[2m[deps:install:python][0m  + pytest==9.0.3
+2026-12-27T13:05:44.8275930Z [35m[2m[deps:install:python][0m  + pytest-mock==3.15.1
+2026-12-27T13:05:44.8276450Z [35m[2m[deps:install:python][0m  + pytest-xdist==3.8.0
+2026-12-27T13:05:44.8276950Z [35m[2m[deps:install:python][0m  + referencing==0.37.0
+2026-12-27T13:05:44.8277400Z [35m[2m[deps:install:python][0m  + rpds-py==2026.6.3
+2026-12-27T13:05:44.8277780Z [35m[2m[deps:install:python][0m  + ruff==0.15.16
+2026-12-27T13:05:44.8278240Z [35m[2m[deps:install:python][0m  + types-pyyaml==6.0.12.20260518
+2026-12-27T13:05:44.8823490Z [34m[1m[deps:install:cargo-sources][0m     Updating crates.io index
+2026-12-27T13:05:44.8900960Z [36m[2m[build:server:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:45.1120400Z [35m[2m[deps:install:python][0m Finished in 2.73s
+2026-12-27T13:05:45.1170150Z [32m[1m[test:integration:dev][0m [1m$ invoke test.integration.dev ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:05:45.1269040Z [32m[2m[build:cli:fixture-size][0m [1m$ invoke build.cli-fixture-size-check[0m
+2026-12-27T13:05:45.1271240Z [35m[2m[test:integration:release-guard][0m [1m$ invoke test.integration.release-guard[0m
+2026-12-27T13:05:45.1408530Z [38;5;14m[test:integration:tasks][0m [1m$ invoke test.integration.tasks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:05:47.3885700Z [32m[2m[build:cli:fixture-size][0m [1m[36m    Blocking[0m waiting for file lock on package cache
+2026-12-27T13:05:48.7801440Z [35m[2m[test:integration:release-guard][0m ============================= test session starts ==============================
+2026-12-27T13:05:48.7902600Z [35m[2m[test:integration:release-guard][0m platform darwin -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /Users/runner/work/accelerator/accelerator/.venv/bin/python3
+2026-12-27T13:05:48.8015220Z [35m[2m[test:integration:release-guard][0m cachedir: .pytest_cache
+2026-12-27T13:05:48.8117580Z [35m[2m[test:integration:release-guard][0m rootdir: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:05:48.8217980Z [35m[2m[test:integration:release-guard][0m configfile: pyproject.toml
+2026-12-27T13:05:48.8318480Z [35m[2m[test:integration:release-guard][0m plugins: mock-3.15.1, xdist-3.8.0, anyio-4.14.2
+2026-12-27T13:05:50.7343480Z [35m[2m[test:integration:release-guard][0m collecting ... collected 16 items
+2026-12-27T13:05:50.7444610Z [35m[2m[test:integration:release-guard][0m 
+2026-12-27T13:05:55.6693580Z [32m[2m[build:cli:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:55.6795430Z [36m[2m[build:server:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:55.9736750Z [32m[2m[build:cli:fixture-size][0m [1m[36m    Blocking[0m waiting for file lock on package cache
+2026-12-27T13:05:56.1794810Z [34m[1m[deps:install:cargo-sources][0m Finished in 13.79s
+2026-12-27T13:05:56.1896190Z [34m[2m[test:integration:deny][0m [1m$ invoke test.integration.deny[0m
+2026-12-27T13:05:56.3796330Z [32m[2m[build:cli:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:56.4417500Z [36m[2m[build:server:dev][0m     Blocking waiting for file lock on package cache
+2026-12-27T13:05:56.4818670Z [32m[2m[build:cli:fixture-size][0m [1m[36m    Blocking[0m waiting for file lock on package cache
+2026-12-27T13:05:56.5120920Z [32m[2m[build:cli:dev][0m     Blocking waiting for file lock on build directory
+2026-12-27T13:05:56.7375980Z [36m[2m[build:server:dev][0m    Compiling kernel v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/kernel)
+2026-12-27T13:05:56.7478550Z [36m[2m[build:server:dev][0m    Compiling document v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/document)
+2026-12-27T13:05:56.7604540Z [36m[2m[build:server:dev][0m    Compiling tracker v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/tracker)
+2026-12-27T13:05:56.9663530Z [32m[2m[build:cli:fixture-size][0m [1m[36m    Blocking[0m waiting for file lock on package cache
+2026-12-27T13:05:57.8873240Z [32m[2m[build:cli:fixture-size][0m [1m[32m   Compiling[0m kernel v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/kernel)
+2026-12-27T13:05:58.2028230Z [36m[2m[build:server:dev][0m    Compiling corpus v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/corpus)
+2026-12-27T13:05:58.4703810Z [36m[2m[build:server:dev][0m    Compiling store v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/store)
+2026-12-27T13:05:58.7502370Z [32m[2m[build:cli:fixture-size][0m [1m[32m   Compiling[0m vcs v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs)
+2026-12-27T13:06:00.7950490Z [36m[2m[build:server:dev][0m    Compiling vcs v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs)
+2026-12-27T13:06:00.9961020Z [36m[2m[build:server:dev][0m    Compiling config v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/config)
+2026-12-27T13:06:01.6236290Z [32m[2m[build:cli:fixture-size][0m [1m[32m   Compiling[0m vcs-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs-adapters)
+2026-12-27T13:06:02.4415160Z [36m[2m[build:server:dev][0m    Compiling remote-projection v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/remote-projection)
+2026-12-27T13:06:03.9260190Z [36m[2m[build:server:dev][0m    Compiling accelerator-visualiser v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/visualiser/server)
+2026-12-27T13:06:06.4915370Z [36m[2m[build:server:dev][0m    Compiling work v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/work)
+2026-12-27T13:06:07.3609600Z [36m[2m[build:server:dev][0m    Compiling config-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/config-adapters)
+2026-12-27T13:06:12.0682980Z [36m[2m[build:server:dev][0m    Compiling corpus-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/corpus-adapters)
+2026-12-27T13:06:15.5658510Z [36m[2m[build:server:dev][0m    Compiling process v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/process)
+2026-12-27T13:06:27.0959480Z [36m[2m[build:server:dev][0m    Compiling work-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/work-adapters)
+2026-12-27T13:07:52.3095650Z [32m[2m[build:cli:fixture-size][0m [1m[32m    Finished[0m `release` profile [optimized] target(s) in 2m 04s
+2026-12-27T13:07:52.7964340Z [32m[2m[build:cli:fixture-size][0m cargo cache guard: job cache prefix v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-
+2026-12-27T13:07:52.8069860Z [32m[2m[build:cli:fixture-size][0m vcs reference artefact: linked 11136368 B, stubbed 354096 B, ratio 31.45x
+2026-12-27T13:07:55.8296950Z [32m[2m[build:cli:fixture-size][0m Finished in 130.70s
+2026-12-27T13:07:59.3989680Z [36m[2m[build:server:dev][0m     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 15s
+2026-12-27T13:07:59.7994370Z [36m[2m[build:server:dev][0m cargo cache guard: job cache prefix v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-
+2026-12-27T13:08:00.8537720Z [32m[2m[build:cli:dev][0m    Compiling kernel v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/kernel)
+2026-12-27T13:08:00.8829250Z [32m[2m[build:cli:dev][0m    Compiling document v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/document)
+2026-12-27T13:08:01.1746280Z [32m[2m[build:cli:dev][0m    Compiling remote-projection v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/remote-projection)
+2026-12-27T13:08:02.4470980Z [32m[2m[build:cli:dev][0m    Compiling store v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/store)
+2026-12-27T13:08:02.7313230Z [36m[2m[build:server:dev][0m Finished in 140.35s
+2026-12-27T13:08:02.8840230Z [32m[2m[build:cli:dev][0m    Compiling config v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/config)
+2026-12-27T13:08:03.7181280Z [32m[2m[build:cli:dev][0m    Compiling vcs v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs)
+2026-12-27T13:08:04.0254180Z [32m[2m[build:cli:dev][0m    Compiling corpus v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/corpus)
+2026-12-27T13:08:05.0935680Z [32m[2m[build:cli:dev][0m    Compiling vcs-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs-adapters)
+2026-12-27T13:08:07.0732250Z [32m[2m[build:cli:dev][0m    Compiling config-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/config-adapters)
+2026-12-27T13:08:09.5317710Z [32m[2m[build:cli:dev][0m    Compiling tracker-support v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/tracker-support)
+2026-12-27T13:08:10.3429230Z [32m[2m[build:cli:dev][0m    Compiling corpus-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/corpus-adapters)
+2026-12-27T13:08:10.5751710Z [32m[2m[build:cli:dev][0m    Compiling work v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/work)
+2026-12-27T13:08:13.5801010Z [32m[2m[build:cli:dev][0m    Compiling accelerator v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/launcher)
+2026-12-27T13:08:13.8404040Z [34m[2m[test:integration:deny][0m Finished in 137.66s
+2026-12-27T13:08:15.0324170Z [32m[2m[build:cli:dev][0m    Compiling markdown v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/markdown)
+2026-12-27T13:08:17.2914190Z [32m[2m[build:cli:dev][0m    Compiling adf v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/adf)
+2026-12-27T13:08:19.2880710Z [32m[2m[build:cli:dev][0m    Compiling network v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/network)
+2026-12-27T13:08:19.6526490Z [32m[2m[build:cli:dev][0m    Compiling test-loopback-seam v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/test-loopback-seam)
+2026-12-27T13:08:19.7032730Z [32m[2m[build:cli:dev][0m    Compiling research v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/research)
+2026-12-27T13:08:19.7135200Z [32m[2m[build:cli:dev][0m    Compiling jira-client v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/jira-client)
+2026-12-27T13:08:25.3489740Z [32m[2m[build:cli:dev][0m    Compiling work-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/work-adapters)
+2026-12-27T13:08:30.9784920Z [32m[2m[build:cli:dev][0m    Compiling linear-client v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/linear-client)
+2026-12-27T13:08:38.7096200Z [32m[2m[build:cli:dev][0m    Compiling shortcut-client v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/shortcut-client)
+2026-12-27T13:08:43.5914010Z [32m[2m[build:cli:dev][0m    Compiling migrate v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/migrate)
+2026-12-27T13:08:46.8067120Z [32m[2m[build:cli:dev][0m    Compiling lease v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/lease)
+2026-12-27T13:08:46.8968770Z [32m[1m[test:integration:dev][0m Finished in 181.78s
+2026-12-27T13:08:47.0780490Z [32m[2m[build:cli:dev][0m    Compiling research-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/research-adapters)
+2026-12-27T13:08:49.1957370Z [32m[2m[build:cli:dev][0m    Compiling migrate-adapters v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/migrate-adapters)
+2026-12-27T13:08:51.7103460Z [32m[2m[build:cli:dev][0m    Compiling accelerator-corpus v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/corpus-cli)
+2026-12-27T13:08:56.4288880Z [32m[2m[build:cli:dev][0m    Compiling accelerator-work v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/work-cli)
+2026-12-27T13:09:19.3014720Z [32m[2m[build:cli:dev][0m    Compiling accelerator-migrate v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/migrate-cli)
+2026-12-27T13:09:19.9505270Z [32m[2m[build:cli:dev][0m    Compiling accelerator-vcs v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/vcs-cli)
+2026-12-27T13:09:23.5698880Z [32m[2m[build:cli:dev][0m    Compiling accelerator-verify v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/verify)
+2026-12-27T13:09:24.7655160Z [32m[2m[build:cli:dev][0m    Compiling accelerator-research v1.24.0-pre.143 (/Users/runner/work/accelerator/accelerator/cli/research-cli)
+2026-12-27T13:09:31.6967070Z [32m[2m[build:cli:dev][0m     Finished `dev` profile [unoptimized + debuginfo] target(s) in 3m 47s
+2026-12-27T13:09:31.9124350Z [32m[2m[build:cli:dev][0m cargo cache guard: job cache prefix v0-rust-c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e-test-integration-Darwin-arm64-
+2026-12-27T13:09:32.4596630Z [32m[2m[build:cli:dev][0m Finished in 230.08s
+2026-12-27T13:09:32.4872430Z [34m[1m[test:integration:entrypoint][0m [1m$ invoke test.integration.entrypoint ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:09:32.4981420Z [32m[1m[test:integration:eval-fixtures][0m [1m$ invoke test.integration.eval-fixtures ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:09:32.5084530Z [38;5;10m[test:integration:visualiser][0m [1m$ invoke test.integration.visualiser ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:09:32.5186590Z [32m[test:integration:evals][0m [1m$ invoke test.integration.evals ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:09:32.6017480Z [38;5;14m[test:integration:skill-invocation][0m [1m$ invoke test.integration.skill-invocation[0m
+2026-12-27T13:09:32.6122830Z [32m[test:integration:conformance][0m [1m$ invoke test.integration.conformance[0m
+2026-12-27T13:09:38.6573070Z [34m[1m[test:integration:entrypoint][0m ============================= test session starts ==============================
+2026-12-27T13:09:38.6677090Z [34m[1m[test:integration:entrypoint][0m platform darwin -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /Users/runner/work/accelerator/accelerator/.venv/bin/python3
+2026-12-27T13:09:38.6787890Z [34m[1m[test:integration:entrypoint][0m cachedir: .pytest_cache
+2026-12-27T13:09:38.6893420Z [34m[1m[test:integration:entrypoint][0m rootdir: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:09:38.6994370Z [34m[1m[test:integration:entrypoint][0m configfile: pyproject.toml
+2026-12-27T13:09:38.7096770Z [34m[1m[test:integration:entrypoint][0m plugins: mock-3.15.1, xdist-3.8.0, anyio-4.14.2
+2026-12-27T13:09:45.1357350Z [34m[1m[test:integration:entrypoint][0m collecting ... collected 79 items
+2026-12-27T13:09:45.1460100Z [34m[1m[test:integration:entrypoint][0m 
+2026-12-27T13:09:53.1012100Z [32m[test:integration:evals][0m Finished in 20.60s
+2026-12-27T13:09:53.1116790Z [34m[test:integration:design-automation][0m [1m$ invoke test.integration.design-automation ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:10:09.8508580Z [32m[1m[test:integration:eval-fixtures][0m Finished in 37.37s
+2026-12-27T13:10:09.8610780Z [38;5;12m[test:integration:hooks][0m [1m$ invoke test.integration.hooks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:10:41.4103870Z [38;5;12m[test:integration:hooks][0m Finished in 31.55s
+2026-12-27T13:10:41.4206900Z [35m[1m[test:integration:research][0m [1m$ invoke test.integration.research ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-27T13:11:43.9803590Z [34m[test:integration:design-automation][0m Finished in 110.87s
+2026-12-27T13:12:35.0176460Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Darwin-arm64-darwin-arm64] PASSED [  1%]
+2026-12-27T13:12:36.0023170Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Darwin-aarch64-darwin-arm64] PASSED [  2%]
+2026-12-27T13:12:36.8162460Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Linux-x86_64-linux-x64] PASSED [  3%]
+2026-12-27T13:12:37.4716270Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_host_detection_maps_uname_to_target[Linux-amd64-linux-x64] PASSED [  5%]
+2026-12-27T13:12:38.4638530Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_happy_path_forwards_args_and_exit_code PASSED [  6%]
+2026-12-27T13:12:41.2122610Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cache_hit_performs_no_further_fetch PASSED [  7%]
+2026-12-27T13:12:44.3936560Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_tampered_cached_launcher_is_refused_and_healed PASSED [  8%]
+2026-12-27T13:12:45.2460470Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_non_release_key_signature_is_refused PASSED [ 10%]
+2026-12-27T13:12:46.1710680Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unrunnable_verify_shim_fails_closed PASSED [ 11%]
+2026-12-27T13:12:46.7211580Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_readonly_root_with_override_runs_from_override PASSED [ 12%]
+2026-12-27T13:12:46.7927550Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_readonly_root_without_override_is_a_named_error PASSED [ 13%]
+2026-12-27T13:12:47.3149230Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_stale_lock_is_reclaimed PASSED [ 15%]
+2026-12-27T13:12:47.4460820Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_uncreatable_lock_dir_fails_fast PASSED [ 16%]
+2026-12-27T13:12:48.2941550Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unremovable_dead_owner_lock_terminates_within_budget PASSED [ 17%]
+2026-12-27T13:12:49.0786990Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_empty_pid_lock_advances_budget PASSED [ 18%]
+2026-12-27T13:12:49.2098480Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_symlink_lock_path_fails_fast PASSED [ 20%]
+2026-12-27T13:12:50.9514090Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_leading_zero_ceiling_is_decimal_not_octal PASSED [ 21%]
+2026-12-27T13:12:51.2807840Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_path_planted_decoy_shim_is_not_used PASSED [ 22%]
+2026-12-27T13:12:51.4140240Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_execs_named_binary PASSED [ 24%]
+2026-12-27T13:12:51.7921710Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_ignored_without_optin PASSED [ 25%]
+2026-12-27T13:12:52.1977610Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_ignored_without_marker PASSED [ 26%]
+2026-12-27T13:12:52.2670430Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_when_symlink PASSED [ 27%]
+2026-12-27T13:12:52.3376100Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_when_not_executable PASSED [ 29%]
+2026-12-27T13:12:52.4241030Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_via_symlinked_ancestor PASSED [ 30%]
+2026-12-27T13:12:52.5257350Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_override_refused_outside_target PASSED [ 31%]
+2026-12-27T13:12:52.9220130Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_rehashed_then_succeeds PASSED [ 32%]
+2026-12-27T13:12:53.2340080Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_is_not_trusted PASSED [ 34%]
+2026-12-27T13:12:53.6662480Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_planted_staged_shim_via_cache_dir_is_not_trusted PASSED [ 35%]
+2026-12-27T13:12:54.8839540Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_warm_cache_all_succeed PASSED [ 36%]
+2026-12-27T13:12:58.6628370Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_cold_cache_slow_downloader_all_succeed FAILED [ 37%]
+2026-12-27T13:13:02.1144050Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_lock_mkdir_reports_as_made_is_never_shared_with_its_owner PASSED [ 39%]
+2026-12-27T13:13:02.1283890Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_dev_launcher_marker_is_gitignored_and_unshipped PASSED [ 40%]
+2026-12-27T13:13:02.1470780Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_suite_runs_the_bootstrap_on_the_bash_floor PASSED [ 41%]
+2026-12-27T13:13:09.9968680Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_template_render_resolves_the_fixture_root PASSED [ 43%]
+2026-12-27T13:13:10.2137920Z [38;5;10m[test:integration:visualiser][0m Finished in 217.73s
+2026-12-27T13:13:12.3207230Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_instructions_command_degrades_cleanly PASSED [ 44%]
+2026-12-27T13:13:14.4653570Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_templates_list_carries_the_plugin_default_row PASSED [ 45%]
+2026-12-27T13:13:14.9191990Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_two_hop_symlink_chain_resolves_to_the_fixture_root PASSED [ 46%]
+2026-12-27T13:13:15.4047650Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_directory_symlink_in_the_entry_path_resolves_physically PASSED [ 48%]
+2026-12-27T13:13:15.7910160Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[old] PASSED [ 49%]
+2026-12-27T13:13:16.2995070Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[new] PASSED [ 50%]
+2026-12-27T13:13:16.7947260Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_ambient_roots_never_redirect_the_resolved_root[both] PASSED [ 51%]
+2026-12-27T13:13:17.3624020Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_relative_symlink_target_resolves PASSED [ 53%]
+2026-12-27T13:13:18.0183290Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_an_exported_cdpath_does_not_redirect_the_resolved_root PASSED [ 54%]
+2026-12-27T13:13:19.0490230Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_leading_dash_link_target_resolves PASSED [ 55%]
+2026-12-27T13:13:19.7212130Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_sixteen_link_chain_resolves PASSED [ 56%]
+2026-12-27T13:13:19.8904860Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_seventeen_link_chain_exceeds_the_hop_bound PASSED [ 58%]
+2026-12-27T13:13:19.9193080Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_symlink_cycle_terminates_rather_than_hanging PASSED [ 59%]
+2026-12-27T13:13:20.0316890Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_derived_root_that_is_not_an_installation_aborts_by_name PASSED [ 60%]
+2026-12-27T13:13:20.1029150Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_fail_safe_is_not_honoured_outside_its_scan_window[args0] PASSED [ 62%]
+2026-12-27T13:13:20.2292780Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_fail_safe_is_not_honoured_outside_its_scan_window[args1] PASSED [ 63%]
+2026-12-27T13:13:20.3429020Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_trust_chain_failure_records_durably_under_fail_safe PASSED [ 64%]
+2026-12-27T13:13:20.5790030Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_record_is_always_one_line PASSED [ 65%]
+2026-12-27T13:13:24.6516960Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_survives_a_non_writable_cache_dir PASSED [ 67%]
+2026-12-27T13:13:25.4153770Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_does_not_enter_the_probe PASSED [ 68%]
+2026-12-27T13:13:26.0947130Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_enters_and_executes_the_probe PASSED [ 69%]
+2026-12-27T13:13:28.9100810Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_happy_path_creates_a_missing_cache_dir PASSED [ 70%]
+2026-12-27T13:13:29.0234050Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_keeps_the_noexec_diagnostic PASSED [ 72%]
+2026-12-27T13:13:29.9879080Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warmed_then_non_executable_cache_keeps_the_diagnostic PASSED [ 73%]
+2026-12-27T13:13:30.7801220Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_unverifiable_launcher_in_readonly_cache_fails_fast PASSED [ 74%]
+2026-12-27T13:13:30.8576380Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_uncreatable_cache_dir_is_a_named_error PASSED [ 75%]
+2026-12-27T13:13:31.4694600Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_forks_the_sha256_backend_once_without_awk PASSED [ 77%]
+2026-12-27T13:13:31.9147040Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_cold_path_forks_the_backend_once_with_no_missing_input PASSED [ 78%]
+2026-12-27T13:13:32.6718990Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_warm_path_on_the_shasum_fallback_batches_and_trusts PASSED [ 79%]
+2026-12-27T13:13:33.1678930Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_stale_staged_shim_is_ignored_not_trusted_or_removed PASSED [ 81%]
+2026-12-27T13:13:33.9475810Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_before_exec_honours_fail_safe PASSED [ 82%]
+2026-12-27T13:13:34.6603070Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_before_exec_fails_with_the_diagnostic PASSED [ 83%]
+2026-12-27T13:13:35.4692510Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_launcher_removed_once_before_exec_is_fetched_again_and_runs PASSED [ 84%]
+2026-12-27T13:13:36.0946730Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_an_unexecutable_launcher_still_fails_under_fail_safe PASSED [ 86%]
+2026-12-27T13:13:40.4411870Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_a_relocated_root_keeps_only_the_current_versions_footprint PASSED [ 87%]
+2026-12-27T13:13:40.4513410Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[https://github.com/atomicinnovation/accelerator/releases] PASSED [ 88%]
+2026-12-27T13:13:40.4618900Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[https://127.0.0.1:8123] PASSED [ 89%]
+2026-12-27T13:13:40.4722030Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[http://localhost:8123] PASSED [ 91%]
+2026-12-27T13:13:40.4833370Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_the_funnel_refuses_a_release_host_neither_invalid_nor_loopback[http://127.0.0.1.example] PASSED [ 92%]
+2026-12-27T13:13:40.4936140Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_built_artefacts.py::test_a_built_shim_is_claimed_out_of_cargos_uplift_path PASSED [ 93%]
+2026-12-27T13:13:40.5040980Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_built_artefacts.py::test_a_claimed_shim_is_stable_across_calls PASSED [ 94%]
+2026-12-27T13:13:40.8944480Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_built_artefacts.py::test_claiming_retries_while_the_uplift_path_is_absent PASSED [ 96%]
+2026-12-27T13:13:40.9877540Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_accepts_a_release_key_signature PASSED [ 97%]
+2026-12-27T13:13:41.0283950Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_refuses_a_non_release_key_signature PASSED [ 98%]
+2026-12-27T13:13:44.3061610Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_vendored_shim.py::test_the_vendored_shim_refuses_a_payload_changed_after_signing PASSED [100%]
+2026-12-27T13:13:44.3166880Z [34m[1m[test:integration:entrypoint][0m 
+2026-12-27T13:13:44.3269730Z [34m[1m[test:integration:entrypoint][0m =================================== FAILURES ===================================
+2026-12-27T13:13:44.3373380Z [34m[1m[test:integration:entrypoint][0m ____________ test_concurrent_cold_cache_slow_downloader_all_succeed ____________
+2026-12-27T13:13:44.3477010Z [34m[1m[test:integration:entrypoint][0m 
+2026-12-27T13:13:44.3580640Z [34m[1m[test:integration:entrypoint][0m new_installation = <function new_installation.<locals>._new at 0x109aaa2a0>
+2026-12-27T13:13:44.3683390Z [34m[1m[test:integration:entrypoint][0m slow_downloader = PosixPath('/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/slow_downloader.py')
+2026-12-27T13:13:44.3794350Z [34m[1m[test:integration:entrypoint][0m 
+2026-12-27T13:13:44.3896950Z [34m[1m[test:integration:entrypoint][0m     def test_concurrent_cold_cache_slow_downloader_all_succeed(
+2026-12-27T13:13:44.3999680Z [34m[1m[test:integration:entrypoint][0m         new_installation: NewInstallation, slow_downloader: Path
+2026-12-27T13:13:44.4104450Z [34m[1m[test:integration:entrypoint][0m     ) -> None:
+2026-12-27T13:13:44.4207100Z [34m[1m[test:integration:entrypoint][0m         installation = new_installation()
+2026-12-27T13:13:44.4307430Z [34m[1m[test:integration:entrypoint][0m         root, server = installation.root, installation.server
+2026-12-27T13:13:44.4413610Z [34m[1m[test:integration:entrypoint][0m         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+2026-12-27T13:13:44.4522580Z [34m[1m[test:integration:entrypoint][0m             results = list(
+2026-12-27T13:13:44.4624370Z [34m[1m[test:integration:entrypoint][0m                 pool.map(
+2026-12-27T13:13:44.4727350Z [34m[1m[test:integration:entrypoint][0m                     lambda _: _run_bootstrap(
+2026-12-27T13:13:44.4840300Z [34m[1m[test:integration:entrypoint][0m                         root, server, slow_downloader, extra_env={"DL_SLEEP": "1"}
+2026-12-27T13:13:44.4942280Z [34m[1m[test:integration:entrypoint][0m                     ),
+2026-12-27T13:13:44.5043980Z [34m[1m[test:integration:entrypoint][0m                     range(6),
+2026-12-27T13:13:44.5145830Z [34m[1m[test:integration:entrypoint][0m                 )
+2026-12-27T13:13:44.5248580Z [34m[1m[test:integration:entrypoint][0m             )
+2026-12-27T13:13:44.5351610Z [34m[1m[test:integration:entrypoint][0m         for result in results:
+2026-12-27T13:13:44.5353370Z [34m[1m[test:integration:entrypoint][0m >           assert result.returncode == 0, result.stdout + result.stderr
+2026-12-27T13:13:44.5458270Z [34m[1m[test:integration:entrypoint][0m E           AssertionError: accelerator: cannot create the launcher cache lock: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/.accelerator-lock-darwin-arm64
+2026-12-27T13:13:44.5561820Z [34m[1m[test:integration:entrypoint][0m E             
+2026-12-27T13:13:44.5663480Z [34m[1m[test:integration:entrypoint][0m E           assert 1 == 0
+2026-12-27T13:13:44.5766570Z [34m[1m[test:integration:entrypoint][0m E            +  where 1 = CompletedProcess(args=['/bin/bash', '/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/accelerator'], returncode=1, stdout='', stderr='accelerator: cannot create the launcher cache lock: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/.accelerator-lock-darwin-arm64\n').returncode
+2026-12-27T13:13:44.5897570Z [34m[1m[test:integration:entrypoint][0m 
+2026-12-27T13:13:44.5999040Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py:799: AssertionError
+2026-12-27T13:13:44.6100660Z [34m[1m[test:integration:entrypoint][0m =========================== short test summary info ============================
+2026-12-27T13:13:44.6204370Z [34m[1m[test:integration:entrypoint][0m FAILED tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_cold_cache_slow_downloader_all_succeed - AssertionError: accelerator: cannot create the launcher cache lock: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/.accelerator-lock-darwin-arm64
+2026-12-27T13:13:44.6306500Z [34m[1m[test:integration:entrypoint][0m   
+2026-12-27T13:13:44.6407040Z [34m[1m[test:integration:entrypoint][0m assert 1 == 0
+2026-12-27T13:13:44.6513110Z [34m[1m[test:integration:entrypoint][0m  +  where 1 = CompletedProcess(args=['/bin/bash', '/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/accelerator'], returncode=1, stdout='', stderr='accelerator: cannot create the launcher cache lock: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pytest-of-runner/pytest-9/test_concurrent_cold_cache_slo0/root1/bin/.accelerator-lock-darwin-arm64\n').returncode
+2026-12-27T13:13:44.6617570Z [34m[1m[test:integration:entrypoint][0m =================== 1 failed, 78 passed in 242.50s (0:04:02) ===================
+2026-12-27T13:13:51.7646070Z [35m[2m[test:integration:release-guard][0m tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator] 
+2026-12-27T13:13:51.7748820Z [2mFinished in 489.41s[0m
+2026-12-27T13:13:51.7864540Z [34m[1m[test:integration:entrypoint][0m [31mERROR[0m task failed
+2026-12-27T13:13:51.8190660Z ##[error]Process completed with exit code 1.
+2026-12-27T13:13:51.8462910Z ##[group]Run if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then cat "$RUNNER_TEMP/workflow-annotations"; fi
+2026-12-27T13:13:51.8463710Z [36;1mif [ -f "$RUNNER_TEMP/workflow-annotations" ]; then cat "$RUNNER_TEMP/workflow-annotations"; fi[0m
+2026-12-27T13:13:52.0414650Z shell: /bin/bash -e {0}
+2026-12-27T13:13:52.0414870Z env:
+2026-12-27T13:13:52.0415080Z   RUSTUP_HOME: /Users/runner/.local/share/mise/rustup
+2026-12-27T13:13:52.0415340Z   MISE_EXPERIMENTAL: 1
+2026-12-27T13:13:52.0415710Z   MISE_LOG_LEVEL: info
+2026-12-27T13:13:52.0415930Z   MISE_GITHUB_TOKEN: 
+2026-12-27T13:13:52.0416250Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-27T13:13:52.0416540Z   MISE_YES: 1
+2026-12-27T13:13:52.0416720Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-27T13:13:52.0422010Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/Users/runner/.cargo/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-27T13:13:52.0427470Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-27T13:13:52.0427800Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-27T13:13:52.0428150Z   CACHE_ON_FAILURE: false
+2026-12-27T13:13:52.0428380Z   CARGO_INCREMENTAL: 0
+2026-12-27T13:13:52.0428620Z   ACCELERATOR_RUST_CACHE_HIT: true
+2026-12-27T13:13:52.0429030Z   ACCELERATOR_RUST_CACHE_KEY: c261ba7c0c39e1db3c2f039e7feae8bb620f6d992ebd49dd2f2edb5e872ff99e
+2026-12-27T13:13:52.0429410Z ##[endgroup]
+2026-12-27T13:13:52.1232480Z Post job cleanup.
+2026-12-27T13:13:52.7845700Z [command]/opt/homebrew/bin/git version
+2026-12-27T13:13:52.8176730Z git version 2.56.1
+2026-12-27T13:13:52.8335010Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/8174ada3-dca0-4ebc-9d18-472f95005f1b/.gitconfig'
+2026-12-27T13:13:52.8348020Z Temporarily overriding HOME='/Users/runner/work/_temp/8174ada3-dca0-4ebc-9d18-472f95005f1b' before making global git config changes
+2026-12-27T13:13:52.8352920Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-27T13:13:52.8356280Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/accelerator/accelerator
+2026-12-27T13:13:52.8499960Z Removing SSH command configuration
+2026-12-27T13:13:52.8545640Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-27T13:13:52.8612090Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-27T13:13:53.0886840Z Removing HTTP extra header
+2026-12-27T13:13:53.0889430Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-27T13:13:53.1030610Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-27T13:13:53.4283790Z Removing includeIf entries pointing to credentials config files
+2026-12-27T13:13:53.4397370Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-27T13:13:53.4777960Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-27T13:13:53.7021230Z Cleaning up orphan processes
