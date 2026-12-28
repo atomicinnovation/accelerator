@@ -14,7 +14,7 @@ reviewer: "Toby Clemson"
 tags: ["build-system", "ci", "measurement", "experiments", "compare-ci"]
 revision: "63ebdd208d3d365fa67b30f6a6235835e01cb455"
 repository: "accelerator"
-last_updated: "2026-12-28T17:56:51+00:00"
+last_updated: "2026-12-28T18:08:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -452,18 +452,37 @@ the stratum holds and the set-aside jobs hold.
 
 #### Automated Verification:
 
-- [ ] Each new test fails before the code that passes it (red), then
+- [x] Each new test fails before the code that passes it (red), then
   passes.
-- [ ] `mise run test:unit:tasks --filter "set_aside or comparison or
+- [x] `mise run test:unit:tasks --filter "set_aside or comparison or
   compare_ci_golden or set_figures or record"` passes, every existing
   golden unchanged.
-- [ ] `mise run build-system:check` exits 0.
+- [x] `mise run build-system:check` exits 0.
 
 #### Manual Verification:
 
-- [ ] The left-out section of a per-class report and a pooled report from
+- [x] The left-out section of a per-class report and a pooled report from
   a test record with one set-aside job reads naturally, the job listed
   once.
+
+#### Deviations in implementation:
+
+- A per-class judgement shows no lane spread, so the lane tests of
+  `TestSetAsideJobs` observe a run's count through the test-count
+  regressions instead, with counts chosen so the set-aside job's effect
+  shows as a fall (or its absence), in both rules.
+- "On a path with no such job, without the flag, the path gives its
+  value" is its own test,
+  `test_a_critical_path_through_a_set_aside_job_gives_no_value`.
+- `test_no_other_entry_carries_a_job_id_key` reads the per-class example
+  only: the pooled and uncalibrated examples hold no left-out entry.
+- `test_set_aside.py` also pins that no job set aside holds no job and
+  that job IDs are read from their text; the empty string's exact message
+  is its own test. The unknown-job refusal reads "give the run holding
+  each", as the message in step 3 has it.
+- A mutation check (removing each of the summed-lane, critical-path,
+  not-qualifying and failing-task checks in turn) fails the tests named
+  for it.
 
 ---
 
@@ -713,6 +732,10 @@ value, only on set-aside entries. Ledger entries already recorded keep
 their wording.
 
 ## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
 
 ### D1: Set-aside jobs are left out at admission and at each raw-record reader, through `Gathering`
 
