@@ -112,6 +112,12 @@ written; do not coin a synonym.
 - **Answers file** — `<run directory>/items/<id>/questions/<step>-answers.md`:
   the user's answers, written by the coordinator, read by the subagent when
   it resumes.
+- **Live session** — a session the user talks to directly, started at
+  level 4 for a stress test or `/create-plan`'s design decisions. It runs
+  one step from a live-session brief, writes its outputs to the item's
+  files and its result block to the step's **result file**
+  (`<run directory>/items/<id>/steps/<step>-result.md`). The item is
+  `paused` with the reason `live session` while it runs.
 - **Checkpoint** — a pause the involvement level calls for, after which the
   user's go-ahead is needed (for example after the plan review at level 3).
 - **Decision protocol** — how anyone in a run asks the user for a

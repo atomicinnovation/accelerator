@@ -96,11 +96,36 @@ says why it is wrong. That is not a contested finding: it is shown wrong.
 
 ## Level 4: the user takes part
 
-Level 4 asks for the user's part in stress tests and plan design. The
-coordinator still does not run those skills in its own session. The
-subagent passes back every `stress-test` and `design-choice` question, in
-small batches (three to five), so the conversation with the user runs
-through the questions file while the skill's context stays in the
-subagent. If the user prefers to run a stress test or `/create-plan`
-directly, in a separate session, the coordinator marks the step `paused`
-with that as the reason and resumes the item when the user says it is done.
+Level 4 asks for the user's part in stress tests (`W3`, `W7`) and in the
+design decisions of `/create-plan` (`W6`).
+
+**Default: a live session.** The user talks to the skill directly, in a
+session of its own, so the coordinator's context stays clean:
+
+1. The coordinator writes the live-session brief (`briefs.md`, "A live
+   session") to `<run dir>/items/<id>/live/<step>-brief.md`: the skill,
+   the item's document paths, the authority block, and the paths of the
+   step report and the result file.
+2. It prepares the command that starts the session in the item workspace
+   with that brief. Where the environment can open a session or a
+   terminal for the user (an IDE integration that starts an agent session
+   or opens a terminal tab with a command ready to run; detect it from the
+   session's tools and skills, never assume one), it opens it. Otherwise
+   it gives the user the command, ready to paste.
+3. It marks the item `paused` with the reason `live session`. Other items
+   continue in parallel.
+4. The live session runs `/advance-work-item` in live mode: the user
+   answers the pass-back questions in person; the session writes the
+   updated document, the assumptions and the step report to the item's
+   files, writes the result block to the result file, and ends with it.
+5. When the user says the session is done, or a tick finds the result
+   file, the coordinator reads the result file, and only it, and continues
+   the item as for any result block.
+6. If the user stops halfway, the item stays `paused` until they resume the
+   session or tell the coordinator to move on, which it records in the
+   decision journal.
+
+**Fallback: pass-back through the questions file**, when the user is away
+or prefers it. The dispatched subagent passes back every `stress-test` and
+`design-choice` question, in batches of three to five by default, or one
+question at a time for a dense or intricate design point.

@@ -30,6 +30,25 @@ Commit and PR attribution: <the user's rule>
 Local files to copy into a new item workspace: <paths and modes>
 ```
 
+## A live session
+
+Written to `<run dir>/items/<id>/live/<step>-brief.md`; the command starts
+an agent session in the item workspace with `/advance-work-item live
+<brief path>`.
+
+```
+Run /advance-work-item for one step, in live mode: the user is here.
+
+Run directory: <abs path>
+Item: <id>   Step: <step>   Item workspace: <abs path>
+Skill: <the step's skill>
+Documents: <the item's work item, research, plan paths>
+<the authority block, filled in>
+Step report: <run dir>/items/<id>/steps/<step>.md
+Result file: <run dir>/items/<id>/steps/<step>-result.md
+Commit and PR attribution: <the user's rule>
+```
+
 ## Landing a pull request
 
 ```

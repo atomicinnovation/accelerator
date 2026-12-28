@@ -7,7 +7,7 @@ description: Run exactly one next step of the work-item pipeline for one item
   writing the full output to the run directory, updating the item's state,
   and ending with the result block. Use when dispatched by orchestrate-work
   as a fresh subagent with a step brief; not for interactive use.
-argument-hint: "[run directory] [item id] [step]"
+argument-hint: "[run directory] [item id] [step] | live [brief path]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -63,6 +63,17 @@ workspace, the default branch, the authority block (involvement level,
 delegation policy, checkpoint, review-findings rule, hard limits, questions
 and answers file paths), the attribution rule and the local files to copy.
 If any is missing, return `outcome: failed` with `needs-user:` naming it.
+
+**Live mode.** Invoked as `/advance-work-item live <brief path>`, you run
+in a session the user talks to directly (a level-4 stress test or plan
+design). Read the brief from that file. Questions the delegation policy
+passes back go to the user in person, by the decision protocol (context,
+options with trade-offs, a recommendation, an invitation to discuss), one
+at a time where the skill asks one at a time; there is no questions file.
+Everything else is as below. Write the result block to the brief's result
+file as well as ending with it, and clear the item's `paused_for` with
+`{run-state} unset`. If the user stops before the step ends, write the step
+report as far as it got, leave the item `paused`, and say how to resume.
 
 ## Process
 

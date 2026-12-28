@@ -156,6 +156,13 @@ For an item's next step:
   items/<id>/status '"running"'`. After dispatching, record the agent's id
   in `items/<id>/agent`.
 - Dispatch in the background so several items run at once.
+- **Level 4 stress tests and plan design** (`W3`, `W6`, `W7` for an item at
+  level 4) start a live session by default instead of a dispatch: follow
+  "Level 4: the user takes part" in `involvement-levels.md`. Mark the item
+  `paused` with the reason `live session` (`items/<id>/paused_for`), and
+  when it ends read only its result file. Fall back to a dispatch with
+  pass-back through the questions file when the user is away or prefers
+  it.
 
 When a result block arrives:
 
