@@ -9,6 +9,8 @@ description: Draw a matrix — a table of rows by columns in which each cell
 argument-hint: "[what to draw, e.g. what each root does at each trigger]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a matrix

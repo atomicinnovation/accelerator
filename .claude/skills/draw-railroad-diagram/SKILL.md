@@ -10,6 +10,8 @@ description: Draw a railroad (syntax) diagram — one track per grammar rule,
 argument-hint: "[what to draw, e.g. the syntax of a version requirement]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a railroad diagram

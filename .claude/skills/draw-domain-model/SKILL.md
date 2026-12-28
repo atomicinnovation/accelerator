@@ -11,6 +11,8 @@ description: Draw a domain model in the terms of domain-driven design —
 argument-hint: "[what to draw, e.g. the retention domain]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a domain model

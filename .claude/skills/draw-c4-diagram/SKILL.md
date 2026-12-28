@@ -10,6 +10,8 @@ description: Draw a C4 model diagram at the system context or container
 argument-hint: "[what to draw, e.g. Accelerator's containers]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a C4 diagram

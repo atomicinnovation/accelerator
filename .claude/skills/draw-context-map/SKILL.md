@@ -10,6 +10,8 @@ description: Draw a domain-driven design context map — bounded contexts, which
 argument-hint: "[what to draw, e.g. how work items relate to the trackers]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a context map

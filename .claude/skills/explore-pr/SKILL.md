@@ -13,6 +13,8 @@ argument-hint: "[PR number or URL] [optional focus]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator vcs *)
+  - Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/scripts/*)
 ---
 
 # Explore PR
@@ -222,11 +224,12 @@ to whichever pass is best placed to verify them.
 
 ### 6. Run the reading passes
 
-Run `{skill dir}/scripts/pass_bundle.py {workspace} --pass <id> --chapters
-<ids> --part production` for each pass. At standard and deep depth, spawn the
-design and reading passes together as general-purpose agents (they write
-files), in the background, from `{skill dir}/reference/design-pass-brief.md`
-and `{skill dir}/reference/reading-pass-brief.md`, and as each reading pass
+Run `python3 {skill dir}/scripts/pass_bundle.py {workspace} --pass <id>
+--chapters <ids> --part production` for each pass. At standard and deep
+depth, spawn the design and reading passes together as general-purpose
+agents (they write files), in the background, from
+`{skill dir}/reference/design-pass-brief.md` and
+`{skill dir}/reference/reading-pass-brief.md`, and as each reading pass
 finishes, its group's tests-and-records pass from
 `{skill dir}/reference/tests-pass-brief.md`, on the model that brief names.
 Tell the user what is running; publish as each lands, as
@@ -335,7 +338,7 @@ Typical follow-ups: draft PR comments for design decisions questioned and for
 findings triaged *fix in PR* or *block*, propose an ADR or an amendment where a
 questioned decision is not recorded, start a respond-to-pr pass, or write
 follow-up work items for findings triaged *follow-up*. To see how the review
-went, run `scripts/profile_review.js` on those records.
+went, run `node {skill dir}/scripts/profile_review.js` on those records.
 
 ## Re-running
 

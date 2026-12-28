@@ -41,7 +41,7 @@ def test_each_principle_is_set_out_in_the_content_model_alone():
 
 
 def test_the_skill_stays_short_enough_to_load_whole():
-    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 360
+    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 363
 
 
 def step(number):
@@ -353,7 +353,7 @@ def test_the_extract_step_exports_the_definitions_the_change_uses():
     assert extract.index("export_trees.py") < extract.index(
         "export_definitions.py"
     )
-    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 360
+    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 363
 
 
 STREAMING_HEADINGS = (

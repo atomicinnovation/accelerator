@@ -10,6 +10,8 @@ description: Draw a flowchart — a start and an end, process steps, decisions
 argument-hint: "[what to draw, e.g. how prune handles one tree]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a flowchart

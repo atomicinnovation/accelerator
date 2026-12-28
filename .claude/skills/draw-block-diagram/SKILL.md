@@ -9,6 +9,8 @@ description: Draw a block diagram — named boxes, optionally grouped, joined
 argument-hint: "[what to draw, e.g. how a claim's name is derived]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a block diagram

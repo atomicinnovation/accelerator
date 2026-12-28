@@ -10,6 +10,8 @@ description: Draw a UML state machine diagram — states with their entry, do
 argument-hint: "[what to draw, e.g. the lifecycle of a version claim]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a state machine

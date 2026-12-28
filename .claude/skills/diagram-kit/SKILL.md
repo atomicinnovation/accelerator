@@ -7,6 +7,10 @@ description: Shared library behind the draw-* diagram skills — measures text,
   checked. It draws nothing by itself — to draw a diagram, use the draw-*
   skill for that diagram's type.
 user-invocable: false
+allowed-tools:
+  - Bash(node ${CLAUDE_SKILL_DIR}/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/tools/*)
+  - Bash(node --test "${CLAUDE_SKILL_DIR}/tests/*)
 ---
 
 # Diagram kit
@@ -75,7 +79,8 @@ The command line finds notations in the `draw-*` skills beside this kit.
   shape library, and what each new notation must come with.
 - `reference/embedding.md`: how a page embeds diagrams and resolves links.
 - `vendor/README.md`: what is vendored, at which version, and how to
-  replace it. After changing a font, run `node tools/measure-fonts.js`:
+  replace it. After changing a font, run
+  `node ${CLAUDE_SKILL_DIR}/tools/measure-fonts.js`:
   layout sizes every box from the table that script writes.
 
 Write a failing test first. The kit's modules are plain scripts that load

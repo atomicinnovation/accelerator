@@ -10,6 +10,8 @@ description: Draw a data flow diagram — the processes that handle data, the
 argument-hint: "[what to draw, e.g. where a credential goes during sign-in]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a data flow diagram

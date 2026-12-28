@@ -10,6 +10,8 @@ description: Draw a byte-field diagram — the fields of a binary format laid
 argument-hint: "[what to draw, e.g. the header of a cache entry]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a byte-field diagram

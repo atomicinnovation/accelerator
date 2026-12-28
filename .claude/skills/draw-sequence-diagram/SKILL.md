@@ -10,6 +10,8 @@ description: Draw a UML sequence diagram — participants as lifelines, the
 argument-hint: "[what to draw, e.g. what happens on start-up]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a sequence diagram

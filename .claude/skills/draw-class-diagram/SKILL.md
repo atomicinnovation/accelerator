@@ -10,6 +10,8 @@ description: Draw a UML class diagram — classes, interfaces, traits, structs
 argument-hint: "[what to draw, e.g. the types in the retention module]"
 allowed-tools:
   - Bash(accelerator config *)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/bin/*)
+  - Bash(node ${CLAUDE_SKILL_DIR}/../diagram-kit/tools/*)
 ---
 
 # Draw a class diagram
