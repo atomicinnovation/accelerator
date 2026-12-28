@@ -120,7 +120,7 @@ request, release or deploy.
    the step report says why.
 5. **L5 Respond.** Invoke `/respond-to-pr <n>`. Fix the findings the
    authority block's review-findings rule lets you fix (judged by the
-   effect of the fix, never by severity), pass back the rest.
+   effect of the fix), pass back the rest.
    After each change, push the branch and run `/describe-pr <n>` again.
 6. **Record the watch.** Build the watch command (below) and record it:
    `{run-state} set {run dir} items/{item}/watch '"<command>"'`. Set

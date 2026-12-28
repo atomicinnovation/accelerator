@@ -19,7 +19,9 @@ journal.
 ## Question classes
 
 Every question a subagent meets, from a skill it runs or from its own
-judgement, falls in one class:
+judgement, is put in one class. There is no catch-all: a question that
+fits no class goes to the nearest one, and a question that could be either
+a class the policy lets you decide or one it passes back is passed back.
 
 | Class | What it covers |
 |---|---|
@@ -35,7 +37,7 @@ judgement, falls in one class:
 | `convention-change` | Changing a project rule or convention: CLAUDE.md, contributor documentation, lint or check configuration. |
 | `design-choice` | A plan design decision between reasonable alternatives (the questions `/create-plan` puts to its user). |
 | `stress-test` | A question a stress test puts to its user that evidence does not settle. |
-| `minor` | Any other judgement call a skilled engineer would make without asking. |
+| `implementation-choice` | A choice inside the agreed design and scope that affects only the item's own change and can be reversed within it: names, code structure within the design, test shape and order, commit order and messages, document wording, small refactors inside the change. Distinct from `design-choice`. |
 
 ## Delegation policy by level
 
@@ -45,10 +47,10 @@ it to the questions file and return `outcome: needs-user`.
 
 | Level | Decide | Pass back |
 |---|---|---|
-| 1 | `evidence`, `quality-bar`, `contested-finding`, `new-pattern`, `design-change`, `criterion-reading`, `record-change`, `convention-change`, `design-choice`, `stress-test`, `minor` | `hard-limit`, `scope` |
-| 2 | `evidence`, `design-choice`, `stress-test`, `minor` | `hard-limit`, `scope`, `quality-bar`, `contested-finding`, `new-pattern`, `design-change`, `criterion-reading`, `record-change`, `convention-change` |
+| 1 | `evidence`, `quality-bar`, `contested-finding`, `new-pattern`, `design-change`, `criterion-reading`, `record-change`, `convention-change`, `design-choice`, `stress-test`, `implementation-choice` | `hard-limit`, `scope` |
+| 2 | `evidence`, `design-choice`, `stress-test`, `implementation-choice` | `hard-limit`, `scope`, `quality-bar`, `contested-finding`, `new-pattern`, `design-change`, `criterion-reading`, `record-change`, `convention-change` |
 | 3 | as level 2 | as level 2 |
-| 4 | `evidence`, `minor` | every other class |
+| 4 | `evidence`, `implementation-choice` | every other class |
 | 5 | nothing | every class |
 
 At every level a subagent never answers a `hard-limit` question and never
@@ -68,23 +70,22 @@ Delegation policy:
   decide: <classes, or "nothing">
   pass back: <classes>
 Checkpoint after this step: <yes | no>
-Review findings: <fix every finding you verify; decide contested ones
-  yourself | fix every finding you verify whose fix keeps the design, scope
-  and quality bar; pass back the rest and any you would decline that might
-  be right | pass back every finding>
+Review findings: <fix every verified finding; decide contested ones
+  yourself | fix every verified finding whose fix needs no pass-back class;
+  pass back the rest, and any finding you would decline that might be
+  right | pass back every finding>
 Hard limits: <the list>
 Questions file: <absolute path>
 Answers file: <absolute path>
 ```
 
-Review findings are classified by the effect of their fix, never by their
-severity:
+Review findings are classified by the effect of their fix:
 
 - **Level 1** fixes every verified finding, and decides contested findings
   itself, recording why.
-- **Levels 2–4** fix every verified finding, major or not, whose fix keeps
-  the agreed design, scope and quality bar. A finding is passed back only
-  when its fix needs a pass-back class (`scope`, `quality-bar`,
+- **Levels 2–4** fix every verified finding whose fix needs no pass-back
+  class. A finding is passed back only when its fix needs a pass-back
+  class (`scope`, `quality-bar`,
   `new-pattern`, `design-change`, `record-change`, `convention-change`,
   …), or when the subagent would decline a finding that might be right
   (`contested-finding`).

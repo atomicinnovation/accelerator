@@ -84,12 +84,13 @@ written; do not coin a synonym.
 - **Question class** — the kind of decision a question asks for:
   `evidence`, `hard-limit`, `scope`, `quality-bar`, `contested-finding`,
   `new-pattern`, `design-change`, `criterion-reading`, `record-change`,
-  `convention-change`, `design-choice`, `stress-test`, `minor`. Each is
+  `convention-change`, `design-choice`, `stress-test`,
+  `implementation-choice`. Each is
   defined in `involvement-levels.md`.
 - **Review-findings rule** — the line of the authority block that says
   which verified review findings the subagent fixes and which it passes
-  back. Findings are classified by the effect of their fix, never by their
-  severity.
+  back. Findings are classified by the effect of their fix: a fix that
+  needs no pass-back class is made, the rest are passed back.
 - **Contested finding** — a review finding the subagent would decline but
   cannot show to be wrong. Distinct from a finding shown wrong, which is
   never fixed and needs no one's decision.

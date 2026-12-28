@@ -109,6 +109,9 @@ the delegation policy instead:
 - **A class you must pass back**: write it to the questions file (below)
   and stop at the next safe point.
 - **A hard-limit question**: always pass it back. Never take the action.
+- **A question that fits no class**: put it in the nearest class. Unsure
+  whether that is a class you may decide or one you pass back: pass it
+  back.
 
 Never use a discrete-option prompt tool. Follow CLAUDE.md and the
 project's documentation for build, test and check commands, the definition

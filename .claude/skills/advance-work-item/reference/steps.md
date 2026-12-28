@@ -41,7 +41,7 @@ brief's policy lets you decide it.
 
 **W4 and W8 Reviews.** Accept the lenses the skill suggests. Iterate:
 review, apply the findings the authority block's review-findings rule lets
-you fix (judged by the effect of the fix, never by the finding's severity),
+you fix (judged by the effect of the fix),
 re-review, until the verdict is `COMMENT` or `APPROVE`. Verify each
 finding against the code or documents before acting on it; one shown to be
 wrong is not fixed, and the step report says why. Three reviews without
