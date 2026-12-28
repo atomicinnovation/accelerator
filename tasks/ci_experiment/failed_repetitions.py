@@ -357,6 +357,10 @@ class RuledOut:
     failed: Failure
     reasons: tuple[RuleOutReason, ...]
 
+    @property
+    def described(self) -> str:
+        return f"ruled out: {_ruled_out_line(self)}"
+
 
 @dataclasses.dataclass(frozen=True)
 class OutcomeInRun:
@@ -568,6 +572,30 @@ class ArmRuns:
                 for job_id in aside.failed.repetition_job_ids
             ),
         )
+
+    @property
+    def described(self) -> tuple[str, ...]:
+        holding = (
+            (
+                f"{self.arm} runs holding a set-aside job (not given to "
+                "measure:compare-ci; see Failed repetitions): "
+                + ", ".join(
+                    f"{run} (jobs {_ids(jobs)})"
+                    for run, jobs in self.holding_a_set_aside.items()
+                ),
+            )
+            if self.holding_a_set_aside
+            else ()
+        )
+        return (
+            f"{self.arm} runs that count: {_ids(self.counting)}",
+            *holding,
+            f"{self.arm} set-aside jobs: {_ids(self.set_aside_job_ids)}",
+        )
+
+
+def _ids(ids: Iterable[int]) -> str:
+    return ", ".join(map(str, ids)) or "none"
 
 
 def _ruled_out_line(ruled_out: RuledOut) -> str:
