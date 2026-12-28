@@ -1647,8 +1647,27 @@ class TestMeasureNamespaceDocs:
             "never the default",
             "PP-1017",
             "judged from a workspace at its base",
+            "[--set-aside <job-id> ...]",
+            "set aside by ci-experiment:push for a re-run",
+            "unless its job was set aside",
+            "a summed lane's count leaves out a set-aside job's tests",
+            "a set-aside job with its `job_id`",
         ):
             assert required in section, required
+
+    def test_a_run_holding_a_set_aside_job_is_given_with_it(self):
+        section = _measure_prose()
+        for required in (
+            "give that run to `measure:compare-ci` with `--set-aside`",
+            "the job IDs listed beside it",
+        ):
+            assert required in section, required
+        for gone in (
+            "reads every job of each run it is given",
+            "is not given to it",
+            "until PP-1085",
+        ):
+            assert gone not in section, gone
 
     def test_qualification_is_documented(self):
         section = _measure_prose()

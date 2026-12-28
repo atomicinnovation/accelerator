@@ -304,16 +304,21 @@ def test_an_iteration_records_each_re_run_or_none():
         "failed run and job",
         "each failing task with its failing test",
         "the re-run's repetition and run",
+        "the job IDs given to measure:compare-ci's --set-aside, or none "
+        "when its run was not given",
         "or none",
     ):
         assert named in re_runs, named
+    assert "left out of the comparison" not in re_runs
 
 
-def test_run_ids_per_arm_are_the_runs_that_count():
+def test_run_ids_per_arm_are_the_runs_given_to_the_comparison():
     run_ids = _template_field("Iteration", "Run IDs per arm")
-    assert "the runs that count as ci-experiment:runs lists them" in run_ids
-    set_aside = "a run holding a set-aside job going under Re-runs only"
-    assert set_aside in run_ids
+    assert (
+        "the runs that count and the runs holding a set-aside job beside "
+        "landed repetitions, as ci-experiment:runs lists them"
+    ) in run_ids
+    assert "Re-runs only" not in run_ids
 
 
 def _iterations() -> list[str]:

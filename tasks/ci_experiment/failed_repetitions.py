@@ -629,8 +629,9 @@ class ArmRuns:
     def described(self) -> tuple[str, ...]:
         holding = (
             (
-                f"{self.arm} runs holding a set-aside job (not given to "
-                "measure:compare-ci; see Failed repetitions): "
+                f"{self.arm} runs holding a set-aside job (give each to "
+                "measure:compare-ci with --set-aside for each job listed "
+                "beside it; see Failed repetitions): "
                 + ", ".join(
                     f"{run} (jobs {_ids(jobs)})"
                     for run, jobs in self.holding_a_set_aside.items()
