@@ -527,7 +527,7 @@ def _landed_repetitions(
                     arm,
                     number,
                     {
-                        os: jobs[RepetitionOnOs(os, number)]
+                        os: jobs[RepetitionOnOs(os, number)].job
                         for os in plan.os_counts
                         if RepetitionOnOs(os, number) in jobs
                     },

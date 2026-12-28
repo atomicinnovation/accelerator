@@ -39,10 +39,16 @@ class RepetitionOnOs:
     repetition: int
 
 
+@dataclasses.dataclass(frozen=True)
+class RecordedJob:
+    job: JobRecord
+    run_attempt: int
+
+
 class RepetitionRecords(Protocol):
     def repetition_jobs(
         self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]: ...
+    ) -> Mapping[RepetitionOnOs, RecordedJob]: ...
 
 
 class RepetitionRecordsUnreachableError(TransientRefusalError):
@@ -102,10 +108,13 @@ class RepetitionRecordReader:
 
     def repetition_jobs(
         self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]:
-        jobs = {job.name: job for job in self._record_of(run_id).jobs}
+    ) -> Mapping[RepetitionOnOs, RecordedJob]:
+        record = self._record_of(run_id)
+        jobs = {job.name: job for job in record.jobs}
         return {
-            RepetitionOnOs(os, repetition): jobs[name]
+            RepetitionOnOs(os, repetition): RecordedJob(
+                jobs[name], record.attempt
+            )
             for os in plan.os_counts
             for repetition in plan.repetitions.repetitions
             if (name := repetition_job_name(branch, os, repetition)) in jobs

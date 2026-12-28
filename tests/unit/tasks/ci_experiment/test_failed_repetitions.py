@@ -29,7 +29,6 @@ from tasks.ci_experiment.failed_repetitions import (
     NotYetReRun,
     OutcomeInRun,
     Pending,
-    RecordedJob,
     RepetitionOutcomes,
     RepetitionRulesOutTheSlugError,
     RuledOut,
@@ -50,6 +49,7 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.repetition_job import repetition_job_name
+from tasks.ci_experiment.repetition_records import RecordedJob
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
     AttemptRun,

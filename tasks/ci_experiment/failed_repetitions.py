@@ -23,6 +23,7 @@ from .history import (
 )
 from .measured_lanes import MeasuredLanes
 from .refusals import ChangeRequiredError
+from .repetition_records import RecordedJob
 from .run_plan import RepetitionRange
 
 SET_ASIDES_PER_SLUG = 3
@@ -58,12 +59,6 @@ class RuleOutReason(StrEnum):
         f"the slug has already set aside {SET_ASIDES_PER_SLUG} "
         "repetitions, a sign of a broader problem"
     )
-
-
-@dataclasses.dataclass(frozen=True)
-class RecordedJob:
-    job: JobRecord
-    run_attempt: int
 
 
 def task_step_of(job: JobRecord) -> StepRecord | None:

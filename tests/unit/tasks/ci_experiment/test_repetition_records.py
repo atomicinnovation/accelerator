@@ -62,11 +62,14 @@ def _plan() -> ExperimentRunPlan:
     return ExperimentRunPlan.of(Workflow.load(_workflow()))
 
 
-def _settled_run(figures: tuple[float, ...] = (1.0, 1.6)) -> FixtureRun:
+def _settled_run(
+    figures: tuple[float, ...] = (1.0, 1.6), attempt: int = 1
+) -> FixtureRun:
     names = [repetition_job_name(BRANCH, OS, n) for n in (1, 2)]
     gate = gate_job_name(BRANCH)
     return FixtureRun(
         run_id=RUN_ID,
+        attempt=attempt,
         event="push",
         workflow_path=EXPERIMENT_WORKFLOW_PATH,
         pages=(
@@ -76,7 +79,7 @@ def _settled_run(figures: tuple[float, ...] = (1.0, 1.6)) -> FixtureRun:
             ),
         ),
         archives={
-            1: {
+            each: {
                 f"0_{sanitised_job_name(gate)}.txt": checkout_log(),
                 **{
                     f"{1 + i}_{sanitised_job_name(name)}.txt": checkout_log()
@@ -86,6 +89,7 @@ def _settled_run(figures: tuple[float, ...] = (1.0, 1.6)) -> FixtureRun:
                     )
                 },
             }
+            for each in range(1, attempt + 1)
         },
         workflows={HEAD_SHA: _workflow().encode()},
     )
@@ -120,8 +124,22 @@ def test_a_settled_run_gives_each_repetition_job_by_os_and_number(tmp_path):
     jobs = records.repetition_jobs(BRANCH, _plan(), RUN_ID)
 
     assert set(jobs) == {RepetitionOnOs(OS, 1), RepetitionOnOs(OS, 2)}
-    assert _all_core(jobs[RepetitionOnOs(OS, 1)]) == 1.0
-    assert _all_core(jobs[RepetitionOnOs(OS, 2)]) == 1.6
+    assert _all_core(jobs[RepetitionOnOs(OS, 1)].job) == 1.0
+    assert _all_core(jobs[RepetitionOnOs(OS, 2)].job) == 1.6
+
+
+@pytest.mark.parametrize("attempt", [1, 2])
+def test_each_repetition_job_is_given_with_the_attempt_of_its_run(
+    tmp_path, attempt
+):
+    records = _repetition_records(
+        tmp_path, _settled_run(attempt=attempt).transport()
+    )
+
+    jobs = records.repetition_jobs(BRANCH, _plan(), RUN_ID)
+
+    assert {job.run_attempt for job in jobs.values()} == {attempt}
+    assert jobs[RepetitionOnOs(OS, 2)].job.job_id == 3
 
 
 def test_every_request_is_reserved_against_the_harness_record(tmp_path):

@@ -31,7 +31,10 @@ from tasks.ci_experiment.history import (
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
 from tasks.ci_experiment.repetition_job import repetition_job_name
-from tasks.ci_experiment.repetition_records import RepetitionOnOs
+from tasks.ci_experiment.repetition_records import (
+    RecordedJob,
+    RepetitionOnOs,
+)
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
@@ -515,13 +518,15 @@ class FakeRepetitionRecords:
 
     def repetition_jobs(
         self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]:
+    ) -> Mapping[RepetitionOnOs, RecordedJob]:
         if run_id not in self.fetched:
             for _ in range(REQUESTS_PER_SPEED_READ):
                 self._record.reserve()
             self.fetched.append(run_id)
         return {
-            RepetitionOnOs(os, repetition): self._job(branch, os, repetition)
+            RepetitionOnOs(os, repetition): RecordedJob(
+                self._job(branch, os, repetition), 1
+            )
             for os in plan.os_counts
             for repetition in plan.repetitions.repetitions
         }
