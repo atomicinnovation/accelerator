@@ -663,23 +663,41 @@ job listed beside it; see **Failed repetitions**), …".
 
 #### Automated Verification:
 
-- [ ] The new and updated tests fail first, then pass.
-- [ ] `mise run test:unit:tasks --filter "compare_ci or comparing_ci or
+- [x] The new and updated tests fail first, then pass.
+- [x] `mise run test:unit:tasks --filter "compare_ci or comparing_ci or
   set_aside or test_commands or experiment_ledger or measure"` passes;
   every existing golden unchanged.
-- [ ] `mise run check` exits 0.
-- [ ] The bare `mise run` exits 0.
+- [x] `mise run check` exits 0.
+- [x] The bare `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] `mise run measure:compare-ci -- --help` lists `--set-aside` with
+- [x] `mise run measure:compare-ci -- --help` lists `--set-aside` with
   its help text.
-- [ ] On saved copies (`--offline`), naming a job ID of no given run
+- [x] On saved copies (`--offline`), naming a job ID of no given run
   refuses with exit 1 naming the ID and every run.
 - [ ] `mise run ci-experiment:runs -- --slug <a slug with measured lanes>`
   prints as before when no run holds a set-aside job.
-- [ ] **Comparing runs**, **Failed repetitions**, the `ci-experiment:runs`
+- [x] **Comparing runs**, **Failed repetitions**, the `ci-experiment:runs`
   description and the ledger template read as one rule.
+
+#### Deviations in implementation:
+
+- `test_a_set_aside_job_is_left_out_of_the_comparison` is parametrised
+  over `pooled_stratum`, so it is also the pooled test the plan names
+  `test_a_set_aside_job_is_left_out_of_a_pooled_comparison`.
+- The golden's arms each hold a second, top-up run, so the fast class is
+  judged (6 baseline repetitions with the flag, 7 without, 7 candidate).
+  The contrast test pins repetition 2's lane-did-not-finish line in full
+  and reads the spread's values from the JSON.
+- The `ci-experiment:runs` label is wrapped to 80 columns, so D10's
+  anchor follows the line that now holds it.
+- The `ci-experiment:runs` manual check is left for the user: it needs
+  GitHub and a live slug. Only the label's text changed, and the label is
+  printed only for an arm holding such a run. The offline checks used the
+  committed `main` and `pull-request` fixture copies; setting aside their
+  `Assemble vendored runtime` job moved its entry from the speed reason to
+  the set-aside reason and lowered the too-few-runs count by one.
 
 ---
 
@@ -874,7 +892,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   "runs that count" keeps the README's meaning. The arm's list also names
   jobs of runs not given, which the flag refuses.
 - **Cost**: none.
-- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `"measure:compare-ci with --set-aside for each job listed beside it; "`
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `"measure:compare-ci with --set-aside for each job listed "`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count`
 
 ### D11: The flag and every text that tells an agent to use it land in one phase
