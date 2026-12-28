@@ -1,0 +1,154 @@
+# Glossary of unattended runs
+
+One vocabulary for `orchestrate-work`, `advance-work-item`, `land-pr`,
+`report-progress` and `create-decision-journal`, and for any core skill that
+learns to run unattended. Each term is defined once, here. Use the term as
+written; do not coin a synonym.
+
+## The run
+
+- **Run** — one orchestration of a set of work items, from the set-up
+  interview to the last item landed. It has a **run id**:
+  `<filename stamp>-<slug>`, for example `2026-03-04_05-06-07-sign-in`.
+- **Coordinator** — the main session running `orchestrate-work`. The only
+  long-lived context in a run. It schedules, dispatches, asks the user and
+  reports; it never does a step itself.
+- **Run directory** — `.accelerator/state/orchestration/<run-id>/`, the
+  run's durable memory. Untracked: `.accelerator/state/orchestration/
+  .gitignore` contains `*`. Holds the state file, the events log, step
+  reports, questions files and answers files.
+- **State file** — `state.json` in the run directory: the settings, every
+  item's record and the waits register. Changed only through
+  `run_state.py`, one value at a time.
+- **Events log** — `events.log` in the run directory: one line per change,
+  `<UTC time> TAB <subject> TAB <text>`, where the subject is an item id or
+  `run`. Scripts and agents append; nothing rewrites it.
+- **Decision journal** — a document of type `journal` and kind `decision`
+  in `meta/journals/`, one per run, holding every decision with its
+  options, who decided and why. Distinct from an ADR.
+- **Hand-over** — a file the coordinator writes to the run directory before
+  a fresh coordinator session takes over, so the run continues without the
+  old conversation.
+
+## Settings agreed with the user
+
+- **Scope** — the work items a run covers, resolved to a concrete list.
+- **Involvement level** — how much the user decides, from 1 (hands-off) to
+  5 (paired). Set for the run and overridable per item. Defined in
+  `involvement-levels.md`.
+- **Hard limits** — actions no agent in the run may take, gathered from
+  CLAUDE.md, configuration and the user.
+- **Merge authority** — whether the coordinator may merge a pull request
+  once its checks pass and any required approval is given.
+- **PR review** — whether the user reviews each pull request before merge,
+  through a review deck.
+- **Review deck** — the page `/explore-pr` builds for a pull request.
+- **Parallelism budget** — how many items may have a step running at once,
+  with any token or CI budget the user sets.
+- **Reporting cadence** — when the coordinator reports, its quiet hours,
+  time zone and notification channel.
+
+## Work
+
+- **Item** — one work item in the scope. Its record in the state file has a
+  **status** and a **next step**.
+- **Step** — one row of the work-item pipeline (`W1` to `W14`, with
+  `W9.<phase>` for each implementation phase) or of landing (`L1` to
+  `L7`). Exactly one step runs per subagent.
+- **Step plan** — the steps an item will run, decided at scheduling: which
+  optional steps (refine, stress tests) it takes and why.
+- **Item status** — one of:
+  - `ready` — its next step may be dispatched;
+  - `running` — a subagent is on its next step;
+  - `needs-user` — a questions file waits for the user;
+  - `paused` — a checkpoint waits for the user's go-ahead;
+  - `blocked` — something outside the run holds it (see waits register);
+  - `failed` — its last step failed and needs diagnosis;
+  - `landed` — its pull request merged;
+  - `done` — landed, synced and cleaned up.
+- **Settled** — an item that is `landed` or `done`.
+- **Item workspace** — the isolated working copy (worktree or VCS
+  workspace) an item works in, made from the latest default branch.
+- **Step report** — the full output of one step, at `<run directory>/
+  items/<id>/steps/<step>.md`. Everything that does not fit in the result
+  block goes here.
+- **Dependency graph** — which items must land before which, from each
+  item's `blocked_by`, `blocks` and links.
+- **Lane** — a chain of items that runs in sequence; lanes run in
+  parallel within the parallelism budget.
+- **Stacked item** — an item whose branch builds on another item's branch
+  before that one merges; its pull request targets the lower branch.
+
+## Delegation
+
+- **Question class** — the kind of decision a question asks for. The
+  classes are listed in `involvement-levels.md`.
+- **Delegation policy** — for one dispatched step: the question classes the
+  subagent may decide itself, from evidence, and the classes it must pass
+  back. Built from the involvement level. Empty at level 5.
+- **Authority block** — the part of every brief that carries the item's
+  involvement level, its delegation policy, whether a checkpoint follows
+  the step, the rule for review findings, the hard limits, and the paths of
+  the questions file and answers file. Its shape is in
+  `involvement-levels.md`. A dispatched skill reads it in place of asking
+  the user.
+- **Assumption** — a delegated question the subagent answered itself,
+  recorded with its evidence in the step report and, where the skill keeps
+  one, in the document's own log.
+- **Questions file** — `<run directory>/items/<id>/questions/<step>.md`:
+  the questions a subagent passes back, each with context, options with
+  trade-offs and a recommendation.
+- **Answers file** — `<run directory>/items/<id>/questions/<step>-answers.md`:
+  the user's answers, written by the coordinator, read by the subagent when
+  it resumes.
+- **Checkpoint** — a pause the involvement level calls for, after which the
+  user's go-ahead is needed (for example after the plan review at level 3).
+- **Decision protocol** — how anyone in a run asks the user for a
+  decision: a few sentences of context, the options with their trade-offs,
+  a recommendation, and an invitation to discuss. Never a discrete-option
+  prompt tool.
+
+## Coordination
+
+- **Dispatch** — starting a fresh subagent on one item's next step, with a
+  brief that carries the delegation policy and hard limits.
+- **Brief** — the complete prompt a dispatched subagent receives. It is all
+  the subagent knows, so it carries resolved paths, never placeholders.
+- **Result block** — the at most ten lines every dispatched subagent ends
+  with, and nothing else:
+
+  ```
+  item: <id>   step: <step>   outcome: done | blocked | needs-user | failed
+  wrote: <paths>
+  pr: <n or none>   checks: <passing | failing: names | pending | none>
+  needs-user: <one sentence or none>
+  next: <the next step or none>
+  ```
+
+- **Tick** — one pass of the coordinator's loop: run `run_state.py tick`,
+  dispatch what it lists, check what it lists, report if the cadence says
+  so. A tick adds a few lines to the coordinator's context, never more.
+- **Waits register** — the `waits` object in the state file. Each **wait**
+  names the item, what it waits for, the **unblocker** (who can end it),
+  what the user can do now, when it is expected, and its **trigger
+  condition**: a time (`at`) or a condition a subagent checks.
+- **Follow-up item** — the part of a split item that verifies a result
+  after a long external wait; it starts when its trigger condition holds.
+- **Flow state** — the run's state in one word, with its reason:
+  - **moving** — work is in hand and nothing is in trouble;
+  - **slow** — work is in hand, but items need the user, are blocked,
+    failed, or have failing checks;
+  - **halted** — nothing can move until someone acts;
+  - **finished** — every item is settled.
+- **Watch** — `watch_pr.py` running in the background on one pull request,
+  printing one line per change of state.
+- **Transient failure** — a failed check the configuration names as safe
+  to rerun, by check name or by a pattern in its failed log.
+- **Infrastructure failure** — a check that timed out, was cancelled or
+  failed to start; always safe to rerun, up to the rerun limit.
+- **Refused merge** — a merge the host rejected. Always a failure, never a
+  success.
+- **Resume agent** — a subagent started after an interruption, which
+  inspects the run directory and the item workspace before it acts.
+- **Rule slip** — any action that broke a hard limit, a project rule or
+  the user's instructions. Reported to the user at once.

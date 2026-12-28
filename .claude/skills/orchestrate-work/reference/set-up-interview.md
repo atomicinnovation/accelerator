@@ -1,0 +1,54 @@
+# The set-up interview
+
+Terms are defined in `glossary.md`. Talk, do not prompt: for each topic
+give a sentence of context, the options with their trade-offs, your
+recommendation, and invite discussion. Group related topics into one
+message where the user can answer them together. Never use a
+discrete-option prompt tool.
+
+Before the first message, read what the project already says, so you ask
+only what it leaves open:
+
+- CLAUDE.md and the project documentation it points to: the definition of
+  done, build, test and check commands, commit and PR rules, attribution
+  rules, forbidden actions.
+- The skill-specific context above (this skill's customisation), and the
+  same for `land-pr` (`accelerator config context --skill land-pr
+  --fail-safe`): transient failures, merge method, rate limits, local files
+  to copy into item workspaces.
+
+## Topics
+
+1. **Scope** — what the run covers (see `scheduling.md`). Settle it first;
+   the rest depends on its size and risk.
+2. **Involvement level** — recommend one from the scope's risk and the
+   user's availability, and say which items, if any, deserve a different
+   level. See `involvement-levels.md`.
+3. **PR review** — whether the user wants a review deck and a review of
+   each pull request before it merges. Recommend yes for cross-cutting or
+   risky scopes.
+4. **Merge authority** — may the coordinator merge once checks pass and
+   any required approval is given? Name the merge method the project uses.
+5. **Reporting cadence** — how often to report (every tick, on change, or
+   at fixed times), quiet hours, time zone, whether to notify and through
+   what, and whether to keep a board.
+6. **Parallelism budget** — how many items may run at once; any token or
+   CI budget, and any external rate limit the documentation states.
+7. **Hard limits** — propose the list from CLAUDE.md, configuration and
+   the actions an unattended run must never take without the user (pushes
+   to the default branch, force-pushes to shared branches, releases,
+   deployments, approvals, merges without merge authority). Ask the user to
+   add to it.
+8. **Local files** — the untracked local configuration every item workspace
+   needs, with its permissions.
+
+## Recording the answers
+
+- Write each setting with `run_state.py set` under `settings/`:
+  `scope`, `involvement` (`{"run": n, "items": {"<id>": n}}`),
+  `pr_review`, `merge_authority`, `merge_method`, `reporting`,
+  `parallelism`, `hard_limits`, `local_files`.
+- Write one decision-journal entry per topic the user decided, with the
+  options you offered and the reason given.
+- Read the settings back once with `run_state.py get <run dir> settings`
+  and show them to the user in a short list before the first dispatch.

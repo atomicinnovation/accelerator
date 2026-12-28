@@ -1,0 +1,92 @@
+# Briefs for dispatched subagents
+
+Terms are defined in `glossary.md`. A brief is all a subagent knows:
+resolve every path to an absolute one and every placeholder to its value
+before sending. Keep briefs short: the skill the subagent loads carries the
+method; the brief carries only this run's facts.
+
+Every brief ends with:
+
+```
+End with the result block and nothing else:
+item: <id>   step: <step>   outcome: done | blocked | needs-user | failed
+wrote: <paths>
+pr: <n or none>   checks: <passing | failing: names | pending | none>
+needs-user: <one sentence or none>
+next: <the next step or none>
+Put every detail, log, diff and finding in files under the run directory.
+```
+
+## A work-item step
+
+```
+Run /advance-work-item for one step.
+
+Run directory: <abs path>
+Item: <id>   Step: <step>   Item workspace: <abs path or "create it">
+Default branch: <name>
+<the authority block from involvement-levels.md, filled in>
+Commit and PR attribution: <the user's rule>
+Local files to copy into a new item workspace: <paths and modes>
+```
+
+## Landing a pull request
+
+```
+Run /land-pr <stage> for one item.
+
+Run directory: <abs path>
+Item: <id>   Stage: prepare | update | repair
+Item workspace: <abs path>   Base branch: <name>
+PR review chosen: <yes | no>   Merge authority: <yes | no>
+Watch result (repair only): <the watch's last line and exit status>
+<the authority block, filled in>
+Commit and PR attribution: <the user's rule>
+```
+
+## Resolving a large scope
+
+```
+Resolve this scope to work items and write <run dir>/scope.md: one line per
+item with id, title, status, kind, dependencies (blocked_by, blocks and
+links in the body), and whether a dependency outside the list is not done.
+Scope: <the user's words>
+Work items directory: <abs path>
+Use accelerator work list / show; do not change any item.
+```
+
+## Checking trigger conditions
+
+One subagent checks every `check` wait of a tick:
+
+```
+For each wait below, decide whether its trigger condition holds now, from
+the evidence named. Write your evidence to <run dir>/waits/<tick>.md.
+Change nothing.
+<wait id>: <condition>
+Return one line per wait: "<wait id>: holds | not yet | cannot tell: why".
+```
+
+## Diagnosis
+
+When a step fails or a watch ends badly, the coordinator does not read the
+logs. It dispatches `/land-pr repair` for check failures and refused
+merges, and for any other failure:
+
+```
+Diagnose why <step> failed for item <id>. The step report is <path>; the
+item workspace is <path>. Write the diagnosis to
+<run dir>/items/<id>/steps/<step>-diagnosis.md: what failed, the evidence,
+the cause, and the smallest fix. Do not fix anything.
+```
+
+## Resuming after an interruption
+
+```
+You resume an interrupted step. Before acting, inspect: the item's record
+(run_state.py get <run dir> items/<id>), its step reports, its questions
+and answers files, and the item workspace's state through the session's
+VCS. Decide whether the step finished, partly finished or never started,
+and say which in the step report. Then continue it as the brief below says.
+<the original brief>
+```
