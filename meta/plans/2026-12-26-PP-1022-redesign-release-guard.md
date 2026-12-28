@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-28T09:30:00+00:00"
+last_updated: "2026-12-28T11:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2398,7 +2398,10 @@ first run.
       cross-compile records of 5.1, 5.1b and 5.6, the experiment verdicts
       with run IDs, the accepted residuals, D31 and the follow-through,
       and says no task is added or moved.
-- [ ] Step 4: the user's approval.
+- [x] Step 4: the user approved PR #358 for merge on 2026-12-28,
+      recorded as a dated line in the design note, the 2026-12-28 item
+      after the "Final approval" item in `release-guard-canary-ubuntu`'s
+      notes (D32).
 - [ ] Step 5: the follow-through after merge.
 
 ### Success Criteria
@@ -2409,7 +2412,10 @@ first run.
 
 #### Manual Verification
 
-- [ ] The user's approval is recorded before the merge commit.
+- [x] The user's approval is recorded before the merge commit: the
+      design note's dated 2026-12-28 item in `release-guard-canary-ubuntu`'s
+      notes, "the user approved the gate change in PR #358 for merge"
+      (D32).
 - [x] `assert_host_launcher_carries_build_stamp`,
       `assert_staged_launchers_carry_build_stamp` and `greppable` on the
       launcher's build timestamp are on `main` or in this pull request.
@@ -2879,4 +2885,14 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Why**: `test:integration:design-automation` (74.5 → 105.7 s), `test:integration:hooks` (24.5 → 45.8 s) and `test:integration:eval-fixtures` (34.4 → 39.5 s) concentrate in candidate reps 2 and 4, which ran on the slowest runners of either arm by the speed probe; macOS has no calibrated speed classes to separate them; and none of those lanes runs code the gate change touches.
 - **Cost**: a real slowdown in those lanes, should one exist, would show only in the post-merge pull-request comparison.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `accepted in the one class, on the user's decision of`
+- **Pinned by**: none: a ledger record
+
+### D32: Record the user's approval of PR #358 as a dated line in the design note
+
+- **Decided in**: plan (the user's approval of 2026-12-28)
+- **Status**: active
+- **Alternatives**: an approving review on PR #358
+- **Why**: the user asked for the approval to be recorded in the design note, one of the two forms Phase 7's step 4 and PP-1022's acceptance criterion allow; an agent submitting an approving review would approve on the user's behalf.
+- **Cost**: GitHub shows no approving review on the pull request; the approval is read from the ledger.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `2026-12-28 (UTC): the user approved the gate change in PR #358 for`
 - **Pinned by**: none: a ledger record

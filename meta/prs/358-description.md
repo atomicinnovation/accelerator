@@ -14,7 +14,7 @@ pr_number: 358
 tags: ["build-system", "ci", "release-guard", "test-loopback", "gate-change"]
 revision: "070ac400b347772662f91acf16a33be08556730a"
 repository: "accelerator"
-last_updated: "2026-12-28T10:50:00+00:00"
+last_updated: "2026-12-28T11:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -239,5 +239,9 @@ ledger iterations:
 
 ## Approval
 
-Merging needs the user's approval of this design as this PR shows it, by
-an approving review or a dated line in the ledger's design note.
+The user approved this design for merge, as this PR shows it, on
+2026-12-28 (UTC). The approval is recorded, at the user's request, as a
+dated line in the ledger's design note: the 2026-12-28 item after the
+"Final approval" item in `release-guard-canary-ubuntu`'s notes in
+`meta/measurements/PP-1014-experiment-ledger.md`. There is no approving
+review: the design-note line is the approval record.

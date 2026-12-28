@@ -861,10 +861,12 @@ Notes:
   target, 5 landed per arm in one speed class of each stratum, is met,
   a top-up cannot choose a class, and the falsifier counts judged
   classes only
-- **Pull request**: #358 (open, awaiting the user's approval)
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
 - **Post-merge comparison**: not merged
-- **Status**: open; the user's decisions of 2026-12-26 and the user's
-  final approval of 2026-12-27 are recorded in the design note below; the
+- **Status**: open; the user's decisions of 2026-12-26, the user's
+  final approval of 2026-12-27 and the user's approval of PR #358 for
+  merge of 2026-12-28 are recorded in the design note below; the
   experiment's verdict is recorded; the pull request is Phase 7 of the
   PP-1022 plan
 
@@ -1266,6 +1268,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
     experiment (2026-12-27): option A, run the experiment now and fix the
     flake in parallel as its own item, `draft-adaz61` (in progress),
     chosen.
+- 2026-12-28 (UTC): the user approved the gate change in PR #358 for
+  merge (approval recorded in the design note at the user's request).
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group
@@ -1497,7 +1501,8 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   baseline job times are 744–1080 s (median 781 s) and the candidate's
   550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
   against 92.52 and 107.4 s
-- **Pull request**: #358 (open, awaiting the user's approval)
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
 - **Post-merge comparison**: not merged
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
   Notes, approved by the user on 2026-12-27; the slug is ruled out by a
@@ -1514,6 +1519,8 @@ Notes:
   15), this iteration's derived prediction and falsifier (decision 14),
   and the experiment run now with the daemon flake fixed in parallel as
   `draft-adaz61` (decision 16).
+- The user's approval of PR #358 for merge, of 2026-12-28, is that
+  note's dated 2026-12-28 item, after the "Final approval" item.
 - The experiment (Phase 6, pushed 2026-12-27 from 09:13 UTC with
   `mise run ci-experiment:push -- --slug release-guard-canary-macos
   --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
@@ -1581,7 +1588,8 @@ Notes:
 - **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
   1 landed run and 1 failed, candidate none, too thin
 - **Measured saving**: none. The one landed baseline job took 713 s
-- **Pull request**: #358 (open, awaiting the user's approval)
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
 - **Post-merge comparison**: not merged
 - **Status**: open; ruled out by a failed repetition; macOS stays
   unjudged pending the user's decision
@@ -1657,7 +1665,8 @@ Notes:
   and above 10.6 s, so the falsifier does not fire. Release-guard's
   lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
   (68.56–148.34)
-- **Pull request**: #358 (open, awaiting the user's approval)
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
 - **Post-merge comparison**: not merged
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull

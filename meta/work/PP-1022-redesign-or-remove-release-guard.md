@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-28T10:45:00+00:00"
+last_updated: "2026-12-28T11:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -518,14 +518,17 @@ arms complete.
       merged first, and the seam crate is used by all five seamed
       binaries and the canary, with no seamed binary's `main.rs`
       defining its own marker `const`.
-- [ ] The gate change entry's **Replaced by** field names each guarded
+- [x] The gate change entry's **Replaced by** field names each guarded
       property's check with its pipelines and jobs, the paths to a
       release, and the design note's iteration slug. The pull request
       description shows the same design, and the user's approval is
       recorded, as an approving review or a dated line in the design
       note, before the merge commit.
-      Open: the entry and the pull request description are done; the
-      user's approval of the pull request waits.
+      Met: the user approved PR #358 for merge on 2026-12-28, recorded
+      as a dated line in the design note, the 2026-12-28 item after the
+      "Final approval" item in `release-guard-canary-ubuntu`'s notes in
+      `meta/measurements/PP-1014-experiment-ledger.md` (D32 of the
+      plan).
 - [x] For each check the gate change entry maps a guarded property to,
       other than one that checks the same property exactly as before, a
       test in a named lane shows it failing on a fixture that violates
