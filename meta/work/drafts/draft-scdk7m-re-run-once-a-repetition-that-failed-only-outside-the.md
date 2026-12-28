@@ -115,10 +115,11 @@ Terms used below:
    already waiting on the run, pushes one re-run for each eligible failure
    in place of refusing, and carries on topping up as usual. A dry run
    lists the re-runs it would push and exits 0. A re-run is an ordinary
-   attempt for every limit: it takes room under the arm's cap of three
-   times the target, and counts toward the daily run and macOS limits. A
-   re-run owed when the arm has reached its cap is reported as cap
-   reached, as any owed attempt is today; the slug is not ruled out.
+   attempt for every limit: like any repetition, it takes room under the
+   arm's cap of three times the target once it lands, and it counts
+   toward the daily run and macOS limits. A re-run owed when the arm has
+   reached its cap is reported as cap reached, as any owed attempt is
+   today; the slug is not ruled out.
    The failed repetition's jobs, on every OS, are set aside; other
    repetitions in the same run land or not as they would today. The set-aside job lands in no
    speed class, takes no place toward the target, and its job duration and
@@ -220,8 +221,9 @@ Terms used below:
       push refuses with exit 1 and names that reason.
 - [ ] Given a slug that named no measured lane, when any repetition fails,
       then the push refuses exactly as it does today.
-- [ ] Given an arm one attempt short of its cap, when an eligible failure
-      is re-run, then the next push reports the cap reached.
+- [ ] Given an arm one landed repetition short of its cap, when an
+      eligible failure's re-run lands, then the next push reports the cap
+      reached; and the failed repetition itself took no room.
 - [ ] Given an ubuntu run holding repetitions 4 to 6, of which 5 was set
       aside and re-run, when `measure:compare-ci` is given the run IDs and
       set-aside jobs `ci-experiment:runs` lists, then its per-class run
@@ -273,7 +275,8 @@ Terms used below:
 ## Assumptions
 
 - A re-run is an ordinary attempt for the budget (requirement 3); the user
-  set no different accounting.
+  set no different accounting. The harness's cap counts landed
+  repetitions only, so a re-run takes room once it lands.
 - The rule applies to both arms; only the changed-code rule is
   candidate-only.
 
@@ -330,4 +333,5 @@ Terms used below:
 - Decision: Toby Clemson's option B, 2026-12-27 (stated under Context)
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md`
 - Harness: `tasks/README.md`, "The ci-experiment namespace"
+- Codebase research: `meta/research/codebase/2026-12-28-draft-scdk7m-re-run-a-repetition-that-failed-outside-the-measured-lane.md`
 - Related: PP-1014, PP-1022, PP-1043, PP-1062, PP-1063, PP-1080, PP-1082
