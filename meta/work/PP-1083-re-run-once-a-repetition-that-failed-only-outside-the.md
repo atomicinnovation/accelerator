@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-28T12:00:00+00:00"
+last_updated: "2026-12-28T03:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -188,64 +188,64 @@ Terms used below:
 
 ## Acceptance Criteria
 
-- [ ] Given a slug whose first push named `test:integration:release-guard`
+- [x] Given a slug whose first push named `test:integration:release-guard`
       as its measured lane, when a later push names a different measured
       lane, then it refuses with exit 1, as for a conflicting job.
-- [ ] Given that slug, when baseline repetition 3's job fails with `mise`
+- [x] Given that slug, when baseline repetition 3's job fails with `mise`
       reporting only `test:integration:design-automation` failing, and a
       failing test read for it, then the next `ci-experiment:push` records
       exactly one re-run against repetition 3, in the baseline arm, with a
       new repetition number, and prints: baseline, repetition 3, the failed run's ID and
       job, the failing task and test, and the new repetition number.
-- [ ] Given a push already waiting on that run, when the run completes,
+- [x] Given a push already waiting on that run, when the run completes,
       then that push pushes the re-run and carries on; and a `--dry-run`
       of the slug lists the re-run it would push and exits 0.
-- [ ] Given the re-run lands, then `ci-experiment:runs` shows it against
+- [x] Given the re-run lands, then `ci-experiment:runs` shows it against
       the failed run with every field of requirement 6; the per-class
       counts include the re-run and not the failed job; and the run IDs it
       lists for the baseline arm leave out the failed run, which held only
       that repetition.
-- [ ] Given a failed job in which two tasks outside the measured lane
+- [x] Given a failed job in which two tasks outside the measured lane
       failed, then both tasks and their failing tests are reported.
 - [ ] Given a record of task sources exists, and a candidate repetition
       failed only in `test:integration:design-automation`, and neither
       that task's declared sources nor the failing test's file is among
       the candidate's changed paths, when the slug is pushed, then one
       re-run is pushed.
-- [ ] Given no record of task sources exists, when any candidate
+- [x] Given no record of task sources exists, when any candidate
       repetition fails, then the push refuses with exit 1 and names the
       changed-code rule.
-- [ ] Given a candidate repetition whose failing task's declared sources,
+- [x] Given a candidate repetition whose failing task's declared sources,
       or failing test's file, the candidate changes relative to the base,
       or whose failing task declares no sources, or a failing test whose
       file cannot be found, when the slug is pushed,
       then the push refuses with exit 1, names the changed-code rule and,
       where there is one, the changed path.
-- [ ] Given a slug run on ubuntu and macOS, when a repetition's ubuntu
+- [x] Given a slug run on ubuntu and macOS, when a repetition's ubuntu
       job fails eligibly and its macOS job passes, then both jobs are set
       aside and the re-run is pushed on both OSes.
-- [ ] Given a repetition that was already re-run once, when its re-run
+- [x] Given a repetition that was already re-run once, when its re-run
       fails, on any task, then every later push of the slug refuses with
       exit 1, naming both failed runs.
-- [ ] Given a re-run cancelled for want of a runner, when the slug is
+- [x] Given a re-run cancelled for want of a runner, when the slug is
       pushed, then the re-run is pushed again, and a failure of that
       attempt rules the slug out as a second failure.
-- [ ] Given a repetition whose failing tasks include a measured lane, when
+- [x] Given a repetition whose failing tasks include a measured lane, when
       the slug is pushed, then the push refuses with exit 1, names the
       measured-lane rule, and pushes no re-run.
-- [ ] Given a repetition job that concluded `timed_out`, or failed in the
+- [x] Given a repetition job that concluded `timed_out`, or failed in the
       runner speed probe or set-up step, or whose failing tasks or failing
       test cannot be read from its log, when the slug is pushed, then the
       push refuses with exit 1 and names that reason.
-- [ ] Given a slug that named no measured lane, when any repetition fails,
+- [x] Given a slug that named no measured lane, when any repetition fails,
       then the push refuses exactly as it does today.
-- [ ] Given an arm one landed repetition short of its cap, when an
+- [x] Given an arm one landed repetition short of its cap, when an
       eligible failure's re-run lands, then the next push reports the cap
       reached; and the failed repetition itself took no room.
-- [ ] Given a slug that has set aside 3 repetitions, when a fourth
+- [x] Given a slug that has set aside 3 repetitions, when a fourth
       repetition fails in a way that would otherwise be eligible, then the
       push refuses with exit 1 and names the limit of 3.
-- [ ] Given an arm that has already met its target, when one of its
+- [x] Given an arm that has already met its target, when one of its
       repetitions fails eligibly, then the push reports it as set aside,
       counts it toward the limit of 3, and pushes no re-run for it.
 - [ ] Given a slug started from a base that includes this item, when its
@@ -254,11 +254,11 @@ Terms used below:
       `--continue-on-error`; and when a task outside the measured lane
       fails, the measured lane still runs to its end and the job
       concludes `failure`.
-- [ ] Given a slug whose earlier attempts' repetition jobs stop at the
+- [x] Given a slug whose earlier attempts' repetition jobs stop at the
       first failed task, when it is pushed from a harness that would add
       `--continue-on-error`, then the push refuses with exit 1 and says to
       finish it from a workspace at its base or start a new slug.
-- [ ] The ledger's Iteration template has a **Re-runs** field with the
+- [x] The ledger's Iteration template has a **Re-runs** field with the
       fields of requirement 6, and the ledger's introduction, the README's
       **Failed repetitions** and **Exit codes** sections and PP-1014's
       decision rule each state the four points listed in requirement 7.
