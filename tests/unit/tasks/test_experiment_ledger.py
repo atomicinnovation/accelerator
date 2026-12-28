@@ -304,8 +304,8 @@ def test_an_iteration_records_each_re_run_or_none():
         "failed run and job",
         "each failing task with its failing test",
         "the re-run's repetition and run",
-        "the job IDs given to measure:compare-ci's --set-aside, or none "
-        "when its run was not given",
+        "the job IDs given to measure:compare-ci's --set-aside (none "
+        "when its run was not given)",
         "or none",
     ):
         assert named in re_runs, named

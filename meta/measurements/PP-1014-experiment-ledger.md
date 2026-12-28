@@ -55,7 +55,7 @@ fields.
 - **Re-runs**: <for each repetition set aside and re-run: arm, failed
   repetition, failed run and job, each failing task with its failing test,
   the re-run's repetition and run, and the job IDs given to
-  measure:compare-ci's --set-aside, or none when its run was not given; or
+  measure:compare-ci's --set-aside (none when its run was not given); or
   none>
 - **Decision**: <accepted, rejected or pending, from the CI timing tool's
   comparison>
