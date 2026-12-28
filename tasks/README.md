@@ -1271,8 +1271,9 @@ every figure, speed class, critical path and the test-count guard, and its
 failing tasks do not reject; each set-aside job of the stratum's OS is
 listed once, with its job ID and the reason `set aside by
 ci-experiment:push for a re-run`, whatever else would have left it out, and
-a run still qualifies or not as without the flag. Job IDs of no run given,
-or one given twice, are refused. Every left-out run, job,
+a run still qualifies or not as without the flag. Text that is not a bare
+job ID, a job ID of no run given, or one given twice, is refused. Every
+left-out run, job,
 critical path or value is listed with its run and reason: a value the
 record does not report (a job's time, a task's `Finished in` time, a lane's
 count, or the tasks and lanes of a job whose log was not read) is listed
@@ -1378,13 +1379,12 @@ lowest, and a lane no admitted candidate job ran is absent from the
 candidate; a lane the candidate ran with no reported count is listed as not
 judged, and one only the candidate ran is not judged. A run's count sums its
 admitted jobs of the stratum's OS, and a run admitting such jobs, none of
-which ran the lane, counts zero; a summed lane's count leaves out a
-set-aside job's tests, so setting aside a job that ran the lane lowers its
-run's count, and a set-aside job never stops its own run giving a count; a
-set-aside repetition gives no count of its own. A run gives no count when a
-job that ran
+which ran the lane, counts zero. A run gives no count when a job that ran
 the lane in any compared run was left out of it by the stratum, when an
 admitted job's log was not read, or when a failing task cut the lane short.
+A summed lane's count leaves out a set-aside job's tests, so setting aside a
+job that ran the lane lowers its run's count, but never stops the run giving
+a count. A set-aside repetition job gives no count of its own.
 And any task that failed in a candidate run, even one `--qualifying-only`
 left out, rejects, unless its job was set aside.
 
@@ -1402,7 +1402,10 @@ reason when it gives one, a job left out for speed with its `speed`
 placement, and a set-aside job with its `job_id`, a key no other entry
 carries), the failing candidate tasks, the verdict,
 `pooled_across_speed_classes` and `stratum_uncalibrated`, true exactly when
-the judgement is per speed class with no calibration. The judgement is either per speed class,
+the judgement is per speed class with no calibration. Version 2 has gained a
+left-out reason and the optional `job_id` key without a new version, so a
+reader of version 2 accepts a left-out reason or key it does not know. The
+judgement is either per speed class,
 with its calibration source (the file's path and sha256, the runner label
 and the classifying part, or none when uncalibrated), each class's runs,
 needs, spreads, regressions, figures not judged and verdict, the

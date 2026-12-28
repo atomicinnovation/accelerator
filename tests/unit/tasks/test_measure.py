@@ -1650,8 +1650,11 @@ class TestMeasureNamespaceDocs:
             "[--set-aside <job-id> ...]",
             "set aside by ci-experiment:push for a re-run",
             "unless its job was set aside",
-            "a summed lane's count leaves out a set-aside job's tests",
+            "A summed lane's count leaves out a set-aside job's tests",
             "a set-aside job with its `job_id`",
+            "Text that is not a bare job ID, a job ID of no run given",
+            "a reader of version 2 accepts a left-out reason or key it does "
+            "not know",
         ):
             assert required in section, required
 
