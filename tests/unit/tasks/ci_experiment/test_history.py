@@ -863,7 +863,7 @@ def test_a_whole_attempt_not_landing_gives_its_repetitions_no_reasons():
     ],
 )
 def test_an_outcome_with_a_reason_cannot_stand_without_its_job(standing):
-    ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))
+    ReasonedOutcome(1, standing, (RepetitionJob("rep 1", "x"),))
 
     with pytest.raises(MismatchedOutcomeError):
         UnreasonedOutcome(1, standing)
@@ -881,4 +881,4 @@ def test_an_outcome_without_a_reason_cannot_name_a_job(standing):
     UnreasonedOutcome(1, standing)
 
     with pytest.raises(MismatchedOutcomeError):
-        ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))
+        ReasonedOutcome(1, standing, (RepetitionJob("rep 1", "x"),))

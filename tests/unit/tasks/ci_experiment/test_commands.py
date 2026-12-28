@@ -203,6 +203,9 @@ def _refusals() -> dict[type, object]:
             ),
         ),
     )
+    cancelled_job = history.RepetitionJob(
+        "s / baseline / macos-latest / rep 1", "cancelled"
+    )
     instances = [
         admission.BaseNotOnMainError("b"),
         admission.CandidateNotOnBaseError("c", "b"),
@@ -236,9 +239,11 @@ def _refusals() -> dict[type, object]:
                         history.ReasonedOutcome(
                             1,
                             history.RepetitionStanding.FAILED,
-                            history.RepetitionJob(
-                                "s / baseline / macos-latest / rep 1",
-                                "failure",
+                            (
+                                history.RepetitionJob(
+                                    "s / baseline / macos-latest / rep 1",
+                                    "failure",
+                                ),
                             ),
                         ),
                     ),
@@ -305,10 +310,7 @@ def _refusals() -> dict[type, object]:
                                 history.ReasonedOutcome(
                                     1,
                                     history.RepetitionStanding.CANCELLED,
-                                    history.RepetitionJob(
-                                        "s / baseline / macos-latest / rep 1",
-                                        "cancelled",
-                                    ),
+                                    (cancelled_job,),
                                 ),
                             ),
                         ),

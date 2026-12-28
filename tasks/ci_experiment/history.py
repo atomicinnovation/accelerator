@@ -218,11 +218,15 @@ class UnreasonedOutcome:
 class ReasonedOutcome:
     repetition: int
     standing: RepetitionStanding
-    job: RepetitionJob
+    jobs: tuple[RepetitionJob, ...]
 
     def __post_init__(self) -> None:
-        if not self.standing.reasoned:
+        if not self.standing.reasoned or not self.jobs:
             raise MismatchedOutcomeError(self.standing)
+
+    @property
+    def job(self) -> RepetitionJob:
+        return self.jobs[0]
 
     @property
     def described(self) -> str:
@@ -311,7 +315,7 @@ class RepetitionJobs:
         if (failed := self.failed_job) is None:
             return None
         return ReasonedOutcome(
-            self.repetition, RepetitionStanding.FAILED, failed
+            self.repetition, RepetitionStanding.FAILED, (failed,)
         )
 
     def _unsuccessful_outcome(
@@ -335,7 +339,7 @@ class RepetitionJobs:
         observed: str | None = None,
     ) -> ReasonedOutcome:
         job = RepetitionJob(name, standing if observed is None else observed)
-        return ReasonedOutcome(self.repetition, standing, job)
+        return ReasonedOutcome(self.repetition, standing, (job,))
 
 
 @dataclasses.dataclass(frozen=True)
