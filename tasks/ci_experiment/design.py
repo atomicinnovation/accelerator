@@ -45,7 +45,9 @@ class ExperimentSettings:
     oses: tuple[str, ...]
     timeout_minutes: int | None
     cache_policy: CachePolicy
-    measured_lanes: MeasuredLanes = MeasuredLanes()
+    measured_lanes: MeasuredLanes = dataclasses.field(
+        default_factory=MeasuredLanes
+    )
 
     @property
     def measures_one_commit_against_itself(self) -> bool:

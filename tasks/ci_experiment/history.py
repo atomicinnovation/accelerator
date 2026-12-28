@@ -73,7 +73,9 @@ class ExperimentRecord:
     base: str
     baseline: str
     candidate: str
-    measured_lanes: MeasuredLanes = MeasuredLanes()
+    measured_lanes: MeasuredLanes = dataclasses.field(
+        default_factory=MeasuredLanes
+    )
 
     def describing(self, title: str) -> str:
         trailers = "".join(

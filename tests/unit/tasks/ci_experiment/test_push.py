@@ -2967,7 +2967,9 @@ def _record_measuring(*lanes: str) -> ExperimentRecord:
 
 def _completed_pair_measuring(world: World, *lanes: str) -> None:
     for arm in Arm:
-        _seed_attempt(world, _branch(arm), 1, 5, record=_record_measuring(*lanes))
+        _seed_attempt(
+            world, _branch(arm), 1, 5, record=_record_measuring(*lanes)
+        )
 
 
 def _candidate_top_up(**changes) -> ExperimentRequest:
