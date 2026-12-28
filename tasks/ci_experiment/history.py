@@ -13,6 +13,7 @@ from typing import Self
 from .actions_state import COMPLETED
 from .branches import Arm, ExperimentBranch
 from .design import CachePolicy, ExperimentSettings
+from .measured_lanes import MeasuredLanes
 from .refusals import ChangeRequiredError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan, RepetitionRange
@@ -36,6 +37,7 @@ WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
 
 type StartAgain = Callable[[Collection[Arm]], str]
 
+MEASURED_LANE_TRAILER = "Experiment-Measured-Lane"
 _TRAILERS = {
     "Experiment-Base": "base",
     "Experiment-Baseline": "baseline",
@@ -59,24 +61,31 @@ class ExperimentRecord:
     base: str
     baseline: str
     candidate: str
+    measured_lanes: MeasuredLanes = MeasuredLanes()
 
     def describing(self, title: str) -> str:
         trailers = "".join(
             f"{trailer}: {getattr(self, field)}\n"
             for trailer, field in _TRAILERS.items()
         )
-        return f"{title}\n\n{trailers}"
+        lanes = "".join(
+            f"{MEASURED_LANE_TRAILER}: {lane}\n" for lane in self.measured_lanes
+        )
+        return f"{title}\n\n{trailers}{lanes}"
 
     @classmethod
     def from_description(cls, description: str) -> Self | None:
         values: dict[str, str] = {}
+        lanes: list[str] = []
         for line in description.splitlines():
             trailer, _, value = line.partition(": ")
             if trailer in _TRAILERS:
                 values[_TRAILERS[trailer]] = value.strip()
+            elif trailer == MEASURED_LANE_TRAILER:
+                lanes.append(value.strip())
         if set(values) != set(_TRAILERS.values()):
             return None
-        return cls(**values)
+        return cls(**values, measured_lanes=MeasuredLanes.recorded(lanes))
 
 
 @dataclasses.dataclass(frozen=True)

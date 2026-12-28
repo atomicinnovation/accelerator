@@ -9,6 +9,7 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.history import ExperimentRecord
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.refusals import (
     ChangeRequiredError,
     TransientRefusalError,
@@ -267,6 +268,22 @@ def test_history_reads_pushed_attempts_with_their_plans_and_records(
         "changed\n"
     )
     assert experiment.repository.history(SLUG, Arm.BASELINE).attempts == ()
+
+
+def test_an_attempt_reads_back_the_measured_lanes_it_was_pushed_with(
+    experiment,
+):
+    lanes = MeasuredLanes.of(
+        ["test:integration:release-guard", "test:integration:entrypoint"]
+    )
+    record = dataclasses.replace(experiment.record, measured_lanes=lanes)
+    experiment.repository.push_attempts(
+        [dataclasses.replace(experiment.attempt(Arm.BASELINE), record=record)]
+    )
+
+    (attempt,) = experiment.repository.history(SLUG, Arm.BASELINE).attempts
+
+    assert attempt.record.measured_lanes == lanes
 
 
 def _attempts_read_keeping(

@@ -23,6 +23,7 @@ from tasks.ci_experiment.history import (
     require_no_failed_repetition,
     standing_of,
 )
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
@@ -57,6 +58,49 @@ def _run(state: AttemptRunState) -> AttemptRun:
         conclusion=None,
         state=state,
         jobs=RunJobs.of(()),
+    )
+
+
+RELEASE_GUARD = "test:integration:release-guard"
+ENTRYPOINT = "test:integration:entrypoint"
+
+
+def test_a_record_round_trips_its_measured_lanes():
+    record = ExperimentRecord(
+        base="b",
+        baseline="b",
+        candidate="c",
+        measured_lanes=MeasuredLanes.of([RELEASE_GUARD, ENTRYPOINT]),
+    )
+
+    description = record.describing("CI experiment aa / baseline / attempt 1")
+
+    assert description.endswith(
+        "Experiment-Candidate: c\n"
+        f"Experiment-Measured-Lane: {ENTRYPOINT}\n"
+        f"Experiment-Measured-Lane: {RELEASE_GUARD}\n"
+    )
+    assert ExperimentRecord.from_description(description) == record
+
+
+def test_a_record_without_measured_lanes_reads_as_naming_none():
+    record = ExperimentRecord(base="b", baseline="b", candidate="c")
+
+    description = record.describing("CI experiment aa / baseline / attempt 1")
+
+    assert "Experiment-Measured-Lane" not in description
+    read = ExperimentRecord.from_description(description)
+    assert read == record
+    assert read is not None
+    assert not read.measured_lanes
+
+
+def test_a_record_naming_measured_lanes_still_needs_its_three_revisions():
+    assert (
+        ExperimentRecord.from_description(
+            f"title\n\nExperiment-Measured-Lane: {RELEASE_GUARD}\n"
+        )
+        is None
     )
 
 
