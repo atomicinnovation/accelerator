@@ -11,10 +11,11 @@ status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
+derived_from: ["plan:2026-12-26-PP-1022-redesign-release-guard"]
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1022"]
 tags: ["build-system", "ci", "release-guard", "test-loopback"]
-last_updated: "2026-12-26T23:30:00+00:00"
+last_updated: "2026-12-28T10:38:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -222,5 +223,6 @@ binary's `main.rs` defining its own marker `const`.
 
 - Parent: PP-1014
 - Related: PP-1022
-- PP-1022's plan, design note and research, which reach `main` with
-  PP-1022's pull request
+- Plan: `meta/plans/2026-12-26-PP-1022-redesign-release-guard.md`, with
+  PP-1022's design note and research, which reach `main` with PP-1022's
+  pull request
