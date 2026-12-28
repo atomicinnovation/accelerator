@@ -477,3 +477,37 @@ def _beyond_the_cap(
     if len(set_asides) < SET_ASIDES_PER_SLUG:
         return ()
     return (RuleOutReason.SET_ASIDES_EXHAUSTED,)
+
+
+@dataclasses.dataclass(frozen=True)
+class ArmRuns:
+    counting: tuple[int, ...]
+    holding_a_set_aside: tuple[int, ...]
+    set_aside_job_ids: tuple[int, ...]
+
+    @classmethod
+    def of(cls, arm: Arm, history: ArmHistory, failures: SlugFailures) -> Self:
+        set_asides = failures.set_asides(arm)
+        holding = {aside.failed.run_id for aside in set_asides}
+        landed_in_completed_runs = [
+            repetitions.run_id
+            for repetitions in (
+                attempt.repetitions for attempt in history.attempts
+            )
+            if repetitions.run_id is not None
+            and not repetitions.run_in_flight
+            and repetitions.landed_repetitions
+        ]
+        return cls(
+            counting=tuple(
+                run for run in landed_in_completed_runs if run not in holding
+            ),
+            holding_a_set_aside=tuple(
+                run for run in landed_in_completed_runs if run in holding
+            ),
+            set_aside_job_ids=tuple(
+                job_id
+                for aside in set_asides
+                for job_id in aside.failed.repetition_job_ids
+            ),
+        )

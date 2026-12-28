@@ -1647,6 +1647,9 @@ by fields when the code that enforces it lands.
 - **Cost**: such a run's landed repetitions count toward the harness's
   target but are left out of the comparison, so an ubuntu-only arm can
   be short of compared repetitions until PP-1085 lands.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `holding_a_set_aside: tuple[int, ...]`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside`
 
 ### D20: Slugs started between the phase 2 and phase 4 merges
 

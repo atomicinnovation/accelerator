@@ -20,6 +20,7 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.failed_repetitions import (
     SET_ASIDES_PER_SLUG,
+    ArmRuns,
     FailedJob,
     FailedRepetition,
     FailureInFlight,
@@ -533,15 +534,19 @@ def _failed(
     attempt: int = 1,
     run_id: int | None = None,
     re_run_of: ReRun | None = None,
+    job_ids: tuple[int, ...] | None = None,
 ) -> FailedRepetition:
+    failed_jobs = jobs or (ELIGIBLE,)
     return FailedRepetition(
         attempt=_branch(arm, attempt),
         repetition=repetition,
         run_id=_run_of(repetition) if run_id is None else run_id,
-        jobs=jobs or (ELIGIBLE,),
+        jobs=failed_jobs,
         repetition_job_ids=tuple(
-            job.job_id for job in jobs or (ELIGIBLE,) if job.job_id is not None
-        ),
+            job.job_id for job in failed_jobs if job.job_id is not None
+        )
+        if job_ids is None
+        else job_ids,
         re_run_of=re_run_of,
     )
 
@@ -1023,3 +1028,52 @@ def test_an_arm_holding_no_set_aside_re_runs_nothing():
         _slug(_failed(3)).re_runs_for(Arm.CANDIDATE, RepetitionRange(1, 5))
         == ()
     )
+
+
+def test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside():
+    beside_landed = _pushed(Arm.BASELINE, 1, RepetitionRange(1, 2))
+    landed = _pushed(Arm.BASELINE, 2, RepetitionRange(3, 3))
+    alone = _pushed(Arm.BASELINE, 3, RepetitionRange(4, 4))
+    in_flight = _pushed(Arm.BASELINE, 4, RepetitionRange(5, 6))
+    history = _arm_history(
+        Arm.BASELINE,
+        (beside_landed, _run(301, beside_landed, {1: "success", 2: "failure"})),
+        (landed, _run(302, landed, {3: "success"})),
+        (alone, _run(303, alone, {4: "failure"})),
+        (
+            in_flight,
+            _run(
+                304,
+                in_flight,
+                {5: "success", 6: None},
+                state=AttemptRunState.IN_FLIGHT,
+            ),
+        ),
+    )
+    failures = _slug(
+        _failed(2, run_id=301, job_ids=(12,)),
+        _failed(4, run_id=303, job_ids=(14,)),
+    )
+
+    runs = ArmRuns.of(Arm.BASELINE, history, failures)
+
+    assert runs == ArmRuns(
+        counting=(302,),
+        holding_a_set_aside=(301,),
+        set_aside_job_ids=(12, 14),
+    )
+
+
+def test_set_aside_job_ids_include_the_passing_jobs_of_the_repetition():
+    on_two_oses = _pushed(Arm.BASELINE, 1, RepetitionRange(1, 1))
+    history = _arm_history(
+        Arm.BASELINE, (on_two_oses, _run(301, on_two_oses, {1: "failure"}))
+    )
+    failures = _slug(
+        _failed(1, run_id=301, job_ids=(21, 22)),
+        _failed(1, arm=Arm.CANDIDATE, run_id=401, job_ids=(31,)),
+    )
+
+    runs = ArmRuns.of(Arm.BASELINE, history, failures)
+
+    assert runs.set_aside_job_ids == (21, 22)
