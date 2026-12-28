@@ -2122,7 +2122,24 @@ by fields when the code that enforces it lands.
   - `tasks/ci_experiment/failed_repetitions.py` — `return f"ruled out: {_ruled_out_line(self)}"`
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out`
-  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_for_a_slug_naming_no_measured_lane_prints_as_today
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_for_a_slug_naming_no_measured_lane_prints_as_today`
+
+### D37: Each Iteration records its re-runs; only that field is checked on every entry
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check every template field on every Iteration entry,
+  as the classifying measure searches are checked
+- **Why**: entries written before later template fields were added
+  (Speed classes, a field name carrying a qualifier) would have to be
+  rewritten; each gains only a **Re-runs** line, `none` for all so far.
+- **Cost**: an entry can still lack another template field unnoticed.
+- **Enforced at**:
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Re-runs**: <for each repetition set aside and re-run: arm, failed`
+  - `tests/unit/tasks/test_experiment_ledger.py` — `assert "\n- **Re-runs**: " in entry, entry.split("\n", 1)[0]`
+- **Pinned by**:
+  - `tests/unit/tasks/test_experiment_ledger.py::test_every_iteration_records_its_re_runs`
+  - `tests/unit/tasks/test_experiment_ledger.py::test_an_iteration_records_each_re_run_or_none`
 
 ## References
 
