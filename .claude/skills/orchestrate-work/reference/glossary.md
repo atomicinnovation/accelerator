@@ -164,6 +164,13 @@ written; do not coin a synonym.
 - **Tick** — one pass of the coordinator's loop: run `run_state.py tick`,
   dispatch what it lists, check what it lists, report if the cadence says
   so. A tick adds a few lines to the coordinator's context, never more.
+  The **cadence prompt** that drives ticks is `/orchestrate-work tick
+  <run-id>`, so each tick re-invokes the skill and its script permissions
+  apply.
+- **Gating hook** — a project (later, plugin) `PreToolUse` hook that allows
+  a command only when it runs one of the skills' own scripts, so the
+  scripts run without prompting in every turn, not only in the turn that
+  invoked their skill.
 - **Waits register** — the `waits` object in the state file. Each **wait**
   names the item, what it waits for, the **unblocker** (who can end it),
   what the user can do now, when it is expected, and its **trigger

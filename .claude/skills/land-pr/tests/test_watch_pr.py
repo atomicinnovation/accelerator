@@ -459,3 +459,21 @@ def test_unreadable_rulesets_leave_required_checks_unknown(watch_pr):
     assert (
         watch_pr.required_checks_from(protection, (False, "HTTP 500")) is None
     )
+
+
+@pytest.mark.parametrize("pr", ["--repo=evil/x", "17; rm -rf /", "abc"])
+def test_a_pull_request_that_is_not_a_number_is_refused(watch_pr, pr):
+    with pytest.raises(SystemExit):
+        watch_pr.parse_arguments([pr])
+
+
+@pytest.mark.parametrize("repo", ["--jq=.", "owner", "a/b/c", "o/r;x"])
+def test_a_repository_that_is_not_owner_and_name_is_refused(watch_pr, repo):
+    with pytest.raises(SystemExit):
+        watch_pr.parse_arguments(["17", "--repo", repo])
+
+
+def test_an_owner_and_name_repository_is_accepted(watch_pr):
+    assert watch_pr.parse_arguments(["17", "--repo", "o-1/r.x_2"]).repo == (
+        "o-1/r.x_2"
+    )

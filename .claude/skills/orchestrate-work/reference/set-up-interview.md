@@ -29,21 +29,28 @@ only what it leaves open:
    risky scopes.
 4. **Merge authority** — may the coordinator merge once checks pass and
    any required approval is given? Name the merge method the project uses.
-5. **Reporting cadence** — how often to report (every tick, on change, or
+5. **Tick cadence** — how often the run ticks when nothing else wakes it.
+   The recurring prompt is always `/orchestrate-work tick <run-id>`, so each
+   tick re-invokes the skill and its script permissions apply. Set it up
+   with whatever recurring-prompt facility the session offers. Say that
+   other turns (the user's messages, notifications) run the scripts
+   without prompting only once the project's gating hook is installed, and
+   with the usual prompts otherwise.
+6. **Reporting cadence** — how often to report (every tick, on change, or
    at fixed times), quiet hours, time zone, whether to notify and through
    what, and whether to keep a board.
-6. **Parallelism budget** — how many items may run at once; any token or
+7. **Parallelism budget** — how many items may run at once; any token or
    CI budget, and any external rate limit the documentation states.
-7. **Hard limits** — propose the list from CLAUDE.md, configuration and
+8. **Hard limits** — propose the list from CLAUDE.md, configuration and
    the actions an unattended run must never take without the user (pushes
    to the default branch, force-pushes to shared branches, releases,
    deployments, approvals, merges without merge authority). Ask the user to
    add to it.
-8. **Journal PR rollover** — the journal is committed through one journal
+9. **Journal PR rollover** — the journal is committed through one journal
    PR per run, merged at the end and at each hand-over. Propose the
    default for long runs (once a run is two days old, merge it daily and
    open a fresh one) and ask whether it suits.
-9. **Compaction hook** — offer to install the project hook that resumes
+10. **Compaction hook** — offer to install the project hook that resumes
    this run on its own after a compaction. It acts only in the session
    that coordinates an open run and prints nothing anywhere else. Install
    it only once the user confirms, in the project's local settings
@@ -71,9 +78,9 @@ only what it leaves open:
    Merge it into any existing `hooks` object; never replace one. Without
    the hook, the user resumes after a compaction with `/orchestrate-work
    resume <run-id>`.
-10. **Hand-over weight** — the defaults (hand over at a weight of 40; each
+11. **Hand-over weight** — the defaults (hand over at a weight of 40; each
     discussion round weighs 5 ticks) and whether they suit.
-11. **Local files** — the untracked local configuration every item workspace
+12. **Local files** — the untracked local configuration every item workspace
    needs, with its permissions.
 
 ## Recording the answers

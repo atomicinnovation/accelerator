@@ -7,6 +7,13 @@
   runs `python3 ${CLAUDE_SKILL_DIR}/scripts/now.py` is not. Keep the scripts
   executable and call them directly. The `${CLAUDE_SKILL_DIR}/../<sibling>/`
   form grants a sibling skill's scripts the same way.
+- **A skill script never passes its arguments to a shell.** No
+  `shell=True`, no `os.system`, no `eval` or `exec`, and no command built as
+  a string: every subprocess takes a list of arguments. A gating hook
+  allows these scripts in every turn, which makes each one a trusted entry
+  point. A script that let its arguments reach a shell would let anything
+  through that gate. Validate arguments that reach another program (a pull
+  request number, an `OWNER/NAME`) so they cannot be read as its options.
 - **One vocabulary.** Use the terms in `glossary.md`; add a term there
   before using it anywhere else.
 - **Scripts** are Python 3 standard library, compatible with Python 3.9

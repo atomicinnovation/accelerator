@@ -8,7 +8,7 @@ description: Coordinate a set of work items from work item to merged pull
   interruptions and hand over to a fresh session. Use when the user wants an
   epic, a list, a filter or a dependency chain of work items taken through to
   landing.
-argument-hint: "[scope: work item, parent, list, filter or description] | resume [run-id]"
+argument-hint: "[scope: work item, parent, list, filter or description] | tick <run-id> | resume [run-id]"
 allowed-tools:
   - Bash(accelerator config *)
   - Bash(accelerator corpus metadata derive)
@@ -84,6 +84,8 @@ grow with it.
 
 ## Initial response
 
+- **`tick <run-id>`**: run one tick of that run (section 3), then stop.
+  This is the cadence prompt.
 - **`resume [run-id]`**: follow `{skill dir}/reference/recovery-and-hand-over.md`
   "After a restart or a compaction", then continue with the tick loop.
 - **A scope was given**: start the set-up interview with scope first.
@@ -154,6 +156,17 @@ One tick:
 Tick again whenever a subagent returns, a watch prints, the user answers,
 or a wait's time arrives. Between ticks do nothing; an update alone never
 starts new work.
+
+**Ticks re-invoke this skill.** A skill's `allowed-tools` grant lasts only
+for the turn that invoked the skill. So the cadence prompt, the recurring
+prompt that drives the run, is `/orchestrate-work tick <run-id>`, never a
+bare "tick". Each tick is then a fresh invocation, and this skill's scripts
+run without prompting. Other turns (the user's messages, subagent
+notifications, watch output) do not re-invoke the skill. In those turns,
+the scripts run without prompting only once the project's gating hook is
+installed (it allows the skills' own scripts in every turn). Without the
+hook, the usual permission prompts appear. Where a turn has several
+script calls to make, prefer to make them in the next tick.
 
 ## 4. Dispatch
 

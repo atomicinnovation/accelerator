@@ -403,10 +403,22 @@ class Watch:
         return None
 
 
+def _pull_request_number(text: str) -> str:
+    if not text.isdigit():
+        raise argparse.ArgumentTypeError(f"not a pull request number: {text}")
+    return text
+
+
+def _repository(text: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", text):
+        raise argparse.ArgumentTypeError(f"not OWNER/NAME: {text}")
+    return text
+
+
 def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Watch and merge a PR.")
-    parser.add_argument("pr")
-    parser.add_argument("--repo")
+    parser.add_argument("pr", type=_pull_request_number)
+    parser.add_argument("--repo", type=_repository)
     parser.add_argument("--merge", action="store_true")
     parser.add_argument(
         "--method", choices=("merge", "squash", "rebase"), default="merge"
