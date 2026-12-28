@@ -643,6 +643,10 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
         timeout_minutes=30,
         save_caches=True,
         dry_run=True,
+        measured_lane=[
+            "test:integration:release-guard",
+            "test:integration:entrypoint",
+        ],
     )
 
     assert requested == [
@@ -657,8 +661,19 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
             timeout_minutes=30,
             save_caches=True,
             dry_run=True,
+            measured_lanes=(
+                "test:integration:release-guard",
+                "test:integration:entrypoint",
+            ),
         )
     ]
+
+
+def test_push_takes_measured_lanes_as_a_repeatable_option():
+    from tasks.ci_experiment.commands import push
+
+    assert "measured_lane" in push.iterable
+    assert "first push only" in push.help["measured_lane"]
 
 
 E1_HISTORY = {

@@ -310,7 +310,7 @@ def _described(attempt: AttemptCommit) -> str:
 
 @task(
     name="push",
-    iterable=["arm", "os_"],
+    iterable=["arm", "os_", "measured_lane"],
     help={
         "slug": "The experiment's slug: lower-case words joined by hyphens.",
         "arm": "baseline or candidate; repeat for both (the default).",
@@ -333,6 +333,10 @@ def _described(attempt: AttemptCommit) -> str:
         "dry_run": (
             "Report what would be pushed and the headroom; push nothing."
         ),
+        "measured_lane": (
+            "A mise task the experiment measures (first push only); repeat "
+            "for several."
+        ),
     },
 )
 def push(
@@ -347,6 +351,7 @@ def push(
     timeout_minutes: int | None = None,
     save_caches: bool = False,
     dry_run: bool = False,
+    measured_lane: list[str] | None = None,
 ) -> None:
     """Push an experiment's attempts until each arm reaches its target.
 
@@ -385,6 +390,7 @@ def push(
             else _whole_number("--timeout-minutes", timeout_minutes),
             save_caches=save_caches,
             dry_run=dry_run,
+            measured_lanes=tuple(measured_lane or []),
         )
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
