@@ -2373,11 +2373,33 @@ first run.
    four-launcher build-timestamp check, the host launcher check and the
    cross-compiled canary scan on all four triples.
 
+### Progress
+
+- [x] Step 1: rebased onto `main@origin` at `b22a056c` (the version
+      bump to `1.24.0-pre.145`) after `jj git fetch`, with no conflict;
+      `last-sync.json` was unchanged on `main`, so needed no merge; the
+      canary's lock entry brought up to `1.24.0-pre.145`. PP-1079's
+      `derived_from` link to this plan restored. Bare `mise run` exits 0
+      at `18a5e353`; the commits after it change only `meta/`.
+- [x] Step 3: the required-checks list (`CI passed`, unchanged, from
+      the `Default` ruleset 18227251) and the `needs` chain from
+      `test-integration` to `prerelease` and `release`, with no
+      `always()`, recorded in `release-guard-canary-ubuntu`'s notes,
+      dated 2026-12-28.
+- [x] The user's decision of 2026-12-28 on
+      `release-guard-canary-macos-3`'s three task regressions recorded
+      (D31).
+- [x] PP-1022's superseded premises marked, dated 2026-12-28, with the
+      measured savings, in the work item and the epic.
+- [ ] Step 2: the pull request and its description.
+- [ ] Step 4: the user's approval.
+- [ ] Step 5: the follow-through after merge.
+
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 

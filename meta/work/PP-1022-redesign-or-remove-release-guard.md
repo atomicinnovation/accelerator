@@ -668,9 +668,11 @@ arms complete.
       Open: waits for the 8 qualifying runs after merge, and for the
       first three post-merge prereleases, each judged against the 22 s
       falsifier on the separately timed release-path work.
-- [ ] `mise run` exits 0. If the design adds, moves or schedules a job
+- [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
+      Met: bare `mise run` exits 0 on 2026-12-28; the design adds,
+      moves and schedules no job or task, as the pull request says.
 
 ## Open Questions
 
