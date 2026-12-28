@@ -706,14 +706,14 @@ ruled out by accident through another reason is caught.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "test_failed_repetitions or
+- [x] `mise run test:unit:tasks --filter "test_failed_repetitions or
   test_history or test_vcs"` passes
-- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
-- [ ] `mise run build-system:check` exits 0
+- [x] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
-- [ ] None; nothing calls the module yet.
+- [x] None; nothing calls the module yet.
 
 ---
 
@@ -1370,6 +1370,75 @@ for a log in which the measured lane did not finish.
   `localhost` tests that PR #355, still open, fixes (environment).
   `mise run -c` shows every other task green, and `test:unit:cli` passes
   all 9187 other tests with the three excluded.
+
+### Phase 3 (2026-12-28)
+
+- `tasks/ci_experiment/failed_repetitions.py` is the pure judgement:
+  `FailedJob.of` judges one failed job against every rule (each a named
+  function over the listed job, its `RecordedJob` and the measured
+  lanes, D24), `task_step_of` finds the task step (D8),
+  `FailedRepetition` and `FailureInFlight` add the candidate and re-run
+  reasons, `SlugFailures.judged` sets aside, holds or rules out every
+  failure in arm then repetition order under the cap (D2, D29), takes
+  each set-aside's `ReRunStanding` over every marking naming it, and
+  refuses an unmatched marking (`UnmatchedReRunError`, D28);
+  `re_runs_for` pairs owed set-asides with a new range (D18); `ArmRuns`
+  lists the runs that count apart from those holding a set-aside (D19);
+  `RepetitionRulesOutTheSlugError` names every ruled-out failure. Nothing
+  calls it yet, and it is outside the gate
+  (`test_the_judgement_of_failed_repetitions_is_outside_the_gate`).
+- `history.py`: `ReasonedOutcome` holds every job (`jobs`, with `job` its
+  first) and a FAILED outcome every failed job in the plan's OS order;
+  `ReRun` reads and writes the `Experiment-Re-run` trailer, an
+  unparseable one leaving the record unreadable; `PushedAttempt` refuses
+  a marking outside its repetitions (`ReRunOutsideItsAttemptError`),
+  which `vcs.py` reads as `AttemptUnreadableError`.
+- Shapes the plan did not fix: `FailedJob.of` takes a `RecordedJob` (the
+  job's record with its run's attempt, D24); a failure names its attempt
+  rather than its arm, a `FailedRepetition` every job ID of its
+  repetition, and a `FailureInFlight` its listed jobs rather than a
+  `timed_out` flag (D27); markings are given per attempt (D28); rules
+  read from the attribution apply only to a readable one (D25); a failing
+  measured lane is not also named unproven (D26). Phase 4's gatherer
+  builds these.
+- **The two real failures, pinned.** The second real flake is now saved
+  too, as `tests/unit/tasks/fixtures/ci-timing/copies/
+  experiment-failed-repetition-entrypoint` (run 52111435318, job
+  161135326512), trimmed exactly as the first (the trimming, rerun over
+  the first's full log, reproduces its fixture byte for byte); its record
+  agrees with the untrimmed copy's on the job's steps, conclusion,
+  failing step, task and test, both tasks' records and the release-guard
+  lane, differing only in the failure cause's context lines. With
+  measured lane `test:integration:release-guard`:
+  - as logged, each is `MEASURED_LANE_UNPROVEN` and nothing else
+    (`test_the_saved_real_failure_is_judged`, both copies);
+  - with release-guard run to its end and passing, as a
+    `--continue-on-error` job would log it, each meets no reason
+    (`test_a_real_failure_run_past_with_release_guard_passing_meets_no_reason`);
+  - with release-guard failing, each is `MEASURED_LANE_FAILED` only
+    (`..._release_guard_failing_rules_the_slug_out`);
+  - past the job's timeout, each is `TIMED_OUT` and, release-guard being
+    cut off, `MEASURED_LANE_UNPROVEN`
+    (`test_a_real_failure_run_past_its_timeout_rules_the_slug_out`).
+  These variants change the saved record's release-guard task and the
+  job's conclusion; phase 4's log-level test still pins the
+  `--continue-on-error` log shape.
+- Red then green, one concept per commit: the `ReasonedOutcome` refactor
+  (all green before and after); the every-failed-job tests failed on the
+  first job only; the trailer tests failed to import `ReRun`; the
+  marking-outside tests failed to import the refusal; each
+  `test_failed_repetitions` concept failed to import its names, then the
+  `re_runs_for`, `ArmRuns` and refusal tests failed on the missing
+  method, class and error. A final refactor renamed the marking match.
+- `mise run test:unit:tasks --filter "test_failed_repetitions or
+  test_history or test_vcs"` passes (251), as does `--filter
+  "ci_experiment or ci_timing or experiment_ledger"` (3756);
+  `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged;
+  `mise run fix` changes nothing and `mise run check` exits 0.
+- Bare `mise run` exits 1 on `test:unit:cli` only, from the hickory
+  `localhost` test that PR #355, still open, fixes (environment).
+  `mise run -c` shows every other task green, and `test:unit:cli` passes
+  all 9187 other tests with the three hickory tests excluded.
 
 ## Decision Log
 
