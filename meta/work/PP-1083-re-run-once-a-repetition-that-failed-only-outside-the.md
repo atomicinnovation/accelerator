@@ -7,7 +7,7 @@ title: "Re-run once a repetition that failed only outside the measured lane"
 date: "2026-12-27T23:55:41+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "in-progress"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1083: Re-run once a repetition that failed only outside the measured lane
 
 **Kind**: Story
-**Status**: Draft
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
