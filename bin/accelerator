@@ -19,6 +19,11 @@
 # Test seams (unset in production): ACCELERATOR_UNAME_S/_M override host
 # detection; ACCELERATOR_BOOTSTRAP_DOWNLOADER injects a `downloader <url> <dest>`;
 # ACCELERATOR_LOCK_MAX_WAIT caps the lock-wait iteration ceiling (default 300).
+# ACCELERATOR_LOCK_SEAM names an executable run with k before the lock-wait
+# check's k-th observation of the lock path (0 after each failed attempt to
+# take the lock); it may change the lock between observations. Both seams are
+# exec'd in a subshell, so neither can name a builtin or a function of this
+# script, and neither grants more than control of BASH_ENV or PATH already does.
 #
 # Local-build override (contributor-only): with ACCELERATOR_ALLOW_UNVERIFIED_LAUNCHER=1,
 # the untracked .accelerator-dev-launcher marker, and ACCELERATOR_LAUNCHER_BIN
@@ -146,7 +151,7 @@ version=${version%%$'\n'*}
 # The launcher is fetched before any Rust verification exists, so the transport
 # is hardened: https pinned, bounded redirects/size/time, cert check never off.
 if [[ -n "${ACCELERATOR_BOOTSTRAP_DOWNLOADER:-}" ]]; then
-	fetch() { "${ACCELERATOR_BOOTSTRAP_DOWNLOADER}" "$1" "$2"; }
+	fetch() { (exec "${ACCELERATOR_BOOTSTRAP_DOWNLOADER}" "$1" "$2"); }
 elif command -v curl >/dev/null 2>&1; then
 	fetch() {
 		curl --proto '=https' --tlsv1.2 --fail --silent --show-error \
@@ -363,6 +368,27 @@ release_lock() {
 	lock_held=""
 }
 
+if [[ -n "${ACCELERATOR_LOCK_SEAM:-}" ]]; then
+	lock_seam() { (exec "${ACCELERATOR_LOCK_SEAM}" "$1" </dev/null >&2); }
+else
+	lock_seam() { :; }
+fi
+
+lock_path_is_unusable() {
+	lock_seam 1
+	[[ -L "${lock_dir}" ]] && return 0
+	lock_seam 2
+	[[ -f "${lock_dir}" ]] && return 0
+	lock_seam 3
+	[[ -p "${lock_dir}" ]] && return 0
+	lock_seam 4
+	[[ -S "${lock_dir}" ]] && return 0
+	lock_seam 5
+	[[ -b "${lock_dir}" ]] && return 0
+	lock_seam 6
+	[[ -c "${lock_dir}" ]]
+}
+
 # uutils coreutils' mkdir, the default on Ubuntu 26.04, can report success to
 # more than one concurrent caller, so the lock belongs to whoever creates its
 # pid file: under noclobber bash opens it O_EXCL, which only one caller wins.
@@ -386,8 +412,8 @@ acquire_lock() {
 			trap release_lock EXIT INT TERM
 			return 0
 		fi
-		if [[ -L "${lock_dir}" ]] ||
-			[[ -e "${lock_dir}" && ! -d "${lock_dir}" ]]; then
+		lock_seam 0
+		if lock_path_is_unusable; then
 			fail "cannot create the launcher cache lock: ${lock_dir}"
 		fi
 		owner=$(cat "${lock_dir}/pid" 2>/dev/null)

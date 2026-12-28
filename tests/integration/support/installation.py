@@ -286,6 +286,7 @@ def run_bootstrap(
     entry: Path | None = None,
     cwd: Path | None = None,
     timeout: float | None = None,
+    stdin: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run an installation's `bin/accelerator` under a minimal, explicit env.
 
@@ -325,6 +326,7 @@ def run_bootstrap(
         try:
             return subprocess.run(
                 [BASH, *bash_flags, str(entry), *args],
+                input=stdin,
                 capture_output=True,
                 text=True,
                 env=env,
