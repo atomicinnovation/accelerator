@@ -7,7 +7,7 @@ title: "Redesign or remove release-guard"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "in-progress"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-27T04:30:00+00:00"
+last_updated: "2026-12-28T10:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1022: Redesign or remove release-guard
 
 **Kind**: Story
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -73,6 +73,37 @@ section (with `none` in the removal fields for a design, such as (d)
 alone, that is not a gate change), so its
 release-safety record is in one place, and shows it to the user, with
 its evidence, for approval before it merges.
+
+**Superseded premises (2026-12-28).** The Summary above and the Context
+below are kept as written; these premises in them, and in the epic's and the
+research's account of this item, no longer hold:
+
+- **LTO.** "Two LTO release builds" and "the binaries' codegen, LTO and
+  link were 78–96% of each build" describe the thin-LTO profile #335
+  removed. E1's re-run after #335 found the two builds about 95% of the
+  lane, the binaries' own phase only 4–8% of it, and the time going to
+  recompiling the workspace crates the five seamed binaries depend on.
+  The design targets that recompile, not LTO.
+- **The saving.** The research's "8–11 min ubuntu, 8–16 min macOS" and
+  E1's thin-LTO estimates (500–700 s for (b), 200–280 s for (d)) are not
+  this item's saving. The prediction came from E1's re-run and the fresh
+  baseline (ubuntu fast class 61.6–95.6 s; macOS 10.6 s to about 260 s).
+- **The options.** The user chose (b) on both OSes on 2026-12-26; (d),
+  (b) plus (d), (e) and (f) were rejected in the design note, so nothing
+  moves to `main` or nightly and release-guard is not removed. A
+  reference elsewhere to this item moving the lane to a schedule, or
+  removing it, is superseded by that choice.
+
+Measured under PP-1063's rule:
+
+- ubuntu, `release-guard-canary-ubuntu` (fast class, the one judged):
+  `test-integration` 324 → 245 s, a 79 s saving; release-guard's lane
+  240.9 → 30.5 s.
+- macOS, `release-guard-canary-macos-3` (one class, 3 CPUs):
+  `test-integration` 727 → 534 s, a 193 s saving; release-guard's lane
+  633.1 → 83.7 s. Accepted on the user's decision of 2026-12-28 that the
+  three task regressions in lanes the change does not touch are
+  runner-speed noise.
 
 ## Context
 

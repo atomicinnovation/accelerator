@@ -491,7 +491,10 @@ user closes it below target.
   per-package release checks (gate change, approved to propose and
   proceed). Its low risk relies on the prerelease's real marker scan
   staying. [3], after [1] and the research's release-guard timing
-  experiment (E1)
+  experiment (E1). Superseded premise (2026-12-28): after #335 the cost
+  is not LTO but the two builds' recompile of the workspace crates the
+  seamed binaries depend on, which E1's re-run measured; the chosen
+  canary design removes that recompile.
 - PP-1021: Shard the integration job within the runner budget. [7],
   after [1], [3] and [10]
 - PP-1041: Parallelise the serial suites that become critical. [8],
