@@ -6,8 +6,8 @@ date: "2026-12-28T00:07:01+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-scdk7m"
-parent: "work-item:draft-scdk7m"
+work_item_id: "PP-1083"
+parent: "work-item:PP-1083"
 relates_to: ["codebase-research:2026-12-23-PP-1063-judging-experiment-arms-within-a-runner-speed-class", "codebase-research:2026-12-20-PP-1015-ci-experiment-harness-and-ledger"]
 topic: "How the ci-experiment harness rules out a slug, where task-level results live, and the smallest safe design for one recorded re-run"
 tags: ["research", "codebase", "ci-experiment", "ci-timing", "compare-ci", "experiment-ledger", "flakes"]
@@ -22,13 +22,13 @@ schema_version: 1
 
 **Date**: 2026-12-28 00:07 UTC
 **Author**: Toby Clemson
-**Git Commit**: bc01cd84de013f7fd00efce19c97ffdacc5819d5 (working copy on `main@origin` b1e8bba8 plus the draft-scdk7m commits)
+**Git Commit**: bc01cd84de013f7fd00efce19c97ffdacc5819d5 (working copy on `main@origin` b1e8bba8 plus the commits that created and reviewed it as draft-scdk7m)
 **Branch**: none (jj workspace `harness-rerun`)
 **Repository**: accelerator
 
 ## Research Question
 
-For `draft-scdk7m`: how does the ci-experiment harness decide a slug is
+For `PP-1083`: how does the ci-experiment harness decide a slug is
 ruled out today; where are task-level results available (job logs, the
 task timing records the measure tools read, failing task and test
 attribution); how do retries of cancelled, skipped and missing repetitions

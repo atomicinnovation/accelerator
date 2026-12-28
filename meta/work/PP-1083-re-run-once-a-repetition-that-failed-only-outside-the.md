@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-scdk7m"
+id: "PP-1083"
+external_id: "PP-1083"
+aliases: ["draft-scdk7m"]
 title: "Re-run once a repetition that failed only outside the measured lane"
 date: "2026-12-27T23:55:41+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-28T00:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-scdk7m: Re-run once a repetition that failed only outside the measured lane
+# PP-1083: Re-run once a repetition that failed only outside the measured lane
 
 **Kind**: Story
 **Status**: Draft
