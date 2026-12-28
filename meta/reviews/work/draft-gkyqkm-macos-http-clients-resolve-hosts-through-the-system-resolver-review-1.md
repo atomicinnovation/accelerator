@@ -10,12 +10,12 @@ parent: "work-item:PP-860"
 target: "work-item:draft-gkyqkm"
 work_item_id: "draft-gkyqkm"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: []
-last_updated: "2026-12-28T00:45:00+00:00"
+last_updated: "2026-12-28T01:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -236,3 +236,43 @@ per-client request caps are stated in Assumptions; a diff-review criterion
 covers the scope limits; out-of-scope items are gathered; Blocked by,
 the runner image and the #3713 trigger are recorded; and a fallback is
 given if no mDNS-only name resolves on the runner. A further pass follows.
+
+## Re-Review (Pass 3) — 2026-12-28
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+
+- 🟡 **Testability**: First criterion's host name and listener address — Partially resolved (listener now wildcard; fallback check left unwritten)
+- 🟡 **Testability**: Linux-side `localhost` observable — Resolved
+- 🟡 **Testability**: Guard only detects builders — Resolved
+- 🟡 **Clarity**: Guard and "applies the policy" undefined — Resolved
+- 🔵 **Clarity**: "Before the change" wording — Resolved
+- 🔵 **Clarity / Testability / Completeness**: Timeout presupposition, scope-limit criteria, guard placement — Resolved
+- 🔵 **Dependency**: Blocked by, runner image, #3713 trigger — Resolved
+- 🔵 **Scope**: Summary omits policy and guard — Resolved
+
+### New Issues Introduced
+
+- 🟡 **Testability**: The Open Questions fallback replaced the first criterion with an unwritten implementation-level check
+- 🔵 **Testability**: Fourth criterion's baseline did not say it must carry hickory 0.26.4
+- 🔵 **Testability**: Platform-value criterion mirrored the implementation's `cfg`
+- 🔵 **Testability**: Guard analysis boundary for variables and renamed imports unstated
+- 🔵 **Clarity**: "DNS-affecting builder call" and "production code" undefined; builder-less forms not stated as banned
+- 🔵 **Clarity**: Garbled sentence on the regression window
+- 🔵 **Completeness**: The macOS resolver premise is not an assumption
+- 🔵 **Dependency**: Release order not visible from PP-1081 — not addressed here; this item must not edit PP-1081, so the reciprocal note belongs on PR #355
+- 🔵 **Scope / Dependency**: Guard split decision deferred; guard's effect on in-flight branches — accepted as recorded
+
+### Assessment
+
+One major finding, below the revise threshold, so the item is acceptable.
+It was addressed anyway: the fallback is now written as the replacement
+criterion planning adopts, with its own red condition; the fourth
+criterion's baseline is the PP-1081 tip; the platform criterion takes its
+expectation from the CI leg; the guard's production-code boundary,
+DNS-affecting calls, rejected builder-less forms and analysis boundary are
+listed, with fixtures for local bindings and renamed imports; the macOS
+resolver premise is an assumption with an early check; "request deadline"
+and "bounded lookup" now name the two bounds; and the Drafting Notes
+sentence is rewritten. The item is ready.
