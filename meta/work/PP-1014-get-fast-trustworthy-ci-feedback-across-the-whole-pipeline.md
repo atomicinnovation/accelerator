@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-26T19:04:25+00:00"
+last_updated: "2026-12-28T20:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -291,7 +291,17 @@ The user decided which candidate gate changes go ahead:
   ledger as a post-merge shortfall, and a revert is proposed to the user.
   PP-1017 alone is judged within the stratum by the pooled rule from
   before PP-1063, with no 2 s floor, as PP-1063's calibration may depend
-  on it; its ledger entry says so.
+  on it; its ledger entry says so. A repetition job the harness set
+  aside for its one re-run, because it failed in a baseline run only on
+  tests outside the slug's measured lanes, in its task step, with a
+  failing test named for each failing task and each measured lane shown
+  to have passed, is not one of an arm's repetitions. At most 3
+  repetitions of a slug are set aside; every candidate failure, timeout,
+  set-up or probe failure, failing measured lane, unreadable failing task
+  or test, and a re-run's failure still rules the slug out. A set-aside
+  job's figures are used in no figure the harness or
+  `measure:compare-ci` reports. The README's **Failed repetitions**
+  states the full rule.
 - **Experiment ledger.** One document under `meta/` records every
   iteration of the improvement loop: the hypothesis, predicted saving and
   falsifier, the experiment run IDs, the decision and measured saving, and,

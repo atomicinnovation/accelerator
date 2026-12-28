@@ -24,6 +24,7 @@ FIELDS_BY_KIND = {
         "Experiment slug",
         "Base commit",
         "Run IDs per arm",
+        "Re-runs",
         "Decision",
         "Speed classes",
         "Measured saving",
@@ -293,3 +294,50 @@ def test_the_readme_points_at_a_classifying_measure_search_by_its_heading():
         for heading in _classifying_measure_searches()
     ]
     assert pointer["key"] in keys
+
+
+def test_an_iteration_records_each_re_run_or_none():
+    re_runs = _template_field("Iteration", "Re-runs")
+    for named in (
+        "arm",
+        "failed repetition",
+        "failed run and job",
+        "each failing task with its failing test",
+        "the re-run's repetition and run",
+        "or none",
+    ):
+        assert named in re_runs, named
+
+
+def test_run_ids_per_arm_are_the_runs_that_count():
+    run_ids = _template_field("Iteration", "Run IDs per arm")
+    assert "the runs that count as ci-experiment:runs lists them" in run_ids
+    set_aside = "a run holding a set-aside job going under Re-runs only"
+    assert set_aside in run_ids
+
+
+def _iterations() -> list[str]:
+    section = ledger_section(LEDGER.read_text(), "Iterations")
+    return section.split("\n#### ")[1:]
+
+
+def test_every_iteration_records_its_re_runs():
+    iterations = _iterations()
+    assert iterations
+    for entry in iterations:
+        assert "\n- **Re-runs**: " in entry, entry.split("\n", 1)[0]
+
+
+def test_the_opening_paragraph_states_the_re_run_rule():
+    opening = " ".join(LEDGER.read_text().split("\n## ", 1)[0].split())
+    for named in (
+        "one re-run",
+        "measured lanes",
+        "at most 3",
+        "every candidate failure",
+        "timeout",
+        "set-up or probe failure",
+        "used in no figure the harness or `measure:compare-ci` reports",
+        "**Failed repetitions**",
+    ):
+        assert named in opening, named

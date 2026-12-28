@@ -15,6 +15,7 @@ from tasks.shared.ci_timing.errors import UnreadableSignaturesError
 from tasks.shared.ci_timing.job_log import StepLines
 from tasks.shared.ci_timing.lanes import failing_test
 from tasks.shared.ci_timing.record import (
+    FailingTask,
     FailureAttribution,
     FailureCause,
     MatchedSignature,
@@ -197,14 +198,19 @@ class _FailingStep:
 def attribute_failure(
     steps: Sequence[StepLines], signatures: Signatures
 ) -> FailureAttribution:
-    """Attribute a failed job to its step, task, test and cause.
+    """Attribute a failed job to its step, failing tasks and cause.
 
     With no step concluding failure, the whole log stands in for the
     failing step's lines.
     """
     failing = _FailingStep.of(steps)
     prefixed = lines_mise_prefixed(failing.lines)
-    task = next(iter(tasks_mise_reported_failing(prefixed)), None)
+    failing_tasks = tuple(
+        FailingTask(task=task, test=failing_test(task, prefixed))
+        for task in tasks_mise_reported_failing(prefixed)
+    )
+    first = next(iter(failing_tasks), None)
+    task = None if first is None else first.task
     lines = _plain(failing.lines)
     failure = _Failure(
         step=failing.step.value if isinstance(failing.step, Reported) else None,
@@ -220,6 +226,7 @@ def attribute_failure(
     return FailureAttribution(
         step=failing.step,
         task=task,
-        test=None if task is None else failing_test(task, prefixed),
+        test=None if first is None else first.test,
+        failing_tasks=failing_tasks,
         cause=cause,
     )

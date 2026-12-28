@@ -38,6 +38,11 @@ from .design import (
     ExperimentSettings,
     default_max_parallel,
 )
+from .failed_repetitions import SlugFailures
+from .failure_policy import (
+    FailedRepetitionPolicy,
+    failed_repetition_policy,
+)
 from .generator import (
     RunnerSpeedNotProbedError,
     experiment_workflow,
@@ -47,12 +52,15 @@ from .history import (
     ArmHistory,
     AttemptRepetitions,
     ExperimentRecord,
+    ReRun,
     StartAgain,
-    require_no_failed_repetition,
+    settings_recorded_by,
 )
+from .measured_lanes import MeasuredLanes
 from .progress import Progress
 from .publish_policy import PublishPolicy
 from .push_lock import held_push_lock
+from .recorded_repetitions import RepetitionOnOs, RepetitionRecords
 from .refusals import ChangeRequiredError, TransientRefusalError
 from .run_plan import RepetitionRange
 from .runs import (
@@ -77,8 +85,6 @@ from .speed_class_counts import (
     TOP_UP_CAP_MULTIPLE,
     ClassCounts,
     LandedRepetition,
-    RepetitionOnOs,
-    RepetitionSpeeds,
 )
 from .top_up import (
     FinalState,
@@ -109,6 +115,7 @@ class ExperimentRequest:
     timeout_minutes: int | None = None
     save_caches: bool = False
     dry_run: bool = False
+    measured_lanes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not re.fullmatch(SLUG_PATTERN, self.slug):
@@ -163,6 +170,15 @@ class PartialPairError(TransientRefusalError):
         )
 
 
+class BegunStoppingAtTheFirstFailedTaskError(ChangeRequiredError):
+    def __init__(self, slug: str) -> None:
+        super().__init__(
+            f"the slug {slug} was begun from a harness whose repetition jobs "
+            "stop at the first failed task, so finish it from a workspace at "
+            "its base or start a new slug"
+        )
+
+
 class ArmPipelineUnreadableError(ChangeRequiredError):
     def __init__(self, revision: str, reason: str) -> None:
         super().__init__(f"the main.yml at {revision} cannot be read: {reason}")
@@ -180,7 +196,7 @@ class ExperimentPorts:
     progress: Progress
     now: Callable[[], datetime]
     clock: Clock
-    repetition_speeds: RepetitionSpeeds
+    repetition_records: RepetitionRecords
     speed_classification: SpeedClassification
 
 
@@ -198,6 +214,7 @@ class PushedSingleRepetitions:
     landed_besides_awaited: Mapping[Arm, int]
     attempts_remain: bool
     start_again: StartAgain
+    policy: FailedRepetitionPolicy
     pending_because: str | None = None
 
 
@@ -206,6 +223,7 @@ class AwaitingRuns:
     awaited: tuple[AwaitedAttempt, ...]
     landed_besides_awaited: Mapping[Arm, int]
     start_again: StartAgain
+    policy: FailedRepetitionPolicy
 
 
 @dataclasses.dataclass(frozen=True)
@@ -217,6 +235,39 @@ class WouldPush:
     awaiting: tuple[ExperimentBranch, ...] = ()
     quota_trim: QuotaTrim | None = None
     cache_usage: RepositoryCacheUsage | None = None
+
+    @property
+    def re_runs(self) -> tuple[tuple[Arm, ReRun], ...]:
+        return _re_runs_of(self.attempts)
+
+
+def _re_runs_of(
+    attempts: Sequence[AttemptCommit],
+) -> tuple[tuple[Arm, ReRun], ...]:
+    return tuple(
+        (attempt.branch.arm, re_run)
+        for attempt in attempts
+        for re_run in attempt.record.re_runs
+    )
+
+
+def re_running(arm: Arm, re_run: ReRun) -> str:
+    return (
+        f"{arm} rep {re_run.failed_repetition} of run "
+        f"{re_run.failed_run_id} as rep {re_run.repetition}"
+    )
+
+
+class SetAsidesReported:
+    def __init__(self) -> None:
+        self._reported: set[tuple[Arm, int]] = set()
+
+    def report_new(self, failures: SlugFailures, progress: Progress) -> None:
+        for aside in failures.every_set_aside:
+            seen = (aside.failed.arm, aside.failed.repetition)
+            if seen not in self._reported:
+                self._reported.add(seen)
+                progress.report(aside.described)
 
 
 class NoRoomToSaveError(TransientRefusalError):
@@ -327,9 +378,10 @@ def push_experiment(
     waiter = RunWaiter(ports.run_tracker, ports.clock, ports.now)
     streak = CancellationStreak()
     landing = LandingStreak()
+    set_asides = SetAsidesReported()
     opening = True
     while True:
-        step = _locked_push_step(request, ports, opening=opening)
+        step = _locked_push_step(request, ports, set_asides, opening=opening)
         opening = False
         if isinstance(step, PushedSingleRepetitions) and step.pending_because:
             if step.attempts_remain:
@@ -345,7 +397,11 @@ def push_experiment(
 
 
 def _locked_push_step(
-    request: ExperimentRequest, ports: ExperimentPorts, *, opening: bool
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+    set_asides: SetAsidesReported,
+    *,
+    opening: bool,
 ) -> PushStep:
     repository = ports.revisions.origin()
     with held_push_lock(
@@ -354,35 +410,39 @@ def _locked_push_step(
             f"waiting for the push lock of {repository}"
         ),
     ):
-        return _push_step(request, ports, opening=opening)
+        return _push_step(request, ports, set_asides, opening=opening)
 
 
 def _push_step(
-    request: ExperimentRequest, ports: ExperimentPorts, *, opening: bool
+    request: ExperimentRequest,
+    ports: ExperimentPorts,
+    set_asides: SetAsidesReported,
+    *,
+    opening: bool,
 ) -> PushStep:
     histories = {arm: _history_of(request.slug, arm, ports) for arm in Arm}
     settings = _settings(request, histories, ports.revisions)
     if opening:
         _announce_the_target(request, settings, ports)
     start_again = _start_again(settings, request, ports.revisions)
-    require_no_failed_repetition(
-        (
-            attempt
-            for history in histories.values()
-            for attempt in history.failed_attempts
-        ),
-        start_again,
+    policy = failed_repetition_policy(settings.measured_lanes)
+    failures = _judged_failures(
+        histories, policy, start_again, ports, set_asides
     )
     awaited = _awaited_before_pushing(histories)
     if awaited and not request.dry_run:
         _announce_the_wait(histories, ports)
         return AwaitingRuns(
-            awaited, _landed_besides(histories, awaited), start_again
+            awaited, _landed_besides(histories, awaited), start_again, policy
         )
     target = _checked(_target_of(request, histories, settings, ports), ports)
     if (final := target.final_state()) is not None:
         return final
-    paired = _next_attempts(request, histories, settings, target, ports)
+    paired = _next_attempts(
+        request, histories, settings, target, failures, ports
+    )
+    if paired:
+        _require_begun_continuing_past_a_failed_task(request, histories)
     require_admissible(paired, settings, ports.revisions)
     moment = ports.now()
     state = admitting_state(ports.publish_policy, ports.actions, moment)
@@ -394,7 +454,14 @@ def _push_step(
         paired
         if schedule is Schedule.PAIRED
         else _single_repetition_attempts(
-            schedule, request, paired, histories, settings, target, ports
+            schedule,
+            request,
+            paired,
+            histories,
+            settings,
+            target,
+            failures,
+            ports,
         )
     )
     readings = budget_readings(state, attempts, pending, moment)
@@ -413,6 +480,8 @@ def _push_step(
     require_within_budget(readings)
     _require_room_to_save(settings, request, ports)
     ports.progress.report(f"schedule: {schedule}")
+    for arm, re_run in _re_runs_of(attempts):
+        ports.progress.report(f"re-running {re_running(arm, re_run)}")
     quota_trim = _trimmed_for(settings, ports, dry_run=False)
     if quota_trim is not None:
         for line in quota_report(quota_trim, dry_run=False):
@@ -420,8 +489,35 @@ def _push_step(
     if schedule is Schedule.PAIRED:
         return _pushed_paired(request, attempts, ports)
     return _pushed_single_repetitions(
-        request, attempts, histories, start_again, target, ports
+        request, attempts, histories, start_again, policy, target, ports
     )
+
+
+def _judged_failures(
+    histories: Mapping[Arm, ArmHistory],
+    policy: FailedRepetitionPolicy,
+    start_again: StartAgain,
+    ports: ExperimentPorts,
+    set_asides: SetAsidesReported,
+) -> SlugFailures:
+    failures = policy.before_pushing(
+        histories, ports.repetition_records, start_again
+    )
+    set_asides.report_new(failures, ports.progress)
+    for held in failures.held:
+        ports.progress.report(held.described)
+    return failures
+
+
+def _require_begun_continuing_past_a_failed_task(
+    request: ExperimentRequest, histories: Mapping[Arm, ArmHistory]
+) -> None:
+    if not all(
+        attempt.pushed.continues_past_a_failed_task
+        for history in histories.values()
+        for attempt in history.attempts
+    ):
+        raise BegunStoppingAtTheFirstFailedTaskError(request.slug)
 
 
 def _announce_the_target(
@@ -465,7 +561,7 @@ def _target_of(
         target=request.repetitions,
         oses=settings.oses,
         classification=ports.speed_classification,
-        landed=_landed_repetitions(histories, ports.repetition_speeds),
+        landed=_landed_repetitions(histories, ports.repetition_records),
     )
     return SpeedClassTarget(
         counts,
@@ -484,7 +580,7 @@ def _checked(target: TopUpTarget, ports: ExperimentPorts) -> TopUpTarget:
 
 
 def _landed_repetitions(
-    histories: Mapping[Arm, ArmHistory], speeds: RepetitionSpeeds
+    histories: Mapping[Arm, ArmHistory], records: RepetitionRecords
 ) -> Iterator[LandedRepetition]:
     for arm, history in histories.items():
         for attempt in history.attempts:
@@ -497,13 +593,13 @@ def _landed_repetitions(
             ):
                 continue
             plan = attempt.pushed.plan
-            jobs = speeds.repetition_jobs(attempt.pushed.branch, plan, run.id)
+            jobs = records.repetition_jobs(attempt.pushed.branch, plan, run.id)
             for number in landed:
                 yield LandedRepetition(
                     arm,
                     number,
                     {
-                        os: jobs[RepetitionOnOs(os, number)]
+                        os: jobs[RepetitionOnOs(os, number)].job
                         for os in plan.os_counts
                         if RepetitionOnOs(os, number) in jobs
                     },
@@ -570,6 +666,7 @@ def _single_repetition_attempts(
     histories: Mapping[Arm, ArmHistory],
     settings: ExperimentSettings,
     target: TopUpTarget,
+    failures: SlugFailures,
     ports: ExperimentPorts,
 ) -> tuple[AttemptCommit, ...]:
     pushing = [attempt.branch.arm for attempt in paired]
@@ -583,6 +680,7 @@ def _single_repetition_attempts(
             request,
             histories[arm],
             histories[arm].next_repetition,
+            failures.re_runs_for(arm, histories[arm].next_repetition),
             settings,
             ports,
         )
@@ -616,6 +714,7 @@ def _pushed_single_repetitions(
     attempts: tuple[AttemptCommit, ...],
     histories: Mapping[Arm, ArmHistory],
     start_again: StartAgain,
+    policy: FailedRepetitionPolicy,
     target: TopUpTarget,
     ports: ExperimentPorts,
 ) -> PushedSingleRepetitions:
@@ -644,6 +743,7 @@ def _pushed_single_repetitions(
         landed_besides_awaited=landed,
         attempts_remain=lacking > len(attempts),
         start_again=start_again,
+        policy=policy,
         pending_because=pending_because,
     )
 
@@ -678,7 +778,7 @@ def _await_and_judge(
 ) -> tuple[AttemptRepetitions, ...]:
     runs = waiter.wait_until_complete(step.awaited, request.short_form)
     judged = _judged(step.awaited, runs)
-    require_no_failed_repetition(judged, step.start_again)
+    step.policy.after_waiting(judged, step.start_again)
     landed = _landed_after(step, judged)
     _report_judged(judged, runs, landed, ports)
     for awaited in step.awaited:
@@ -775,13 +875,10 @@ def _settings(
     histories: Mapping[Arm, ArmHistory],
     revisions: Revisions,
 ) -> ExperimentSettings:
-    recorded = next(
-        (
-            attempt.pushed.settings
-            for history in histories.values()
-            for attempt in history.attempts
-        ),
-        None,
+    recorded = settings_recorded_by(
+        attempt.pushed
+        for history in histories.values()
+        for attempt in history.attempts
     )
     if recorded is None:
         return _first_settings(request, revisions)
@@ -803,6 +900,10 @@ def _settings(
         "cache policy": (
             _cache_policy_requested(request),
             recorded.cache_policy,
+        ),
+        "measured lane": (
+            MeasuredLanes.recorded(request.measured_lanes),
+            recorded.measured_lanes,
         ),
     }
     for field, (given, kept) in requested.items():
@@ -826,6 +927,7 @@ def _first_settings(
         timeout_minutes=request.timeout_minutes,
         cache_policy=_cache_policy_requested(request)
         or CachePolicy.RESTORE_ONLY,
+        measured_lanes=MeasuredLanes.of(request.measured_lanes),
     )
 
 
@@ -838,17 +940,20 @@ def _next_attempts(
     histories: Mapping[Arm, ArmHistory],
     settings: ExperimentSettings,
     target: TopUpTarget,
+    failures: SlugFailures,
     ports: ExperimentPorts,
 ) -> tuple[AttemptCommit, ...]:
     try:
         return tuple(
             attempt
             for arm in request.named_arms
-            if (
+            if arm not in failures.arms_held
+            and (
                 attempt := _next_attempt(
                     request,
                     histories[arm],
                     target.actual_push(arm),
+                    failures,
                     settings,
                     ports,
                 )
@@ -864,13 +969,20 @@ def _next_attempt(
     request: ExperimentRequest,
     history: ArmHistory,
     push: int,
+    failures: SlugFailures,
     settings: ExperimentSettings,
     ports: ExperimentPorts,
 ) -> AttemptCommit | None:
     if push <= 0:
         return None
+    repetitions = history.repetitions_of(push)
     return _attempt_of(
-        request, history, history.repetitions_of(push), settings, ports
+        request,
+        history,
+        repetitions,
+        failures.re_runs_for(history.arm, repetitions),
+        settings,
+        ports,
     )
 
 
@@ -878,6 +990,7 @@ def _attempt_of(
     request: ExperimentRequest,
     history: ArmHistory,
     repetitions: RepetitionRange,
+    re_runs: tuple[ReRun, ...],
     settings: ExperimentSettings,
     ports: ExperimentPorts,
 ) -> AttemptCommit:
@@ -905,6 +1018,8 @@ def _attempt_of(
             base=settings.base,
             baseline=settings.base,
             candidate=settings.candidate,
+            measured_lanes=settings.measured_lanes,
+            re_runs=re_runs,
         ),
     )
 

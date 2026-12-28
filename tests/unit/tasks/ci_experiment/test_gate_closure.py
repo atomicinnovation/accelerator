@@ -196,6 +196,16 @@ def test_the_copied_gate_rejects_a_breaching_state_naming_the_limit(
 
 
 def test_the_speed_class_top_up_is_outside_the_gate():
-    assert not {"speed_class_counts", "speed_records", "top_up"} & (
+    assert not {"speed_class_counts", "repetition_records", "top_up"} & (
+        gate_closure(running_harness())
+    )
+
+
+def test_the_measured_lanes_are_outside_the_gate():
+    assert "measured_lanes" not in gate_closure(running_harness())
+
+
+def test_the_judgement_of_failed_repetitions_is_outside_the_gate():
+    assert not {"failed_repetitions", "failed_repetition_records"} & (
         gate_closure(running_harness())
     )

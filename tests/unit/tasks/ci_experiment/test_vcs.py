@@ -8,7 +8,8 @@ import pytest
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.github_repository import GitHubRepository
-from tasks.ci_experiment.history import ExperimentRecord
+from tasks.ci_experiment.history import ExperimentRecord, ReRun
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.refusals import (
     ChangeRequiredError,
     TransientRefusalError,
@@ -18,6 +19,7 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.vcs import (
+    AttemptUnreadableError,
     JjExperimentRepository,
     JjFailedError,
     PartialPushError,
@@ -267,6 +269,47 @@ def test_history_reads_pushed_attempts_with_their_plans_and_records(
         "changed\n"
     )
     assert experiment.repository.history(SLUG, Arm.BASELINE).attempts == ()
+
+
+def test_an_attempt_reads_back_the_measured_lanes_it_was_pushed_with(
+    experiment,
+):
+    lanes = MeasuredLanes.of(
+        ["test:integration:release-guard", "test:integration:entrypoint"]
+    )
+    record = dataclasses.replace(experiment.record, measured_lanes=lanes)
+    experiment.repository.push_attempts(
+        [dataclasses.replace(experiment.attempt(Arm.BASELINE), record=record)]
+    )
+
+    (attempt,) = experiment.repository.history(SLUG, Arm.BASELINE).attempts
+
+    assert attempt.record.measured_lanes == lanes
+
+
+def test_an_attempt_reads_back_the_re_runs_it_marks(experiment):
+    record = dataclasses.replace(experiment.record, re_runs=(ReRun(2, 9, 70),))
+    experiment.repository.push_attempts(
+        [dataclasses.replace(experiment.attempt(Arm.BASELINE), record=record)]
+    )
+
+    (attempt,) = experiment.repository.history(SLUG, Arm.BASELINE).attempts
+
+    assert attempt.record.re_runs == (ReRun(2, 9, 70),)
+
+
+def test_a_re_run_naming_a_repetition_outside_its_attempt_is_unreadable(
+    experiment,
+):
+    record = dataclasses.replace(experiment.record, re_runs=(ReRun(6, 3, 70),))
+    experiment.repository.push_attempts(
+        [dataclasses.replace(experiment.attempt(Arm.BASELINE), record=record)]
+    )
+
+    with pytest.raises(AttemptUnreadableError) as refused:
+        experiment.repository.history(SLUG, Arm.BASELINE)
+
+    assert "rep 6 re-runs rep 3 of run 70" in str(refused.value)
 
 
 def _attempts_read_keeping(

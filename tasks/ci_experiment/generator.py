@@ -26,6 +26,9 @@ from .workflow import TRIGGERS_KEY, Document, Job, Step, Workflow
 WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
 PROBE_RUNNER_SPEED = "mise run host:runner-speed"
+RUN_A_TASK = "mise run "
+CONTINUE_PAST_A_FAILED_TASK = "--continue-on-error"
+RUN_A_TASK_PAST_A_FAILED_TASK = f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} "
 PROBE_TIMEOUT_MINUTES = 2
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
@@ -160,6 +163,7 @@ def experiment_workflow(
     rewrites: Sequence[Rewrite] = (
         keep_only_job(design.job_id),
         run_unconditionally_and_required_to_pass,
+        continuing_past_a_failed_task,
         trigger_on_experiment_pushes,
         repeat_over(design),
         name_by_repetition(design.branch),
@@ -312,6 +316,41 @@ def _drop_excuses_to_skip_or_fail(job: dict[str, Any]) -> None:
 run_unconditionally_and_required_to_pass = _rewriting_the_job(
     _drop_excuses_to_skip_or_fail
 )
+
+
+def _runs_one_task_step(step: Step) -> bool:
+    command = step.run_text.strip()
+    return (
+        command.startswith(RUN_A_TASK)
+        and "\n" not in command
+        and command not in {REPORT_CPU_COUNTS, PROBE_RUNNER_SPEED}
+    )
+
+
+def _continuing_past_a_failed_task(
+    step: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    if not _runs_one_task_step(Step(step)):
+        return step
+    tasks = Step(step).run_text.strip().removeprefix(RUN_A_TASK)
+    return {**step, "run": f"{RUN_A_TASK_PAST_A_FAILED_TASK}{tasks}"}
+
+
+def _run_every_task_to_its_end(job: dict[str, Any]) -> None:
+    job["steps"] = [
+        _continuing_past_a_failed_task(step) for step in job["steps"]
+    ]
+
+
+continuing_past_a_failed_task = _rewriting_the_job(_run_every_task_to_its_end)
+
+
+def continues_past_a_failed_task(workflow: Workflow) -> bool:
+    _, job = _the_job(workflow.document)
+    return any(
+        Step(step).run_text.strip().startswith(RUN_A_TASK_PAST_A_FAILED_TASK)
+        for step in job["steps"]
+    )
 
 
 def trigger_on_experiment_pushes(workflow: Workflow) -> Workflow:

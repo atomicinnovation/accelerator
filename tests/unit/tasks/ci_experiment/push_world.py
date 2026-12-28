@@ -15,7 +15,11 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import gate_job_name
-from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
+from tasks.ci_experiment.generator import (
+    cache_policy_of,
+    continues_past_a_failed_task,
+    experiment_workflow,
+)
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
@@ -26,6 +30,12 @@ from tasks.ci_experiment.history import (
 )
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
+from tasks.ci_experiment.recorded_repetitions import (
+    RecordedJob,
+    RepetitionOnOs,
+    RepetitionRecordsUnreachableError,
+    RepetitionRecordsUnreadableError,
+)
 from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
@@ -33,7 +43,6 @@ from tasks.ci_experiment.run_plan import (
     RepetitionRange,
 )
 from tasks.ci_experiment.runs import RunTracker
-from tasks.ci_experiment.speed_class_counts import RepetitionOnOs
 from tasks.ci_experiment.vcs import (
     HARNESS_DIRECTORY,
     AttemptCommit,
@@ -42,10 +51,19 @@ from tasks.ci_experiment.vcs import (
     RevisionUnresolvableError,
 )
 from tasks.ci_experiment.workflow import Workflow
+from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.record import (
+    FailingTask,
+    FailureAttribution,
+    JobConclusion,
     JobRecord,
+    NotReported,
+    NotReportedReason,
     OperatingSystem,
+    Reported,
     RunnerSpeedReading,
+    StepRecord,
+    Unmatched,
 )
 from tasks.shared.ci_timing.speed_classes import (
     RunnerSpeedClassification,
@@ -62,6 +80,7 @@ from tests.unit.tasks.ci_experiment.actions_api import (
 )
 from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
 from tests.unit.tasks.shared.ci_timing import calibration_doubles
+from tests.unit.tasks.shared.ci_timing.doubles import task_record
 from tests.unit.tasks.shared.ci_timing.speed_class_doubles import (
     UBUNTU,
     fast_and_slow,
@@ -91,6 +110,91 @@ MAIN_ONLY_POLICIES = {
     "total_count": 1,
     "branch_policies": [{"id": 1, "name": "main", "type": "branch"}],
 }
+
+
+TASK_STEP = "Run the job's tasks"
+TASK_COMMAND = "mise run --continue-on-error test:integration"
+PROBE_STEP = calibration_doubles.PROBE_STEP
+RELEASE_GUARD = "test:integration:release-guard"
+DESIGN_AUTOMATION = "test:integration:design-automation"
+REFUSED_CLICK = "a click that navigates to an internal host is refused"
+LANE_SECONDS = 600.0
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionFailure:
+    """How a repetition job failed, as its listing and its record show it.
+
+    `step` is the step the record attributes the failure to, `None` for
+    none; `tasks` each failing task with its failing test; `passing` each
+    task run to its end beside them in the task step.
+    """
+
+    conclusion: str = "failure"
+    step: str | None = TASK_STEP
+    tasks: tuple[tuple[str, str | None], ...] = (
+        (DESIGN_AUTOMATION, REFUSED_CLICK),
+    )
+    passing: tuple[str, ...] = (RELEASE_GUARD,)
+
+    def recorded(self, job: JobRecord) -> JobRecord:
+        failing = tuple(
+            FailingTask(
+                task=task, test=None if test is None else Reported(value=test)
+            )
+            for task, test in self.tasks
+        )
+        first = failing[0] if failing else None
+        return job.model_copy(
+            update={
+                "conclusion": Reported(value=JobConclusion(self.conclusion)),
+                "steps": (
+                    *job.steps,
+                    StepRecord(
+                        name=TASK_STEP,
+                        command=Reported(value=TASK_COMMAND),
+                        execution_seconds=Reported(value=LANE_SECONDS),
+                    ),
+                ),
+                "tasks": Reported(
+                    value=(
+                        *(
+                            task_record(
+                                task, step=TASK_STEP, seconds=LANE_SECONDS
+                            )
+                            for task in self.passing
+                        ),
+                        *(
+                            task_record(
+                                task.task,
+                                step=TASK_STEP,
+                                seconds=None,
+                                outcome=TaskOutcome.FAILED,
+                            )
+                            for task in failing
+                        ),
+                    )
+                ),
+                "failure": Reported(
+                    value=FailureAttribution(
+                        step=NotReported(
+                            reason=NotReportedReason.NO_FAILING_STEP
+                        )
+                        if self.step is None
+                        else Reported(value=self.step),
+                        task=None if first is None else first.task,
+                        test=None if first is None else first.test,
+                        failing_tasks=failing,
+                        cause=Unmatched(error_lines=(), lines_before=()),
+                    )
+                ),
+            }
+        )
+
+
+type FailurePlace = tuple[Arm, int, str]
+
+FLAKE_OUTSIDE_THE_MEASURED_LANE = RepetitionFailure()
 
 
 def candidate_pipeline() -> str:
@@ -301,6 +405,9 @@ class FakeRepository:
             record=attempt.record,
             pushed_at=self.time.now(),
             cache_policy=cache_policy_of(Workflow.load(attempt.workflow)),
+            continues_past_a_failed_task=continues_past_a_failed_task(
+                Workflow.load(attempt.workflow)
+            ),
         )
         for hook in self.on_push:
             hook(attempt, commit)
@@ -360,6 +467,7 @@ class FakeGitHub(FakeActionsApi):
         self.next_run_id = 1000
         self.scripts: dict[int, RunScript] = {}
         self.caches = FakeCaches()
+        self.failures: dict[FailurePlace, str] = {}
 
     def __call__(self, argv: Sequence[str]) -> str:
         if urlsplit(argv[-1]).path in self.server_errors:
@@ -428,7 +536,10 @@ class FakeGitHub(FakeActionsApi):
                 os,
                 repetition,
                 job_id=gate_job_id + index,
-                conclusion=script.conclusion_of(repetition),
+                conclusion=self.failures.get(
+                    (branch.arm, repetition, os),
+                    script.conclusion_of(repetition),
+                ),
                 created_at=started,
             )
             for index, (os, repetition) in enumerate(
@@ -440,6 +551,19 @@ class FakeGitHub(FakeActionsApi):
                 start=1,
             )
         ]
+
+    def re_run_on_github(self, run_id: int, *, succeeded: bool) -> None:
+        """Re-run a completed run's failed jobs as GitHub's button does.
+
+        Only the listing moves on to the next attempt: a record already
+        read keeps the attempt it was read from.
+        """
+        run = next(run for run in self.runs if run["id"] == run_id)
+        run["run_attempt"] = int(str(run["run_attempt"])) + 1
+        if succeeded:
+            run["conclusion"] = "success"
+            for job in self.jobs.get(run_id, []):
+                job["conclusion"] = "success"
 
     def start_run(
         self,
@@ -492,39 +616,64 @@ def _runner_os(label: str) -> tuple[OperatingSystem, int]:
     return OperatingSystem.UBUNTU, 4
 
 
-class FakeRepetitionSpeeds:
+class FakeRepetitionRecords:
     """Each repetition job's record, on a fast runner unless told otherwise.
 
     The first read of a run reserves `REQUESTS_PER_SPEED_READ` requests, as
-    fetching its copy would; a later read of it reads the saved copy.
+    fetching its copy would; a later read of it reads the saved copy. A job
+    the run's listing holds is recorded under its listed ID.
     """
 
-    def __init__(self, record: ApiRequestRecord) -> None:
+    def __init__(
+        self,
+        record: ApiRequestRecord,
+        listed: Mapping[int, Sequence[Mapping[str, object]]],
+    ) -> None:
         self._record = record
+        self._listed = listed
         self.figures: dict[tuple[Arm, int], float] = {}
         self.speeds: dict[tuple[Arm, int], RunnerSpeedReading] = {}
         self.cpus: dict[tuple[Arm, int], int] = {}
+        self.failures: dict[FailurePlace, RepetitionFailure] = {}
+        self.unreadable: set[int] = set()
+        self.unreachable: set[int] = set()
         self.fetched: list[int] = []
 
     def repetition_jobs(
         self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]:
+    ) -> Mapping[RepetitionOnOs, RecordedJob]:
+        if run_id in self.unreachable:
+            raise RepetitionRecordsUnreachableError(run_id, "HTTP 502")
+        if run_id in self.unreadable:
+            raise RepetitionRecordsUnreadableError(run_id, "no saved copy")
         if run_id not in self.fetched:
             for _ in range(REQUESTS_PER_SPEED_READ):
                 self._record.reserve()
             self.fetched.append(run_id)
         return {
-            RepetitionOnOs(os, repetition): self._job(branch, os, repetition)
+            RepetitionOnOs(os, repetition): RecordedJob(
+                self._job(branch, os, repetition, run_id), 1
+            )
             for os in plan.os_counts
             for repetition in plan.repetitions.repetitions
         }
 
+    def _listed_job_id(self, run_id: int, name: str) -> int | None:
+        return next(
+            (
+                int(str(job["id"]))
+                for job in self._listed.get(run_id, ())
+                if job["name"] == name
+            ),
+            None,
+        )
+
     def _job(
-        self, branch: ExperimentBranch, os: str, repetition: int
+        self, branch: ExperimentBranch, os: str, repetition: int, run_id: int
     ) -> JobRecord:
         key = (branch.arm, repetition)
         system, cpus = _runner_os(os)
-        return calibration_doubles.repetition_job(
+        job = calibration_doubles.repetition_job(
             repetition,
             str(branch.arm),
             all_core=self.figures.get(key, FAST_RUNNER),
@@ -534,6 +683,13 @@ class FakeRepetitionSpeeds:
             cpus=self.cpus.get(key, cpus),
             slug=branch.slug,
         )
+        listed_id = self._listed_job_id(
+            run_id, repetition_job_name(branch, os, repetition)
+        )
+        if listed_id is not None:
+            job = job.model_copy(update={"job_id": listed_id})
+        failure = self.failures.get((branch.arm, repetition, os))
+        return job if failure is None else failure.recorded(job)
 
 
 class RecordedProgress:
@@ -560,7 +716,9 @@ class World:
         )
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
-        self.speeds = FakeRepetitionSpeeds(self.record)
+        self.repetition_records = FakeRepetitionRecords(
+            self.record, self.github.jobs
+        )
         self.classification: Callable[[Stratum], RunnerSpeedClassification] = (
             calibrated_ubuntu
         )
@@ -591,7 +749,7 @@ class World:
             progress=progress or RecordedProgress(),
             now=self.time.now,
             clock=self.time.clock(),
-            repetition_speeds=self.speeds,
+            repetition_records=self.repetition_records,
             speed_classification=self.classification,
         )
 
@@ -627,6 +785,24 @@ class World:
 
     def request_count(self) -> int:
         return self.record.count()
+
+    def fail(
+        self,
+        arm: Arm,
+        repetition: int,
+        *,
+        os: str = "ubuntu-latest",
+        failure: RepetitionFailure = FLAKE_OUTSIDE_THE_MEASURED_LANE,
+    ) -> RepetitionFailure:
+        place = (arm, repetition, os)
+        self.repetition_records.failures[place] = failure
+        self.github.failures[place] = failure.conclusion
+        listed = f" / {arm} / {os} / rep {repetition}"
+        for jobs in self.github.jobs.values():
+            for job in jobs:
+                if str(job["name"]).endswith(listed):
+                    job["conclusion"] = failure.conclusion
+        return failure
 
 
 def runs_listed_for(github: FakeGitHub) -> Mapping[str, int]:

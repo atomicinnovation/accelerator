@@ -1108,7 +1108,7 @@ steps whose command is `mise run host:runner-speed`; one that was skipped or
 has no timestamps counts nothing), and the critical path sums those
 probe-free times, so a probe never decides which chain is critical; the
 probe step stays among the job's steps, but the probe yields no task figure.
-The record is at `schema_version` 2. A change to the record's shape bumps its
+The record is at `schema_version` 3. A change to the record's shape bumps its
 `schema_version`, adding a reason to the not-reported reasons included, and
 no older version is upgraded: the record is never an input, so a copy saved
 under an earlier version simply rebuilds at the current one, a copy saved
@@ -1177,7 +1177,11 @@ still awaits approval.
 **Failures.** A failed job's record names where it failed and why: the
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
-runner names as failing. The cause is the first signature, in file order,
+runner names as failing. It also names every task mise reported failing in
+that step, in the order mise first reported each, with the first test its
+lane's runner names as failing: none for a task that is not a lane, and
+`not reported` for a lane whose runner names none. The first of them is the
+task and test named first. The cause is the first signature, in file order,
 that matches the failure; a failure no signature matches is recorded as
 `unmatched` with its `##[error]` lines and the 10 lines of the failing step
 before the first of them. Signatures are read from
@@ -2120,6 +2124,25 @@ pass: a run concludes `success` only when every repetition job did.
     --repetitions 6
   ```
 
+  A first push may also name the lanes the experiment measures, one
+  `--measured-lane <task>` each, as `mise` tasks the CI timing tool knows
+  as lanes (`LANE_RUNNERS` in `tasks/shared/ci_timing/lanes.py`); an
+  unknown lane refuses. They are recorded on every attempt as
+  `Experiment-Measured-Lane` trailers and fixed after the first push like
+  the job: a later push naming other lanes refuses, one naming the same
+  lanes in any order or none keeps them, and the command that starts a
+  new slug carries them. A slug that names none measures no lane. A slug
+  that names measured lanes may have a baseline failure outside them set
+  aside and re-run once (see **Failed repetitions**). A first push naming
+  measured lanes refuses a base whose harness has no
+  `tasks/ci_experiment/failed_repetitions.py`
+  (`BaseCannotJudgeMeasuredLanesError`), since that harness does not set
+  failures aside. Beyond that, the harness of the workspace that pushes
+  decides: a newer one refuses a slug any of whose attempts stops at the
+  first failed task (see **Failed repetitions**), and an older one ignores
+  the measured lanes and pushes such attempts, so a slug begun from a
+  newer harness must be finished from one too.
+
   `--repetitions` (default 5) is a per-arm target of *landed*
   repetitions in one speed class of each stratum the experiment runs on,
   with a cap of three times it per arm. Every push, ubuntu or macOS,
@@ -2188,14 +2211,16 @@ pass: a run concludes `success` only when every repetition job did.
   does not wait, counts it toward an A/A target but in no class. Every
   command prints the two counts apart, under "landed" and "pending". A
   repetition whose jobs were cancelled, skipped or
-  missing from a completed run is owed again; a failed one refuses (see
-  **Failed repetitions**). A push pushes only what each named arm lacks, so
+  missing from a completed run is owed again, and so is a failed one that
+  is set aside; any other failure rules the slug out (see **Failed
+  repetitions**). A push pushes only what each named arm lacks, so
   re-running any push of a slug resumes it after an interruption, a
-  rejected attempt, a partial pair, or a repetition cancelled, skipped or
-  missing from its run, unless a repetition failed; a repetition number is
-  never reused. `--dry-run` reads everything, waits for nothing,
-  pushes nothing, and prints each attempt it would push with the headroom
-  against every budget limit.
+  rejected attempt, a partial pair, or a repetition cancelled, skipped,
+  missing from its run or set aside, unless a failure rules the slug out;
+  a repetition number is never reused. `--dry-run` reads everything, waits for nothing,
+  pushes nothing, and prints each attempt it would push, each re-run it
+  would mark (`would re-run baseline rep 3 of run <id> as rep 12`), and
+  the headroom against every budget limit.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
   status and, for a run its gate rejected, the rule or limit the gate
   named, then each arm's landed repetitions and how many are pending. For
@@ -2208,9 +2233,20 @@ pass: a run concludes `success` only when every repetition job did.
   differs from the reason, it follows in brackets, as in
   `rep 2 cancelled [action_required]`. A rejected, cancelled or
   failed-to-start attempt lands none of its repetitions, as its run status
-  says, and its line names only a repetition that failed. When a
-  repetition failed, the output ends by saying the push refuses the slug,
-  and that the next step is to fix the task and start a new slug.
+  says, and its line names only a repetition that failed. For a slug
+  with measured lanes it then prints each set-aside as the push does,
+  each failure held while its run is in flight, and, per arm, the runs
+  that count (the completed runs with a landed repetition and no
+  set-aside job: the runs to give `measure:compare-ci`), any run holding
+  a set-aside job beside landed repetitions apart from them, with its
+  set-aside jobs (see **Failed repetitions**), and the arm's set-aside
+  job IDs, and names each failure that rules the slug out, a run re-run
+  on GitHub included, with its reasons, as `ruled out: ` and the line the
+  push's refusal gives it. For a slug naming no measured lane, any
+  failure rules the slug out, and only its attempt's line names it. When
+  a failure rules the slug out, the output ends by saying the push
+  refuses the slug, and that the next step is to fix the task and start
+  a new slug.
 - **`ci-experiment:quota`** deletes cache entries under the experiments'
   key prefix, `ci-experiment-`, least recently used first (the oldest
   created among ties), until they total at most 20 × 10^9 bytes. It prints
@@ -2338,7 +2374,8 @@ Each line after a run names the repetitions that did not land, with
 their reasons and jobs, so a `cancelled` line warns of a possible runner
 shortage before the push stops for it.
 
-It also stops for good on a failed repetition (see **Failed repetitions**).
+It also stops for good on a failure that rules the slug out (see **Failed
+repetitions**).
 
 **Caches.** An experiment restores `main`'s cache entries under the keys
 `main` computes and saves nothing, unless its first push passes
@@ -2377,40 +2414,124 @@ page of up to 100 jobs for each run in flight or completed with a
 conclusion other than `success` or `startup_failure` (pages are read until
 one holds fewer than 100, so a run of exactly 100 jobs costs two);
 `ci-experiment:runs` costs the same plus one for each rejected attempt's
-gate reasons. A push of an experiment that is not A/A also reads each
+gate reasons, and, for a slug with measured lanes, reads each completed
+run holding a failed repetition as a push does (below). A push of an experiment that is not A/A also reads each
 completed run with a landed repetition through the CI timing tool, saving
 its copy under `.accelerator-measure/ci/` (about four requests a run: its
 attempt, each page of its jobs, its logs and its workflow file, with
 per-job logs for a run awaiting approval); a run whose copy is saved is
 never fetched again, by this push or a later one. Those requests count
 against the same hourly limit, and a step that reaches it while reading
-pushes nothing. Polling a run, and listing a freshly pushed run, cost one
+pushes nothing. A push of a slug with measured lanes, A/A slugs included,
+also reads each completed run holding a failed repetition in the same way,
+about four requests a run not yet saved, to judge the failure. Polling a
+run, and listing a freshly pushed run, cost one
 request while the run is in flight, plus one per page of up to 100 jobs
 once it has completed with a conclusion other than `success` or
 `startup_failure`.
 
-**Failed repetitions.** Any repetition job concluded `failure` or
+**Failed repetitions.** A repetition job concluded `failure` or
 `timed_out`, in either arm and in any run, in flight or completed,
-cancelled runs included, makes every `ci-experiment:push`, dry runs
-included, refuse with exit 1, naming the attempt, its run, the repetition
-and the job; for a run still in flight it adds that `gh run cancel <id>`
-stops it. A push already waiting on a run reads no jobs while the run is
-in flight, so it sees a failure in the middle of a run only once the run
-completes; a new push, or `ci-experiment:runs`, reads the jobs of a run in
-flight and sees it sooner. An attempt pushed by an older harness may still
-let its repetition jobs continue on error: its run can then conclude
-`success` with a repetition failed, and since the jobs of a successful run
-are not read, that failure goes unseen. The slug
-can no longer be pushed, because the failed job stays in its history: fix
-the task, then start a new slug; the refusal ends with the first-push
-command for one. That command keeps the recorded base and puts
-`<fixed-candidate>` where the fixed candidate goes, or, when the baseline
-failed, `<fixed-base>` and `<candidate-on-fixed-base>`; it passes
-`--timeout-minutes` only when the job sets no timeout of its own, since a
-fix may change one the job sets. A failed candidate task rules the
-candidate out; a failed baseline task leaves the experiment without a
-valid baseline.
-`ci-experiment:runs` does not refuse.
+cancelled runs included, has failed. For a slug that names no measured
+lane, any failure makes every `ci-experiment:push`, dry runs included,
+refuse with exit 1, naming the attempt, its run, the repetition and the
+job; for a run still in flight it adds that `gh run cancel <id>` stops it.
+
+*Running every task to its end.* Unlike PR and `main` CI, an experiment
+repetition job runs each of its single-line `mise run <task…>` steps,
+other than the CPU count report and the speed probe, as `mise run
+--continue-on-error <task…>`, so a task that fails does not stop the
+others, and a measured lane runs to its end beside an outside-lane
+failure. mise still exits non-zero when any task fails, so the step fails
+and the job concludes `failure` as before; only the tasks that would have
+been stopped run on. A failed job therefore runs longer, within its
+timeout; one that overruns it concludes `timed_out`. A job in which no
+task fails runs exactly as before, so a landed repetition's figures are
+those it would have had without the flag, and both arms share one job
+definition. A slug begun from a harness whose repetition jobs stop at the
+first failed task is finished as it began: a push from a newer workspace
+refuses with `BegunStoppingAtTheFirstFailedTaskError` (exit 1); finish it
+from a workspace at its base or start a new slug.
+
+*Set aside and re-run once.* For a slug that names measured lanes (see
+`--measured-lane`), a failure in a completed run is judged from the run's
+record, read through the CI timing tool. It is set aside when every job
+the run's listing reports failed has a record that concluded `failure`
+and attributes the failure to the job's task step (its last step running
+`mise run `), names at least one failing task, each with a failing test,
+and no measured lane, and shows every measured lane succeeded in that
+step with its `Finished in` time; it is in the baseline arm; it is not itself a re-run; and the slug has set
+aside fewer than 3 repetitions before it. Each repetition is set aside at
+most once. Anything else rules the slug out: a measured lane that failed
+or is not shown to have passed (one the job never ran included), a
+timeout, a failure in any step but the task step (set-up, the CPU count
+report or the speed probe), a record that cannot be read or does not hold
+the failed job as the listing reports it, or that names no attribution,
+failing task or failing test, the failure of a re-run, any failure in the
+candidate arm (no record of each task's sources exists, so no failure can
+be shown to lie outside the candidate's changes), and a 4th set-aside.
+Any run of the slug re-run on GitHub (its listing shows an attempt after
+the first) rules the slug out too, whether it failed again, succeeded or
+is still running: only the harness re-runs a repetition, and a record
+already saved describes the attempt it was read from, not the latest.
+The refusal (`RepetitionRulesOutTheSlugError`, exit 1) names each
+failure's attempt, run, repetition, jobs and every reason it met, why a
+record could not be read, and for a failed re-run the run it re-ran; a
+run re-run on GitHub it names by its attempt and run, with the attempt
+GitHub is on.
+
+A failure in a run still in flight is held: the push prints `held:
+<arm> rep <n> failed in run <id>, still in progress; judged once the run
+completes`, waits for the run, and judges it then; a dry run lists no
+attempt for the arm. A failure in flight whose listing alone rules it out
+(a timeout, the candidate arm, a re-run, or the cap already reached) is
+ruled out at once.
+
+A set-aside repetition, every one of its jobs on every OS, the passing
+ones included, lands in no class and takes no place toward the target or
+under the cap. It is owed again like a cancelled one, but re-run only
+when its arm is topped up: an arm that has met its target reports it and
+does not re-run it. The attempt that pushes the re-run marks it with an
+`Experiment-Re-run: rep <m> re-runs rep <n> of run <id>` trailer; a
+re-run that does not land is owed again and keeps its marking. Each
+set-aside is printed once per command as `set aside: <arm> rep <n>, run
+<id> job <job-id> (<job name>): <task> (<test>)…; re-run: not yet pushed
+| owed again (rep <m> <standing> in run <id>) | rep <m> failed in run
+<id> | rep <m> pending | rep <m> in run <id>`, and the push prints each
+re-run as it pushes it. A re-run that failed rules the slug out, so it is
+not owed again. A set-aside attempt lands nothing, so it counts toward
+the 3 attempts in a row that stop a push.
+
+A set-aside job's figures are used in no figure the harness or
+`measure:compare-ci` reports. On macOS each run holds one repetition, so
+leaving the set-aside run out of the arm's runs suffices. But
+`measure:compare-ci` reads every job of each run it is given, so a run
+that holds a set-aside job beside landed repetitions (only on an
+ubuntu-only slug) is not given to it, and not recorded under **Run IDs
+per arm** in the ledger, until PP-1085 lets it leave a job out; its
+landed repetitions are left out of the comparison.
+`ci-experiment:runs` lists such a run apart from each arm's runs that
+count.
+
+*Starting again.* A failure that rules the slug out stays in its history,
+so the slug can no longer be pushed: fix the cause, then start a new
+slug; the refusal ends with the first-push command for one. That command
+keeps the recorded base and puts `<fixed-candidate>` where the fixed
+candidate goes, or, when the baseline failed, `<fixed-base>` and
+`<candidate-on-fixed-base>`; it carries each `--measured-lane`, and
+passes `--timeout-minutes` only when the job sets no timeout of its own,
+since a fix may change one the job sets. A failed candidate task rules
+the candidate out; a failed baseline task that is not set aside leaves
+the experiment without a valid baseline.
+
+A push already waiting on a run reads no jobs while the run is in flight,
+so it sees a failure in the middle of a run only once the run completes;
+a new push, or `ci-experiment:runs`, reads the jobs of a run in flight and
+sees it sooner. An attempt pushed by an older harness may still mark its
+repetition jobs with GitHub's job-level `continue-on-error`: its run can
+then conclude `success`
+with a repetition failed, and since the jobs of a successful run are not
+read, that failure goes unseen. `ci-experiment:runs` does not refuse.
 
 **Exit codes.** A refusal that clears by waiting exits 75: a budget limit,
 the request limit, too little room under the repository's cache limit for
@@ -2423,8 +2544,17 @@ same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
 unsupported job, OS or timeout, a job under test that does not probe its
 runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened
-`publish` policy, conflicting flags, an unknown slug, a run cancelled as a
-whole, a failed repetition, landed repetitions none of which can be
+`publish` policy, conflicting flags, an unknown measured lane
+(`UnknownMeasuredLaneError`), attempts of a slug recording different
+measured lanes (`MeasuredLanesDisagreeError`), an unknown slug, a run cancelled as a
+whole, a failure that rules the slug out (see **Failed repetitions**;
+`FailedRepetitionError` for a slug naming no measured lane,
+`RepetitionRulesOutTheSlugError` otherwise), a re-run marking that marks
+no failed repetition (`UnmatchedReRunError`), a slug begun stopping at
+the first failed task pushed from a newer harness
+(`BegunStoppingAtTheFirstFailedTaskError`), measured lanes named from a
+base whose harness does not set failures aside
+(`BaseCannotJudgeMeasuredLanesError`), landed repetitions none of which can be
 placed in a speed class (`RepetitionsCannotBePlacedError`), 3 attempts of
 an arm in a row that landed nothing (`RepetitionsNotLandingError`), a
 calibration or failure-signatures file that cannot be read, a missing

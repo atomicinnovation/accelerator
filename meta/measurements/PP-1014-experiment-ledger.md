@@ -10,6 +10,18 @@ runner speed probe check. The comparisons, measured savings and
 calibrations come from PP-1020's CI timing tool; this ledger only records
 them.
 
+A slug that names its measured lanes may have a failed repetition set
+aside and given one re-run, at most 3 a slug: only a baseline failure
+wholly outside the slug's measured lanes, in the job's task step, with a
+failing test named for each failing task and each measured lane shown to
+have passed. A slug is still ruled out by every candidate failure, every
+timeout, set-up or probe failure, a failing measured lane, failing tasks
+or tests that cannot be read, a re-run's own failure, and a failure that
+would otherwise be set aside once 3 have been. A set-aside job's figures are used in no figure the harness
+or `measure:compare-ci` reports. The README's **Failed repetitions**
+(`tasks/README.md`) states the full rule, including what to do with a run
+holding a set-aside job beside landed repetitions.
+
 Append entries to the section for their kind, copying the kind's template
 below and filling in every field. In a Gate change entry, replace each
 list field's placeholder with nothing and its example with your items, one
@@ -34,9 +46,15 @@ fields.
 - **Experiment slug**: <slug of the ci-experiment/<slug>/<arm>/<attempt>
   branches>
 - **Base commit**: <the main commit both arms were pushed from>
-- **Run IDs per arm**:
+- **Run IDs per arm**: <the runs with a landed repetition; for a slug
+  with measured lanes, the runs that count as ci-experiment:runs lists
+  them, a run holding a set-aside job going under Re-runs only>
   - baseline: <run IDs>
   - candidate: <run IDs>
+- **Re-runs**: <for each repetition set aside and re-run: arm, failed
+  repetition, failed run and job, each failing task with its failing test,
+  and the re-run's repetition and run, and any landed repetitions of that
+  run left out of the comparison; or none>
 - **Decision**: <accepted, rejected or pending, from the CI timing tool's
   comparison>
 - **Speed classes**: <each speed class's runs per arm, judged or too thin,
@@ -187,6 +205,7 @@ Notes: <optional; the evidence the fields rest on, as a list>
   - baseline: 50869219661 (attempt 1, reps 1–5)
   - candidate: 50869223385 (attempt 1, reps 1–5); 50872900408 (attempt 2,
     rep 6, the top-up)
+- **Re-runs**: none
 - **Decision**: rejected. `measure:compare-ci --baseline 50869219661
   --candidate 50869223385 --os ubuntu --figure "job:aa3-check-cli /
   ubuntu-latest"` gave the verdict "within noise", with no regression, no
@@ -357,6 +376,7 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
     2, reps 6–10)
   - candidate: 50932548267 (attempt 1, reps 1–5), 50955231667
     (attempt 2, reps 6–10)
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge. The perturbation comparison,
   `measure:compare-ci --os ubuntu --figure 'task:e1-release-guard-ubuntu
   / ubuntu-latest/test:integration:release-guard'`, gave rejected over
@@ -409,6 +429,7 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
     by GitHub with no hosted macOS runner acquired, 51145425368,
     51153087570, 51160330197, 51167260402 and 51204712292 (baseline
     3–7) and 51149569193, 51156675625 and 51163841190 (candidate 3–5)
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge; no perturbation verdict, as
   the arms held 1 and 2 landed repetitions of the 5 each needs when
   PR #335 superseded the slug. At the time `ci-experiment:push`
@@ -457,6 +478,7 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
   - refused by the in-run gate while `main`'s run 51802913712 had a
     macOS job queued, no repetition run: 51814576938 (baseline attempt
     2, reps 11–14) and 51814577268 (candidate attempt 2, reps 11–16)
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge. Perturbation verdict:
   rejected in the fast class, within noise in the slow class, on both
   the release-guard task figure and the job figure. The first
@@ -522,6 +544,7 @@ Notes, on 2026-12-21 (UTC) except step 8's and step 10's:
     (attempt 2, reps 6–7), 51964984190 (attempt 3, reps 8–12),
     51968102841 (attempt 4, reps 13–16), 51984519499 (attempt 5,
     reps 17–21)
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge. On the job figure
   `job:e1-release-guard-ubuntu-without-lane / ubuntu-latest` both
   classes are accepted with no regression. The overall verdict prints
@@ -576,6 +599,7 @@ Notes:
     rep 2)
   - candidate: 51865709809 (attempt 1, rep 1); 51867993066 (attempt 2,
     rep 2) failed
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge; no perturbation verdict, as
   the slug was ruled out when candidate rep 2 failed
   `test:integration:design-automation`'s "navigate then snapshot
@@ -609,6 +633,7 @@ Notes:
 - **Run IDs per arm**:
   - baseline: 51871102766 (attempt 1, rep 1), landed
   - candidate: 51871102351 (attempt 1, rep 1) failed
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge; no perturbation verdict, as
   the slug was ruled out when candidate rep 1 failed
   `build:server:dev` with "failed to run custom build command for
@@ -643,6 +668,7 @@ Notes:
 - **Run IDs per arm**:
   - baseline: 51947104194 (attempt 1, rep 1) failed
   - candidate: 51947104080 (attempt 1, rep 1), landed
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge; no perturbation verdict, as
   the baseline's rep 1 failed
   `test:integration:design-automation`'s "a header declared without a
@@ -707,6 +733,7 @@ Notes:
     macOS runner acquired, 52031118137 and 52043298172 (baseline 2 and
     8), 52041477180, 52043297136 and 52048879299 (candidate 7, 8 and
     11, the last cancelled while baseline 11 failed)
+- **Re-runs**: none
 - **Decision**: diagnostic, not for merge. The slug was ruled out when
   baseline rep 11 failed `test:integration:design-automation`: "links
   names the current page and resolves same-origin paths"

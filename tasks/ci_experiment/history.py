@@ -1,4 +1,5 @@
 import dataclasses
+import re
 from collections.abc import (
     Callable,
     Collection,
@@ -13,6 +14,7 @@ from typing import Self
 from .actions_state import COMPLETED
 from .branches import Arm, ExperimentBranch
 from .design import CachePolicy, ExperimentSettings
+from .measured_lanes import MeasuredLanes
 from .refusals import ChangeRequiredError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan, RepetitionRange
@@ -26,7 +28,8 @@ from .runs import (
 )
 
 RUN_LISTING_PATIENCE = timedelta(minutes=5)
-FAILED_CONCLUSIONS = frozenset({"failure", "timed_out"})
+TIMED_OUT = "timed_out"
+FAILED_CONCLUSIONS = frozenset({"failure", TIMED_OUT})
 WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
     Arm.BASELINE: (
         "the base's task failed, so the experiment has no valid baseline"
@@ -36,6 +39,12 @@ WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
 
 type StartAgain = Callable[[Collection[Arm]], str]
 
+MEASURED_LANE_TRAILER = "Experiment-Measured-Lane"
+RE_RUN_TRAILER = "Experiment-Re-run"
+_RE_RUN = re.compile(
+    r"rep (?P<repetition>[0-9]+) re-runs rep (?P<failed>[0-9]+) "
+    r"of run (?P<run>[0-9]+)"
+)
 _TRAILERS = {
     "Experiment-Base": "base",
     "Experiment-Baseline": "baseline",
@@ -54,29 +63,90 @@ class RepeatedAttemptError(ChangeRequiredError):
         super().__init__(f"the attempt {branch.name} was read more than once")
 
 
+class MeasuredLanesDisagreeError(ChangeRequiredError):
+    def __init__(self, attempts: Iterable[PushedAttempt]) -> None:
+        recorded = "; ".join(
+            f"{attempt.branch.name} measures {attempt.record.measured_lanes}"
+            for attempt in attempts
+        )
+        super().__init__(
+            "the slug's attempts record different measured lanes, so which "
+            f"failures it may set aside cannot be known: {recorded}"
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ReRun:
+    repetition: int
+    failed_repetition: int
+    failed_run_id: int
+
+    def as_trailer(self) -> str:
+        return (
+            f"{RE_RUN_TRAILER}: rep {self.repetition} re-runs rep "
+            f"{self.failed_repetition} of run {self.failed_run_id}"
+        )
+
+    @classmethod
+    def from_trailer(cls, value: str) -> Self | None:
+        if (marking := _RE_RUN.fullmatch(value.strip())) is None:
+            return None
+        return cls(
+            int(marking["repetition"]),
+            int(marking["failed"]),
+            int(marking["run"]),
+        )
+
+
+class ReRunOutsideItsAttemptError(ChangeRequiredError):
+    def __init__(self, re_run: ReRun, repetitions: RepetitionRange) -> None:
+        super().__init__(
+            f"its marking {re_run.as_trailer()!r} names a repetition outside "
+            f"its own, repetitions {repetitions.first} to {repetitions.last}"
+        )
+
+
 @dataclasses.dataclass(frozen=True)
 class ExperimentRecord:
     base: str
     baseline: str
     candidate: str
+    measured_lanes: MeasuredLanes = dataclasses.field(
+        default_factory=MeasuredLanes
+    )
+    re_runs: tuple[ReRun, ...] = ()
 
     def describing(self, title: str) -> str:
         trailers = "".join(
             f"{trailer}: {getattr(self, field)}\n"
             for trailer, field in _TRAILERS.items()
         )
-        return f"{title}\n\n{trailers}"
+        lanes = "".join(
+            f"{MEASURED_LANE_TRAILER}: {lane}\n" for lane in self.measured_lanes
+        )
+        re_runs = "".join(f"{re_run.as_trailer()}\n" for re_run in self.re_runs)
+        return f"{title}\n\n{trailers}{lanes}{re_runs}"
 
     @classmethod
     def from_description(cls, description: str) -> Self | None:
         values: dict[str, str] = {}
+        lanes: list[str] = []
+        re_runs: list[ReRun | None] = []
         for line in description.splitlines():
             trailer, _, value = line.partition(": ")
             if trailer in _TRAILERS:
                 values[_TRAILERS[trailer]] = value.strip()
-        if set(values) != set(_TRAILERS.values()):
+            elif trailer == MEASURED_LANE_TRAILER:
+                lanes.append(value.strip())
+            elif trailer == RE_RUN_TRAILER:
+                re_runs.append(ReRun.from_trailer(value))
+        if set(values) != set(_TRAILERS.values()) or None in re_runs:
             return None
-        return cls(**values)
+        return cls(
+            **values,
+            measured_lanes=MeasuredLanes.recorded(lanes),
+            re_runs=tuple(re_run for re_run in re_runs if re_run is not None),
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -87,6 +157,12 @@ class PushedAttempt:
     record: ExperimentRecord
     pushed_at: datetime
     cache_policy: CachePolicy
+    continues_past_a_failed_task: bool
+
+    def __post_init__(self) -> None:
+        for re_run in self.record.re_runs:
+            if re_run.repetition not in self.plan.repetitions.repetitions:
+                raise ReRunOutsideItsAttemptError(re_run, self.plan.repetitions)
 
     @property
     def settings(self) -> ExperimentSettings:
@@ -97,7 +173,17 @@ class PushedAttempt:
             oses=tuple(self.plan.os_counts),
             timeout_minutes=self.plan.timeout_minutes,
             cache_policy=self.cache_policy,
+            measured_lanes=self.record.measured_lanes,
         )
+
+
+def settings_recorded_by(
+    attempts: Iterable[PushedAttempt],
+) -> ExperimentSettings | None:
+    read = tuple(attempts)
+    if len({attempt.record.measured_lanes for attempt in read}) > 1:
+        raise MeasuredLanesDisagreeError(read)
+    return read[0].settings if read else None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -170,6 +256,10 @@ class RepetitionJob:
     name: str
     observed: str
 
+    @property
+    def timed_out(self) -> bool:
+        return self.observed == TIMED_OUT
+
 
 @dataclasses.dataclass(frozen=True)
 class UnreasonedOutcome:
@@ -185,21 +275,26 @@ class UnreasonedOutcome:
 class ReasonedOutcome:
     repetition: int
     standing: RepetitionStanding
-    job: RepetitionJob
+    jobs: tuple[RepetitionJob, ...]
 
     def __post_init__(self) -> None:
-        if not self.standing.reasoned:
+        if not self.standing.reasoned or not self.jobs:
             raise MismatchedOutcomeError(self.standing)
+
+    @property
+    def first_job(self) -> RepetitionJob:
+        return self.jobs[0]
 
     @property
     def described(self) -> str:
         observed = (
             ""
-            if self.job.observed == self.standing
-            else f" [{self.job.observed}]"
+            if self.first_job.observed == self.standing
+            else f" [{self.first_job.observed}]"
         )
         return (
-            f"rep {self.repetition} {self.standing}{observed} ({self.job.name})"
+            f"rep {self.repetition} {self.standing}{observed} "
+            f"({self.first_job.name})"
         )
 
 
@@ -231,11 +326,12 @@ class RepetitionJobs:
         )
 
     @property
-    def failed_job(self) -> RepetitionJob | None:
-        for name, job in self.expected:
-            if job is not None and job.conclusion in FAILED_CONCLUSIONS:
-                return RepetitionJob(name, str(job.conclusion))
-        return None
+    def failed_jobs(self) -> tuple[RepetitionJob, ...]:
+        return tuple(
+            RepetitionJob(name, str(job.conclusion))
+            for name, job in self.expected
+            if job is not None and job.conclusion in FAILED_CONCLUSIONS
+        )
 
     @property
     def pending(self) -> bool:
@@ -275,7 +371,7 @@ class RepetitionJobs:
 
     @property
     def failed_outcome(self) -> ReasonedOutcome | None:
-        if (failed := self.failed_job) is None:
+        if not (failed := self.failed_jobs):
             return None
         return ReasonedOutcome(
             self.repetition, RepetitionStanding.FAILED, failed
@@ -302,7 +398,7 @@ class RepetitionJobs:
         observed: str | None = None,
     ) -> ReasonedOutcome:
         job = RepetitionJob(name, standing if observed is None else observed)
-        return ReasonedOutcome(self.repetition, standing, job)
+        return ReasonedOutcome(self.repetition, standing, (job,))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -467,14 +563,15 @@ class FailedRepetitionError(ChangeRequiredError):
 def _failure_line(attempt: AttemptRepetitions, outcome: ReasonedOutcome) -> str:
     line = (
         f"{attempt.branch.name} run {attempt.run_id} repetition "
-        f"{outcome.repetition}: {outcome.job.name}"
+        f"{outcome.repetition}: {outcome.first_job.name}"
     )
     if attempt.run_in_flight:
-        line += (
-            f" (the run is still in progress; gh run cancel "
-            f"{attempt.run_id} stops it)"
-        )
+        line += still_in_progress(attempt.run_id)
     return line
+
+
+def still_in_progress(run_id: int | None) -> str:
+    return f" (the run is still in progress; gh run cancel {run_id} stops it)"
 
 
 def require_no_failed_repetition(

@@ -118,6 +118,7 @@ def _all_refusal_classes() -> set[type]:
 
 
 def _refusals() -> dict[type, object]:
+    import dataclasses
     from datetime import UTC, datetime, timedelta
 
     from tasks.ci_experiment import (
@@ -128,21 +129,25 @@ def _refusals() -> dict[type, object]:
         cache_quota,
         calibration_runs,
         commands,
+        failed_repetitions,
+        failure_policy,
         generator,
         github_repository,
         guard,
         history,
+        measured_lanes,
         publish_policy,
         push,
         refusals,
+        repetition_records,
         run_plan,
         runs,
         schedule,
         speed_class_counts,
-        speed_records,
         top_up,
         vcs,
     )
+    from tasks.ci_experiment.design import CachePolicy
     from tasks.ci_experiment.gate_reasons import GateReason
     from tasks.ci_experiment.history import ExperimentRecord
     from tasks.ci_experiment.workflow import Step
@@ -181,11 +186,35 @@ def _refusals() -> dict[type, object]:
         timeout_minutes=15,
         repetitions=run_plan.RepetitionRange(1, 1),
     )
+    unmeasured = history.PushedAttempt(
+        branch=branch,
+        commit="0" * 40,
+        plan=plan,
+        record=ExperimentRecord("b", "b", "c"),
+        pushed_at=moment,
+        cache_policy=CachePolicy.RESTORE_ONLY,
+        continues_past_a_failed_task=True,
+    )
+    measuring = dataclasses.replace(
+        unmeasured,
+        record=ExperimentRecord(
+            "b",
+            "b",
+            "c",
+            measured_lanes=measured_lanes.MeasuredLanes.of(
+                ["test:integration:release-guard"]
+            ),
+        ),
+    )
+    cancelled_job = history.RepetitionJob(
+        "s / baseline / macos-latest / rep 1", "cancelled"
+    )
     instances = [
         admission.BaseNotOnMainError("b"),
         admission.CandidateNotOnBaseError("c", "b"),
         admission.GateTouchedError("uv.lock", attempt),
         admission.BaseLacksTheGateError("b"),
+        admission.BaseCannotJudgeMeasuredLanesError("b"),
         admission.HarnessDiffersError("budget", "b"),
         budget.BudgetBreachedError(
             [
@@ -202,6 +231,27 @@ def _refusals() -> dict[type, object]:
         branches.InvalidAttemptError(0),
         branches.NotAnExperimentBranchError("main"),
         history.RepeatedAttemptError(branch),
+        history.MeasuredLanesDisagreeError([unmeasured, measuring]),
+        history.ReRunOutsideItsAttemptError(
+            history.ReRun(6, 3, 7), run_plan.RepetitionRange(1, 5)
+        ),
+        failed_repetitions.UnmatchedReRunError(branch, history.ReRun(2, 1, 7)),
+        failed_repetitions.RepetitionRulesOutTheSlugError(
+            [
+                failed_repetitions.RuledOut(
+                    failed_repetitions.FailureInFlight(
+                        attempt=branch,
+                        repetition=1,
+                        run_id=7,
+                        jobs=(cancelled_job,),
+                        re_run_of=None,
+                    ),
+                    (failed_repetitions.RuleOutReason.TIMED_OUT,),
+                )
+            ],
+            lambda failed: "start again",
+        ),
+        measured_lanes.UnknownMeasuredLaneError(["test:integration:x"]),
         history.FailedRepetitionError(
             [
                 history.AttemptRepetitions(
@@ -212,9 +262,11 @@ def _refusals() -> dict[type, object]:
                         history.ReasonedOutcome(
                             1,
                             history.RepetitionStanding.FAILED,
-                            history.RepetitionJob(
-                                "s / baseline / macos-latest / rep 1",
-                                "failure",
+                            (
+                                history.RepetitionJob(
+                                    "s / baseline / macos-latest / rep 1",
+                                    "failure",
+                                ),
                             ),
                         ),
                     ),
@@ -265,6 +317,7 @@ def _refusals() -> dict[type, object]:
                 landed_besides_awaited={},
                 attempts_remain=True,
                 start_again=lambda failed: "start again",
+                policy=failure_policy.RefuseEveryFailure(),
                 pending_because="the limit",
             ),
             request,
@@ -281,10 +334,7 @@ def _refusals() -> dict[type, object]:
                                 history.ReasonedOutcome(
                                     1,
                                     history.RepetitionStanding.CANCELLED,
-                                    history.RepetitionJob(
-                                        "s / baseline / macos-latest / rep 1",
-                                        "cancelled",
-                                    ),
+                                    (cancelled_job,),
                                 ),
                             ),
                         ),
@@ -302,6 +352,7 @@ def _refusals() -> dict[type, object]:
         push.ConflictingSettingError("job", "check-cli", request),
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
+        push.BegunStoppingAtTheFirstFailedTaskError("s"),
         commands.WorkingCopyPipelineUnreadableError("missing"),
         calibration_runs.NotAnAaExperimentError("b", "base", "candidate"),
         calibration_runs.RunNotInExperimentError(7, "s", {8}),
@@ -329,10 +380,10 @@ def _refusals() -> dict[type, object]:
             "resume",
         ),
         push.RepetitionsNotLandingError(branches.Arm.BASELINE, request),
-        speed_records.SpeedRecordsUnreachableError(7, "HTTP 502"),
-        speed_records.SpeedRecordsUnreadableError(7, "no copy"),
-        speed_records.SignaturesUnreadableError("bad TOML"),
-        speed_records.CalibrationUnreadableError("bad TOML"),
+        repetition_records.RepetitionRecordsUnreachableError(7, "HTTP 502"),
+        repetition_records.RepetitionRecordsUnreadableError(7, "no copy"),
+        repetition_records.SignaturesUnreadableError("bad TOML"),
+        repetition_records.CalibrationUnreadableError("bad TOML"),
     ]
     return {type(instance): instance for instance in instances}
 
@@ -536,6 +587,7 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         "aa-check-cli",
         attempt_branches=world.repository,
         run_tracker=world.ports().run_tracker,
+        repetition_records=world.repetition_records,
         now=world.time.now,
     ).splitlines()
 
@@ -577,6 +629,7 @@ def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
         topped_up.slug,
         attempt_branches=ports.attempt_branches,
         run_tracker=ports.run_tracker,
+        repetition_records=ports.repetition_records,
         now=ports.now,
     ).splitlines()
 
@@ -619,6 +672,10 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
         timeout_minutes=30,
         save_caches=True,
         dry_run=True,
+        measured_lane=[
+            "test:integration:release-guard",
+            "test:integration:entrypoint",
+        ],
     )
 
     assert requested == [
@@ -633,8 +690,25 @@ def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
             timeout_minutes=30,
             save_caches=True,
             dry_run=True,
+            measured_lanes=(
+                "test:integration:release-guard",
+                "test:integration:entrypoint",
+            ),
         )
     ]
+
+
+def test_push_says_measured_lanes_are_named_on_the_first_push_only():
+    from tasks.ci_experiment.commands import push
+
+    assert "first push only" in push.help["measured_lane"]
+
+
+def test_push_says_a_failure_outside_every_measured_lane_may_be_re_run():
+    from tasks.ci_experiment.commands import push
+
+    assert "re-run once" in push.help["measured_lane"]
+    assert "rules the slug out" in push.body.__doc__
 
 
 E1_HISTORY = {
@@ -725,6 +799,7 @@ def _runs_of(world, slug: str) -> list[str]:
         slug,
         attempt_branches=world.repository,
         run_tracker=world.ports().run_tracker,
+        repetition_records=world.repetition_records,
         now=world.time.now,
     ).splitlines()
 
@@ -785,7 +860,7 @@ def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
     assert world.request_count() == listings + jobs_listings + gate_reasons
 
 
-def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+def _world_of_attempts(tmp_path, *attempts):
     from datetime import timedelta
 
     from tasks.ci_experiment.gate_job import gate_job_name
@@ -805,6 +880,7 @@ def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
                 branch, first, last, **attempt.get("design", {})
             ),
             pushed_at=NOW - timedelta(hours=1),
+            record=attempt.get("record"),
         )
         world.github.start_run(
             branch.name,
@@ -815,7 +891,13 @@ def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
             gate_name=gate_job_name(branch),
             repetition_jobs=attempt["jobs"],
         )
-    return _runs_of(world, "aa-check-cli")
+        for repetition, failure in attempt.get("failures", {}).items():
+            world.fail(branch.arm, repetition, failure=failure)
+    return world
+
+
+def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+    return _runs_of(_world_of_attempts(tmp_path, *attempts), "aa-check-cli")
 
 
 def _repetition_jobs(branch, jobs, *, os="ubuntu-latest", **extra):
@@ -1027,6 +1109,383 @@ def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
                 ) in line
             else:
                 assert ";" not in line
+
+
+def test_runs_for_a_slug_naming_no_measured_lane_prints_as_today(tmp_path):
+    first, second = _branch("candidate", 1), _branch("candidate", 2)
+    world = _world_of_attempts(
+        tmp_path,
+        {
+            "branch": first,
+            "repetitions": (1, 2),
+            "conclusion": "success",
+            "jobs": _repetition_jobs(first, {1: SUCCEEDED, 2: SUCCEEDED}),
+        },
+        {
+            "branch": second,
+            "repetitions": (3, 4),
+            "jobs": _repetition_jobs(second, {3: FAILED, 4: SUCCEEDED}),
+        },
+    )
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    assert lines == [
+        "ci-experiment/aa-check-cli/candidate/1 reps 1-2 1001 completed "
+        "success",
+        "ci-experiment/aa-check-cli/candidate/2 reps 3-4 1002 completed "
+        "failure; 1 of 2 repetitions landed; not landed: rep 3 failed "
+        "[failure] (aa-check-cli / candidate / ubuntu-latest / rep 3)",
+        "baseline: 0 landed repetitions",
+        "candidate: 3 landed repetitions",
+        "ci-experiment:push refuses this slug: a repetition failed; fix the "
+        "task, then start a new slug with the command the push's refusal "
+        "ends with",
+    ]
+    assert world.repetition_records.fetched == []
+
+
+RELEASE_GUARD = "test:integration:release-guard"
+FIRST_RUN = 1001
+SECOND_RUN = 1002
+
+
+def _measuring(*re_runs):
+    from tasks.ci_experiment.history import ExperimentRecord
+    from tasks.ci_experiment.measured_lanes import MeasuredLanes
+
+    return ExperimentRecord(
+        base="base",
+        baseline="base",
+        candidate="candidate",
+        measured_lanes=MeasuredLanes.of((RELEASE_GUARD,)),
+        re_runs=re_runs,
+    )
+
+
+def _job_id(repetition: int) -> int:
+    return repetition * 10 + len("ubuntu-latest")
+
+
+def _flake():
+    from tests.unit.tasks.ci_experiment.push_world import (
+        FLAKE_OUTSIDE_THE_MEASURED_LANE,
+    )
+
+    return FLAKE_OUTSIDE_THE_MEASURED_LANE
+
+
+def _measured_attempt(
+    arm: str,
+    number: int,
+    repetitions: tuple[int, int],
+    failed: dict | None = None,
+    *,
+    re_runs=(),
+    jobs: dict | None = None,
+    status: str = "completed",
+):
+    branch = _branch(arm, number)
+    first, last = repetitions
+    failures = failed or {}
+    conclusions = jobs or (
+        dict.fromkeys(range(first, last + 1), SUCCEEDED)
+        | dict.fromkeys(failures, FAILED)
+    )
+    return {
+        "branch": branch,
+        "repetitions": repetitions,
+        "status": status,
+        "conclusion": "failure" if failures else "success",
+        "record": _measuring(*re_runs),
+        "jobs": _repetition_jobs(branch, conclusions),
+        "failures": failures,
+    }
+
+
+def _re_run_of_rep_3(**changes):
+    from tasks.ci_experiment.history import ReRun
+
+    attempt = {"jobs": {6: SUCCEEDED}} | changes
+    return _measured_attempt(
+        "baseline", 2, (6, 6), re_runs=(ReRun(6, 3, FIRST_RUN),), **attempt
+    )
+
+
+def _landed_candidate(number: int = 1):
+    return _measured_attempt("candidate", number, (1, 5))
+
+
+def _lines_starting(lines: list[str], start: str) -> list[str]:
+    return [line for line in lines if line.startswith(start)]
+
+
+def test_runs_shows_a_re_run_against_the_failed_run_with_every_field(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert _lines_starting(lines, "set aside:") == [
+        f"set aside: baseline rep 3, run {FIRST_RUN} job {_job_id(3)} "
+        "(aa-check-cli / baseline / ubuntu-latest / rep 3): "
+        "test:integration:design-automation (a click that navigates to an "
+        "internal host is refused); re-run: rep 6 in run "
+        f"{SECOND_RUN}"
+    ]
+
+
+def test_runs_counts_the_re_run_and_not_the_set_aside_job(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert f"baseline runs that count: {SECOND_RUN}" in lines
+    assert f"baseline set-aside jobs: {_job_id(3)}" in lines
+    assert "baseline: 1 landed repetitions" in lines
+
+
+def test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    runs_lines = [line for line in lines if line.startswith("baseline runs")]
+    assert runs_lines == [f"baseline runs that count: {SECOND_RUN}"]
+
+
+def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert f"baseline runs that count: {SECOND_RUN}" in lines
+    assert (
+        "baseline runs holding a set-aside job (not given to "
+        "measure:compare-ci; see Failed repetitions): "
+        f"{FIRST_RUN} (jobs {_job_id(3)})"
+    ) in lines
+
+
+@pytest.mark.parametrize(
+    ("re_run", "standing"),
+    [
+        ((), "not yet pushed"),
+        (
+            ({"jobs": {6: ("in_progress", None)}, "status": "in_progress"},),
+            "rep 6 pending",
+        ),
+        (({},), f"rep 6 in run {SECOND_RUN}"),
+    ],
+    ids=["not yet pushed", "pending", "landed"],
+)
+def test_runs_shows_each_re_run_standing(tmp_path, re_run, standing):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        *(_re_run_of_rep_3(**changes) for changes in re_run),
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert set_aside.endswith(f"; re-run: {standing}")
+
+
+@pytest.mark.parametrize(
+    ("re_run", "standing"),
+    [
+        ({6: CANCELLED}, f"owed again (rep 6 cancelled in run {SECOND_RUN})"),
+        ({6: FAILED}, f"rep 6 failed in run {SECOND_RUN}"),
+    ],
+    ids=["cancelled", "failed"],
+)
+def test_runs_shows_a_re_run_that_did_not_land_as_it_ended(
+    tmp_path, re_run, standing
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        {**_re_run_of_rep_3(jobs=re_run), "conclusion": "failure"},
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert set_aside.endswith(f"; re-run: {standing}")
+
+
+def test_runs_reports_a_held_failure(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt(
+            "baseline",
+            1,
+            (1, 2),
+            {1: _flake()},
+            jobs={1: FAILED, 2: ("in_progress", None)},
+            status="in_progress",
+        ),
+    )
+
+    assert (
+        f"held: baseline rep 1 failed in run {FIRST_RUN}, still in "
+        "progress; judged once the run completes"
+    ) in lines
+    assert lines[-1] != PUSH_REFUSES
+
+
+PUSH_REFUSES = (
+    "ci-experiment:push refuses this slug: a repetition failed; fix the "
+    "task, then start a new slug with the command the push's refusal ends "
+    "with"
+)
+
+
+def test_runs_for_an_unreadable_record_says_push_refuses(tmp_path):
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.repetition_records.unreadable.add(FIRST_RUN)
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    (ruled_out,) = _lines_starting(lines, "ruled out:")
+    assert f"run {FIRST_RUN} repetition 3" in ruled_out
+    assert "record cannot be read" in ruled_out
+    assert lines[-1] == PUSH_REFUSES
+
+
+@pytest.mark.parametrize("succeeded", [False, True])
+def test_runs_names_a_run_re_run_on_github_as_ruling_the_slug_out(
+    tmp_path, succeeded
+):
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.github.re_run_on_github(FIRST_RUN, succeeded=succeeded)
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    (ruled_out,) = _lines_starting(lines, "ruled out:")
+    assert f"run {FIRST_RUN} (attempt 2 on GitHub)" in ruled_out
+    assert _lines_starting(lines, "set aside:") == []
+    assert lines[-1] == PUSH_REFUSES
+
+
+def test_runs_waits_with_exit_75_for_an_unreachable_record(tmp_path):
+    from tasks.ci_experiment.commands import refused
+    from tasks.ci_experiment.refusals import ExperimentRefusedError
+
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.repetition_records.unreachable.add(FIRST_RUN)
+
+    with pytest.raises(ExperimentRefusedError) as raised:
+        _runs_of(world, "aa-check-cli")
+
+    assert refused(raised.value).code == 75
+
+
+def test_runs_refuses_an_unmatched_re_run_marking(tmp_path):
+    from tasks.ci_experiment.commands import refused
+    from tasks.ci_experiment.history import ReRun
+    from tasks.ci_experiment.refusals import ExperimentRefusedError
+
+    world = _world_of_attempts(
+        tmp_path,
+        _measured_attempt(
+            "baseline", 1, (6, 6), re_runs=(ReRun(6, 3, FIRST_RUN),)
+        ),
+    )
+
+    with pytest.raises(ExperimentRefusedError) as raised:
+        _runs_of(world, "aa-check-cli")
+
+    assert refused(raised.value).code == 1
+    assert "could be re-run twice" in str(raised.value)
+
+
+def test_runs_lists_a_run_with_two_set_aside_repetitions_once(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
+    )
+
+    holding = _lines_starting(lines, "baseline runs holding a set-aside job")
+    assert holding == [
+        "baseline runs holding a set-aside job (not given to "
+        "measure:compare-ci; see Failed repetitions): "
+        f"{FIRST_RUN} (jobs {_job_id(2)}, {_job_id(4)})"
+    ]
+    assert len(_lines_starting(lines, "set aside:")) == 2
+
+
+def test_runs_lists_the_set_aside_job_ids_of_each_arm(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
+        _landed_candidate(),
+    )
+
+    assert f"baseline set-aside jobs: {_job_id(2)}, {_job_id(4)}" in lines
+    assert "candidate set-aside jobs: none" in lines
+
+
+def test_runs_reports_two_failing_tasks_and_their_tests(tmp_path):
+    from tests.unit.tasks.ci_experiment.push_world import RepetitionFailure
+
+    two_tasks = RepetitionFailure(
+        tasks=(
+            ("test:integration:design-automation", "a refused click"),
+            ("test:integration:entrypoint", "a missing launcher"),
+        )
+    )
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: two_tasks}),
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert (
+        "): test:integration:design-automation (a refused click), "
+        "test:integration:entrypoint (a missing launcher); re-run:"
+    ) in set_aside
+
+
+@pytest.mark.parametrize(
+    ("candidate_failed", "refuses"),
+    [(False, False), (True, True)],
+    ids=["only a set-aside", "a candidate failure too"],
+)
+def test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out(
+    tmp_path, candidate_failed, refuses
+):
+    candidate_failures = {2: _flake()} if candidate_failed else None
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _measured_attempt("candidate", 1, (1, 5), candidate_failures),
+    )
+
+    assert (PUSH_REFUSES in lines) is refuses
+    assert bool(_lines_starting(lines, "ruled out:")) is refuses
 
 
 def test_nothing_to_push_counts_the_pending_repetitions_apart():

@@ -14,7 +14,7 @@ from tasks.shared.ci_timing.failures import (
 )
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.record import CiRunRecord, JobRecord
+from tasks.shared.ci_timing.record import CiRunRecord
 from tasks.shared.ci_timing.run_reference import RunReference
 from tasks.shared.ci_timing.speed_classes import (
     SpeedClassification,
@@ -26,24 +26,15 @@ from tasks.shared.paths import REPO_ROOT
 
 from .api_requests import ApiRequestRecord
 from .branches import ExperimentBranch
-from .refusals import ChangeRequiredError, TransientRefusalError
+from .recorded_repetitions import (
+    RecordedJob,
+    RepetitionOnOs,
+    RepetitionRecordsUnreachableError,
+    RepetitionRecordsUnreadableError,
+)
+from .refusals import ChangeRequiredError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan
-from .speed_class_counts import RepetitionOnOs
-
-
-class SpeedRecordsUnreachableError(TransientRefusalError):
-    def __init__(self, run_id: int, reason: str) -> None:
-        super().__init__(
-            f"the runner speeds of run {run_id} cannot be read yet: {reason}"
-        )
-
-
-class SpeedRecordsUnreadableError(ChangeRequiredError):
-    def __init__(self, run_id: int, reason: str) -> None:
-        super().__init__(
-            f"the runner speeds of run {run_id} cannot be read: {reason}"
-        )
 
 
 class SignaturesUnreadableError(ChangeRequiredError):
@@ -74,7 +65,7 @@ class ReservedTransport:
         return self._transport.get(endpoint, accept)
 
 
-class SpeedRecords:
+class RepetitionRecordReader:
     def __init__(
         self,
         repository: str,
@@ -89,10 +80,13 @@ class SpeedRecords:
 
     def repetition_jobs(
         self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]:
-        jobs = {job.name: job for job in self._record_of(run_id).jobs}
+    ) -> Mapping[RepetitionOnOs, RecordedJob]:
+        record = self._record_of(run_id)
+        jobs = {job.name: job for job in record.jobs}
         return {
-            RepetitionOnOs(os, repetition): jobs[name]
+            RepetitionOnOs(os, repetition): RecordedJob(
+                jobs[name], record.attempt
+            )
             for os in plan.os_counts
             for repetition in plan.repetitions.repetitions
             if (name := repetition_job_name(branch, os, repetition)) in jobs
@@ -110,23 +104,27 @@ class SpeedRecords:
                 signatures=self._signatures,
             )
         except ApiRequestError as error:
-            raise SpeedRecordsUnreachableError(run_id, str(error)) from error
+            raise RepetitionRecordsUnreachableError(
+                run_id, str(error)
+            ) from error
         except CiTimingRefusedError as error:
-            raise SpeedRecordsUnreadableError(run_id, str(error)) from error
+            raise RepetitionRecordsUnreadableError(
+                run_id, str(error)
+            ) from error
 
 
-def live_speed_records(
+def live_repetition_records(
     repository: str,
     record: ApiRequestRecord,
     *,
     signatures_file: Path = SIGNATURES_FILE,
     copies_root: Path = REPO_ROOT / CI_COPIES_ROOT,
-) -> SpeedRecords:
+) -> RepetitionRecordReader:
     try:
         signatures = load_signatures(signatures_file)
     except CiTimingRefusedError as error:
         raise SignaturesUnreadableError(str(error)) from error
-    return SpeedRecords(
+    return RepetitionRecordReader(
         repository,
         ReservedTransport(record, live_transport()),
         CopySource(copies_root, writable=True),

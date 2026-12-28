@@ -640,3 +640,56 @@ def test_a_run_answered_without_an_id_is_a_failed_read():
         _tracker(api).run_status(BRANCH, 77)
 
     assert run in str(failed.value)
+
+
+def _re_run_on_github(run: dict, attempt: int) -> dict:
+    return {**run, "run_attempt": attempt}
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion"),
+    [
+        ("completed", "success"),
+        ("completed", "failure"),
+        ("in_progress", "success"),
+    ],
+)
+def test_a_runs_attempt_on_github_is_read_from_its_listing(status, conclusion):
+    api = FakeActionsApi(
+        runs=[_re_run_on_github(_attempt_run(status, conclusion), 2)],
+        jobs={77: [_gate("success"), _repetition("success")]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.run_attempt == 2
+
+
+def test_a_polled_run_carries_its_attempt_on_github():
+    run = f"{RUNS_PATH}/77"
+    api = FakeActionsApi(
+        answers={run: _re_run_on_github(_attempt_run("in_progress"), 3)}
+    )
+
+    assert _tracker(api).run_status(BRANCH, 77) == InFlightRun(
+        77, "in_progress", run_attempt=3
+    )
+
+
+@pytest.mark.parametrize("attempt", [None, 0, "2", True])
+def test_a_run_without_a_readable_attempt_on_github_is_a_failed_read(attempt):
+    from tasks.ci_experiment.refusals import GhRequestFailedError
+
+    run = f"{RUNS_PATH}/77"
+    answer = (
+        _experiment_run_without("run_attempt")
+        if attempt is None
+        else _re_run_on_github(_attempt_run("completed"), attempt)
+    )
+    api = FakeActionsApi(answers={run: answer})
+
+    with pytest.raises(GhRequestFailedError) as failed:
+        _tracker(api).run_status(BRANCH, 77)
+
+    assert "attempt" in str(failed.value)

@@ -1,5 +1,5 @@
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -18,6 +18,8 @@ from .workflow import Workflow
 PROTECTED_DIRECTORY = f"{HARNESS_DIRECTORY}/"
 PROTECTED_FILES = frozenset({"pyproject.toml", "uv.lock"})
 GATE_PATH = f"{HARNESS_DIRECTORY}/{GATE_MODULE}.py"
+FAILURE_JUDGEMENT_MODULE = "failed_repetitions"
+FAILURE_JUDGEMENT_PATH = f"{HARNESS_DIRECTORY}/{FAILURE_JUDGEMENT_MODULE}.py"
 
 
 class BaseNotOnMainError(ChangeRequiredError):
@@ -52,6 +54,16 @@ class BaseLacksTheGateError(ChangeRequiredError):
         )
 
 
+class BaseCannotJudgeMeasuredLanesError(ChangeRequiredError):
+    def __init__(self, base: str) -> None:
+        super().__init__(
+            f"the base {base} has no {FAILURE_JUDGEMENT_PATH}, so a slug "
+            "from it was not meant to set aside a failure outside its "
+            "measured lanes; experiment from a main commit that holds it, or "
+            "name no measured lane"
+        )
+
+
 class HarnessDiffersError(ChangeRequiredError):
     def __init__(self, module: str, base: str) -> None:
         super().__init__(
@@ -76,7 +88,9 @@ def require_admissible(
 ) -> None:
     _require_base_on_main(revisions, settings)
     _require_candidate_on_base(revisions, settings)
-    _require_the_running_gate(revisions, settings.base)
+    at_base = revisions.harness_at(settings.base)
+    _require_the_running_gate(at_base, settings.base)
+    _require_a_base_judging_its_measured_lanes(at_base, settings)
     for attempt in attempts:
         _require_the_gate_untouched(revisions, attempt)
         _require_guarded(revisions, attempt)
@@ -127,14 +141,23 @@ def _require_candidate_on_base(
         raise CandidateNotOnBaseError(settings.candidate, settings.base)
 
 
-def _require_the_running_gate(revisions: Revisions, base: str) -> None:
-    at_base = revisions.harness_at(base)
+def _require_the_running_gate(at_base: Mapping[str, str], base: str) -> None:
     if f"{GATE_MODULE}.py" not in at_base:
         raise BaseLacksTheGateError(base)
     running = running_harness()
     for module in sorted(gate_closure(running)):
         if at_base.get(f"{module}.py") != running[f"{module}.py"]:
             raise HarnessDiffersError(module, base)
+
+
+def _require_a_base_judging_its_measured_lanes(
+    at_base: Mapping[str, str], settings: ExperimentSettings
+) -> None:
+    if (
+        settings.measured_lanes
+        and f"{FAILURE_JUDGEMENT_MODULE}.py" not in at_base
+    ):
+        raise BaseCannotJudgeMeasuredLanesError(settings.base)
 
 
 def _require_the_gate_untouched(

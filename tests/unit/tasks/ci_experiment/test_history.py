@@ -12,6 +12,7 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     FailedRepetitionError,
+    MeasuredLanesDisagreeError,
     MismatchedOutcomeError,
     PushedAttempt,
     PushedAttempts,
@@ -19,10 +20,14 @@ from tasks.ci_experiment.history import (
     RepeatedAttemptError,
     RepetitionJob,
     RepetitionStanding,
+    ReRun,
+    ReRunOutsideItsAttemptError,
     UnreasonedOutcome,
     require_no_failed_repetition,
+    settings_recorded_by,
     standing_of,
 )
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 from tasks.ci_experiment.repetition_job import repetition_job_name
 from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
 from tasks.ci_experiment.runs import (
@@ -47,6 +52,7 @@ ATTEMPT = PushedAttempt(
     record=ExperimentRecord(base="b", baseline="b", candidate="c"),
     pushed_at=PUSHED_AT,
     cache_policy=CachePolicy.RESTORE_ONLY,
+    continues_past_a_failed_task=True,
 )
 
 
@@ -58,6 +64,177 @@ def _run(state: AttemptRunState) -> AttemptRun:
         state=state,
         jobs=RunJobs.of(()),
     )
+
+
+RELEASE_GUARD = "test:integration:release-guard"
+ENTRYPOINT = "test:integration:entrypoint"
+
+
+def test_a_record_round_trips_its_measured_lanes():
+    record = ExperimentRecord(
+        base="b",
+        baseline="b",
+        candidate="c",
+        measured_lanes=MeasuredLanes.of([RELEASE_GUARD, ENTRYPOINT]),
+    )
+
+    description = record.describing("CI experiment aa / baseline / attempt 1")
+
+    assert description.endswith(
+        "Experiment-Candidate: c\n"
+        f"Experiment-Measured-Lane: {ENTRYPOINT}\n"
+        f"Experiment-Measured-Lane: {RELEASE_GUARD}\n"
+    )
+    assert ExperimentRecord.from_description(description) == record
+
+
+def test_a_record_without_measured_lanes_reads_as_naming_none():
+    record = ExperimentRecord(base="b", baseline="b", candidate="c")
+
+    description = record.describing("CI experiment aa / baseline / attempt 1")
+
+    assert "Experiment-Measured-Lane" not in description
+    read = ExperimentRecord.from_description(description)
+    assert read == record
+    assert read is not None
+    assert not read.measured_lanes
+
+
+def test_a_record_naming_measured_lanes_still_needs_its_three_revisions():
+    assert (
+        ExperimentRecord.from_description(
+            f"title\n\nExperiment-Measured-Lane: {RELEASE_GUARD}\n"
+        )
+        is None
+    )
+
+
+def test_a_re_run_reads_back_from_its_trailer():
+    re_run = ReRun(
+        repetition=12, failed_repetition=3, failed_run_id=52134378830
+    )
+
+    assert re_run.as_trailer() == (
+        "Experiment-Re-run: rep 12 re-runs rep 3 of run 52134378830"
+    )
+    assert ReRun.from_trailer("rep 12 re-runs rep 3 of run 52134378830") == (
+        re_run
+    )
+
+
+def test_a_record_round_trips_its_re_runs():
+    record = ExperimentRecord(
+        base="b",
+        baseline="b",
+        candidate="c",
+        measured_lanes=MeasuredLanes.of([RELEASE_GUARD]),
+        re_runs=(ReRun(12, 3, 70), ReRun(13, 5, 71)),
+    )
+
+    description = record.describing("CI experiment aa / baseline / attempt 4")
+
+    assert description.endswith(
+        f"Experiment-Measured-Lane: {RELEASE_GUARD}\n"
+        "Experiment-Re-run: rep 12 re-runs rep 3 of run 70\n"
+        "Experiment-Re-run: rep 13 re-runs rep 5 of run 71\n"
+    )
+    assert ExperimentRecord.from_description(description) == record
+
+
+def test_a_record_without_re_runs_marks_none():
+    record = ExperimentRecord(base="b", baseline="b", candidate="c")
+
+    read = ExperimentRecord.from_description(record.describing("title"))
+
+    assert read is not None
+    assert read.re_runs == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rep 12 re-runs rep 3",
+        "rep twelve re-runs rep 3 of run 70",
+        "rep 12 re-runs rep 3 of run 70 again",
+        "",
+    ],
+)
+def test_an_unparseable_re_run_line_makes_the_record_unreadable(value):
+    description = (
+        ExperimentRecord(base="b", baseline="b", candidate="c").describing(
+            "title"
+        )
+        + f"Experiment-Re-run: {value}\n"
+    )
+
+    assert ReRun.from_trailer(value) is None
+    assert ExperimentRecord.from_description(description) is None
+
+
+def _marking(*re_runs: ReRun) -> PushedAttempt:
+    return dataclasses.replace(
+        ATTEMPT, record=dataclasses.replace(ATTEMPT.record, re_runs=re_runs)
+    )
+
+
+def test_a_pushed_attempt_re_running_its_own_repetitions_stands():
+    attempt = _marking(ReRun(1, 7, 70), ReRun(5, 8, 70))
+
+    assert attempt.record.re_runs == (ReRun(1, 7, 70), ReRun(5, 8, 70))
+
+
+@pytest.mark.parametrize("repetition", [0, 6])
+def test_a_pushed_attempt_with_a_re_run_outside_its_repetitions_is_refused(
+    repetition,
+):
+    with pytest.raises(ReRunOutsideItsAttemptError) as refused:
+        _marking(ReRun(repetition, 3, 70))
+
+    assert f"rep {repetition} re-runs rep 3 of run 70" in str(refused.value)
+    assert "repetitions 1 to 5" in str(refused.value)
+
+
+def _attempt_measuring(attempt: int, *lanes: str) -> PushedAttempt:
+    return dataclasses.replace(
+        ATTEMPT,
+        branch=ExperimentBranch("aa-check", Arm.BASELINE, attempt),
+        record=dataclasses.replace(
+            ATTEMPT.record, measured_lanes=MeasuredLanes.of(lanes)
+        ),
+    )
+
+
+def test_a_pushed_attempts_settings_carry_its_measured_lanes():
+    attempt = _attempt_measuring(1, RELEASE_GUARD)
+
+    assert attempt.settings.measured_lanes == MeasuredLanes.of([RELEASE_GUARD])
+
+
+def test_the_settings_recorded_by_attempts_agreeing_on_their_lanes_are_theirs():
+    attempts = [
+        _attempt_measuring(1, RELEASE_GUARD),
+        _attempt_measuring(2, RELEASE_GUARD),
+    ]
+
+    assert settings_recorded_by(attempts) == attempts[0].settings
+
+
+def test_no_attempt_records_no_settings():
+    assert settings_recorded_by([]) is None
+
+
+def test_attempts_recording_different_measured_lanes_are_refused():
+    attempts = [
+        _attempt_measuring(1, RELEASE_GUARD),
+        _attempt_measuring(2, RELEASE_GUARD, ENTRYPOINT),
+    ]
+
+    with pytest.raises(MeasuredLanesDisagreeError) as refused:
+        settings_recorded_by(attempts)
+
+    message = str(refused.value)
+    assert "ci-experiment/aa-check/baseline/1" in message
+    assert "ci-experiment/aa-check/baseline/2" in message
 
 
 def test_run_listing_patience_is_five_minutes():
@@ -203,7 +380,7 @@ def _failed(history: ArmHistory) -> list[tuple[str, int | None, int, str]]:
             attempt.branch.name,
             attempt.run_id,
             outcome.repetition,
-            outcome.job.name,
+            outcome.first_job.name,
         )
         for attempt in history.failed_attempts
         for outcome in attempt.failed
@@ -231,7 +408,7 @@ def test_a_failed_repetition_job_names_its_attempt_run_and_job(conclusion):
     ]
     (failed,) = history.failed_attempts[0].failed
     assert failed.standing is RepetitionStanding.FAILED
-    assert failed.job.observed == conclusion
+    assert failed.first_job.observed == conclusion
 
 
 def test_each_failed_repetition_of_an_attempt_is_an_outcome():
@@ -277,6 +454,39 @@ def test_a_repetition_failed_on_any_os_failed(macos):
             "aa-check / baseline / ubuntu-latest / rep 1",
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "oses",
+    [(MACOS, UBUNTU), (UBUNTU, MACOS)],
+    ids=["macos first", "ubuntu first"],
+)
+def test_a_failed_outcome_carries_every_failed_job(oses):
+    attempt = _attempt(repetitions=RepetitionRange(1, 1), oses=oses)
+    run = _completed(
+        _job(attempt, 1, "failure", os=MACOS),
+        _job(attempt, 1, "timed_out", os=UBUNTU),
+    )
+
+    (failed,) = _history(attempt, run).failed_attempts[0].failed
+
+    assert [(job.name, job.observed) for job in failed.jobs] == [
+        (_name(attempt, 1, os), {MACOS: "failure", UBUNTU: "timed_out"}[os])
+        for os in oses
+    ]
+
+
+def test_the_failed_repetition_refusal_still_names_the_first_failed_job():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1), oses=(MACOS, UBUNTU))
+    run = _completed(
+        _job(attempt, 1, "failure", os=MACOS),
+        _job(attempt, 1, "failure", os=UBUNTU),
+    )
+
+    message = _refused_over(_history(attempt, run))
+
+    assert f"repetition 1: {_name(attempt, 1, MACOS)}" in message
+    assert _name(attempt, 1, UBUNTU) not in message
 
 
 def test_a_cancelled_run_still_shows_a_repetition_that_failed_before():
@@ -414,8 +624,10 @@ def _outcomes(
         (
             outcome.repetition,
             outcome.standing,
-            outcome.job.name if isinstance(outcome, ReasonedOutcome) else None,
-            outcome.job.observed
+            outcome.first_job.name
+            if isinstance(outcome, ReasonedOutcome)
+            else None,
+            outcome.first_job.observed
             if isinstance(outcome, ReasonedOutcome)
             else None,
         )
@@ -774,7 +986,7 @@ def test_a_whole_attempt_not_landing_gives_its_repetitions_no_reasons():
     ],
 )
 def test_an_outcome_with_a_reason_cannot_stand_without_its_job(standing):
-    ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))
+    ReasonedOutcome(1, standing, (RepetitionJob("rep 1", "x"),))
 
     with pytest.raises(MismatchedOutcomeError):
         UnreasonedOutcome(1, standing)
@@ -792,4 +1004,4 @@ def test_an_outcome_without_a_reason_cannot_name_a_job(standing):
     UnreasonedOutcome(1, standing)
 
     with pytest.raises(MismatchedOutcomeError):
-        ReasonedOutcome(1, standing, RepetitionJob("rep 1", "x"))
+        ReasonedOutcome(1, standing, (RepetitionJob("rep 1", "x"),))

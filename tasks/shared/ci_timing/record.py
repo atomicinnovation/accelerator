@@ -1,9 +1,9 @@
 from datetime import datetime
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import Annotated, Final, Literal, override
+from typing import Annotated, Final, Literal, Self, override
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.build_measurement.timeline import TaskOutcome
@@ -16,7 +16,7 @@ from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.files import atomic_write_text
 
 RECORD_NAME = "record.json"
-CI_RUN_RECORD_VERSION: Final = 2
+CI_RUN_RECORD_VERSION: Final = 3
 
 
 @unique
@@ -223,11 +223,35 @@ type FailureCause = Annotated[
 ]
 
 
+class FailingTask(RecordModel):
+    task: str
+    test: Reading[str] | None
+
+
 class FailureAttribution(RecordModel):
     step: Reading[str]
     task: str | None
     test: Reading[str] | None
+    failing_tasks: tuple[FailingTask, ...]
     cause: FailureCause
+
+    @model_validator(mode="after")
+    def _attributed_to_the_first_failing_task(self) -> Self:
+        match self.failing_tasks, self.task:
+            case (), None:
+                pass
+            case (), _:
+                raise ValueError(f"it names {self.task} but no failing task")
+            case _, None:
+                raise ValueError("it names failing tasks but names no task")
+            case (first, *_), _ if (first.task, first.test) != (
+                self.task,
+                self.test,
+            ):
+                raise ValueError(
+                    "its task and test disagree with its first failing task"
+                )
+        return self
 
 
 class SignaturesSource(RecordModel):
@@ -346,7 +370,7 @@ class Qualification(RecordModel):
 
 
 class CiRunRecord(RecordModel):
-    schema_version: Literal[2] = CI_RUN_RECORD_VERSION
+    schema_version: Literal[3] = CI_RUN_RECORD_VERSION
     repository: str
     run_id: int
     attempt: int

@@ -19,6 +19,13 @@ entry from ``gh api repos/atomicinnovation/accelerator/actions/jobs/<id>``:
 - ``unmatched-pytest``: job 155511337851 of run 50403277214, whose
   ``test:unit:tasks`` failed a test (lines 1, 53, 182, 186, 364, 523, 791 and
   9689-9796).
+
+The saved copy ``copies/experiment-failed-repetition`` is run 52134378830,
+an experiment repetition whose job 161208653022 failed in
+``test:integration:design-automation``. It keeps only that job, and its log
+only the lines outside lane output and those of the failing lane and
+``test:integration:release-guard``, beside every task's start, finish and
+failure lines.
 """
 
 import hashlib
@@ -26,14 +33,16 @@ import traceback
 
 import pytest
 
-from tasks.shared.build_measurement.timeline import StampedLine
+from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
 from tasks.shared.ci_timing.failures import (
     SIGNATURES_FILE,
     attribute_failure,
     load_signatures,
 )
 from tasks.shared.ci_timing.job_log import LoggedStep, StepLines, lines_by_step
+from tasks.shared.ci_timing.reading import read_run
 from tasks.shared.ci_timing.record import (
+    FailingTask,
     FailureAttribution,
     MatchedSignature,
     NotReported,
@@ -41,6 +50,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
     Unmatched,
 )
+from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.main_publication import (
     BuiltCommit,
     BuiltCommitConflictsWithMainError,
@@ -62,8 +72,11 @@ from tasks.shared.paths import REPO_ROOT
 from tasks.shared.push_report import PushReport
 from tests.unit.tasks.shared.ci_timing.doubles import (
     PRERELEASE_OPENINGS,
+    RELEASE_GUARD,
     STEP_ATTRIBUTION,
+    lines_run_past_a_failure,
     logged_steps,
+    saved_fixture_copy,
     step_attribution_job,
     step_attribution_log,
 )
@@ -206,6 +219,127 @@ class TestTheFailingTask:
         )
 
 
+ENTRYPOINT = "test:integration:entrypoint"
+DESIGN_AUTOMATION = "test:integration:design-automation"
+ENTRYPOINT_TEST = (
+    "tests/integration/entrypoint/test_accelerator_entrypoint.py"
+    "::test_concurrent_cold_cache_slow_downloader_all_succeed"
+)
+REFUSED_CLICK = "a click that navigates to an internal host is refused"
+
+
+def _failing(task: str, *lines: str) -> tuple[str, ...]:
+    prefix = _task_prefix(task)
+    return (
+        *(f"{prefix} {line}" for line in lines),
+        f"{prefix} \x1b[31mERROR\x1b[0m task failed",
+    )
+
+
+def _two_lanes_failing() -> FailureAttribution:
+    return attribute_failure(
+        [
+            _step(
+                "Run integration tests",
+                *_failing(ENTRYPOINT, f"FAILED {ENTRYPOINT_TEST} - timed out"),
+                *_failing(DESIGN_AUTOMATION, f"not ok 1 - {REFUSED_CLICK}"),
+                failed=True,
+            )
+        ],
+        COMMITTED,
+    )
+
+
+class TestEveryFailingTask:
+    def test_every_failing_task_is_named_with_its_failing_test(self):
+        assert _two_lanes_failing().failing_tasks == (
+            FailingTask(task=ENTRYPOINT, test=Reported(value=ENTRYPOINT_TEST)),
+            FailingTask(
+                task=DESIGN_AUTOMATION, test=Reported(value=REFUSED_CLICK)
+            ),
+        )
+
+    def test_a_failing_task_that_is_not_a_lane_has_no_failing_test(self):
+        failure = attribute_failure(
+            [_step("Lint", *_failing("lint:cli:check"), failed=True)],
+            COMMITTED,
+        )
+
+        assert failure.failing_tasks == (
+            FailingTask(task="lint:cli:check", test=None),
+        )
+
+    def test_a_failing_lane_that_names_no_test_is_marked_not_reported(self):
+        failure = attribute_failure(
+            [
+                _step(
+                    "Run integration tests",
+                    *_failing(ENTRYPOINT, "collected 0 items"),
+                    failed=True,
+                )
+            ],
+            COMMITTED,
+        )
+
+        assert failure.failing_tasks == (
+            FailingTask(
+                task=ENTRYPOINT,
+                test=NotReported(
+                    reason=NotReportedReason.NO_FAILING_TEST_NAMED
+                ),
+            ),
+        )
+
+    def test_the_first_failing_task_agrees_with_the_attributed_task(self):
+        failure = _two_lanes_failing()
+
+        assert (failure.task, failure.test) == (
+            failure.failing_tasks[0].task,
+            failure.failing_tasks[0].test,
+        )
+
+    def test_a_step_that_ran_no_task_names_no_failing_task(self):
+        failure = attribute_failure(
+            [_step("Build", "##[error]boom", failed=True)], COMMITTED
+        )
+
+        assert failure.failing_tasks == ()
+
+
+class TestALogOfTasksRunPastAFailure:
+    def test_names_the_failing_task_once(self):
+        failure = attribute_failure(lines_run_past_a_failure(), COMMITTED)
+
+        assert failure.failing_tasks == (
+            FailingTask(task=ENTRYPOINT, test=Reported(value=ENTRYPOINT_TEST)),
+        )
+
+    def test_shows_a_lane_run_past_another_lanes_failure_finishing(self):
+        records = {
+            record.name: record
+            for record in task_records(lines_run_past_a_failure())
+        }
+
+        assert records[RELEASE_GUARD].outcome is TaskOutcome.SUCCEEDED
+        assert records[RELEASE_GUARD].finished_in_seconds == Reported(
+            value=733.02
+        )
+        assert records[ENTRYPOINT].outcome is TaskOutcome.FAILED
+
+
+def test_a_saved_real_failure_names_its_failing_tasks(tmp_path):
+    record = read_run(
+        saved_fixture_copy("experiment-failed-repetition", tmp_path),
+        COMMITTED,
+    )
+
+    [job] = record.jobs
+    assert isinstance(job.failure, Reported)
+    assert job.failure.value.failing_tasks == (
+        FailingTask(task=DESIGN_AUTOMATION, test=Reported(value=REFUSED_CLICK)),
+    )
+
+
 class TestARejectedPush:
     def test_is_attributed_to_finalise_prerelease_as_rejected_push(self):
         assert attribute_failure(_rejected_push(), COMMITTED) == (
@@ -213,6 +347,9 @@ class TestARejectedPush:
                 step=Reported(value="Finalise prerelease"),
                 task="prerelease:finalise",
                 test=None,
+                failing_tasks=(
+                    FailingTask(task="prerelease:finalise", test=None),
+                ),
                 cause=MatchedSignature(signature="rejected-push"),
             )
         )
@@ -366,6 +503,7 @@ def test_a_time_driven_policy_check_is_matched_naming_its_task(
             step=Reported(value=step),
             task=task,
             test=test,
+            failing_tasks=(FailingTask(task=task, test=test),),
             cause=MatchedSignature(signature="time-driven-policy-check"),
         )
     )
