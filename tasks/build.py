@@ -437,7 +437,9 @@ def _prove_scan_sees_cross_compiled_canary(
             "canary built with test-loopback, so it cannot be trusted to "
             "guard this triple's release artefacts"
         )
-    print(f"test-loopback scan: sees the canary's marker on {triple}")
+    print(
+        f"test-loopback scan: sees the canary's marker on {triple}", flush=True
+    )
 
 
 @task
@@ -701,7 +703,7 @@ def assert_launcher_carries_build_stamp(
             f"launcher {launcher} reports the build time {report.built!r}, "
             f"not one {window}; {stamp_refusal_cause(stamp)}"
         )
-    print(f"build stamp: {launcher.name} reports {report.built}")
+    print(f"build stamp: {launcher.name} reports {report.built}", flush=True)
 
 
 def assert_host_launcher_carries_build_stamp(window: BuildWindow) -> None:
@@ -731,7 +733,10 @@ def assert_staged_launchers_carry_build_stamp(window: BuildWindow) -> None:
                 f"{window} (found: {_listed(stamps)}); "
                 f"{stamp_refusal_cause(stamps[0] if stamps else None)}"
             )
-    print(f"build stamp: all {len(TARGETS)} staged launchers in window")
+    print(
+        f"build stamp: all {len(TARGETS)} staged launchers in window",
+        flush=True,
+    )
 
 
 @task

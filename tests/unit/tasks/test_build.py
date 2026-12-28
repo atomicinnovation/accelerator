@@ -1,6 +1,9 @@
+import io
 import shutil
 import tarfile
 import time
+from collections.abc import Callable
+from contextlib import redirect_stdout
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -47,6 +50,13 @@ def ctx():
     m = MagicMock(spec=Context)
     m.run.return_value = MagicMock(return_code=0, stdout="")
     return m
+
+
+def _delivered_through_a_pipe(action: Callable[[], object]) -> str:
+    pipe = io.BytesIO()
+    with redirect_stdout(io.TextIOWrapper(pipe, encoding="utf-8")):
+        action()
+        return pipe.getvalue().decode()
 
 
 _VENDORED_SHIM_DIR = _REPO_ROOT / "bin"
@@ -265,6 +275,17 @@ class TestAssertLauncherCarriesBuildStamp:
             f"build stamp: {launcher.name} reports {built}\n"
         )
 
+    def test_the_success_line_reaches_a_piped_stdout_at_once(self, tmp_path):
+        launcher = _launcher_reporting(tmp_path, _IN_WINDOW)
+
+        delivered = _delivered_through_a_pipe(
+            lambda: assert_launcher_carries_build_stamp(launcher, _WINDOW)
+        )
+
+        assert delivered == (
+            f"build stamp: {launcher.name} reports {_IN_WINDOW}\n"
+        )
+
     @pytest.mark.parametrize(
         ("built", "cause"),
         [
@@ -337,6 +358,17 @@ class TestAssertStagedLaunchersCarryBuildStamp:
         assert capsys.readouterr().out == (
             "build stamp: all 4 staged launchers in window\n"
         )
+
+    def test_the_success_line_reaches_a_piped_stdout_at_once(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+
+        delivered = _delivered_through_a_pipe(
+            lambda: assert_staged_launchers_carry_build_stamp(_WINDOW)
+        )
+
+        assert delivered == ("build stamp: all 4 staged launchers in window\n")
 
     def test_refuses_a_launcher_with_only_the_idempotent_placeholder(
         self, mocker, tmp_path
@@ -1007,6 +1039,25 @@ class TestProveScanSeesCrossCompiledCanary:
         tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
 
         assert capsys.readouterr().out.splitlines()[-1] == (
+            f"test-loopback scan: sees the canary's marker on {_CANARY_TRIPLE}"
+        )
+
+    def test_the_success_line_reaches_a_piped_stdout_at_once(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            _CANARY_MACH_O + b"\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+
+        delivered = _delivered_through_a_pipe(
+            lambda: tb._prove_scan_sees_cross_compiled_canary(
+                cargo, _CANARY_TRIPLE
+            )
+        )
+
+        assert delivered.splitlines()[-1] == (
             f"test-loopback scan: sees the canary's marker on {_CANARY_TRIPLE}"
         )
 
