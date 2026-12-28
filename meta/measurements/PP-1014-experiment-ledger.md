@@ -1624,7 +1624,12 @@ Notes:
   - candidate: 52246066553 (rep 1), 52247534436 (rep 2), 52249646580
     (rep 3), 52253172397 (rep 4), 52261199274 (rep 7)
 - **Re-runs**: none; no repetition failed, so none was set aside
-- **Decision**: pending the user's decision. On
+- **Decision**: accepted in the one class, on the user's decision of
+  2026-12-28 (option A) that the three task regressions are runner-speed
+  noise: they concentrate in candidate reps 2 and 4, which ran on the
+  slowest runners of either arm by the speed probe; macOS has no
+  calibrated speed classes to separate them; and none of the three lanes
+  runs code the gate change touches. On
   `job:release-guard-canary-macos-3 / macos-latest` the candidate's
   median, 534 s, lies below the baseline's minimum, 673 s, with no
   failing task. `measure:compare-ci`'s verdict is "rejected" through
@@ -1636,7 +1641,8 @@ Notes:
   74.52 → 105.68 s, `test:integration:hooks` 24.5 → 45.75 s and
   `test:integration:eval-fixtures` 34.4 → 39.49 s (see the notes)
 - **Speed classes**: one uncalibrated class (macOS on 3 CPUs),
-  baseline 5 and candidate 5 runs, judged (rejected, as above)
+  baseline 5 and candidate 5 runs, judged (accepted on the user's
+  decision of 2026-12-28, as above)
 - **Measured saving**: 193 s per run, the job's median falling from
   727 s to 534 s (−27%), inside the predicted 10.6 s to about 258–262 s
   and above 10.6 s, so the falsifier does not fire. Release-guard's
@@ -1644,8 +1650,9 @@ Notes:
   (68.56–148.34)
 - **Pull request**: pending (Phase 7 of the PP-1022 plan)
 - **Post-merge comparison**: not merged
-- **Status**: open; the experiment's figures are recorded, and the
-  three task regressions wait on the user's dated decision
+- **Status**: open; the experiment's verdict is recorded, with the
+  user's decision of 2026-12-28 on the three task regressions; the pull
+  request is Phase 7 of the PP-1022 plan
 
 Notes:
 

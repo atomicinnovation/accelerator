@@ -2247,7 +2247,7 @@ first run.
       test-count guard (16 → 13, accounted for by the Gate change
       entry) and three task regressions in lanes the gate change does
       not touch (`design-automation`, `hooks`, `eval-fixtures`), which
-      wait on the user's dated decision.
+      the user accepted on 2026-12-28 as runner-speed noise (D31).
 - [x] Step 5, macOS: the stopped slugs' run IDs, restore states, runner
       image (`macos-26-arm64` `20261215.0569.1`) and failures recorded
       in their iterations; `release-guard-canary-macos-3`'s run IDs,
@@ -2311,7 +2311,7 @@ first run.
 
 #### Manual Verification
 
-- [ ] Accepted in every judged class on both OSes: candidate median below
+- [x] Accepted in every judged class on both OSes: candidate median below
       the baseline minimum, no regression, no failing task, no lane test
       count falling once the gate change mappings are applied. Met on
       ubuntu (fast class, the one judged; the lane's 16 → 13 accounted
@@ -2320,8 +2320,11 @@ first run.
       `release-guard-canary-macos-3` meets the job figure (candidate
       median 534 s below the baseline's 673 s minimum, no failing task,
       the lane's 16 → 13 accounted for), but `measure:compare-ci` names
-      three task regressions outside the gate change, so the criterion
-      waits on the user's dated decision.
+      three task regressions outside the gate change, which the user
+      accepted on 2026-12-28 (option A) as runner-speed noise: they
+      concentrate in candidate reps 2 and 4, the slowest runners by the
+      speed probe, macOS has no calibrated speed classes, and none of
+      those lanes runs code the change touches (D31). Met on both OSes.
 - [ ] `measure:check-coverage` over the candidate runs reports nothing
       unaccounted for. The tool does not count experiment runs; the
       mapping was checked by hand (Deviations).
@@ -2837,3 +2840,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a baseline flake in either of the two touched lanes is set aside and re-run rather than ruling the slug out; a candidate failure anywhere still rules it out.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--measured-lane test:integration:release-guard`
 - **Pinned by**: none: an experiment input
+
+### D31: Accept `release-guard-canary-macos-3`'s three untouched-lane task regressions as runner-speed noise
+
+- **Decided in**: plan (the user's decision of 2026-12-28)
+- **Status**: active
+- **Alternatives**:
+  - run a further macOS slug to see whether the regressions recur
+  - hold the pull request until macOS has calibrated speed classes
+- **Why**: `test:integration:design-automation` (74.5 → 105.7 s), `test:integration:hooks` (24.5 → 45.8 s) and `test:integration:eval-fixtures` (34.4 → 39.5 s) concentrate in candidate reps 2 and 4, which ran on the slowest runners of either arm by the speed probe; macOS has no calibrated speed classes to separate them; and none of those lanes runs code the gate change touches.
+- **Cost**: a real slowdown in those lanes, should one exist, would show only in the post-merge pull-request comparison.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `accepted in the one class, on the user's decision of`
+- **Pinned by**: none: a ledger record
