@@ -188,6 +188,7 @@ class Gathering:
         figure: Figure | None = None,
         job: str | None = None,
         not_reported: NotReported | None = None,
+        job_id: int | None = None,
     ) -> None:
         self.left_out.append(
             SetLeftOut(
@@ -198,20 +199,19 @@ class Gathering:
                 not_reported=None
                 if not_reported is None
                 else not_reported.reason,
+                job_id=job_id,
             )
         )
 
     def _leave_out_set_aside(
         self, record: CiRunRecord, job: JobRecord, figure: Figure
     ) -> None:
-        self.left_out.append(
-            SetLeftOut(
-                run=run_reference(record),
-                figure=figure,
-                job=job.name,
-                reason=LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
-                job_id=job.job_id,
-            )
+        self.leave_out(
+            record,
+            LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
+            figure=figure,
+            job=job.name,
+            job_id=job.job_id,
         )
 
     def _set_aside_jobs_of(self, record: CiRunRecord) -> Iterator[JobRecord]:
