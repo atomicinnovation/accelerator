@@ -2124,6 +2124,15 @@ pass: a run concludes `success` only when every repetition job did.
     --repetitions 6
   ```
 
+  A first push may also name the lanes the experiment measures, one
+  `--measured-lane <task>` each, as `mise` tasks the CI timing tool knows
+  as lanes (`LANE_RUNNERS` in `tasks/shared/ci_timing/lanes.py`); an
+  unknown lane refuses. They are recorded on every attempt as
+  `Experiment-Measured-Lane` trailers and fixed after the first push like
+  the job: a later push naming other lanes refuses, one naming the same
+  lanes in any order or none keeps them, and the command that starts a
+  new slug carries them. A slug that names none measures no lane.
+
   `--repetitions` (default 5) is a per-arm target of *landed*
   repetitions in one speed class of each stratum the experiment runs on,
   with a cap of three times it per arm. Every push, ubuntu or macOS,
@@ -2427,7 +2436,9 @@ same command later; a refusal that can name a narrower
 command that resumes prints it. A refusal that needs a change exits 1: a guard rule, an
 unsupported job, OS or timeout, a job under test that does not probe its
 runner (`RunnerSpeedNotProbedError`), the trust boundary, a loosened
-`publish` policy, conflicting flags, an unknown slug, a run cancelled as a
+`publish` policy, conflicting flags, an unknown measured lane
+(`UnknownMeasuredLaneError`), attempts of a slug recording different
+measured lanes (`MeasuredLanesDisagreeError`), an unknown slug, a run cancelled as a
 whole, a failed repetition, landed repetitions none of which can be
 placed in a speed class (`RepetitionsCannotBePlacedError`), 3 attempts of
 an arm in a row that landed nothing (`RepetitionsNotLandingError`), a
