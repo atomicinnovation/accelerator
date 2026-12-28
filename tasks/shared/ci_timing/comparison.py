@@ -53,6 +53,7 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     Reported,
 )
+from tasks.shared.ci_timing.set_aside import NO_JOB_SET_ASIDE, SetAsideJobs
 from tasks.shared.ci_timing.speed_classes import (
     CalibrationSource,
     LeftOutForSpeed,
@@ -451,12 +452,13 @@ def judge_figures(
 
 
 def failing_tasks(
-    records: Iterable[CiRunRecord],
+    records: Iterable[CiRunRecord], set_aside: SetAsideJobs
 ) -> tuple[FailingTask, ...]:
     return tuple(
         FailingTask(run=run_reference(record), job=job.name, task=task.name)
         for record in records
         for job in compared_jobs(record)
+        if not set_aside.holds(job)
         for task in reported_items(job.tasks)
         if task.outcome is TaskOutcome.FAILED
     )
@@ -514,6 +516,7 @@ def attached_to_arms(
             run=entry.run,
             figure=None if entry.figure is None else str(entry.figure),
             job=entry.job,
+            job_id=entry.job_id,
             reason=entry.reason,
             not_reported=entry.not_reported,
         )
@@ -835,6 +838,7 @@ def compare_arms(
     *,
     qualifying_only: bool,
     classification: SpeedClassification,
+    set_aside: SetAsideJobs = NO_JOB_SET_ASIDE,
 ) -> ArmComparison:
     """Compare the arms within each runner speed class of the stratum."""
     under_test = figure_under_test.figure
@@ -842,7 +846,7 @@ def compare_arms(
     refuse_repeated_runs([*baseline, *candidate])
     refuse_misplaced_repetitions(Arm.BASELINE, baseline)
     refuse_misplaced_repetitions(Arm.CANDIDATE, candidate)
-    gathering = Gathering(stratum, [])
+    gathering = Gathering(stratum, [], set_aside)
     arms = {
         Arm.BASELINE: gathering.compared_runs(
             baseline, qualifying_only=qualifying_only
@@ -918,7 +922,7 @@ def compare_arms(
     guard = _test_count_guard(
         lane_counts(Arm.BASELINE), lane_counts(Arm.CANDIDATE)
     )
-    failing = failing_tasks(candidate)
+    failing = failing_tasks(candidate, gathering.set_aside)
     return ArmComparison(
         stratum=stratum,
         figure_under_test=str(figure_under_test),

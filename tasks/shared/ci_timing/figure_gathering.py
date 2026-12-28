@@ -29,6 +29,7 @@ from tasks.shared.ci_timing.record import (
     Reading,
     Reported,
 )
+from tasks.shared.ci_timing.set_aside import NO_JOB_SET_ASIDE, SetAsideJobs
 from tasks.shared.ci_timing.stratum import Stratum
 
 
@@ -39,6 +40,7 @@ class SetLeftOut:
     job: str | None
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
+    job_id: int | None = None
 
 
 def run_reference(record: CiRunRecord) -> str:
@@ -176,6 +178,7 @@ class FiguresSeen:
 class Gathering:
     stratum: Stratum
     left_out: list[SetLeftOut]
+    set_aside: SetAsideJobs = NO_JOB_SET_ASIDE
 
     def leave_out(
         self,
@@ -196,6 +199,26 @@ class Gathering:
                 if not_reported is None
                 else not_reported.reason,
             )
+        )
+
+    def _leave_out_set_aside(
+        self, record: CiRunRecord, job: JobRecord, figure: Figure
+    ) -> None:
+        self.left_out.append(
+            SetLeftOut(
+                run=run_reference(record),
+                figure=figure,
+                job=job.name,
+                reason=LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
+                job_id=job.job_id,
+            )
+        )
+
+    def _set_aside_jobs_of(self, record: CiRunRecord) -> Iterator[JobRecord]:
+        return (
+            job
+            for job in compared_jobs(record)
+            if self.stratum.holds(job) and self.set_aside.holds(job)
         )
 
     def _notreported_items(
@@ -223,6 +246,10 @@ class Gathering:
         for record in records:
             if qualifying_only and not record.qualification.qualifying:
                 self.leave_out(record, LeftOutReason.RUN_DOES_NOT_QUALIFY)
+                for job in self._set_aside_jobs_of(record):
+                    self._leave_out_set_aside(
+                        record, job, JobFigure(figure_job(job))
+                    )
                 continue
             compared.append(ComparedRun(record, tuple(self._admitted(record))))
         return compared
@@ -231,7 +258,11 @@ class Gathering:
         for job in compared_jobs(record):
             if not self.stratum.holds(job):
                 continue
-            if reason := self.stratum.reason_to_leave_out(job):
+            if self.set_aside.holds(job):
+                self._leave_out_set_aside(
+                    record, job, JobFigure(figure_job(job))
+                )
+            elif reason := self.stratum.reason_to_leave_out(job):
                 self.leave_out(
                     record,
                     reason,
@@ -251,7 +282,12 @@ class Gathering:
                 not_reported=path,
             )
             return None
-        for job in jobs_on_the_path(run.record, path.value):
+        on_the_path = tuple(jobs_on_the_path(run.record, path.value))
+        for job in on_the_path:
+            if self.set_aside.holds(job):
+                self._leave_out_set_aside(run.record, job, CriticalPathFigure())
+                return None
+        for job in on_the_path:
             if not self.stratum.holds(job):
                 continue
             if reason := self.stratum.cpu_count_reason_to_leave_out(job):
@@ -309,6 +345,7 @@ class Gathering:
                 sample.repetitions_of is None
                 and job.name in seen.lane_jobs[leaf]
                 and self.stratum.holds(job)
+                and not self.set_aside.holds(job)
                 and (reason := self.stratum.reason_to_leave_out(job))
             ):
                 self.leave_out(run.record, reason, figure=figure, job=job.name)

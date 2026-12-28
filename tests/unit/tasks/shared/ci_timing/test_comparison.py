@@ -59,9 +59,11 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    Reported,
     RunCriticalPath,
     RunEvent,
 )
+from tasks.shared.ci_timing.set_aside import SetAsideJobs
 from tasks.shared.ci_timing.speed_classes import (
     CalibrationSource,
     NearestSpan,
@@ -201,6 +203,7 @@ def _compare_per_class(
     qualifying_only: bool = False,
     classification: RunnerSpeedClassification | None = None,
     other_strata: Mapping[Stratum, RunnerSpeedClassification] | None = None,
+    set_aside: Sequence[int] = (),
 ) -> ArmComparison:
     """Compares with every stratum not given uncalibrated."""
     given = {**(other_strata or {})}
@@ -215,6 +218,7 @@ def _compare_per_class(
         classification=lambda each: given.get(
             each, UncalibratedClassification()
         ),
+        set_aside=SetAsideJobs.named(set_aside, [*baseline, *candidate]),
     )
 
 
@@ -225,6 +229,7 @@ def _compare_pooled(
     *,
     stratum: Stratum = MACOS_ON_3,
     qualifying_only: bool = False,
+    set_aside: Sequence[int] = (),
 ) -> Judged:
     return Judged(
         compare_arms_pooled(
@@ -233,6 +238,7 @@ def _compare_pooled(
             stratum,
             FigureUnderTest.parse(figure),
             qualifying_only=qualifying_only,
+            set_aside=SetAsideJobs.named(set_aside, [*baseline, *candidate]),
         )
     )
 
@@ -3688,4 +3694,673 @@ class TestAClassWithoutTheFigureUnderTest:
                 reason=LeftOutReason.NO_RUN_OF_THE_FIGURE_UNDER_TEST_IN_ITS_CLASS,
             )
             in comparison.left_out
+        )
+
+
+REPETITION_FIGURE = f"job:{SLUG} / {UBUNTU_LABEL}"
+SET_ASIDE_ID = 4002
+LANE_FIGURE = f"lane:{LANE}"
+UNIT_MACOS_FIGURE = f"job:{UNIT_MACOS}"
+DESIGN_AUTOMATION = "test:integration:design-automation"
+
+
+def _rebuilt(run: CiRunRecord, index: int, **job_fields) -> CiRunRecord:
+    """`run` with its job at `index` built afresh under its name and OS."""
+    jobs = list(run.jobs)
+    job = jobs[index]
+    assert isinstance(job.os, Reported)
+    jobs[index] = job_record(job.name, os=job.os.value, **job_fields)
+    return run.model_copy(update={"jobs": tuple(jobs)})
+
+
+def _with_job_id(run: CiRunRecord, index: int, job_id: int) -> CiRunRecord:
+    jobs = list(run.jobs)
+    jobs[index] = jobs[index].model_copy(update={"job_id": job_id})
+    return run.model_copy(update={"jobs": tuple(jobs)})
+
+
+def _set_aside(
+    arm: Arm, run: str, figure: str, job: str, job_id: int = SET_ASIDE_ID
+) -> LeftOut:
+    return LeftOut(
+        arm=arm,
+        run=run,
+        figure=figure,
+        job=job,
+        job_id=job_id,
+        reason=LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
+    )
+
+
+def _left_out(
+    arm: Arm,
+    run: str,
+    figure: str | None,
+    job: str | None,
+    reason: LeftOutReason,
+    not_reported: NotReportedReason | None = None,
+) -> LeftOut:
+    return LeftOut(
+        arm=arm,
+        run=run,
+        figure=figure,
+        job=job,
+        reason=reason,
+        not_reported=not_reported,
+    )
+
+
+def _values(comparison: Judged, figure: str, arm: Arm) -> int:
+    spread = _spread(comparison, figure, arm)
+    assert spread is not None
+    return spread.values
+
+
+def _summed_lane_run(run_id: int, unit: JobRecord | None = None) -> CiRunRecord:
+    return run_record(
+        run_id,
+        job_record(INTEGRATION, lanes=[lane_record(LANE, 100)]),
+        unit or job_record(UNIT_MACOS, lanes=[lane_record(LANE, 20)]),
+    )
+
+
+def _lane_fell_to(count: float) -> Regression:
+    return Regression(
+        figure=LANE_FIGURE,
+        kind=RegressionKind.LOWEST_COUNT_FELL,
+        baseline=120.0,
+        candidate=count,
+    )
+
+
+def _cut_short(**job_fields) -> dict:
+    return {
+        "conclusion": JobConclusion.FAILURE,
+        "tasks": [task_record(DESIGN_AUTOMATION, outcome=TaskOutcome.FAILED)],
+        **job_fields,
+    }
+
+
+class TestSetAsideJobs:
+    def test_a_set_aside_repetition_gives_no_value_and_is_listed_once(
+        self, compare
+    ):
+        run_a = _with_job_id(
+            _experiment_run(100, Arm.BASELINE, [60] * 5), 2, SET_ASIDE_ID
+        )
+        run_b = _with_job_id(
+            _experiment_run(101, Arm.BASELINE, [60] * 5), 2, 5002
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                [run_a, run_b],
+                [_experiment_run(200, Arm.CANDIDATE, [60] * 5)],
+                REPETITION_FIGURE,
+                stratum=UBUNTU,
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.left_out == ()
+        assert _values(without, REPETITION_FIGURE, Arm.BASELINE) == 10
+        assert with_it.left_out == (
+            _set_aside(
+                Arm.BASELINE,
+                "100/1",
+                REPETITION_FIGURE,
+                _repetition_name(Arm.BASELINE, UBUNTU_LABEL, 2),
+            ),
+        )
+        assert _values(with_it, REPETITION_FIGURE, Arm.BASELINE) == 9
+
+    def test_a_repetition_set_aside_gives_no_lane_count(self, compare):
+        repetition_2 = _repetition_name(Arm.BASELINE, UBUNTU_LABEL, 2)
+        baseline = _rebuilt(
+            _experiment_run(
+                100, Arm.BASELINE, [60] * 6, lanes=[lane_record(LANE, 100)]
+            ),
+            2,
+            **_cut_short(job_id=SET_ASIDE_ID),
+        )
+        candidate = _experiment_run(
+            200, Arm.CANDIDATE, [60] * 5, lanes=[lane_record(LANE, 99)]
+        )
+        fallen = Regression(
+            figure=REPETITION_LANE,
+            kind=RegressionKind.LOWEST_COUNT_FELL,
+            baseline=100.0,
+            candidate=99.0,
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                [baseline],
+                [candidate],
+                REPETITION_FIGURE,
+                stratum=UBUNTU,
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.left_out == (
+            _left_out(
+                Arm.BASELINE,
+                "100/1",
+                REPETITION_LANE,
+                repetition_2,
+                LeftOutReason.VALUE_NOT_REPORTED,
+                NotReportedReason.LANE_DID_NOT_FINISH,
+            ),
+        )
+        assert with_it.left_out == (
+            _set_aside(Arm.BASELINE, "100/1", REPETITION_FIGURE, repetition_2),
+        )
+        assert without.regressions == with_it.regressions == (fallen,)
+        assert REPETITION_LANE not in {
+            each.figure for each in with_it.not_judged
+        }
+
+    def test_a_run_sums_a_lane_over_its_jobs_not_set_aside(self, compare):
+        cut_short = job_record(UNIT_MACOS, **_cut_short(job_id=SET_ASIDE_ID))
+        baseline = [_summed_lane_run(BASELINE_RUNS + n) for n in range(5)]
+        candidate = [
+            *(_summed_lane_run(CANDIDATE_RUNS + n) for n in range(5)),
+            _summed_lane_run(205, cut_short),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(baseline, candidate, set_aside=set_aside)
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.left_out == (
+            _left_out(
+                Arm.CANDIDATE,
+                "205/1",
+                LANE_FIGURE,
+                UNIT_MACOS,
+                LeftOutReason.VALUE_NOT_REPORTED,
+                NotReportedReason.LANE_DID_NOT_FINISH,
+            ),
+        )
+        assert without.regressions == ()
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "205/1", UNIT_MACOS_FIGURE, UNIT_MACOS),
+        )
+        assert with_it.regressions == (_lane_fell_to(100.0),)
+
+    def test_a_set_aside_job_that_did_not_complete_stops_no_count(
+        self, compare
+    ):
+        cancelled = job_record(
+            UNIT_MACOS, conclusion=JobConclusion.CANCELLED, job_id=SET_ASIDE_ID
+        )
+        baseline = [_summed_lane_run(BASELINE_RUNS + n) for n in range(5)]
+        candidate = [
+            *(_summed_lane_run(CANDIDATE_RUNS + n) for n in range(5)),
+            _summed_lane_run(205, cancelled),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(baseline, candidate, set_aside=set_aside)
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.left_out == tuple(
+            _left_out(
+                Arm.CANDIDATE,
+                "205/1",
+                figure,
+                UNIT_MACOS,
+                LeftOutReason.DID_NOT_COMPLETE,
+            )
+            for figure in (UNIT_MACOS_FIGURE, LANE_FIGURE)
+        )
+        assert without.regressions == ()
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "205/1", UNIT_MACOS_FIGURE, UNIT_MACOS),
+        )
+        assert with_it.regressions == (_lane_fell_to(100.0),)
+
+    def test_a_set_aside_job_still_shows_which_jobs_run_a_lane(self, compare):
+        def unit_only(run_id: int) -> CiRunRecord:
+            return run_record(
+                run_id, job_record(UNIT_MACOS, lanes=[lane_record(LANE, 120)])
+            )
+
+        run_a = _summed_lane_run(205)
+        run_a = _with_job_id(run_a, 0, SET_ASIDE_ID)
+        run_b = _summed_lane_run(206)
+        run_b = _rebuilt(run_b, 0, conclusion=JobConclusion.CANCELLED)
+        baseline = [unit_only(BASELINE_RUNS + n) for n in range(5)]
+        candidate = [
+            *(unit_only(CANDIDATE_RUNS + n) for n in range(5)),
+            run_a,
+            run_b,
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                baseline, candidate, UNIT_MACOS_FIGURE, set_aside=set_aside
+            )
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        run_b_left_out = tuple(
+            _left_out(
+                Arm.CANDIDATE,
+                "206/1",
+                figure,
+                INTEGRATION,
+                LeftOutReason.DID_NOT_COMPLETE,
+            )
+            for figure in (INTEGRATION_FIGURE, LANE_FIGURE)
+        )
+        assert without.left_out == run_b_left_out
+        assert without.regressions == ()
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "205/1", INTEGRATION_FIGURE, INTEGRATION),
+            *run_b_left_out,
+        )
+        assert with_it.regressions == (_lane_fell_to(20.0),)
+
+    def test_a_set_aside_job_is_placed_in_no_speed_class(self):
+        unclassified = _repetition_name(Arm.CANDIDATE, UBUNTU_LABEL, 5)
+        candidate = _with_job_id(
+            _speed_run(
+                200,
+                Arm.CANDIDATE,
+                [*_fast(*FAST_GUARDS[:4]), (1.35, 800.0)],
+            ),
+            5,
+            SET_ASIDE_ID,
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> ArmComparison:
+            return _compare_per_class(
+                [_speed_run(100, Arm.BASELINE, _fast(*FAST_GUARDS[:4]))],
+                [candidate],
+                RELEASE_GUARD_FIGURE,
+                stratum=UBUNTU,
+                classification=fast_and_slow(),
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.verdict is Verdict.TOO_FEW_RUNS
+        assert [
+            (entry.reason, entry.job, entry.job_id)
+            for entry in without.left_out
+        ] == [(LeftOutReason.LEFT_OUT_FOR_SPEED, unclassified, None)]
+        assert with_it.verdict is Verdict.TOO_FEW_RUNS
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "200/1", REPETITION_FIGURE, unclassified),
+        )
+
+    def test_a_set_aside_job_beyond_the_spans_needs_no_recalibration(self):
+        candidate = _with_job_id(
+            _speed_run(
+                200,
+                Arm.CANDIDATE,
+                [*_fast(*FAST_GUARDS[:5]), (1.9, 800.0)],
+            ),
+            6,
+            SET_ASIDE_ID,
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> ArmComparison:
+            return _compare_per_class(
+                [_speed_run(100, Arm.BASELINE, _fast(*FAST_GUARDS[:5]))],
+                [candidate],
+                RELEASE_GUARD_FIGURE,
+                stratum=UBUNTU,
+                classification=fast_and_slow(),
+                set_aside=set_aside,
+            )
+
+        assert compared().judgement.recalibration_needed is True
+        assert compared([SET_ASIDE_ID]).judgement.recalibration_needed is False
+
+    def test_a_set_aside_job_takes_precedence_over_its_cpu_count(self, compare):
+        baseline = [
+            *_steady(BASELINE_RUNS),
+            run_record(
+                105,
+                job_record(INTEGRATION, cpus=4, job_id=SET_ASIDE_ID),
+                critical_path=pull_request_path(seconds=None),
+            ),
+        ]
+        path_not_reported = _left_out(
+            Arm.BASELINE,
+            "105/1",
+            "critical-path",
+            None,
+            LeftOutReason.PATH_NOT_REPORTED,
+            NotReportedReason.TARGET_DID_NOT_RUN,
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                baseline, _steady(CANDIDATE_RUNS), set_aside=set_aside
+            )
+
+        assert compared().left_out == (
+            _left_out(
+                Arm.BASELINE,
+                "105/1",
+                INTEGRATION_FIGURE,
+                INTEGRATION,
+                LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            ),
+            path_not_reported,
+        )
+        assert compared([SET_ASIDE_ID]).left_out == (
+            _set_aside(Arm.BASELINE, "105/1", INTEGRATION_FIGURE, INTEGRATION),
+            path_not_reported,
+        )
+
+    def test_a_set_aside_job_takes_precedence_over_its_speed(self):
+        baseline = [
+            *_steady(BASELINE_RUNS),
+            run_record(
+                105,
+                job_record(
+                    INTEGRATION, speed=NOT_REPORTED_SPEED, job_id=SET_ASIDE_ID
+                ),
+            ),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> ArmComparison:
+            return _compare_per_class(
+                baseline, _steady(CANDIDATE_RUNS), set_aside=set_aside
+            )
+
+        assert compared().left_out == (
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="105/1",
+                figure=INTEGRATION_FIGURE,
+                job=INTEGRATION,
+                reason=LeftOutReason.LEFT_OUT_FOR_SPEED,
+                speed=SpeedNotReported(
+                    not_reported=NotReportedReason.NO_RUNNER_SPEED_LINE
+                ),
+            ),
+        )
+        assert compared([SET_ASIDE_ID]).left_out == (
+            _set_aside(Arm.BASELINE, "105/1", INTEGRATION_FIGURE, INTEGRATION),
+        )
+
+    def test_a_failed_task_in_a_set_aside_candidate_job_does_not_reject(
+        self, compare
+    ):
+        [failing] = TestFailingCandidateRuns._improved(
+            CANDIDATE_RUNS + 5, runs=1, failing_run=CANDIDATE_RUNS + 5
+        )
+        candidate = [
+            *TestFailingCandidateRuns._improved(CANDIDATE_RUNS),
+            _with_job_id(failing, 0, SET_ASIDE_ID),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                TestFailingCandidateRuns._baseline(),
+                candidate,
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.verdict is Verdict.REJECTED
+        assert without.failing_candidate_tasks == (
+            FailingTask(run="205/1", job=INTEGRATION, task="test:integration"),
+        )
+        assert with_it.verdict is Verdict.ACCEPTED
+        assert with_it.failing_candidate_tasks == ()
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "205/1", INTEGRATION_FIGURE, INTEGRATION),
+        )
+
+    def test_a_set_aside_job_in_a_run_left_out_as_not_qualifying(self, compare):
+        gate_id = 4000
+        repetition_6 = _repetition_name(Arm.CANDIDATE, UBUNTU_LABEL, 6)
+        red = _experiment_run(
+            201,
+            Arm.CANDIDATE,
+            [50],
+            first_repetition=6,
+            gate=job_record(
+                _gate_name(Arm.CANDIDATE, 1),
+                os=OperatingSystem.UBUNTU,
+                job_id=gate_id,
+            ),
+            tasks=[task_record("test:integration", outcome=TaskOutcome.FAILED)],
+            job_id=SET_ASIDE_ID,
+        )
+        not_qualifying = red.model_copy(
+            update={
+                "qualification": run_record(0, qualifying=False).qualification
+            }
+        )
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                [_experiment_run(100, Arm.BASELINE, [60] * 5)],
+                [
+                    _experiment_run(200, Arm.CANDIDATE, [50] * 5),
+                    not_qualifying,
+                ],
+                REPETITION_FIGURE,
+                stratum=UBUNTU,
+                qualifying_only=True,
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([gate_id, SET_ASIDE_ID])
+
+        not_qualifying_entry = _left_out(
+            Arm.CANDIDATE,
+            "201/1",
+            None,
+            None,
+            LeftOutReason.RUN_DOES_NOT_QUALIFY,
+        )
+        assert without.verdict is Verdict.REJECTED
+        assert without.failing_candidate_tasks == (
+            FailingTask(run="201/1", job=repetition_6, task="test:integration"),
+        )
+        assert without.left_out == (not_qualifying_entry,)
+        assert with_it.verdict is Verdict.ACCEPTED
+        assert with_it.failing_candidate_tasks == ()
+        assert with_it.left_out == (
+            not_qualifying_entry,
+            _set_aside(Arm.CANDIDATE, "201/1", REPETITION_FIGURE, repetition_6),
+        )
+
+    @pytest.mark.parametrize(
+        ("set_aside", "on_the_path"),
+        [
+            pytest.param(SET_ASIDE_ID, INTEGRATION, id="macos"),
+            pytest.param(4001, UNIT_UBUNTU, id="ubuntu"),
+        ],
+    )
+    def test_a_critical_path_through_a_set_aside_job_is_left_out(
+        self, compare, set_aside, on_the_path
+    ):
+        baseline = [
+            *_steady(BASELINE_RUNS),
+            run_record(
+                105,
+                job_record(UNIT_UBUNTU, os=OperatingSystem.UBUNTU, job_id=4001),
+                job_record(INTEGRATION, job_id=SET_ASIDE_ID),
+                job_record(UNIT_MACOS, cpus=4, job_id=4003),
+                critical_path=pull_request_path(
+                    jobs=(UNIT_UBUNTU, INTEGRATION, UNIT_MACOS)
+                ),
+            ),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                baseline, _steady(CANDIDATE_RUNS), set_aside=set_aside
+            )
+
+        def off_the_cpu_count(figure: str) -> LeftOut:
+            return _left_out(
+                Arm.BASELINE,
+                "105/1",
+                figure,
+                UNIT_MACOS,
+                LeftOutReason.OFF_THE_STRATUMS_CPU_COUNT,
+            )
+
+        assert compared().left_out == (
+            off_the_cpu_count(UNIT_MACOS_FIGURE),
+            off_the_cpu_count("critical-path"),
+        )
+        assert compared([set_aside]).left_out == (
+            *(
+                [
+                    _set_aside(
+                        Arm.BASELINE, "105/1", INTEGRATION_FIGURE, INTEGRATION
+                    )
+                ]
+                if on_the_path == INTEGRATION
+                else []
+            ),
+            off_the_cpu_count(UNIT_MACOS_FIGURE),
+            _set_aside(
+                Arm.BASELINE, "105/1", "critical-path", on_the_path, set_aside
+            ),
+        )
+
+    def test_a_critical_path_through_a_set_aside_job_gives_no_value(
+        self, compare
+    ):
+        baseline = [
+            *_steady(BASELINE_RUNS),
+            run_record(
+                105,
+                job_record(UNIT_UBUNTU, os=OperatingSystem.UBUNTU, job_id=4001),
+                job_record(INTEGRATION),
+                critical_path=pull_request_path(
+                    jobs=(UNIT_UBUNTU, INTEGRATION)
+                ),
+            ),
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                baseline, _steady(CANDIDATE_RUNS), set_aside=set_aside
+            )
+
+        without, with_it = compared(), compared([4001])
+
+        assert without.left_out == ()
+        assert _values(without, "critical-path", Arm.BASELINE) == 6
+        assert with_it.left_out == (
+            _set_aside(
+                Arm.BASELINE, "105/1", "critical-path", UNIT_UBUNTU, 4001
+            ),
+        )
+        assert _values(with_it, "critical-path", Arm.BASELINE) == 5
+
+    def test_a_set_aside_job_of_another_os_is_not_listed(self, compare):
+        def arm(first: int) -> list:
+            return [
+                run_record(
+                    first + offset,
+                    job_record(UNIT_UBUNTU, os=OperatingSystem.UBUNTU),
+                    job_record(INTEGRATION, job_id=first + offset),
+                )
+                for offset in range(5)
+            ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return compare(
+                arm(BASELINE_RUNS),
+                arm(CANDIDATE_RUNS),
+                f"job:{UNIT_UBUNTU}",
+                stratum=UBUNTU,
+                set_aside=set_aside,
+            )
+
+        without, with_it = compared(), compared([BASELINE_RUNS])
+
+        assert with_it.left_out == without.left_out == ()
+        assert with_it.spreads == without.spreads
+
+    def test_a_task_figure_whose_only_jobs_are_set_aside_is_unknown(
+        self, compare
+    ):
+        candidate = [
+            *_steady(CANDIDATE_RUNS),
+            run_record(
+                205,
+                job_record(
+                    CHECK_CLI, job_id=SET_ASIDE_ID, tasks=[task_record("lint")]
+                ),
+            ),
+        ]
+        figure = f"task:{CHECK_CLI}/lint"
+
+        compare(_steady(BASELINE_RUNS), candidate, figure)
+        with pytest.raises(UnknownFigureError, match=re.escape(figure)):
+            compare(
+                _steady(BASELINE_RUNS),
+                candidate,
+                figure,
+                set_aside=[SET_ASIDE_ID],
+            )
+
+    def test_pooled_spreads_hold_no_value_of_a_set_aside_job(self):
+        outlier = run_record(
+            205,
+            job_record(
+                INTEGRATION,
+                seconds=500.0,
+                job_id=SET_ASIDE_ID,
+                tasks=[
+                    task_record("test:integration", outcome=TaskOutcome.FAILED)
+                ],
+                lanes=[lane_record(LANE, 7)],
+            ),
+        )
+        baseline = _steady(
+            BASELINE_RUNS, seconds=100.0, lanes=[lane_record(LANE, 100)]
+        )
+        candidate = [
+            *_steady(
+                CANDIDATE_RUNS, seconds=80.0, lanes=[lane_record(LANE, 100)]
+            ),
+            outlier,
+        ]
+
+        def compared(set_aside: Sequence[int] = ()) -> Judged:
+            return _compare_pooled(baseline, candidate, set_aside=set_aside)
+
+        without, with_it = compared(), compared([SET_ASIDE_ID])
+
+        assert without.verdict is Verdict.REJECTED
+        assert without.failing_candidate_tasks != ()
+        assert _spread(without, INTEGRATION_FIGURE, Arm.CANDIDATE) == Spread(
+            median=80.0, minimum=80.0, maximum=500.0, values=6
+        )
+        assert _spread(without, LANE_FIGURE, Arm.CANDIDATE) == Spread(
+            median=100.0, minimum=7.0, maximum=100.0, values=6
+        )
+        assert with_it.verdict is Verdict.ACCEPTED
+        assert with_it.failing_candidate_tasks == ()
+        assert _spread(with_it, INTEGRATION_FIGURE, Arm.CANDIDATE) == Spread(
+            median=80.0, minimum=80.0, maximum=80.0, values=5
+        )
+        assert _spread(with_it, LANE_FIGURE, Arm.CANDIDATE) == Spread(
+            median=100.0, minimum=100.0, maximum=100.0, values=5
+        )
+        assert with_it.left_out == (
+            _set_aside(Arm.CANDIDATE, "205/1", INTEGRATION_FIGURE, INTEGRATION),
         )
