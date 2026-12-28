@@ -138,8 +138,8 @@ deliberately in scope.
       set-aside job beside landed repetitions is not given to
       `measure:compare-ci` and not recorded under **Run IDs per arm**, and
       that its landed repetitions are left out of the comparison, with:
-      give that run, and pass every set-aside job ID `ci-experiment:runs`
-      lists for the arm as `--set-aside`;
+      give that run, and pass as `--set-aside` each job ID
+      `ci-experiment:runs` lists beside that run;
     - the `ci-experiment:runs` description names the runs to give
       `measure:compare-ci` as the runs that count and the runs holding a
       set-aside job, the latter with their set-aside jobs as `--set-aside`.
@@ -234,8 +234,8 @@ deliberately in scope.
       of each run it is given.
 - [ ] `tasks/README.md`'s **Failed repetitions** tells an agent to give a
       run holding a set-aside job beside landed repetitions to
-      `measure:compare-ci` with every set-aside job ID `ci-experiment:runs`
-      lists for the arm as `--set-aside`, and no longer says such a run is
+      `measure:compare-ci` with each job ID `ci-experiment:runs` lists
+      beside that run as `--set-aside`, and no longer says such a run is
       not given to it, not recorded under **Run IDs per arm**, or that its
       landed repetitions are left out of the comparison; the
       `ci-experiment:runs` description says the same.
