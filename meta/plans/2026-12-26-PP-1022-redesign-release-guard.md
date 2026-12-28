@@ -2122,15 +2122,15 @@ into the pull request that carries it (Phase 7).
 
 - [x] The lane's local wall time, with the canary and seam cleaned from
       the target dir, is recorded for Phase 3's residual bound.
-- [ ] The manual release-launcher run of 5.1 is recorded, with its
+- [x] The manual release-launcher run of 5.1 is recorded, with its
       toolchain and clean-environment evidence, in the pull request that
       first puts 5.1 on the release path, before it merges.
-- [ ] The manual cross-compile of 5.1b is recorded twice, without and
+- [x] The manual cross-compile of 5.1b is recorded twice, without and
       with `greppable`: per triple, whether
       `assert_staged_launchers_carry_build_stamp` passed; recorded in the
       pull request that first puts 5.1b on the release path, before it
       merges.
-- [ ] The gate change pull request's own manual cross-compile records
+- [x] The gate change pull request's own manual cross-compile records
       the cross-compiled canary scan seeing the marker on all four
       triples, each canary's `-C debug-assertions=on`, the seconds the
       four canary builds and scans added, against the 8–20 s predicted,
@@ -2391,7 +2391,13 @@ first run.
       (D31).
 - [x] PP-1022's superseded premises marked, dated 2026-12-28, with the
       measured savings, in the work item and the epic.
-- [ ] Step 2: the pull request and its description.
+- [x] Step 2: PR #358, `[PP-1022] Prove the release guard on a
+      test-loopback canary`, from bookmark `pp-1022-test-loopback-canary`;
+      its description carries the design, the release-path changes and
+      their 8–40 s prediction with the 22 s falsifier, the three manual
+      cross-compile records of 5.1, 5.1b and 5.6, the experiment verdicts
+      with run IDs, the accepted residuals, D31 and the follow-through,
+      and says no task is added or moved.
 - [ ] Step 4: the user's approval.
 - [ ] Step 5: the follow-through after merge.
 
@@ -2404,10 +2410,10 @@ first run.
 #### Manual Verification
 
 - [ ] The user's approval is recorded before the merge commit.
-- [ ] `assert_host_launcher_carries_build_stamp`,
+- [x] `assert_host_launcher_carries_build_stamp`,
       `assert_staged_launchers_carry_build_stamp` and `greppable` on the
       launcher's build timestamp are on `main` or in this pull request.
-- [ ] The cross-compiled canary scan is in this pull request, and the
+- [x] The cross-compiled canary scan is in this pull request, and the
       manual Apple silicon cross-compile shows it seeing the canary's
       marker on all four triples.
 

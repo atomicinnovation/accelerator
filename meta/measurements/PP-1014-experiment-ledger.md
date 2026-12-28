@@ -861,7 +861,7 @@ Notes:
   target, 5 landed per arm in one speed class of each stratum, is met,
   a top-up cannot choose a class, and the falsifier counts judged
   classes only
-- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Pull request**: #358 (open, awaiting the user's approval)
 - **Post-merge comparison**: not merged
 - **Status**: open; the user's decisions of 2026-12-26 and the user's
   final approval of 2026-12-27 are recorded in the design note below; the
@@ -1497,7 +1497,7 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   baseline job times are 744–1080 s (median 781 s) and the candidate's
   550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
   against 92.52 and 107.4 s
-- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Pull request**: #358 (open, awaiting the user's approval)
 - **Post-merge comparison**: not merged
 - **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
   Notes, approved by the user on 2026-12-27; the slug is ruled out by a
@@ -1581,7 +1581,7 @@ Notes:
 - **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
   1 landed run and 1 failed, candidate none, too thin
 - **Measured saving**: none. The one landed baseline job took 713 s
-- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Pull request**: #358 (open, awaiting the user's approval)
 - **Post-merge comparison**: not merged
 - **Status**: open; ruled out by a failed repetition; macOS stays
   unjudged pending the user's decision
@@ -1657,7 +1657,7 @@ Notes:
   and above 10.6 s, so the falsifier does not fire. Release-guard's
   lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
   (68.56–148.34)
-- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Pull request**: #358 (open, awaiting the user's approval)
 - **Post-merge comparison**: not merged
 - **Status**: open; the experiment's verdict is recorded, with the
   user's decision of 2026-12-28 on the three task regressions; the pull
