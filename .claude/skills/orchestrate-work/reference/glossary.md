@@ -180,8 +180,8 @@ written; do not coin a synonym.
   printing one line per change of state.
 - **Required check** — a check the base branch's protection or rulesets
   require, as the forge reports them. Only required checks block a merge;
-  a failure of any other check (an **optional check**) is reported and
-  does not block. When the required set cannot be read, every check is
+  a failure of any other check (an **optional check**) is reported once,
+  does not block, and is never rerun. When the required set cannot be read, every check is
   required.
 - **Transient failure** — a failed check the configuration names as safe
   to rerun, by check name or by a pattern in its failed log.
