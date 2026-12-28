@@ -43,7 +43,37 @@ only what it leaves open:
    PR per run, merged at the end and at each hand-over. Propose the
    default for long runs (once a run is two days old, merge it daily and
    open a fresh one) and ask whether it suits.
-9. **Local files** — the untracked local configuration every item workspace
+9. **Compaction hook** — offer to install the project hook that resumes
+   this run on its own after a compaction. It acts only in the session
+   that coordinates an open run and prints nothing anywhere else. Install
+   it only once the user confirms, in the project's local settings
+   (`.claude/settings.local.json`), or the shared settings if the team
+   wants it. The entry is:
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart": [
+         {
+           "matcher": "compact",
+           "hooks": [
+             {
+               "type": "command",
+               "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/skills/orchestrate-work/scripts/compact_hook.py"
+             }
+           ]
+         }
+       ]
+     }
+   }
+   ```
+
+   Merge it into any existing `hooks` object; never replace one. Without
+   the hook, the user resumes after a compaction with `/orchestrate-work
+   resume <run-id>`.
+10. **Hand-over weight** — the defaults (hand over at a weight of 40; each
+    discussion round weighs 5 ticks) and whether they suit.
+11. **Local files** — the untracked local configuration every item workspace
    needs, with its permissions.
 
 ## Recording the answers
@@ -53,7 +83,8 @@ only what it leaves open:
   `pr_review`, `merge_authority`, `merge_method`, `reporting`,
   `parallelism`, `hard_limits`, `local_files`, and
   `journal/rollover_after_hours` and `journal/rollover_every_hours` when
-  they differ from the defaults.
+  they differ from the defaults, and `handover/ticks` and
+  `handover/discussion_weight` likewise.
 - Write one decision-journal entry per topic the user decided, with the
   options you offered and the reason given.
 - Read the settings back once with `run_state.py get <run dir> settings`

@@ -7,7 +7,8 @@ Usage:
   run_state.py set RUN_DIR PATH VALUE [--at ISO]
   run_state.py unset RUN_DIR PATH [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
-  run_state.py tick RUN_DIR [--at ISO]
+  run_state.py tick RUN_DIR [--discussion-rounds N] [--at ISO]
+  run_state.py claim RUN_DIR [--session ID] [--at ISO]
   run_state.py runs ORCHESTRATION_DIR
 
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
@@ -38,6 +39,8 @@ PREPARATION_STEPS = 4
 MISSING = object()
 JOURNAL_ROLLOVER_AFTER_HOURS = 48
 JOURNAL_ROLLOVER_EVERY_HOURS = 24
+HANDOVER_TICKS = 40
+DISCUSSION_WEIGHT = 5
 
 
 def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
@@ -148,10 +151,27 @@ def _journal_rollover_due(state: dict[str, object], now: str) -> bool:
     return moment - started >= after and moment - last_merged >= every
 
 
-def tick(run_dir: Path, now: str) -> list[str]:
-    count = read(run_dir, "ticks") + 1
+def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
+    state = _load(run_dir)
+    handover = state.get("settings", {}).get("handover", {})
+    weight = (
+        state.get("handover_weight", 0)
+        + 1
+        + discussion_rounds
+        * handover.get("discussion_weight", DISCUSSION_WEIGHT)
+    )
+    count = state["ticks"] + 1
     update(run_dir, "ticks", count, now)
-    return [*plan_tick(_load(run_dir), now), f"tick {count}"]
+    update(run_dir, "handover_weight", weight, now)
+    lines = plan_tick(_load(run_dir), now)
+    if weight >= handover.get("ticks", HANDOVER_TICKS):
+        lines.append("hand-over-due")
+    return [*lines, f"tick {count}"]
+
+
+def claim(run_dir: Path, session_id: str, now: str) -> None:
+    update(run_dir, "coordinator_session_id", session_id, now)
+    update(run_dir, "handover_weight", 0, now)
 
 
 def runs(root: Path) -> list[tuple[str, str]]:
@@ -248,10 +268,10 @@ def _parse_value(text: str) -> object:
         return text
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Orchestration run state.")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "set", "unset", "event", "tick"):
+    for name in ("init", "set", "unset", "event", "tick", "claim"):
         command = commands.add_parser(name)
         command.add_argument("run_dir", type=Path)
         command.add_argument("--at")
@@ -260,30 +280,49 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.choices["unset"].add_argument("path")
     commands.choices["event"].add_argument("subject")
     commands.choices["event"].add_argument("text")
+    commands.choices["tick"].add_argument(
+        "--discussion-rounds", type=int, default=0
+    )
+    commands.choices["claim"].add_argument(
+        "--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    )
     get = commands.add_parser("get")
     get.add_argument("run_dir", type=Path)
     get.add_argument("path", nargs="?", default="")
     commands.add_parser("runs").add_argument("root", type=Path)
-    args = parser.parse_args(argv)
+    return parser
 
+
+def _print_runs(root: Path) -> None:
+    for run_id, started_at in runs(root):
+        print(f"{run_id}\t{started_at}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.command == "claim" and not args.session:
+        parser.error("no session id: pass --session")
     at = getattr(args, "at", None) or (
         utc_now() if args.command not in {"get", "runs"} else ""
     )
-    if args.command == "init":
-        initialise(args.run_dir, args.run_dir.name, at)
-    elif args.command == "get":
-        print(_compact(read(args.run_dir, args.path)))
-    elif args.command == "set":
-        update(args.run_dir, args.path, _parse_value(args.value), at)
-    elif args.command == "unset":
-        remove(args.run_dir, args.path, at)
-    elif args.command == "event":
-        record_event(args.run_dir, args.subject, args.text, at)
-    elif args.command == "tick":
-        print("\n".join(tick(args.run_dir, at)))
-    else:
-        for run_id, started_at in runs(args.root):
-            print(f"{run_id}\t{started_at}")
+    commands = {
+        "init": lambda: initialise(args.run_dir, args.run_dir.name, at),
+        "get": lambda: print(_compact(read(args.run_dir, args.path))),
+        "set": lambda: update(
+            args.run_dir, args.path, _parse_value(args.value), at
+        ),
+        "unset": lambda: remove(args.run_dir, args.path, at),
+        "event": lambda: record_event(
+            args.run_dir, args.subject, args.text, at
+        ),
+        "tick": lambda: print(
+            "\n".join(tick(args.run_dir, at, args.discussion_rounds))
+        ),
+        "claim": lambda: claim(args.run_dir, args.session, at),
+        "runs": lambda: _print_runs(args.root),
+    }
+    commands[args.command]()
     return 0
 
 

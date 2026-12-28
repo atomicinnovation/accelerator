@@ -2,7 +2,20 @@
 
 Terms are defined in `glossary.md`.
 
-## After a restart or a compaction
+## After a compaction: automatic
+
+A compaction is an automatic hand-over to the same session. The project's
+compaction hook (`{skill dir}/scripts/compact_hook.py`, installed at
+set-up; see `set-up-interview.md`) runs on the `SessionStart` event with
+matcher `compact`. It stays silent unless this session's id is the run's
+recorded `coordinator_session_id`, or, for a run that recorded none, the
+run's id appears in this session's transcript. When it matches, it tells
+the session the run id and run directory and to continue with
+`/orchestrate-work resume <run-id>`. Do that at once, with no question to
+the user, following the steps below. If the hook is not installed, the
+user starts the resumption with the same command.
+
+## After a restart, a compaction or a hand-over
 
 Read only these, in this order:
 
@@ -12,6 +25,8 @@ Read only these, in this order:
 3. The tail of the decision journal (its last five entries).
 4. `run_state.py get <run dir> settings`, `run_state.py get <run dir>
    journal` and `render_progress.py <run dir>`.
+5. In a fresh session, claim the run: `run_state.py claim <run dir>
+   --session ${CLAUDE_SESSION_ID}`. This also resets the hand-over weight.
 
 Do not re-read step reports, logs or the conversation. Items whose status
 is `running` may have lost their subagent: dispatch a resume agent for each
@@ -37,10 +52,21 @@ then dispatch a resume agent. Never assume the step finished.
 
 ## Hand-over
 
-Hand over when the conversation has grown past what a fresh session would
-need: after `settings/handover/ticks` ticks (default 40) or when the session's
-context is roughly two-thirds used, whichever comes first, and always
-before a long idle wait.
+Hand over deliberately to a fresh session only at a quiet moment:
+
+- before a long idle wait (every item waits on the user, a wait or a
+  watch, and none is expected to move soon);
+- when a lane finishes;
+- when a tick prints `hand-over-due`.
+
+`hand-over-due` comes from the **hand-over weight**: each tick adds 1, and
+each long discussion or decision round with the user adds
+`settings/handover/discussion_weight` (default 5), passed to the tick as
+`--discussion-rounds`. A round is one exchange in which the user and you
+work through questions, a checkpoint or a decision, beyond a one-line
+reply. The tick prints `hand-over-due` once the weight reaches
+`settings/handover/ticks` (default 40). Claiming the run in the new
+session resets the weight.
 
 1. Wait for the subagents running now to return, or note their agent ids.
 2. Write `<run dir>/hand-over-<filename stamp>.md` from

@@ -35,9 +35,19 @@ written; do not coin a synonym.
   daily once a run is two days old), after which a fresh one continues the
   same file. Only the journal PR touches the journal. It merges under the
   same merge authority and required checks as any other pull request.
+- **Coordinator session id** — the session id the coordinator records in
+  the state file (`coordinator_session_id`) when it claims a run, at the
+  start and after each hand-over.
+- **Compaction hook** — the project hook on `SessionStart` with matcher
+  `compact` that tells the coordinating session, and no other, to resume
+  its run after a compaction.
+- **Hand-over weight** — the measure of conversation that decides when a
+  hand-over is due: 1 per tick, plus a configured weight (default 5) for
+  each long discussion or decision round with the user.
 - **Hand-over** — a file the coordinator writes to the run directory before
   a fresh coordinator session takes over, so the run continues without the
-  old conversation.
+  old conversation. Deliberate hand-overs happen only at quiet moments; a
+  compaction is an automatic hand-over to the same session.
 
 ## Settings agreed with the user
 

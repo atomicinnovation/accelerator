@@ -79,7 +79,8 @@ grow with it.
   `--if-changed`.
 - **Quiet commands.** Use quiet flags, JSON field filters and line limits
   on every command you run yourself.
-- **Hand over before the context fills** (see Recovery and hand-over).
+- **Compaction resumes by itself, and hand-overs come at quiet moments**
+  (see Recovery and hand-over).
 
 ## Initial response
 
@@ -97,7 +98,10 @@ grow with it.
 2. `{skill dir}/scripts/run_state.py init {state directory}/<run-id>`. This
    creates the run directory and the self-ignoring `.gitignore`; nothing in
    the repository changes.
-3. Open the journal workspace and the decision journal, and publish the
+3. Claim the run for this session: `{skill dir}/scripts/run_state.py claim
+   {run dir} --session ${CLAUDE_SESSION_ID}`. The compaction hook uses the
+   recorded session id to resume this session, and only this one.
+4. Open the journal workspace and the decision journal, and publish the
    first journal PR as a draft, as `{skill dir}/reference/journal-pr.md`
    says. The journal lives only in the journal workspace and only the
    journal PR carries it.
@@ -122,13 +126,17 @@ you decided.
 
 One tick:
 
-1. `{skill dir}/scripts/run_state.py tick {run dir}`. It prints at most a
-   few lines:
+1. `{skill dir}/scripts/run_state.py tick {run dir} --discussion-rounds
+   <n>`, where `<n>` counts the long discussions or decision rounds with
+   the user since the last tick (usually 0). It prints at most a few
+   lines:
    - `dispatch <item> <step>` — within the parallelism budget, in the
      agreed order, with dependencies respected;
    - `due <wait>` — a wait whose time has come;
    - `check <wait>` — a wait whose condition needs checking;
    - `journal-rollover` — the journal PR is due to merge and be replaced;
+   - `hand-over-due` — the conversation's weight has reached the
+     hand-over threshold;
    - `tick <n>` — the tick count.
 2. For each `dispatch`, dispatch it (section 4).
 3. For `due` waits, remove the wait (`run_state.py unset {run dir}
@@ -138,7 +146,9 @@ One tick:
 4. On `journal-rollover`, merge the journal PR and open the next, as
    `journal-pr.md` says.
 5. Report if the cadence says so (section 6).
-6. If nothing is running and nothing was dispatched, the run is halted or
+6. On `hand-over-due`, or at another quiet moment that calls for one, hand
+   over (section 8).
+7. If nothing is running and nothing was dispatched, the run is halted or
    finished: report, and wait for the user or for a watch.
 
 Tick again whenever a subagent returns, a watch prints, the user answers,
@@ -256,10 +266,11 @@ yourself.
 
 ## 8. Recovery and hand-over
 
-Follow `{skill dir}/reference/recovery-and-hand-over.md`: resume agents for
-interrupted steps, the handling of refused merges and rule slips, and the
-hand-over to a fresh session after `settings/handover/ticks` ticks or when the
-context is two-thirds used. The hand-over template is
+Follow `{skill dir}/reference/recovery-and-hand-over.md`: automatic
+resumption after a compaction, resume agents for interrupted steps, the
+handling of refused merges and rule slips, and deliberate hand-overs to a
+fresh session at quiet moments only: before a long idle wait, when a lane
+finishes, or when a tick prints `hand-over-due`. The hand-over template is
 `{skill dir}/templates/hand-over.md`.
 
 ## Finishing the run
@@ -268,6 +279,8 @@ When the flow state is finished: render the final report, append a closing
 entry to the decision journal (what landed, what was split off, what waits
 remain) and set its status to `closed`. Merge the journal PR
 (`journal-pr.md`), then remove the journal workspace. Tell the user where
-the journal is. Leave the run directory in place; the user removes it.
+the journal is. Close the run with `run_state.py set {run dir} closed_at
+'"<now>"'`, so the compaction hook no longer resumes it. Leave the run
+directory in place; the user removes it.
 
 !`accelerator config instructions orchestrate-work --fail-safe`

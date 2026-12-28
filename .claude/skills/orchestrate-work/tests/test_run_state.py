@@ -292,3 +292,61 @@ def test_the_rollover_intervals_are_settings(run_state):
 
 def test_a_journal_without_a_pull_request_is_not_rolled_over(run_state):
     assert journal_tick(run_state, {}, now=LATER) == []
+
+
+def test_a_tick_adds_one_to_the_hand_over_weight(run_dir, run_state):
+    run_state.tick(run_dir, AT)
+
+    assert state_of(run_dir)["handover_weight"] == 1
+
+
+def test_each_discussion_round_weighs_five_ticks(run_dir, run_state):
+    run_state.tick(run_dir, AT, discussion_rounds=2)
+
+    assert state_of(run_dir)["handover_weight"] == 11
+
+
+def test_a_hand_over_is_due_at_forty_ticks_of_weight(run_dir, run_state):
+    run_state.update(run_dir, "handover_weight", 39, AT)
+
+    assert "hand-over-due" in run_state.tick(run_dir, AT)
+
+
+def test_a_hand_over_is_not_due_below_its_threshold(run_dir, run_state):
+    assert "hand-over-due" not in run_state.tick(run_dir, AT)
+
+
+def test_the_hand_over_weights_are_settings(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/handover", {"ticks": 3, "discussion_weight": 1}, AT
+    )
+
+    assert "hand-over-due" in run_state.tick(run_dir, AT, discussion_rounds=2)
+
+
+def test_discussion_rounds_are_given_on_the_command_line(run_dir, run_state):
+    run_state.main(
+        ["tick", str(run_dir), "--discussion-rounds", "1", "--at", AT]
+    )
+
+    assert state_of(run_dir)["handover_weight"] == 6
+
+
+def test_claiming_a_run_records_the_coordinating_session(run_dir, run_state):
+    run_state.update(run_dir, "handover_weight", 30, AT)
+
+    run_state.main(["claim", str(run_dir), "--session", "s-1", "--at", AT])
+
+    state = state_of(run_dir)
+    assert state["coordinator_session_id"] == "s-1"
+    assert state["handover_weight"] == 0
+
+
+def test_a_claim_takes_the_session_from_the_environment(
+    run_dir, run_state, monkeypatch
+):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-env")
+
+    run_state.main(["claim", str(run_dir), "--at", AT])
+
+    assert state_of(run_dir)["coordinator_session_id"] == "s-env"
