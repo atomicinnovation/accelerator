@@ -20,6 +20,7 @@ from tasks.ci_experiment.history import (
     RepeatedAttemptError,
     RepetitionJob,
     RepetitionStanding,
+    ReRun,
     UnreasonedOutcome,
     require_no_failed_repetition,
     settings_recorded_by,
@@ -104,6 +105,68 @@ def test_a_record_naming_measured_lanes_still_needs_its_three_revisions():
         )
         is None
     )
+
+
+def test_a_re_run_reads_back_from_its_trailer():
+    re_run = ReRun(
+        repetition=12, failed_repetition=3, failed_run_id=52134378830
+    )
+
+    assert re_run.as_trailer() == (
+        "Experiment-Re-run: rep 12 re-runs rep 3 of run 52134378830"
+    )
+    assert ReRun.from_trailer("rep 12 re-runs rep 3 of run 52134378830") == (
+        re_run
+    )
+
+
+def test_a_record_round_trips_its_re_runs():
+    record = ExperimentRecord(
+        base="b",
+        baseline="b",
+        candidate="c",
+        measured_lanes=MeasuredLanes.of([RELEASE_GUARD]),
+        re_runs=(ReRun(12, 3, 70), ReRun(13, 5, 71)),
+    )
+
+    description = record.describing("CI experiment aa / baseline / attempt 4")
+
+    assert description.endswith(
+        f"Experiment-Measured-Lane: {RELEASE_GUARD}\n"
+        "Experiment-Re-run: rep 12 re-runs rep 3 of run 70\n"
+        "Experiment-Re-run: rep 13 re-runs rep 5 of run 71\n"
+    )
+    assert ExperimentRecord.from_description(description) == record
+
+
+def test_a_record_without_re_runs_marks_none():
+    record = ExperimentRecord(base="b", baseline="b", candidate="c")
+
+    read = ExperimentRecord.from_description(record.describing("title"))
+
+    assert read is not None
+    assert read.re_runs == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rep 12 re-runs rep 3",
+        "rep twelve re-runs rep 3 of run 70",
+        "rep 12 re-runs rep 3 of run 70 again",
+        "",
+    ],
+)
+def test_an_unparseable_re_run_line_makes_the_record_unreadable(value):
+    description = (
+        ExperimentRecord(base="b", baseline="b", candidate="c").describing(
+            "title"
+        )
+        + f"Experiment-Re-run: {value}\n"
+    )
+
+    assert ReRun.from_trailer(value) is None
+    assert ExperimentRecord.from_description(description) is None
 
 
 def _attempt_measuring(attempt: int, *lanes: str) -> PushedAttempt:

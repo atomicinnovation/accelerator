@@ -1,4 +1,5 @@
 import dataclasses
+import re
 from collections.abc import (
     Callable,
     Collection,
@@ -38,6 +39,11 @@ WHY_A_FAILED_TASK_ENDS_THE_EXPERIMENT: Mapping[Arm, str] = {
 type StartAgain = Callable[[Collection[Arm]], str]
 
 MEASURED_LANE_TRAILER = "Experiment-Measured-Lane"
+RE_RUN_TRAILER = "Experiment-Re-run"
+_RE_RUN = re.compile(
+    r"rep (?P<repetition>[0-9]+) re-runs rep (?P<failed>[0-9]+) "
+    r"of run (?P<run>[0-9]+)"
+)
 _TRAILERS = {
     "Experiment-Base": "base",
     "Experiment-Baseline": "baseline",
@@ -69,6 +75,29 @@ class MeasuredLanesDisagreeError(ChangeRequiredError):
 
 
 @dataclasses.dataclass(frozen=True)
+class ReRun:
+    repetition: int
+    failed_repetition: int
+    failed_run_id: int
+
+    def as_trailer(self) -> str:
+        return (
+            f"{RE_RUN_TRAILER}: rep {self.repetition} re-runs rep "
+            f"{self.failed_repetition} of run {self.failed_run_id}"
+        )
+
+    @classmethod
+    def from_trailer(cls, value: str) -> Self | None:
+        if (marking := _RE_RUN.fullmatch(value.strip())) is None:
+            return None
+        return cls(
+            int(marking["repetition"]),
+            int(marking["failed"]),
+            int(marking["run"]),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class ExperimentRecord:
     base: str
     baseline: str
@@ -76,6 +105,7 @@ class ExperimentRecord:
     measured_lanes: MeasuredLanes = dataclasses.field(
         default_factory=MeasuredLanes
     )
+    re_runs: tuple[ReRun, ...] = ()
 
     def describing(self, title: str) -> str:
         trailers = "".join(
@@ -85,21 +115,29 @@ class ExperimentRecord:
         lanes = "".join(
             f"{MEASURED_LANE_TRAILER}: {lane}\n" for lane in self.measured_lanes
         )
-        return f"{title}\n\n{trailers}{lanes}"
+        re_runs = "".join(f"{re_run.as_trailer()}\n" for re_run in self.re_runs)
+        return f"{title}\n\n{trailers}{lanes}{re_runs}"
 
     @classmethod
     def from_description(cls, description: str) -> Self | None:
         values: dict[str, str] = {}
         lanes: list[str] = []
+        re_runs: list[ReRun | None] = []
         for line in description.splitlines():
             trailer, _, value = line.partition(": ")
             if trailer in _TRAILERS:
                 values[_TRAILERS[trailer]] = value.strip()
             elif trailer == MEASURED_LANE_TRAILER:
                 lanes.append(value.strip())
-        if set(values) != set(_TRAILERS.values()):
+            elif trailer == RE_RUN_TRAILER:
+                re_runs.append(ReRun.from_trailer(value))
+        if set(values) != set(_TRAILERS.values()) or None in re_runs:
             return None
-        return cls(**values, measured_lanes=MeasuredLanes.recorded(lanes))
+        return cls(
+            **values,
+            measured_lanes=MeasuredLanes.recorded(lanes),
+            re_runs=tuple(re_run for re_run in re_runs if re_run is not None),
+        )
 
 
 @dataclasses.dataclass(frozen=True)
