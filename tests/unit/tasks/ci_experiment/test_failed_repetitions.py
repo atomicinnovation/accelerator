@@ -12,17 +12,49 @@ failure lines.
 """
 
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.failed_repetitions import (
+    SET_ASIDES_PER_SLUG,
     FailedJob,
+    FailedRepetition,
+    FailureInFlight,
+    Held,
+    Landed,
+    NotYetReRun,
+    OutcomeInRun,
+    Pending,
     RecordedJob,
+    RepetitionOutcomes,
+    RuledOut,
     RuleOutReason,
+    SetAside,
+    SlugFailures,
+    UnmatchedReRunError,
     task_step_of,
 )
-from tasks.ci_experiment.history import RepetitionJob
+from tasks.ci_experiment.history import (
+    ArmHistory,
+    ExperimentRecord,
+    PushedAttempt,
+    PushedAttempts,
+    RepetitionJob,
+    RepetitionStanding,
+    ReRun,
+)
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
+from tasks.ci_experiment.repetition_job import repetition_job_name
+from tasks.ci_experiment.run_plan import ExperimentRunPlan, RepetitionRange
+from tasks.ci_experiment.runs import (
+    AttemptRun,
+    AttemptRunState,
+    RunJob,
+    RunJobs,
+)
 from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.reading import read_run
 from tasks.shared.ci_timing.record import (
@@ -469,3 +501,485 @@ def test_a_real_failure_run_past_its_timeout_rules_the_slug_out(copy, tmp_path):
         RuleOutReason.TIMED_OUT,
         RuleOutReason.MEASURED_LANE_UNPROVEN,
     )
+
+
+ELIGIBLE = FailedJob(
+    job_id=JOB_ID,
+    name=JOB_NAME,
+    failing_tasks=(_failing(DESIGN_AUTOMATION),),
+    reasons=(),
+)
+IN_A_MEASURED_LANE = FailedJob(
+    job_id=JOB_ID + 1,
+    name="s / baseline / ubuntu-latest / rep 3",
+    failing_tasks=(_failing(RELEASE_GUARD),),
+    reasons=(RuleOutReason.MEASURED_LANE_FAILED,),
+)
+NO_OUTCOMES = RepetitionOutcomes({})
+
+
+def _branch(arm: Arm = Arm.BASELINE, attempt: int = 1) -> ExperimentBranch:
+    return ExperimentBranch("s", arm, attempt)
+
+
+def _run_of(repetition: int) -> int:
+    return 100 + repetition
+
+
+def _failed(
+    repetition: int,
+    *jobs: FailedJob,
+    arm: Arm = Arm.BASELINE,
+    attempt: int = 1,
+    run_id: int | None = None,
+    re_run_of: ReRun | None = None,
+) -> FailedRepetition:
+    return FailedRepetition(
+        attempt=_branch(arm, attempt),
+        repetition=repetition,
+        run_id=_run_of(repetition) if run_id is None else run_id,
+        jobs=jobs or (ELIGIBLE,),
+        repetition_job_ids=tuple(
+            job.job_id for job in jobs or (ELIGIBLE,) if job.job_id is not None
+        ),
+        re_run_of=re_run_of,
+    )
+
+
+def _in_flight(
+    repetition: int,
+    observed: str = "failure",
+    *,
+    arm: Arm = Arm.BASELINE,
+    re_run_of: ReRun | None = None,
+) -> FailureInFlight:
+    return FailureInFlight(
+        attempt=_branch(arm),
+        repetition=repetition,
+        run_id=_run_of(repetition),
+        jobs=(RepetitionJob(JOB_NAME, observed),),
+        re_run_of=re_run_of,
+    )
+
+
+def _slug(
+    *failed: FailedRepetition,
+    in_flight: Sequence[FailureInFlight] = (),
+    re_runs: dict[ExperimentBranch, tuple[ReRun, ...]] | None = None,
+    outcomes: RepetitionOutcomes = NO_OUTCOMES,
+) -> SlugFailures:
+    return SlugFailures.judged(failed, in_flight, re_runs or {}, outcomes)
+
+
+def _ruled_out(failures: SlugFailures) -> list[tuple[int, tuple]]:
+    return [
+        (ruled_out.failed.repetition, ruled_out.reasons)
+        for ruled_out in failures.ruled_out
+    ]
+
+
+def test_a_failure_outside_every_measured_lane_in_the_baseline_is_set_aside():
+    failures = _slug(_failed(3))
+
+    assert failures.set_asides(Arm.BASELINE) == (
+        SetAside(_failed(3), NotYetReRun()),
+    )
+    assert failures.ruled_out == ()
+    assert failures.held == ()
+
+
+def test_a_slug_with_no_failure_has_none():
+    assert _slug() == SlugFailures.none()
+    assert SlugFailures.none().set_asides(Arm.BASELINE) == ()
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [(ELIGIBLE, IN_A_MEASURED_LANE), (IN_A_MEASURED_LANE, ELIGIBLE)],
+    ids=["eligible first", "measured lane first"],
+)
+def test_a_measured_lane_failing_on_another_os_rules_the_slug_out(
+    jobs,
+):
+    failures = _slug(_failed(3, *jobs))
+
+    assert _ruled_out(failures) == [(3, (RuleOutReason.MEASURED_LANE_FAILED,))]
+    assert failures.set_asides(Arm.BASELINE) == ()
+
+
+def test_a_repetition_failed_on_two_oses_is_one_set_aside():
+    other_os = FailedJob(
+        JOB_ID + 1, "s / baseline / ubuntu-latest / rep 3", (), ()
+    )
+
+    failures = _slug(_failed(3, ELIGIBLE, other_os))
+
+    assert [
+        aside.failed.repetition for aside in failures.set_asides(Arm.BASELINE)
+    ] == [3]
+
+
+def test_any_candidate_failure_rules_the_slug_out_under_the_changed_code_rule():
+    failures = _slug(_failed(3, arm=Arm.CANDIDATE))
+
+    assert _ruled_out(failures) == [
+        (3, (RuleOutReason.CANDIDATE_CHANGES_UNPROVEN,))
+    ]
+
+
+def test_a_failure_of_a_re_run_rules_the_slug_out_naming_the_run_it_re_ran():
+    marking = ReRun(12, 3, _run_of(3))
+    failures = _slug(
+        _failed(3),
+        _failed(12, attempt=2, re_run_of=marking),
+        re_runs={_branch(attempt=2): (marking,)},
+        outcomes=RepetitionOutcomes(
+            {(Arm.BASELINE, 12): OutcomeInRun(RepetitionStanding.FAILED, 112)}
+        ),
+    )
+
+    (ruled_out,) = failures.ruled_out
+    assert ruled_out.reasons == (RuleOutReason.A_RE_RUN_FAILED,)
+    assert ruled_out.failed.re_run_of == marking
+    assert failures.set_asides(Arm.BASELINE) == (
+        SetAside(_failed(3), NotYetReRun()),
+    )
+
+
+def test_the_reasons_of_every_job_and_of_the_repetition_are_named_once():
+    failed = _failed(
+        3,
+        IN_A_MEASURED_LANE,
+        IN_A_MEASURED_LANE,
+        arm=Arm.CANDIDATE,
+        re_run_of=ReRun(3, 1, 101),
+    )
+
+    assert failed.reasons == (
+        RuleOutReason.MEASURED_LANE_FAILED,
+        RuleOutReason.CANDIDATE_CHANGES_UNPROVEN,
+        RuleOutReason.A_RE_RUN_FAILED,
+    )
+
+
+def _re_run_outcome(standing: RepetitionStanding, repetition: int) -> tuple:
+    return (
+        (Arm.BASELINE, repetition),
+        OutcomeInRun(standing, 200 + repetition),
+    )
+
+
+def _standing_over(*outcomes: tuple[RepetitionStanding, int]):
+    markings = tuple(
+        ReRun(repetition, 3, _run_of(3)) for _, repetition in outcomes
+    )
+    failures = _slug(
+        _failed(3),
+        re_runs={_branch(attempt=2): markings},
+        outcomes=RepetitionOutcomes(
+            dict(
+                _re_run_outcome(standing, repetition)
+                for standing, repetition in outcomes
+            )
+        ),
+    )
+    (aside,) = failures.set_asides(Arm.BASELINE)
+    return aside.re_run
+
+
+@pytest.mark.parametrize(
+    "standing",
+    [
+        RepetitionStanding.CANCELLED,
+        RepetitionStanding.SKIPPED,
+        RepetitionStanding.MISSING,
+        RepetitionStanding.ATTEMPT_NOT_LANDED,
+    ],
+)
+def test_a_re_run_that_did_not_land_leaves_the_set_aside_not_yet_re_run(
+    standing,
+):
+    assert _standing_over((standing, 12)) == NotYetReRun()
+
+
+def test_a_pending_re_run_is_pending():
+    assert _standing_over((RepetitionStanding.PENDING, 12)) == Pending(12, 212)
+
+
+def test_a_landed_re_run_is_landed():
+    assert _standing_over((RepetitionStanding.LANDED, 12)) == Landed(12, 212)
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "standing"),
+    [
+        (
+            (
+                (RepetitionStanding.CANCELLED, 12),
+                (RepetitionStanding.PENDING, 13),
+            ),
+            Pending(13, 213),
+        ),
+        (
+            (
+                (RepetitionStanding.CANCELLED, 12),
+                (RepetitionStanding.LANDED, 13),
+            ),
+            Landed(13, 213),
+        ),
+        (
+            ((RepetitionStanding.LANDED, 12), (RepetitionStanding.PENDING, 13)),
+            Landed(12, 212),
+        ),
+    ],
+    ids=[
+        "cancelled then pending",
+        "cancelled then landed",
+        "landed beside pending",
+    ],
+)
+def test_the_standing_is_taken_over_every_re_run_naming_the_set_aside(
+    outcomes, standing
+):
+    assert _standing_over(*outcomes) == standing
+
+
+def test_a_cancelled_then_failed_re_run_rules_the_slug_out_once():
+    cancelled = ReRun(12, 3, _run_of(3))
+    failed = ReRun(13, 3, _run_of(3))
+
+    failures = _slug(
+        _failed(3),
+        _failed(13, attempt=3, re_run_of=failed),
+        re_runs={
+            _branch(attempt=2): (cancelled,),
+            _branch(attempt=3): (failed,),
+        },
+        outcomes=RepetitionOutcomes(
+            dict(
+                (
+                    _re_run_outcome(RepetitionStanding.CANCELLED, 12),
+                    _re_run_outcome(RepetitionStanding.FAILED, 13),
+                )
+            )
+        ),
+    )
+
+    assert _ruled_out(failures) == [(13, (RuleOutReason.A_RE_RUN_FAILED,))]
+    assert len(failures.set_asides(Arm.BASELINE)) == 1
+
+
+def test_a_re_run_marking_no_failed_repetition_refuses():
+    marking = ReRun(12, 4, _run_of(3))
+
+    with pytest.raises(UnmatchedReRunError) as refused:
+        _slug(_failed(3), re_runs={_branch(attempt=2): (marking,)})
+
+    assert _branch(attempt=2).name in str(refused.value)
+    assert "rep 12 re-runs rep 4 of run 103" in str(refused.value)
+
+
+def test_a_re_run_marking_a_failure_of_the_other_arm_refuses():
+    marking = ReRun(12, 3, _run_of(3))
+
+    with pytest.raises(UnmatchedReRunError):
+        _slug(
+            _failed(3, arm=Arm.CANDIDATE),
+            re_runs={_branch(attempt=2): (marking,)},
+        )
+
+
+def test_two_failed_repetitions_of_one_run_are_two_set_asides():
+    failures = _slug(_failed(3, run_id=100), _failed(4, run_id=100))
+
+    assert [
+        (aside.failed.repetition, aside.failed.run_id)
+        for aside in failures.set_asides(Arm.BASELINE)
+    ] == [(3, 100), (4, 100)]
+
+
+@pytest.mark.parametrize("count", range(1, SET_ASIDES_PER_SLUG + 1))
+def test_set_asides_up_to_the_limit_are_kept(count):
+    failures = _slug(
+        *(_failed(repetition) for repetition in range(1, count + 1))
+    )
+
+    assert len(failures.set_asides(Arm.BASELINE)) == count
+    assert failures.ruled_out == ()
+
+
+def test_the_fourth_eligible_failure_rules_the_slug_out():
+    failures = _slug(
+        _failed(2, arm=Arm.CANDIDATE, run_id=900),
+        *(_failed(repetition) for repetition in (9, 1, 5, 7)),
+    )
+
+    assert _ruled_out(failures) == [
+        (9, (RuleOutReason.SET_ASIDES_EXHAUSTED,)),
+        (2, (RuleOutReason.CANDIDATE_CHANGES_UNPROVEN,)),
+    ]
+    assert [
+        aside.failed.repetition for aside in failures.set_asides(Arm.BASELINE)
+    ] == [1, 5, 7]
+
+
+def test_a_failure_that_rules_the_slug_out_takes_no_place_under_the_cap():
+    failures = _slug(
+        _failed(1, IN_A_MEASURED_LANE),
+        *(_failed(repetition) for repetition in (2, 3, 4)),
+    )
+
+    assert _ruled_out(failures) == [(1, (RuleOutReason.MEASURED_LANE_FAILED,))]
+    assert len(failures.set_asides(Arm.BASELINE)) == SET_ASIDES_PER_SLUG
+
+
+def test_a_set_aside_never_re_run_counts_toward_the_cap():
+    landed = ReRun(20, 1, _run_of(1))
+    failures = _slug(
+        *(_failed(repetition) for repetition in (1, 2, 3, 4)),
+        re_runs={_branch(attempt=2): (landed,)},
+        outcomes=RepetitionOutcomes(
+            dict((_re_run_outcome(RepetitionStanding.LANDED, 20),))
+        ),
+    )
+
+    assert [
+        (aside.failed.repetition, aside.re_run)
+        for aside in failures.set_asides(Arm.BASELINE)
+    ] == [(1, Landed(20, 220)), (2, NotYetReRun()), (3, NotYetReRun())]
+    assert _ruled_out(failures) == [(4, (RuleOutReason.SET_ASIDES_EXHAUSTED,))]
+
+
+def test_a_failure_in_flight_is_held():
+    failures = _slug(_failed(1), in_flight=[_in_flight(4)])
+
+    assert failures.held == (Held(_in_flight(4)),)
+    assert failures.ruled_out == ()
+
+
+@pytest.mark.parametrize(
+    ("failure", "earlier", "reason"),
+    [
+        (_in_flight(4, "timed_out"), (), RuleOutReason.TIMED_OUT),
+        (
+            _in_flight(4, arm=Arm.CANDIDATE),
+            (),
+            RuleOutReason.CANDIDATE_CHANGES_UNPROVEN,
+        ),
+        (
+            _in_flight(4, re_run_of=ReRun(4, 1, 101)),
+            (1,),
+            RuleOutReason.A_RE_RUN_FAILED,
+        ),
+        (_in_flight(4), (1, 2, 3), RuleOutReason.SET_ASIDES_EXHAUSTED),
+    ],
+    ids=["timed out", "candidate", "a re-run", "the cap reached"],
+)
+def test_a_failure_in_flight_that_its_listing_rules_out_is_ruled_out_at_once(
+    failure, earlier, reason
+):
+    failures = _slug(
+        *(_failed(repetition) for repetition in earlier),
+        in_flight=[failure],
+        re_runs={_branch(attempt=2): (failure.re_run_of,)}
+        if failure.re_run_of
+        else None,
+    )
+
+    assert failures.ruled_out == (RuledOut(failure, (reason,)),)
+    assert failures.held == ()
+
+
+PUSHED_AT = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+
+
+def _pushed(
+    arm: Arm, attempt: int, repetitions: RepetitionRange
+) -> PushedAttempt:
+    return PushedAttempt(
+        branch=_branch(arm, attempt),
+        commit="0" * 40,
+        plan=ExperimentRunPlan(
+            job_id="test-integration",
+            os_counts={"macos-latest": len(repetitions.repetitions)},
+            max_parallel=1,
+            timeout_minutes=60,
+            repetitions=repetitions,
+        ),
+        record=ExperimentRecord(base="b", baseline="b", candidate="c"),
+        pushed_at=PUSHED_AT,
+        cache_policy=CachePolicy.RESTORE_ONLY,
+    )
+
+
+def _arm_history(
+    arm: Arm, *attempts: tuple[PushedAttempt, AttemptRun | None]
+) -> ArmHistory:
+    return ArmHistory.of(
+        arm,
+        PushedAttempts(tuple(pushed for pushed, _ in attempts)),
+        {pushed.branch: run for pushed, run in attempts},
+        PUSHED_AT + timedelta(hours=1),
+    )
+
+
+def _run(
+    run_id: int,
+    pushed: PushedAttempt,
+    conclusions: dict[int, str | None],
+    *,
+    state: AttemptRunState = AttemptRunState.GATE_PASSED,
+) -> AttemptRun:
+    in_flight = state is AttemptRunState.IN_FLIGHT
+    return AttemptRun(
+        id=run_id,
+        status="in_progress" if in_flight else "completed",
+        conclusion=None if in_flight else "failure",
+        state=state,
+        jobs=RunJobs.of(
+            RunJob(
+                repetition_job_name(pushed.branch, "macos-latest", repetition),
+                "completed" if conclusion else "queued",
+                conclusion,
+            )
+            for repetition, conclusion in conclusions.items()
+        ),
+    )
+
+
+def test_the_outcomes_are_looked_up_by_arm_and_repetition():
+    first = _pushed(Arm.BASELINE, 1, RepetitionRange(1, 2))
+    second = _pushed(Arm.BASELINE, 2, RepetitionRange(3, 3))
+    candidate = _pushed(Arm.CANDIDATE, 1, RepetitionRange(1, 1))
+    outcomes = RepetitionOutcomes.of(
+        [
+            _arm_history(
+                Arm.BASELINE,
+                (first, _run(301, first, {1: "success", 2: "failure"})),
+                (
+                    second,
+                    _run(
+                        302, second, {3: None}, state=AttemptRunState.IN_FLIGHT
+                    ),
+                ),
+            ),
+            _arm_history(Arm.CANDIDATE, (candidate, None)),
+        ]
+    )
+
+    assert [
+        outcomes.at(arm, repetition)
+        for arm, repetition in [
+            (Arm.BASELINE, 1),
+            (Arm.BASELINE, 2),
+            (Arm.BASELINE, 3),
+            (Arm.CANDIDATE, 1),
+            (Arm.CANDIDATE, 2),
+        ]
+    ] == [
+        OutcomeInRun(RepetitionStanding.LANDED, 301),
+        OutcomeInRun(RepetitionStanding.FAILED, 301),
+        OutcomeInRun(RepetitionStanding.PENDING, 302),
+        OutcomeInRun(RepetitionStanding.ATTEMPT_NOT_LANDED, None),
+        None,
+    ]

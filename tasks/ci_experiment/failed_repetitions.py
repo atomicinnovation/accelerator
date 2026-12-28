@@ -1,5 +1,5 @@
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from enum import StrEnum, unique
 from typing import Self
 
@@ -13,8 +13,10 @@ from tasks.shared.ci_timing.record import (
     StepRecord,
 )
 
-from .history import RepetitionJob
+from .branches import Arm, ExperimentBranch
+from .history import ArmHistory, RepetitionJob, RepetitionStanding, ReRun
 from .measured_lanes import MeasuredLanes
+from .refusals import ChangeRequiredError
 
 SET_ASIDES_PER_SLUG = 3
 TASK_COMMAND_PREFIX = "mise run "
@@ -209,3 +211,253 @@ class FailedJob:
                 if met(listed, recorded, measured)
             ),
         )
+
+
+def _named_once(
+    reasons: Iterable[RuleOutReason],
+) -> tuple[RuleOutReason, ...]:
+    return tuple(dict.fromkeys(reasons))
+
+
+def _reasons_of_the_repetition(
+    attempt: ExperimentBranch, re_run_of: ReRun | None
+) -> tuple[RuleOutReason, ...]:
+    reasons = []
+    if attempt.arm is Arm.CANDIDATE:
+        reasons.append(RuleOutReason.CANDIDATE_CHANGES_UNPROVEN)
+    if re_run_of is not None:
+        reasons.append(RuleOutReason.A_RE_RUN_FAILED)
+    return tuple(reasons)
+
+
+@dataclasses.dataclass(frozen=True)
+class FailedRepetition:
+    attempt: ExperimentBranch
+    repetition: int
+    run_id: int
+    jobs: tuple[FailedJob, ...]
+    repetition_job_ids: tuple[int, ...]
+    re_run_of: ReRun | None
+
+    @property
+    def arm(self) -> Arm:
+        return self.attempt.arm
+
+    @property
+    def reasons(self) -> tuple[RuleOutReason, ...]:
+        return _named_once(
+            (
+                *(reason for job in self.jobs for reason in job.reasons),
+                *_reasons_of_the_repetition(self.attempt, self.re_run_of),
+            )
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class FailureInFlight:
+    attempt: ExperimentBranch
+    repetition: int
+    run_id: int
+    jobs: tuple[RepetitionJob, ...]
+    re_run_of: ReRun | None
+
+    @property
+    def arm(self) -> Arm:
+        return self.attempt.arm
+
+    @property
+    def reasons(self) -> tuple[RuleOutReason, ...]:
+        timed_out = any(job.observed == TIMED_OUT for job in self.jobs)
+        return (
+            *((RuleOutReason.TIMED_OUT,) if timed_out else ()),
+            *_reasons_of_the_repetition(self.attempt, self.re_run_of),
+        )
+
+
+type Failure = FailedRepetition | FailureInFlight
+
+
+@dataclasses.dataclass(frozen=True)
+class NotYetReRun:
+    pass
+
+
+@dataclasses.dataclass(frozen=True)
+class Pending:
+    repetition: int
+    run_id: int | None
+
+
+@dataclasses.dataclass(frozen=True)
+class Landed:
+    repetition: int
+    run_id: int | None
+
+
+type ReRunStanding = NotYetReRun | Pending | Landed
+
+
+@dataclasses.dataclass(frozen=True)
+class SetAside:
+    failed: FailedRepetition
+    re_run: ReRunStanding
+
+
+@dataclasses.dataclass(frozen=True)
+class Held:
+    failure: FailureInFlight
+
+
+@dataclasses.dataclass(frozen=True)
+class RuledOut:
+    failed: Failure
+    reasons: tuple[RuleOutReason, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class OutcomeInRun:
+    standing: RepetitionStanding
+    run_id: int | None
+
+
+@dataclasses.dataclass(frozen=True)
+class RepetitionOutcomes:
+    by_repetition: Mapping[tuple[Arm, int], OutcomeInRun]
+
+    @classmethod
+    def of(cls, histories: Iterable[ArmHistory]) -> Self:
+        return cls(
+            {
+                (history.arm, outcome.repetition): OutcomeInRun(
+                    outcome.standing, attempt.repetitions.run_id
+                )
+                for history in histories
+                for attempt in history.attempts
+                for outcome in attempt.repetitions.outcomes
+            }
+        )
+
+    def at(self, arm: Arm, repetition: int) -> OutcomeInRun | None:
+        return self.by_repetition.get((arm, repetition))
+
+
+class UnmatchedReRunError(ChangeRequiredError):
+    def __init__(self, attempt: ExperimentBranch, re_run: ReRun) -> None:
+        super().__init__(
+            f"the attempt {attempt.name} marks {re_run.as_trailer()!r}, but "
+            f"its arm has no failed repetition {re_run.failed_repetition} "
+            f"in run {re_run.failed_run_id}, so the repetition it set aside "
+            "could be re-run twice"
+        )
+
+
+def _re_runs(failure: Failure, marking: ReRun) -> bool:
+    return (marking.failed_repetition, marking.failed_run_id) == (
+        failure.repetition,
+        failure.run_id,
+    )
+
+
+def _require_every_marking_matched(
+    failures: Sequence[Failure],
+    re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
+) -> None:
+    for attempt, markings in re_runs.items():
+        for marking in markings:
+            if not any(
+                failure.arm is attempt.arm and _re_runs(failure, marking)
+                for failure in failures
+            ):
+                raise UnmatchedReRunError(attempt, marking)
+
+
+def _in_arm_then_repetition_order[F: Failure](
+    failures: Iterable[F],
+) -> list[F]:
+    arms = list(Arm)
+    return sorted(
+        failures,
+        key=lambda failure: (arms.index(failure.arm), failure.repetition),
+    )
+
+
+def _re_run_outcomes(
+    failed: FailedRepetition,
+    re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
+    outcomes: RepetitionOutcomes,
+) -> Iterator[tuple[int, OutcomeInRun]]:
+    for attempt, markings in re_runs.items():
+        if attempt.arm is not failed.arm:
+            continue
+        for marking in markings:
+            outcome = outcomes.at(failed.arm, marking.repetition)
+            if _re_runs(failed, marking) and outcome is not None:
+                yield marking.repetition, outcome
+
+
+def _standing_of_re_runs(
+    failed: FailedRepetition,
+    re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
+    outcomes: RepetitionOutcomes,
+) -> ReRunStanding:
+    standings = list(_re_run_outcomes(failed, re_runs, outcomes))
+    for repetition, outcome in standings:
+        if outcome.standing is RepetitionStanding.LANDED:
+            return Landed(repetition, outcome.run_id)
+    for repetition, outcome in standings:
+        if outcome.standing is RepetitionStanding.PENDING:
+            return Pending(repetition, outcome.run_id)
+    return NotYetReRun()
+
+
+@dataclasses.dataclass(frozen=True)
+class SlugFailures:
+    every_set_aside: tuple[SetAside, ...] = ()
+    held: tuple[Held, ...] = ()
+    ruled_out: tuple[RuledOut, ...] = ()
+
+    @classmethod
+    def none(cls) -> Self:
+        return cls()
+
+    @classmethod
+    def judged(
+        cls,
+        failed: Iterable[FailedRepetition],
+        in_flight: Iterable[FailureInFlight],
+        re_runs: Mapping[ExperimentBranch, Sequence[ReRun]],
+        outcomes: RepetitionOutcomes,
+    ) -> Self:
+        completed = _in_arm_then_repetition_order(failed)
+        running = _in_arm_then_repetition_order(in_flight)
+        _require_every_marking_matched([*completed, *running], re_runs)
+        set_asides: list[SetAside] = []
+        ruled_out: list[RuledOut] = []
+        for failure in completed:
+            reasons = failure.reasons or _beyond_the_cap(set_asides)
+            if reasons:
+                ruled_out.append(RuledOut(failure, reasons))
+            else:
+                standing = _standing_of_re_runs(failure, re_runs, outcomes)
+                set_asides.append(SetAside(failure, standing))
+        held: list[Held] = []
+        for failure in running:
+            reasons = (*failure.reasons, *_beyond_the_cap(set_asides))
+            if reasons:
+                ruled_out.append(RuledOut(failure, reasons))
+            else:
+                held.append(Held(failure))
+        return cls(tuple(set_asides), tuple(held), tuple(ruled_out))
+
+    def set_asides(self, arm: Arm) -> tuple[SetAside, ...]:
+        return tuple(
+            aside for aside in self.every_set_aside if aside.failed.arm is arm
+        )
+
+
+def _beyond_the_cap(
+    set_asides: Sequence[SetAside],
+) -> tuple[RuleOutReason, ...]:
+    if len(set_asides) < SET_ASIDES_PER_SLUG:
+        return ()
+    return (RuleOutReason.SET_ASIDES_EXHAUSTED,)

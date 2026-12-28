@@ -129,6 +129,7 @@ def _refusals() -> dict[type, object]:
         cache_quota,
         calibration_runs,
         commands,
+        failed_repetitions,
         generator,
         github_repository,
         guard,
@@ -231,6 +232,7 @@ def _refusals() -> dict[type, object]:
         history.ReRunOutsideItsAttemptError(
             history.ReRun(6, 3, 7), run_plan.RepetitionRange(1, 5)
         ),
+        failed_repetitions.UnmatchedReRunError(branch, history.ReRun(2, 1, 7)),
         measured_lanes.UnknownMeasuredLaneError(["test:integration:x"]),
         history.FailedRepetitionError(
             [

@@ -1404,6 +1404,11 @@ by fields when the code that enforces it lands.
   experiment should not paper over.
 - **Cost**: a slug at an 8% flake rate needing about 20 macOS runs is
   still ruled out by a 4th flake, roughly 7% of such slugs.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `def _beyond_the_cap(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_set_asides_up_to_the_limit_are_kept`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_the_fourth_eligible_failure_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_set_aside_never_re_run_counts_toward_the_cap`
 
 ### D3: An eligible failure in an arm that met its target counts but is not re-run
 
@@ -1521,6 +1526,9 @@ by fields when the code that enforces it lands.
   a failure that cannot be shown outside the candidate's changes counts as
   inside them.
 - **Cost**: a candidate-arm flake still rules a slug out.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `if attempt.arm is Arm.CANDIDATE:`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_any_candidate_failure_rules_the_slug_out_under_the_changed_code_rule`
 
 ### D12: A new field on `FailureAttribution` takes a default
 
@@ -1741,6 +1749,54 @@ by fields when the code that enforces it lands.
 - **Pinned by**:
   - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failing_measured_lane_rules_the_slug_out`
   - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_real_failure_run_past_with_release_guard_failing_rules_the_slug_out`
+
+### D27: A failure names its attempt, every job of its repetition and its listed jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's shapes: `FailedRepetition` and
+  `FailureInFlight` holding only their arm, and `FailureInFlight` a
+  `timed_out` flag
+- **Why**: the refusal names the attempt and job of every ruled-out
+  failure, including one still in flight, and `ArmRuns` must list every
+  job of a set-aside repetition, passing ones included, which only the
+  run's record holds; the arm follows from the attempt and the timeout
+  from the listed jobs.
+- **Cost**: the gatherer fills `repetition_job_ids` from the record of
+  each repetition on every OS.
+- **Enforced at**:
+  - `tasks/ci_experiment/failed_repetitions.py` — `repetition_job_ids: tuple[int, ...]`
+  - `tasks/ci_experiment/failed_repetitions.py` — `jobs: tuple[RepetitionJob, ...]`
+- **Pinned by**:
+  `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failure_in_flight_that_its_listing_rules_out_is_ruled_out_at_once`
+
+### D28: Re-run markings are given per attempt, and match a failure of the marking's arm
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: markings given per arm, as the plan wrote
+- **Why**: a marking that marks nothing is refused naming the attempt
+  that carries it, which a per-arm list cannot; repetition numbers are
+  never reused within an arm, so a marking is matched by its arm, failed
+  repetition and run.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `class UnmatchedReRunError(ChangeRequiredError):`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_re_run_marking_no_failed_repetition_refuses`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_re_run_marking_a_failure_of_the_other_arm_refuses`
+
+### D29: A failure in flight is judged after every completed one and is never counted
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: walk failures in flight in arm and repetition order
+  among the completed ones
+- **Why**: only a completed failure can be set aside; a held failure is
+  judged against the set-asides the completed ones make, and once its run
+  completes it is judged again in its place.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `for failure in running:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failure_in_flight_is_held`
 
 ## References
 
