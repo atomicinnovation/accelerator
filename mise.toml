@@ -403,7 +403,7 @@ flag "--filter <expression>" help="pytest -k expression selecting the tests to r
 run = 'invoke test.integration.dev ${usage_filter+--filter="$usage_filter"}'
 
 [tasks."test:integration:release-guard"]
-description = "Build the loopback-seamed CLIs as release binaries, with and without test-loopback, and run the release guard over them"
+description = "Build the test-loopback canary as a release binary, with and without test-loopback, check its fidelity to the release builds, and check that test-loopback cannot compile into a release of the five seamed CLIs"
 depends = ["deps:install:python"]
 run = "invoke test.integration.release-guard"
 

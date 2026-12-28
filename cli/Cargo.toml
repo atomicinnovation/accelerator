@@ -50,7 +50,8 @@ members = [
     "research-cli",
     "process",
     "lease",
-    "test-loopback-seam"
+    "test-loopback-seam",
+    "test-loopback-canary"
 ]
 
 [workspace.package]
