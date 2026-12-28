@@ -5,7 +5,7 @@ title: "Leave Set-Aside Repetition Jobs Out of measure:compare-ci Implementation
 date: "2026-12-28T17:41:29+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1085"
 parent: "work-item:PP-1085"
 derived_from: ["codebase-research:2026-12-28-PP-1085-leaving-set-aside-jobs-out-of-measure-compare-ci"]
