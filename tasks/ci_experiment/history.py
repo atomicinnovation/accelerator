@@ -268,11 +268,12 @@ class RepetitionJobs:
         )
 
     @property
-    def failed_job(self) -> RepetitionJob | None:
-        for name, job in self.expected:
-            if job is not None and job.conclusion in FAILED_CONCLUSIONS:
-                return RepetitionJob(name, str(job.conclusion))
-        return None
+    def failed_jobs(self) -> tuple[RepetitionJob, ...]:
+        return tuple(
+            RepetitionJob(name, str(job.conclusion))
+            for name, job in self.expected
+            if job is not None and job.conclusion in FAILED_CONCLUSIONS
+        )
 
     @property
     def pending(self) -> bool:
@@ -312,10 +313,10 @@ class RepetitionJobs:
 
     @property
     def failed_outcome(self) -> ReasonedOutcome | None:
-        if (failed := self.failed_job) is None:
+        if not (failed := self.failed_jobs):
             return None
         return ReasonedOutcome(
-            self.repetition, RepetitionStanding.FAILED, (failed,)
+            self.repetition, RepetitionStanding.FAILED, failed
         )
 
     def _unsuccessful_outcome(

@@ -368,6 +368,39 @@ def test_a_repetition_failed_on_any_os_failed(macos):
     ]
 
 
+@pytest.mark.parametrize(
+    "oses",
+    [(MACOS, UBUNTU), (UBUNTU, MACOS)],
+    ids=["macos first", "ubuntu first"],
+)
+def test_a_failed_outcome_carries_every_failed_job(oses):
+    attempt = _attempt(repetitions=RepetitionRange(1, 1), oses=oses)
+    run = _completed(
+        _job(attempt, 1, "failure", os=MACOS),
+        _job(attempt, 1, "timed_out", os=UBUNTU),
+    )
+
+    (failed,) = _history(attempt, run).failed_attempts[0].failed
+
+    assert [(job.name, job.observed) for job in failed.jobs] == [
+        (_name(attempt, 1, os), {MACOS: "failure", UBUNTU: "timed_out"}[os])
+        for os in oses
+    ]
+
+
+def test_the_failed_repetition_refusal_still_names_the_first_failed_job():
+    attempt = _attempt(repetitions=RepetitionRange(1, 1), oses=(MACOS, UBUNTU))
+    run = _completed(
+        _job(attempt, 1, "failure", os=MACOS),
+        _job(attempt, 1, "failure", os=UBUNTU),
+    )
+
+    message = _refused_over(_history(attempt, run))
+
+    assert f"repetition 1: {_name(attempt, 1, MACOS)}" in message
+    assert _name(attempt, 1, UBUNTU) not in message
+
+
 def test_a_cancelled_run_still_shows_a_repetition_that_failed_before():
     attempt = _attempt(repetitions=RepetitionRange(1, 2))
     run = _completed(
