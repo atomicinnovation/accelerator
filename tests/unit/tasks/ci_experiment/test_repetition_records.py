@@ -13,20 +13,20 @@ from tasks.ci_experiment.refusals import (
     TransientRefusalError,
 )
 from tasks.ci_experiment.repetition_job import repetition_job_name
+from tasks.ci_experiment.repetition_records import (
+    CalibrationUnreadableError,
+    RepetitionOnOs,
+    RepetitionRecordReader,
+    RepetitionRecordsUnreachableError,
+    RepetitionRecordsUnreadableError,
+    ReservedTransport,
+    SignaturesUnreadableError,
+    live_repetition_records,
+    live_speed_classification,
+)
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
-)
-from tasks.ci_experiment.speed_class_counts import RepetitionOnOs
-from tasks.ci_experiment.speed_records import (
-    CalibrationUnreadableError,
-    ReservedTransport,
-    SignaturesUnreadableError,
-    SpeedRecords,
-    SpeedRecordsUnreachableError,
-    SpeedRecordsUnreadableError,
-    live_speed_classification,
-    live_speed_records,
 )
 from tasks.ci_experiment.workflow import Workflow
 from tasks.shared.ci_timing.copy_source import CopySource
@@ -97,10 +97,10 @@ def _record(tmp_path, limit: int = 1000) -> ApiRequestRecord:
     )
 
 
-def _speed_records(
+def _repetition_records(
     tmp_path, transport, record: ApiRequestRecord | None = None
-) -> SpeedRecords:
-    return SpeedRecords(
+) -> RepetitionRecordReader:
+    return RepetitionRecordReader(
         REPOSITORY,
         ReservedTransport(record or _record(tmp_path), transport),
         CopySource(tmp_path / "ci", writable=True),
@@ -115,7 +115,7 @@ def _all_core(job) -> float:
 
 
 def test_a_settled_run_gives_each_repetition_job_by_os_and_number(tmp_path):
-    records = _speed_records(tmp_path, _settled_run().transport())
+    records = _repetition_records(tmp_path, _settled_run().transport())
 
     jobs = records.repetition_jobs(BRANCH, _plan(), RUN_ID)
 
@@ -128,7 +128,7 @@ def test_every_request_is_reserved_against_the_harness_record(tmp_path):
     transport = _settled_run().transport()
     record = _record(tmp_path)
 
-    _speed_records(tmp_path, transport, record).repetition_jobs(
+    _repetition_records(tmp_path, transport, record).repetition_jobs(
         BRANCH, _plan(), RUN_ID
     )
 
@@ -136,12 +136,12 @@ def test_every_request_is_reserved_against_the_harness_record(tmp_path):
 
 
 def test_a_saved_copy_of_a_settled_run_is_never_fetched_again(tmp_path):
-    _speed_records(tmp_path, _settled_run().transport()).repetition_jobs(
+    _repetition_records(tmp_path, _settled_run().transport()).repetition_jobs(
         BRANCH, _plan(), RUN_ID
     )
     transport = RecordedTransport()
 
-    jobs = _speed_records(tmp_path, transport).repetition_jobs(
+    jobs = _repetition_records(tmp_path, transport).repetition_jobs(
         BRANCH, _plan(), RUN_ID
     )
 
@@ -154,7 +154,7 @@ def test_the_hours_limit_stops_the_read_before_its_next_request(tmp_path):
     record = _record(tmp_path, limit=2)
 
     with pytest.raises(ApiRequestLimitReachedError):
-        _speed_records(tmp_path, transport, record).repetition_jobs(
+        _repetition_records(tmp_path, transport, record).repetition_jobs(
             BRANCH, _plan(), RUN_ID
         )
 
@@ -172,8 +172,8 @@ def test_a_github_read_that_fails_is_a_transient_refusal(tmp_path):
         ApiRequestError("attempt", "gh: Bad Gateway (HTTP 502)"),
     )
 
-    with pytest.raises(SpeedRecordsUnreachableError) as refused:
-        _speed_records(tmp_path, transport).repetition_jobs(
+    with pytest.raises(RepetitionRecordsUnreachableError) as refused:
+        _repetition_records(tmp_path, transport).repetition_jobs(
             BRANCH, _plan(), RUN_ID
         )
 
@@ -186,7 +186,7 @@ def test_a_malformed_signatures_file_refuses_by_name(tmp_path):
     signatures.write_text("not = [toml")
 
     with pytest.raises(SignaturesUnreadableError) as refused:
-        live_speed_records(
+        live_repetition_records(
             REPOSITORY,
             _record(tmp_path),
             signatures_file=signatures,
@@ -226,15 +226,15 @@ def test_an_unreadable_calibration_file_refuses_by_name(tmp_path):
 
 
 def test_a_saved_copy_that_cannot_be_read_needs_a_change(tmp_path):
-    _speed_records(tmp_path, _settled_run().transport()).repetition_jobs(
+    _repetition_records(tmp_path, _settled_run().transport()).repetition_jobs(
         BRANCH, _plan(), RUN_ID
     )
     (tmp_path / "ci" / str(RUN_ID) / "attempt-1" / "attempt.json").write_text(
         "not json"
     )
 
-    with pytest.raises(SpeedRecordsUnreadableError) as refused:
-        _speed_records(tmp_path, RecordedTransport()).repetition_jobs(
+    with pytest.raises(RepetitionRecordsUnreadableError) as refused:
+        _repetition_records(tmp_path, RecordedTransport()).repetition_jobs(
             BRANCH, _plan(), RUN_ID
         )
 

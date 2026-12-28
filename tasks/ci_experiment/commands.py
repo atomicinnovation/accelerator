@@ -41,6 +41,10 @@ from .refusals import (
     ExperimentRefusedError,
     TransientRefusalError,
 )
+from .repetition_records import (
+    live_repetition_records,
+    live_speed_classification,
+)
 from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
@@ -50,7 +54,6 @@ from .runs import (
 )
 from .schedule import RunTracking
 from .speed_class_counts import ClassCounts
-from .speed_records import live_speed_classification, live_speed_records
 from .top_up import (
     AnotherArmCanPush,
     ClassesTooThin,
@@ -430,7 +433,9 @@ def _live_ports() -> ExperimentPorts:
     try:
         harness = live_harness()
         github, counted = str(harness.github), harness.gh
-        repetition_speeds = live_speed_records(github, harness.request_record)
+        repetition_records = live_repetition_records(
+            github, harness.request_record
+        )
         speed_classification = live_speed_classification()
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
@@ -445,7 +450,7 @@ def _live_ports() -> ExperimentPorts:
         progress=PrintedProgress(),
         now=utc_now,
         clock=Clock(),
-        repetition_speeds=repetition_speeds,
+        repetition_records=repetition_records,
         speed_classification=speed_classification,
     )
 

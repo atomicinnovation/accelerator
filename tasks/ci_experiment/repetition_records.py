@@ -1,5 +1,7 @@
+import dataclasses
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Protocol
 
 from tasks.shared.ci_timing.calibration_file import (
     RUNNER_SPEED_CALIBRATION_FILE,
@@ -29,20 +31,31 @@ from .branches import ExperimentBranch
 from .refusals import ChangeRequiredError, TransientRefusalError
 from .repetition_job import repetition_job_name
 from .run_plan import ExperimentRunPlan
-from .speed_class_counts import RepetitionOnOs
 
 
-class SpeedRecordsUnreachableError(TransientRefusalError):
+@dataclasses.dataclass(frozen=True)
+class RepetitionOnOs:
+    os: str
+    repetition: int
+
+
+class RepetitionRecords(Protocol):
+    def repetition_jobs(
+        self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
+    ) -> Mapping[RepetitionOnOs, JobRecord]: ...
+
+
+class RepetitionRecordsUnreachableError(TransientRefusalError):
     def __init__(self, run_id: int, reason: str) -> None:
         super().__init__(
-            f"the runner speeds of run {run_id} cannot be read yet: {reason}"
+            f"the records of run {run_id} cannot be read yet: {reason}"
         )
 
 
-class SpeedRecordsUnreadableError(ChangeRequiredError):
+class RepetitionRecordsUnreadableError(ChangeRequiredError):
     def __init__(self, run_id: int, reason: str) -> None:
         super().__init__(
-            f"the runner speeds of run {run_id} cannot be read: {reason}"
+            f"the records of run {run_id} cannot be read: {reason}"
         )
 
 
@@ -74,7 +87,7 @@ class ReservedTransport:
         return self._transport.get(endpoint, accept)
 
 
-class SpeedRecords:
+class RepetitionRecordReader:
     def __init__(
         self,
         repository: str,
@@ -110,23 +123,27 @@ class SpeedRecords:
                 signatures=self._signatures,
             )
         except ApiRequestError as error:
-            raise SpeedRecordsUnreachableError(run_id, str(error)) from error
+            raise RepetitionRecordsUnreachableError(
+                run_id, str(error)
+            ) from error
         except CiTimingRefusedError as error:
-            raise SpeedRecordsUnreadableError(run_id, str(error)) from error
+            raise RepetitionRecordsUnreadableError(
+                run_id, str(error)
+            ) from error
 
 
-def live_speed_records(
+def live_repetition_records(
     repository: str,
     record: ApiRequestRecord,
     *,
     signatures_file: Path = SIGNATURES_FILE,
     copies_root: Path = REPO_ROOT / CI_COPIES_ROOT,
-) -> SpeedRecords:
+) -> RepetitionRecordReader:
     try:
         signatures = load_signatures(signatures_file)
     except CiTimingRefusedError as error:
         raise SignaturesUnreadableError(str(error)) from error
-    return SpeedRecords(
+    return RepetitionRecordReader(
         repository,
         ReservedTransport(record, live_transport()),
         CopySource(copies_root, writable=True),

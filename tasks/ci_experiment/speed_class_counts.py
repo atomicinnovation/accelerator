@@ -3,7 +3,7 @@ import math
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from enum import StrEnum, unique
-from typing import Protocol, Self
+from typing import Self
 
 from tasks.shared.ci_timing.left_out import LeftOutReason
 from tasks.shared.ci_timing.record import JobRecord, NotReportedReason
@@ -17,8 +17,7 @@ from tasks.shared.ci_timing.speed_classes import (
 )
 from tasks.shared.ci_timing.stratum import Stratum
 
-from .branches import Arm, ExperimentBranch
-from .run_plan import ExperimentRunPlan
+from .branches import Arm
 
 TOP_UP_CAP_MULTIPLE = 3
 RECALIBRATE = "mise run measure:calibrate-speed"
@@ -42,18 +41,6 @@ class RepetitionNotPlaced(StrEnum):
 type UnplacedReason = (
     LeftOutReason | SpeedLeftOutReason | NotReportedReason | RepetitionNotPlaced
 )
-
-
-@dataclasses.dataclass(frozen=True)
-class RepetitionOnOs:
-    os: str
-    repetition: int
-
-
-class RepetitionSpeeds(Protocol):
-    def repetition_jobs(
-        self, branch: ExperimentBranch, plan: ExperimentRunPlan, run_id: int
-    ) -> Mapping[RepetitionOnOs, JobRecord]: ...
 
 
 @dataclasses.dataclass(frozen=True)

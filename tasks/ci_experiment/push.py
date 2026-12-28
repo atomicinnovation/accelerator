@@ -56,6 +56,7 @@ from .progress import Progress
 from .publish_policy import PublishPolicy
 from .push_lock import held_push_lock
 from .refusals import ChangeRequiredError, TransientRefusalError
+from .repetition_records import RepetitionOnOs, RepetitionRecords
 from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
@@ -79,8 +80,6 @@ from .speed_class_counts import (
     TOP_UP_CAP_MULTIPLE,
     ClassCounts,
     LandedRepetition,
-    RepetitionOnOs,
-    RepetitionSpeeds,
 )
 from .top_up import (
     FinalState,
@@ -192,7 +191,7 @@ class ExperimentPorts:
     progress: Progress
     now: Callable[[], datetime]
     clock: Clock
-    repetition_speeds: RepetitionSpeeds
+    repetition_records: RepetitionRecords
     speed_classification: SpeedClassification
 
 
@@ -490,7 +489,7 @@ def _target_of(
         target=request.repetitions,
         oses=settings.oses,
         classification=ports.speed_classification,
-        landed=_landed_repetitions(histories, ports.repetition_speeds),
+        landed=_landed_repetitions(histories, ports.repetition_records),
     )
     return SpeedClassTarget(
         counts,
@@ -509,7 +508,7 @@ def _checked(target: TopUpTarget, ports: ExperimentPorts) -> TopUpTarget:
 
 
 def _landed_repetitions(
-    histories: Mapping[Arm, ArmHistory], speeds: RepetitionSpeeds
+    histories: Mapping[Arm, ArmHistory], records: RepetitionRecords
 ) -> Iterator[LandedRepetition]:
     for arm, history in histories.items():
         for attempt in history.attempts:
@@ -522,7 +521,7 @@ def _landed_repetitions(
             ):
                 continue
             plan = attempt.pushed.plan
-            jobs = speeds.repetition_jobs(attempt.pushed.branch, plan, run.id)
+            jobs = records.repetition_jobs(attempt.pushed.branch, plan, run.id)
             for number in landed:
                 yield LandedRepetition(
                     arm,

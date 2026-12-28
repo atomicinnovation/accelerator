@@ -1416,7 +1416,7 @@ def test_re_running_after_a_rejection_alternates_by_the_larger_push(world):
             _seed_attempt(
                 world, _attempt(arm, attempt), attempt, attempt, **MACOS_DESIGN
             )
-    world.speeds.figures[Arm.BASELINE, 3] = SLOW_RUNNER
+    world.repetition_records.figures[Arm.BASELINE, 3] = SLOW_RUNNER
     _seed_attempt(
         world,
         _attempt(Arm.CANDIDATE, 3),
@@ -2588,7 +2588,7 @@ def _landed(
     last = first + len(figures) - 1
     _seed_attempt(world, _branch(arm, attempt), first, last)
     for number, figure in enumerate(figures, start=first):
-        world.speeds.figures[arm, number] = figure
+        world.repetition_records.figures[arm, number] = figure
 
 
 def test_every_push_opens_with_its_target_line(world):
@@ -2711,7 +2711,7 @@ def test_a_repetition_not_landed_takes_no_place_and_its_run_is_not_read(
     assert _pushed(world) == [
         (_branch(Arm.CANDIDATE, 2).name, RepetitionRange(6, 10))
     ]
-    assert len(world.speeds.fetched) == 1
+    assert len(world.repetition_records.fetched) == 1
 
 
 THIN_TARGET_WARNING = (
@@ -2773,7 +2773,7 @@ def test_an_arm_none_of_whose_landed_repetitions_can_be_placed_is_refused(
 ):
     _completed_pair(world)
     for number in range(1, 6):
-        world.speeds.speeds[Arm.BASELINE, number] = NotReported(
+        world.repetition_records.speeds[Arm.BASELINE, number] = NotReported(
             reason=NotReportedReason.RUNNER_SPEED_CHECKSUM_DIFFERS
         )
 
@@ -2851,7 +2851,7 @@ def _aa_landed(world: World, arm: Arm, last: int) -> None:
         tree_from="base",
     )
     for number in range(1, last + 1):
-        world.speeds.figures[arm, number] = BEYOND_EVERY_CLASS
+        world.repetition_records.figures[arm, number] = BEYOND_EVERY_CLASS
 
 
 def test_an_aa_experiment_tops_up_by_landed_count_and_reads_no_speed(world):
@@ -2868,7 +2868,7 @@ def test_an_aa_experiment_tops_up_by_landed_count_and_reads_no_speed(world):
         "target: 5 landed repetitions per arm",
         "A/A experiment: counting landed repetitions, not speed classes",
     ]
-    assert world.speeds.fetched == []
+    assert world.repetition_records.fetched == []
 
 
 def test_an_aa_experiment_stops_at_its_repetitions(world):
@@ -2902,7 +2902,9 @@ def _thirteen_settled_and_two_pending(world: World, script: RunScript) -> None:
     _landed(world, Arm.BASELINE, [BEYOND_EVERY_CLASS] * 9 + [FAST_RUNNER] * 4)
     _seed_ubuntu_in_flight(world, _branch(Arm.BASELINE, 2), 14, 15, script)
     for number in (14, 15):
-        world.speeds.figures[Arm.BASELINE, number] = BEYOND_EVERY_CLASS
+        world.repetition_records.figures[Arm.BASELINE, number] = (
+            BEYOND_EVERY_CLASS
+        )
     _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
 
 

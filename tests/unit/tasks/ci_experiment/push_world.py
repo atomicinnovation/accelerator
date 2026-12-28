@@ -31,13 +31,13 @@ from tasks.ci_experiment.history import (
 from tasks.ci_experiment.publish_policy import GhPublishPolicy
 from tasks.ci_experiment.push import ExperimentPorts
 from tasks.ci_experiment.repetition_job import repetition_job_name
+from tasks.ci_experiment.repetition_records import RepetitionOnOs
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     ExperimentRunPlan,
     RepetitionRange,
 )
 from tasks.ci_experiment.runs import RunTracker
-from tasks.ci_experiment.speed_class_counts import RepetitionOnOs
 from tasks.ci_experiment.vcs import (
     HARNESS_DIRECTORY,
     AttemptCommit,
@@ -499,7 +499,7 @@ def _runner_os(label: str) -> tuple[OperatingSystem, int]:
     return OperatingSystem.UBUNTU, 4
 
 
-class FakeRepetitionSpeeds:
+class FakeRepetitionRecords:
     """Each repetition job's record, on a fast runner unless told otherwise.
 
     The first read of a run reserves `REQUESTS_PER_SPEED_READ` requests, as
@@ -567,7 +567,7 @@ class World:
         )
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
-        self.speeds = FakeRepetitionSpeeds(self.record)
+        self.repetition_records = FakeRepetitionRecords(self.record)
         self.classification: Callable[[Stratum], RunnerSpeedClassification] = (
             calibrated_ubuntu
         )
@@ -598,7 +598,7 @@ class World:
             progress=progress or RecordedProgress(),
             now=self.time.now,
             clock=self.time.clock(),
-            repetition_speeds=self.speeds,
+            repetition_records=self.repetition_records,
             speed_classification=self.classification,
         )
 

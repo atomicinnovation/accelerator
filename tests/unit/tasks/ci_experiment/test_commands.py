@@ -138,11 +138,11 @@ def _refusals() -> dict[type, object]:
         publish_policy,
         push,
         refusals,
+        repetition_records,
         run_plan,
         runs,
         schedule,
         speed_class_counts,
-        speed_records,
         top_up,
         vcs,
     )
@@ -349,6 +349,7 @@ def _refusals() -> dict[type, object]:
         push.ConflictingSettingError("job", "check-cli", request),
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
+        push.BegunStoppingAtTheFirstFailedTaskError("s"),
         commands.WorkingCopyPipelineUnreadableError("missing"),
         calibration_runs.NotAnAaExperimentError("b", "base", "candidate"),
         calibration_runs.RunNotInExperimentError(7, "s", {8}),
@@ -376,10 +377,10 @@ def _refusals() -> dict[type, object]:
             "resume",
         ),
         push.RepetitionsNotLandingError(branches.Arm.BASELINE, request),
-        speed_records.SpeedRecordsUnreachableError(7, "HTTP 502"),
-        speed_records.SpeedRecordsUnreadableError(7, "no copy"),
-        speed_records.SignaturesUnreadableError("bad TOML"),
-        speed_records.CalibrationUnreadableError("bad TOML"),
+        repetition_records.RepetitionRecordsUnreachableError(7, "HTTP 502"),
+        repetition_records.RepetitionRecordsUnreadableError(7, "no copy"),
+        repetition_records.SignaturesUnreadableError("bad TOML"),
+        repetition_records.CalibrationUnreadableError("bad TOML"),
     ]
     return {type(instance): instance for instance in instances}
 
