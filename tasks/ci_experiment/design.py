@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from enum import StrEnum, unique
 
 from .branches import Arm, ExperimentBranch
+from .measured_lanes import MeasuredLanes
 from .run_plan import RepetitionRange, is_macos
 
 PUSH_COMMAND = "mise run ci-experiment:push --"
@@ -44,6 +45,7 @@ class ExperimentSettings:
     oses: tuple[str, ...]
     timeout_minutes: int | None
     cache_policy: CachePolicy
+    measured_lanes: MeasuredLanes = MeasuredLanes()
 
     @property
     def measures_one_commit_against_itself(self) -> bool:
@@ -67,10 +69,13 @@ class ExperimentSettings:
             if self.cache_policy is CachePolicy.SAVE_UNDER_PREFIX
             else ""
         )
+        lanes = "".join(
+            f" --measured-lane {lane}" for lane in self.measured_lanes
+        )
         return (
             f"{PUSH_COMMAND} --slug {NEW_SLUG} --base {base} "
             f"--candidate {candidate} --job {self.job_id}{oses}{timeout}"
-            f"{saving} --repetitions {repetitions}"
+            f"{saving}{lanes} --repetitions {repetitions}"
         )
 
     def _revisions_after_fixing(

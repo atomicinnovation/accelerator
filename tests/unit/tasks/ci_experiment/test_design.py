@@ -6,6 +6,7 @@ from tasks.ci_experiment.design import (
     ExperimentSettings,
     default_max_parallel,
 )
+from tasks.ci_experiment.measured_lanes import MeasuredLanes
 
 
 @pytest.mark.parametrize(
@@ -76,3 +77,23 @@ def test_a_new_slug_of_a_saving_experiment_saves_caches_too():
     ).new_slug_command(3, {Arm.CANDIDATE})
 
     assert command.endswith(" --save-caches --repetitions 3")
+
+
+def test_the_new_slug_command_keeps_the_measured_lanes():
+    command = _settings(
+        measured_lanes=MeasuredLanes.of(
+            ["test:integration:release-guard", "test:integration:entrypoint"]
+        )
+    ).new_slug_command(3, {Arm.BASELINE})
+
+    assert command.endswith(
+        " --measured-lane test:integration:entrypoint"
+        " --measured-lane test:integration:release-guard --repetitions 3"
+    )
+
+
+def test_settings_name_no_measured_lane_unless_given_one():
+    assert not _settings().measured_lanes
+    assert "--measured-lane" not in _settings().new_slug_command(
+        3, {Arm.CANDIDATE}
+    )
