@@ -312,9 +312,8 @@ def test_an_iteration_records_each_re_run_or_none():
 def test_run_ids_per_arm_are_the_runs_that_count():
     run_ids = _template_field("Iteration", "Run IDs per arm")
     assert "the runs that count as ci-experiment:runs lists them" in run_ids
-    assert "a run holding a set-aside job going under Re-runs only" in (
-        run_ids
-    )
+    set_aside = "a run holding a set-aside job going under Re-runs only"
+    assert set_aside in run_ids
 
 
 def _iterations() -> list[str]:
