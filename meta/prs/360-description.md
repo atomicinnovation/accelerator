@@ -10,9 +10,9 @@ relates_to: ["work-item:PP-1086", "work-item:PP-1087", "work-item:PP-1088", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/360"
 pr_number: 360
 tags: ["work-items", "linear-sync"]
-revision: "9335209b4a1154c82190043bc6332af522d222b2"
+revision: "c207fdf6f9bc6c57cda97e96713f9a384a8408b9"
 repository: "accelerator"
-last_updated: "2026-12-28T18:15:09+00:00"
+last_updated: "2026-12-28T18:23:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -52,6 +52,14 @@ helper for the tracker sync records.
   `aliases`, and rewrote the cross-links between the nine onto the new keys.
 - Updates `.accelerator/state/integrations/linear/last-sync.json` with the
   nine new baseline entries.
+- Corrects the items after the first review
+  (`meta/reviews/prs/360-review-1.md`): the review skills' verdicts are REVISE, not REQUEST_CHANGES (PP-1089); the
+  stress-test skills ask in conversation, not through `AskUserQuestion`
+  (PP-1088); per-phase runs must also settle commit granularity without
+  asking (PP-1091); a merge driver cannot help a PR merged on GitHub
+  (PP-1093); and the decision journal can name a skill as the decider
+  (PP-1086). PP-1088, PP-1089, PP-1090 and PP-1092 now link to each other,
+  and the revised items are pushed to Linear.
 
 ## Context
 
@@ -73,6 +81,10 @@ conflicts between parallel PRs.
   or historical text, so none needed restoring.
 
 ## Notes for Reviewers
+
+Whether PP-1088, PP-1089, PP-1090 and PP-1092 share one vocabulary for
+unattended runs is left to refinement; PP-1092's open questions say to settle
+it before any of them is planned.
 
 The run was targeted, so `draft-pve89h`, which is also in
 `meta/work/drafts/`, was left as a draft and not pushed. Only documentation
