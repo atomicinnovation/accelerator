@@ -1292,6 +1292,10 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   `TEST_LOOPBACK_MARKER` in any of the 48 attached binaries of either
   release. A new item, PP-1096, makes the scan name each asset it
   checks when it passes and cover the attached visualiser servers.
+- 2026-12-28 (UTC): the user decided to accept the ledger convention
+  change in PR #362: a gate change entry amended after its pull request
+  merged carries one dated note above its fields saying when, on whose
+  decision and why.
 - Sibling items, raised on 2026-12-26 under the split rule:
   `draft-r8d055`, "Share the test-loopback seam across the seamed
   binaries", which blocks PP-1022; and `draft-pve89h`, "Group
