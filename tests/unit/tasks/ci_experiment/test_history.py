@@ -12,6 +12,7 @@ from tasks.ci_experiment.history import (
     AttemptStanding,
     ExperimentRecord,
     FailedRepetitionError,
+    MeasuredLanesDisagreeError,
     MismatchedOutcomeError,
     PushedAttempt,
     PushedAttempts,
@@ -21,6 +22,7 @@ from tasks.ci_experiment.history import (
     RepetitionStanding,
     UnreasonedOutcome,
     require_no_failed_repetition,
+    settings_recorded_by,
     standing_of,
 )
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
@@ -102,6 +104,49 @@ def test_a_record_naming_measured_lanes_still_needs_its_three_revisions():
         )
         is None
     )
+
+
+def _attempt_measuring(attempt: int, *lanes: str) -> PushedAttempt:
+    return dataclasses.replace(
+        ATTEMPT,
+        branch=ExperimentBranch("aa-check", Arm.BASELINE, attempt),
+        record=dataclasses.replace(
+            ATTEMPT.record, measured_lanes=MeasuredLanes.of(lanes)
+        ),
+    )
+
+
+def test_a_pushed_attempts_settings_carry_its_measured_lanes():
+    attempt = _attempt_measuring(1, RELEASE_GUARD)
+
+    assert attempt.settings.measured_lanes == MeasuredLanes.of([RELEASE_GUARD])
+
+
+def test_the_settings_recorded_by_attempts_agreeing_on_their_lanes_are_theirs():
+    attempts = [
+        _attempt_measuring(1, RELEASE_GUARD),
+        _attempt_measuring(2, RELEASE_GUARD),
+    ]
+
+    assert settings_recorded_by(attempts) == attempts[0].settings
+
+
+def test_no_attempt_records_no_settings():
+    assert settings_recorded_by([]) is None
+
+
+def test_attempts_recording_different_measured_lanes_are_refused():
+    attempts = [
+        _attempt_measuring(1, RELEASE_GUARD),
+        _attempt_measuring(2, RELEASE_GUARD, ENTRYPOINT),
+    ]
+
+    with pytest.raises(MeasuredLanesDisagreeError) as refused:
+        settings_recorded_by(attempts)
+
+    message = str(refused.value)
+    assert "ci-experiment/aa-check/baseline/1" in message
+    assert "ci-experiment/aa-check/baseline/2" in message
 
 
 def test_run_listing_patience_is_five_minutes():

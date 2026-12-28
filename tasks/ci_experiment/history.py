@@ -56,6 +56,18 @@ class RepeatedAttemptError(ChangeRequiredError):
         super().__init__(f"the attempt {branch.name} was read more than once")
 
 
+class MeasuredLanesDisagreeError(ChangeRequiredError):
+    def __init__(self, attempts: Iterable[PushedAttempt]) -> None:
+        recorded = "; ".join(
+            f"{attempt.branch.name} measures {attempt.record.measured_lanes}"
+            for attempt in attempts
+        )
+        super().__init__(
+            "the slug's attempts record different measured lanes, so which "
+            f"failures it may set aside cannot be known: {recorded}"
+        )
+
+
 @dataclasses.dataclass(frozen=True)
 class ExperimentRecord:
     base: str
@@ -106,7 +118,17 @@ class PushedAttempt:
             oses=tuple(self.plan.os_counts),
             timeout_minutes=self.plan.timeout_minutes,
             cache_policy=self.cache_policy,
+            measured_lanes=self.record.measured_lanes,
         )
+
+
+def settings_recorded_by(
+    attempts: Iterable[PushedAttempt],
+) -> ExperimentSettings | None:
+    read = tuple(attempts)
+    if len({attempt.record.measured_lanes for attempt in read}) > 1:
+        raise MeasuredLanesDisagreeError(read)
+    return read[0].settings if read else None
 
 
 @dataclasses.dataclass(frozen=True)
