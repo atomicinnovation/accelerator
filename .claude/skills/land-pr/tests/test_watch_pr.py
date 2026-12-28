@@ -28,9 +28,32 @@ def view(checks=(), state="OPEN", merge_state="CLEAN", review=""):
     }
 
 
+EVERY_REPORTED_CHECK = object()
+
+
+def names_reported_in(views):
+    return {
+        entry.get("name") or entry.get("context")
+        for each in views
+        for entry in each["statusCheckRollup"]
+    }
+
+
 class FakeGitHub:
-    def __init__(self, views, busy=(), logs=None, merge_result=(True, "")):
+    def __init__(
+        self,
+        views,
+        busy=(),
+        logs=None,
+        merge_result=(True, ""),
+        required=EVERY_REPORTED_CHECK,
+    ):
         self.views = list(views)
+        self.required = (
+            names_reported_in(views)
+            if required is EVERY_REPORTED_CHECK
+            else required
+        )
         self.outages = 0
         self.busy = list(busy)
         self.logs = logs or {}
@@ -49,6 +72,9 @@ class FakeGitHub:
 
     def failed_log(self, run_id):
         return self.logs.get(run_id, "")
+
+    def required_checks(self, base):
+        return self.required
 
     def base_busy(self, base):
         return self.busy.pop(0) if self.busy else False
@@ -326,3 +352,110 @@ def test_an_unreachable_host_is_retried(watch, watch_pr):
 
     assert status == watch_pr.MERGED
     assert lines == ["GitHub unreachable: network down", "merged"]
+
+
+def test_a_failing_check_outside_branch_protection_does_not_block(
+    watch, watch_pr
+):
+    github = FakeGitHub(
+        [
+            view(
+                [check("build"), check("docs", "FAILURE")],
+                merge_state="UNSTABLE",
+            )
+        ],
+        required={"build"},
+    )
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.READY
+    assert lines == ["optional checks failing: docs", "ready to merge"]
+
+
+def test_a_pending_check_outside_branch_protection_does_not_block(
+    watch, watch_pr
+):
+    github = FakeGitHub(
+        [view([check("build"), check("docs", status="IN_PROGRESS")])],
+        required={"build"},
+    )
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (watch_pr.READY, ["ready to merge"])
+
+
+def test_a_required_check_not_yet_reported_is_waited_for(watch):
+    github = FakeGitHub(
+        [view([check("build")]), view([check("build"), check("lint")])],
+        required={"build", "lint"},
+    )
+
+    _, lines = watch(github)
+
+    assert lines == [
+        "waiting for required checks to report: lint",
+        "ready to merge",
+    ]
+
+
+def test_unknown_required_checks_fail_closed(watch, watch_pr):
+    github = FakeGitHub(
+        [
+            view(
+                [check("build"), check("docs", "FAILURE")],
+                merge_state="UNSTABLE",
+            )
+        ],
+        required=None,
+    )
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.CHECKS_FAILED
+    assert lines == [
+        "required checks unknown: treating every check as required",
+        "checks failing: docs",
+    ]
+
+
+def test_required_checks_join_branch_protection_and_rulesets(watch_pr):
+    protection = (
+        True,
+        '{"contexts": ["build"], "checks": [{"context": "lint"}]}',
+    )
+    rules = (
+        True,
+        '[{"type": "required_status_checks", "parameters": '
+        '{"required_status_checks": [{"context": "e2e"}]}},'
+        ' {"type": "deletion"}]',
+    )
+
+    assert watch_pr.required_checks_from(protection, rules) == {
+        "build",
+        "lint",
+        "e2e",
+    }
+
+
+def test_an_unprotected_branch_requires_only_its_rulesets(watch_pr):
+    protection = (False, "gh: Branch not protected (HTTP 404)")
+
+    assert watch_pr.required_checks_from(protection, (True, "[]")) == set()
+
+
+def test_unreadable_branch_protection_leaves_required_checks_unknown(
+    watch_pr,
+):
+    protection = (False, "gh: Resource not accessible (HTTP 403)")
+
+    assert watch_pr.required_checks_from(protection, (True, "[]")) is None
+
+
+def test_unreadable_rulesets_leave_required_checks_unknown(watch_pr):
+    protection = (True, '{"contexts": ["build"]}')
+
+    assert (
+        watch_pr.required_checks_from(protection, (False, "HTTP 500")) is None
+    )

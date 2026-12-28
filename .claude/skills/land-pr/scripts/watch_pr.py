@@ -12,6 +12,10 @@ rerun when it failed on infrastructure, when its name matches a
 pattern, at most --max-reruns times. With --merge the head that passed is
 merged; without it the watch ends when the pull request is ready.
 
+Only the checks the base branch's protection and rulesets require block
+the merge; a failure of any other check is reported and does not block.
+When the required set cannot be read, every check is treated as required.
+
 Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
 3 branch needs updating, 4 closed, 5 timed out, 6 changes requested.
 """
@@ -28,6 +32,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 MERGED = 0
 READY = 0
@@ -48,7 +53,8 @@ FAILED = {
     "ACTION_REQUIRED",
 }
 INFRASTRUCTURE_FAILURES = {"TIMED_OUT", "CANCELLED", "STARTUP_FAILURE"}
-MERGEABLE = {"CLEAN", "HAS_HOOKS"}
+MERGEABLE = {"CLEAN", "HAS_HOOKS", "UNSTABLE"}
+UNREQUIRED_ANSWERS = ("not protected", "not enabled")
 BUSY_RUN_STATES = {"in_progress", "queued", "waiting", "pending", "requested"}
 VIEW_FIELDS = (
     "state,mergeStateStatus,reviewDecision,headRefOid,baseRefName,"
@@ -88,9 +94,52 @@ def _outcome_of(conclusion: str) -> str:
     return "pending"
 
 
+def required_checks_from(
+    protection: tuple[bool, str], rules: tuple[bool, str]
+) -> set[str] | None:
+    protection_read, protection_text = protection
+    rules_read, rules_text = rules
+    if not rules_read:
+        return None
+    required: set[str] = set()
+    if protection_read:
+        body = json.loads(protection_text)
+        required |= set(body.get("contexts", []))
+        required |= {check["context"] for check in body.get("checks", [])}
+    elif not any(a in protection_text.lower() for a in UNREQUIRED_ANSWERS):
+        return None
+    for rule in json.loads(rules_text):
+        if rule.get("type") == "required_status_checks":
+            parameters = rule.get("parameters", {})
+            required |= {
+                check["context"]
+                for check in parameters.get("required_status_checks", [])
+            }
+    return required
+
+
 class GitHub:
     def __init__(self, repo: str | None) -> None:
         self.repo_arguments = ["--repo", repo] if repo else []
+        self.repo_path = f"repos/{repo}" if repo else "repos/{owner}/{repo}"
+
+    def _api(self, path: str) -> tuple[bool, str]:
+        result = subprocess.run(
+            ["gh", "api", f"{self.repo_path}/{path}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return True, result.stdout
+        return False, f"{result.stderr} {result.stdout}"
+
+    def required_checks(self, base: str) -> set[str] | None:
+        branch = quote(base, safe="")
+        return required_checks_from(
+            self._api(f"branches/{branch}/protection/required_status_checks"),
+            self._api(f"rules/branches/{branch}"),
+        )
 
     def _gh(self, *arguments: str, check: bool = True) -> str:
         return subprocess.run(
@@ -212,6 +261,8 @@ class Watch:
         self.reporter = reporter
         self.reruns: Counter[str] = Counter()
         self.merge_requested = False
+        self.required_by_base: dict[str, set[str] | None] = {}
+        self.reported_optional_failures: list[str] = []
 
     def run(self) -> int:
         deadline = self.clock.monotonic() + self.args.timeout
@@ -236,11 +287,35 @@ class Watch:
         if pr["state"] == "CLOSED":
             self.reporter.say("closed without merging")
             return CLOSED
+        required = self.required_checks(pr["baseRefName"])
         checks = [Check.from_rollup(e) for e in pr["statusCheckRollup"]]
-        failed = [check for check in checks if check.outcome == "failed"]
+        blocking = [c for c in checks if required is None or c.name in required]
+        self.report_optional_failures(
+            [c for c in checks if c not in blocking and c.outcome == "failed"]
+        )
+        failed = [check for check in blocking if check.outcome == "failed"]
         if failed:
             return self.handle_failures(failed)
-        return self.handle_mergeability(pr, checks)
+        unreported = sorted(
+            (required or set()) - {check.name for check in checks}
+        )
+        return self.handle_mergeability(pr, blocking, unreported)
+
+    def required_checks(self, base: str) -> set[str] | None:
+        if base not in self.required_by_base:
+            required = self.github.required_checks(base)
+            self.required_by_base[base] = required
+            if required is None:
+                self.reporter.say(
+                    "required checks unknown: treating every check as required"
+                )
+        return self.required_by_base[base]
+
+    def report_optional_failures(self, failures: list[Check]) -> None:
+        names = sorted(check.name for check in failures)
+        if names and names != self.reported_optional_failures:
+            self.reporter.say(f"optional checks failing: {', '.join(names)}")
+        self.reported_optional_failures = names
 
     def handle_failures(self, failed: list[Check]) -> int | None:
         hopeless = [check for check in failed if not self.rerunnable(check)]
@@ -274,7 +349,9 @@ class Watch:
             return any(re.search(p, log) for p in self.args.transient_log)
         return False
 
-    def handle_mergeability(self, pr: dict, checks: list[Check]) -> int | None:
+    def handle_mergeability(
+        self, pr: dict, checks: list[Check], unreported: list[str]
+    ) -> int | None:
         merge_state = pr["mergeStateStatus"]
         review = pr.get("reviewDecision") or ""
         if merge_state == "BEHIND":
@@ -289,6 +366,12 @@ class Watch:
         pending = [check.name for check in checks if check.outcome == "pending"]
         if pending:
             self.reporter.say(f"checks pending: {', '.join(pending)}")
+            return None
+        if unreported:
+            self.reporter.say(
+                "waiting for required checks to report: "
+                f"{', '.join(unreported)}"
+            )
             return None
         if merge_state == "BLOCKED" and review == "REVIEW_REQUIRED":
             self.reporter.say("waiting for a required review")

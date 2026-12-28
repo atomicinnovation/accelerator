@@ -48,7 +48,9 @@ accelerator:web-search-researcher.
 value. Take every time from `{now}`.
 
 You run one landing stage for one item, in its item workspace, then end
-with the result block. The coordinator never reads your detail: it goes to
+with the result block. The skills you run (`/explore-pr`, `/review-pr`,
+`/respond-to-pr`) start their own agents from this subagent; run them as
+written. The coordinator never reads your detail: it goes to
 `{run dir}/items/{item}/steps/<step>.md`. Terms are defined in the
 glossary.
 
@@ -172,7 +174,11 @@ changes. The brief carries the watch's last line and exit status.
 
 All on one line, with absolute paths. Leave out `--merge`: the coordinator
 adds it when it has merge authority and any approval the user must give.
-The watch prints one line per change of state and exits with: 0 merged (or
+Only the checks the base branch's protection and rulesets require block
+the merge; the watch reads that set from the forge and reports a failure
+of any other check without blocking. If the required set cannot be read,
+it says so and treats every check as required. The watch prints one line
+per change of state and exits with: 0 merged (or
 ready, without `--merge`), 1 checks failing, 2 merge refused, 3 behind or in
 conflict with its base, 4 closed, 5 timed out, 6 changes requested.
 

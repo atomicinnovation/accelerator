@@ -142,6 +142,11 @@ written; do not coin a synonym.
   - **finished** — every item is settled.
 - **Watch** — `watch_pr.py` running in the background on one pull request,
   printing one line per change of state.
+- **Required check** — a check the base branch's protection or rulesets
+  require, as the forge reports them. Only required checks block a merge;
+  a failure of any other check (an **optional check**) is reported and
+  does not block. When the required set cannot be read, every check is
+  required.
 - **Transient failure** — a failed check the configuration names as safe
   to rerun, by check name or by a pattern in its failed log.
 - **Infrastructure failure** — a check that timed out, was cancelled or
