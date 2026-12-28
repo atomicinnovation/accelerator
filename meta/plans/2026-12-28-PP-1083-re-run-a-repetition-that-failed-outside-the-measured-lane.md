@@ -5,7 +5,7 @@ title: "Re-run Once a Repetition That Failed Only Outside the Measured Lane Impl
 date: "2026-12-28T00:13:52+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1083"
 parent: "work-item:PP-1083"
 derived_from: ["codebase-research:2026-12-28-draft-scdk7m-re-run-a-repetition-that-failed-outside-the-measured-lane"]
@@ -1877,9 +1877,10 @@ by fields when the code that enforces it lands.
 - **Cost**: such a run's landed repetitions count toward the harness's
   target but are left out of the comparison, so an ubuntu-only arm can
   be short of compared repetitions until PP-1085 lands.
-- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `holding_a_set_aside: tuple[int, ...]`
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `"measure:compare-ci; see Failed repetitions): "`
 - **Pinned by**:
-  `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_arm_runs_list_the_runs_that_count_and_the_runs_holding_a_set_aside`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count`
 
 ### D20: Slugs started between the phase 2 and phase 4 merges
 
