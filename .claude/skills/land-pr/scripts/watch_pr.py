@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Watch a GitHub pull request's checks until it can merge, and merge it.
+
+Usage: watch_pr.py PR [--repo OWNER/NAME] [--merge] [--method METHOD]
+       [--transient REGEX]... [--transient-log REGEX]... [--max-reruns N]
+       [--hold-while-busy] [--interval SECONDS] [--timeout SECONDS]
+       [--events PATH] [--subject ID]
+
+Prints one line per change of state and nothing else. A failed check is
+rerun when it failed on infrastructure, when its name matches a
+--transient pattern, or when its failed log matches a --transient-log
+pattern, at most --max-reruns times. With --merge the head that passed is
+merged; without it the watch ends when the pull request is ready.
+
+Exit status: 0 merged or ready, 1 checks failing, 2 merge refused,
+3 branch needs updating, 4 closed, 5 timed out, 6 changes requested.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+MERGED = 0
+READY = 0
+CHECKS_FAILED = 1
+MERGE_REFUSED = 2
+NEEDS_UPDATE = 3
+CLOSED = 4
+TIMED_OUT = 5
+CHANGES_REQUESTED = 6
+
+PASSED = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+FAILED = {
+    "FAILURE",
+    "ERROR",
+    "TIMED_OUT",
+    "CANCELLED",
+    "STARTUP_FAILURE",
+    "ACTION_REQUIRED",
+}
+INFRASTRUCTURE_FAILURES = {"TIMED_OUT", "CANCELLED", "STARTUP_FAILURE"}
+MERGEABLE = {"CLEAN", "HAS_HOOKS"}
+BUSY_RUN_STATES = {"in_progress", "queued", "waiting", "pending", "requested"}
+VIEW_FIELDS = (
+    "state,mergeStateStatus,reviewDecision,headRefOid,baseRefName,"
+    "statusCheckRollup"
+)
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    outcome: str
+    conclusion: str
+    run_id: int | None
+
+    @classmethod
+    def from_rollup(cls, entry: dict) -> Check:
+        if entry.get("__typename") == "StatusContext":
+            state = entry.get("state", "")
+            return cls(entry["context"], _outcome_of(state), state, None)
+        conclusion = entry.get("conclusion") or ""
+        if entry.get("status") != "COMPLETED":
+            conclusion = ""
+        run = re.search(r"/actions/runs/(\d+)", entry.get("detailsUrl") or "")
+        return cls(
+            entry["name"],
+            _outcome_of(conclusion),
+            conclusion,
+            int(run.group(1)) if run else None,
+        )
+
+
+def _outcome_of(conclusion: str) -> str:
+    if conclusion in PASSED:
+        return "passed"
+    if conclusion in FAILED:
+        return "failed"
+    return "pending"
+
+
+class GitHub:
+    def __init__(self, repo: str | None) -> None:
+        self.repo_arguments = ["--repo", repo] if repo else []
+
+    def _gh(self, *arguments: str, check: bool = True) -> str:
+        return subprocess.run(
+            ["gh", *arguments, *self.repo_arguments],
+            capture_output=True,
+            text=True,
+            check=check,
+        ).stdout
+
+    def view(self, pr: str) -> dict:
+        try:
+            return json.loads(self._gh("pr", "view", pr, "--json", VIEW_FIELDS))
+        except subprocess.CalledProcessError as error:
+            raise OSError(
+                error.stderr.strip() or "gh pr view failed"
+            ) from error
+
+    def rerun(self, run_id: int) -> None:
+        self._gh("run", "rerun", str(run_id), "--failed", check=False)
+
+    def failed_log(self, run_id: int) -> str:
+        return self._gh("run", "view", str(run_id), "--log-failed", check=False)
+
+    def base_busy(self, base: str) -> bool:
+        runs = json.loads(
+            self._gh(
+                "run",
+                "list",
+                "--branch",
+                base,
+                "--limit",
+                "20",
+                "--json",
+                "status",
+            )
+        )
+        return any(run["status"] in BUSY_RUN_STATES for run in runs)
+
+    def merge(self, pr: str, method: str, head: str) -> tuple[bool, str]:
+        result = subprocess.run(
+            [
+                "gh",
+                "pr",
+                "merge",
+                pr,
+                f"--{method}",
+                "--match-head-commit",
+                head,
+                *self.repo_arguments,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return result.returncode == 0, result.stderr.strip()
+
+
+class SystemClock:
+    @staticmethod
+    def monotonic() -> float:
+        return time.monotonic()
+
+    @staticmethod
+    def sleep(seconds: float) -> None:
+        time.sleep(seconds)
+
+
+def derived_utc_time() -> str:
+    derived = subprocess.run(
+        ["accelerator", "corpus", "metadata", "derive"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    for line in derived.splitlines():
+        label, _, value = line.partition(": ")
+        if label == "Current Date/Time (UTC)":
+            return value.strip()
+    return "unknown-time"
+
+
+class Reporter:
+    def __init__(
+        self,
+        pr: str,
+        events: Path | None,
+        subject: str,
+        stamp: Callable[[], str],
+    ) -> None:
+        self.pr = pr
+        self.events = events
+        self.subject = subject
+        self.stamp = stamp
+        self.last = ""
+
+    def say(self, line: str) -> None:
+        if line == self.last:
+            return
+        self.last = line
+        print(line, flush=True)
+        if self.events:
+            with self.events.open("a") as log:
+                log.write(
+                    f"{self.stamp()}\t{self.subject}\tPR #{self.pr} {line}\n"
+                )
+
+
+class Watch:
+    def __init__(
+        self,
+        args: argparse.Namespace,
+        github: GitHub,
+        clock: SystemClock,
+        reporter: Reporter,
+    ) -> None:
+        self.args = args
+        self.github = github
+        self.clock = clock
+        self.reporter = reporter
+        self.reruns: Counter[str] = Counter()
+        self.merge_requested = False
+
+    def run(self) -> int:
+        deadline = self.clock.monotonic() + self.args.timeout
+        while True:
+            outcome = self.poll()
+            if outcome is not None:
+                return outcome
+            if self.clock.monotonic() >= deadline:
+                self.reporter.say(f"timed out with {self.reporter.last}")
+                return TIMED_OUT
+            self.clock.sleep(self.args.interval)
+
+    def poll(self) -> int | None:
+        try:
+            pr = self.github.view(self.args.pr)
+        except OSError as error:
+            self.reporter.say(f"GitHub unreachable: {error}")
+            return None
+        if pr["state"] == "MERGED":
+            self.reporter.say("merged")
+            return MERGED
+        if pr["state"] == "CLOSED":
+            self.reporter.say("closed without merging")
+            return CLOSED
+        checks = [Check.from_rollup(e) for e in pr["statusCheckRollup"]]
+        failed = [check for check in checks if check.outcome == "failed"]
+        if failed:
+            return self.handle_failures(failed)
+        return self.handle_mergeability(pr, checks)
+
+    def handle_failures(self, failed: list[Check]) -> int | None:
+        hopeless = [check for check in failed if not self.rerunnable(check)]
+        if hopeless:
+            names = ", ".join(check.name for check in hopeless)
+            self.reporter.say(f"checks failing: {names}")
+            return CHECKS_FAILED
+        rerun_ids = set()
+        for check in failed:
+            self.reruns[check.name] += 1
+            if check.run_id not in rerun_ids:
+                rerun_ids.add(check.run_id)
+                self.github.rerun(check.run_id)
+            self.reporter.say(
+                f"rerunning {check.name} "
+                f"({self.reruns[check.name]} of {self.args.max_reruns})"
+            )
+        return None
+
+    def rerunnable(self, check: Check) -> bool:
+        if check.run_id is None:
+            return False
+        if self.reruns[check.name] >= self.args.max_reruns:
+            return False
+        if check.conclusion in INFRASTRUCTURE_FAILURES:
+            return True
+        if any(re.search(p, check.name) for p in self.args.transient):
+            return True
+        if self.args.transient_log:
+            log = self.github.failed_log(check.run_id)
+            return any(re.search(p, log) for p in self.args.transient_log)
+        return False
+
+    def handle_mergeability(self, pr: dict, checks: list[Check]) -> int | None:
+        merge_state = pr["mergeStateStatus"]
+        review = pr.get("reviewDecision") or ""
+        if merge_state == "BEHIND":
+            self.reporter.say("behind its base")
+            return NEEDS_UPDATE
+        if merge_state == "DIRTY":
+            self.reporter.say("conflicts with its base")
+            return NEEDS_UPDATE
+        if review == "CHANGES_REQUESTED":
+            self.reporter.say("changes requested")
+            return CHANGES_REQUESTED
+        pending = [check.name for check in checks if check.outcome == "pending"]
+        if pending:
+            self.reporter.say(f"checks pending: {', '.join(pending)}")
+            return None
+        if merge_state == "BLOCKED" and review == "REVIEW_REQUIRED":
+            self.reporter.say("waiting for a required review")
+            return None
+        if merge_state not in MERGEABLE:
+            self.reporter.say(f"waiting: merge state {merge_state.lower()}")
+            return None
+        return self.merge_when_allowed(pr)
+
+    def merge_when_allowed(self, pr: dict) -> int | None:
+        if not self.args.merge:
+            self.reporter.say("ready to merge")
+            return READY
+        if self.merge_requested:
+            return None
+        base = pr["baseRefName"]
+        if self.args.hold_while_busy and self.github.base_busy(base):
+            self.reporter.say(f"holding: {base} has runs in progress")
+            return None
+        merged, message = self.github.merge(
+            self.args.pr, self.args.method, pr["headRefOid"]
+        )
+        if not merged:
+            reason = message.splitlines()[0] if message else "no reason given"
+            self.reporter.say(f"merge refused: {reason}")
+            return MERGE_REFUSED
+        self.merge_requested = True
+        self.reporter.say("merge requested")
+        return None
+
+
+def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Watch and merge a PR.")
+    parser.add_argument("pr")
+    parser.add_argument("--repo")
+    parser.add_argument("--merge", action="store_true")
+    parser.add_argument(
+        "--method", choices=("merge", "squash", "rebase"), default="merge"
+    )
+    parser.add_argument("--transient", action="append", default=[])
+    parser.add_argument("--transient-log", action="append", default=[])
+    parser.add_argument("--max-reruns", type=int, default=2)
+    parser.add_argument("--hold-while-busy", action="store_true")
+    parser.add_argument("--interval", type=float, default=60)
+    parser.add_argument("--timeout", type=float, default=6 * 60 * 60)
+    parser.add_argument("--events", type=Path)
+    parser.add_argument("--subject", default="run")
+    return parser.parse_args(argv)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    github: GitHub | None = None,
+    clock: SystemClock | None = None,
+    stamp: Callable[[], str] = derived_utc_time,
+) -> int:
+    args = parse_arguments(argv)
+    reporter = Reporter(args.pr, args.events, args.subject, stamp)
+    return Watch(
+        args,
+        github or GitHub(args.repo),
+        clock or SystemClock(),
+        reporter,
+    ).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

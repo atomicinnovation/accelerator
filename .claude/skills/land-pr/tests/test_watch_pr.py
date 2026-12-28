@@ -1,0 +1,328 @@
+import pytest
+
+HEAD = "abc123"
+
+
+def check(name, conclusion="SUCCESS", status="COMPLETED", run=100):
+    return {
+        "__typename": "CheckRun",
+        "name": name,
+        "status": status,
+        "conclusion": conclusion if status == "COMPLETED" else "",
+        "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/9",
+    }
+
+
+def status_context(context, state):
+    return {"__typename": "StatusContext", "context": context, "state": state}
+
+
+def view(checks=(), state="OPEN", merge_state="CLEAN", review=""):
+    return {
+        "state": state,
+        "mergeStateStatus": merge_state,
+        "reviewDecision": review,
+        "headRefOid": HEAD,
+        "baseRefName": "main",
+        "statusCheckRollup": list(checks),
+    }
+
+
+class FakeGitHub:
+    def __init__(self, views, busy=(), logs=None, merge_result=(True, "")):
+        self.views = list(views)
+        self.outages = 0
+        self.busy = list(busy)
+        self.logs = logs or {}
+        self.merge_result = merge_result
+        self.reruns = []
+        self.merges = []
+
+    def view(self, pr):
+        if self.outages:
+            self.outages -= 1
+            raise OSError("network down")
+        return self.views.pop(0) if len(self.views) > 1 else self.views[0]
+
+    def rerun(self, run_id):
+        self.reruns.append(run_id)
+
+    def failed_log(self, run_id):
+        return self.logs.get(run_id, "")
+
+    def base_busy(self, base):
+        return self.busy.pop(0) if self.busy else False
+
+    def merge(self, pr, method, head):
+        self.merges.append((pr, method, head))
+        return self.merge_result
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def watch_pr(script):
+    return script("watch_pr")
+
+
+@pytest.fixture
+def watch(watch_pr, capsys):
+    def run(github, *arguments):
+        clock = FakeClock()
+        status = watch_pr.main(
+            ["17", "--interval", "10", "--timeout", "1000", *arguments],
+            github=github,
+            clock=clock,
+            stamp=lambda: "2026-03-04T05:06:07+00:00",
+        )
+        return status, capsys.readouterr().out.splitlines()
+
+    return run
+
+
+def test_a_merged_pull_request_is_reported_as_merged(watch, watch_pr):
+    status, lines = watch(FakeGitHub([view(state="MERGED")]))
+
+    assert (status, lines) == (watch_pr.MERGED, ["merged"])
+
+
+def test_a_closed_pull_request_is_a_failure(watch, watch_pr):
+    status, lines = watch(FakeGitHub([view(state="CLOSED")]))
+
+    assert (status, lines) == (watch_pr.CLOSED, ["closed without merging"])
+
+
+def test_passing_checks_without_merge_authority_end_at_ready(watch, watch_pr):
+    github = FakeGitHub(
+        [
+            view([check("build", status="IN_PROGRESS")], merge_state="BLOCKED"),
+            view([check("build")]),
+        ]
+    )
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.READY
+    assert lines == ["checks pending: build", "ready to merge"]
+    assert github.merges == []
+
+
+def test_a_state_seen_again_is_not_printed_again(watch):
+    pending = view([check("build", status="QUEUED")], merge_state="BLOCKED")
+    github = FakeGitHub([pending, pending, pending, view([check("build")])])
+
+    _, lines = watch(github)
+
+    assert lines == ["checks pending: build", "ready to merge"]
+
+
+def test_with_merge_authority_the_head_that_passed_is_merged(watch, watch_pr):
+    github = FakeGitHub([view([check("build")]), view(state="MERGED")])
+
+    status, lines = watch(github, "--merge", "--method", "squash")
+
+    assert status == watch_pr.MERGED
+    assert github.merges == [("17", "squash", HEAD)]
+    assert lines == ["merge requested", "merged"]
+
+
+def test_a_queued_merge_is_requested_once(watch):
+    ready = view([check("build")])
+    github = FakeGitHub([ready, ready, ready, view(state="MERGED")])
+
+    _, lines = watch(github, "--merge")
+
+    assert len(github.merges) == 1
+    assert lines == ["merge requested", "merged"]
+
+
+def test_a_refused_merge_is_a_failure(watch, watch_pr):
+    github = FakeGitHub(
+        [view([check("build")])],
+        merge_result=(False, "Required status check is expected\nmore"),
+    )
+
+    status, lines = watch(github, "--merge")
+
+    assert status == watch_pr.MERGE_REFUSED
+    assert lines == ["merge refused: Required status check is expected"]
+
+
+def test_a_failing_check_ends_the_watch(watch, watch_pr):
+    github = FakeGitHub(
+        [view([check("lint", "FAILURE"), check("build")], "OPEN", "BLOCKED")]
+    )
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (watch_pr.CHECKS_FAILED, ["checks failing: lint"])
+
+
+def test_a_failing_status_context_ends_the_watch(watch, watch_pr):
+    github = FakeGitHub([view([status_context("ci/deploy", "ERROR")])])
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (
+        watch_pr.CHECKS_FAILED,
+        ["checks failing: ci/deploy"],
+    )
+
+
+def test_a_check_named_as_transient_is_rerun(watch, watch_pr):
+    github = FakeGitHub(
+        [
+            view([check("e2e", "FAILURE", run=555)], merge_state="BLOCKED"),
+            view([check("e2e")]),
+        ]
+    )
+
+    status, lines = watch(github, "--transient", "^e2e$")
+
+    assert status == watch_pr.READY
+    assert github.reruns == [555]
+    assert lines == ["rerunning e2e (1 of 2)", "ready to merge"]
+
+
+def test_an_infrastructure_failure_is_rerun(watch):
+    github = FakeGitHub(
+        [
+            view([check("build", "STARTUP_FAILURE", run=7)], "OPEN", "BLOCKED"),
+            view([check("build")]),
+        ]
+    )
+
+    watch(github)
+
+    assert github.reruns == [7]
+
+
+def test_a_failure_whose_log_matches_a_transient_pattern_is_rerun(watch):
+    github = FakeGitHub(
+        [
+            view([check("test", "FAILURE", run=8)], merge_state="BLOCKED"),
+            view([check("test")]),
+        ],
+        logs={8: "error: connection reset by peer"},
+    )
+
+    watch(github, "--transient-log", "connection reset")
+
+    assert github.reruns == [8]
+
+
+def test_reruns_stop_at_the_limit(watch, watch_pr):
+    failing = view([check("e2e", "FAILURE", run=5)], merge_state="BLOCKED")
+    github = FakeGitHub([failing])
+
+    status, lines = watch(github, "--transient", "e2e", "--max-reruns", "1")
+
+    assert status == watch_pr.CHECKS_FAILED
+    assert github.reruns == [5]
+    assert lines == ["rerunning e2e (1 of 1)", "checks failing: e2e"]
+
+
+def test_a_branch_behind_its_base_needs_an_update(watch, watch_pr):
+    github = FakeGitHub([view([check("build")], merge_state="BEHIND")])
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (watch_pr.NEEDS_UPDATE, ["behind its base"])
+
+
+def test_a_branch_in_conflict_needs_an_update(watch, watch_pr):
+    github = FakeGitHub([view([check("build")], merge_state="DIRTY")])
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (
+        watch_pr.NEEDS_UPDATE,
+        ["conflicts with its base"],
+    )
+
+
+def test_requested_changes_end_the_watch(watch, watch_pr):
+    github = FakeGitHub(
+        [view([check("build")], "OPEN", "BLOCKED", "CHANGES_REQUESTED")]
+    )
+
+    status, lines = watch(github)
+
+    assert (status, lines) == (
+        watch_pr.CHANGES_REQUESTED,
+        ["changes requested"],
+    )
+
+
+def test_a_required_review_is_waited_for(watch):
+    github = FakeGitHub(
+        [
+            view([check("build")], "OPEN", "BLOCKED", "REVIEW_REQUIRED"),
+            view([check("build")], review="APPROVED"),
+        ]
+    )
+
+    _, lines = watch(github)
+
+    assert lines == ["waiting for a required review", "ready to merge"]
+
+
+def test_a_busy_base_branch_holds_the_merge(watch):
+    ready = view([check("build")])
+    github = FakeGitHub(
+        [ready, ready, view(state="MERGED")], busy=[True, False]
+    )
+
+    _, lines = watch(github, "--merge", "--hold-while-busy")
+
+    assert lines == [
+        "holding: main has runs in progress",
+        "merge requested",
+        "merged",
+    ]
+
+
+def test_the_watch_gives_up_at_its_timeout(watch, watch_pr):
+    github = FakeGitHub(
+        [view([check("build", status="IN_PROGRESS")], "OPEN", "BLOCKED")]
+    )
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.TIMED_OUT
+    assert lines[-1] == "timed out with checks pending: build"
+
+
+def test_state_changes_are_appended_to_the_events_log(watch, tmp_path):
+    events = tmp_path / "events.log"
+
+    watch(
+        FakeGitHub([view(state="MERGED")]),
+        "--events",
+        str(events),
+        "--subject",
+        "0042",
+    )
+
+    assert events.read_text() == (
+        "2026-03-04T05:06:07+00:00\t0042\tPR #17 merged\n"
+    )
+
+
+def test_an_unreachable_host_is_retried(watch, watch_pr):
+    github = FakeGitHub([view(state="MERGED")])
+    github.outages = 1
+
+    status, lines = watch(github)
+
+    assert status == watch_pr.MERGED
+    assert lines == ["GitHub unreachable: network down", "merged"]

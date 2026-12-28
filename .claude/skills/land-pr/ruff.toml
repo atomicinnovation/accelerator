@@ -1,0 +1,6 @@
+extend = "../../../pyproject.toml"
+target-version = "py39"
+
+[lint.extend-per-file-ignores]
+"scripts/*.py" = ["INP001"]
+"tests/**" = ["S", "ANN", "D", "PLR2004", "SLF001", "PT", "INP001"]
