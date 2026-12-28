@@ -63,6 +63,4 @@ def test_the_experiment_built_from_main_continues_past_a_failed_task():
         for job, step in experiment.all_steps()
         if job.id == "test-integration" and step.name == "Run integration tests"
     )
-    assert "--continue-on-error" in _flags_given_to_mise_run(
-        task_step.run_text
-    )
+    assert "--continue-on-error" in _flags_given_to_mise_run(task_step.run_text)

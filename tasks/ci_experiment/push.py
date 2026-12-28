@@ -166,6 +166,15 @@ class PartialPairError(TransientRefusalError):
         )
 
 
+class BegunStoppingAtTheFirstFailedTaskError(ChangeRequiredError):
+    def __init__(self, slug: str) -> None:
+        super().__init__(
+            f"the slug {slug} was begun from a harness whose repetition jobs "
+            "stop at the first failed task, so finish it from a workspace at "
+            "its base or start a new slug"
+        )
+
+
 class ArmPipelineUnreadableError(ChangeRequiredError):
     def __init__(self, revision: str, reason: str) -> None:
         super().__init__(f"the main.yml at {revision} cannot be read: {reason}")
@@ -386,6 +395,8 @@ def _push_step(
     if (final := target.final_state()) is not None:
         return final
     paired = _next_attempts(request, histories, settings, target, ports)
+    if paired:
+        _require_begun_continuing_past_a_failed_task(request, histories)
     require_admissible(paired, settings, ports.revisions)
     moment = ports.now()
     state = admitting_state(ports.publish_policy, ports.actions, moment)
@@ -425,6 +436,17 @@ def _push_step(
     return _pushed_single_repetitions(
         request, attempts, histories, start_again, target, ports
     )
+
+
+def _require_begun_continuing_past_a_failed_task(
+    request: ExperimentRequest, histories: Mapping[Arm, ArmHistory]
+) -> None:
+    if not all(
+        attempt.pushed.continues_past_a_failed_task
+        for history in histories.values()
+        for attempt in history.attempts
+    ):
+        raise BegunStoppingAtTheFirstFailedTaskError(request.slug)
 
 
 def _announce_the_target(

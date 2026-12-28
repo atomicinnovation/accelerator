@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from .branches import EXPERIMENT_BRANCH_ROOT, Arm, ExperimentBranch
-from .generator import cache_policy_of
+from .generator import cache_policy_of, continues_past_a_failed_task
 from .github_repository import GitHubRepository
 from .history import (
     ExperimentRecord,
@@ -357,6 +357,9 @@ class JjExperimentRepository:
                 record=record,
                 pushed_at=pushed_at,
                 cache_policy=cache_policy_of(pushed),
+                continues_past_a_failed_task=continues_past_a_failed_task(
+                    pushed
+                ),
             )
         except ReRunOutsideItsAttemptError as error:
             raise AttemptUnreadableError(name, str(error)) from error

@@ -15,7 +15,11 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_quota import GhExperimentCaches
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import gate_job_name
-from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
+from tasks.ci_experiment.generator import (
+    cache_policy_of,
+    continues_past_a_failed_task,
+    experiment_workflow,
+)
 from tasks.ci_experiment.gh import gh_failure
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
@@ -301,6 +305,9 @@ class FakeRepository:
             record=attempt.record,
             pushed_at=self.time.now(),
             cache_policy=cache_policy_of(Workflow.load(attempt.workflow)),
+            continues_past_a_failed_task=continues_past_a_failed_task(
+                Workflow.load(attempt.workflow)
+            ),
         )
         for hook in self.on_push:
             hook(attempt, commit)

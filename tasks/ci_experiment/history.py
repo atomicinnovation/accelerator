@@ -156,6 +156,7 @@ class PushedAttempt:
     record: ExperimentRecord
     pushed_at: datetime
     cache_policy: CachePolicy
+    continues_past_a_failed_task: bool
 
     def __post_init__(self) -> None:
         for re_run in self.record.re_runs:

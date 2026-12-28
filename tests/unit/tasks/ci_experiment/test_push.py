@@ -15,7 +15,11 @@ from tasks.ci_experiment.commands import push_with
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
-from tasks.ci_experiment.generator import PROBE_RUNNER_SPEED, cache_policy_of
+from tasks.ci_experiment.generator import (
+    PROBE_RUNNER_SPEED,
+    cache_policy_of,
+    continues_past_a_failed_task,
+)
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.measured_lanes import MeasuredLanes
@@ -3066,3 +3070,56 @@ def test_attempts_recording_different_measured_lanes_refuse(world):
     assert refusal.code == 1
     assert "different measured lanes" in str(refusal.message)
     assert world.repository.pushes == []
+
+
+def _stopping_at_the_first_failed_task(world: World) -> None:
+    for attempt in world.repository.remote.values():
+        files = world.repository.commits[attempt.commit].files
+        files[EXPERIMENT_WORKFLOW_PATH] = files[
+            EXPERIMENT_WORKFLOW_PATH
+        ].replace("mise run --continue-on-error ", "mise run ")
+        world.repository.remote[attempt.branch.name] = dataclasses.replace(
+            attempt, continues_past_a_failed_task=False
+        )
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["push", "dry run"])
+def test_a_slug_begun_stopping_at_the_first_failed_task_is_refused(
+    world, dry_run
+):
+    _completed_pair(world)
+    _stopping_at_the_first_failed_task(world)
+
+    refusal = _refusal(_candidate_top_up(dry_run=dry_run), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 1
+    assert SLUG in message
+    assert "stop at the first failed task" in message
+    assert "workspace at its base" in message
+    assert "new slug" in message
+    assert world.repository.pushes == []
+
+
+def test_a_slug_begun_stopping_with_nothing_owed_pushes_nothing(
+    world,
+):
+    _completed_pair(world)
+    _stopping_at_the_first_failed_task(world)
+
+    report = push_with(FIRST_PUSH, world.ports())
+
+    assert world.repository.pushes == []
+    assert "target of 5" in report
+
+
+def test_a_slug_begun_continuing_past_a_failed_task_is_pushed_as_it_began(
+    world,
+):
+    _completed_pair(world)
+
+    push_with(_candidate_top_up(), world.ports())
+
+    (push,) = world.repository.pushes
+    (attempt,) = push
+    assert continues_past_a_failed_task(Workflow.load(attempt.workflow))

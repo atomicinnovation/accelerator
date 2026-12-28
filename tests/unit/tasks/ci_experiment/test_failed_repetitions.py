@@ -942,6 +942,7 @@ def _pushed(
         record=ExperimentRecord(base="b", baseline="b", candidate="c"),
         pushed_at=PUSHED_AT,
         cache_policy=CachePolicy.RESTORE_ONLY,
+        continues_past_a_failed_task=True,
     )
 
 

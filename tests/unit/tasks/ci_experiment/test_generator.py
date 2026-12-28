@@ -25,6 +25,7 @@ from tasks.ci_experiment.generator import (
     UnsupportedJobError,
     UnsupportedOsError,
     cache_policy_of,
+    continues_past_a_failed_task,
     experiment_workflow,
     oses_of,
     supported_job_ids,
@@ -325,9 +326,7 @@ def test_every_task_step_of_a_job_continues_past_a_failed_task():
         _generated("check-architecture"), "check-architecture"
     )
 
-    assert [
-        step["run"] for step in job["steps"] if _runs_a_task(step)
-    ] == [
+    assert [step["run"] for step in job["steps"] if _runs_a_task(step)] == [
         "mise run --continue-on-error deps:install:nightly",
         "mise run --continue-on-error pup:check",
         "mise run --continue-on-error test:integration:pup",
@@ -342,7 +341,9 @@ def test_a_task_given_arguments_continues_past_a_failed_task():
 
     assert _task_step(job, "Run the measurement harness smoke check")[
         "run"
-    ] == ("mise run --continue-on-error test:integration:measure -- --engine=git")
+    ] == (
+        "mise run --continue-on-error test:integration:measure -- --engine=git"
+    )
 
 
 def test_the_cpu_count_report_and_speed_probe_are_left_as_they_are():
@@ -1065,3 +1066,17 @@ def test_the_cache_policy_is_read_back_from_the_workflow(policy):
     )
 
     assert cache_policy_of(generated) is policy
+
+
+def test_a_generated_workflow_is_read_back_as_continuing_past_a_failed_task():
+    assert continues_past_a_failed_task(_generated("check-cli"))
+
+
+def test_a_workflow_stopping_at_the_first_failed_task_is_read_back_as_such():
+    stopping = Workflow.load(
+        _generated("check-cli")
+        .dump()
+        .replace("mise run --continue-on-error ", "mise run ")
+    )
+
+    assert not continues_past_a_failed_task(stopping)

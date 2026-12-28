@@ -326,7 +326,9 @@ def _runs_one_task_step(step: Step) -> bool:
     )
 
 
-def _continuing_past_a_failed_task(step: Mapping[str, Any]) -> Mapping[str, Any]:
+def _continuing_past_a_failed_task(
+    step: Mapping[str, Any],
+) -> Mapping[str, Any]:
     if not _runs_one_task_step(Step(step)):
         return step
     tasks = Step(step).run_text.strip().removeprefix(RUN_A_TASK)
@@ -337,10 +339,21 @@ def _continuing_past_a_failed_task(step: Mapping[str, Any]) -> Mapping[str, Any]
 
 
 def _run_every_task_to_its_end(job: dict[str, Any]) -> None:
-    job["steps"] = [_continuing_past_a_failed_task(step) for step in job["steps"]]
+    job["steps"] = [
+        _continuing_past_a_failed_task(step) for step in job["steps"]
+    ]
 
 
 continuing_past_a_failed_task = _rewriting_the_job(_run_every_task_to_its_end)
+
+
+def continues_past_a_failed_task(workflow: Workflow) -> bool:
+    _, job = _the_job(workflow.document)
+    continuing = f"{RUN_A_TASK}{CONTINUE_PAST_A_FAILED_TASK} "
+    return any(
+        Step(step).run_text.strip().startswith(continuing)
+        for step in job["steps"]
+    )
 
 
 def trigger_on_experiment_pushes(workflow: Workflow) -> Workflow:

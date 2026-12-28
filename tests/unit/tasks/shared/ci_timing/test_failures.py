@@ -41,7 +41,6 @@ from tasks.shared.ci_timing.failures import (
 )
 from tasks.shared.ci_timing.job_log import LoggedStep, StepLines, lines_by_step
 from tasks.shared.ci_timing.reading import read_run
-from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.ci_timing.record import (
     FailingTask,
     FailureAttribution,
@@ -51,6 +50,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
     Unmatched,
 )
+from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.main_publication import (
     BuiltCommit,
     BuiltCommitConflictsWithMainError,

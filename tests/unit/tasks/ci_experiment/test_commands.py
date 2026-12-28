@@ -192,6 +192,7 @@ def _refusals() -> dict[type, object]:
         record=ExperimentRecord("b", "b", "c"),
         pushed_at=moment,
         cache_policy=CachePolicy.RESTORE_ONLY,
+        continues_past_a_failed_task=True,
     )
     measuring = dataclasses.replace(
         unmeasured,
