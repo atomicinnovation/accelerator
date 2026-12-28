@@ -2,7 +2,7 @@
 type: "pr-description"
 id: "356"
 title: "[PP-1084] Raise the macOS system resolver follow-up to PP-1081"
-date: "2026-12-28T00:18:08+00:00"
+date: "2026-12-28T02:10:00+00:00"
 author: "Toby Clemson"
 producer: "describe-pr"
 status: "complete"
@@ -11,10 +11,10 @@ parent: "work-item:PP-1084"
 relates_to: ["work-item:PP-1081", "work-item:PP-860"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/356"
 pr_number: 356
-tags: ["work-item", "dns", "macos"]
+tags: ["work-items", "dns", "macos"]
 revision: "84bb86566fa3eba8716b6a23834211e6c785e5d8"
 repository: "accelerator"
-last_updated: "2026-12-28T00:18:08+00:00"
+last_updated: "2026-12-28T02:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -51,11 +51,22 @@ they still resolved.
     `target_os = "macos"`, so the musl builds keep hickory
   - a lookup policy guard over `cli/` production code
   - the release order relative to PP-1081
-  - the accepted risk that the system lookup cannot be bounded, although
-    each client's request deadline still applies
+  - the shutdown risk: `getaddrinfo` on a tokio blocking thread is not
+    cancelled, and dropping a runtime waits for it, so a stalled system
+    lookup could delay the command's exit past every request deadline.
+    The item requires the design to bound teardown and leaves the
+    mechanism to planning and the user as an open question
+  - that the web page fetcher stays unable to resolve on zoned-only
+    networks until upstream hickory #3713 lands
 - `meta/reviews/work/draft-gkyqkm-…-review-1.md`: the five-lens review
   across three passes. Pass 1 and pass 2 returned REVISE. Pass 3 returned
-  COMMENT, with one major finding that was then fixed. The file keeps its
+  COMMENT, with one major finding that was then fixed. The PR review
+  (review 6524671234) then corrected the request-deadline assumption at
+  teardown and tightened the lookup policy guard: overrides rejected
+  before or after the policy, `ClientBuilder::default()` covered, every
+  construction site accounted for, the non-macOS branch pinned
+  behaviourally, and clippy `disallowed-methods` recorded as the
+  preferred mechanism. The file keeps its
   draft-ID name; its `target` and `work_item_id` point at PP-1084.
 - `.accelerator/state/integrations/linear/last-sync.json`: records the
   push that promoted `draft-gkyqkm` to PP-1084. The only change is the

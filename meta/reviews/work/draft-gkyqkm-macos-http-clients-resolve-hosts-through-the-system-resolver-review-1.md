@@ -275,4 +275,5 @@ DNS-affecting calls, rejected builder-less forms and analysis boundary are
 listed, with fixtures for local bindings and renamed imports; the macOS
 resolver premise is an assumption with an early check; "request deadline"
 and "bounded lookup" now name the two bounds; and the Drafting Notes
-sentence is rewritten. The item is ready.
+sentence is rewritten. The item is fit to merge as a draft;
+its status stays `draft`.
