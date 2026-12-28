@@ -14,7 +14,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022"]
 relates_to: ["work-item:PP-1080", "work-item:PP-1063", "work-item:PP-1062", "work-item:PP-1043"]
 tags: ["build-system", "ci", "measurement", "experiments", "flakes"]
-last_updated: "2026-12-28T00:10:00+00:00"
+last_updated: "2026-12-28T00:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -112,7 +112,9 @@ Terms used below:
    - none of those failing tasks is a measured lane;
    - in the candidate arm only, the failure is not in the candidate's
      changed code (requirement 4);
-   - its repetition has not already been re-run.
+   - its repetition has not already been re-run;
+   - the slug has set aside fewer than 3 repetitions before it, in either
+     arm.
 3. **The push re-runs it.** `ci-experiment:push`, a fresh push or one
    already waiting on the run, pushes one re-run for each eligible failure
    in place of refusing, and carries on topping up as usual. A dry run
@@ -121,7 +123,9 @@ Terms used below:
    arm's cap of three times the target once it lands, and it counts
    toward the daily run and macOS limits. A re-run owed when the arm has
    reached its cap is reported as cap reached, as any owed attempt is
-   today; the slug is not ruled out.
+   today; the slug is not ruled out. An eligible failure in an arm that
+   has already met its target is set aside, recorded and counted toward
+   the slug's limit of 3, but needs no re-run.
    The failed repetition's jobs, on every OS, are set aside; other
    repetitions in the same run land or not as they would today. The set-aside job lands in no
    speed class, takes no place toward the target, and its job duration and
@@ -132,6 +136,9 @@ Terms used below:
    - a job that timed out, or failed in a step other than the task step;
    - failing tasks, or a failing test for one of them, that cannot be read;
    - a failure of a repetition that was already re-run, whatever its task;
+   - a failure that would otherwise be eligible once the slug has set
+     aside 3 repetitions: many failures outside the measured lane signal a
+     broader problem the experiment should not paper over;
    - in the candidate arm, a failure in the candidate's changed code. It
      is in the changed code when a failing test's file, or any source the
      failing task declares, is among the paths the candidate changes
@@ -149,11 +156,11 @@ Terms used below:
 6. **Recorded in the harness output.** `ci-experiment:push` and
    `ci-experiment:runs` report every re-run, pushed or pending, with: the
    arm; the failed repetition's number; the failed run's ID and job; every
-   failing task and every failing test; and the re-run's repetition number
-   and run ID once it has one. `ci-experiment:runs` lists, per arm, the run
-   IDs that count, without any run whose only repetition was set aside,
-   and the set-aside jobs of any listed run, in a form `measure:compare-ci`
-   accepts.
+   failing task, each with the first failing test its runner names; and
+   the re-run's repetition number and run ID once it has one.
+   `ci-experiment:runs` lists, per arm, the run IDs that count, without
+   any run whose only repetition was set aside, and the job IDs of the
+   set-aside jobs.
 7. **Recorded in the ledger.** The PP-1014 experiment ledger's Iteration
    template gains a **Re-runs** field listing, for each re-run, the same
    fields as requirement 6, or `none`. The ledger's introduction, the
@@ -163,12 +170,12 @@ Terms used below:
    requirement 4; and that a set-aside job's figures are never used.
 8. **The decision rule agrees.** PP-1014's decision rule reads "no task
    fails in any of its runs" as excluding a repetition job set aside for a
-   re-run under this rule. `measure:compare-ci`, which judges whole runs
-   today, accepts the set-aside jobs `ci-experiment:runs` lists and leaves
-   them out of every figure, class and failure check, so a run on ubuntu
-   that holds both a set-aside job and landed ones is judged on the landed
-   ones alone. A failed job not set aside in this way still blocks
-   acceptance.
+   re-run under this rule. Teaching `measure:compare-ci` to accept the
+   set-aside jobs and leave them out of every figure, class and failure
+   check is moved to a follow-up item: PP-1022's macOS slugs hold one
+   repetition per run, so leaving a set-aside run out of the arm is
+   enough. Until then, the README states that `measure:compare-ci` reads
+   every job of each run it is given.
 
 ## Acceptance Criteria
 
@@ -226,14 +233,12 @@ Terms used below:
 - [ ] Given an arm one landed repetition short of its cap, when an
       eligible failure's re-run lands, then the next push reports the cap
       reached; and the failed repetition itself took no room.
-- [ ] Given an ubuntu run holding repetitions 4 to 6, of which 5 was set
-      aside and re-run, when `measure:compare-ci` is given the run IDs and
-      set-aside jobs `ci-experiment:runs` lists, then its per-class run
-      counts and figures leave out repetition 5's job, and its verdict is
-      not blocked by that job's failure.
-- [ ] Given `measure:compare-ci` is passed a failed run whose failed job
-      is not named as set aside, then its verdict does not accept the
-      candidate.
+- [ ] Given a slug that has set aside 3 repetitions, when a fourth
+      repetition fails in a way that would otherwise be eligible, then the
+      push refuses with exit 1 and names the limit of 3.
+- [ ] Given an arm that has already met its target, when one of its
+      repetitions fails eligibly, then the push reports it as set aside,
+      counts it toward the limit of 3, and pushes no re-run for it.
 - [ ] The ledger's Iteration template has a **Re-runs** field with the
       fields of requirement 6, and the ledger's introduction, the README's
       **Failed repetitions** and **Exit codes** sections and PP-1014's
@@ -241,23 +246,38 @@ Terms used below:
 
 ## Open Questions
 
-- Needs a user decision, not research: should a slug have an overall cap
-  on re-runs (for example 2 per arm)? Option B sets none, and this item
-  adds none; many re-runs in one slug would suggest a systemic flake.
-- How is "a source the failing task declares" read: from the `tasks/`
-  source declarations, a lane-to-paths table, or something else? Research
-  should find what exists. If nothing does, requirement 4's fallback holds
-  (every candidate-arm failure is fatal), and the path test can follow as
-  its own item. A path test may also miss an indirect cause, such as a
-  candidate change to a shared crate a failing test exercises.
+None. The questions raised while drafting are settled under Decisions.
+
+## Decisions
+
+- **Timeouts, set-up and probe failures stay fatal**, as the user's
+  wording is "fails only on a test" outside the measured lane. Decided
+  in: plan (coordinator, 2026-12-28).
+- **At most 3 set-asides per slug**, in addition to at most one re-run
+  per repetition; a fourth eligible failure rules the slug out, since many
+  failures outside the measured lane signal a broader problem the
+  experiment should not paper over. Decided in: plan (coordinator,
+  2026-12-28).
+- **An eligible failure in an arm that has already met its target** still
+  counts toward the limit and is recorded, but needs no re-run. Decided
+  in: plan (coordinator, 2026-12-28).
+- **`measure:compare-ci --set-aside <job-id>` is a follow-up item**:
+  PP-1022's macOS runs hold one repetition per run, so leaving the run
+  out suffices. Decided in: plan (coordinator, 2026-12-28).
+- **One failing test per failing task**: the CI timing tool's runner
+  readers each name only the first failing test, so every failing task is
+  recorded with its first failing test rather than every failing test.
+  Decided in: plan (coordinator, 2026-12-28).
+- **Task sources**: research found no record of the sources each task
+  declares, so every candidate-arm failure counts as inside the changed
+  code (requirement 4's fallback); the path test follows as its own item.
 
 ## Dependencies
 
-- Blocked by: none. The candidate-arm path test depends on the second Open
-  Question. If research finds no record of task sources, this item ships
-  the fail-closed fallback (and its criterion), the criterion for a
-  candidate re-run does not apply, and the path test follows as its own
-  item; building such a record is not in this item's scope.
+- Blocked by: none. Research found no record of task sources, so this
+  item ships the fail-closed fallback (and its criterion), the criterion
+  for a candidate re-run does not apply, and the path test follows as its
+  own item; building such a record is not in this item's scope.
 - Blocks: PP-1022. Its next macOS slug can use the rule only once this has
   merged to `main` and the slug starts from a base that includes it: the
   harness refuses an attempt whose `tasks/ci_experiment/` differs from its
@@ -336,4 +356,5 @@ Terms used below:
 - Ledger: `meta/measurements/PP-1014-experiment-ledger.md`
 - Harness: `tasks/README.md`, "The ci-experiment namespace"
 - Codebase research: `meta/research/codebase/2026-12-28-draft-scdk7m-re-run-a-repetition-that-failed-outside-the-measured-lane.md`
+- Plan: `meta/plans/2026-12-28-PP-1083-re-run-a-repetition-that-failed-outside-the-measured-lane.md`
 - Related: PP-1014, PP-1022, PP-1043, PP-1062, PP-1063, PP-1080, PP-1082
