@@ -11,4 +11,13 @@
   before using it anywhere else.
 - **Scripts** are Python 3 standard library, compatible with Python 3.9
   (each scripted skill's `ruff.toml` holds them to it), written test-first.
-  Run their tests with `uv run pytest .claude/skills/<skill>/tests`.
+- **Run the script tests by hand before every commit that touches a
+  script.** No repository test lane covers skills under `.claude/skills/`;
+  CI runs only ruff over them. From the repository root:
+
+  ```
+  uv run pytest .claude/skills/orchestrate-work/tests .claude/skills/land-pr/tests .claude/skills/report-progress/tests
+  ```
+
+  The gap closes when these skills move into the plugin, whose test lanes
+  should then cover them.
