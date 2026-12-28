@@ -81,8 +81,18 @@ written; do not coin a synonym.
 
 ## Delegation
 
-- **Question class** — the kind of decision a question asks for. The
-  classes are listed in `involvement-levels.md`.
+- **Question class** — the kind of decision a question asks for:
+  `evidence`, `hard-limit`, `scope`, `quality-bar`, `contested-finding`,
+  `new-pattern`, `design-change`, `criterion-reading`, `record-change`,
+  `convention-change`, `design-choice`, `stress-test`, `minor`. Each is
+  defined in `involvement-levels.md`.
+- **Review-findings rule** — the line of the authority block that says
+  which verified review findings the subagent fixes and which it passes
+  back. Findings are classified by the effect of their fix, never by their
+  severity.
+- **Contested finding** — a review finding the subagent would decline but
+  cannot show to be wrong. Distinct from a finding shown wrong, which is
+  never fixed and needs no one's decision.
 - **Delegation policy** — for one dispatched step: the question classes the
   subagent may decide itself, from evidence, and the classes it must pass
   back. Built from the involvement level. Empty at level 5.
