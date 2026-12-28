@@ -30,6 +30,34 @@ _MATRIX_EXPRESSION = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
 _MATRIX_CONTROLS = frozenset({"include", "exclude"})
 
 type Combination = dict[str, Any]
+type Environment = tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class UnreadableEnvironment:
+    expression: str
+
+
+def _environment_of(
+    definition: Mapping[str, Any],
+) -> Environment | UnreadableEnvironment:
+    declared = definition.get("env")
+    if declared is None:
+        return ()
+    if not isinstance(declared, Mapping):
+        return UnreadableEnvironment(str(declared))
+    return tuple(
+        sorted(
+            (str(name), _environment_value(value))
+            for name, value in declared.items()
+        )
+    )
+
+
+def _environment_value(value: object) -> str:
+    if value is None:
+        return ""
+    return _matrix_value(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,11 +72,16 @@ class WorkflowStep:
     run: str | None
     uses: str | None
     condition: str | None
+    env: Environment | UnreadableEnvironment = ()
 
     @classmethod
     def from_yaml(cls, step: Mapping[str, Any]) -> Self:
         return cls(
-            step.get("name"), step.get("run"), step.get("uses"), step.get("if")
+            step.get("name"),
+            step.get("run"),
+            step.get("uses"),
+            step.get("if"),
+            _environment_of(step),
         )
 
     @property
@@ -191,6 +224,7 @@ class WorkflowJob:
     runs_on: str | tuple[str, ...]
     condition: str | None
     environment: str | None
+    env: Environment | UnreadableEnvironment = ()
 
     @classmethod
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
@@ -210,6 +244,7 @@ class WorkflowJob:
             runs_on=_runs_on(job),
             condition=job.get("if"),
             environment=_environment(job),
+            env=_environment_of(job),
         )
 
     def map_steps(
@@ -235,6 +270,7 @@ class WorkflowJob:
 class Workflow:
     triggers: frozenset[str]
     jobs: tuple[WorkflowJob, ...]
+    env: Environment | UnreadableEnvironment = ()
 
     @classmethod
     def parse(cls, text: str) -> Self:
@@ -248,6 +284,7 @@ class Workflow:
                 WorkflowJob.from_yaml(key, job)
                 for key, job in (document.get("jobs") or {}).items()
             ),
+            env=_environment_of(document),
         )
 
     def job_named(self, api_name: str) -> WorkflowJob:

@@ -6,10 +6,13 @@ from enum import StrEnum, unique
 from pathlib import Path
 from typing import Self
 
+from tasks.build import shipped_cli_cross_compile
 from tasks.ci_experiment.job_token import MAIN_ONLY_JOB_TOKEN
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
+from tasks.shared.targets import TARGETS
 from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
+from tests.unit.tasks.cargo_manifests import dependencies, members
 from tests.unit.tasks.mise_task_graph import (
     invoke_module,
     tasks_in_module,
@@ -21,8 +24,16 @@ from tests.unit.tasks.task_call_graph import (
     reaches_run_cargo,
 )
 from tests.unit.tasks.task_source_scan import (
+    CommandWords,
+    ConfigOverride,
+    LiteralWord,
+    SourceWord,
+    TomlSetting,
+    UnreadableValue,
+    Word,
     build_environment_merges,
     cargo_invocations,
+    config_overrides,
     environment_assignments,
 )
 from tests.unit.tasks.workflow_model import (
@@ -110,6 +121,11 @@ class Rule(StrEnum):
     JOB_TOKEN_BESIDE_SIGNING_SECRET = (
         "a step carrying the signing secret holds or can receive the job token"
     )
+    FINGERPRINTED_CONFIG_IN_TASK = (
+        "a task passes a --config that sets, or may set, a setting cargo "
+        "fingerprints (a profile key, rustflags, rustdocflags, incremental "
+        "or the build target), which no key input covers"
+    )
     ANNOTATIONS_NOT_RAISED = (
         "a job running the cargo guard or another task that annotates does "
         "not end with an always() step printing the job's annotations"
@@ -182,6 +198,7 @@ def rust_cache_findings(
         *(finding for job in jobs for finding in _late_variable_findings(job)),
         *(finding for job in jobs for finding in _late_toolchain_findings(job)),
         *_fingerprint_variable_findings(workflow, repository),
+        *fingerprinted_config_findings(repository),
         *(finding for job in jobs for finding in _commit_findings(job)),
         *(finding for job in jobs for finding in _hand_over_findings(job)),
         *(finding for job in jobs for finding in _permission_findings(job)),
@@ -433,9 +450,7 @@ def _show_env_variables() -> frozenset[str]:
 
 
 def _settings_in_task_modules(root: Path) -> Iterator[FingerprintSetting]:
-    for path in sorted((root / "tasks").rglob("*.py")):
-        relative = path.relative_to(root)
-        source = path.read_text()
+    for relative, source in task_modules(root):
         assigned = [
             (assignment.variable, assignment.line)
             for assignment in environment_assignments(source)
@@ -492,13 +507,12 @@ def _is_named_exception(
 def _cargo_calls_outside_the_helper(
     repository: Repository,
 ) -> Iterator[Finding]:
-    for path in sorted((repository.root / "tasks").rglob("*.py")):
-        relative = path.relative_to(repository.root)
+    for relative, source in task_modules(repository.root):
         if relative == CARGO_HELPER or (
             _module_name(relative) == UNREACHED_BY_CACHED_JOBS
         ):
             continue
-        for invocation in cargo_invocations(path.read_text()):
+        for invocation in cargo_invocations(source):
             yield Finding(
                 Rule.CARGO_CALL_OUTSIDE_HELPER,
                 f"{relative}:{invocation.line} runs {invocation.text!r}",
@@ -520,3 +534,220 @@ def _unscanned_module_findings(
                 f"{job.name}: {task} reaches {UNREACHED_BY_CACHED_JOBS}, "
                 "whose cargo calls the rule does not scan",
             )
+
+
+_ANY_SEGMENT = "*"
+_INTERPOLATED = "{}"
+_FINGERPRINTED_CONFIG_KEYS = (
+    ("profile",),
+    ("build", "rustflags"),
+    ("build", "rustdocflags"),
+    ("target", _ANY_SEGMENT, "rustflags"),
+    ("build", "incremental"),
+    ("build", "target"),
+)
+_PACKAGE_FLAGS = ("-p", "--package")
+_EVERY_MEMBER_FLAGS = ("--workspace", "--all")
+_NO_PACKAGE_NAMED = SourceWord("<no package named>")
+
+
+def _may_set_fingerprinted_setting(override: ConfigOverride) -> bool:
+    match override.value:
+        case UnreadableValue():
+            return True
+        case TomlSetting(key=key):
+            return any(
+                _may_reach(key, fingerprinted)
+                for fingerprinted in _FINGERPRINTED_CONFIG_KEYS
+            )
+    return False
+
+
+def _may_reach(key: tuple[str, ...], fingerprinted: tuple[str, ...]) -> bool:
+    return all(
+        wanted in (_ANY_SEGMENT, segment) or _INTERPOLATED in segment
+        for segment, wanted in zip(key, fingerprinted, strict=False)
+    )
+
+
+def _selected_packages(words: CommandWords) -> tuple[Word, ...]:
+    selected: list[Word] = []
+    for flag in _PACKAGE_FLAGS:
+        selected.extend(words.values_of(flag))
+        if words.words and words.words[-1] == LiteralWord(flag):
+            selected.append(_NO_PACKAGE_NAMED)
+        selected.extend(
+            word for word in words.words_starting(flag) if word.text != flag
+        )
+    return tuple(selected)
+
+
+def _selects_every_member(words: CommandWords) -> bool:
+    return any(
+        words.contains(LiteralWord(flag)) for flag in _EVERY_MEMBER_FLAGS
+    )
+
+
+def _compiles_only_workspace_members(root: Path, package: str) -> bool:
+    workspace = root / "cli" / "Cargo.toml"
+    try:
+        crates = members(workspace)
+    except OSError, KeyError, tomllib.TOMLDecodeError:
+        return False
+    pending, visited = [package], set()
+    while pending:
+        current = pending.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+        crate = crates.get(current)
+        if crate is None:
+            return False
+        try:
+            manifest = tomllib.loads((crate / "Cargo.toml").read_text())
+        except OSError, tomllib.TOMLDecodeError:
+            return False
+        for name, spec in dependencies(manifest):
+            member = _workspace_member_reached(crate, name, spec, crates)
+            if member is None:
+                return False
+            pending.append(member)
+    return True
+
+
+def _workspace_member_reached(
+    crate: Path, name: str, spec: object, crates: Mapping[str, Path]
+) -> str | None:
+    if not isinstance(spec, Mapping) or "path" not in spec:
+        return None
+    if spec.get("workspace") is True:
+        return None
+    package = spec.get("package", name)
+    reached = (crate / spec["path"]).resolve()
+    member = crates.get(package)
+    if member is None or member.resolve() != reached:
+        return None
+    return package
+
+
+@dataclasses.dataclass(frozen=True)
+class SplicedArguments:
+    expression: str
+    values: tuple[tuple[str, ...], ...]
+
+    def expansions(self, words: CommandWords) -> Iterator[CommandWords]:
+        spliced = SourceWord(self.expression)
+        for value in self.values:
+            yield CommandWords(
+                tuple(
+                    expanded
+                    for word in words.words
+                    for expanded in (
+                        tuple(map(LiteralWord, value))
+                        if word == spliced
+                        else (word,)
+                    )
+                )
+            )
+
+
+@dataclasses.dataclass(frozen=True)
+class AdmittedProfileOverride:
+    setting: str
+    package: str
+    target_dir_expression: str
+    spliced: SplicedArguments
+
+    def admits(
+        self,
+        override: ConfigOverride,
+        overrides: Sequence[ConfigOverride],
+        root: Path,
+    ) -> bool:
+        return (
+            self.covers(override)
+            and sum(map(self.covers, overrides)) == 1
+            and _compiles_only_workspace_members(root, self.package)
+        )
+
+    def covers(self, override: ConfigOverride) -> bool:
+        words = override.command
+        return (
+            isinstance(override.value, TomlSetting)
+            and override.value.text == self.setting
+            and self._splices_only_its_own_arguments(words)
+            and all(
+                self._selects_only_its_package(expanded)
+                for expanded in self.spliced.expansions(words)
+            )
+            and words.passes(
+                "--target-dir", SourceWord(self.target_dir_expression)
+            )
+        )
+
+    def _splices_only_its_own_arguments(self, words: CommandWords) -> bool:
+        return all(
+            word == SourceWord(self.spliced.expression)
+            for word in words.words
+            if isinstance(word, SourceWord) and word.source.startswith("*")
+        )
+
+    def _selects_only_its_package(self, words: CommandWords) -> bool:
+        return _selected_packages(words) == (
+            LiteralWord(self.package),
+        ) and not _selects_every_member(words)
+
+
+CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS = AdmittedProfileOverride(
+    setting="profile.release.debug-assertions=true",
+    package="test-loopback-canary",
+    target_dir_expression="str(CANARY_CROSS_TARGET_DIR)",
+    spliced=SplicedArguments(
+        "*shipped.arguments",
+        tuple(
+            shipped_cli_cross_compile(triple).arguments for triple, _ in TARGETS
+        ),
+    ),
+)
+ADMITTED_PROFILE_OVERRIDES = (CROSS_COMPILED_CANARY_DEBUG_ASSERTIONS,)
+
+
+@dataclasses.dataclass(frozen=True)
+class _LocatedOverride:
+    override: ConfigOverride
+    where: str
+
+
+def fingerprinted_config_findings(repository: Repository) -> Iterator[Finding]:
+    located = [
+        _LocatedOverride(override, f"{relative}:{override.line}")
+        for relative, source in task_modules(repository.root)
+        for override in config_overrides(source)
+    ]
+    overrides = [entry.override for entry in located]
+    for entry in located:
+        if not _may_set_fingerprinted_setting(entry.override):
+            continue
+        if any(
+            admitted.admits(entry.override, overrides, repository.root)
+            for admitted in ADMITTED_PROFILE_OVERRIDES
+        ):
+            continue
+        yield Finding(
+            Rule.FINGERPRINTED_CONFIG_IN_TASK,
+            f"{entry.where} passes --config {_described(entry.override)}",
+        )
+
+
+def _described(override: ConfigOverride) -> str:
+    match override.value:
+        case UnreadableValue(source=source):
+            return f"with a value the rule cannot read ({source})"
+        case TomlSetting(text=text):
+            return text
+    return repr(override.value)
+
+
+def task_modules(root: Path) -> Iterator[tuple[Path, str]]:
+    for path in sorted((root / "tasks").rglob("*.py")):
+        yield path.relative_to(root), path.read_text()

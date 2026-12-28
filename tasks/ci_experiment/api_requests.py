@@ -5,13 +5,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Self
 
+from tasks.shared.clock import utc_now
 from tasks.shared.files import atomic_write_text
 from tasks.shared.locking import held_exclusive_flock
 
 from .gh import GhRunner
 from .github_repository import GitHubRepository
 from .refusals import ChangeRequiredError, TransientRefusalError
-from .wall_clock import utc_now
 
 API_REQUEST_LIMIT = 1000
 ROLLING_WINDOW = timedelta(hours=1)

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from invoke import Context, Exit, task
 
-from tasks.shared.clock import Clock
+from tasks.shared.clock import Clock, utc_now
 from tasks.shared.paths import REPO_ROOT
 
 from .actions_state import GhActions
@@ -68,7 +68,6 @@ from .top_up import (
     too_thin_to_judge,
 )
 from .vcs import AttemptBranches, AttemptCommit
-from .wall_clock import utc_now
 from .workflow import UnreadableWorkflowError, Workflow
 
 PIPELINE = REPO_ROOT / ".github/workflows/main.yml"

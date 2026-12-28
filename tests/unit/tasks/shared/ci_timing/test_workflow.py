@@ -21,6 +21,7 @@ from tasks.shared.ci_timing.record import (
 from tasks.shared.ci_timing.workflow import (
     JobInstance,
     MappedStep,
+    UnreadableEnvironment,
     Workflow,
     job_instances,
 )
@@ -451,3 +452,60 @@ def test_a_step_keeps_its_condition():
     [release, *_] = Workflow.parse(CONDITIONED_WORKFLOW).jobs
 
     assert [step.condition for step in release.steps] == ["success()", None]
+
+
+ENVIRONMENT_WORKFLOW = """\
+on: push
+env:
+  {workflow_env}
+jobs:
+  release:
+    env:
+      {job_env}
+    steps:
+      - env:
+          {step_env}
+        run: mise run release:prepare
+"""
+
+
+def _environments(workflow_env="A: x", job_env="A: x", step_env="A: x"):
+    workflow = Workflow.parse(
+        ENVIRONMENT_WORKFLOW.format(
+            workflow_env=workflow_env, job_env=job_env, step_env=step_env
+        )
+    )
+    [job] = workflow.jobs
+    [step] = job.steps
+    return workflow.env, job.env, step.env
+
+
+@pytest.mark.parametrize(
+    ("written", "value"),
+    [("true", "true"), ("false", "false"), ("~", ""), ("1", "1")],
+    ids=["true", "false", "null", "a-number"],
+)
+def test_an_environment_value_is_spelled_as_github_actions_spells_it(
+    written, value
+):
+    environments = _environments(
+        workflow_env=f"A: {written}",
+        job_env=f"A: {written}",
+        step_env=f"A: {written}",
+    )
+
+    assert environments == ((("A", value),),) * 3
+
+
+@pytest.mark.parametrize("level", ["workflow_env", "job_env", "step_env"])
+def test_an_environment_given_by_an_expression_is_unreadable(level):
+    environments = _environments(**{level: "${{ fromJSON(vars.RELEASE_ENV) }}"})
+    unreadable = [
+        environment
+        for environment in environments
+        if isinstance(environment, UnreadableEnvironment)
+    ]
+
+    assert unreadable == [
+        UnreadableEnvironment("${{ fromJSON(vars.RELEASE_ENV) }}")
+    ]

@@ -805,7 +805,958 @@ Notes:
   `socket hang up`; followed up in `draft-adaz61` (promoted to PP-1080 on
   2026-12-27).
 
+#### release-guard-canary-ubuntu: replace release-guard's builds with a test-loopback canary
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: release-guard's two release builds spend about 95% of
+  the lane recompiling the workspace crates the five seamed binaries
+  depend on; building a test-loopback canary that depends only on a
+  shared seam crate instead proves the same scan properties without that
+  recompile, so `test-integration` takes less runner time on each
+  pull-request run
+- **Predicted saving**: `job:release-guard-canary-ubuntu /
+  ubuntu-latest`, ubuntu, per run: fast class 61.6 s to 95.6 s, slow
+  class 85.6 s to 119.6 s, with C, the canary's two builds and its
+  fidelity check, taken as 3.6 s, measured locally in Phase 5 of the
+  PP-1022 plan. Derivation in the design note below
+- **Falsifier**: the measured saving, in this experiment or in the
+  pull-request comparison, below the lower bound in any judged class.
+  Merge-to-prerelease: the four canary cross-compiles and scans and the
+  launcher checks taking more than 22 s in any of the first three
+  post-merge prereleases (see the design note)
+- **Experiment slug**: `release-guard-canary-ubuntu`
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, the gate change `3718555e` with `tasks/ci_experiment/`
+  restored to the base's, since the harness refuses an attempt whose
+  harness files differ from the base's (see the notes)
+- **Run IDs per arm** (all 4 CPUs, runner image `ubuntu-26.04` version
+  `20261214.36.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-a5b9007e`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-b1c81373-37727a99`; neither saved):
+  - baseline: 52076122717 (attempt 1, reps 1–5), 52095500111
+    (attempt 2, reps 6–7), 52096493048 (attempt 3, reps 8–9),
+    52097539613 (attempt 4, rep 10)
+  - candidate: 52076122043 (attempt 1, reps 1–5), 52095500948
+    (attempt 2, rep 6)
+- **Re-runs**: none
+- **Decision**: accepted in the fast class, the one class judged: on
+  `job:release-guard-canary-ubuntu / ubuntu-latest` every candidate
+  run (236–257 s) lies below the baseline's minimum (299 s), with no
+  regression and no failing task. `measure:compare-ci`'s overall
+  verdict prints "rejected" only through the test-count guard,
+  release-guard's 16 tests against 13, which the Gate change entry
+  `test:integration:release-guard` accounts for (see the notes)
+- **Speed classes**: fast, baseline 5 and candidate 5 runs, judged
+  (accepted); slow, baseline 5 and candidate 0 runs, too thin; one
+  candidate repetition (single-core 0.0858 s) unclassified, between the
+  classes; calibration sha256
+  `f2f1c4dbc6fc9a0201ec8f2712ea55085f2a7618e56e4d7e44e92e2c6d046ad2`
+- **Measured saving**: 79 s per run in the fast class, the job's median
+  falling from 324.0 s to 245.0 s (−24%), inside the predicted 61.6 s to
+  95.6 s and above its lower bound, so the falsifier does not fire; the
+  slow class is not judged, so its 85.6 s to 119.6 s is untested. It
+  stays untested rather than topped up by a further slug: the harness's
+  target, 5 landed per arm in one speed class of each stratum, is met,
+  a top-up cannot choose a class, and the falsifier counts judged
+  classes only
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
+- **Post-merge comparison**: not merged
+- **Status**: open; the user's decisions of 2026-12-26, the user's
+  final approval of 2026-12-27 and the user's approval of PR #358 for
+  merge of 2026-12-28 are recorded in the design note below; the
+  experiment's verdict is recorded; the pull request is Phase 7 of the
+  PP-1022 plan
+
+Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
+
+- Standing of this note: drafted as the agent's recommendations; the
+  user's decisions of 2026-12-26 are recorded in the "Decisions" item
+  below, and the items they change are amended in place to match. The ubuntu figures come from E1's complete re-run
+  after PR #335. The macOS figures come from E1's confirmation re-run
+  `e1-release-guard-macos-6` (8 landed repetitions per arm), which
+  replaced, in place, the provisional figures of
+  `e1-release-guard-macos-3` to `-5` (3 baseline, 2 candidate runs).
+  E1's iterations are recorded on PP-1043's change, not yet on `main`;
+  they are cited here by slug and run ID.
+- The macOS confirmation re-run, `e1-release-guard-macos-6`: base
+  `5f328b7c` (the merge of PR #345), candidate `45edb72c` (E1's
+  diagnostics commit duplicated onto the base unchanged), 3 CPUs and a
+  full cache match in every landed repetition. Baseline runs
+  52029466788, 52032947494, 52034956496, 52036464617, 52038980003,
+  52041477598, 52045077862 and 52047322399; candidate runs 52029466891,
+  52031118281, 52032946807, 52034956585, 52036466584, 52038980149,
+  52045077787 and 52047322089. Baseline repetition 11 (52048879165)
+  failed on the design-automation daemon flake (see "Risks for the
+  experiment" below), which closed the slug after the 8 landed per arm.
+  `measure:compare-ci` judged it rejected on runner speed: ten other
+  tasks ran 5–29% slower in the candidate arm and its single-core probe
+  was 20% slower, while release-guard (+1.6%) and the job (+2.0%) were
+  not named. Its candidate is a diagnostics candidate, not a
+  without-lane arm: no macOS without-lane arm has ever run, so the macOS
+  job saving without the lane is derived below, not measured.
+- Chosen design, ubuntu (decided by the user on 2026-12-26, decision 1
+  below): (b). The release-guard lane keeps its name, task, job,
+  target dir and cache entry, builds a test-loopback canary twice
+  (with and without `test-loopback`) in place of the five seamed
+  binaries, runs a fidelity check of the canary against the release
+  builds, and keeps the five-crate release `cargo check` as before; the
+  build-stamp half of property 4 moves to the release path, and the
+  release path gains the cross-compiled canary scan (decisions 4 to 6).
+  Reason: the
+  lane's time goes to recompiling workspace crates a canary depending
+  only on the seam crate never compiles, and staying inside
+  `test-integration` needs no harness, job, cache key, ruleset or
+  `default` change.
+- Chosen design, macOS (decided by the user on 2026-12-26, decisions 1
+  and 2 below; figures from `e1-release-guard-macos-6`): (b), the same
+  canary lane. Reason: on macOS
+  the builds are an even larger share of the lane (97%, 96–98%), and the
+  canary costs seconds while covering a native Mach-O link and `-C
+  strip` on the host toolchain.
+- Delivery (decided by the user on 2026-12-26, decision 9 below): both
+  OSes in one pull request, so no ubuntu-first sibling. Reason: the change
+  is one lane run by the same job on both OSes, and the macOS figures
+  favour (b) at least as strongly as ubuntu's.
+- ubuntu, where the time goes (`e1-release-guard-ubuntu-2`, base
+  `eb91890a`, candidate `2546a4a6`, diagnostics from the first 17
+  candidate repetitions of runs 51798492921, 51849294380 and
+  51869748630): the lane takes 285.3 s at the median; `build-default`
+  219.7 s, `build-test-loopback` 43.4 s, the release `cargo check` 10.7
+  s, pytest's start-up 4.8 s, the scan and stamp checks 0.6 s. The two
+  builds are 95% of the lane (93–97%). Third-party crates restore warm:
+  none compiled in any invocation of any of the 23 candidate
+  repetitions. The binaries' own phase is 14.5 s of `build-default`
+  (4–8%); the rest, 203.3 s, compiles the 25 workspace library crates
+  the five binaries reach.
+- ubuntu, runner cost (`e1-release-guard-ubuntu-without-lane`, base
+  `eb91890a`, candidate `35cba6fe`; baseline runs 51953929800,
+  51956412530, 51964984038, 51968102467; candidate runs 51953929812,
+  51956413199, 51964984190, 51968102841, 51984519499): accepted in both
+  speed classes. Without the lane `test-integration`'s median falls from
+  342.0 to 239.0 s in the fast class (−103 s, −30%) and from 427.0 to
+  297.0 s in the slow class (−130 s, −30%), against the lane's own
+  270.5 and 348.0 s, because the other integration tasks share the
+  runner with it (fast-class `build:cli:dev` 102.6 → 51.1 s,
+  `test:integration:tasks` 230.7 → 168.1 s).
+- ubuntu, effect on the integration job (`e1-release-guard-ubuntu-2`):
+  the lane does not end the job; `test:integration:skill-invocation`
+  ends a median 13.5 s after it. The job, 303–444 s, sits far below the
+  pull request's critical path (macOS unit tests, about 1303–1342 s),
+  so an ubuntu saving frees runner time but shortens no pull request.
+- macOS, where the time goes (`e1-release-guard-macos-6`, diagnostics
+  from its 8 candidate repetitions): `build-default` median 561.6 s
+  (489.0–697.2 s), `build-test-loopback` 28.5 s (22.0–34.7 s), the
+  release `cargo check` 8.7 s (6.8–11.0 s), pytest's start-up about
+  7–14 s, the checks after the last build 0.3–4.3 s. The builds are 97%
+  of the lane (96–98%). No third-party crate compiled in any invocation.
+  The binaries' phase is a median 13.1 s of `build-default` (11.4–26.1
+  s, 2–4%); the rest compiles workspace crates, with `research-adapters`
+  and `work-adapters` ending the longest chains.
+- macOS, runner cost (`e1-release-guard-macos-6`, its 8 baseline
+  repetitions): the lane takes a median 594.9 s (397.2–671.5 s) of a
+  690.5 s job (472–788 s), 85.1% per run at the median (86.2% as a ratio
+  of the medians). The fresh baseline below agrees: 648.5 s of a 781 s
+  job, 83%. No macOS without-lane arm has run, so the share of the lane
+  the job would not otherwise spend is not measured on macOS; the
+  prediction below derives it, marked derived.
+- macOS, effect on the integration job (`e1-release-guard-macos-6`): the
+  lane ends the job; it finishes a median 69 s (54–84 s) after the last
+  other integration task (`test:integration:tasks`, `conformance` or
+  `research`), and the job runs a median 92 s past the lane's own time.
+  The job, 472–788 s, sits below the critical path of about 1303–1342 s,
+  so the saving frees macOS runner time without shortening a pull
+  request.
+- Property 1, scan sees the marker, under (b): the canary built with
+  `test-loopback`, release profile, debug assertions on, fails
+  `_assert_no_test_loopback`, with a byte-patched copy lacking the
+  marker shown not rejected; release-guard lane, `test-integration`, both
+  OSes, on pull requests and on `main`, where `prerelease` needs it. On
+  the `zigbuild` link path (decision 5): `cli_cross_compile` builds the
+  canary with `test-loopback` for each of the four release triples,
+  through the same `cargo zigbuild --release --target <triple>` as the
+  shipped artefacts with only debug assertions turned on, in a target dir
+  of its own, and refuses to continue unless the scan's marker test,
+  shared with `_assert_no_test_loopback`, sees the canary's marker;
+  `prerelease:prepare` and `release:prepare`.
+- Property 2, clean build passes the scan, under (b): the canary built
+  without `test-loopback` passes the scan, with a copy carrying the
+  marker shown rejected; the same lane. The prerelease scan over every
+  shipped artefact stays.
+- Property 3, the seam cannot ship, under (b): the existing `cargo check
+  --release --keep-going` over the five seamed binaries, left exactly as
+  before, plus the same check on the canary; the same lane.
+- Property 4, commit half, under (b) and (f):
+  `assert_staged_launchers_built_from` in `prerelease:prepare` and
+  `release:prepare`, unchanged; its failing-fixture test is
+  `tests/unit/tasks/test_build.py::TestAssertStagedLaunchersBuiltFrom::test_raises_when_a_launcher_lacks_the_head_commit`.
+- Property 4, build-stamp half, under (b) and under (f) alike (decisions
+  4 and 6): two release-path checks, run by `prerelease:prepare` and
+  `release:prepare` right after `assert_staged_launchers_built_from`.
+  `assert_staged_launchers_carry_build_stamp` greps each of the four
+  staged launchers' bytes for an RFC 3339 build timestamp no earlier than
+  HEAD's commit time and no later than the check, each bound widened by
+  a five-minute clock-skew allowance, so all four are observed and none
+  is inferred; the launcher
+  passes its build timestamp through `std::hint::black_box`, as it does
+  its commit, so the optimiser cannot leave it out of a stripped binary
+  as one run of bytes. `assert_host_launcher_carries_build_stamp` runs the
+  host launcher (`darwin-arm64` on today's macOS release runners) and
+  refuses one whose `version` report lacks a timestamp inside the same
+  window, so the report a
+  user sees is observed too. The checks leave pull requests: today's pull-request check sees
+  only `VERGEN_IDEMPOTENT_OUTPUT`, while the release-path check sees the
+  real timestamp of a shipped launcher before it is published; that
+  move is part of the gate change the user approves. Recommended over
+  keeping a release launcher build, which would bring back most of the
+  workspace compile (b) removes.
+- Native host builds on pull requests, `zigbuild` on the release path:
+  on pull requests properties 1 and 2 are proven on
+  `x86_64-unknown-linux-gnu` with the system linker on ubuntu and
+  `aarch64-apple-darwin` with Apple's linker on macOS. The shipped
+  artefacts are linked by `cargo zigbuild` for two musl and two darwin
+  triples, a path no pull-request check covers, today or after the
+  change. There property 1 is proven by the cross-compiled canary scan
+  (decision 5) and property 2 by the prerelease scan over every shipped
+  artefact, both before anything is signed or published.
+- The fidelity check's reach: it resolves the canary's effective release
+  profile and the seamed binaries' as the `prerelease` and `release`
+  jobs of `main.yml` build them, refuses any difference in opt-level,
+  LTO, strip or codegen units, holds debug assertions on as the guard
+  reference, reads the marker mechanism from the seam crate, and refuses
+  any profile or rustflags source it does not model. Its coupling to the
+  layout of `main.yml` is a conscious choice. It models committed
+  sources and the lane runner's cargo config, not env exported by a
+  `uses:` action nor the release runner's machine-level cargo config.
+- Predicted saving, definition: `saving = (baseline job median −
+  without-lane job median) − canary lane residual`, per run, within a
+  speed class. The residual is bounded from above by the lane's
+  non-build share in E1's diagnostics (the release check, pytest's
+  start-up and the scan) plus the canary's two builds and the fidelity
+  check, measured locally in Phase 5 with the canary and seam cleaned
+  from the target dir, as CI compiles them cold, and doubled. The
+  subtraction treats the residual as adding to the job, a conservative
+  bound since the lanes run concurrently. Phase 3 finalises the range
+  with the measured canary time and the fresh baseline.
+- Predicted saving, ubuntu (provisional, canary residual pending):
+  about 70–125 s per run. Lower: the fast class's −103 s less twice the
+  non-build share's 16.1 s; upper: the slow class's −130 s less the
+  smallest release check observed, 5.4 s.
+- Predicted saving, macOS, the job saving without the lane, J (derived
+  from `e1-release-guard-macos-6`, not measured, since no macOS
+  without-lane arm has run): about 54 s to about 269 s per run. Lower:
+  without the lane the job would end when the last other integration
+  task ends, so J is at least the lane's lead over that task, 69 s at
+  the median and 54 s at the smallest; this part is measured, and holds
+  even if no other task runs faster without the lane. Upper: for the
+  526 s (594.9 − 69 s) the lane overlaps the other tasks its builds
+  compete with them for the 3 CPUs; ubuntu's measured relief, job saving
+  per second of a lane that ends no job (0.374–0.381), applied to those
+  526 s gives 197–200 s, so J is at most about 266–269 s. The upper part
+  is extrapolated from 4-CPU ubuntu to 3-CPU macOS: fewer CPUs could make
+  the relief larger, other tasks waiting less on CPU could make it
+  smaller, and nothing on macOS measures it, so its uncertainty is of
+  the order of the relief itself. The provisional upper, 231–235 s,
+  scaled the whole lane by ubuntu's ratio, counting the lead as
+  overlapped; the same method on the re-run's 594.9 s gives
+  222.5–226.7 s.
+- Merge-to-prerelease change: about 8–40 s added to
+  `prerelease:prepare` (and `release:prepare`), derived, measured locally
+  in Phase 5: 0–15 s from compiling the seam crate and canary in each of
+  the four shipped cross-compiles and running the host launcher's
+  `version` once; 8–20 s from the cross-compiled canary scan, four
+  `cargo zigbuild` builds of a two-crate graph in a target dir of their
+  own at about 2–5 s each (std comes prebuilt with each rustup target and
+  zig's libc cache is warm from the shipped cross-compile of the same
+  triple), plus four scans of a binary of a few hundred kilobytes; under
+  2 s from grepping the four staged launchers, a few tens of megabytes
+  in all, for the timestamp; nothing at run time from `black_box`. The
+  parts sum to 8–37 s, the upper bound rounded up. Against PP-1046's
+  `prerelease:prepare` median of 72.0 minutes (runs 51498542558/4 and
+  51522550007/2), under 1%, far inside that step's run-to-run spread, so
+  the falsifier is the duration of the work that runs on its own (the
+  four canary cross-compiles and scans and the launcher checks) in each
+  of the first three post-merge prereleases exceeding 22 s, read from
+  the canary builds' cargo `Finished` lines and the log timestamps of
+  the new checks' success lines; the 0–15 s inside the shipped
+  cross-compiles is measured once with `--timings` before merge. The change alters the release path, so the
+  merge-to-prerelease comparison over 8 `main` runs each side is still
+  recorded after merge, as a coarse check.
+- macOS runner-seconds added on `main` or nightly: none beyond the
+  canary compiles, scan and launcher checks inside `prerelease`, counted
+  above. Nothing moves to
+  `main` or a nightly schedule, so no per-day comparison applies.
+- Calibration: the lane keeps its name, so `SPEED_GROUPING_TASK`
+  (`test:integration:release-guard`) still finds its figure and the
+  committed ubuntu classes keep working; placement reads only the
+  probe. The calibration's classifying part, from
+  `tasks/shared/ci_timing/runner_speed_calibration.toml`, is
+  `single-core` (stratum `ubuntu`, experiment
+  `speed-calibration-ubuntu-2`, sha256 `f2f1c4db…`).
+  `speed-calibration-ubuntu-2` still classifies post-#335 runs: it
+  judged `e1-release-guard-ubuntu-without-lane` and
+  `e1-release-guard-ubuntu-2` in both classes. A future calibration
+  would group on a figure that no longer measures a compile, so a
+  sibling item, `draft-pve89h`, moves the grouping figure, and no
+  new calibration is attempted until it lands (accepted by the user on
+  2026-12-26, decision 7 below).
+- Checks left exactly as before: the five-crate release check (task
+  `test:integration:release-guard`, fixture `guarded_release_check` and
+  test `test_a_release_build_with_test_loopback_does_not_compile` for
+  each of the five, env `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false`
+  and `VERGEN_IDEMPOTENT=1`, target dir `cli/target/release-guard`);
+  the prerelease scan, `_assert_no_test_loopback` inside
+  `cli_cross_compile`, over every `_CLI_RELEASE_BINARIES` entry on all
+  four triples; and `assert_staged_launchers_built_from`.
+- Rejected, (d) a job of its own: it would run the whole lane beside
+  nothing, repeating set-up, so its runner cost exceeds today's on both
+  OSes; it needs a harness change and an extra concurrent macOS job.
+- Rejected, (b) plus (d): the canary's checks take seconds, so a job of
+  their own would spend more on set-up than it frees, with the same
+  harness change and extra macOS job.
+- Rejected, (e) the full lane on `main` and nightly: a move, not a cut,
+  of macOS runner-seconds, and `main` is a path to a release whose
+  prerelease would wait on it.
+- Rejected, (f) removal: property 1 would have no check on a real
+  release binary; the unit test scans synthetic bytes only.
+- Rejected, no change, on both OSes: the without-lane arm bounds
+  ubuntu's saving well above 0 s, and on macOS the lane is 85.1% of the
+  job per run at the median (`e1-release-guard-macos-6`).
+- Restore-state re-check (run 51986491892, the pull-request run of PR
+  #345's branch, its integration jobs from attempt 1, read with
+  `mise run measure:ci-run -- 51986491892` on 2026-12-26 (UTC)): both
+  integration jobs restored `main`'s entries with a full match
+  (`v0-rust-c261ba7c…-test-integration-Linux-x64-b1c81373-6f165db2` and
+  `v0-rust-c261ba7c…-test-integration-Darwin-arm64-e4753c4d-6f165db2`)
+  and saved nothing. Release-guard took 333.6 s of a 417 s job on
+  ubuntu (slow class, single-core 0.0923 s), in line with E1's
+  slow-class baseline median of 341.9 s, and 722.8 s of an 844 s job on
+  macOS, above `e1-release-guard-macos-6`'s baseline range of
+  397.2–671.5 s. Third-party units
+  compiled in the lane are not observable in an unmodified run, since
+  pytest captures the lane's cargo output: every `Compiling` line in either job's log
+  belongs to `build:cli:dev`, `build:server:dev` or
+  `test:integration:visualiser`, all workspace crates. The evidence that
+  the lane's third-party units restore warm stays E1's diagnostics,
+  which saw none compiled; Phase 6 checks the candidate arms again.
+- Probe precision: until the probe-precision follow-up of
+  PP-1075, PP-1076, lands, the speed classes cannot reliably judge
+  differences under about 10%; PP-1022 does not wait for it, on the
+  user's decision. The ubuntu lower bounds, 61.6 s fast and 85.6 s
+  slow, lie above 10% of each class's fresh job median (34 and 42.2 s).
+  The macOS lower bound, 10.6 s, lies far below 10% of the job, about
+  69 s of `e1-release-guard-macos-6`'s 690.5 s (78 s of the fresh
+  baseline's 781 s). The confirmation re-run and Phase 5's measured
+  canary residual were expected to raise it; they did not, since the
+  re-run ran no without-lane arm and its smallest lead, 54 s, matches
+  the provisional 53 s. Only the extrapolated contention relief puts the
+  macOS range above the line: with no relief the saving is the lead
+  less the canary lane's residual, at most about 69 s at the median, so
+  the experiment can show a macOS saving only if the relief is real, and
+  cannot falsify the 10.6 s lower bound, a difference the one macOS
+  class cannot judge.
+- Revisit rule (Phase 3, step 4, of the PP-1022 plan): the confirmation
+  re-run disagrees if its without-lane saving's median differs from the
+  provisional by more than 10% (on macOS, from the derived and
+  provisional 231–235 s),
+  if the builds fall below 80% of the lane, or if the recommended macOS
+  design changes as a result; on disagreement the macOS design returns
+  to the user. If the re-run stalls, the work item's stall or pause
+  clock of five working days applies and is recorded with its evidence.
+- Revisit rule applied to `e1-release-guard-macos-6` (2026-12-27): it
+  does not disagree, so the macOS design does not return to Phase 2.
+  The builds are 97% of the lane (96–98%), above 80%. The recommended
+  macOS design stays (b): the canary lane costs seconds and keeps the
+  native Mach-O check, so it beats no change at any positive J. The
+  first test cannot be applied as written, since the re-run measured no
+  without-lane saving; the provisional's own derivation, rerun on the
+  re-run's lane median, gives 222.5–226.7 s, 3.5–5.3% below 231–235 s,
+  inside 10%. The derivation above, which counts the lead as a saving
+  of its own, raises the upper end to 266–269 s, 13–16% above, a change
+  of method rather than of measurement, and one that moves only the
+  upper end, upward; the lower end, 54 s, is unchanged from the
+  provisional 53 s. The final approval is asked with both facts in
+  view: J on macOS is derived, and its lower bound cannot be judged.
+- Risks for the experiment: one failed repetition rules out a slug, and
+  the design-automation daemon tests still fail on macOS after PP-1074
+  (#345). In `e1-release-guard-macos-6`'s baseline repetition 11
+  (52048879165) "links names the current page and resolves same-origin
+  paths" (`daemon-runtime.test.js:149`) and "navigate then snapshot
+  returns the page as an ARIA snapshot" (`test-run.js:158`) each timed
+  out at 30 s, the base's own code, the flake that surfaced as `socket
+  hang up` in `e1-release-guard-macos-3` and `-5`. It failed 1 of the
+  17 repetitions that ran to an end, so `release-guard-canary-macos` may
+  well lose a slug to it before landing 5 per arm.
+- Decisions, the user's, given on 2026-12-26 (UTC), each with its reason:
+  - Decision 1, the design per OS (2026-12-26): (b), the canary, on both
+    OSes, as recommended; the time goes to a workspace compile the canary
+    never does.
+  - Decision 2, a macOS pull-request release-profile check (2026-12-26):
+    yes, the canary on macOS too, as recommended; it costs seconds and
+    covers a native Mach-O link and `-C strip` on the host toolchain.
+  - Decision 3, a job of its own (2026-12-26): not applicable under (b),
+    as recommended; the lane stays in `test-integration`.
+  - Decision 4, property 4's build-stamp half (2026-12-26): the
+    release-path launcher check, as recommended, solved fully in this
+    change together with decision 6; a kept release launcher build would
+    bring back most of the workspace compile, and no open work item
+    covers the build-stamp, cross-link or four-launcher gaps, so the user
+    would rather close them now.
+  - Decision 5, scanning the cross-compiled canary (2026-12-26): in this
+    change, reversing the recommendation; `cli_cross_compile` scans a
+    `zigbuild`-linked test-loopback canary on each release triple, since
+    that closes the `zigbuild` link-path gap no check covers today.
+  - Decision 6, every staged launcher's build timestamp (2026-12-26): in
+    this change, reversing the recommendation, with
+    `std::hint::black_box` around the launcher's build timestamp as
+    around its commit; the release-path build-stamp check then observes
+    all four launchers instead of inferring three.
+  - Decision 7, calibration (2026-12-26): the committed ubuntu classes
+    stay in force and the grouping figure moves to the sibling item
+    `draft-pve89h`, as recommended; placement reads only the
+    probe.
+  - Decision 8, the macro defining `TEST_LOOPBACK_MARKER` unnamed at the
+    call site (2026-12-26): accepted as a residual, as recommended; the
+    launcher's `tracing::warn!` needs the name and the seam's structural
+    test forbids any other definition.
+  - Decision 9, delivery (2026-12-26): both OSes in one pull request, as
+    recommended; the change is one lane run by one job on both OSes.
+  - Decision 10, the harness (2026-12-26): no change, as recommended, so
+    neither PP-1064 nor a new item; the lane keeps its name and job, and
+    `--job test-integration` judges it today.
+  - Decision 11, the cache rule and `--config` profile overrides
+    (2026-12-26): widen the guard in this change. The rule in
+    `tests/unit/tasks/rust_cache_rules.py` that refuses `CARGO_PROFILE_*`
+    environment assignments in `tasks/` reads only environment
+    assignments, so the cross-compiled canary's `--config
+    profile.release.debug-assertions=true`, and any later `--config`
+    that sets a profile key, escapes it. The rule now also refuses a
+    `--config` that sets, or may set, a `profile` key in every argument
+    form `tasks/` writes, with one named exception for the canary's
+    override, admitted once, in a command selecting the canary and its
+    own target dir, while the canary compiles workspace members alone;
+    the environment-assignment detection is unchanged.
+  - Decision 12, the cache rule and further `--config` overrides
+    (2026-12-26): widen it further, on the user's decision ("Yes,
+    widen"). Besides a `profile` key, the rule refuses a `--config`, in
+    every argument form it reads, that sets or may set `build.rustflags`,
+    `build.rustdocflags`, `target.<triple>.rustflags` (any triple or
+    `cfg(...)` table), `build.incremental` or `build.target`, the
+    `--config` forms of the settings its environment form already
+    refuses. A value it cannot read stays refused. The canary's override
+    stays the one named exception, unwidened.
+- Final approval, the user's, given on 2026-12-27 (UTC) ("Go with your
+  recommendation on PP-1022"), of this note as finalised with
+  `e1-release-guard-macos-6`'s figures, each question answered as
+  recommended:
+  - Decision 13, the design per OS (2026-12-27): option (b), the canary
+    lane inside `test-integration`, on both ubuntu and macOS, delivered in
+    one pull request; decisions 1 to 12 unchanged. Approved.
+  - Decision 14, the predictions and falsifiers (2026-12-27): ubuntu fast
+    class 61.6–95.6 s and slow class 85.6–119.6 s per run; macOS 10.6 s to
+    about 258–262 s per run, derived, with only the lane's 54–84 s lead
+    over the last other task measured; merge-to-prerelease about 8–40 s
+    added, falsified if the new checks' separately timed work exceeds
+    22 s in any of the first three post-merge prereleases. Approved.
+  - Decision 15, macOS stays on (b) although its saving cannot be shown
+    for certain (2026-12-27): approved; the canary lane costs seconds and
+    keeps the native Mach-O check, so it beats no change at any positive
+    job saving, even one the one macOS class cannot judge.
+  - Decision 16, the design-automation daemon flake before the macOS
+    experiment (2026-12-27): option A, run the experiment now and fix the
+    flake in parallel as its own item, `draft-adaz61` (in progress),
+    chosen.
+- 2026-12-28 (UTC): the user approved the gate change in PR #358 for
+  merge (approval recorded in the design note at the user's request).
+- Sibling items, raised on 2026-12-26 under the split rule:
+  `draft-r8d055`, "Share the test-loopback seam across the seamed
+  binaries", which blocks PP-1022; and `draft-pve89h`, "Group
+  runner speed calibration on a compile-heavy figure", coordinated with
+  PP-1065, which does not, and which takes over PP-1022's calibration
+  criterion, so PP-1022 closes without waiting on it. Both are local drafts under provisional IDs:
+  Linear was unreachable when they were raised, and `/sync-work-items`
+  promotes them onto tracker keys, which replace these IDs here.
+- Fresh baseline (Phase 3, read on 2026-12-26 (UTC) with `mise run
+  measure:ci-run -- <run-id>`, each run's latest attempt): every
+  pull-request run of `main.yml` created after #335 merged
+  (2026-12-24T14:57:21Z, `1bc0f728`) that ended green, 12 runs. Each
+  qualifies as `measure:ci-run` judges it, its merge commit contains
+  `1bc0f728` (GitHub's compare, `behind_by` 0), every integration job
+  ran on 4 CPUs (ubuntu) or 3 (macOS), and every integration job ran on
+  runner image `ubuntu-26.04` version `20261214.36.1` or
+  `macos-26-arm64` version `20261215.0569.1`, read from its set-up log.
+  Per run, as run/attempt: ubuntu speed class (single-core figure),
+  release-guard's `Finished in`, `test-integration`'s execution time;
+  macOS release-guard, `test-integration`; the critical path's jobs
+  and probe-free time:
+  - 52001231885/3: fast (0.0774 s), 229.78 s, 318 s; 650.47 s, 1049 s;
+    macOS unit tests, 1272 s
+  - 51986491892/3: slow (0.0923 s), 333.6 s, 417 s; 722.84 s, 844 s;
+    macOS E2E tests, 342 s
+  - 51972426322/3: fast (0.0569 s), 267.59 s, 340 s; 681.01 s, 793 s;
+    macOS integration tests, 797 s
+  - 51799610741/1: fast (0.0712 s), 236.03 s, 308 s; 648.5 s, 766 s;
+    macOS unit tests, 1496 s
+  - 51792638763/1: fast (0.071 s), 271.8 s, 557 s; 698.6 s, 815 s;
+    macOS unit tests, 1363 s
+  - 51792499470/1: slow (0.0921 s), 354.76 s, 423 s; 692.89 s, 815 s;
+    macOS unit tests, 991 s
+  - 51776760739/2: fast (0.0751 s), 272.81 s, 369 s; 443.44 s, 533 s;
+    macOS E2E tests, 304 s
+  - 51667514177/4: slow (0.0937 s), 361.95 s, 421 s; 644.08 s, 781 s;
+    macOS integration tests, 785 s
+  - 51657706435/2: slow (0.091 s), 359.36 s, 428 s; 601.51 s, 717 s;
+    macOS integration tests, 719 s
+  - 51657597778/3: slow (0.0907 s), 347.45 s, 422 s; 641.36 s, 737 s;
+    macOS unit tests, 1320 s
+  - 51646611312/1: fast (0.0782 s), 233.02 s, 322 s; 585.24 s, 661 s;
+    macOS unit tests, 1240 s
+  - 51610570646/2: fast (0.0703 s), 282.56 s, 375 s; 1300.11 s, 1425 s;
+    macOS integration tests, 1428 s
+- Fresh baseline, medians: ubuntu fast class (7 runs) `test-integration`
+  340 s (308–557 s), release-guard 267.59 s (229.78–282.56 s); ubuntu
+  slow class (5 runs) 422 s (417–428 s), release-guard 354.76 s
+  (333.6–361.95 s); every ubuntu run placed by `speed-calibration-ubuntu-2`,
+  so no conditional blocker applies. macOS, one class, 11 runs:
+  `test-integration` 781 s (533–1049 s), release-guard 648.5 s
+  (443.44–722.84 s), 83% of the job. 51610570646's macOS integration job
+  is left out of the macOS medians: it restored no cache entry (no
+  match, a new entry saved), so its lane compiled cold, a condition no
+  experiment arm runs under; with it the medians are 787 s and
+  649.485 s. Every other integration job restored a full match. The
+  ubuntu medians agree with E1's baseline arm (342 and 427 s); macOS's
+  lie above `e1-release-guard-macos-6`'s baseline medians of 690.5 and
+  594.9 s, within its ranges (472–788 s, 397.2–671.5 s).
+- Critical path in the fresh baseline: in every first attempt it is the
+  macOS unit tests, 991–1496 s. The paths ending in the macOS
+  integration or E2E job belong to re-run attempts, whose path covers
+  only that attempt's jobs, so `test-integration` still ends no
+  pull request's critical path on either OS.
+- Saving figure, both OSes: the baseline side's median
+  `job:test-integration` less the candidate side's, within a speed
+  class, in runner-seconds per run: in the experiment
+  `job:release-guard-canary-ubuntu / ubuntu-latest` in the fast and slow
+  classes of `speed-calibration-ubuntu-2`, and
+  `job:release-guard-canary-macos / macos-latest` in macOS's one
+  uncalibrated class; in the pull-request comparison `job:Run
+  integration tests (ubuntu-latest)` and `job:Run integration tests
+  (macos-latest)`. `test-integration` is the only job under test, so it
+  is the longest job of every experiment run after the change.
+- Predicted saving, ubuntu (Phase 3, C from Phase 5): the job saving per class is the smaller of E1's measured
+  without-lane saving (fast 103 s, slow 130 s) and the fresh baseline's
+  median less the without-lane arm's (fast 340 − 239 = 101 s, slow
+  422 − 297 = 125 s): fast 101 s, slow 125 s. The canary lane's residual
+  is at most twice the non-build share, 16.1 s (release check 10.7 s,
+  pytest's start-up 4.8 s, the scan and stamp checks 0.6 s), plus C, the
+  canary's two builds and its fidelity check measured locally in Phase 5
+  with the canary and seam cleaned from the target dir. Lower bound:
+  the job saving less 2 × (16.1 s + C), fast 68.8 s − 2C, slow
+  92.8 s − 2C. Upper bound: the job saving less the smallest release
+  check observed, 5.4 s, fast 95.6 s, slow 119.6 s. The lower bounds stay
+  above 10% of the fresh job medians (34 s fast, 42.2 s slow), the
+  smallest difference the speed classes can judge, while C is at most
+  17.4 s.
+- C, measured in Phase 5 on Apple silicon (three runs, the canary and
+  seam cleaned from the target dir by the lane's own fixture, the
+  five-crate check warm): 2.2–2.4 s of pytest, 3.3–3.6 s for the whole
+  `test:integration:release-guard` task. C is taken as 3.6 s, the
+  largest whole-task figure, so the bounds are: fast 68.8 − 7.2 =
+  61.6 s to 95.6 s, slow 92.8 − 7.2 = 85.6 s to 119.6 s, both lower
+  bounds above the 34 s and 42.2 s the classes can judge. The figure
+  leans two ways. Apple silicon compiles faster per core than an
+  `ubuntu-latest` runner, so the runner's C is likely larger and, on
+  that account, the lower bound optimistic. Against that, 3.6 s is the
+  whole task, which also counts pytest's start-up, the release check
+  and the scan that the 16.1 s already holds, so part of it is counted
+  twice, which is conservative. The lower bound stays judgeable while
+  the runner's C is at most 17.4 s, 4.8 times the local figure.
+- Falsifier, ubuntu: the measured saving, in `release-guard-canary-ubuntu`
+  or in the pull-request comparison, below the lower bound in any
+  judged class.
+- Predicted saving and falsifier, macOS (Phase 3, J derived above from
+  `e1-release-guard-macos-6`, C = 3.6 s from Phase 5): the lower bound
+  is J's lower end less 2 × (18.1 s + C), 54 − 43.4 = 10.6 s (25.6 s
+  from the median lead of 69 s); the upper bound J's upper end less the
+  smallest release check of `-3` to `-5`, 7.7 s, about 258–262 s. So
+  about 11–262 s per run, derived. The fresh baseline cannot stand in
+  for the missing arm's other side: 781 s less an unmeasured without-lane
+  median is still J. The 18.1 s non-build share (8.4 + 9 + 0.7 s) is
+  kept: the re-run's release check (8.7 s median), start-up (7–14 s)
+  and checks after the last build (0.3–4.3 s) sit around it at the
+  median, and at their largest (29.3 s) would take the lower bound below
+  0 s. Against what the user approved on 2026-12-26 (about 15–225 s,
+  its upper end raised to about 235–239 s by the fresh lane median, its
+  lower end 9.6 s once C = 3.6 s), the lower bound is unchanged in
+  substance and the upper end rises by counting the lead separately.
+  The falsifier is the measured saving, in `release-guard-canary-macos`
+  or in the pull-request comparison, below 10.6 s in the one class; a
+  saving below about 69 s leaves that class unjudged, so the falsifier
+  can fire only on a judged result.
+- Merge-to-prerelease prediction and falsifier, both OSes: as derived
+  in the "Merge-to-prerelease change" item above, about 8–40 s added to
+  `prerelease:prepare`, replaced by 5.6's local measurement when it
+  lands; falsified when the four canary cross-compiles and scans and
+  the launcher checks exceed 22 s in any of the first three post-merge
+  prereleases, with the 8-run merge-to-prerelease comparison kept as a
+  coarse check.
+- The experiment (Phase 6, pushed 2026-12-27 from 07:37 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-ubuntu
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  ubuntu-latest`, no `--save-caches`): the harness's target of 5 landed
+  repetitions per arm in one speed class was met in the fast class
+  after 10 baseline and 6 candidate repetitions, all of which passed.
+- Release-guard's lane in the fast class: median 240.88 s
+  (225.96–291.81 s) in the baseline, 30.46 s (29.25–33.89 s) in the
+  candidate. The candidate's lane, about 30 s, sits inside the residual
+  bound the prediction used, 2 × (16.1 s + 3.6 s) = 39.4 s.
+- The other integration tasks ran faster in the candidate, the
+  contention relief the without-lane arm showed (fast-class medians:
+  `build:cli:dev` 88.55 → 59.6 s, `test:integration:tasks` 208.85 →
+  149.63 s, `test:integration:skill-invocation` 156.93 → 115.98 s,
+  `test:integration:conformance` 125.53 → 84.5 s).
+- The critical path of every experiment run is its gate job followed by
+  the one `test-integration` repetition under test, so the job under
+  test is the longest job of each run in both arms.
+- Third-party crates restore warm in the candidate: the canary adds a
+  workspace member, so the candidate's `Cargo.lock` gives a rust-cache
+  key (`…-37727a99`) that `main` never saved, and every candidate
+  repetition restored `main`'s `…-a5b9007e` entry by prefix match
+  where every baseline repetition matched it fully. `measure:ci-run`
+  counts no third-party crate compiled in any task of any repetition of
+  either arm, and the candidate's lane took about 30 s, where a cold
+  five-crate release check alone would compile the whole dependency
+  graph.
+- Coverage: `measure:check-coverage` counts only `main.yml` runs for
+  `pull_request` or `push` and scheduled runs of other workflows, so it
+  lists both candidate runs apart ("not a run of a pipeline or a
+  scheduled workflow") and judges nothing from them. The candidate's
+  release-guard lane was checked against the Gate change entry by hand
+  instead: in each of the 6 candidate repetitions it ran 13 tests, every
+  replacement the entry names for `test:integration:release-guard` on
+  ubuntu among them and none of the 11 references it replaces, beside
+  the 5 unchanged five-crate release checks. The check over named
+  post-change `main.yml` runs is Phase 7's.
+- The experiment candidate is not the gate change revision itself. The
+  gate change moves four `tasks/ci_experiment/` modules' `utc_now`
+  import from `.wall_clock` to `tasks.shared.clock` (two identical
+  functions), and `ci-experiment:push` refuses an attempt whose tree
+  differs from the base's under `tasks/ci_experiment/`, since the gate
+  runs from the attempt's own tree. `8f439ddf` is `3718555e` with that
+  directory restored to the base's, so the only difference from the
+  gate change is which of the two identical `utc_now` functions four
+  harness modules import, none of which `test-integration` runs.
+- Required checks, read on 2026-12-28 (UTC) from the `Default` ruleset
+  (18227251, active) with `gh api repos/atomicinnovation/accelerator/rules/branches/main`:
+  the one required status check is still `CI passed`, unchanged by this
+  change, which adds, renames and moves no job. In `main.yml`,
+  `prerelease` needs `test-integration` directly, `approve-release`
+  needs `prerelease` and `release` needs `approve-release`, so a failing
+  release-guard lane stops both; no job on that chain has an `always()`
+  condition, only `ci-passed` does, and its `if:` on `push` alone does
+  not let a job run after a failure in its `needs`.
+
+#### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: as `release-guard-canary-ubuntu`, on 3-CPU
+  `macos-latest`, where the two release builds are 97% of the lane
+  (96–98%, `e1-release-guard-macos-6`)
+- **Predicted saving**: `job:release-guard-canary-macos /
+  macos-latest`, macOS, per run, derived: 10.6 s to about 258–262 s,
+  with J, the job saving without the lane, derived from
+  `e1-release-guard-macos-6` (no macOS without-lane arm has run) and C
+  taken as 3.6 s. The lower bound lies below the about 69 s the one
+  class can judge. Derivation in `release-guard-canary-ubuntu`'s design
+  note
+- **Falsifier**: the measured saving, in this experiment or in the
+  pull-request comparison, below 10.6 s in the one macOS class
+- **Experiment slug**: `release-guard-canary-macos`
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, as in `release-guard-canary-ubuntu`
+- **Run IDs per arm** (3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Darwin-arm64-e4753c4d-a5b9007e`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-e4753c4d-37727a99`; neither saved):
+  - baseline: landed 52086355253 (rep 1), 52102754117 (rep 3),
+    52106573399 (rep 5), 52109165623 (rep 6); failed 52111435318 (rep
+    7); cancelled before a runner started them 52099153744 (rep 2) and
+    52104638598 (rep 4)
+  - candidate: landed 52104638545 (rep 4), 52106572898 (rep 5);
+    cancelled before a runner started them 52097350389 (rep 1),
+    52099154279 (rep 2), 52102754514 (rep 3), 52109166120 (rep 6) and
+    52111435767 (rep 7)
+- **Re-runs**: none
+- **Decision**: stopped, not judged: baseline repetition 7 failed on a
+  flake in the base's own `test:integration:entrypoint` (see the notes),
+  which rules the slug out after 4 baseline and 2 candidate repetitions
+  had landed, below the 5 per arm the one class needs.
+  `measure:compare-ci` reports the class too thin
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
+  4 landed runs and 1 failed, candidate 2 runs, too thin
+- **Measured saving**: none judged. Indicative only: the landed
+  baseline job times are 744–1080 s (median 781 s) and the candidate's
+  550 and 591 s (median 570.5 s); release-guard's lane 636.75–950.56 s
+  against 92.52 and 107.4 s
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
+- **Post-merge comparison**: not merged
+- **Status**: open; the design note is in `release-guard-canary-ubuntu`'s
+  Notes, approved by the user on 2026-12-27; the slug is ruled out by a
+  failed repetition, and the user decided on 2026-12-27 to start a new
+  slug (see the notes)
+
+Notes:
+
+- The design note for both OSes is in the Notes of
+  `release-guard-canary-ubuntu`; its macOS items carry the
+  confirmation re-run `e1-release-guard-macos-6`'s figures.
+- The user's final approval of 2026-12-27 is that note's "Final
+  approval" item, decisions 13 to 16: (b) on macOS too (decisions 13 and
+  15), this iteration's derived prediction and falsifier (decision 14),
+  and the experiment run now with the daemon flake fixed in parallel as
+  `draft-adaz61` (decision 16).
+- The user's approval of PR #358 for merge, of 2026-12-28, is that
+  note's dated 2026-12-28 item, after the "Final approval" item.
+- The experiment (Phase 6, pushed 2026-12-27 from 09:13 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-macos
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  macos-latest`, no `--save-caches`): the harness pushed single
+  repetitions, paired from rep 2. Real macOS jobs held it back for most
+  of two hours, and seven repetitions were cancelled after waiting for
+  a runner without one starting them, five of them candidate ones.
+- The failure that ruled out the slug, baseline rep 7 (run
+  52111435318, job 161135326512), is not the known design-automation
+  daemon flake (`draft-adaz61`): `test:integration:design-automation`
+  passed (`# fail 0`). `test:integration:entrypoint` failed one of 79
+  tests on the base's own code:
+  `tests/integration/entrypoint/test_accelerator_entrypoint.py::test_concurrent_cold_cache_slow_downloader_all_succeed`,
+  six concurrent cold-cache bootstraps, one of which exited 1 with
+  `accelerator: cannot create the launcher cache lock:
+  …/root1/bin/.accelerator-lock-darwin-arm64`. In `bin/accelerator`'s
+  `acquire_lock` that message follows a failed `mkdir` when the lock
+  path is a link or exists as a non-directory, read by two separate
+  tests (`[[ -e ]]`, then `[[ ! -d ]]`); a waiter that reclaims a dead
+  owner's lock with `rmdir` between them would make an existing
+  directory read as an unusable lock, which may explain it. It is
+  unconfirmed and has no work item.
+- The user's decision of 2026-12-27, after this slug was ruled out by
+  baseline rep 7 (run 52111435318,
+  `test_concurrent_cold_cache_slow_downloader_all_succeed`, "cannot
+  create the launcher cache lock", in the base's own code): start a new
+  slug now and fix the launcher cache-lock flake in parallel as its own
+  item, the new slug keeping this one's base `35e6e833` and candidate
+  `8f439ddf`.
+- Third-party crates restore warm in the candidate's two landed
+  repetitions: prefix-matched restore, no third-party crate compiled in
+  any task, lane about 100 s.
+- Coverage: as on ubuntu, `measure:check-coverage` lists the candidate
+  runs apart; checked by hand, both landed candidate repetitions ran the
+  13 release-guard tests, every macOS replacement the Gate change entry
+  names among them and none of the references it replaces.
+
+#### release-guard-canary-macos-2: replace release-guard's builds with a test-loopback canary on macOS, second slug
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: as `release-guard-canary-macos`
+- **Predicted saving**: as `release-guard-canary-macos`: 10.6 s to
+  about 258–262 s per run, derived
+- **Falsifier**: as `release-guard-canary-macos`: the measured saving,
+  in this experiment or in the pull-request comparison, below 10.6 s in
+  the one macOS class
+- **Experiment slug**: `release-guard-canary-macos-2`
+- **Base commit**: `35e6e833` (the merge of PR #349); the candidate is
+  `8f439ddf`, as in `release-guard-canary-macos`
+- **Run IDs per arm** (3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in both repetitions a runner started; the baseline
+  restored `main`'s
+  `v0-rust-c261ba7c…-test-integration-Darwin-arm64-e4753c4d-a5b9007e`
+  with a full match; no candidate repetition started, so the
+  candidate's restore was not observed; neither saved):
+  - baseline: landed 52119069625 (rep 1); failed 52134378830 (rep 2)
+  - candidate: cancelled before a runner started them 52119069707 (rep
+    1) and 52134378633 (rep 2)
+- **Re-runs**: none
+- **Decision**: stopped, not judged: baseline repetition 2 failed on the
+  design-automation daemon flake in the base's own
+  `test:integration:design-automation` (see the notes), which rules the
+  slug out after 1 baseline and no candidate repetition had landed
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs), baseline
+  1 landed run and 1 failed, candidate none, too thin
+- **Measured saving**: none. The one landed baseline job took 713 s
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
+- **Post-merge comparison**: not merged
+- **Status**: open; ruled out by a failed repetition; macOS stays
+  unjudged pending the user's decision
+
+Notes:
+
+- Started on the user's decision of 2026-12-27 recorded in
+  `release-guard-canary-macos`'s notes, pushed from 13:57 UTC with
+  `mise run ci-experiment:push -- --slug release-guard-canary-macos-2
+  --base 35e6e833… --candidate 8f439ddf… --job test-integration --os
+  macos-latest`, no `--save-caches`, paired single repetitions. Network
+  drops to `api.github.com` interrupted two pushes (exit 75), each
+  resumed by the next.
+- The failure, baseline rep 2 (run 52134378830, job 161208653022), is
+  the flake decision 16 anticipated and `draft-adaz61` follows:
+  `test:integration:design-automation` reported `# fail 0`,
+  `# cancelled 2` and "expected at least 38 executed runtime cases, got
+  37", its two cancelled tests both 30 s timeouts
+  (`testTimeoutFailure`): "a click that navigates to an internal host
+  is refused" (`daemon-runtime.test.js:357`) and "an operation that
+  hangs past the backstop returns a complete envelope"
+  (`test-run.js:400`). Every other task was still passing when the job
+  stopped.
+
+#### release-guard-canary-macos-3: replace release-guard's builds with a test-loopback canary on macOS, on a base carrying both flake fixes and the re-run rule
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: as `release-guard-canary-macos`
+- **Predicted saving**: as `release-guard-canary-macos`: 10.6 s to
+  about 258–262 s per run, derived
+- **Falsifier**: as `release-guard-canary-macos`: the measured saving,
+  in this experiment or in the pull-request comparison, below 10.6 s in
+  the one macOS class
+- **Experiment slug**: `release-guard-canary-macos-3`
+- **Base commit**: `93db87e0` (the merge of PR #357, PP-1083, after
+  PRs #353 and #354 fixed the launcher cache-lock and design-automation
+  daemon flakes); the candidate is `9d239782`, the gate change rebased
+  onto it with `tasks/ci_experiment/` restored to the base's, as D27 of
+  the PP-1022 plan built `8f439ddf`
+- **Run IDs per arm** (the runs that count as `ci-experiment:runs`
+  lists them; 3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-e78c25f7…-test-integration-Darwin-arm64-e4753c4d-1f5e0374`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-e4753c4d-656efacd`; neither saved):
+  - baseline: 52243407767 (rep 1), 52247534781 (rep 2), 52249645980
+    (rep 3), 52255725934 (rep 5), 52258427642 (rep 6)
+  - candidate: 52246066553 (rep 1), 52247534436 (rep 2), 52249646580
+    (rep 3), 52253172397 (rep 4), 52261199274 (rep 7)
+- **Re-runs**: none; no repetition failed, so none was set aside
+- **Decision**: accepted in the one class, on the user's decision of
+  2026-12-28 (option A) that the three task regressions are runner-speed
+  noise: they concentrate in candidate reps 2 and 4, which ran on the
+  slowest runners of either arm by the speed probe; macOS has no
+  calibrated speed classes to separate them; and none of the three lanes
+  runs code the gate change touches. On
+  `job:release-guard-canary-macos-3 / macos-latest` the candidate's
+  median, 534 s, lies below the baseline's minimum, 673 s, with no
+  failing task. `measure:compare-ci`'s verdict is "rejected" through
+  two guards: the test-count guard, release-guard's 16 tests against
+  13, which the Gate change entry `test:integration:release-guard`
+  accounts for as on ubuntu; and three task regressions in lanes the
+  gate change does not touch, each a candidate median more than 5% and
+  2 s above the baseline's: `test:integration:design-automation`
+  74.52 → 105.68 s, `test:integration:hooks` 24.5 → 45.75 s and
+  `test:integration:eval-fixtures` 34.4 → 39.49 s (see the notes)
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs),
+  baseline 5 and candidate 5 runs, judged (accepted on the user's
+  decision of 2026-12-28, as above)
+- **Measured saving**: 193 s per run, the job's median falling from
+  727 s to 534 s (−27%), inside the predicted 10.6 s to about 258–262 s
+  and above 10.6 s, so the falsifier does not fire. Release-guard's
+  lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
+  (68.56–148.34)
+- **Pull request**: #358 (open, approved by the user for merge on
+  2026-12-28, recorded in the design note)
+- **Post-merge comparison**: not merged
+- **Status**: open; the experiment's verdict is recorded, with the
+  user's decision of 2026-12-28 on the three task regressions; the pull
+  request is Phase 7 of the PP-1022 plan
+
+Notes:
+
+- Started on the user's decisions of 2026-12-27 and 2026-12-28 (D29 of
+  the PP-1022 plan): fix both macOS flakes, then one new macOS slug on a
+  fresh base under PP-1083's re-run rule. Pushed from 06:55 UTC on
+  2026-12-28 with `mise run ci-experiment:push -- --slug
+  release-guard-canary-macos-3 --base 93db87e0… --candidate 9d239782…
+  --job test-integration --os macos-latest --measured-lane
+  test:integration:release-guard`, no `--save-caches`, one push
+  invocation to the target (09:06 UTC): alternating single repetitions
+  at first, paired from rep 2.
+- The one measured lane is `test:integration:release-guard`, the lane
+  the saving, prediction and falsifier rest on (D30 of the PP-1022
+  plan); a baseline test failure in any other lane could have been set
+  aside and re-run once. None was needed.
+- Three repetitions were cancelled after waiting 15 minutes for a
+  runner without one starting them: baseline rep 4 (run 52253171606)
+  and candidate reps 5 (52255725963) and 6 (52258427635). The harness
+  owed each again; they are retries, not failures.
+- Every repetition job ran its tests as `mise run --continue-on-error
+  test:integration` (for example run 52243407767's log at 07:02:45 UTC),
+  the step PP-1083 introduced.
+- Third-party crates restore warm in every candidate repetition: the
+  prefix-matched restore compiled no third-party crate in any task, as
+  in the baseline's full-match restore (`measure:compare-ci` reports
+  every `crates:` figure 0 in both arms).
+- The three task regressions sit in small lanes the gate change does
+  not touch and are spread across the candidate's runs:
+  design-automation 52.17–135.22 s against 60.67–113.75 s, hooks
+  17.58–57.72 s against 17.98–28.9 s, eval-fixtures 23.72–72.92 s
+  against 31.89–38.28 s. The candidate's slowest jobs, rep 2 (699 s)
+  and rep 4 (747 s), ran on the slowest runners of either arm by the
+  speed probe's all-core figure (1.1232 s and 0.9153 s, against
+  0.7616–0.8555 s for the baseline), and between them hold each of the three
+  lanes' largest candidate time. Without release-guard's two release
+  builds the other lanes share the 3 CPUs with each other rather than
+  with the builds, which may move where these lanes land in the
+  schedule; that is unconfirmed.
+- Coverage: as on ubuntu, checked by hand from each candidate
+  repetition's `measure:ci-run` record: all 5 ran the 13 release-guard
+  tests, both macOS replacements the Gate change entry names among them
+  (`test_a_release_canary_built_with_test_loopback_is_rejected` and
+  `test_a_default_release_canary_passes_the_loopback_guard`) and none of
+  the references it replaces; every baseline repetition ran the 16.
+
 ## Gate changes
+
+#### test:integration:release-guard: prove the release guard on a test-loopback canary
+
+- **Gate**: `test:integration:release-guard` in `test-integration` on `ubuntu-latest` and `macos-latest`, on pull requests and `main`: two release builds of the five loopback-seamed binaries (properties 1 and 2), their release `cargo check` (property 3) and the release launcher's `version` report (property 4)
+- **Replaced by**:
+  - property 1 (the scan sees the marker): the test-loopback canary built as a release binary with `test-loopback` and debug assertions on, refused by `_assert_no_test_loopback`, in `test:integration:release-guard`, `test-integration`, both OSes, pull request and `main` (in `prerelease`'s needs), slug `release-guard-canary-ubuntu`
+  - property 1 on the `zigbuild` link path: the canary cross-compiled with `test-loopback` by the shipped artefacts' `cargo zigbuild` on each of the four release triples, its marker seen by the scan's predicate, in `cli_cross_compile`, run by `prerelease:prepare` and `release:prepare` in `main.yml`'s `prerelease` and `release` jobs, before anything is signed or published
+  - property 2 (a clean build passes the scan): the canary built without `test-loopback` passing the scan, in the same lane; and the scan over every shipped artefact in `cli_cross_compile`, in `prerelease` and `release`
+  - property 3 (the seam cannot ship): the release `cargo check --keep-going` over the five seamed binaries, unchanged, in the same lane
+  - the canary's fidelity: its effective release profile and marker mechanism against the release jobs' build of the seamed binaries, the rustc flags cargo passed and a cargo-backed precedence check, in the same lane
+  - property 4, commit half: `assert_staged_launchers_built_from` over the four staged launchers, in `prerelease:prepare` and `release:prepare`
+  - property 4, build-stamp half: `assert_host_launcher_carries_build_stamp` on the host launcher's `version` report and `assert_staged_launchers_carry_build_stamp` over the four staged launchers, each a build timestamp between HEAD's commit time and the check, in `prerelease:prepare` and `release:prepare`, unit-tested in `test:unit:tasks`
+- **Baseline references removed**: none
+- **Baseline references replaced**:
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-linear] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-jira] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-research] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-shortcut] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-linear] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-jira] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-research] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-shortcut] by test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|ubuntu|tests/integration/release_guard/test_release_guard.py::test_a_release_launcher_reports_its_commit_and_build_time by test:unit:tasks|ubuntu|tests/unit/tasks/test_build.py::TestAssertLauncherCarriesBuildStamp::test_passes_on_an_in_window_stamp[whole-second] everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-linear] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-jira] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-research] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_binary_built_with_test_loopback_is_rejected[accelerator-shortcut] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_canary_built_with_test_loopback_is_rejected everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-linear] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-jira] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-research] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_binary_passes_the_loopback_guard[accelerator-shortcut] by test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_default_release_canary_passes_the_loopback_guard everywhere
+  - test:integration:release-guard|macos|tests/integration/release_guard/test_release_guard.py::test_a_release_launcher_reports_its_commit_and_build_time by test:unit:tasks|macos|tests/unit/tasks/test_build.py::TestAssertLauncherCarriesBuildStamp::test_passes_on_an_in_window_stamp[whole-second] everywhere
+- **Lanes removed from a pipeline**: none
+- **Baseline checks removed**: none
+- **Baseline checks moved**: none
 
 ## Closures below target
 

@@ -1,6 +1,7 @@
 import shutil
 import tarfile
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -16,13 +17,21 @@ from tasks.build import (
     _debug_archive_targets,
     _is_statically_linked,
     _write_debug_archives,
+    assert_host_launcher_carries_build_stamp,
+    assert_launcher_carries_build_stamp,
     assert_staged_launchers_built_from,
+    assert_staged_launchers_carry_build_stamp,
     validate_version_coherence,
     vendor_shim_marker_digest,
 )
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
-from tasks.shared.paths import CARGO_TOML, CLI_WORKSPACE_CARGO_TOML
+from tasks.shared.launcher_build_stamp import BuildWindow
+from tasks.shared.paths import (
+    CANARY_CROSS_TARGET_DIR,
+    CARGO_TOML,
+    CLI_WORKSPACE_CARGO_TOML,
+)
 from tasks.shared.targets import TARGETS
 from tests.support.cargo_build_script_failures import (
     UNEXECUTABLE_VISUALISER_BUILD_SCRIPT,
@@ -219,6 +228,175 @@ class TestAssertStagedLaunchersBuiltFrom:
             assert_staged_launchers_built_from(
                 "1.21.0-pre.4", commit=_HEAD_COMMIT
             )
+
+
+_COMMITTED = datetime(2026, 12, 26, 19, 0, 0, tzinfo=UTC)
+_WINDOW = BuildWindow.since_commit(
+    _COMMITTED, datetime(2026, 12, 26, 20, 0, 0, tzinfo=UTC)
+)
+_IN_WINDOW = "2026-12-26T19:30:21Z"
+
+
+def _launcher_reporting(directory: Path, built: str) -> Path:
+    launcher = directory / "accelerator-darwin-arm64"
+    launcher.write_text(
+        "#!/bin/sh\n"
+        "printf 'accelerator 1.21.0-pre.4\\n"
+        f"commit: {_HEAD_COMMIT}\\n"
+        f"built:  {built}\\n"
+        "target: aarch64-apple-darwin\\n'\n"
+    )
+    launcher.chmod(0o755)
+    return launcher
+
+
+class TestAssertLauncherCarriesBuildStamp:
+    @pytest.mark.parametrize(
+        "built",
+        [_IN_WINDOW, "2026-12-26T19:30:21.123456789Z"],
+        ids=["whole-second", "nanosecond-fraction"],
+    )
+    def test_passes_on_an_in_window_stamp(self, tmp_path, capsys, built):
+        launcher = _launcher_reporting(tmp_path, built)
+
+        assert_launcher_carries_build_stamp(launcher, _WINDOW)
+
+        assert capsys.readouterr().out == (
+            f"build stamp: {launcher.name} reports {built}\n"
+        )
+
+    @pytest.mark.parametrize(
+        ("built", "cause"),
+        [
+            ("unknown", "release-profile build"),
+            ("VERGEN_IDEMPOTENT_OUTPUT", "release-profile build"),
+            ("2026-12-26T18:54:59Z", "earlier build"),
+            ("2026-12-26T20:05:01Z", "earlier build"),
+        ],
+        ids=["unknown", "idempotent", "before", "after"],
+    )
+    def test_refuses_a_launcher_without_a_stamp_from_this_build(
+        self, tmp_path, built, cause
+    ):
+        launcher = _launcher_reporting(tmp_path, built)
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_launcher_carries_build_stamp(launcher, _WINDOW)
+
+        message = str(refusal.value)
+        assert repr(built) in message
+        assert "2026-12-26T18:55:00Z" in message
+        assert "2026-12-26T20:05:00Z" in message
+        assert cause in message
+
+    def test_the_host_check_reads_the_staged_launcher_for_the_host(
+        self, mocker, tmp_path
+    ):
+        launcher = _launcher_reporting(tmp_path, "unknown")
+        mocker.patch.object(tb, "host_platform", return_value="darwin-arm64")
+        located = mocker.patch.object(
+            tb, "cli_binary_path", return_value=launcher
+        )
+
+        with pytest.raises(RuntimeError, match="'unknown'"):
+            assert_host_launcher_carries_build_stamp(_WINDOW)
+
+        located.assert_called_once_with("accelerator", "darwin-arm64")
+
+
+class TestAssertStagedLaunchersCarryBuildStamp:
+    def _stage(self, mocker, tmp_path, stamp: str) -> None:
+        mocker.patch.object(
+            tb,
+            "cli_binary_path",
+            side_effect=lambda n, p: tmp_path / f"{n}-{p}",
+        )
+        for _, platform in TARGETS:
+            self._embed(tmp_path, platform, stamp)
+
+    def _embed(self, tmp_path, platform: str, *stamps: str) -> None:
+        (tmp_path / f"accelerator-{platform}").write_bytes(
+            b"\x00".join(
+                [b"1.21.0-pre.4", _HEAD_COMMIT.encode()]
+                + [stamp.encode() for stamp in stamps]
+            )
+        )
+
+    @pytest.mark.parametrize(
+        "stamp",
+        [_IN_WINDOW, "2026-12-26T19:30:21.123456789Z"],
+        ids=["whole-second", "nanosecond-fraction"],
+    )
+    def test_passes_when_every_launcher_embeds_an_in_window_stamp(
+        self, mocker, tmp_path, capsys, stamp
+    ):
+        self._stage(mocker, tmp_path, stamp)
+
+        assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        assert capsys.readouterr().out == (
+            "build stamp: all 4 staged launchers in window\n"
+        )
+
+    def test_refuses_a_launcher_with_only_the_idempotent_placeholder(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", "VERGEN_IDEMPOTENT_OUTPUT")
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        message = str(refusal.value)
+        assert "accelerator-linux-x64" in message
+        assert "found: none" in message
+        assert "release-profile build" in message
+
+    @pytest.mark.parametrize(
+        "stamp",
+        ["2026-12-26T18:54:59Z", "2026-12-26T20:05:01Z"],
+        ids=["before", "after"],
+    )
+    def test_refuses_a_launcher_whose_only_stamp_is_out_of_window(
+        self, mocker, tmp_path, stamp
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", stamp)
+
+        with pytest.raises(RuntimeError) as refusal:
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+        message = str(refusal.value)
+        assert "accelerator-linux-x64" in message
+        assert f"found: {stamp}" in message
+        assert "earlier build" in message
+
+    @pytest.mark.parametrize(
+        "beside",
+        ["2026-12-26T18:54:59Z", "2026-13-45T99:00:00Z"],
+        ids=["out-of-window", "invalid-calendar"],
+    )
+    def test_passes_when_another_timestamp_sits_beside_the_stamp(
+        self, mocker, tmp_path, beside
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(tmp_path, "linux-x64", beside, _IN_WINDOW)
+
+        assert_staged_launchers_carry_build_stamp(_WINDOW)
+
+    def test_refuses_once_only_the_out_of_window_timestamp_is_left(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path, _IN_WINDOW)
+        self._embed(
+            tmp_path,
+            "linux-x64",
+            "2026-12-26T18:54:59Z",
+            "2026-13-45T99:00:00Z",
+        )
+
+        with pytest.raises(RuntimeError, match="found: 2026-12-26T18:54:59Z"):
+            assert_staged_launchers_carry_build_stamp(_WINDOW)
 
 
 class TestAssertNoE2eInsecure:
@@ -654,12 +832,17 @@ def staging_nothing(monkeypatch, tmp_path):
     for check in (
         "_assert_magic_bytes",
         "_assert_no_e2e_insecure",
-        "_assert_no_test_loopback",
         "_assert_static_elf",
         "_assert_fixture_pair",
     ):
         monkeypatch.setattr(tb, check, lambda *_: None)
+    monkeypatch.setattr(tb, "_assert_no_test_loopback", _refusing_the_canary)
     monkeypatch.setattr(tb.shutil, "copy2", lambda *_: None)
+
+
+def _refusing_the_canary(binary: Path) -> None:
+    if CANARY_CROSS_TARGET_DIR in binary.parents:
+        raise RuntimeError(f"{binary}: carries the test-loopback marker")
 
 
 class TestCompilingBuilds:
@@ -721,25 +904,17 @@ class TestCompilingBuilds:
             ]
         ]
 
-    @pytest.mark.parametrize(
-        ("cross_compile", "manifest"),
-        [
-            (tb.server_cross_compile, CARGO_TOML),
-            (tb.cli_cross_compile, CLI_WORKSPACE_CARGO_TOML),
-        ],
-        ids=["server", "cli"],
-    )
-    def test_each_cross_compile_prints_cargos_messages_through_a_pty(
-        self, cargo, staging_nothing, cross_compile, manifest
+    def test_the_server_cross_compile_prints_cargos_messages_through_a_pty(
+        self, cargo, staging_nothing
     ):
-        cross_compile(cargo)
+        tb.server_cross_compile(cargo)
 
         assert cargo.argvs == [
             [
                 "cargo",
                 "zigbuild",
                 "--manifest-path",
-                str(manifest),
+                str(CARGO_TOML),
                 "--release",
                 "--target",
                 triple,
@@ -748,6 +923,140 @@ class TestCompilingBuilds:
             for triple, _ in TARGETS
         ]
         assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
+
+    def test_the_cli_cross_compile_builds_the_shipped_binaries_then_the_canary(
+        self, cargo, staging_nothing
+    ):
+        tb.cli_cross_compile(cargo)
+
+        shipped = [
+            "cargo",
+            "zigbuild",
+            "--manifest-path",
+            str(CLI_WORKSPACE_CARGO_TOML),
+            "--release",
+            "--target",
+        ]
+        assert cargo.argvs == [
+            argv
+            for triple, _ in TARGETS
+            for argv in (
+                [*shipped, triple, _GUARDED],
+                [
+                    *shipped,
+                    triple,
+                    "-p",
+                    "test-loopback-canary",
+                    "--features",
+                    "test-loopback",
+                    "--target-dir",
+                    str(CANARY_CROSS_TARGET_DIR),
+                    "--config",
+                    "profile.release.debug-assertions=true",
+                    _GUARDED,
+                ],
+            )
+        ]
+        assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)
+
+    def test_the_shipped_cross_compile_carries_no_config_override(self):
+        for triple, _ in TARGETS:
+            arguments = tb.shipped_cli_cross_compile(triple).arguments
+            assert arguments == ("--release", "--target", triple)
+
+    def test_the_cli_cross_compile_stops_when_the_canary_lacks_the_marker(
+        self, cargo, staging_nothing, monkeypatch
+    ):
+        staged = []
+        monkeypatch.setattr(
+            tb.shutil, "copy2", lambda source, _: staged.append(source)
+        )
+        monkeypatch.setattr(tb, "_assert_no_test_loopback", lambda _: None)
+
+        with pytest.raises(RuntimeError, match="does not see the marker"):
+            tb.cli_cross_compile(cargo)
+
+        assert len(cargo.argvs) == 2
+        assert not any(
+            CANARY_CROSS_TARGET_DIR in Path(source).parents for source in staged
+        )
+
+
+_CANARY_TRIPLE = "aarch64-apple-darwin"
+_CANARY_MACH_O = b"\xcf\xfa\xed\xfe"
+
+
+class TestProveScanSeesCrossCompiledCanary:
+    def _canary(self, monkeypatch, tmp_path, contents: bytes | None) -> Path:
+        monkeypatch.setattr(tb, "CANARY_CROSS_TARGET_DIR", tmp_path)
+        canary = tmp_path / _CANARY_TRIPLE / "release" / "test-loopback-canary"
+        if contents is not None:
+            canary.parent.mkdir(parents=True)
+            canary.write_bytes(contents)
+        return canary
+
+    def test_passes_on_a_canary_carrying_the_marker(
+        self, cargo, monkeypatch, tmp_path, capsys
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            _CANARY_MACH_O + b"\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+
+        tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+        assert capsys.readouterr().out.splitlines()[-1] == (
+            f"test-loopback scan: sees the canary's marker on {_CANARY_TRIPLE}"
+        )
+
+    def test_refuses_a_canary_without_the_marker(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        canary = self._canary(
+            monkeypatch, tmp_path, _CANARY_MACH_O + b"\0no marker here\0"
+        )
+
+        with pytest.raises(RuntimeError) as refusal:
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+        assert str(refusal.value).startswith(
+            f"{canary}: the test-loopback scan does not see the marker in a "
+            "canary built with test-loopback"
+        )
+
+    def test_refuses_when_the_shipped_artefacts_guard_misses_the_marker(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            _CANARY_MACH_O + b"\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+        monkeypatch.setattr(tb, "_assert_no_test_loopback", lambda _: None)
+
+        with pytest.raises(RuntimeError, match="does not see the marker"):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+    def test_refuses_a_canary_of_the_wrong_format(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(
+            monkeypatch,
+            tmp_path,
+            b"\x7fELF\0ACCELERATOR_CANARY_TEST_LOOPBACK_MARKER\0",
+        )
+
+        with pytest.raises(RuntimeError, match="magic bytes"):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
+
+    def test_raises_when_no_canary_was_built(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        self._canary(monkeypatch, tmp_path, None)
+
+        with pytest.raises(FileNotFoundError):
+            tb._prove_scan_sees_cross_compiled_canary(cargo, _CANARY_TRIPLE)
 
 
 # ── retrying a build script cargo could not execute ───────────────────

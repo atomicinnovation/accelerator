@@ -3,6 +3,7 @@ from collections.abc import Callable, Collection, Mapping
 from datetime import datetime
 from typing import Protocol
 
+from tasks.shared.clock import utc_now
 from tasks.shared.paths import REPO_ROOT
 
 from .branches import Arm
@@ -13,7 +14,6 @@ from .refusals import ChangeRequiredError
 from .runs import RunTracker
 from .schedule import RunTracking
 from .vcs import AttemptBranches, JjExperimentRepository
-from .wall_clock import utc_now
 
 
 class NotAnAaExperimentError(ChangeRequiredError):
