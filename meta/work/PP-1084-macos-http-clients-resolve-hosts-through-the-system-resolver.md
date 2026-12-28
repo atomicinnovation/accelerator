@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-gkyqkm"
+id: "PP-1084"
+external_id: "PP-1084"
+aliases: ["draft-gkyqkm"]
 title: "macOS HTTP Clients Resolve Hosts Through the System Resolver"
 date: "2026-12-28T00:08:26+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-28T01:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-gkyqkm: macOS HTTP Clients Resolve Hosts Through the System Resolver
+# PP-1084: macOS HTTP Clients Resolve Hosts Through the System Resolver
 
 **Kind**: Task
 **Status**: Draft
