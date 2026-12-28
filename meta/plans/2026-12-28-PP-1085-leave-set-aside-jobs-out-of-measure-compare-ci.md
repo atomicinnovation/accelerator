@@ -701,6 +701,13 @@ job listed beside it; see **Failed repetitions**), …".
   committed `main` and `pull-request` fixture copies; setting aside their
   `Assemble vendored runtime` job moved its entry from the speed reason to
   the set-aside reason and lowered the too-few-runs count by one.
+- After PR review 1: the README's test-count-guard sentences are split
+  apart and its refusal sentence also names text that is not a bare job
+  ID; **Comparing runs** says a reader of comparison document version 2
+  accepts a left-out reason or key it does not know; the ledger's
+  **Re-runs** field reads "(none when its run was not given)"; a set-aside
+  entry is built through `Gathering.leave_out`, which takes an optional
+  `job_id`.
 
 ---
 
