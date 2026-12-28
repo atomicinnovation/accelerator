@@ -2780,7 +2780,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: ignore `.intentionally-empty-file.*` in `.gitignore`; or have `commit_version` add only named paths
 - **Why**: the stray object comes from zig 0.13.0's `cc -E`; the release jobs run the locked `ziglang` 0.16.0, which cargo-zigbuild prefers to a `zig` on `PATH` and which writes nothing there, so the release path cannot leave it.
 - **Cost**: a release task run outside the uv environment, with zig 0.13.0 or similar on `PATH`, would sweep the file into the version-bump commit.
-- **Enforced at**: `uv.lock` — `name = "ziglang"`
+- **Enforced at**: `uv.lock` — `{ name = "ziglang", specifier = ">=0.16.0" }`
 - **Pinned by**: none
 
 ### D26: Approve the final design note and run the experiment before the daemon flake is fixed
@@ -2838,7 +2838,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: also name the other `test-integration` lanes whose tests the gate change touches (`test:integration:entrypoint` and `test:integration:tasks`); or name every lane of the job
 - **Why**: the saving, its prediction and its falsifier rest on the release-guard lane, the only lane the gate change rewrites; the other two gain or change a few seconds of release-path tests. A baseline failure there runs the base's code, which the candidate's change cannot explain, so setting it aside loses nothing the judgement needs, while naming every lane would undo the re-run rule.
 - **Cost**: a baseline flake in either of the two touched lanes is set aside and re-run rather than ruling the slug out; a candidate failure anywhere still rules it out.
-- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--measured-lane test:integration:release-guard`
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--job test-integration --os macos-latest --measured-lane`
 - **Pinned by**: none: an experiment input
 
 ### D31: Accept `release-guard-canary-macos-3`'s three untouched-lane task regressions as runner-speed noise
