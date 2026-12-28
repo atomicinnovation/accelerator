@@ -1443,6 +1443,15 @@ Notes, the design note for PP-1022, drafted on 2026-12-26 (UTC):
   directory restored to the base's, so the only difference from the
   gate change is which of the two identical `utc_now` functions four
   harness modules import, none of which `test-integration` runs.
+- Required checks, read on 2026-12-28 (UTC) from the `Default` ruleset
+  (18227251, active) with `gh api repos/atomicinnovation/accelerator/rules/branches/main`:
+  the one required status check is still `CI passed`, unchanged by this
+  change, which adds, renames and moves no job. In `main.yml`,
+  `prerelease` needs `test-integration` directly, `approve-release`
+  needs `prerelease` and `release` needs `approve-release`, so a failing
+  release-guard lane stops both; no job on that chain has an `always()`
+  condition, only `ci-passed` does, and its `if:` on `push` alone does
+  not let a job run after a failure in its `needs`.
 
 #### release-guard-canary-macos: replace release-guard's builds with a test-loopback canary on macOS
 
