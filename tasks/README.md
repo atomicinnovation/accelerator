@@ -2227,9 +2227,18 @@ pass: a run concludes `success` only when every repetition job did.
   differs from the reason, it follows in brackets, as in
   `rep 2 cancelled [action_required]`. A rejected, cancelled or
   failed-to-start attempt lands none of its repetitions, as its run status
-  says, and its line names only a repetition that failed. When a
-  repetition failed, the output ends by saying the push refuses the slug,
-  and that the next step is to fix the task and start a new slug.
+  says, and its line names only a repetition that failed. For a slug
+  with measured lanes it then prints each set-aside as the push does,
+  each failure held while its run is in flight, and, per arm, the runs
+  that count (the completed runs with a landed repetition and no
+  set-aside job: the runs to give `measure:compare-ci`), any run holding
+  a set-aside job beside landed repetitions apart from them, with its
+  set-aside jobs (see **Failed repetitions**), and the arm's set-aside
+  job IDs. When a failure rules the slug out (for a slug naming no
+  measured lane, any failure), it names each such failure and its
+  reasons as the push's refusal would, and the output ends by saying the
+  push refuses the slug, and that the next step is to fix the task and
+  start a new slug.
 - **`ci-experiment:quota`** deletes cache entries under the experiments'
   key prefix, `ci-experiment-`, least recently used first (the oldest
   created among ties), until they total at most 20 × 10^9 bytes. It prints
@@ -2397,7 +2406,8 @@ page of up to 100 jobs for each run in flight or completed with a
 conclusion other than `success` or `startup_failure` (pages are read until
 one holds fewer than 100, so a run of exactly 100 jobs costs two);
 `ci-experiment:runs` costs the same plus one for each rejected attempt's
-gate reasons. A push of an experiment that is not A/A also reads each
+gate reasons, and, for a slug with measured lanes, reads each completed
+run holding a failed repetition as a push does (below). A push of an experiment that is not A/A also reads each
 completed run with a landed repetition through the CI timing tool, saving
 its copy under `.accelerator-measure/ci/` (about four requests a run: its
 attempt, each page of its jobs, its logs and its workflow file, with
@@ -2485,6 +2495,8 @@ that holds a set-aside job beside landed repetitions (only on an
 ubuntu-only slug) is not given to it, and not recorded under **Run IDs
 per arm** in the ledger, until PP-1085 lets it leave a job out; its
 landed repetitions are left out of the comparison.
+`ci-experiment:runs` lists such a run apart from each arm's runs that
+count.
 
 *Starting again.* A failure that rules the slug out stays in its history,
 so the slug can no longer be pushed: fix the cause, then start a new

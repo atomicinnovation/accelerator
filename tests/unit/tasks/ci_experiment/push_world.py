@@ -607,11 +607,17 @@ class FakeRepetitionRecords:
     """Each repetition job's record, on a fast runner unless told otherwise.
 
     The first read of a run reserves `REQUESTS_PER_SPEED_READ` requests, as
-    fetching its copy would; a later read of it reads the saved copy.
+    fetching its copy would; a later read of it reads the saved copy. A job
+    the run's listing holds is recorded under its listed ID.
     """
 
-    def __init__(self, record: ApiRequestRecord) -> None:
+    def __init__(
+        self,
+        record: ApiRequestRecord,
+        listed: Mapping[int, Sequence[Mapping[str, object]]],
+    ) -> None:
         self._record = record
+        self._listed = listed
         self.figures: dict[tuple[Arm, int], float] = {}
         self.speeds: dict[tuple[Arm, int], RunnerSpeedReading] = {}
         self.cpus: dict[tuple[Arm, int], int] = {}
@@ -633,14 +639,24 @@ class FakeRepetitionRecords:
             self.fetched.append(run_id)
         return {
             RepetitionOnOs(os, repetition): RecordedJob(
-                self._job(branch, os, repetition), 1
+                self._job(branch, os, repetition, run_id), 1
             )
             for os in plan.os_counts
             for repetition in plan.repetitions.repetitions
         }
 
+    def _listed_job_id(self, run_id: int, name: str) -> int | None:
+        return next(
+            (
+                int(str(job["id"]))
+                for job in self._listed.get(run_id, ())
+                if job["name"] == name
+            ),
+            None,
+        )
+
     def _job(
-        self, branch: ExperimentBranch, os: str, repetition: int
+        self, branch: ExperimentBranch, os: str, repetition: int, run_id: int
     ) -> JobRecord:
         key = (branch.arm, repetition)
         system, cpus = _runner_os(os)
@@ -654,6 +670,11 @@ class FakeRepetitionRecords:
             cpus=self.cpus.get(key, cpus),
             slug=branch.slug,
         )
+        listed_id = self._listed_job_id(
+            run_id, repetition_job_name(branch, os, repetition)
+        )
+        if listed_id is not None:
+            job = job.model_copy(update={"job_id": listed_id})
         failure = self.failures.get((branch.arm, repetition, os))
         return job if failure is None else failure.recorded(job)
 
@@ -682,7 +703,9 @@ class World:
         )
         self.start_runs_on_push = True
         self.repository.on_push.append(self._start_run)
-        self.repetition_records = FakeRepetitionRecords(self.record)
+        self.repetition_records = FakeRepetitionRecords(
+            self.record, self.github.jobs
+        )
         self.classification: Callable[[Stratum], RunnerSpeedClassification] = (
             calibrated_ubuntu
         )

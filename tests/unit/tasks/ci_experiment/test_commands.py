@@ -586,6 +586,7 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         "aa-check-cli",
         attempt_branches=world.repository,
         run_tracker=world.ports().run_tracker,
+        repetition_records=world.repetition_records,
         now=world.time.now,
     ).splitlines()
 
@@ -627,6 +628,7 @@ def test_runs_lists_a_top_up_also_named_on_git_once(tmp_path, monkeypatch):
         topped_up.slug,
         attempt_branches=ports.attempt_branches,
         run_tracker=ports.run_tracker,
+        repetition_records=ports.repetition_records,
         now=ports.now,
     ).splitlines()
 
@@ -797,6 +799,7 @@ def _runs_of(world, slug: str) -> list[str]:
         slug,
         attempt_branches=world.repository,
         run_tracker=world.ports().run_tracker,
+        repetition_records=world.repetition_records,
         now=world.time.now,
     ).splitlines()
 
@@ -857,7 +860,7 @@ def test_runs_reads_the_jobs_of_runs_in_flight_or_not_succeeded(tmp_path):
     assert world.request_count() == listings + jobs_listings + gate_reasons
 
 
-def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+def _world_of_attempts(tmp_path, *attempts):
     from datetime import timedelta
 
     from tasks.ci_experiment.gate_job import gate_job_name
@@ -877,6 +880,7 @@ def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
                 branch, first, last, **attempt.get("design", {})
             ),
             pushed_at=NOW - timedelta(hours=1),
+            record=attempt.get("record"),
         )
         world.github.start_run(
             branch.name,
@@ -887,7 +891,13 @@ def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
             gate_name=gate_job_name(branch),
             repetition_jobs=attempt["jobs"],
         )
-    return _runs_of(world, "aa-check-cli")
+        for repetition, failure in attempt.get("failures", {}).items():
+            world.fail(branch.arm, repetition, failure=failure)
+    return world
+
+
+def _runs_of_attempts(tmp_path, *attempts) -> list[str]:
+    return _runs_of(_world_of_attempts(tmp_path, *attempts), "aa-check-cli")
 
 
 def _repetition_jobs(branch, jobs, *, os="ubuntu-latest", **extra):
@@ -1099,6 +1109,345 @@ def test_runs_names_each_cancelled_repetition_of_the_e1_experiment(tmp_path):
                 ) in line
             else:
                 assert ";" not in line
+
+
+def test_runs_for_a_slug_naming_no_measured_lane_prints_as_today(tmp_path):
+    first, second = _branch("candidate", 1), _branch("candidate", 2)
+    world = _world_of_attempts(
+        tmp_path,
+        {
+            "branch": first,
+            "repetitions": (1, 2),
+            "conclusion": "success",
+            "jobs": _repetition_jobs(first, {1: SUCCEEDED, 2: SUCCEEDED}),
+        },
+        {
+            "branch": second,
+            "repetitions": (3, 4),
+            "jobs": _repetition_jobs(second, {3: FAILED, 4: SUCCEEDED}),
+        },
+    )
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    assert lines == [
+        "ci-experiment/aa-check-cli/candidate/1 reps 1-2 1001 completed "
+        "success",
+        "ci-experiment/aa-check-cli/candidate/2 reps 3-4 1002 completed "
+        "failure; 1 of 2 repetitions landed; not landed: rep 3 failed "
+        "[failure] (aa-check-cli / candidate / ubuntu-latest / rep 3)",
+        "baseline: 0 landed repetitions",
+        "candidate: 3 landed repetitions",
+        "ci-experiment:push refuses this slug: a repetition failed; fix the "
+        "task, then start a new slug with the command the push's refusal "
+        "ends with",
+    ]
+    assert world.repetition_records.fetched == []
+
+
+RELEASE_GUARD = "test:integration:release-guard"
+FIRST_RUN = 1001
+SECOND_RUN = 1002
+
+
+def _measuring(*re_runs):
+    from tasks.ci_experiment.history import ExperimentRecord
+    from tasks.ci_experiment.measured_lanes import MeasuredLanes
+
+    return ExperimentRecord(
+        base="base",
+        baseline="base",
+        candidate="candidate",
+        measured_lanes=MeasuredLanes.of((RELEASE_GUARD,)),
+        re_runs=re_runs,
+    )
+
+
+def _job_id(repetition: int) -> int:
+    return repetition * 10 + len("ubuntu-latest")
+
+
+def _flake():
+    from tests.unit.tasks.ci_experiment.push_world import (
+        FLAKE_OUTSIDE_THE_MEASURED_LANE,
+    )
+
+    return FLAKE_OUTSIDE_THE_MEASURED_LANE
+
+
+def _measured_attempt(
+    arm: str,
+    number: int,
+    repetitions: tuple[int, int],
+    failed: dict | None = None,
+    *,
+    re_runs=(),
+    jobs: dict | None = None,
+    status: str = "completed",
+):
+    branch = _branch(arm, number)
+    first, last = repetitions
+    failures = failed or {}
+    conclusions = jobs or (
+        dict.fromkeys(range(first, last + 1), SUCCEEDED)
+        | dict.fromkeys(failures, FAILED)
+    )
+    return {
+        "branch": branch,
+        "repetitions": repetitions,
+        "status": status,
+        "conclusion": "failure" if failures else "success",
+        "record": _measuring(*re_runs),
+        "jobs": _repetition_jobs(branch, conclusions),
+        "failures": failures,
+    }
+
+
+def _re_run_of_rep_3(**changes):
+    from tasks.ci_experiment.history import ReRun
+
+    attempt = {"jobs": {6: SUCCEEDED}} | changes
+    return _measured_attempt(
+        "baseline", 2, (6, 6), re_runs=(ReRun(6, 3, FIRST_RUN),), **attempt
+    )
+
+
+def _landed_candidate(number: int = 1):
+    return _measured_attempt("candidate", number, (1, 5))
+
+
+def _lines_starting(lines: list[str], start: str) -> list[str]:
+    return [line for line in lines if line.startswith(start)]
+
+
+def test_runs_shows_a_re_run_against_the_failed_run_with_every_field(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert _lines_starting(lines, "set aside:") == [
+        f"set aside: baseline rep 3, run {FIRST_RUN} job {_job_id(3)} "
+        "(aa-check-cli / baseline / ubuntu-latest / rep 3): "
+        "test:integration:design-automation (a click that navigates to an "
+        "internal host is refused); re-run: rep 6 in run "
+        f"{SECOND_RUN}"
+    ]
+
+
+def test_runs_counts_the_re_run_and_not_the_set_aside_job(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert f"baseline runs that count: {SECOND_RUN}" in lines
+    assert f"baseline set-aside jobs: {_job_id(3)}" in lines
+    assert "baseline: 1 landed repetitions" in lines
+
+
+def test_runs_leaves_out_of_the_runs_that_count_a_run_holding_only_a_set_aside(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (3, 3), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    runs_lines = [line for line in lines if line.startswith("baseline runs")]
+    assert runs_lines == [f"baseline runs that count: {SECOND_RUN}"]
+
+
+def test_runs_lists_a_run_holding_a_set_aside_apart_from_those_that_count(
+    tmp_path,
+):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _re_run_of_rep_3(),
+        _landed_candidate(),
+    )
+
+    assert f"baseline runs that count: {SECOND_RUN}" in lines
+    assert (
+        "baseline runs holding a set-aside job (not given to "
+        "measure:compare-ci; see Failed repetitions): "
+        f"{FIRST_RUN} (jobs {_job_id(3)})"
+    ) in lines
+
+
+@pytest.mark.parametrize(
+    ("re_run", "standing"),
+    [
+        ((), "not yet pushed"),
+        (
+            ({"jobs": {6: ("in_progress", None)}, "status": "in_progress"},),
+            "rep 6 pending",
+        ),
+        (({},), f"rep 6 in run {SECOND_RUN}"),
+    ],
+    ids=["not yet pushed", "pending", "landed"],
+)
+def test_runs_shows_each_re_run_standing(tmp_path, re_run, standing):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        *(_re_run_of_rep_3(**changes) for changes in re_run),
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert set_aside.endswith(f"; re-run: {standing}")
+
+
+def test_runs_reports_a_held_failure(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt(
+            "baseline",
+            1,
+            (1, 2),
+            {1: _flake()},
+            jobs={1: FAILED, 2: ("in_progress", None)},
+            status="in_progress",
+        ),
+    )
+
+    assert (
+        f"held: baseline rep 1 failed in run {FIRST_RUN}, still in "
+        "progress; judged once the run completes"
+    ) in lines
+    assert lines[-1] != PUSH_REFUSES
+
+
+PUSH_REFUSES = (
+    "ci-experiment:push refuses this slug: a repetition failed; fix the "
+    "task, then start a new slug with the command the push's refusal ends "
+    "with"
+)
+
+
+def test_runs_for_an_unreadable_record_says_push_refuses(tmp_path):
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.repetition_records.unreadable.add(FIRST_RUN)
+
+    lines = _runs_of(world, "aa-check-cli")
+
+    (ruled_out,) = _lines_starting(lines, "ruled out:")
+    assert f"run {FIRST_RUN} repetition 3" in ruled_out
+    assert "record cannot be read" in ruled_out
+    assert lines[-1] == PUSH_REFUSES
+
+
+def test_runs_waits_with_exit_75_for_an_unreachable_record(tmp_path):
+    from tasks.ci_experiment.commands import refused
+    from tasks.ci_experiment.refusals import ExperimentRefusedError
+
+    world = _world_of_attempts(
+        tmp_path, _measured_attempt("baseline", 1, (1, 5), {3: _flake()})
+    )
+    world.repetition_records.unreachable.add(FIRST_RUN)
+
+    with pytest.raises(ExperimentRefusedError) as raised:
+        _runs_of(world, "aa-check-cli")
+
+    assert refused(raised.value).code == 75
+
+
+def test_runs_refuses_an_unmatched_re_run_marking(tmp_path):
+    from tasks.ci_experiment.commands import refused
+    from tasks.ci_experiment.history import ReRun
+    from tasks.ci_experiment.refusals import ExperimentRefusedError
+
+    world = _world_of_attempts(
+        tmp_path,
+        _measured_attempt(
+            "baseline", 1, (6, 6), re_runs=(ReRun(6, 3, FIRST_RUN),)
+        ),
+    )
+
+    with pytest.raises(ExperimentRefusedError) as raised:
+        _runs_of(world, "aa-check-cli")
+
+    assert refused(raised.value).code == 1
+    assert "could be re-run twice" in str(raised.value)
+
+
+def test_runs_lists_a_run_with_two_set_aside_repetitions_once(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
+    )
+
+    holding = _lines_starting(lines, "baseline runs holding a set-aside job")
+    assert holding == [
+        "baseline runs holding a set-aside job (not given to "
+        "measure:compare-ci; see Failed repetitions): "
+        f"{FIRST_RUN} (jobs {_job_id(2)}, {_job_id(4)})"
+    ]
+    assert len(_lines_starting(lines, "set aside:")) == 2
+
+
+def test_runs_lists_the_set_aside_job_ids_of_each_arm(tmp_path):
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {2: _flake(), 4: _flake()}),
+        _landed_candidate(),
+    )
+
+    assert f"baseline set-aside jobs: {_job_id(2)}, {_job_id(4)}" in lines
+    assert "candidate set-aside jobs: none" in lines
+
+
+def test_runs_reports_two_failing_tasks_and_their_tests(tmp_path):
+    from tests.unit.tasks.ci_experiment.push_world import RepetitionFailure
+
+    two_tasks = RepetitionFailure(
+        tasks=(
+            ("test:integration:design-automation", "a refused click"),
+            ("test:integration:entrypoint", "a missing launcher"),
+        )
+    )
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: two_tasks}),
+    )
+
+    (set_aside,) = _lines_starting(lines, "set aside:")
+    assert (
+        "): test:integration:design-automation (a refused click), "
+        "test:integration:entrypoint (a missing launcher); re-run:"
+    ) in set_aside
+
+
+@pytest.mark.parametrize(
+    ("candidate_failed", "refuses"),
+    [(False, False), (True, True)],
+    ids=["only a set-aside", "a candidate failure too"],
+)
+def test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out(
+    tmp_path, candidate_failed, refuses
+):
+    candidate_failures = {2: _flake()} if candidate_failed else None
+
+    lines = _runs_of_attempts(
+        tmp_path,
+        _measured_attempt("baseline", 1, (1, 5), {3: _flake()}),
+        _measured_attempt("candidate", 1, (1, 5), candidate_failures),
+    )
+
+    assert (PUSH_REFUSES in lines) is refuses
+    assert bool(_lines_starting(lines, "ruled out:")) is refuses
 
 
 def test_nothing_to_push_counts_the_pending_repetitions_apart():

@@ -1,5 +1,5 @@
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime
 
 from invoke import Context, Exit, task
@@ -17,14 +17,18 @@ from .cache_quota import (
     trim_to_quota,
 )
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
+from .failed_repetition_records import failed_repetition_policy
+from .failed_repetitions import ArmRuns, SlugFailures
 from .generator import experiment_workflow
 from .history import (
     ArmAttempt,
     ArmHistory,
     AttemptStanding,
     RepetitionTally,
+    settings_recorded_by,
 )
 from .live_harness import live_harness
+from .measured_lanes import MeasuredLanes
 from .progress import PrintedProgress
 from .publish_policy import GhPublishPolicy
 from .push import (
@@ -43,6 +47,7 @@ from .refusals import (
     TransientRefusalError,
 )
 from .repetition_records import (
+    RepetitionRecords,
     live_repetition_records,
     live_speed_classification,
 )
@@ -419,7 +424,10 @@ def runs(context: Context, slug: str | None = None) -> None:
     Networked: reads GitHub with the gh login: one request per attempt,
     one per page of up to 100 jobs of each run in flight or completed other
     than success or startup_failure, and one for each rejected attempt's
-    gate reasons.
+    gate reasons. For a slug with measured lanes it also reads the record
+    of each completed run holding a failed repetition, about four
+    requests for a run whose copy is not yet saved, to report each
+    set-aside and the runs that count.
 
     Example:
         mise run ci-experiment:runs -- --slug aa-check-cli
@@ -431,6 +439,7 @@ def runs(context: Context, slug: str | None = None) -> None:
             _required("--slug", slug),
             attempt_branches=ports.attempt_branches,
             run_tracker=ports.run_tracker,
+            repetition_records=ports.repetition_records,
             now=ports.now,
         )
     except ExperimentRefusedError as refusal:
@@ -469,31 +478,88 @@ def runs_with(
     *,
     attempt_branches: AttemptBranches,
     run_tracker: RunTracking,
+    repetition_records: RepetitionRecords,
     now: Callable[[], datetime],
 ) -> str:
-    lines: list[str] = []
-    tallies: list[str] = []
-    a_repetition_failed = False
-    for arm in Arm:
-        pushed = attempt_branches.history(slug, arm)
-        listed = {
-            attempt.branch: run_tracker.run_for(attempt.branch)
-            for attempt in pushed.attempts
-        }
-        history = ArmHistory.of(arm, pushed, listed, now())
-        lines.extend(
-            _attempt_line(attempt, run_tracker) for attempt in history.attempts
-        )
-        tallies.append(f"{arm}: {_arm_tally(history.tally)}")
-        a_repetition_failed |= bool(history.failed_attempts)
-    refusal = [PUSH_REFUSES_A_FAILED_SLUG] if a_repetition_failed else []
-    return "\n".join([*lines, *tallies, *refusal])
+    histories = {
+        arm: _arm_history(slug, arm, attempt_branches, run_tracker, now())
+        for arm in Arm
+    }
+    lines = [
+        _attempt_line(attempt, run_tracker)
+        for history in histories.values()
+        for attempt in history.attempts
+    ]
+    tallies = [
+        f"{arm}: {_arm_tally(history.tally)}"
+        for arm, history in histories.items()
+    ]
+    measured = _measured_lanes_of(histories)
+    failures = failed_repetition_policy(measured).reported(
+        histories, repetition_records
+    )
+    a_repetition_failed = any(
+        history.failed_attempts for history in histories.values()
+    )
+    rules_the_slug_out = (
+        bool(failures.ruled_out) if measured else a_repetition_failed
+    )
+    refusal = [PUSH_REFUSES_A_FAILED_SLUG] if rules_the_slug_out else []
+    return "\n".join(
+        [
+            *lines,
+            *tallies,
+            *(aside.described for aside in failures.every_set_aside),
+            *(held.described for held in failures.held),
+            *_arm_runs_lines(histories, failures, measured),
+            *(ruled_out.described for ruled_out in failures.ruled_out),
+            *refusal,
+        ]
+    )
+
+
+def _arm_history(
+    slug: str,
+    arm: Arm,
+    attempt_branches: AttemptBranches,
+    run_tracker: RunTracking,
+    moment: datetime,
+) -> ArmHistory:
+    pushed = attempt_branches.history(slug, arm)
+    listed = {
+        attempt.branch: run_tracker.run_for(attempt.branch)
+        for attempt in pushed.attempts
+    }
+    return ArmHistory.of(arm, pushed, listed, moment)
+
+
+def _measured_lanes_of(histories: Mapping[Arm, ArmHistory]) -> MeasuredLanes:
+    settings = settings_recorded_by(
+        attempt.pushed
+        for history in histories.values()
+        for attempt in history.attempts
+    )
+    return MeasuredLanes() if settings is None else settings.measured_lanes
+
+
+def _arm_runs_lines(
+    histories: Mapping[Arm, ArmHistory],
+    failures: SlugFailures,
+    measured: MeasuredLanes,
+) -> list[str]:
+    if not measured:
+        return []
+    return [
+        line
+        for arm, history in histories.items()
+        for line in ArmRuns.of(arm, history, failures).described
+    ]
 
 
 PUSH_REFUSES_A_FAILED_SLUG = (
     "ci-experiment:push refuses this slug: a repetition failed; fix the "
-    "task, then start a new slug with the command the push's refusal ends "
-    "with"
+    "task, then start a new slug with the command the push's refusal "
+    "ends with"
 )
 
 

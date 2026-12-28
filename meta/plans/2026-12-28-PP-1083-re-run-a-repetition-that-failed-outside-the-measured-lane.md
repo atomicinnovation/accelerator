@@ -1091,8 +1091,8 @@ repetitions**.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter test_commands` passes
-- [ ] `mise run check` exits 0
+- [x] `mise run test:unit:tasks --filter test_commands` passes
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
@@ -1526,6 +1526,47 @@ for a log in which the measured lane did not finish.
 - The timeout, probe and failing-lane push tests are one parametrised
   test; several test names were shortened to fit 80 columns.
 - Manual verification is left for after the merge: it needs a real push.
+
+### Phase 5 (2026-12-28)
+
+- **Each run holding a set-aside names its set-aside jobs.** `ArmRuns`
+  now carries its arm and maps each run holding a set-aside beside
+  landed repetitions to that run's set-aside job IDs (D35), and
+  describes its own lines: `<arm> runs that count: <ids>`, `<arm> runs
+  holding a set-aside job (not given to measure:compare-ci; see Failed
+  repetitions): <id> (jobs <ids>)…` only when there is one, and `<arm>
+  set-aside jobs: <ids>`, `none` for an empty list.
+- **`ci-experiment:runs`.** `runs_with` takes the record port and asks
+  `failed_repetition_policy(measured).reported(...)`, the measured lanes
+  read from the slug's attempts as push reads them; after the tallies it
+  prints each set-aside and each held failure as push does, each arm's
+  runs lines for a slug with measured lanes, and each ruled-out failure
+  as `ruled out: ` and the line the push's refusal gives it. It ends with
+  `PUSH_REFUSES_A_FAILED_SLUG` only when a failure rules the slug out
+  (D36); for a slug naming no measured lane that is any failure, and it
+  reads no record. An unreachable record raises and exits 75, an
+  unmatched re-run marking exits 1. The docstring and the README's
+  `ci-experiment:runs` bullet, **API requests** and **Failed
+  repetitions** say so.
+- `FakeRepetitionRecords` records a job its run's listing holds under the
+  listed job ID, so the set-aside job IDs in the output are the ones the
+  listing gives.
+- **Red then green.** The two `ArmRuns` tests failed on the tuple of runs;
+  all 14 new `runs` tests (and the existing ones, through the new
+  keyword) failed on `runs_with` taking no record port. Pinned before its
+  code: `test_runs_for_a_slug_naming_no_measured_lane_prints_as_today`,
+  the exact output of today's failed-slug scenario, which passes on the
+  old code apart from the keyword.
+- `mise run test:unit:tasks --filter "test_commands or failed_repetition
+  or test_push"` passes (495), and the whole `ci_experiment` filter;
+  `mise run build-system:check` exits 0.
+
+#### Deviations from the plan
+
+- `ArmRuns.holding_a_set_aside` maps each run to its set-aside jobs
+  rather than listing the runs, so the line of such runs comes from
+  `ArmRuns` with its job IDs, as the plan asks (D35).
+- The manual check is left for after the merge, with the others.
 
 ## Decision Log
 
@@ -2049,6 +2090,39 @@ by fields when the code that enforces it lands.
   may do.
 - **Enforced at**: `tasks/ci_experiment/push.py` — `if arm not in failures.arms_held`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_dry_run_with_a_held_failure_reports_the_hold`
+
+
+### D35: A run holding a set-aside is given with its set-aside jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list the runs alone and look up each run's jobs in
+  the command
+- **Why**: the line naming such a run gives its set-aside jobs, and the
+  plan has every runs line come from `ArmRuns`; a run holding two
+  set-asides is named once with both.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `holding_a_set_aside: Mapping[int, tuple[int, ...]]`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_run_holding_two_set_asides_names_the_jobs_of_both`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_a_run_with_two_set_aside_repetitions_once`
+
+### D36: `ci-experiment:runs` says push refuses only when a failure rules the slug out
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: say so whenever a repetition failed, as before
+- **Why**: a set-aside or held failure leaves the slug pushable; saying
+  push refuses it would send the reader to start a new slug for
+  nothing. A slug naming no measured lane is ruled out by any failure,
+  so its output is unchanged.
+- **Cost**: none.
+- **Enforced at**:
+  - `tasks/ci_experiment/commands.py` — `bool(failures.ruled_out) if measured else a_repetition_failed`
+  - `tasks/ci_experiment/failed_repetitions.py` — `return f"ruled out: {_ruled_out_line(self)}"`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_says_push_refuses_only_when_a_failure_rules_the_slug_out`
+  - `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_for_a_slug_naming_no_measured_lane_prints_as_today
 
 ## References
 
