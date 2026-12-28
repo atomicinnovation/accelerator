@@ -50,8 +50,9 @@ subagent, resolve every placeholder first: subagents cannot see these
 definitions. Never guess the time: take it from
 `{skill dir}/scripts/now.py`.
 
-You coordinate; you never do a step yourself. Subagents do the steps and
-write their results to files; you hold only the run's settings, the latest
+You coordinate; you never do a step yourself. Subagents do the steps:
+each runs one step's workflow skill, which starts its own agents, and
+writes its results to files; you hold only the run's settings, the latest
 result blocks and the conversation with the user. The vocabulary is defined
 once, in `{skill dir}/reference/glossary.md`; read it before the first
 dispatch and use its terms exactly.

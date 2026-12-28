@@ -95,7 +95,9 @@ against the parent repository.
 
 Follow `{skill dir}/reference/steps.md` for what the step does, which
 skill it runs and when it is done. Invoke the skill through the Skill tool
-with the item and the documents it needs. The skills are written for a
+with the item and the documents it needs, and run it as written: it starts
+its own agents (reviewers, locators, analysers, researchers) from this
+subagent, with the agent names above. The skills are written for a
 user at the keyboard; there is none. Wherever a skill would ask the user —
 a question in prose, a confirmation, or a discrete-option prompt — apply
 the delegation policy instead:
