@@ -4127,6 +4127,7 @@ class TestSetAsideJobs:
 
     def test_a_set_aside_job_in_a_run_left_out_as_not_qualifying(self, compare):
         gate_id = 4000
+        other_os_id = 4003
         repetition_6 = _repetition_name(Arm.CANDIDATE, UBUNTU_LABEL, 6)
         red = _experiment_run(
             201,
@@ -4143,7 +4144,11 @@ class TestSetAsideJobs:
         )
         not_qualifying = red.model_copy(
             update={
-                "qualification": run_record(0, qualifying=False).qualification
+                "jobs": [
+                    *red.jobs,
+                    job_record(INTEGRATION, job_id=other_os_id),
+                ],
+                "qualification": run_record(0, qualifying=False).qualification,
             }
         )
 
@@ -4160,7 +4165,10 @@ class TestSetAsideJobs:
                 set_aside=set_aside,
             )
 
-        without, with_it = compared(), compared([gate_id, SET_ASIDE_ID])
+        without, with_it = (
+            compared(),
+            compared([gate_id, SET_ASIDE_ID, other_os_id]),
+        )
 
         not_qualifying_entry = _left_out(
             Arm.CANDIDATE,
