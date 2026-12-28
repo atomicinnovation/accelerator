@@ -1,0 +1,107 @@
+{
+  "schema_version": 2,
+  "stratum": {
+    "os": "ubuntu",
+    "cpus": null
+  },
+  "figure_under_test": "job:release-guard / ubuntu-latest",
+  "qualifying_only": false,
+  "baseline_runs": [
+    "100/1",
+    "101/1"
+  ],
+  "candidate_runs": [
+    "200/1",
+    "201/1"
+  ],
+  "judgement": {
+    "kind": "per speed class",
+    "calibration": {
+      "path": "tests/unit/tasks/fixtures/ci-timing/runner-speed-calibration.toml",
+      "sha256": "8a4f7e8c9b98086dfc5aa9f76950b821cadf7dcf4796286c802fcd6d4e3506b5",
+      "runner_label": "ubuntu-latest",
+      "classifying_part": "all-core"
+    },
+    "speed_classes": [
+      {
+        "speed_class": "fast",
+        "baseline_runs": 6,
+        "candidate_runs": 7,
+        "baseline_needs": 0,
+        "candidate_needs": 0,
+        "spreads": [
+          {
+            "figure": "crates:release-guard / ubuntu-latest/test:integration:release-guard",
+            "unit": "third-party crates",
+            "baseline": {
+              "median": 0.0,
+              "minimum": 0.0,
+              "maximum": 0.0,
+              "values": 6
+            },
+            "candidate": {
+              "median": 0.0,
+              "minimum": 0.0,
+              "maximum": 0.0,
+              "values": 7
+            }
+          },
+          {
+            "figure": "job:release-guard / ubuntu-latest",
+            "unit": "seconds",
+            "baseline": {
+              "median": 80.5,
+              "minimum": 79.0,
+              "maximum": 83.0,
+              "values": 6
+            },
+            "candidate": {
+              "median": 71.0,
+              "minimum": 70.0,
+              "maximum": 72.0,
+              "values": 7
+            }
+          },
+          {
+            "figure": "task:release-guard / ubuntu-latest/test:integration:release-guard",
+            "unit": "seconds",
+            "baseline": {
+              "median": 60.5,
+              "minimum": 59.0,
+              "maximum": 63.0,
+              "values": 6
+            },
+            "candidate": {
+              "median": 51.0,
+              "minimum": 50.0,
+              "maximum": 52.0,
+              "values": 7
+            }
+          }
+        ],
+        "regressions": [],
+        "not_judged": [],
+        "verdict": "accepted"
+      }
+    ],
+    "test_count_regressions": [],
+    "test_count_not_judged": [],
+    "recalibration_needed": false
+  },
+  "left_out": [
+    {
+      "arm": "baseline",
+      "run": "100/1",
+      "figure": "job:release-guard / ubuntu-latest",
+      "job": "release-guard / baseline / ubuntu-latest / rep 2",
+      "job_id": 4002,
+      "reason": "set aside by ci-experiment:push for a re-run",
+      "not_reported": null,
+      "speed": null
+    }
+  ],
+  "failing_candidate_tasks": [],
+  "verdict": "accepted",
+  "pooled_across_speed_classes": false,
+  "stratum_uncalibrated": false
+}

@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 
 import pytest
@@ -470,3 +471,178 @@ class TestPostMergeTaskLevelGolden:
 
         out = capsys.readouterr().out
         assert out == (GOLDEN / "post-merge-two-classes.json").read_text()
+
+
+SLUG = "release-guard"
+SLUG_LANE = f"test:integration:{SLUG}"
+DESIGN_AUTOMATION = "test:integration:design-automation"
+SET_ASIDE_ID = 4002
+REPETITION_FIGURE = f"job:{SLUG} / {UBUNTU_LABEL}"
+
+
+def _repetition(
+    arm: str, repetition: int, seconds: float, job_id: int
+) -> JobRecord:
+    return job_record(
+        f"{SLUG} / {arm} / {UBUNTU_LABEL} / rep {repetition}",
+        seconds=seconds,
+        os=OperatingSystem.UBUNTU,
+        labels=(UBUNTU_LABEL,),
+        cpus=4,
+        job_id=job_id,
+        tasks=(task_record(SLUG_LANE, seconds=seconds - 20.0),),
+        lanes=(lane_record(SLUG_LANE, 40),),
+    )
+
+
+def _cut_short_repetition(arm: str, repetition: int, job_id: int) -> JobRecord:
+    return job_record(
+        f"{SLUG} / {arm} / {UBUNTU_LABEL} / rep {repetition}",
+        seconds=95.0,
+        os=OperatingSystem.UBUNTU,
+        labels=(UBUNTU_LABEL,),
+        cpus=4,
+        job_id=job_id,
+        conclusion=JobConclusion.FAILURE,
+        tasks=(
+            task_record(SLUG_LANE, seconds=70.0),
+            task_record(DESIGN_AUTOMATION, outcome=TaskOutcome.FAILED),
+        ),
+    )
+
+
+def _experiment_run(
+    run_id: int, arm: str, attempt: int, repetitions: list[JobRecord]
+) -> CiRunRecord:
+    return run_record(
+        run_id,
+        job_record(
+            f"{SLUG} / {arm} / gate / attempt {attempt}",
+            seconds=5.0,
+            os=OperatingSystem.UBUNTU,
+            labels=(UBUNTU_LABEL,),
+            cpus=4,
+            job_id=run_id * 10,
+        ),
+        *repetitions,
+    )
+
+
+def _set_aside_baseline() -> list[CiRunRecord]:
+    return [
+        _experiment_run(
+            100,
+            "baseline",
+            1,
+            [
+                _repetition("baseline", 1, 80.0, 4001),
+                _cut_short_repetition("baseline", 2, SET_ASIDE_ID),
+                _repetition("baseline", 3, 82.0, 4003),
+                _repetition("baseline", 4, 79.0, 4004),
+                _repetition("baseline", 5, 81.0, 4005),
+            ],
+        ),
+        _experiment_run(
+            101,
+            "baseline",
+            2,
+            [
+                _repetition("baseline", 6, 83.0, 4011),
+                _repetition("baseline", 7, 80.0, 4012),
+            ],
+        ),
+    ]
+
+
+def _set_aside_candidate() -> list[CiRunRecord]:
+    return [
+        _experiment_run(
+            200,
+            "candidate",
+            1,
+            [
+                _repetition("candidate", n, 70.0 + n % 3, 5000 + n)
+                for n in range(1, 6)
+            ],
+        ),
+        _experiment_run(
+            201,
+            "candidate",
+            2,
+            [
+                _repetition("candidate", n, 71.0 + n % 2, 5000 + n)
+                for n in range(6, 8)
+            ],
+        ),
+    ]
+
+
+class TestSetAsideTaskLevelGolden:
+    @pytest.fixture(autouse=True)
+    def experiment_runs(self, monkeypatch):
+        monkeypatch.setattr(
+            measure_module, "RUNNER_SPEED_CALIBRATION_FILE", FIXTURE_CALIBRATION
+        )
+        records = {
+            record.reference: record
+            for record in (*_set_aside_baseline(), *_set_aside_candidate())
+        }
+
+        def saved_record(repository, reference, *arguments, **keywords):
+            del repository, arguments, keywords
+            return records[str(reference)]
+
+        monkeypatch.setattr(measure_module, "record_for", saved_record)
+
+    def _compare(self, tmp_path, **arguments) -> None:
+        compare_ci_task(
+            Context(),
+            baseline=[run.reference for run in _set_aside_baseline()],
+            candidate=[run.reference for run in _set_aside_candidate()],
+            os="ubuntu",
+            figure=REPETITION_FIGURE,
+            copies=str(tmp_path),
+            offline=True,
+            **arguments,
+        )
+
+    def test_the_set_aside_report_is_unchanged(self, tmp_path, capsys):
+        self._compare(tmp_path, set_aside=[str(SET_ASIDE_ID)])
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "set-aside-ubuntu.txt").read_text()
+
+    def test_the_set_aside_document_is_unchanged(self, tmp_path, capsys):
+        self._compare(tmp_path, set_aside=[str(SET_ASIDE_ID)], json=True)
+
+        out = capsys.readouterr().out
+        assert out == (GOLDEN / "set-aside-ubuntu.json").read_text()
+
+    def test_without_the_flag_the_repetition_is_compared(
+        self, tmp_path, capsys
+    ):
+        self._compare(tmp_path)
+        report = capsys.readouterr().out
+        self._compare(tmp_path, json=True)
+        without = json.loads(capsys.readouterr().out)
+        self._compare(tmp_path, set_aside=[str(SET_ASIDE_ID)], json=True)
+        with_it = json.loads(capsys.readouterr().out)
+
+        assert "set aside by ci-experiment:push" not in report
+        assert (
+            f"  baseline 100/1 lane:{SLUG} / {UBUNTU_LABEL}/{SLUG_LANE}: "
+            "the run does not report the value, as a task failed in the job "
+            "before the lane printed its summary "
+            f"({SLUG} / baseline / {UBUNTU_LABEL} / rep 2)\n"
+        ) in report
+        assert _baseline_values(without) == _baseline_values(with_it) + 1
+
+
+def _baseline_values(document: dict) -> int:
+    [speed_class] = document["judgement"]["speed_classes"]
+    [spread] = [
+        spread
+        for spread in speed_class["spreads"]
+        if spread["figure"] == REPETITION_FIGURE
+    ]
+    return spread["baseline"]["values"]
