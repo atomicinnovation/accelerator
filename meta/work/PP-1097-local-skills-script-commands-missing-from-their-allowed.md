@@ -30,12 +30,12 @@ their own scripts, but their `allowed-tools` frontmatter has no rule for
 those commands. Outside auto mode (the permission mode that approves calls
 without asking) every such call stops: an interactive session prompts for
 approval, and a headless `claude -p` run denies it ("This command requires
-approval"). So `explore-pr`, `diagram-kit` and the `draw-*` notation skills (which
-run the shared `diagram-kit` scripts) cannot run them even in the query
-that invokes the skill, the only one a grant covers (see Assumptions).
-Three `SKILL.md` bodies and one `explore-pr` reference brief also give a
-command that cannot run or be matched as written, and those are corrected
-alongside.
+approval"). So `explore-pr`, `diagram-kit` and the `draw-*` notation skills
+(which run the shared `diagram-kit` scripts) cannot run them even in the
+query that invokes the skill, the only one a grant covers (see
+Assumptions). Three commands in two `SKILL.md` bodies, and one in an
+`explore-pr` reference brief, cannot run or be matched as written, and
+those are corrected alongside.
 
 ## Context
 
@@ -129,7 +129,8 @@ script from a skill directory.
   first table's command-form column does, when each is invoked with
   `claude -p --permission-mode default --output-format json` on Claude Code
   2.1.341, then `permission_denials` is empty and each marker script has
-  appended its marker (a fixed string) to a file in the probe project. The cases are: `explore-pr` (one `python3` and
+  appended its marker (a fixed string) to a file in the probe project.
+  The cases are: `explore-pr` (one `python3` and
   one `node` script under `scripts/`), one `draw-*` notation skill (one
   script each under the kit's `bin/` and `tools/`), and `diagram-kit` (one
   script under `tools/` and the quoted `node --test` form).

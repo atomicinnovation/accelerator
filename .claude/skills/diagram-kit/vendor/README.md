@@ -1,8 +1,9 @@
 # Vendored files
 
 Pinned third-party files the kit runs with. Replace one only together with
-its version and checksum here, then run `node tools/measure-fonts.js` if a
-font changed and `node --test "tests/*.test.js"` either way.
+its version and checksum here, then run `node {kit}/tools/measure-fonts.js` if a
+font changed and `node --test "{kit}/tests/*.test.js"` either way, where
+`{kit}` is the kit directory SKILL.md names.
 
 | File | Version | Licence | SHA-256 |
 |---|---|---|---|

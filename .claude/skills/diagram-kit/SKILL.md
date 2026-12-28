@@ -10,6 +10,7 @@ user-invocable: false
 allowed-tools:
   - Bash(node ${CLAUDE_SKILL_DIR}/bin/*)
   - Bash(node ${CLAUDE_SKILL_DIR}/tools/*)
+  # The quote stays open so that the trailing * also matches .test.js"
   - Bash(node --test "${CLAUDE_SKILL_DIR}/tests/*)
 ---
 

@@ -5,8 +5,8 @@
 Fill this in once per group, when its reading pass has finished, resolving
 every `{…}` before sending it, and spawn the pass on the model named above.
 First run `python3 {skill dir}/scripts/pass_bundle.py {workspace} --pass
-{pass id}-tests --chapters {chapter ids} --part tests`. Work out `{allowance}` as
-the fifth of the reading pass's allowance it left to the tests parts.
+{pass id}-tests --chapters {chapter ids} --part tests`. Work out `{allowance}`
+as the fifth of the reading pass's allowance it left to the tests parts.
 
 ---
 
