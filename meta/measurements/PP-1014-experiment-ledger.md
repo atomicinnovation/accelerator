@@ -1597,6 +1597,101 @@ Notes:
   (`test-run.js:400`). Every other task was still passing when the job
   stopped.
 
+#### release-guard-canary-macos-3: replace release-guard's builds with a test-loopback canary on macOS, on a base carrying both flake fixes and the re-run rule
+
+- **Loop or stage**: Stage 1, tuning what exists; the release-guard lane
+  of `test-integration` ([3], PP-1022)
+- **Hypothesis**: as `release-guard-canary-macos`
+- **Predicted saving**: as `release-guard-canary-macos`: 10.6 s to
+  about 258–262 s per run, derived
+- **Falsifier**: as `release-guard-canary-macos`: the measured saving,
+  in this experiment or in the pull-request comparison, below 10.6 s in
+  the one macOS class
+- **Experiment slug**: `release-guard-canary-macos-3`
+- **Base commit**: `93db87e0` (the merge of PR #357, PP-1083, after
+  PRs #353 and #354 fixed the launcher cache-lock and design-automation
+  daemon flakes); the candidate is `9d239782`, the gate change rebased
+  onto it with `tasks/ci_experiment/` restored to the base's, as D27 of
+  the PP-1022 plan built `8f439ddf`
+- **Run IDs per arm** (the runs that count as `ci-experiment:runs`
+  lists them; 3 CPUs, runner image `macos-26-arm64` version
+  `20261215.0569.1` in every repetition; the baseline restored `main`'s
+  `v0-rust-e78c25f7…-test-integration-Darwin-arm64-e4753c4d-1f5e0374`
+  with a full match, the candidate restored the same entry by prefix
+  for its key `…-e4753c4d-656efacd`; neither saved):
+  - baseline: 52243407767 (rep 1), 52247534781 (rep 2), 52249645980
+    (rep 3), 52255725934 (rep 5), 52258427642 (rep 6)
+  - candidate: 52246066553 (rep 1), 52247534436 (rep 2), 52249646580
+    (rep 3), 52253172397 (rep 4), 52261199274 (rep 7)
+- **Re-runs**: none; no repetition failed, so none was set aside
+- **Decision**: pending the user's decision. On
+  `job:release-guard-canary-macos-3 / macos-latest` the candidate's
+  median, 534 s, lies below the baseline's minimum, 673 s, with no
+  failing task. `measure:compare-ci`'s verdict is "rejected" through
+  two guards: the test-count guard, release-guard's 16 tests against
+  13, which the Gate change entry `test:integration:release-guard`
+  accounts for as on ubuntu; and three task regressions in lanes the
+  gate change does not touch, each a candidate median more than 5% and
+  2 s above the baseline's: `test:integration:design-automation`
+  74.52 → 105.68 s, `test:integration:hooks` 24.5 → 45.75 s and
+  `test:integration:eval-fixtures` 34.4 → 39.49 s (see the notes)
+- **Speed classes**: one uncalibrated class (macOS on 3 CPUs),
+  baseline 5 and candidate 5 runs, judged (rejected, as above)
+- **Measured saving**: 193 s per run, the job's median falling from
+  727 s to 534 s (−27%), inside the predicted 10.6 s to about 258–262 s
+  and above 10.6 s, so the falsifier does not fire. Release-guard's
+  lane fell from a median 633.14 s (561.82–659.54) to 83.65 s
+  (68.56–148.34)
+- **Pull request**: pending (Phase 7 of the PP-1022 plan)
+- **Post-merge comparison**: not merged
+- **Status**: open; the experiment's figures are recorded, and the
+  three task regressions wait on the user's dated decision
+
+Notes:
+
+- Started on the user's decisions of 2026-12-27 and 2026-12-28 (D29 of
+  the PP-1022 plan): fix both macOS flakes, then one new macOS slug on a
+  fresh base under PP-1083's re-run rule. Pushed from 06:55 UTC on
+  2026-12-28 with `mise run ci-experiment:push -- --slug
+  release-guard-canary-macos-3 --base 93db87e0… --candidate 9d239782…
+  --job test-integration --os macos-latest --measured-lane
+  test:integration:release-guard`, no `--save-caches`, one push
+  invocation to the target (09:06 UTC): alternating single repetitions
+  at first, paired from rep 2.
+- The one measured lane is `test:integration:release-guard`, the lane
+  the saving, prediction and falsifier rest on (D30 of the PP-1022
+  plan); a baseline test failure in any other lane could have been set
+  aside and re-run once. None was needed.
+- Three repetitions were cancelled after waiting 15 minutes for a
+  runner without one starting them: baseline rep 4 (run 52253171606)
+  and candidate reps 5 (52255725963) and 6 (52258427635). The harness
+  owed each again; they are retries, not failures.
+- Every repetition job ran its tests as `mise run --continue-on-error
+  test:integration` (for example run 52243407767's log at 07:02:45 UTC),
+  the step PP-1083 introduced.
+- Third-party crates restore warm in every candidate repetition: the
+  prefix-matched restore compiled no third-party crate in any task, as
+  in the baseline's full-match restore (`measure:compare-ci` reports
+  every `crates:` figure 0 in both arms).
+- The three task regressions sit in small lanes the gate change does
+  not touch and are spread across the candidate's runs:
+  design-automation 52.17–135.22 s against 60.67–113.75 s, hooks
+  17.58–57.72 s against 17.98–28.9 s, eval-fixtures 23.72–72.92 s
+  against 31.89–38.28 s. The candidate's slowest jobs, rep 2 (699 s)
+  and rep 4 (747 s), ran on the slowest runners of either arm by the
+  speed probe's all-core figure (1.1232 s and 0.9153 s, against
+  0.7616–0.8555 s for the baseline), and between them hold each of the three
+  lanes' largest candidate time. Without release-guard's two release
+  builds the other lanes share the 3 CPUs with each other rather than
+  with the builds, which may move where these lanes land in the
+  schedule; that is unconfirmed.
+- Coverage: as on ubuntu, checked by hand from each candidate
+  repetition's `measure:ci-run` record: all 5 ran the 13 release-guard
+  tests, both macOS replacements the Gate change entry names among them
+  (`test_a_release_canary_built_with_test_loopback_is_rejected` and
+  `test_a_default_release_canary_passes_the_loopback_guard`) and none of
+  the references it replaces; every baseline repetition ran the 16.
+
 ## Gate changes
 
 #### test:integration:release-guard: prove the release guard on a test-loopback canary

@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-27T13:19:00+00:00"
+last_updated: "2026-12-28T09:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2196,6 +2196,14 @@ first run.
       moved to PP-1075 and PP-1076; the canary's lock entry brought up
       to `1.24.0-pre.143`. `mise run fix`, `mise run check` and bare
       `mise run` exit 0 at `3718555e`.
+- [x] Rebased again onto `main@origin` at `93db87e0` (the merge of
+      PR #357, after #353, #354 and #356) after `jj git fetch`; the work
+      item's `blocked_by` and Dependencies and `last-sync.json` (the
+      coordinator's three-way merge, every item entry of both sides
+      kept) resolved keeping both sides; the canary's lock entry brought
+      up to `1.24.0-pre.144` and a **Re-runs** field added to the three
+      earlier PP-1022 iterations. `mise run fix`, `mise run check` and
+      bare `mise run` exit 0 at `246d2a45`.
 - [x] Step 1: the prediction and falsifier reached GitHub in the
       experiment's candidate commit, which carries the ledger and was
       pushed before the first run; no bookmark was pushed (see
@@ -2211,7 +2219,7 @@ first run.
       full match, candidate prefix match, no third-party crate compiled)
       and runner image (`ubuntu-26.04` `20261214.36.1`) recorded in the
       iteration.
-- [ ] Step 2, macOS: `release-guard-canary-macos` was ruled out by
+- [x] Step 2, macOS: `release-guard-canary-macos` was ruled out by
       baseline rep 7's failure (run 52111435318) in the base's
       `test:integration:entrypoint`, not the daemon flake, after 4
       baseline and 2 candidate repetitions had landed. The user decided
@@ -2221,12 +2229,33 @@ first run.
       ruled out in turn by baseline rep 2's failure (run 52134378830)
       on the design-automation daemon flake (`draft-adaz61`), after 1
       baseline and no candidate repetition had landed. No further slug
-      was started; macOS waits on the user's decision.
-- [ ] Step 3, macOS: not judged (too thin); indicative job medians
-      781 s against 570.5 s, recorded as such.
-- [x] Step 5, macOS: the stopped slug's run IDs, restore states, runner
-      image (`macos-26-arm64` `20261215.0569.1`) and the failure
-      recorded in the iteration.
+      was started then; macOS waited on the user's decision.
+      On the user's decisions of 2026-12-27 and 2026-12-28 (D29), both
+      flakes were fixed on `main` (PRs #353 and #354) and the stack was
+      rebased onto `main@origin` at `93db87e0` (the merge of PR #357,
+      PP-1083). `release-guard-canary-macos-3`, base `93db87e0`,
+      candidate `9d239782` (rebuilt as D27 did), measured lane
+      `test:integration:release-guard` (D30): 5 baseline and 5
+      candidate repetitions landed, none failed, none was set aside;
+      three cancelled before a runner started them were retried.
+- [x] Step 3, macOS: `release-guard-canary-macos` was not judged (too
+      thin; indicative job medians 781 s against 570.5 s). In
+      `release-guard-canary-macos-3` the job's median fell from 727 s
+      to 534 s, below the baseline's 673 s minimum, a 193 s saving
+      inside the predicted 10.6 s to about 260 s, so the falsifier does
+      not fire. `measure:compare-ci` prints "rejected" through the
+      test-count guard (16 → 13, accounted for by the Gate change
+      entry) and three task regressions in lanes the gate change does
+      not touch (`design-automation`, `hooks`, `eval-fixtures`), which
+      wait on the user's dated decision.
+- [x] Step 5, macOS: the stopped slugs' run IDs, restore states, runner
+      image (`macos-26-arm64` `20261215.0569.1`) and failures recorded
+      in their iterations; `release-guard-canary-macos-3`'s run IDs,
+      decision, speed class, measured saving against the falsifier,
+      re-runs (none), every repetition's restore state (baseline full
+      match, candidate prefix match, no third-party crate compiled) and
+      runner image (`macos-26-arm64` `20261215.0569.1`) recorded in its
+      iteration.
 - [ ] Step 4: `measure:check-coverage` lists experiment runs apart and
       judges nothing from them; the lane's mapping was checked by hand
       on every candidate repetition of both OSes (see Deviations).
@@ -2269,6 +2298,14 @@ first run.
   reclaim, is in the macOS iteration's notes.
 - Port 22 to GitHub timed out for most of the session, so every
   experiment push ran with the port-443 SSH command.
+- `release-guard-canary-macos-3` runs on `93db87e0`, not ubuntu's
+  `35e6e833`, so the two OSes' figures come from different `main`
+  commits (D29); each OS is judged within its own slug, so no figure
+  compares across them. Port 22 worked for this slug's pushes.
+- The rebase onto `93db87e0` needed the canary's lock entry brought up
+  to `1.24.0-pre.144` and a **Re-runs** field, which PP-1083 added to
+  the ledger's iteration template, in the three earlier PP-1022
+  iterations.
 
 ### Success Criteria
 
@@ -2279,13 +2316,18 @@ first run.
       count falling once the gate change mappings are applied. Met on
       ubuntu (fast class, the one judged; the lane's 16 → 13 accounted
       for by the Gate change mappings); macOS not judged, its slug ruled
-      out by a failed baseline repetition.
+      out by a failed baseline repetition. On macOS
+      `release-guard-canary-macos-3` meets the job figure (candidate
+      median 534 s below the baseline's 673 s minimum, no failing task,
+      the lane's 16 → 13 accounted for), but `measure:compare-ci` names
+      three task regressions outside the gate change, so the criterion
+      waits on the user's dated decision.
 - [ ] `measure:check-coverage` over the candidate runs reports nothing
       unaccounted for. The tool does not count experiment runs; the
       mapping was checked by hand (Deviations).
-- [ ] The measured saving is at or above the prediction's lower bound.
-      ubuntu fast 79 s against 61.6 s, met; ubuntu slow and macOS not
-      measured.
+- [x] The measured saving is at or above the prediction's lower bound.
+      ubuntu fast 79 s against 61.6 s, met; ubuntu slow not measured;
+      macOS 193 s against 10.6 s, met.
 
 ---
 
@@ -2773,3 +2815,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a repetition of the new slug may fail on the same flake, or on the daemon flake, and rule it out too.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `slug now and fix the launcher cache-lock flake in parallel as its own`
 - **Pinned by**: none: a ledger record
+
+### D29: Fix both macOS flakes, then run one new macOS slug on a fresh base under the re-run rule
+
+- **Decided in**: plan (the user's decisions of 2026-12-27 and 2026-12-28)
+- **Status**: active; supersedes D28's "same base and candidate"
+- **Alternatives**:
+  - keep starting slugs on `35e6e833` and `8f439ddf` while the flakes stay
+  - leave macOS unjudged and take the pull request on ubuntu's verdict and the derived macOS prediction
+- **Why**: two slugs in a row were ruled out by baseline flakes in the base's own code, the launcher cache-lock flake and the design-automation daemon flake. Both are fixed on `main` (PRs #353 and #354), and PP-1083 (PR #357) lets the harness set aside a baseline failure outside every measured lane and re-run it once, so one slug on a base carrying all three can land its repetitions.
+- **Cost**: the macOS arms run on a newer base than ubuntu's, so the two OSes' figures come from different `main` commits; a failure the harness cannot set aside still rules the slug out, and no further slug follows it.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### release-guard-canary-macos-3:`
+- **Pinned by**: none: a ledger record
+
+### D30: Name only `test:integration:release-guard` as the macOS slug's measured lane
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: also name the other `test-integration` lanes whose tests the gate change touches (`test:integration:entrypoint` and `test:integration:tasks`); or name every lane of the job
+- **Why**: the saving, its prediction and its falsifier rest on the release-guard lane, the only lane the gate change rewrites; the other two gain or change a few seconds of release-path tests. A baseline failure there runs the base's code, which the candidate's change cannot explain, so setting it aside loses nothing the judgement needs, while naming every lane would undo the re-run rule.
+- **Cost**: a baseline flake in either of the two touched lanes is set aside and re-run rather than ruling the slug out; a candidate failure anywhere still rules it out.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--measured-lane test:integration:release-guard`
+- **Pinned by**: none: an experiment input
