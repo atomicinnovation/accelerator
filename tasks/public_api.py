@@ -108,6 +108,11 @@ _EXEMPT_MEMBERS = {
         " guard and marker they emit there, held by the seamed binaries'"
         " release-guard tests and the seam's structural test"
     ),
+    "test-loopback-canary": (
+        "a never-shipped binary with no library surface: its contract is the"
+        " marker the seam emits in it, held by the release-guard lane and the"
+        " release path's cross-compiled canary scan"
+    ),
     "http-test-support": _TEST_SUPPORT,
     "graphql-test-support": _TEST_SUPPORT,
     "tracker-test-support": _TEST_SUPPORT,

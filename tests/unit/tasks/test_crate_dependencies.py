@@ -439,6 +439,7 @@ _EXPECTED_DECLARATIONS = {
     "lease": ("technical-library", None, None, None),
     "adf": ("technical-library", None, None, None),
     "test-loopback-seam": ("technical-library", None, None, None),
+    "test-loopback-canary": ("test-support", None, None, None),
     "accelerator-corpus": ("composition-root", None, None, None),
     "accelerator-vcs": ("composition-root", None, None, None),
     "accelerator-work": ("composition-root", None, None, None),
