@@ -42,7 +42,7 @@ class SetLeftOut:
 
 
 def run_reference(record: CiRunRecord) -> str:
-    return f"{record.run_id}/{record.attempt}"
+    return record.reference
 
 
 @dataclass(frozen=True, slots=True)
