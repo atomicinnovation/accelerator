@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-23-count-a-repetition-as-landed-only-when-its-job-ran
 tags: ["build-system", "ci", "ci-experiment", "measurement", "experiments", "flakes"]
 revision: "f5bf76c5984e26bb07fe1e36c7b236f83781748d"
 repository: "accelerator"
-last_updated: "2026-12-28T12:00:00+00:00"
+last_updated: "2026-12-28T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1015,9 +1015,9 @@ four requests per uncached run, A/A slugs included.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter ci_experiment` passes
-- [ ] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
-- [ ] `mise run check` exits 0
+- [x] `mise run test:unit:tasks --filter ci_experiment` passes
+- [x] `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
@@ -1440,6 +1440,93 @@ for a log in which the measured lane did not finish.
   `mise run -c` shows every other task green, and `test:unit:cli` passes
   all 9187 other tests with the three hickory tests excluded.
 
+### Phase 4 (2026-12-28)
+
+- **Every task run to its end.** `continuing_past_a_failed_task`
+  (`generator.py`) rewrites each single-line `mise run <task…>` step of
+  the repetition job, other than the CPU count report and the speed
+  probe, to `mise run --continue-on-error <task…>`; a set-up task and a
+  task given arguments are rewritten too, and multi-line scripts are left
+  as they are. `continues_past_a_failed_task` reads it back, and every
+  `PushedAttempt` records it from its pushed workflow as it records its
+  cache policy. Push refuses to add an attempt to a slug any of whose
+  attempts stop at the first failed task
+  (`BegunStoppingAtTheFirstFailedTaskError`, D22); a slug begun so with
+  nothing owed still reports its final state (D33).
+  `tests/unit/tasks/test_continue_on_error_workflow.py` pins that no step
+  of `main.yml` or `runtime-pin-guard.yml` passes `-c` or
+  `--continue-on-error` to `mise run`, and that the `test-integration`
+  experiment built from the real `main.yml` passes it.
+- **The `-c`-shaped log.** `lines_run_past_a_failure` (the ci_timing
+  doubles) is a task step as mise logs it under `--continue-on-error`,
+  the failed task named again under mise's count of failed tasks: it
+  names the failing task once, shows release-guard run on to `Finished
+  in`, and judges as set aside
+  (`test_a_flake_beside_a_measured_lane_run_to_its_end_is_set_aside`).
+- **The port.** `speed_records.py` became `repetition_records.py`
+  (`RepetitionRecords`, `RepetitionRecordReader`,
+  `live_repetition_records`, `RepetitionRecords…Error`, "the records of
+  run N"), holding `RepetitionOnOs`, the protocol and now `RecordedJob`,
+  which pairs each job's record with its run's attempt (D24, D32).
+  `speed_class_counts` no longer needs the protocol, so it imports
+  nothing from the port.
+- **Gathering and the policy.** `failed_repetition_records.py`:
+  `judge_slug` reads each completed run holding a failure once, a
+  `RepetitionRecordsUnreadableError` giving every listed job
+  `RECORD_UNREADABLE` and an unreachable record still exiting 75; a run in
+  flight gives `FailureInFlight`s from its listing, reading nothing. The
+  policy (`RefuseEveryFailure`, `SetAsideOutsideMeasuredLanes`) is chosen
+  once by `failed_repetition_policy` (D16).
+- **Push.** `_judged_failures` calls `before_pushing` where the refusal
+  was, prints each set-aside once per command (`SetAsidesReported`, D30)
+  and each held failure; `_await_and_judge` calls `after_waiting` (D10,
+  D31); each new attempt carries the `ReRun`s `re_runs_for` gives for its
+  arm and range (D9, D18); an arm holding a held failure gets no attempt
+  (D34); a real push prints `re-running <arm> rep <n> of run <id> as rep
+  <m>` and a dry run `would re-run …`. `SetAside`, `Held` and each
+  `ReRunStanding` describe themselves, in the shape phase 5 prints.
+- **README.** Failed repetitions rewritten (running every task to its
+  end, eligibility, every rule-out case, held failures, owed and kept out
+  of every figure, the run not given to compare-ci until PP-1085,
+  starting again); Exit codes, the push bullet, the dry run, the macOS
+  stop and API requests qualified; the `push` docstring and the
+  `--measured-lane` help too.
+- **Red then green.** The generator tests failed on the unrewritten
+  command; the read-back on the missing function; the begun-stopping
+  refusal tests failed with the refusal disabled; the port tests on
+  `JobRecord` having no `job` or `run_attempt`; the gathering tests on the
+  missing module; 24 of the 25 new push tests failed before the wiring
+  (the one passing is the pin that a slug naming no measured lane refuses
+  as before and reads no record); the help test on the missing wording.
+  Pins written after their code: the real-workflow guard, the `-c` log
+  tests and the judgement of that log (the reader and the judgement
+  already handled it), and the cap test.
+- `mise run test:unit:tasks --filter ci_experiment` passes (1660);
+  `test_gate_closure.py` passes with `EXPECTED_CLOSURE` unchanged;
+  `mise run fix` changes nothing and `mise run check` exits 0.
+- Rebased onto `main@origin` (046b26c9, PR #355 merged), each
+  `last-sync.json` conflict merged with no item lost; bare `mise run`
+  then exits 0, the hickory `localhost` tests included.
+
+#### Deviations from the plan
+
+- `after_waiting` takes the attempts the wait judged, not the histories:
+  `_await_and_judge` holds those and not the histories (D31).
+- `SetAsidesReported` is a reporter the loop hands each step rather than
+  a value the step returns (D30).
+- `world.fail(arm, repetition, os=…, failure=RepetitionFailure(…))` takes
+  the failure as one value; its default is a flake outside the measured
+  lane.
+- `test_a_cancelled_re_run_is_pushed_again_and_its_failure_refuses`
+  became `…_and_not_again_while_pending`: its failure refusing is
+  `test_a_failed_re_run_refuses_naming_both_runs`, and while the second
+  re-run is pending a real push waits for it, while a speed-class dry
+  run, which waits for nothing, may list a top-up but marks no second
+  re-run.
+- The timeout, probe and failing-lane push tests are one parametrised
+  test; several test names were shortened to fit 80 columns.
+- Manual verification is left for after the merge: it needs a real push.
+
 ## Decision Log
 
 Kept by implement-plan as this plan is implemented: each choice a
@@ -1487,6 +1574,8 @@ by fields when the code that enforces it lands.
 - **Why**: the arm needs no more samples, but the failure is evidence the
   cap must see. It is re-run only if the arm is later topped up (D18).
 - **Cost**: none beyond the cap.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `failures.re_runs_for(history.arm, repetitions),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_an_eligible_failure_in_an_arm_that_met_its_target_is_not_re_run`
 
 ### D4: `measure:compare-ci --set-aside` is a follow-up item
 
@@ -1576,6 +1665,8 @@ by fields when the code that enforces it lands.
   CI timing code of the workspace pushing, which
   `_require_the_gate_untouched` does not guard; a change to that code can
   change an earlier judgement.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `re_runs=re_runs,`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_failure_outside_the_measured_lane_is_re_run_once`
 
 ### D10: The waiting path defers judgement to the next push step
 
@@ -1585,6 +1676,10 @@ by fields when the code that enforces it lands.
 - **Why**: the cap and re-run standings need the whole slug's history,
   which only `_push_step` rebuilds, and the loop calls it next anyway.
 - **Cost**: one extra history read per completed wait with a failure.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `step.policy.after_waiting(judged, step.start_again)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_push_waiting_on_the_run_re_runs_once_it_completes`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetition_records.py::test_setting_aside_leaves_judgement_after_waiting_to_the_next_push`
 
 ### D11: Every candidate failure stays fatal
 
@@ -1675,6 +1770,10 @@ by fields when the code that enforces it lands.
   same rule; a policy object keeps slugs without measured lanes on
   today's code path by construction.
 - **Cost**: one more abstraction in the push loop.
+- **Enforced at**: `tasks/ci_experiment/failed_repetition_records.py` — `def failed_repetition_policy(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetition_records.py::test_a_slug_naming_no_measured_lane_refuses_every_failure`
+  - `tests/unit/tasks/ci_experiment/test_push.py::test_a_slug_naming_no_measured_lane_refuses_as_today_reading_no_record`
 
 ### D17: A set-aside attempt counts toward the landing streak
 
@@ -1685,6 +1784,8 @@ by fields when the code that enforces it lands.
   streak guards the budget either way.
 - **Cost**: a set-aside followed by two cancelled re-runs in one command
   stops the command, as three cancelled attempts do today.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `counts[arm] = 0 if attempt.tally.landed else counts.get(arm, 0) + 1`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_set_aside_attempts_count_toward_the_landing_streak`
 
 ### D18: A set-aside is re-run only when its arm is topped up
 
@@ -1752,6 +1853,11 @@ by fields when the code that enforces it lands.
   more runner minutes, and can overrun its timeout, which stays fatal;
   experiment repetition jobs no longer run exactly `main.yml`'s task
   command; slugs begun before the change never get it (D22).
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `continuing_past_a_failed_task = _rewriting_the_job(_run_every_task_to_its_end)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_the_repetition_job_runs_its_tasks_past_a_failed_task`
+  - `tests/unit/tasks/test_continue_on_error_workflow.py::test_no_pr_or_main_job_continues_past_a_failed_task`
+  - `tests/unit/tasks/test_continue_on_error_workflow.py::test_the_experiment_built_from_main_continues_past_a_failed_task`
 
 ### D22: A slug begun stopping at the first failed task is finished as it began
 
@@ -1765,6 +1871,10 @@ by fields when the code that enforces it lands.
   across attempts. The refusal mirrors `begun_before_the_probe`.
 - **Cost**: an older slug is finished from a workspace at its base or
   started again.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `class BegunStoppingAtTheFirstFailedTaskError(ChangeRequiredError):`
+  - `tasks/ci_experiment/history.py` — `continues_past_a_failed_task: bool`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_slug_begun_stopping_at_the_first_failed_task_is_refused`
 
 
 ### D23: A later push's measured lanes are compared as given, not checked
@@ -1794,7 +1904,7 @@ by fields when the code that enforces it lands.
   unreadable belongs with the other record rules; pairing them keeps a
   job's record and the attempt it describes from being passed apart.
 - **Cost**: the gatherer builds a `RecordedJob` for each job it reads.
-- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `class RecordedJob:`
+- **Enforced at**: `tasks/ci_experiment/repetition_records.py` — `class RecordedJob:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_run_re_run_on_github_rules_the_slug_out`
 
 ### D25: The rules read from the failure's attribution apply only to a readable one
@@ -1873,6 +1983,72 @@ by fields when the code that enforces it lands.
 - **Cost**: none.
 - **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `for failure in running:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_failure_in_flight_is_held`
+
+
+### D30: Each set-aside is reported once per command by a reporter the loop holds
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `SetAsidesReported` value each push step returns
+  beside its outcome, as the streaks are folded
+- **Why**: the set-asides are judged inside the locked push step, whose
+  outcome every caller matches on; returning a second value from it would
+  reshape every outcome for a progress line.
+- **Cost**: one mutable object in the push loop.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `class SetAsidesReported:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_set_aside_is_reported_once_per_command`
+
+### D31: After a wait, the policy is given the attempts the wait judged
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: give it the slug's histories, as the plan wrote
+- **Why**: the waiting path holds only the awaited attempts, judged from
+  their completed runs; refusing every failure needs those and no more,
+  and setting aside defers to the next step, which rebuilds the
+  histories (D10).
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `step.policy.after_waiting(judged, step.start_again)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_failed_repetition_records.py::test_refusing_every_failure_refuses_after_waiting`
+
+### D32: The record port pairs each job's record with its run's attempt
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a second port method returning the run's attempt;
+  `RecordedJob` staying in the judgement module
+- **Why**: the run attempt is on the run's record, which the port reads
+  whole; returning `RecordedJob`s keeps a job and the attempt it describes
+  together from the read onwards, and the port module, which the judgement
+  imports, is where the type the port returns belongs.
+- **Cost**: speed placement unwraps `.job`.
+- **Enforced at**: `tasks/ci_experiment/repetition_records.py` — `class RecordedJob:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_repetition_records.py::test_each_repetition_job_is_given_with_the_attempt_of_its_run`
+
+### D33: A slug begun stopping at the first failed task is refused only when push would add an attempt
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse every push of such a slug
+- **Why**: the refusal guards against mixing job definitions, which only
+  a new attempt can do; a slug with nothing owed still reports its final
+  state, and its failures are refused as before.
+- **Cost**: none.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `_require_begun_continuing_past_a_failed_task(request, histories)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_slug_begun_stopping_with_nothing_owed_pushes_nothing`
+
+### D34: A dry run lists no attempt for an arm holding a held failure
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list the arm's top-up as if the failure were set aside
+- **Why**: a held failure may yet rule the slug out or be set aside and
+  re-run, so what the arm would push is not known until its run completes;
+  a real push waits for it.
+- **Cost**: a dry run under a held failure understates what the next push
+  may do.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `if arm not in failures.arms_held`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_dry_run_with_a_held_failure_reports_the_hold`
 
 ## References
 
