@@ -983,3 +983,43 @@ def test_the_outcomes_are_looked_up_by_arm_and_repetition():
         OutcomeInRun(RepetitionStanding.ATTEMPT_NOT_LANDED, None),
         None,
     ]
+
+
+def test_re_runs_pair_set_asides_with_the_first_new_repetitions_in_order():
+    failures = _slug(_failed(7), _failed(3))
+
+    assert failures.re_runs_for(Arm.BASELINE, RepetitionRange(12, 14)) == (
+        ReRun(12, 3, _run_of(3)),
+        ReRun(13, 7, _run_of(7)),
+    )
+
+
+def test_a_set_aside_beyond_the_new_range_is_left_not_yet_re_run():
+    failures = _slug(_failed(3), _failed(7))
+
+    assert failures.re_runs_for(Arm.BASELINE, RepetitionRange(12, 12)) == (
+        ReRun(12, 3, _run_of(3)),
+    )
+
+
+def test_only_a_set_aside_not_yet_re_run_is_re_run():
+    pending = ReRun(12, 3, _run_of(3))
+    failures = _slug(
+        _failed(3),
+        _failed(7),
+        re_runs={_branch(attempt=2): (pending,)},
+        outcomes=RepetitionOutcomes(
+            dict((_re_run_outcome(RepetitionStanding.PENDING, 12),))
+        ),
+    )
+
+    assert failures.re_runs_for(Arm.BASELINE, RepetitionRange(13, 14)) == (
+        ReRun(13, 7, _run_of(7)),
+    )
+
+
+def test_an_arm_holding_no_set_aside_re_runs_nothing():
+    assert (
+        _slug(_failed(3)).re_runs_for(Arm.CANDIDATE, RepetitionRange(1, 5))
+        == ()
+    )

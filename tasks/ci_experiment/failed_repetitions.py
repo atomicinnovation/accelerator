@@ -17,6 +17,7 @@ from .branches import Arm, ExperimentBranch
 from .history import ArmHistory, RepetitionJob, RepetitionStanding, ReRun
 from .measured_lanes import MeasuredLanes
 from .refusals import ChangeRequiredError
+from .run_plan import RepetitionRange
 
 SET_ASIDES_PER_SLUG = 3
 TASK_COMMAND_PREFIX = "mise run "
@@ -452,6 +453,21 @@ class SlugFailures:
     def set_asides(self, arm: Arm) -> tuple[SetAside, ...]:
         return tuple(
             aside for aside in self.every_set_aside if aside.failed.arm is arm
+        )
+
+    def re_runs_for(
+        self, arm: Arm, repetitions: RepetitionRange
+    ) -> tuple[ReRun, ...]:
+        owed = (
+            aside.failed
+            for aside in self.set_asides(arm)
+            if isinstance(aside.re_run, NotYetReRun)
+        )
+        return tuple(
+            ReRun(repetition, failed.repetition, failed.run_id)
+            for failed, repetition in zip(
+                owed, repetitions.repetitions, strict=False
+            )
         )
 
 

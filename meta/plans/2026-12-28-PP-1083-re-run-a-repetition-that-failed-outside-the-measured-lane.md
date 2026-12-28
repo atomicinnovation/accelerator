@@ -1628,6 +1628,10 @@ by fields when the code that enforces it lands.
   repetitions only when push tops up the arm gives the same behaviour
   with a standing both commands agree on.
 - **Cost**: none beyond D3.
+- **Enforced at**: `tasks/ci_experiment/failed_repetitions.py` — `def re_runs_for(`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_re_runs_pair_set_asides_with_the_first_new_repetitions_in_order`
+  - `tests/unit/tasks/ci_experiment/test_failed_repetitions.py::test_a_set_aside_beyond_the_new_range_is_left_not_yet_re_run`
 
 ### D19: A run holding a set-aside job beside landed repetitions is not compared until PP-1085
 
