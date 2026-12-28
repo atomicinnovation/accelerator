@@ -113,11 +113,16 @@ class FigureSpread(RecordModel):
     candidate: Spread | None
 
 
+def _absent(value: object) -> bool:
+    return value is None
+
+
 class LeftOut(RecordModel):
     arm: Arm
     run: str
     figure: str | None
     job: str | None
+    job_id: int | None = Field(default=None, exclude_if=_absent)
     reason: LeftOutReason
     not_reported: NotReportedReason | None = None
     speed: SpeedLeftOut | None = None
@@ -129,6 +134,16 @@ class LeftOut(RecordModel):
             raise ValueError(
                 "a job left out for its runner speed, and only such a job, "
                 "carries the speed placement that left it out"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _a_job_id_names_a_set_aside_job(self) -> Self:
+        set_aside = self.reason is LeftOutReason.SET_ASIDE_FOR_A_RE_RUN
+        if set_aside != (self.job_id is not None):
+            raise ValueError(
+                "a job set aside for a re-run, and only such a job, carries "
+                "its job ID"
             )
         return self
 

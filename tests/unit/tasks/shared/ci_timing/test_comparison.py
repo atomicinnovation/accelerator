@@ -1840,6 +1840,51 @@ class TestTheComparisonDocument:
                 ),
             )
 
+    def test_a_set_aside_entry_carries_its_job_id(self):
+        entry = LeftOut(
+            arm=Arm.BASELINE,
+            run="100/1",
+            figure=INTEGRATION_FIGURE,
+            job=INTEGRATION,
+            job_id=4002,
+            reason=LeftOutReason.SET_ASIDE_FOR_A_RE_RUN,
+        )
+
+        document = json.loads(entry.model_dump_json())
+
+        assert list(document)[:5] == ["arm", "run", "figure", "job", "job_id"]
+        assert document["job_id"] == 4002
+        assert document["reason"] == (
+            "set aside by ci-experiment:push for a re-run"
+        )
+
+    def test_no_other_entry_carries_a_job_id_key(self):
+        document = json.loads(comparison_text(example_comparison()))
+
+        assert document["left_out"]
+        assert not [
+            entry for entry in document["left_out"] if "job_id" in entry
+        ]
+
+    @pytest.mark.parametrize(
+        ("reason", "job_id"),
+        [
+            (LeftOutReason.DID_NOT_COMPLETE, 4002),
+            (LeftOutReason.SET_ASIDE_FOR_A_RE_RUN, None),
+        ],
+        ids=["another reason with one", "set aside without one"],
+    )
+    def test_a_job_id_belongs_to_a_set_aside_entry_only(self, reason, job_id):
+        with pytest.raises(ValidationError, match="job ID"):
+            LeftOut(
+                arm=Arm.BASELINE,
+                run="1/1",
+                figure=INTEGRATION_FIGURE,
+                job=INTEGRATION,
+                job_id=job_id,
+                reason=reason,
+            )
+
 
 SLUG = "release-guard"
 UBUNTU_LABEL = "ubuntu-latest"
