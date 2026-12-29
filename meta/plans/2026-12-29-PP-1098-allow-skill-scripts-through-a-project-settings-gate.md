@@ -1803,3 +1803,31 @@ written; the numbered entries after them are kept by implement-plan.
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a symlink to a repository's git config]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a .pth symlink to a text file]`
   - `.claude/hooks/tests/test_protected_tree_arguments.py::test_an_argument_meets_its_expected_verdict[a repository's git config spelt .GIT]`
+
+### D20: Turn any unexpected error into silence unless raising is asked for
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: no catch-all, relying on `|| true` in the registered
+  command
+- **Why**: the work item makes any unexpected error silent, and a `cwd`
+  holding a NUL byte reaches `os.path.realpath`, which raises `ValueError`
+  past every explicit guard. `SKILL_SCRIPT_GATE_RAISE`, set by the tests'
+  `Gate` fixture, re-raises, so a crash on any refusal path fails its test
+  instead of passing as silence.
+- **Cost**: a defect in the gate shows only as a prompt in real use.
+- **Enforced at**: `.claude/hooks/skill_script_gate.py` — `if "SKILL_SCRIPT_GATE_RAISE" in os.environ:`
+- **Pinned by**: `.claude/hooks/tests/test_malformed_input.py::test_an_unexpected_error_is_silent_unless_raising_is_asked_for`
+
+### D21: Leave `BLE001` out of the gate's ruff ignores
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add `BLE001` with the catch-all, as the plan said
+- **Why**: ruff does not report a blind `except` whose body can re-raise,
+  and the catch-all re-raises under `SKILL_SCRIPT_GATE_RAISE`, so the
+  ignore would silence nothing and only widen what a later edit may do
+  unnoticed.
+- **Cost**: none; a later catch-all that never re-raises is flagged.
+- **Enforced at**: `.claude/hooks/ruff.toml` — `"skill_script_gate.py" = ["INP001"]`
+- **Pinned by**: none; `mise run check` passes without the ignore.

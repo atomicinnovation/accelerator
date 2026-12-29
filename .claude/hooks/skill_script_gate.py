@@ -283,7 +283,12 @@ def decision_for(payload_text: str, environment: dict[str, str]) -> str | None:
 
 
 def main() -> int:
-    decision = decision_for(sys.stdin.read(), dict(os.environ))
+    try:
+        decision = decision_for(sys.stdin.read(), dict(os.environ))
+    except Exception:
+        if "SKILL_SCRIPT_GATE_RAISE" in os.environ:
+            raise
+        return 0
     if decision is not None:
         sys.stdout.write(decision)
     return 0

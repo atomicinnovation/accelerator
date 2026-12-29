@@ -207,14 +207,14 @@ class Gate:
             "cwd": str(cwd),
         }
 
-    def consider(
+    def run(
         self,
         payload: str | dict,
         environment: Mapping[str, str | None] | None = None,
         extra_arguments: tuple[str, ...] = (),
-    ) -> GateVerdict:
+    ) -> subprocess.CompletedProcess:
         stdin = payload if isinstance(payload, str) else json.dumps(payload)
-        result = subprocess.run(
+        return subprocess.run(
             [*GATE_INTERPRETER, str(GATE), *extra_arguments],
             input=stdin,
             capture_output=True,
@@ -224,6 +224,14 @@ class Gate:
             timeout=GATE_TIMEOUT_SECONDS,
             check=False,
         )
+
+    def consider(
+        self,
+        payload: str | dict,
+        environment: Mapping[str, str | None] | None = None,
+        extra_arguments: tuple[str, ...] = (),
+    ) -> GateVerdict:
+        result = self.run(payload, environment, extra_arguments)
         assert result.returncode == 0, result.stderr
         assert result.stderr == ""
         verdict = GateVerdict(result.stdout)
