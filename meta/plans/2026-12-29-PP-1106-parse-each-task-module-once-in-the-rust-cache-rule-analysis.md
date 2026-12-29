@@ -667,16 +667,16 @@ Drop `import_graph.cache_clear()` from `parses`.
 
 #### Automated Verification:
 
-- [ ] Each guard passes on main and each red test was seen failing before
+- [x] Each guard passes on main and each red test was seen failing before
   step 3.
-- [ ] `mise run test:unit:tasks --filter "further_import_form or two_packages or same_root or as_parsed or copy_parses or reuses_the_trees or each_module_source_once or only_the_module_it_changed"` passes.
-- [ ] `mise run test:unit:tasks` passes.
-- [ ] `mise run build-system:check` passes.
+- [x] `mise run test:unit:tasks --filter "further_import_form or two_packages or same_root or as_parsed or copy_parses or reuses_the_trees or each_module_source_once or only_the_module_it_changed"` passes.
+- [x] `mise run test:unit:tasks` passes.
+- [x] `mise run build-system:check` passes.
 
 #### Manual Verification:
 
-- [ ] No existing assertion in the five named test files changed.
-- [ ] No comment added to the code.
+- [x] No existing assertion in the five named test files changed.
+- [x] No comment added to the code.
 
 ---
 
