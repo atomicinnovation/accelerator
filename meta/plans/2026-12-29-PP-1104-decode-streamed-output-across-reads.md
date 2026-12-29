@@ -585,3 +585,60 @@ updating the criterion's wording to match.
 - Review: `meta/reviews/plans/2026-12-29-PP-1104-decode-streamed-output-across-reads-review-1.md`
 - Real-subprocess `Context` in tests: `tests/integration/tasks/test_unexecutable_build_script.py:69-96`
 - Child-interpreter `Program` pattern this plan departs from: `tests/unit/tasks/shared/test_dev_binary_claims.py:239-262`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Decode each stream incrementally in `read_proc_output`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - override `Runner.decode`, which has no per-stream identity
+  - change `read_chunk_size`, which only moves the boundary
+- **Why**: `read_proc_output` is the one seam invoke calls once per
+  stream, so a decoder local to the call keeps stdout's and stderr's partial
+  characters apart.
+- **Cost**: the runner no longer consults `decode` for process output, and
+  it is coupled to an undocumented internal of the invoke pin.
+- **Enforced at**: `tasks/shared/streamed_output.py` —
+  `decoder = codecs.getincrementaldecoder(self.encoding)("replace")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_split_across_two_reads_is_captured_whole`
+
+### D2: Split the character between reads with two writes and a pause
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: one write of 999 ASCII bytes then `→`, as the work
+  item's criteria word it
+- **Why**: separate flushed writes with a pause split the character
+  between reads whatever invoke's read size or the kernel's pipe and pty
+  chunking, on both CI operating systems.
+- **Cost**: the split rests on timing; a reader scheduled more than the
+  pause late would read both pieces at once, so the tests of record replay
+  fixed reads at invoke's seam, and each piece adds 0.3 s.
+- **Enforced at**: `tests/unit/tasks/shared/split_character_runs.py` —
+  `"time.sleep(0.3)\n"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_streamed_output.py::test_a_character_split_across_two_reads_is_captured_whole`
+
+### D3: Leave `read_proc_output` without `@override`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - mark it `@override`, as the plan's sketch does, and suppress pyrefly's
+    `bad-override`
+  - stop replacing `invoke.*` imports with `Any` in pyrefly's configuration
+- **Why**: pyrefly treats every `invoke.*` import as `Any`, so it sees no
+  parent `read_proc_output` and rejects the decorator as a bad override;
+  the decorator could never be checked against invoke here.
+- **Cost**: a rename of invoke's method would not be caught by the type
+  checker; the replay tests at the seam catch it instead.
+- **Enforced at**: `tasks/shared/streamed_output.py` —
+  `def read_proc_output(`
+- **Pinned by**: `mise run types:build-system:check`
