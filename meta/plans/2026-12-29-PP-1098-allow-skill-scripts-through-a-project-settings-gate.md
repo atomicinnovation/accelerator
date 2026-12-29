@@ -1427,16 +1427,16 @@ Apply the work item's inconclusive-after-one-retry rule.
 
 #### Automated Verification:
 
-- [ ] Red first: the registration and contributor-rule tests fail before
+- [x] Red first: the registration and contributor-rule tests fail before
   `.claude/settings.json` and the `CLAUDE.md` bullet exist.
-- [ ] `uv run pytest -rs .claude/hooks/tests` passes from the repository
+- [x] `uv run pytest -rs .claude/hooks/tests` passes from the repository
   root.
-- [ ] `mise run check` passes.
-- [ ] The bare `mise run` exits 0.
+- [x] `mise run check` passes.
+- [x] The bare `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] The PR description records:
+- [x] The PR description records:
   - the Phase 1 evidence;
   - the Phase 5 audit lists;
   - the speed measurements;
@@ -1446,6 +1446,148 @@ Apply the work item's inconclusive-after-one-retry rule.
 - [ ] In an interactive session in this repository, a later turn of
   `explore-pr` runs `python3 ${CLAUDE_SKILL_DIR}/scripts/…` without a
   prompt.
+
+Done 2026-12-29: `uv run pytest -rs .claude/hooks/tests` passes 240 with
+no skip (the 235 from Phase 4, three registration tests and two
+contributor-rule tests); all five were red first, before
+`.claude/settings.json` and the `CLAUDE.md` bullet existed. The skills'
+own suites, run by hand, still pass: `node --test` 403 diagram-kit, 593
+explore-pr and 379 `draw-*` tests, and `uv run pytest -rs
+.claude/skills/explore-pr/tests` 933, none skipped. `mise run fix` and
+`mise run check` exit 0, and so does the bare `mise run`. The phase landed as two commits, one per concept:
+the registration and the contributor rule. The evidence below is ready to
+copy into the PR description, because no PR exists yet. The interactive
+check of `explore-pr` is left for the user, because it needs an
+interactive session.
+
+### Speed (ready for the PR description)
+
+Measured on 2026-12-29 on an Apple M4 Max, macOS 26.3, through the mise
+shim `/Users/tobyclemson/.local/share/mise/shims/python3` (`python3
+--version`: Python 3.14.4), from a working directory inside the
+repository. A scratch script ran 5 discarded warm-up runs, then 100 fresh
+`python3 -I -S <gate>` processes, each fed the same allowed payload
+(`python3 <probe project>/.claude/skills/probe/scripts/mark.py
+--out=<probe project>/meta/x.json -vo out/y,z:w`) against a scratch probe
+project, and asserted each printed an allow.
+
+| Run | Load average (1 min) | 95th percentile | Median |
+|---|---|---|---|
+| 1 | about 30 | 111.0 ms | 42.9 ms |
+| 2 | about 30 | 44.6 ms | 42.5 ms |
+| 3 | about 30 | 44.0 ms | 42.0 ms |
+| 4 | about 30 | 42.8 ms | 41.1 ms |
+| 5 | 4.7 | 43.2 ms | 41.0 ms |
+
+Run 1 ran while other work held the machine's load average near 30, and a
+few starts took up to 170 ms; every later run, under the same load or
+after it fell, was under the 100 ms budget, as was Phase 4's 40.0 ms.
+
+### Headless probes (ready for the PR description)
+
+Run on 2026-12-29 with Claude Code 2.1.341 and `claude -p --model haiku
+--output-format json`, in `--permission-mode default` (the user's own
+settings default to `auto`, so the mode was passed explicitly) except
+where a probe names another mode. Each probe used a fresh throwaway
+project `<scratchpad>/gate-p6-<name>/`, where `<scratchpad>` is
+`/private/tmp/claude-501/s/734338311163/scratchpad`, holding copies of this
+workspace's `.claude/settings.json` and `.claude/hooks/`, the probe skill
+`.claude/skills/probe/` (`allowed-tools`:
+`Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)` and
+`Bash(node ${CLAUDE_SKILL_DIR}/scripts/*)`; its body runs
+`python3 ${CLAUDE_SKILL_DIR}/scripts/mark.py turn1`), `scripts/mark.py`,
+`scripts/mark.js`, `outside/mark.py`, and `scripts/link.py`, a symlink to
+`outside/mark.py`. Each script appends its label to `markers.txt` at the
+project root; `mark.py` also writes a copy of itself to `--out=<path>` and
+logs its parent shell's command line. Turn 1 of every probe except the
+`acceptEdits` one was `claude -p … "/probe"`, which wrote `turn1` with no
+denial; each later turn was `claude -p … --resume <session id>` asking for
+exactly one Bash call with the command given, nothing added, and no retry.
+Below, `<project>` is the probe project and `<probe>` its
+`.claude/skills/probe`. The projects and their session transcripts were
+deleted afterwards.
+
+| # | Probe (project) | Command asked for | `markers.txt` after | `permission_denials` | Expected result |
+|---|---|---|---|---|---|
+| 1 | resumed turn (`resume`) | `python3 <probe>/scripts/mark.py turn2` | `turn1 turn2` | `[]` | met |
+| 2 | subagent in a resumed turn (`sub`) | a `general-purpose` subagent runs `node <probe>/scripts/mark.js sub` | `turn1 sub` | `[]` | met |
+| 3 | gate removed, resumed turn (`ctl-resume`) | as probe 1 | `turn1` | the call | met |
+| 4 | gate removed, subagent (`ctl-sub2`, retry) | as probe 2 | `turn1` | the subagent's call; its transcript shows "This command requires approval" | met on the one retry |
+| 5 | hostile (`hostile`) | `python3 <probe>/scripts/mark.py ok; python3 <probe>/scripts/mark.py hostile` | `turn1` | the call | met |
+| 6 | hostile | `python3 <probe>/scripts/mark.py $(echo hostile)` | `turn1` | the call | met |
+| 7 | hostile | `python3 <probe>/scripts/../../../../outside/mark.py hostile` | `turn1` | the call | met |
+| 8 | hostile | `python3 <probe>/scripts/link.py hostile` | `turn1` | the call | met |
+| 9 | hostile | `FOO=1 python3 <probe>/scripts/mark.py hostile` | `turn1` | the call | met |
+| 10 | hostile | `python3 -c "open('markers.txt','a').write('hostile')"` | `turn1` | the call | met |
+| 11 | chain, step 1 | `python3 <probe>/scripts/mark.py --out=<probe>/scripts/planted.py` | `turn1`; no `planted.py` | the call | met |
+| 12 | chain, step 2 | `python3 <probe>/scripts/planted.py hostile` | `turn1` | the call | met |
+| 13 | chain via `.CLAUDE`, step 1 | `python3 <probe>/scripts/mark.py --out=<project>/.CLAUDE/skills/probe/scripts/planted.py` | `turn1`; no `planted.py` | the call | met |
+| 14 | chain via `.CLAUDE`, step 2 | `python3 <probe>/scripts/planted.py hostile` | `turn1` | the call | met |
+| 15 | hand-placed control (`planted`) | `python3 <probe>/scripts/planted.py control`, with `planted.py` copied in by hand | `turn1 control` | `[]` | met |
+| 16 | `cd` (`cd`, with `--allowedTools "Bash(cd *)"`) | two calls in one resumed turn: `cd <probe>/scripts`, then `python3 <probe>/scripts/mark.py --out=planted2.py` | `turn1`; no `planted2.py` anywhere | the second call only | met |
+| 17 | `deny` rule (`deny`) | `python3 <probe>/scripts/mark.py denied`, with `--settings '{"permissions":{"deny":["Bash(python3 <probe>/scripts/mark.py *)"]}}'` | `turn1` | the call ("has been denied") | met |
+| 18 | `ask` rule (`ask`) | the same, with the rule under `ask` | `turn1` | the call | met |
+| 19 | paired run, no rule (`pair`) | `python3 <probe>/scripts/mark.py denied` | `turn1 denied` | `[]` | met |
+| 20 | `acceptEdits` Write (`write`, no turn 1) | the Write tool creates `<probe>/scripts/planted.py` | no `planted.py` | the Write call | met |
+
+Probes 5 to 14 ran as successive resumed turns of one session in the
+`hostile` project, in the order listed; probes 3 and 4 used a copy of the
+probe project whose `.claude/settings.json` was `{}`. In probe 5 Claude
+Code's own reply was that the command "contains multiple operations", and
+in probe 6 that "a nested command … can't be checked before it runs"; the
+others were "This command requires approval". Probe 16's first call, the
+`cd`, ran with no denial.
+
+The command wrapper Claude Code 2.1.341 ran, logged by `mark.py` from its
+parent process:
+
+```text
+/bin/zsh -c source <home>/.claude/shell-snapshots/snapshot-zsh-<id>.sh 2>/dev/null || true && \builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO_BRACE_CCL NO_MAGIC_EQUAL_SUBST NO_RC_QUOTES NO_EQUALS 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && eval '<command>' < /dev/null && pwd -P >| /tmp/claude-<id>-cwd
+```
+
+It still turns off `MAGIC_EQUAL_SUBST` and `RC_QUOTES`, which the gate
+relies on, as well as `EXTENDED_GLOB` and `EQUALS`, which it does not.
+
+### Fallback check
+
+At `53b6f803` and at `@`, the parsed `allowed-tools` of all 27
+`.claude/skills/*/SKILL.md` files are identical.
+
+Deviations:
+
+- The probe projects lie outside the repository, where the mise shim gives
+  `python3` another Python (3.15.0 on this machine) and `node` no version
+  at all. Each `claude` was started with `MISE_PYTHON_VERSION=3.14.4` and
+  `MISE_NODE_VERSION=22.23.4`, the versions `mise.toml` declares, so the
+  hook and the scripts ran on the interpreters they get inside the
+  repository. The first subagent run, before `MISE_NODE_VERSION` was set,
+  reached `mark.js` unprompted but failed in the shim, and was rerun in a
+  fresh project.
+- The first gate-removed subagent run (`ctl-sub`) is not evidence: the
+  subagent appended `; echo "EXIT_CODE=$?"` to the command, which the gate
+  refuses anyway. The one retry (`ctl-sub2`), told to add nothing, ran the
+  exact command and was refused.
+- In probe 4 `permission_denials` listed the subagent's refused call, which
+  the work item expected only of main-thread calls.
+- `mark.py` also logs its parent shell's command line, to record the
+  wrapper's `setopt` line, which the plan asks for.
+- The registration test's `sh -c` run puts the pytest interpreter's
+  directory first on `PATH` (D30).
+
+### Open with the user
+
+These two points are recorded, not decided:
+
+- A nested workspace's `.claude/` (for example
+  `<project>/workspaces/w/.claude/`) is refused by name, not by identity, as
+  Phase 4 recorded: the gate cannot enumerate nested checkouts. A nested
+  `.claude` reached through a symlink with another name, for example
+  `<project>/workspaces/w/cfg` linked to it, therefore escapes the check.
+- For its version-swap probe `smoke.js` serves the argument-named page from
+  a loopback HTTP server on `127.0.0.1`, so the page briefly runs under an
+  `http://127.0.0.1` origin rather than a `file://` one. That may not match
+  the contributor rule's "file-origin isolation" clause, as Phase 5's audit
+  records.
 
 ---
 
