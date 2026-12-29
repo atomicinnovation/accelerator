@@ -205,24 +205,36 @@ Out of scope:
 
 - [ ] Given the daemon and supervisor with nothing injected, when the
       new tests that pin their defaults run, then the forced-exit grace is
-      3000 ms, the wall-clock grace 2000 ms, the SIGKILL grace 5000 ms and
-      the start-up poll interval 25 ms, and each of those tests was seen
-      to fail before its production change was made.
-- [ ] Given an injected duration that is not a positive integer, when the
-      daemon starts, then it warns and uses the default, as it does for
-      its existing budgets.
+      3000 ms, the wall-clock grace 2000 ms and the SIGKILL grace
+      5000 ms, and each of those tests was seen to fail before its
+      production change was made.
+- [ ] Given an injected forced-exit or wall-clock grace that is not a
+      positive integer, or one above its ceiling, when the daemon starts,
+      then it warns and uses the default or the ceiling, as it does for
+      `ACCELERATOR_PLAYWRIGHT_BROWSER_ACQUISITION_MS` (`budgetFrom`).
 - [ ] Given the diff, when every production caller of the daemon and of
-      `superviseDaemons` outside the unit suites is read, then none passes
-      a new duration or a clock.
+      `superviseDaemons` is read (`run.js`, `browser-warm-up.js`,
+      `run-browser-warm-up.js`, `daemon-test-declaration.js`,
+      `daemon-runtime.test.js`, `test-run.js` and the Rust launcher in
+      `cli/design-adapters/src/process.rs`), then none passes a new
+      duration or a clock, and the launcher's `DAEMON_ENV_ALLOWLIST`
+      gains no variable.
 - [ ] Given each case Requirements 3 and 4 convert, when the production
       behaviour it pins is broken (the change undone or the condition
       inverted), then the case fails; the failing run is recorded per case
-      in the plan's verification notes.
+      in the plan's verification notes. `daemon.test.js`'s pause after
+      every forking case pins no production behaviour; its replacement is
+      shown instead to wait for the forked daemon to exit (the case fails
+      when the wait is removed and a daemon outlives its directory).
 - [ ] Given each converted case, when its diff is read, then every margin
-      guarding an earlier phase still includes `CONTENTION_ALLOWANCE_MS`,
-      it has no fewer `assert` calls than before (a changed assertion is
-      listed beside its replacement), and its TAP `duration_ms` after is
-      below its duration before.
+      PP-1107's classification names (`WL-start-up`, `WL-idle`, `WL-seen`,
+      `SD-deadline`, `SD-bound`, `BW-following`, `BW-warm-up`) and every
+      browser-acquisition budget that is the only guard on an earlier
+      phase is unchanged, any replaced bound still includes
+      `CONTENTION_ALLOWANCE_MS`, the case has no fewer `assert` calls than
+      before (a changed assertion is listed beside its replacement), and
+      the median of three TAP `duration_ms` readings after is below the
+      median of three before.
 - [ ] Given each case of Requirement 4, when the verification notes are
       read, then it is classified with its reason and is either converted
       or records why it stays real.
@@ -235,8 +247,9 @@ Out of scope:
       every case name is unchanged unless the rename is recorded in the
       plan's verification notes with its old and new name.
 - [ ] Given the final code, when `test:unit:design-automation` runs 20
-      times in a row locally and in the pull request's CI `test-unit`
-      jobs on Ubuntu and macOS, then it passes every time.
+      times in a row locally, then it passes every time; and at least 2
+      CI `test-unit` jobs per OS (Ubuntu and macOS) on the pull request's
+      head pass it.
 - [ ] The verification notes record Requirement 6's before and after
       measurements.
 - [ ] `mise run` exits 0.
@@ -248,7 +261,9 @@ Out of scope:
 ## Dependencies
 
 - Blocked by: PP-1107 (its splits move every file this item touches;
-  implementation starts after it merges).
+  implementation starts after it merges). This item's frontmatter
+  reference to PP-1107 resolves on `main` only once PP-1107 merges; the
+  implementation rebases onto that `main` first.
 - Blocks: none.
 - Related: PP-1107 (the classification and layout this builds on);
   PP-1080 (the cold-start fixes whose tests stay real).
@@ -265,6 +280,24 @@ Out of scope:
 - The daemon's forced exit and wall-clock grace stay inside the daemon
   process; a forked daemon reads them from its environment at start, so
   each case injects its own without affecting another.
+- New environment variables reach integration-lane daemons through
+  `process.env`, as the existing budgets already do; production daemons
+  started by the launcher never see them, because its allowlist clears
+  the environment.
+- Converted idle-bound cases still take at least their idle budget
+  (about 2–5.5 s each), since the idle budgets are margins; their saving
+  is partial.
+- A browser-acquisition budget that is the only guard on load and
+  launch ("a wedged page setup is answered as timed out in page
+  setup…", "a fast cold start's budget…", "a page setup that wedges is
+  answered by the acquisition budget…") is treated as a margin: those
+  cases lose only their extra sleeps and fake delays.
+- The scope is 21 cases plus `daemon.test.js`'s pause (Requirement 3)
+  and four case parts (Requirement 4), more than the brief's "about 19".
+  The named real-timing set includes "without a warm-up, the slow first
+  launch fails the following test in its cold start", which PP-1107
+  classed margin-bound: it is a cold-start test and stays real either
+  way.
 
 ## Technical Notes
 
@@ -278,7 +311,28 @@ Out of scope:
   `supervised-daemons.js`, `warm-up-runner.js`, `test-timing.js`.
 - `daemon-test-declaration.js` spreads its config into
   `superviseDaemons`, so the SIGKILL grace option reaches the nested run
-  through the fixture's config.
+  through the fixture's config (`lib/__fixtures__/daemon-test-declaration/suite.js`).
+- The SIGKILL grace is armed by `ForkedDaemon.stop` with a bare
+  `setTimeout`, after `#settle` has cleared the supervisor's timers, so
+  the option is threaded into `ForkedDaemon`, not only `#after`.
+- Only the browser-acquisition budget goes through `budgetFrom`; the idle
+  and wall-clock budgets are read with a bare `parseInt`. The new
+  graces use `budgetFrom`, each with its own ceiling; the wall-clock
+  grace deliberately sits outside `BUDGET_CEILING_MS`.
+- Defaults are pinned in process (a resolver tested as `budgetFrom` is,
+  or the source-text check `daemon.test.js` already uses for `IDLE_MS`),
+  not by waiting out 3 s and 5 s for real.
+- Inject per case, never through a shared fixture default:
+  `supervisionAgainstTheFakeBrowser`, `withDaemon` and `suite.js` are
+  shared with real-timing cases, such as "a daemon stopped during a
+  launch that never returns loses the connection before the deadline",
+  which relies on the 3000 ms forced exit.
+- Requirement 4's two forced-exit cases see the late browser close
+  (2000 ms launch) and the import end (1500 ms) only because the forced
+  exit is 3000 ms: shorten the forced exit and the fake delay together,
+  keeping the forced exit above the delay.
+- `t.mock.timers` patches the process's globals, so it would freeze
+  concurrent siblings; the replaceable clock is passed per supervision.
 
 ## Drafting Notes
 
