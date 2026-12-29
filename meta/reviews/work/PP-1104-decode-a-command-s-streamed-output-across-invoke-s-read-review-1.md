@@ -1,13 +1,13 @@
 ---
 type: "work-item-review"
-id: "draft-1b79wn-decode-a-command-s-streamed-output-across-invoke-s-read-review-1"
+id: "PP-1104-decode-a-command-s-streamed-output-across-invoke-s-read-review-1"
 title: "Work Item Review: Decode a Command's Streamed Output Across Invoke's Read Boundaries"
 date: "2026-12-29T17:15:09+00:00"
 author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
-target: "work-item:draft-1b79wn"
-work_item_id: "draft-1b79wn"
+target: "work-item:PP-1104"
+work_item_id: "PP-1104"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]

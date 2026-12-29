@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-1b79wn"
+id: "PP-1104"
+external_id: "PP-1104"
+aliases: ["draft-1b79wn"]
 title: "Decode a Command's Streamed Output Across Invoke's Read Boundaries"
 date: "2026-12-29T17:11:27+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-12-29T17:25:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-1b79wn: Decode a Command's Streamed Output Across Invoke's Read Boundaries
+# PP-1104: Decode a Command's Streamed Output Across Invoke's Read Boundaries
 
 **Kind**: Bug
 **Status**: Ready
