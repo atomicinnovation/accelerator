@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1043", "work-item:PP-1063", "work-item:PP-1014", "wor
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change", "test-loopback"]
 revision: "9ee37e7ae958158aba7ef9d89c7fda4cb134c7cd"
 repository: "accelerator"
-last_updated: "2026-12-28T12:00:00+00:00"
+last_updated: "2026-12-29T13:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2499,11 +2499,49 @@ first run.
         `Finished` line, it is 22.6 s, a window that also holds
         pre-existing work. The success lines are block-buffered, so
         their timestamps lag to the next cargo build's first line and
-        the launcher checks share one flush with the last scan.
+        the launcher checks share one flush with the last scan, which
+        inflated the 22.6 s; `flush=True` in PR #359 fixed it. The
+        user decided on 2026-12-29 that the falsifier is judged as
+        defined, so it does not fire (D43).
         `prerelease:prepare` took 1121 s, against 1261, 2925 (no rust
         cache) and 1221 s in the three prereleases before the merge.
         Recorded in `release-guard-canary-ubuntu`'s notes in the
         ledger.
+      - Prerelease 2 of 3 (2026-12-29): PR #363 merged as `53b6f803`;
+        `main` run 52413245303, attempt 1, job 162143519568 "Create
+        prerelease" succeeded, cutting `v1.24.0-pre.147`. Its log shows
+        the canary scan seeing the marker on all four triples, the host
+        launcher check (`accelerator-darwin-arm64 reports
+        2026-12-29T00:51:32.274928000Z`) and the four-launcher check
+        passing, and `assert_staged_launchers_built_from` passing
+        silently. The success lines are flushed, so the timings are
+        exact: the separately timed work, read as defined, is 5.6 s,
+        under the 22 s bound; measured as 5.6 was it is 13.9 s. Both
+        fell from prerelease 1 (15.6 and 22.6 s) by the buffering its
+        timestamps carried; the canary builds rose by 1.3 s.
+        `prerelease:prepare` took 1458 s against 1121 s in prerelease 1,
+        the rise in the shipped cross-compiles, not the new work.
+        Recorded in `release-guard-canary-ubuntu`'s notes in the
+        ledger.
+      - Prerelease 3 of 3 (2026-12-29): PR #365 merged as `d586e6c2`,
+        nothing on the release path; `main` run 52505697574, attempt 1,
+        job 162457197326 "Create prerelease" succeeded, cutting
+        `v1.24.0-pre.148`. Its log shows the canary scan seeing the
+        marker on all four triples, the host launcher check
+        (`accelerator-darwin-arm64 reports
+        2026-12-29T11:52:09.170353000Z`) and the four-launcher check
+        passing, and `assert_staged_launchers_built_from` passing
+        silently. The separately timed work, read as defined, is 4.6 s,
+        under the 22 s bound; measured as 5.6 was it is 12.9 s. Both
+        fell from prerelease 2 (5.6 and 13.9 s) by about 1.1 s, nearly
+        all of it in the canary builds (3.82 → 2.79 s).
+        `prerelease:prepare` took 1193 s against 1458 s in prerelease 2,
+        the fall in the shipped cross-compiles. Recorded in
+        `release-guard-canary-ubuntu`'s notes in the ledger.
+      - The 22 s falsifier over the three (2026-12-29): read as defined,
+        15.6 s (an upper bound, from buffered timestamps), 5.6 s and
+        4.6 s; none exceeds the bound, so it does not fire, and every
+        new release-path check passed in all three.
       - The asset scan (2026-12-28): `v1.24.0-pre.145` and
         `v1.24.0-pre.146` attach the same 135 assets, both scan
         `_CLI_RELEASE_BINARIES` on all four triples, and none of either
@@ -2525,7 +2563,7 @@ first run.
       - The canary scan's and build-stamp checks' success lines print
         with `flush=True`, test first, so prereleases 2 and 3 time them
         exactly.
-      - Open: prereleases 2 and 3 against the 22 s falsifier, the
+      - Open: `measure:check-coverage`, waiting on PP-1095, the
         pull-request comparison over the next 8 qualifying runs, and
         the merge-to-prerelease comparison.
 
@@ -3121,3 +3159,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the logs still cannot show the scan over each asset, and the visualiser servers stay unscanned until PP-1096 lands.
 - **Enforced at**: `meta/work/PP-1022-redesign-or-remove-release-guard.md` — `Met on stand-in evidence, which the user accepted on 2026-12-28`
 - **Pinned by**: none: a work item record
+
+### D43: Judge the 22 s falsifier by the reading the plan defines
+
+- **Decided in**: plan (the user's decision of 2026-12-29, option A)
+- **Status**: active
+- **Alternatives**: judge it by the wider reading measured as 5.6 was, under which prerelease 1's 22.6 s fires it
+- **Why**: read as defined, the three post-merge prereleases took at most 15.6 s, then 5.6 s and 4.6 s; prerelease 1's 22.6 s was inflated by block-buffered success lines, fixed by `flush=True` in PR #359, and includes older work PP-1022 did not add.
+- **Cost**: the wider readings (22.6, 13.9 and 12.9 s) stay recorded as context only.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `2026-12-29 (UTC): the user decided that the 22 s merge-to-prerelease`
+- **Pinned by**: none: a ledger record

@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "codebase-research:2026-12-25-PP-1022-release-guard-redesign-candidates", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1017", "work-item:PP-961", "work-item:PP-1058", "work-item:PP-1024", "work-item:PP-1030", "work-item:PP-1062", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1046", "work-item:PP-1064", "work-item:PP-1038", "work-item:PP-1065", "work-item:PP-1068", "work-item:PP-1034", "work-item:PP-1045", "work-item:PP-1036", "work-item:PP-1019", "work-item:PP-1050", "work-item:PP-1096"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-28T18:30:00+00:00"
+last_updated: "2026-12-29T13:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -703,13 +703,17 @@ arms complete.
       by a regression, a revert is proposed and the item stays open
       until the user's dated decision on it is recorded in the
       iteration.
-      Open: waits for the 8 qualifying runs after merge, and for the
-      first three post-merge prereleases, each judged against the 22 s
-      falsifier on the separately timed release-path work; prerelease 1
-      (`v1.24.0-pre.146`) took 15.6 s, read as defined from
+      Open: waits for the 8 qualifying runs after merge and the
+      merge-to-prerelease comparison. The first three post-merge
+      prereleases, each judged against the 22 s falsifier on the
+      separately timed release-path work, do not fire it: prerelease 1
+      (`v1.24.0-pre.146`) read at most 15.6 s as defined, from
       block-buffered log lines (22.6 s measured as 5.6 was, a window
-      that also holds work there before the change; see the ledger),
-      and 2 and 3, with the success lines flushed, are to come.
+      that also holds work there before the change; see the ledger);
+      prerelease 2 (`v1.24.0-pre.147`), the first with the success
+      lines flushed and so timed exactly, took 5.6 s as defined (13.9 s
+      measured as 5.6 was), and prerelease 3 (`v1.24.0-pre.148`) 4.6 s
+      (12.9 s), every new release-path check passing in all three.
 - [x] `mise run` exits 0. If the design adds, moves or schedules a job
       or a `mise run` task, the pull request description lists each such
       task with the task under `default` that runs it.
