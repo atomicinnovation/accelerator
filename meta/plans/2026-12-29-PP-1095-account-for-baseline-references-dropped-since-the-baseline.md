@@ -1135,6 +1135,13 @@ append-only; a changed decision is a new entry that supersedes the old.
   applicable, its text unchanged: the baseline did not move. The
   references were recorded instead, by the user's decision 6 (option A of
   Q1). The condition did not arise.
+- 2026-12-29 (UTC): the coordinator decided, within the intent of D21 and
+  the user's Q2 decision, that the misread check's UTF-8 width comparison
+  was inverted, as the first review of PR #370 found. Each U+FFFD stands
+  for at least one damaged byte, so the character in place of a span must
+  be at least as long in UTF-8 as the span: `→` split after its second
+  byte, as 2 U+FFFD, is accepted, and one byte in place of 3 U+FFFD is
+  refused. D29 supersedes D21.
 
 ### D1: One entry grammar, shared by every ledger section
 
@@ -1419,7 +1426,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D21: A correction may change only the damaged spans, each to one character no longer in UTF-8 than its span
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D29
 - **Alternatives**: accept any `as_ran` the operator records
 - **Why**: each U+FFFD stands for at least one byte the decoder could not
   read, so a correction that changes more than the damage, or puts back a
@@ -1533,3 +1540,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   gate.
 - **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `#### e94535710672: Guard the gate's tools step against removal and reordering`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_committed_ledger_reads_with_no_malformed_entry`
+
+### D29: A correction puts in place of each damaged span one character at least as long in UTF-8 as the span
+
+- **Decided in**: the coordinator's decision of 2026-12-29, after the first review of PR #370
+- **Status**: active
+- **Alternatives**: D21's "no longer in UTF-8 than its span"
+- **Why**: each U+FFFD stands for at least one byte the decoder could not
+  read, so a span of N U+FFFD stands for a character of at least N bytes:
+  `→` split after its second byte reads as 2 U+FFFD, and one byte cannot
+  read as 3.
+- **Cost**: a span shorter than its character's width is accepted, as a
+  split character leaves one.
+- **Enforced at**: `tasks/shared/baseline_inventory/choices.py` — `if width < len(span):`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_inventory/test_choices.py::TestAMisreadIdentity::test_a_character_shorter_in_utf_8_than_its_span_is_refused`
