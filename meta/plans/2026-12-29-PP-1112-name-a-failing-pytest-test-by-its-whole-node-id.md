@@ -125,9 +125,10 @@ def test_a_failing_test(given):
     assert given == "1.2.3", "a range - not a version"
 ```
 
-Run `CI=true uv run pytest test_lane.py -v --color=no` and
-`CI=true uv run pytest test_lane.py -v -n 2 --color=no`, with the
-repository's pinned pytest and pytest-xdist, and save the outputs, with
+Run `CI=true uv run --project <repo-root> pytest <scratch>/test_lane.py -v --color=no`
+and the same with `-n 2`, so the repository's pinned pytest and
+pytest-xdist run it; check each header names the same pytest and xdist
+versions as the existing fixtures, and save the outputs, with
 the rootdir and interpreter paths replaced as in the existing fixtures,
 as
 `tests/unit/tasks/fixtures/ci-timing/runner-reports/pytest-verbose-spaced-hyphen.txt`
@@ -219,6 +220,14 @@ with a module constant
         )
 ```
 
+- a test that of two failing tests, a serial one then an xdist one, the
+  first is named;
+- a test that a split-form test ending `PASSED [ 50%]` followed by a
+  failing test names the later one, so the split form's outcome is read.
+
+These two pass today (they hold no ` - ` in a node ID) and guard the
+Phase 2 refactor.
+
 Run `mise run test:unit:tasks --filter 'runner_reports or failures'`
 and confirm the new tests fail by naming `...[1.2.3` (or, for the split
 form, naming nothing), and that the existing cases pass.
@@ -230,18 +239,31 @@ with the three progress-line patterns, as `_pytest` does, and returns
 the first test whose outcome is `FAILED`, else `None`; map
 `RunnerFormat.PYTEST_VERBOSE` to it in `_FAILURE_SIGNALS`.
 
-`_two_lanes_failing` in `test_failures.py` then names no entrypoint
-test, because its input holds only a summary line. Give that input the
-progress line a `-v` log carries,
-`f"{ENTRYPOINT_TEST} FAILED [100%]"`, before its summary line, so the
-input is a real `-v` log; its expectations are unchanged.
+Two test inputs then name no entrypoint test, because each holds only a
+summary line: `_two_lanes_failing` in `test_failures.py`, and
+`lines_run_past_a_failure` in `tests/unit/tasks/shared/ci_timing/doubles.py`,
+which `test_failures.py`, `ci_experiment/test_failed_repetitions.py` and
+`ci_experiment/test_failed_repetition_records.py` use. Give each the
+progress line a `-v` log carries before its summary line
+(`f"{ENTRYPOINT_TEST} FAILED [100%]"`, and in the double
+`f"{entrypoint} {ENTRYPOINT_TEST} FAILED [100%]"`), so each is a real `-v`
+log; their expectations are unchanged. A search of `tests/unit/tasks` for
+`FAILED <name>` outside fixtures finds no other summary-only input.
+
+Delete `_PYTEST_SHORT_SUMMARY_FAILURE` here, where it becomes unused.
+
+A log holding a summary line but no progress line now names no failing
+test. Every pytest lane runs `-v`, so CI logs always carry the progress
+line; the new reader depends on that.
 
 ### Success Criteria:
 
 #### Automated Verification:
 
 - [ ] `mise run test:unit:tasks --filter 'runner_reports or failures'`
-      passes, including every new test.
+      passes, including every new test (the inner loop).
+- [ ] `mise run test:unit:tasks` passes unfiltered, including the
+      `ci_experiment` tests that read `lines_run_past_a_failure`.
 - [ ] The existing `pytest-verbose.txt` and `pytest-verbose-xdist.txt`
       cases still name `test_lane.py::test_a_failing_test`, and
       "output without a failure signal names none" still passes for
@@ -268,10 +290,12 @@ duplicating the progress-line walk, and the summary pattern goes.
 
 Introduce `_PytestReader`, in the shape of `_TapReader`: `read(line)`
 records each test's outcome (`test`, `passed`) from the three forms and
-the run count from the session summary. `_pytest` builds its
-`RunnerReport` from the reader's outcomes and count;
-`_pytest_failing` returns the first outcome that did not pass. Delete
-`_PYTEST_SHORT_SUMMARY_FAILURE`.
+the run count from the session summary. Each outcome is a frozen
+`_PytestOutcome(test, passed)` dataclass, as `_TapPoint` is for TAP, and
+the split-form state and its docstring about tests writing past capture
+move onto the reader. `_pytest` builds its `RunnerReport` from the
+reader's outcomes and count; `_pytest_failing` returns the first outcome
+that did not pass.
 
 No test changes in this phase.
 
@@ -283,7 +307,6 @@ No test changes in this phase.
       passes unchanged.
 - [ ] `mise run test:unit:tasks` passes.
 - [ ] `mise run build-system:check` exits 0.
-- [ ] `grep -n _PYTEST_SHORT_SUMMARY_FAILURE tasks/` finds nothing.
 
 #### Manual Verification:
 

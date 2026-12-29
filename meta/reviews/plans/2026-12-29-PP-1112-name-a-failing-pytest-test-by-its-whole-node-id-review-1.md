@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-29-PP-1112-name-a-failing-pytest-test-by-its-whole-node-id"
 reviewer: "Toby Clemson"
-verdict: "APPROVE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["ci-timing", "pytest"]
-last_updated: "2026-12-30T00:02:00+00:00"
+last_updated: "2026-12-29T23:42:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -89,3 +89,26 @@ sample's layout.
 
 ### Assessment
 Ready to implement.
+
+## Re-Review (Pass 3) — 2026-12-29T23:42:57+00:00
+
+**Verdict:** COMMENT
+
+An independent pass by separate reviewer agents (correctness,
+test-coverage, code-quality), not anchored on the earlier inline passes.
+
+### Previously Identified Issues
+- Earlier passes' findings — not re-checked individually; none recurred.
+
+### New Issues Introduced
+- 🟡 **Correctness**: A shared double with only a summary line (`lines_run_past_a_failure` in `doubles.py`) stops naming its test, failing three tests outside the plan's filter — fixed: Phase 1 gives it the progress line too.
+- 🟡 **Test Coverage**: Phase 1 verified only with a filter that skips the `ci_experiment` consumers — fixed: unfiltered `mise run test:unit:tasks` added to Phase 1.
+- 🔵 **Correctness**: Capture command might not use the pinned pytest — fixed: `uv run --project <repo-root>`, versions checked.
+- 🔵 **Correctness**: Summary-only output now names no test — stated in Phase 1.
+- 🔵 **Test Coverage**: No first-of-two case; split form's outcome unchecked — added as guard tests.
+- 🔵 **Code Quality**: Dead summary pattern left on main after Phase 1 — now deleted in Phase 1.
+- 🔵 **Code Quality**: Reader shape loose — Phase 2 names `_PytestOutcome` and moves the split-form state.
+- 🔵 **Code Quality**: Refactor-first ordering; constant naming — not adopted (minor).
+
+### Assessment
+No major findings remain open. Ready to implement.
