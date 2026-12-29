@@ -1881,8 +1881,11 @@ syntax and gives an example item. An entry names the commit by its full
 start of its heading, and lists the references it removed or renamed.
 References are per OS, so a test removed on both OSes is listed once for
 each. A record applies to every later check with no argument. A record that
-does not parse, or that names a reference a gate change entry accounts for
-in every pipeline it ran in, is listed as malformed.
+does not parse, that names a reference an earlier record already names, or
+that names a reference a gate change entry accounts for in every pipeline
+it ran in, is listed as malformed. A ledger with no
+`## Ordinary removals and renames` section is refused, as one with no
+`## Gate changes` section is.
 
 The same claim can be passed for one check with `--removed` or `--renamed`,
 as the reference and the full SHA of the commit, split at the last `=`.
