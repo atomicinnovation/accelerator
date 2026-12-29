@@ -799,3 +799,33 @@ implementation began:
   `cargo test` lanes get a libtest layout, in a phase of its own.
 - 2026-12-29: the coordinator decided (Q3) that the unknown-layout remedy
   keeps this plan's wording.
+
+### D1: Decide a test layout for every lane in the lane runner table
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep a fallback layout for lanes the table omits, as
+  PP-1095's pytest fallback did
+- **Why**: a fallback reads an id in a layout it may not have, and names a
+  file that does not exist; a table pinned to `LANE_RUNNERS` in both
+  directions makes a new lane's author decide its layout.
+- **Cost**: adding a lane to `LANE_RUNNERS` fails the guard tests until the
+  layout table names it.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `def repository_test_layouts() -> TestLayouts:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_lane_runner_has_a_layout_decision`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_every_layout_decision_is_for_a_lane_runner`
+  - `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_each_lane_has_its_decided_test_layout`
+
+### D2: Treat a lane absent from the table as having no known layout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse the whole check when a record's lane is absent
+- **Why**: one record's lane should cost that record alone, and the guard
+  tests keep every declared lane in the table.
+- **Cost**: none while the guard tests hold.
+- **Enforced at**: `tasks/shared/baseline_coverage/test_layouts.py` —
+  `layout = self.by_lane.get(reference.leaf, NoKnownLayout())`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_test_layouts.py::test_a_lane_absent_from_the_table_has_an_unknown_test_layout`
