@@ -7,6 +7,7 @@ from typing import Self
 
 from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.mise_task_graph import invoke_body
+from tests.unit.tasks.module_syntax import syntax_tree
 
 _PACKAGE = "tasks"
 
@@ -131,7 +132,7 @@ class _Namespace:
 
     @classmethod
     def of(cls, module: str, path: Path) -> Self:
-        tree = ast.parse(path.read_text())
+        tree = syntax_tree(path.read_text())
         package = (
             module if path.name == "__init__.py" else module.rpartition(".")[0]
         )
@@ -225,7 +226,7 @@ def _imported(
     package = (
         module if path.name == "__init__.py" else module.rpartition(".")[0]
     )
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(syntax_tree(path.read_text())):
         match node:
             case ast.Import(names=names):
                 for alias in names:

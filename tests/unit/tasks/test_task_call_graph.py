@@ -1,4 +1,6 @@
+import shutil
 import textwrap
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -132,6 +134,19 @@ def test_an_import_from_outside_tasks_is_not_followed(root):
     _write(root, "tasks/build.py", "import json\nfrom invoke import task\n")
 
     assert _imports(root, "tasks.build") == frozenset()
+
+
+def test_the_import_graph_of_a_copy_parses_no_module(root, tmp_path, parses):
+    _write(root, "tasks/build.py", "from tasks import measure\n")
+    ImportGraph.of(root)
+    copied = tmp_path / "copy"
+    shutil.copytree(root / "tasks", copied / "tasks")
+    parses.clear()
+
+    graph = ImportGraph.of(copied)
+
+    assert parses == Counter()
+    assert graph.modules_imported_by("tasks.build") == {"tasks.measure"}
 
 
 RUN_CARGO_MODULE = """
@@ -279,6 +294,17 @@ def test_a_reference_through_any_other_object_is_not_followed(cargo_root):
     )
 
     assert not _reaches_run_cargo(cargo_root, "tasks.build", "build")
+
+
+def test_the_call_graph_reuses_the_trees_the_import_graph_parsed(
+    cargo_root, parses
+):
+    ImportGraph.of(cargo_root)
+    parses.clear()
+
+    CallGraph.of(cargo_root)
+
+    assert parses == Counter()
 
 
 @pytest.mark.parametrize("task", ["prerelease:prepare", "release:prepare"])

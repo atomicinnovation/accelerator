@@ -888,6 +888,31 @@ def test_a_second_analysis_of_the_repository_parses_no_module(
     assert parses == Counter()
 
 
+def test_one_analysis_parses_each_module_source_once(wf, repository, parses):
+    rust_cache_findings(wf, repository)
+
+    assert parses == Counter(
+        {source: 1 for _, source in task_modules(REPO_ROOT)}
+    )
+
+
+def test_an_analysis_of_a_copy_parses_only_the_module_it_changed(
+    wf, repository, tmp_path, parses
+):
+    rust_cache_findings(wf, repository)
+    broken_wf, copied = _appended_to_a_task_module(
+        PROFILE_CONFIG_IN_AN_ARGUMENT_LIST
+    )(wf, repository, tmp_path)
+    changed = (copied.root / "tasks/build.py").read_text()
+    parses.clear()
+
+    findings = rust_cache_findings(broken_wf, copied)
+
+    assert parses == Counter({changed: 1})
+    assert {f.rule for f in findings} == {Rule.FINGERPRINTED_CONFIG_IN_TASK}
+    assert all(f.where.startswith("tasks/build.py:") for f in findings)
+
+
 def test_a_module_rewritten_in_place_is_analysed_afresh(wf, minimal):
     minimal.task("late.py", "")
     assert rust_cache_findings(wf, minimal.repository) == []
