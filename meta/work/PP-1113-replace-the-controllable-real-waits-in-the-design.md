@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-dtadw4"
+id: "PP-1113"
+external_id: "PP-1113"
+aliases: ["draft-dtadw4"]
 title: "Replace the controllable real waits in the design-automation unit suites with injected time"
 date: "2026-12-29T23:12:46+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated: "2026-12-29T23:12:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-dtadw4: Replace the controllable real waits in the design-automation unit suites with injected time
+# PP-1113: Replace the controllable real waits in the design-automation unit suites with injected time
 
 **Kind**: Task
 **Status**: Ready

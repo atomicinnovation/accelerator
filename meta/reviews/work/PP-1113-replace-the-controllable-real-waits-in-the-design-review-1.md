@@ -1,13 +1,13 @@
 ---
 type: "work-item-review"
-id: "draft-dtadw4-replace-the-controllable-real-waits-in-the-design-review-1"
+id: "PP-1113-replace-the-controllable-real-waits-in-the-design-review-1"
 title: "Work Item Review: Replace the controllable real waits in the design-automation unit suites with injected time"
 date: "2026-12-29T23:21:55+00:00"
 author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
-target: "work-item:draft-dtadw4"
-work_item_id: "draft-dtadw4"
+target: "work-item:PP-1113"
+work_item_id: "PP-1113"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
