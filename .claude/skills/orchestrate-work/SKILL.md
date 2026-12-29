@@ -130,8 +130,10 @@ One tick:
 
 1. `{skill dir}/scripts/run_state.py tick {run dir} --discussion-rounds
    <n>`, where `<n>` counts the long discussions or decision rounds with
-   the user since the last tick (usually 0). It prints at most a few
-   lines:
+   the user since the last tick (usually 0). If the settings differ from
+   the settings copy, it prints only `halt settings-changed <paths>`
+   and changes nothing (see "Settings belong to the coordinator").
+   Otherwise it prints at most a few lines:
    - `dispatch <item> <step>` — within the parallelism budget, in the
      agreed order, with dependencies respected;
    - `watch <item>` — the item's pull request is ready for its watch
@@ -170,6 +172,20 @@ the scripts run without prompting only once the project's gating hook is
 installed (it allows the skills' own scripts in every turn). Without the
 hook, the usual permission prompts appear. Where a turn has several
 script calls to make, prefer to make them in the next tick.
+
+### Settings belong to the coordinator
+
+Only you change `settings/`, and always with `--as coordinator`; the
+script refuses anyone else and copies every change you make to the
+settings copy. A change the user asks for goes through you the same way,
+which updates both.
+
+On `halt settings-changed <paths>`, something other than you changed those
+settings. Dispatch nothing. Tell the user at once, naming each path with
+its value in the state file and in the settings copy, and treat it as a
+rule slip. Then, as the user decides, either restore the agreed value or
+accept the new one, each with `run_state.py set <run dir> <path> <value>
+--as coordinator`, and tick again.
 
 ## 4. Dispatch
 

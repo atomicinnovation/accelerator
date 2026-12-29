@@ -70,9 +70,145 @@ def test_setting_an_unchanged_value_records_nothing(run_dir, run_state):
 
 
 def test_changes_outside_items_are_recorded_against_the_run(run_dir, run_state):
-    run_state.update(run_dir, "settings/level", 2, AT)
+    run_state.update(run_dir, "settings/level", 2, AT, by="coordinator")
 
     assert events_of(run_dir) == [f"{AT}\trun\tset settings/level = 2"]
+
+
+def settings_copy_of(run_dir):
+    return json.loads((run_dir / "settings.lock.json").read_text())
+
+
+def test_a_new_run_records_a_copy_of_its_settings(run_dir):
+    assert settings_copy_of(run_dir) == {}
+
+
+def test_only_the_coordinator_changes_a_setting(run_dir, run_state):
+    with pytest.raises(PermissionError):
+        run_state.update(run_dir, "settings/hard_limits", [], AT)
+
+    assert state_of(run_dir)["settings"] == {}
+    assert events_of(run_dir) == []
+
+
+def test_only_the_coordinator_removes_a_setting(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    with pytest.raises(PermissionError):
+        run_state.remove(run_dir, "settings/merge_method", AT)
+
+    assert state_of(run_dir)["settings"] == {"merge_method": "squash"}
+
+
+def test_a_coordinator_setting_is_recorded_in_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    assert settings_copy_of(run_dir) == {"merge_method": "squash"}
+
+
+def test_a_coordinator_removal_is_recorded_in_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    run_state.remove(run_dir, "settings/merge_method", AT, by="coordinator")
+
+    assert settings_copy_of(run_dir) == {}
+
+
+def tamper(run_dir, settings):
+    state = state_of(run_dir)
+    state["settings"] = settings
+    (run_dir / "state.json").write_text(json.dumps(state))
+
+
+def test_the_coordinator_accepts_a_changed_setting_by_setting_it(
+    run_dir, run_state
+):
+    tamper(run_dir, {"merge_method": "squash"})
+
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    assert settings_copy_of(run_dir) == {"merge_method": "squash"}
+
+
+def test_a_tick_halts_on_settings_that_differ_from_the_copy(run_dir, run_state):
+    run_state.update(
+        run_dir, "settings/hard_limits", ["no deploys"], AT, by="coordinator"
+    )
+    run_state.update(run_dir, "items/0042", item(), AT)
+    tamper(run_dir, {"hard_limits": [], "merge_authority": True})
+
+    lines = run_state.tick(run_dir, AT)
+
+    assert lines == [
+        "halt settings-changed settings/hard_limits settings/merge_authority"
+    ]
+    assert state_of(run_dir)["ticks"] == 0
+
+
+def test_a_tick_names_each_nested_setting_that_changed(run_dir, run_state):
+    run_state.update(
+        run_dir,
+        "settings/parallelism",
+        {"items": 1, "reviews": 2},
+        AT,
+        by="coordinator",
+    )
+    tamper(run_dir, {"parallelism": {"items": 4, "reviews": 2}})
+
+    assert run_state.tick(run_dir, AT) == [
+        "halt settings-changed settings/parallelism/items"
+    ]
+
+
+def test_a_setting_on_the_command_line_names_the_coordinator(
+    run_dir, run_state
+):
+    run_state.main(
+        [
+            "set",
+            str(run_dir),
+            "settings/merge_method",
+            "squash",
+            "--as",
+            "coordinator",
+            "--at",
+            AT,
+        ]
+    )
+
+    assert state_of(run_dir)["settings"] == {"merge_method": "squash"}
+
+
+def test_a_setting_on_the_command_line_without_the_coordinator_is_refused(
+    run_dir, run_state, capsys
+):
+    with pytest.raises(SystemExit):
+        run_state.main(["set", str(run_dir), "settings/merge_method", "squash"])
+
+    assert "coordinator" in capsys.readouterr().err
+    assert state_of(run_dir)["settings"] == {}
+
+
+def test_a_removal_on_the_command_line_names_the_coordinator(
+    run_dir, run_state
+):
+    run_state.update(
+        run_dir, "settings/merge_method", "squash", AT, by="coordinator"
+    )
+
+    run_state.main(
+        ["unset", str(run_dir), "settings/merge_method", "--as", "coordinator"]
+    )
+
+    assert state_of(run_dir)["settings"] == {}
 
 
 def test_removing_a_value_records_the_removal(run_dir, run_state):
@@ -106,7 +242,7 @@ def test_a_held_lock_is_waited_for_then_reported(run_dir, run_state):
     (run_dir / ".lock").mkdir()
 
     with pytest.raises(TimeoutError):
-        run_state.update(run_dir, "settings/level", 1, AT, patience=0.05)
+        run_state.update(run_dir, "waits/w1", {}, AT, patience=0.05)
 
 
 def tick(run_state, items, settings=None, waits=None, now=AT):
@@ -352,7 +488,11 @@ def test_a_hand_over_is_not_due_below_its_threshold(run_dir, run_state):
 
 def test_the_hand_over_weights_are_settings(run_dir, run_state):
     run_state.update(
-        run_dir, "settings/handover", {"ticks": 3, "discussion_weight": 1}, AT
+        run_dir,
+        "settings/handover",
+        {"ticks": 3, "discussion_weight": 1},
+        AT,
+        by="coordinator",
     )
 
     assert "hand-over-due" in run_state.tick(run_dir, AT, discussion_rounds=2)

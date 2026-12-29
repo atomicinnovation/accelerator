@@ -4,8 +4,8 @@
 Usage:
   run_state.py init RUN_DIR [--at ISO]
   run_state.py get RUN_DIR [PATH]
-  run_state.py set RUN_DIR PATH VALUE [--at ISO]
-  run_state.py unset RUN_DIR PATH [--at ISO]
+  run_state.py set RUN_DIR PATH VALUE [--as coordinator] [--at ISO]
+  run_state.py unset RUN_DIR PATH [--as coordinator] [--at ISO]
   run_state.py event RUN_DIR SUBJECT TEXT [--at ISO]
   run_state.py tick RUN_DIR [--discussion-rounds N] [--at ISO]
   run_state.py claim RUN_DIR [--session ID] [--at ISO]
@@ -14,6 +14,10 @@ Usage:
 PATH separates keys with `/`, as in `items/0042/status`. VALUE is JSON,
 or plain text when it does not parse as JSON. Every change appends one
 line to events.log; a change that leaves the value as it was is no change.
+
+Only the coordinator changes settings/, and each change it makes is copied
+to settings.lock.json. A tick whose settings differ from that copy halts
+the run and names the settings that changed.
 """
 
 import argparse
@@ -31,6 +35,8 @@ from pathlib import Path
 from now import utc_now
 
 STATE = "state.json"
+SETTINGS_COPY = "settings.lock.json"
+COORDINATOR = "coordinator"
 EVENTS = "events.log"
 LOCK = ".lock"
 SETTLED = {"landed", "done"}
@@ -62,6 +68,7 @@ def initialise(run_dir: Path, run_id: str, started_at: str) -> None:
             "ticks": 0,
         },
     )
+    _record_settings_copy(run_dir, {})
     (run_dir / EVENTS).touch()
 
 
@@ -73,36 +80,71 @@ def read(run_dir: Path, path: str = "") -> object:
 
 
 def update(
-    run_dir: Path, path: str, value: object, at: str, patience: float = 10
+    run_dir: Path,
+    path: str,
+    value: object,
+    at: str,
+    patience: float = 10,
+    by: str | None = None,
 ) -> bool:
+    _refuse_settings_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
         *parents, last = _keys(path)
         container = state
         for key in parents:
             container = container.setdefault(key, {})
-        if container.get(last, MISSING) == value:
-            return False
+        unchanged = container.get(last, MISSING) == value
         container[last] = value
+        if _is_setting(path):
+            _record_settings_copy(run_dir, state["settings"])
+        if unchanged:
+            return False
         _write(run_dir, state)
         subject, field = _subject_of(path)
         _append(run_dir, at, subject, f"set {field} = {_compact(value)}")
         return True
 
 
-def remove(run_dir: Path, path: str, at: str, patience: float = 10) -> bool:
+def remove(
+    run_dir: Path,
+    path: str,
+    at: str,
+    patience: float = 10,
+    by: str | None = None,
+) -> bool:
+    _refuse_settings_unless_coordinator(path, by)
     with _locked(run_dir, patience):
         state = _load(run_dir)
         *parents, last = _keys(path)
         container = state
         for key in parents:
             container = container.get(key, {})
-        if last not in container:
+        present = last in container
+        container.pop(last, None)
+        if _is_setting(path):
+            _record_settings_copy(run_dir, state["settings"])
+        if not present:
             return False
-        del container[last]
         _write(run_dir, state)
         _append(run_dir, at, "run", f"removed {path}")
         return True
+
+
+def changed_settings(
+    live: object, recorded: object, path: str = "settings"
+) -> list[str]:
+    if isinstance(live, dict) and isinstance(recorded, dict):
+        return [
+            changed
+            for key in sorted(live.keys() | recorded.keys())
+            for changed in changed_settings(
+                live.get(key, MISSING),
+                recorded.get(key, MISSING),
+                f"{path}/{key}",
+            )
+        ]
+    return [] if live == recorded else [path]
 
 
 def record_event(run_dir: Path, subject: str, text: str, at: str) -> None:
@@ -157,6 +199,11 @@ def _journal_rollover_due(state: dict[str, object], now: str) -> bool:
 
 def tick(run_dir: Path, now: str, discussion_rounds: int = 0) -> list[str]:
     state = _load(run_dir)
+    changed = changed_settings(
+        state.get("settings", {}), _settings_copy(run_dir)
+    )
+    if changed:
+        return [f"halt settings-changed {' '.join(changed)}"]
     handover = state.get("settings", {}).get("handover", {})
     weight = (
         state.get("handover_weight", 0)
@@ -215,6 +262,30 @@ def _released(item: dict[str, object], items: dict[str, object]) -> bool:
 def _is_preparation_step(step: str) -> bool:
     match = re.fullmatch(r"W(\d+)(?:\.\d+)?", step)
     return bool(match) and int(match.group(1)) <= PREPARATION_STEPS
+
+
+def _is_setting(path: str) -> bool:
+    return _keys(path)[:1] == ["settings"]
+
+
+def _refuse_settings_unless_coordinator(path: str, by: str | None) -> None:
+    if _is_setting(path) and by != COORDINATOR:
+        raise PermissionError(
+            f"only the coordinator changes {path}: pass --as {COORDINATOR}"
+        )
+
+
+def _settings_copy(run_dir: Path) -> object:
+    copy = run_dir / SETTINGS_COPY
+    return json.loads(copy.read_text()) if copy.exists() else {}
+
+
+def _record_settings_copy(run_dir: Path, settings: object) -> None:
+    descriptor, temporary = tempfile.mkstemp(dir=run_dir, prefix=".settings-")
+    with os.fdopen(descriptor, "w") as handle:
+        json.dump(settings, handle, indent=2)
+        handle.write("\n")
+    Path(temporary).replace(run_dir / SETTINGS_COPY)
 
 
 def _keys(path: str) -> list[str]:
@@ -290,6 +361,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.choices["set"].add_argument("path")
     commands.choices["set"].add_argument("value")
     commands.choices["unset"].add_argument("path")
+    for name in ("set", "unset"):
+        commands.choices[name].add_argument(
+            "--as", dest="writer", choices=[COORDINATOR]
+        )
     commands.choices["event"].add_argument("subject")
     commands.choices["event"].add_argument("text")
     commands.choices["tick"].add_argument(
@@ -322,9 +397,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "init": lambda: initialise(args.run_dir, args.run_dir.name, at),
         "get": lambda: print(_compact(read(args.run_dir, args.path))),
         "set": lambda: update(
-            args.run_dir, args.path, _parse_value(args.value), at
+            args.run_dir,
+            args.path,
+            _parse_value(args.value),
+            at,
+            by=args.writer,
         ),
-        "unset": lambda: remove(args.run_dir, args.path, at),
+        "unset": lambda: remove(args.run_dir, args.path, at, by=args.writer),
         "event": lambda: record_event(
             args.run_dir, args.subject, args.text, at
         ),
@@ -334,7 +413,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "claim": lambda: claim(args.run_dir, args.session, at),
         "runs": lambda: _print_runs(args.root),
     }
-    commands[args.command]()
+    try:
+        commands[args.command]()
+    except PermissionError as refusal:
+        parser.error(str(refusal))
     return 0
 
 

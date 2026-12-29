@@ -40,6 +40,7 @@ accelerator:web-search-researcher.
 **PR reviews directory**: !`accelerator config path review_prs --fail-safe`
 **Skill directory**: `${CLAUDE_SKILL_DIR}`
 **Run-state script**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/scripts/run_state.py`
+(write only `items/<this item>/…` and the events log; never `settings/`)
 **Clock script**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/scripts/now.py`
 **Glossary**: `${CLAUDE_SKILL_DIR}/../orchestrate-work/reference/glossary.md`
 

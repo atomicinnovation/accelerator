@@ -5,6 +5,14 @@ resolve every path to an absolute one and every placeholder to its value
 before sending. Keep briefs short: the skill the subagent loads carries the
 method; the brief carries only this run's facts.
 
+Every step brief (a work-item step, a live session, landing a pull
+request) carries this line:
+
+```
+Run state: write only items/<id>/… with run_state.py, and append to the
+events log. Never change settings/ or any other part of the state file.
+```
+
 Every brief ends with:
 
 ```

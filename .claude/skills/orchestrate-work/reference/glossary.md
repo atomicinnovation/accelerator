@@ -19,7 +19,12 @@ written; do not coin a synonym.
   reports, questions files and answers files.
 - **State file** — `state.json` in the run directory: the settings, every
   item's record and the waits register. Changed only through
-  `run_state.py`, one value at a time.
+  `run_state.py`, one value at a time. Only the coordinator changes the
+  settings (`--as coordinator`); a step subagent writes only its own
+  item's record and the events log.
+- **Settings copy** — `settings.lock.json` in the run directory: the
+  settings as the coordinator last wrote them, kept outside the state
+  file. A tick whose settings differ from the copy halts the run.
 - **Events log** — `events.log` in the run directory: one line per change,
   `<UTC time> TAB <subject> TAB <text>`, where the subject is an item id or
   `run`. Scripts and agents append; nothing rewrites it.
