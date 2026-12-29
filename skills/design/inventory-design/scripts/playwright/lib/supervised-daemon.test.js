@@ -63,8 +63,6 @@ function assertArrivedAtItsBound(afterMs, boundMs) {
   );
 }
 
-const IDENTITY_NEVER_HANDED_OVER = () => {};
-
 async function withReplyWithholdingRelay(exercise) {
   const sockets = new Set();
   const relay = createServer(client => {
