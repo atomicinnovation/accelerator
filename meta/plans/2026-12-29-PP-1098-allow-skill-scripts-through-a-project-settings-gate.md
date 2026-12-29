@@ -1929,3 +1929,27 @@ written; the numbered entries after them are kept by implement-plan.
 - **Pinned by**:
   - `.claude/skills/diagram-kit/tests/options.test.js::a drawing id that is not a plain file name names no picture`
   - `.claude/skills/diagram-kit/tests/check-page.test.js::a drawing whose id is not a plain file name is reported, and no picture is written for it`
+
+### D25: Follow no symlink below the workspace when exporting a pull request's files
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - resolve the side root and the target and compare them, as before,
+    which lets a symlink at or below the side root carry a body anywhere
+  - judge the pull request's paths by name, refusing `.claude/` ones
+- **Why**: a body written through a symlink could land in a skill's
+  `scripts/` or onto an existing executable such as `.git/hooks/pre-commit`,
+  whose mode `write_bytes` keeps. Symlinks in the path to the workspace
+  itself, such as macOS's `/tmp`, are followed, and a pull request that
+  changes `.claude/` files still exports them.
+- **Cost**: a workspace whose `base`, `head` or `commits` tree is a
+  symlink gets no files there, only refusals on stderr.
+- **Enforced at**:
+  - `.claude/skills/explore-pr/scripts/export_trees.py` — `def destination_in(workspace: Path, tree: str, path: str) -> Path | None:`
+  - `.claude/skills/explore-pr/scripts/export_commits.py` — `destination = destination_in(workspace, tree, path)`
+- **Pinned by**:
+  - `.claude/skills/explore-pr/tests/test_export_trees.py::test_a_side_root_that_is_a_symlink_is_not_followed`
+  - `.claude/skills/explore-pr/tests/test_export_trees.py::test_a_symlink_below_a_side_root_is_not_followed`
+  - `.claude/skills/explore-pr/tests/test_export_trees.py::test_a_pull_requests_own_claude_files_are_exported`
+  - `.claude/skills/explore-pr/tests/test_export_commits.py::test_a_commit_tree_that_is_a_symlink_is_not_followed`
