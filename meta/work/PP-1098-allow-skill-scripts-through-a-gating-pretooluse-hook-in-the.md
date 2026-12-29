@@ -11,9 +11,10 @@ status: "ready"
 kind: "story"
 priority: "medium"
 blocks: ["work-item:PP-1099"]
-relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010"]
+relates_to: ["work-item:PP-916", "work-item:PP-917", "work-item:PP-129", "work-item:PP-1010", "work-item:PP-1101"]
+blocked_by: ["work-item:PP-1097"]
 tags: ["permissions", "skills", "hooks"]
-last_updated: "2026-12-29T00:17:13+00:00"
+last_updated: "2026-12-29T14:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -53,7 +54,7 @@ This item takes the project-settings gate, because the local skills live in
 `.claude/skills/`, not in the plugin. The plugin variant is a separate
 follow-up item.
 
-PP-1097 (PR #363, open) gives every local skill an `allowed-tools` rule for
+PP-1097 (PR #363, merged) gives every local skill an `allowed-tools` rule for
 the exact command form its body uses:
 
 - `explore-pr`: `python3 ${CLAUDE_SKILL_DIR}/scripts/*` and
@@ -79,8 +80,8 @@ cannot override a rule a user wrote.
 
 1. **Registration.** A `PreToolUse` hook with matcher `Bash` is registered in
    a new, committed `.claude/settings.json` file. Its command runs the gate
-   file `.claude/hooks/skill_script_gate.py` with `python3 -I`. Planning may
-   rename the file. The gate reads `CLAUDE_PROJECT_DIR` from its environment
+   file `.claude/hooks/skill_script_gate.py` with `python3 -I -S`. Planning
+   may rename the file. The gate reads `CLAUDE_PROJECT_DIR` from its environment
    and takes `$CLAUDE_PROJECT_DIR/.claude/skills` as its skills root. It
    takes no root argument, so the command line cannot point the root
    elsewhere.
@@ -113,7 +114,14 @@ cannot override a rule a user wrote.
      is resolved without requiring it to exist (Python's non-strict
      `os.path.realpath`): symlinks and `..` in the parts that do exist are
      followed, and a missing tail is kept. A value counts as inside when it
-     is `<project>/.claude` itself or lies below it. This stops arguments
+     is `<project>/.claude` itself or lies below it. "Inside" is judged by
+     file identity (`st_dev`, `st_ino`): the resolved value, or one of its
+     existing ancestors, is the project's `.claude` or its skills root. A
+     value whose raw or resolved form has a `/`-separated component that
+     casefolds to `.claude` is refused too. Besides the whole word and the
+     value after its first `=`, the gate judges a short option's attached
+     value (the text after `-x`), the suffix from a word's first `/`, and
+     each segment after a `:` or `,`. This stops arguments
      from directing a gated script to write into a skill folder, which
      would let a second gated command run the file it wrote.
 3. **Single plain command.** The raw command string is refused if it contains
@@ -138,14 +146,18 @@ cannot override a rule a user wrote.
    arguments), and any unexpected error. The gate never exits 2 and
    never returns `deny` or `ask`.
 5. **Runtime.** The gate is a single Python file that uses only the standard
-   library and runs on Python 3.9 or later. It is run with isolated mode
-   (`python3 -I`) and is not a new shell script, because the surviving-shell
-   set is closed.
+   library and runs on the mise-declared Python, through the mise shim, as
+   every script under `.claude/` does. There is no older-Python floor. It is
+   run with isolated mode and without `site` (`python3 -I -S`) and is not a
+   new shell script, because the surviving-shell set is closed.
 6. **Speed.** One gate call completes within 100 ms at the 95th percentile on
    a contributor's machine.
 7. **Tests first.** The gate's parsing and path decisions are covered by
-   tests written before the code. The tests run in the bare `mise run`
-   default task and in CI. Hostile inputs are among them:
+   tests written before the code. The tests live beside the gate in
+   `.claude/hooks/tests/`. No lane runs them: they are run by hand, with the
+   exact command documented in the root `CLAUDE.md`, before every commit
+   that touches the gate, until the gate moves into the plugin (PP-1099).
+   Hostile inputs are among them:
    - every metacharacter above, alone and inside quotes;
    - `..` traversal out of a skill folder;
    - a symlink in a skill folder pointing outside the skills root, and a
@@ -171,13 +183,30 @@ cannot override a rule a user wrote.
 8. **Contributor rule.** A rule is recorded in the "Conventions and gotchas"
    section of the root `CLAUDE.md`, which every session that writes a local
    skill reads: "a skill script must never pass its arguments to a shell, to
-   `eval`, or to a subprocess built from a string. It must never write
-   under `.claude/` to a path taken from its arguments, or into any skill's
-   `scripts/`, `bin/` or `tools/` folder". The existing scripts in the three
-   folders are checked against both halves of the rule, and any breach is
-   fixed. The gate's argument check supports the second half, but cannot
-   enforce it: a script can still write to a fixed path or to one built
-   from data.
+   `eval`, or to a subprocess built from a string, and must never load or
+   run code or a program from a path named by its arguments. It must never
+   write under `.claude/` to a path taken from its arguments, or into any
+   skill's `scripts/`, `bin/` or `tools/` folder". Every module of every
+   local skill, outside its tests, is checked against the rule, and any
+   breach is fixed. That includes removing the `--chrome PATH` option from
+   `diagram-kit/tools/check-page.js`, `diagram-kit/tools/measure-fonts.js`
+   and `explore-pr/scripts/smoke.js` (the `CHROME` environment variable
+   still selects the browser), and the `--notations DIR` option from
+   `diagram-kit/bin/diagram.js` (the kit's tests pass fixture notations
+   through `DIAGRAM_KIT_NOTATIONS`). Each of these scripts refuses an
+   unknown option. It also includes the writes that page or PR content can
+   steer:
+   - `check-page.js` and `smoke.js` refuse and report any page-supplied
+     screenshot name that is not a plain basename;
+   - `export_trees.py` follows no symlink at or below a side root, so a
+     PR's file body cannot be carried into a skill folder or onto an
+     existing file elsewhere.
+
+   The gate's argument check supports the write half of the rule, but
+   cannot enforce it: a script can still write to a fixed path or to one
+   built from data. `check-page.js` and `smoke.js` still open an
+   argument-named page in sandboxed headless Chrome, which runs that page's
+   JavaScript. This is recorded as a residual risk in the plan.
 9. **Fallback kept.** Each local skill keeps its `allowed-tools` rules
    unchanged.
 
@@ -227,21 +256,27 @@ tests, `<root>` is the fixture's skills root,
     root.
   - An extra command-line argument naming another root does not change the
     decision.
-- [ ] Given the gate's tests, when the bare `mise run` default task and CI
-  run, then the tests run and pass.
-- [ ] Given a Python 3.9 interpreter, when the gate's tests run under it,
-  then they pass. The gate's test lane includes this run. The gate is run
-  as `python3 -I -S` in that lane, so that no site-packages are loaded and
-  a non-standard-library import fails.
-- [ ] Given `/usr/bin/python3` on macOS, after 5 warm-up runs that are
-  discarded, when `python3 -I <gate>` is started as a fresh process 100 times
-  with the same allowed-command payload on stdin, then the 95th percentile of
+- [ ] Given the gate's tests in `.claude/hooks/tests/`, when a contributor
+  runs them by hand with the exact command documented in the root
+  `CLAUDE.md` (`uv run pytest -rs .claude/hooks/tests`, from the repository
+  root) before every commit that touches the gate, then they pass. No lane
+  runs them, so CI will not catch a gate regression; this residual risk
+  lasts until PP-1099 moves the gate and its tests into the plugin.
+- [ ] Given the gate's tests, when each runs the gate, then it runs it as
+  `-I -S`, so that no site-packages are loaded and a non-standard-library
+  import fails.
+- [ ] Given the mise shim's `python3` on macOS, run from a working directory
+  inside the repository, after 5 warm-up runs that are discarded, when
+  `python3 -I -S <gate>` is started as a fresh process 100 times with the
+  same allowed-command payload on stdin, then the 95th percentile of
   wall-clock time is under 100 ms. The PR records the machine, the
   interpreter version and the 95th percentile.
 - [ ] Given the committed `.claude/settings.json`, when it is read, then it
-  registers exactly one gate hook, under `PreToolUse` with matcher `Bash`.
-  Its command is `python3 -I`, followed by the gate path under
-  `$CLAUDE_PROJECT_DIR/.claude/hooks/`, with no further arguments.
+  registers exactly one gate hook, under `PreToolUse` with matcher `Bash`
+  and `"timeout": 5`. Its command is exactly
+  `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`.
+  Run through `sh -c`, that command gives the gate's decision when the gate
+  file is present, and exits 0 with no output when it is missing.
 
 ### Headless probes
 
@@ -333,17 +368,23 @@ its evidence.
 ### Guidance and fallback
 
 - [ ] Given the root `CLAUDE.md`, when its "Conventions and gotchas" section
-  is read, then it states the contributor rule from Requirement 8.
-- [ ] Given the `.py` and `.js` files in every skill's `scripts/`, `bin/` and
-  `tools/`, when their write sites (`write_text`,
-  `open(…, "w")`, `writeFileSync` and similar) are listed, then none writes
-  to a path taken from an argument under `.claude/`, and none writes into a
-  `scripts/`, `bin/` or `tools/` folder. The PR records the list.
-- [ ] Given the `.py` and `.js` files in every skill's `scripts/`, `bin/` and
-  `tools/`, when they are searched for `shell=True`, `os.system`,
-  `os.popen`, `eval(`, `exec(`, `child_process.exec`, `execSync`,
-  `shell: true` and `subprocess` calls given a string, then no match passes
-  a script argument to a shell. The PR records the search and its result.
+  is read, then it states the contributor rule from Requirement 8 and the
+  exact command that runs the gate's tests.
+- [ ] Given every module of every local skill outside its tests, when its
+  write sites (`write_text`, `open(…, "w")`, `writeFileSync` and similar)
+  are listed, then none writes to a path taken from an argument under
+  `.claude/`, and none writes into a `scripts/`, `bin/` or `tools/` folder.
+  The PR records the list.
+- [ ] Given every module of every local skill outside its tests, when it is
+  searched for `shell=True`, `os.system`, `os.popen`, `eval(`, `exec(`,
+  `child_process.exec`, `execSync`, `shell: true` and `subprocess` calls
+  given a string, then no match passes a script argument to a shell. The PR
+  records the search and its result.
+- [ ] Given every module of every local skill outside its tests, when every
+  spawn, exec, `require` and `import` site is listed, then none loads or
+  runs code or a program from a path named by an argument. `check-page.js`,
+  `measure-fonts.js` and `smoke.js` report `--chrome`, and `diagram.js`
+  reports `--notations`, as an unknown option. The PR records the list.
 - [ ] Given every local skill, when its `allowed-tools` is compared with
   PP-1097's merged version, then it is unchanged.
 
@@ -355,9 +396,8 @@ None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
 
 - Blocked by: PP-1097 (PR #363), which gives the local skills the command
   forms the gate matches. This item merges after PP-1097. The baseline for
-  "unchanged `allowed-tools`" is PP-1097's merged version. PP-1097 is not in
-  the frontmatter, because its work item is not yet on `main`, and the link
-  is added when it merges.
+  "unchanged `allowed-tools`" is PP-1097's merged version (merge commit
+  `53b6f803`).
 - Blocks: PP-1099 (ship the skill script gate as a plugin hook). That
   item takes Requirements 2 to 4 as its specification and ports the gate's
   test cases, both the allowed and the hostile ones. It does not reuse the
@@ -373,12 +413,11 @@ None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
   those probes after a Claude Code upgrade is good practice, but it is not a
   criterion of this item. From v2.1.345, auto
   mode ignores some hook allows, but auto mode is out of scope.
-- Toolchain: a Python 3.9 interpreter must be available to the gate's test
-  lane, locally and in CI. `mise.toml` pins only 3.14, so provisioning 3.9,
-  for example through `uv`, is part of this item's delivery.
+- Toolchain: the mise-declared Python (PP-1101), reached through the mise
+  shim from inside the repository.
 - External: the headless probes need an installed, authenticated Claude Code
   with network access to the model service. They are run by hand and
-  recorded in the PR. Only the gate tests run in `mise run` and CI.
+  recorded in the PR, as are the gate tests.
 
 ## Assumptions
 
@@ -395,9 +434,10 @@ None open. Q1 was answered on 2026-12-29; the answer is under Assumptions.
   common input fields, as the current working directory. No probe has
   confirmed it yet, so the `cd` probe in the acceptance criteria checks it.
   The `cd` probe runs first during implementation, before the argument check
-  is built, as the first step of the plan. If it fails, Requirement 2
-  changes to fail closed: the gate stays silent whenever any argument, or
-  any value after `=`, is a relative path. Its tests change with it.
+  is built, as the first step of the plan. If it fails, work stops before
+  the argument check is built, and the evidence is reported for a new
+  decision (the user's decision of 2026-12-29). No relative-path fallback is
+  built.
 - The skill bodies were searched on 2026-12-29 for commands that pass a
   path under `.claude/`, such as `{skill dir}/…`, as an argument. None was
   found, so the argument check costs no current command its session-long
@@ -435,10 +475,10 @@ code, the docs or a probe.
 - The shell finds `python3` and `node` through `PATH`, and the gate does not
   check which binary that is. An attacker who controls `PATH` already
   controls every command, so that is out of scope.
-- Python 3.9 is the floor, because a contributor's Claude Code session may
-  run macOS's `/usr/bin/python3` (3.9.6), not mise's pinned 3.14. A bare
-  `python3 -I` that imports `json`, `os` and `shlex` starts in about 40 ms
-  there, which leaves room under the 100 ms budget.
+- The gate runs on the mise-declared Python through the mise shim, from a
+  working directory inside the repository (PP-1101). A `python3 -I -S` start
+  with the gate's imports takes about 17 ms there, which leaves room under
+  the 100 ms budget.
 - Quoting is judged on the words it produces. When the string holds none of
   the refused characters, POSIX `shlex.split` and bash produce the same
   words. Every word check, the interpreter word included, therefore applies
@@ -459,8 +499,10 @@ code, the docs or a probe.
   arbitrary code.
 - Today's scripts call `subprocess` only with argument lists, for example
   `build.py` running `node diagram.js` and `export_trees.py` running `gh`.
-  None uses `shell=True`, `os.system`, `eval` or `child_process.exec`, so
-  the contributor rule needs no script fixes now.
+  None uses `shell=True`, `os.system`, `eval` or `child_process.exec`. The
+  script fixes the contributor rule needs are the ones Requirement 8 names:
+  the `--chrome` and `--notations` removals, and the page-steered and
+  symlink-steered writes.
 - The contributor rule goes in `CLAUDE.md`, under "Conventions and gotchas",
   because every session that writes a local skill reads it.
   `CONTRIBUTING.md` has no section on skills.
@@ -490,9 +532,11 @@ code, the docs or a probe.
   plant a script that a second gated command then runs. The check is cheap,
   costing one `realpath` per argument, and fits the 100 ms budget.
 - Hook command:
-  `python3 -I "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py"`.
-  If `python3` is missing, the hook fails as a non-blocking error and normal
-  prompting applies.
+  `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`,
+  with `"timeout": 5`. `-S` stops a `.pth` file planted in the
+  interpreter's site-packages from running inside the gate. `|| true` keeps
+  a missing gate file, for which CPython exits 2, from blocking every Bash
+  call. If `python3` is missing or fails, normal prompting applies.
 
 ## Drafting Notes
 
@@ -506,8 +550,35 @@ code, the docs or a probe.
 - Added glob, tilde and backslash to the refused characters, beyond the list
   in the request. A shell expands these after the gate has seen the command,
   so the resolved path or arguments could differ from what the gate checked.
-- Left the choice of test lane to planning, and required only that the tests
-  run in the default task and CI.
+- Left the choice of test lane to planning. The user later decided that no
+  lane runs the tests before PP-1099 (see Decision Log).
+
+## Decision Log
+
+- 2026-12-29: the user decided that the gate's tests live in
+  `.claude/hooks/tests/` and are run by hand before every commit that
+  touches the gate, with the exact command in the root `CLAUDE.md`, and that
+  no lane runs them until PP-1099. CI will not catch a gate regression until
+  then.
+- 2026-12-29: the user decided that every script under `.claude/` runs on
+  the mise-declared Python (3.14.4) through the mise shim, from a working
+  directory inside the repository (PP-1101). The Python 3.9 floor is
+  removed from this item.
+- 2026-12-29: the user decided that if the `cd` probe fails, work stops
+  before the argument check for a new decision, instead of building a
+  relative-path fallback.
+- 2026-12-29: the user decided to keep the plan's stricter argument check:
+  inside-`.claude/` by file identity, and any `/`-separated component that
+  casefolds to `.claude`, in the raw or the resolved value.
+- 2026-12-29: the user decided to remove `--chrome` and `--notations` and
+  to widen the contributor rule to "a skill script must never load or run
+  code or a program from a path named by its arguments", with the audit
+  widened to every module and every spawn, exec, `require` and `import`
+  site.
+- 2026-12-29: the user decided that the registered command is
+  `python3 -I -S "$CLAUDE_PROJECT_DIR/.claude/hooks/skill_script_gate.py" || true`
+  with `"timeout": 5`, and that the registration criterion names that exact
+  command.
 
 ## References
 
