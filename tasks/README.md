@@ -1689,9 +1689,9 @@ saved copy is sealed and its log cannot be edited, and the inventory must
 regenerate from it byte for byte, so the correction is recorded instead.
 Each names its `run` and `lane`, the identity `as_read`, the identity
 `as_ran` and the `cause`. `as_read` holds U+FFFD, and `as_ran` differs from
-it only by one character in place of each span of U+FFFD, a character no
-longer in UTF-8 than its span, since each U+FFFD stands for at least one
-damaged byte. Each identity is corrected at most once in a run's lane.
+it only by one character in place of each span of U+FFFD, a character at
+least as long in UTF-8 as its span, since each U+FFFD stands for at least
+one damaged byte. Each identity is corrected at most once in a run's lane.
 
 Every refusal ends with what to do next, then `(remedy: <kind>)`, where the
 kind is one of four: `choices`, correct the recorded choices; `evidence`,

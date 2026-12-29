@@ -193,10 +193,10 @@ class MisreadIdentity(RecordModel):
             )
             raise ValueError(message)
         for span, character in zip(spans, ran, strict=True):
-            self._refuse_another_than_one_character(span, character)
+            self._refuse_a_character_its_span_cannot_stand_for(span, character)
         return self
 
-    def _refuse_another_than_one_character(
+    def _refuse_a_character_its_span_cannot_stand_for(
         self, span: str, character: str
     ) -> None:
         if len(character) != 1:
@@ -207,11 +207,13 @@ class MisreadIdentity(RecordModel):
             )
             raise ValueError(message)
         width = len(character.encode())
-        if width > len(span):
+        if width < len(span):
+            bytes_ = "byte" if width == 1 else "bytes"
             message = (
-                f"{character!r} takes {width} bytes in UTF-8, more than its "
-                f"span of {len(span)} U+FFFD in {self.as_read!r} could "
-                f"have come from; record the character that ran there"
+                f"{character!r} takes {width} {bytes_} in UTF-8, fewer than "
+                f"its span of {len(span)} U+FFFD in {self.as_read!r}, each "
+                f"of which stands for at least one damaged byte; record the "
+                f"character that ran there"
             )
             raise ValueError(message)
 

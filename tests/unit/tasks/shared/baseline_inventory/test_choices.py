@@ -556,16 +556,16 @@ class TestAMisreadIdentity:
             ("a \ufffd b \ufffd\ufffd c", "a x b \u00e9 c"),
             ("\ufffd\ufffd starts", "\u00e9 starts"),
             ("ends \ufffd\ufffd\ufffd\ufffd", "ends \U0001f600"),
-            ("one \ufffd\ufffd\ufffd", "one a"),
+            ("deleted \ufffd\ufffd red", "deleted \u2192 red"),
         ],
         ids=[
             "two damaged spans",
             "a span that opens the identity",
             "a four-byte character",
-            "a character shorter than its span",
+            "a character split after its second byte",
         ],
     )
-    def test_any_character_no_longer_than_its_span_is_accepted(
+    def test_any_character_at_least_as_long_as_its_span_is_accepted(
         self, as_read, as_ran
     ):
         choices = _parsed(
@@ -615,11 +615,11 @@ class TestAMisreadIdentity:
 
         assert "exactly one character in place of each U+FFFD span" in (message)
 
-    def test_a_character_longer_in_utf_8_than_its_span_is_refused(self):
-        message = _misread("deleted \ufffd\ufffd red", "deleted \u2192 red")
+    def test_a_character_shorter_in_utf_8_than_its_span_is_refused(self):
+        message = _misread("one \ufffd\ufffd\ufffd", "one a")
 
-        assert "'\u2192' takes 3 bytes in UTF-8" in message
-        assert "span of 2 U+FFFD" in message
+        assert "'a' takes 1 byte in UTF-8" in message
+        assert "fewer than its span of 3 U+FFFD" in message
 
     def test_an_identity_that_ran_still_damaged_is_refused(self):
         message = _misread(DAMAGED, "styles.test.ts > deleted \ufffd red")
@@ -636,7 +636,7 @@ class TestAMisreadIdentity:
     def test_one_identity_corrected_twice_in_one_lane_is_refused(self):
         twice = [
             misread_identity(),
-            misread_identity(as_ran="styles.test.ts > deleted \u00e9 red"),
+            misread_identity(as_ran="styles.test.ts > deleted \u2190 red"),
         ]
 
         message = _incomplete(misread_identities=twice)
