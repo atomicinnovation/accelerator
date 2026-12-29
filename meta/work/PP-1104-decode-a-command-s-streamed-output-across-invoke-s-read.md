@@ -12,7 +12,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-1045", "work-item:PP-1095", "work-item:PP-733", "work-item:PP-1014"]
 tags: ["build-system", "ci"]
-last_updated: "2026-12-29T19:32:04+00:00"
+last_updated: "2026-12-29T20:30:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -138,9 +138,9 @@ invoke's reads.
   holds no U+FFFD.
 - [x] Given the boundary input on stderr, when it runs through
   `context.run`, then `result.stderr` ends with `→` and holds no U+FFFD.
-- [x] Given one command that writes 999 `a` then `→` on stdout and 999 `b`
-  then `→` on stderr, when it runs through `context.run`, then
-  `result.stdout` and `result.stderr` each end with `→` and hold no U+FFFD.
+- [x] Given one command that writes the boundary input on both stdout and
+  stderr, when it runs through `context.run`, then `result.stdout` and
+  `result.stderr` each end with `→` and hold no U+FFFD.
 - [x] Given the boundary input run with `pty=True` and `fallback=False`, so
   that a real pty is used, when it runs, then `result.stdout` ends with `→`
   and holds no U+FFFD.
@@ -269,6 +269,9 @@ invoke's reads.
 - 2026-12-29: following the user's decision on the boundary input, the
   coordinator reworded the invalid-bytes and cut-off criteria the same way,
   as writing the bytes before and after the split as separate writes.
+- 2026-12-29: following the user's decision on the boundary input, the
+  coordinator reworded the both-streams criterion the same way, as one
+  command writing the boundary input on both stdout and stderr.
 
 ## References
 
