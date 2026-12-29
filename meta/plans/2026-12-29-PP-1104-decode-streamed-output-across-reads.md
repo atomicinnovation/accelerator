@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-29-PP-1104-invoke-streamed-output-deco
 tags: ["build-system", "invoke", "ci"]
 revision: "fbc7696aa298935ba19bb3acd1a3584eea0a127c"
 repository: "accelerator"
-last_updated: "2026-12-29T17:40:00+00:00"
+last_updated: "2026-12-29T17:55:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,7 +24,8 @@ schema_version: 1
 Invoke 3.0.3 decodes each read of a command's stdout and stderr on its own.
 A multi-byte UTF-8 character that falls across two reads therefore becomes
 U+FFFD in three places: the streamed output, `result.stdout`/`result.stderr`,
-and the watchers.
+and the watchers. No task uses watchers, so the tests pin the first two; the
+watchers read the same decoded pieces.
 
 This plan has three parts:
 
@@ -118,11 +119,14 @@ This plan has three parts:
   `read_proc_output(self, reader: Callable[[int], bytes | None]) ->
   Generator[str]`. An `Iterator[str]` return is rejected as a bad override.
   Checked against the `.venv` invoke.
-- **Separate writes make the split deterministic.** Writing the bytes before
-  and after the split as separate writes, with a flush and a pause between
-  them, puts the split between two reads regardless of invoke's read size or
-  how the kernel chunks a pipe or pty. A single write of 999 bytes plus `→`
-  depends on both, and CI runs ubuntu and macOS.
+- **Separate writes split the character between reads.** Writing the bytes
+  before and after the split as separate writes, with a flush and a pause
+  between them, puts the split between two reads whatever invoke's read size
+  or the kernel's pipe and pty chunking. A single write of 999 bytes plus `→`
+  depends on both, and CI runs ubuntu and macOS. The split still rests on
+  timing: a reader thread scheduled more than the pause late would read both
+  pieces at once. The boundary tests of record therefore replay fixed reads
+  at invoke's seam, and the subprocess runs show each path end to end.
 - **Directly built contexts keep the stock runner.** Tests that build
   `Context(Config(...))` themselves keep the stock `Local`
   (`tests/integration/tasks/test_unexecutable_build_script.py:69-96`). That
@@ -152,6 +156,10 @@ This plan has three parts:
 - **Reporting the defect upstream.**
 - **Changing the invoke constraint in `pyproject.toml`.** The boundary tests
   guard an upgrade, and a lock bump runs `test:unit:tasks` in CI.
+- **Reading a damaged failure glyph as unknown.** `runner_report` counts a
+  status that is not the failure glyph as a pass, so a split `✘` in a saved
+  copy reads as a pass. That predates this plan and is left for a separate
+  item.
 - **Changing `HumanReadableEcho`** (`tasks/shared/cargo.py:56-77`). It
   receives whole characters after the fix, under the same contract.
 
@@ -184,6 +192,13 @@ Test support lives in `tests/unit/tasks/shared/split_character_runs.py`:
   - `a_stock_context()` builds the same without the runner override.
 - `a_terminal_stdout(monkeypatch)` gives pty runs a `sys.stdout` backed by
   fd 1.
+- `RUN_PATHS`: one table of named run-path cases (captured stdout, streamed
+  stdout, captured stderr, a pty), each carrying its run options, how to read
+  its captured text and the option its output streams to. The cut-off test
+  and the stock subprocess controls are parametrised over the same table.
+- `a_runner_replaying(reads, runner=WholeCharacterRunner)` builds a runner on
+  `Context()` with `encoding` set to `"utf-8"`, as `run()` would set it, and
+  returns its `read_proc_output` over a reader that replays `reads`.
 
 The subprocess tests pass `encoding="utf-8"`. The exception is the one test
 that pins honouring a different encoding.
@@ -257,20 +272,16 @@ step already gave.
    `a_terminal_stdout(monkeypatch)` and runs with `pty=True, fallback=False`.
    Green on arrival.
 5. `test_a_character_cut_off_by_the_end_of_the_stream_is_one_replacement`
-   is parametrised over named cases: stdout, stderr and the pty. Each case
-   object carries its run options, how to read its captured text, and its
-   streamed-to option. Each case writes `CUT_OFF_ARROW` and asserts that the
+   is parametrised over `RUN_PATHS`. Each case writes `CUT_OFF_ARROW` and asserts that the
    captured text and the streamed text both equal `"before �"`.
    - **Red:** the flush-less loop drops the held-back bytes, so the text is
      `"before "`.
-   - **Green:** add the guarded `final=True` flush.
+   - **Green:** add an unguarded `yield decoder.decode(b"", final=True)`.
 6. `test_a_read_holding_only_part_of_a_character_yields_no_text` works at
-   invoke's seam. It calls `read_proc_output` on
-   `WholeCharacterRunner(Context())` with `encoding = "utf-8"` and a reader
-   that replays `[b"\xe2", b"\x86", b"\x92", b""]`, then asserts the yielded
-   pieces are exactly `["→"]`.
-   - **Red:** the loop yields `""` twice.
-   - **Green:** guard the per-read yield the same way as the tail.
+   invoke's seam. Through `a_runner_replaying([b"\xe2", b"\x86", b"\x92",
+   b""])` it asserts the yielded pieces are exactly `["→"]`.
+   - **Red:** the loop yields `["", "", "→", ""]`.
+   - **Green:** guard both the per-read yield and the tail with `if text :=`.
 7. `test_each_stream_keeps_its_own_partial_character` also works at the
    seam. It interleaves `next()` over two generators taken from one runner,
    replaying `[b"a\xe2", b"\x86\x92", b""]` and `[b"b\xe2", b"\x9c\x93",
@@ -287,13 +298,17 @@ step already gave.
    on arrival; it pins that the runner decodes with `self.encoding`, not a
    fixed codec.
 10. `test_the_stock_runner_breaks_a_character_split_across_two_reads` is
-    parametrised over named cases: captured stdout, streamed stdout, captured
-    stderr and a pty. Each case runs `SPLIT_ARROW` through
-    `a_stock_context()` and asserts the observed text is
-    `"before ���"`. A companion test,
-    `test_the_stock_runner_breaks_a_character_cut_off_by_the_end_of_the_stream`,
-    asserts `"before ��"` for `CUT_OFF_ARROW`. Together they pin
-    that each input really is split.
+    the control of record. Through `a_runner_replaying([b"before \xe2",
+    b"\x86\x92", b""], runner=Local)` it asserts the joined text is
+    `"before ���"`. It fails only if invoke itself starts decoding across
+    reads.
+11. `test_the_stock_runner_breaks_a_split_character_on_every_run_path` is
+    parametrised over `RUN_PATHS`. Each case runs `SPLIT_ARROW` through
+    `a_stock_context()` and asserts `"before ���"`, and a companion asserts
+    `"before ��"` for `CUT_OFF_ARROW`. These corroborate that the
+    subprocess inputs really are split. If one fails while test 10 passes, a
+    slow reader merged the two reads: lengthen the pause rather than
+    conclude that invoke changed.
 
 #### 3. The runner
 
@@ -336,7 +351,8 @@ Refactor step: the code needs no comment. The decoder's name and
 - [ ] The whole tasks suite passes: `mise run test:unit:tasks`
 - [ ] Format, lint and types pass: `mise run build-system:check`
 - [ ] Phase 1's CI is green on both the ubuntu and macOS `test-unit` legs
-- [ ] Each red step was seen failing for its stated reason:
+- [ ] Each red step was seen failing for its stated reason, before its
+  green:
   - the import
   - `"before ���"`
   - the dropped tail
@@ -376,8 +392,15 @@ of this kind.
   with `hide=True, in_stream=False`. It leaves the encoding to invoke, so the
   ambient locale on each CI leg is exercised. It appends `result.stdout` to a
   list.
-- **The assertion.** After `Program(namespace=tasks.ns).run(argv,
-  exit=False)`, assert `recorded == ["before →"]`. This fails clearly if the
+- **How it is run.** A second parameter runs `Program` over `tasks.ns`
+  itself and over `Collection.from_module(tasks)`, the copy invoke's CLI
+  builds when `mise run` calls `invoke <task>`. That pins that the copy keeps
+  the root configuration.
+- **The probe's own options.** It passes `pty=False` explicitly, so a
+  personal invoke config setting `run.pty` cannot turn it into a pty run
+  under pytest's capture.
+- **The assertion.** After `Program(namespace=...).run(argv, exit=False)`,
+  assert `recorded == ["before →"]`. This fails clearly if the
   probe never ran, ran twice or lost a character.
 - **Red** before registration, with `["before ���"]`.
 
@@ -391,7 +414,16 @@ and after `ns = Collection()` add:
 ns.configure({"runners": {"local": WholeCharacterRunner}})
 ```
 
-#### 3. The convention
+#### 3. A guard on the convention
+
+**File**: `tests/unit/tasks/test_task_namespace_runner.py`
+**Changes**: Add `test_no_task_module_builds_its_own_context_or_calls_invoke_run`.
+It parses every module under `tasks/` with `ast`, in the style of
+`tests/unit/tasks/task_source_scan.py`, and asserts that none calls
+`Context(` or `invoke.run`, or imports `run` from `invoke`. It is green on
+arrival, and it fails the day a helper would bypass the namespace's runner.
+
+#### 4. The convention
 
 **File**: `tasks/CLAUDE.md`
 **Changes**: Add a bullet beside the `run_cargo` rule. It says three things:
