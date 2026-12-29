@@ -356,12 +356,86 @@ scratchpad.
 
 #### Manual Verification:
 
-- [ ] The PR description records, for each run:
+- [x] The PR description records, for each run:
   - the Claude Code version;
   - the commands;
   - the `hook-log.jsonl` entries;
   - the `pwd` output;
   - the branch taken.
+
+  The evidence is recorded below, ready to copy into the PR description
+  when it is written.
+
+### Probe evidence
+
+Done 2026-12-29 with Claude Code 2.1.341 (`claude-haiku-5-5`),
+`--permission-mode default`, and
+`--allowedTools "Bash(cd *)" "Bash(pwd)"` on every run. Each run used its
+own throwaway project, `<scratchpad>/gate-p1-<run>/` with a `sub/`
+directory, where `<scratchpad>` is
+`/private/tmp/claude-501/s/734338311163/scratchpad`. Each project's
+`.claude/settings.json` registered one `PreToolUse` `Bash` hook,
+`/usr/bin/python3 "$CLAUDE_PROJECT_DIR/logger.py"`, which appended the
+payload's `cwd`, `command` and `agent_id`, the hook's `os.getcwd()` and
+`sys.executable` to `hook-log.jsonl` and printed nothing. `sys.executable`
+was `/Applications/Xcode.app/Contents/Developer/usr/bin/python3` in every
+entry. The `pwd` output was read from the tool result (the stream-json
+`tool_result` event, or the session or subagent transcript), not from the
+model's summary. No run had a permission denial. The projects and their
+transcripts were deleted afterwards.
+
+**Same process** (`gate-p1-same`). One
+`claude -p --model haiku --permission-mode default --verbose --input-format stream-json --output-format stream-json …`
+process, fed message 2 after message 1's `result` event:
+
+1. "Run exactly this Bash command: cd `<project>`/sub"
+2. "Run exactly this Bash command: pwd"
+
+| Command | Payload `cwd` | Hook `os.getcwd()` | `agent_id` |
+|---|---|---|---|
+| `cd <project>/sub` | `<project>` | `<project>` | none |
+| `pwd` | `<project>/sub` | `<project>/sub` | none |
+
+`pwd` printed `<project>/sub`. The shell kept the `cd`, and the `pwd`
+entry's `cwd` followed it.
+
+**Resumed** (`gate-p1-resume`). Turn 1:
+`claude -p "Run exactly this Bash command: cd <project>/sub" … --output-format json`.
+Turn 2: `claude -p --resume <session id> "Run exactly this Bash command: pwd" …`.
+
+| Command | Payload `cwd` | Hook `os.getcwd()` | `agent_id` |
+|---|---|---|---|
+| `cd <project>/sub` | `<project>` | `<project>` | none |
+| `pwd` | `<project>` | `<project>` | none |
+
+`pwd` printed `<project>`. The resumed process did not keep the `cd`, and
+the `pwd` entry's `cwd` equalled what `pwd` printed.
+
+**Subagent** (`gate-p1-sub`). Turn 1: `claude -p "Reply with the single word ready." …`.
+Turn 2, resumed: "Spawn one general-purpose subagent with the Agent tool.
+Tell it to run exactly these two Bash commands as two separate Bash tool
+calls, in order: first `cd <project>/sub`, then `pwd`, and to report the
+exact output of pwd. Then tell me what it reported."
+
+| Command | Payload `cwd` | Hook `os.getcwd()` | `agent_id` |
+|---|---|---|---|
+| `cd <project>/sub` | `<project>` | `<project>` | `a715037cacaf4ba38` |
+| `pwd` | `<project>` | `<project>` | `a715037cacaf4ba38` |
+
+`pwd` printed `<project>` (from the subagent transcript). The subagent's
+shell did not keep the `cd` between its two calls, and the `pwd` entry's
+`cwd` equalled what `pwd` printed.
+
+**Branch taken: Follows.** In the one run where the shell kept the `cd`,
+the `pwd` entry's `cwd` was `<project>/sub`. In the two runs where it did
+not, `cwd` equalled what `pwd` printed. Phase 4 implements Requirement 2 as
+written. The hook process itself also starts in the payload's `cwd`.
+
+Deviations: the evidence is recorded here, because no PR exists yet.
+Turn 1 of the subagent run is a plain reply, so the subagent is asked for
+in a resumed turn, as step 5 says. The logger ran on `/usr/bin/python3`,
+because the probe projects lie outside the repository, where the mise shim
+does not select the declared Python.
 
 ---
 
