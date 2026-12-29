@@ -3185,8 +3185,10 @@ whose top-level `describe` blocks would serialise long waits is split into
 files of its own rather than nesting the blocks under one concurrent
 `describe`, so each runs in its own process with no shared process state. A
 suite that brings real CPU load is a reason to revisit the setting: measure
-the daemons' start-up burst again and compare it with the figure recorded in
-PP-1107's plan.
+the daemons' start-up burst again (peak live daemons times one daemon's
+start-up CPU, over the runner's CPUs) and keep it under half of
+`CONTENTION_ALLOWANCE_MS`; the sizing at 21 suites is in
+`meta/plans/2026-12-29-PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md`.
 
 ### The design-automation runtime lane
 
