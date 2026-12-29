@@ -251,7 +251,7 @@ Rename `test_a_design_automation_lane_runs_its_command_unchanged_unfiltered`
 to `test_a_design_automation_lane_runs_its_command_with_its_runner_options`.
 `mise run test:unit:tasks --filter design_automation`: the unit
 parametrisations fail, the integration ones pass. Also first:
-`test_the_unit_design_automation_lane_starts_every_suite_it_discovers_at_once`,
+`test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once`,
 which points the lane at a fake playwright root holding a different number
 of suites (monkeypatching `unit.repo_root` and the floor) and expects
 `--test-concurrency=<that number>`, so a literal 17 fails it.
@@ -668,3 +668,24 @@ split (17 → 21) and the case floor stays at 231.
   bumping the floor in the same change.
 - **Enforced at**: `meta/work/PP-1107-cut-the-real-waits-from-the-design-automation-unit-suites.md` — `so the suite floor equals the number of suite files in the tree.`
 - **Pinned by**: none until Phase 2 adds the test
+
+### D6: Start every suite file the lane discovers at once
+
+The lane passes `--test-concurrency` equal to the number of suite files it
+discovers, computed from the discovered list rather than written down.
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - node's default, `os.availableParallelism() - 1` (3 on Ubuntu, 2 on
+    macOS)
+  - a literal or a fixed cap
+- **Why**: the lane's wall time becomes its slowest suite's; a count taken
+  from the discovered list follows every split without an edit.
+- **Cost**: every suite's daemons start within the first second, a larger
+  burst on 3–4 CPU runners (D3).
+- **Enforced at**: `tasks/test/unit.py` — `def _starting_every_suite_at_once(suites: Sequence[Path]) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_a_design_automation_lane_runs_its_command_with_its_runner_options`
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_a_design_automation_filter_comes_before_the_first_suite`
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once`

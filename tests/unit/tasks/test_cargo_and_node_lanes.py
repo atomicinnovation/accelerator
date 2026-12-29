@@ -6,8 +6,10 @@ import subprocess
 import sys
 import textwrap
 import tomllib
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
@@ -23,6 +25,7 @@ from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
+from tasks.test.design_automation import PLAYWRIGHT_DIR
 from tests.unit.tasks.design_automation_lane_runs import suite_run
 
 _NO_TESTS = (
@@ -580,19 +583,30 @@ def runtime_trees(monkeypatch, tmp_path):
     monkeypatch.setenv("ACCELERATOR_TREE_BROWSER", str(tmp_path))
 
 
+class DesignAutomationLane(NamedTuple):
+    task: Callable[..., None]
+    suites: list[Path]
+    runner_options: list[str]
+
+
 _DESIGN_AUTOMATION_LANES = {
-    "test:unit:design-automation": (unit.design_automation, _UNIT_SUITES),
-    "test:integration:design-automation": (
+    "test:unit:design-automation": DesignAutomationLane(
+        unit.design_automation,
+        _UNIT_SUITES,
+        [f"--test-concurrency={len(_UNIT_SUITES)}"],
+    ),
+    "test:integration:design-automation": DesignAutomationLane(
         integration.design_automation,
         _RUNTIME_SUITES,
+        [],
     ),
 }
 
 
 def _run_design_automation(context, mise_task, tap, **kwargs):
-    lane, _ = _DESIGN_AUTOMATION_LANES[mise_task]
+    lane = _DESIGN_AUTOMATION_LANES[mise_task]
     context.run.return_value = Result(stdout=tap)
-    lane(context, **kwargs)
+    lane.task(context, **kwargs)
 
 
 def _suite_command(context):
@@ -600,7 +614,7 @@ def _suite_command(context):
 
 
 def _filtered_tap_ran_some(mise_task):
-    _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
+    suites = _DESIGN_AUTOMATION_LANES[mise_task].suites
     return _tap(
         ["a selected test", "another", "a third", *map(str, suites[1:])],
         passed=3 + len(suites) - 1,
@@ -609,16 +623,16 @@ def _filtered_tap_ran_some(mise_task):
 
 
 def _filtered_tap_ran_nothing(mise_task):
-    _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
+    suites = _DESIGN_AUTOMATION_LANES[mise_task].suites
     return _tap(list(map(str, suites)), passed=len(suites))
 
 
 @pytest.mark.usefixtures("runtime_trees")
 @pytest.mark.parametrize("mise_task", sorted(_DESIGN_AUTOMATION_LANES))
-def test_a_design_automation_lane_runs_its_command_unchanged_unfiltered(
+def test_a_design_automation_lane_runs_its_command_with_its_runner_options(
     context, mise_task
 ):
-    _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
+    lane = _DESIGN_AUTOMATION_LANES[mise_task]
 
     every_floor_met = max(
         unit._EXPECTED_DESIGN_AUTOMATION_CASES,
@@ -634,7 +648,8 @@ def test_a_design_automation_lane_runs_its_command_unchanged_unfiltered(
         "node",
         "--test",
         "--test-reporter=tap",
-        *map(str, suites),
+        *lane.runner_options,
+        *map(str, lane.suites),
     ]
 
 
@@ -643,7 +658,7 @@ def test_a_design_automation_lane_runs_its_command_unchanged_unfiltered(
 def test_a_design_automation_filter_comes_before_the_first_suite(
     context, mise_task
 ):
-    _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
+    lane = _DESIGN_AUTOMATION_LANES[mise_task]
 
     _run_design_automation(
         context,
@@ -656,10 +671,35 @@ def test_a_design_automation_filter_comes_before_the_first_suite(
         "node",
         "--test",
         "--test-reporter=tap",
+        *lane.runner_options,
         "--test-name-pattern",
         "ping: exits 0",
-        *map(str, suites),
+        *map(str, lane.suites),
     ]
+
+
+def test_the_unit_design_automation_lane_starts_every_discovered_suite_at_once(
+    context, monkeypatch, tmp_path
+):
+    suite_count = len(_UNIT_SUITES) + 2
+    lib = tmp_path / PLAYWRIGHT_DIR / "lib"
+    lib.mkdir(parents=True)
+    for number in range(suite_count):
+        (lib / f"suite-{number}.test.js").write_text("test('t', () => {});\n")
+    monkeypatch.setattr(unit, "repo_root", lambda: tmp_path)
+    monkeypatch.setattr(unit, "_EXPECTED_DESIGN_AUTOMATION_SUITES", suite_count)
+    context.run.return_value = Result(
+        stdout=_tap(
+            ["t"] * unit._EXPECTED_DESIGN_AUTOMATION_CASES,
+            passed=unit._EXPECTED_DESIGN_AUTOMATION_CASES,
+        )
+    )
+
+    unit.design_automation(context)
+
+    assert f"--test-concurrency={suite_count}" in shlex.split(
+        _suite_command(context)
+    )
 
 
 @pytest.mark.usefixtures("runtime_trees")
@@ -713,7 +753,7 @@ def test_a_filtered_design_automation_run_of_no_test_names_the_lane(
 def test_a_filtered_design_automation_run_of_only_unrun_tests_names_the_lane(
     context, mise_task, directive
 ):
-    _, suites = _DESIGN_AUTOMATION_LANES[mise_task]
+    suites = _DESIGN_AUTOMATION_LANES[mise_task].suites
     tap = _tap(
         [f"a selected test {directive}", *map(str, suites[1:])],
         passed=len(suites) - 1,
@@ -739,18 +779,18 @@ def test_an_unfiltered_design_automation_run_keeps_its_floors(
 
 @pytest.mark.parametrize("mise_task", sorted(_DESIGN_AUTOMATION_LANES))
 def test_a_design_automation_lane_s_help_names_node_s_pattern(mise_task):
-    lane, _ = _DESIGN_AUTOMATION_LANES[mise_task]
+    lane = _DESIGN_AUTOMATION_LANES[mise_task]
 
-    assert "node --test-name-pattern regex" in lane.help["filter_"]
+    assert "node --test-name-pattern regex" in lane.task.help["filter_"]
 
 
 @pytest.mark.usefixtures("runtime_trees")
 @pytest.mark.parametrize("mise_task", sorted(_DESIGN_AUTOMATION_LANES))
 def test_an_empty_filter_runs_no_design_automation_suite(context, mise_task):
-    lane, _ = _DESIGN_AUTOMATION_LANES[mise_task]
+    lane = _DESIGN_AUTOMATION_LANES[mise_task]
 
     with pytest.raises(Exit, match=r"^--filter needs an expression$"):
-        lane(context, filter_="")
+        lane.task(context, filter_="")
 
     context.run.assert_not_called()
 

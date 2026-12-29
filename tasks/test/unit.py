@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from pathlib import Path
+
 from invoke import Context, Exit, task
 
 from tasks.shared.cargo_command import CargoCommand
@@ -128,6 +131,10 @@ _EXPECTED_DESIGN_AUTOMATION_SUITES = 17
 _EXPECTED_DESIGN_AUTOMATION_CASES = 231
 
 
+def _starting_every_suite_at_once(suites: Sequence[Path]) -> str:
+    return f"--test-concurrency={len(suites)}"
+
+
 @task(help={"filter_": NODE_TEST_UNIT_FILTER_HELP})
 def design_automation(context: Context, filter_: str | None = None) -> None:
     """Run the runtime-free Playwright-executor JavaScript suites."""
@@ -148,7 +155,10 @@ def design_automation(context: Context, filter_: str | None = None) -> None:
     discovered = " ".join(str(path) for path in suites)
     result = context.run(
         command_line(
-            "node --test --test-reporter=tap", selection.node_test(), discovered
+            "node --test --test-reporter=tap",
+            _starting_every_suite_at_once(suites),
+            selection.node_test(),
+            discovered,
         ),
         warn=True,
         pty=False,

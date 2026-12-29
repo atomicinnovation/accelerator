@@ -3174,6 +3174,20 @@ a pin bump, the lane downloads them (~325 MB) from the artefact host, so
 `test:integration` and the bare `mise run` need the network that first time.
 CI keeps the directory in an `actions/cache` keyed on `pins.toml`.
 
+### The design-automation unit lane
+
+`test:unit:design-automation` starts every suite file it discovers at once
+(`--test-concurrency` equal to the suite count), so its wall time is its
+slowest suite's, not the sum of a few rounds of them. That is safe on the
+3–4 CPUs of a CI runner because the suites mostly sleep: their time is
+waiting on forked daemons and on the fake browser's delays, not CPU. A suite
+whose top-level `describe` blocks would serialise long waits is split into
+files of its own rather than nesting the blocks under one concurrent
+`describe`, so each runs in its own process with no shared process state. A
+suite that brings real CPU load is a reason to revisit the setting: measure
+the daemons' start-up burst again and compare it with the figure recorded in
+PP-1107's plan.
+
 ### The design-automation runtime lane
 
 Every test in the lane's two suites, `daemon-runtime.test.js` and
