@@ -396,17 +396,12 @@ def _requests_a_first_push_makes(tmp_path) -> int:
     return rehearsal.request_count()
 
 
-def _seed_requests(world: World, count: int) -> None:
-    for _ in range(count):
-        world.record.reserve()
-
-
 def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
     world, tmp_path
 ):
     whole_push = _requests_a_first_push_makes(tmp_path)
     listing = 2
-    _seed_requests(world, API_REQUEST_LIMIT - (whole_push - listing))
+    world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing))
 
     report = push_with(FIRST_PUSH, world.ports())
 
@@ -419,7 +414,7 @@ def test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending(
 def test_one_request_past_the_limit_pushes_nothing(world, tmp_path):
     whole_push = _requests_a_first_push_makes(tmp_path)
     listing = 2
-    _seed_requests(world, API_REQUEST_LIMIT - (whole_push - listing) + 1)
+    world.record_requests_made(API_REQUEST_LIMIT - (whole_push - listing) + 1)
 
     refusal = _refusal(FIRST_PUSH, world)
 
@@ -1452,7 +1447,7 @@ def test_polling_counts_every_request_until_the_hours_limit(world):
     world.run_scripts[_attempt(Arm.BASELINE, 1).name] = RunScript(
         polls_in_progress=10_000
     )
-    _seed_requests(world, API_REQUEST_LIMIT - 20)
+    world.record_requests_made(API_REQUEST_LIMIT - 20)
 
     refusal = _refusal(_macos_request(), world)
 
@@ -1646,8 +1641,8 @@ def test_a_breach_before_a_later_attempt_stops_with_earlier_ones_pushed(
 
 def _limit_reached_on_push(world: World) -> None:
     world.repository.on_push.append(
-        lambda attempt, commit: _seed_requests(
-            world, API_REQUEST_LIMIT - world.request_count()
+        lambda attempt, commit: world.record_requests_made(
+            API_REQUEST_LIMIT - world.request_count()
         )
     )
 
@@ -2432,7 +2427,7 @@ def test_a_runner_shortage_bounds_the_requests_a_push_makes(tmp_path):
         push_with(_macos_request(), rehearsal.ports())
     up_to_the_stop = rehearsal.request_count()
     world = _shortage_world(tmp_path / "facing the limit")
-    _seed_requests(world, API_REQUEST_LIMIT - up_to_the_stop)
+    world.record_requests_made(API_REQUEST_LIMIT - up_to_the_stop)
 
     refusal = _refusal(_macos_request(), world)
 
@@ -2957,7 +2952,7 @@ def test_a_step_reaching_the_limit_during_its_speed_reads_pushes_nothing(
     _landed(world, Arm.BASELINE, [FAST_RUNNER] * 3)
     _landed(world, Arm.CANDIDATE, [FAST_RUNNER] * 5)
     history_requests = 2
-    _seed_requests(world, API_REQUEST_LIMIT - history_requests - 1)
+    world.record_requests_made(API_REQUEST_LIMIT - history_requests - 1)
 
     refusal = _refusal(ExperimentRequest(slug=SLUG), world)
 
